@@ -1,0 +1,48 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "agentGuidance": false,
+  "ui": "tui",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "check": {
+      "dependsOn": ["^build"]
+    },
+    "check:types": {
+      "dependsOn": ["^build"]
+    },
+    "check:css": {},
+    "check:colors": {},
+    "check:fonts": {},
+    "check:rtl": {},
+    "lint": {
+      "dependsOn": ["^build"]
+    },
+    "lint:fix": {
+      "cache": false
+    },
+    "test": {
+      "dependsOn": ["test:unit", "test:int"]
+    },
+    "test:unit": {},
+    "test:int": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["PG*", "PRAVAHA_*_DATABASE_URL"]
+    },
+    "test:e2e": {
+      "cache": false,
+      "dependsOn": ["build"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}

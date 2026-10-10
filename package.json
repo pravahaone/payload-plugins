@@ -1,0 +1,37 @@
+{
+  "name": "payload-plugins",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Payload plugins for sites that take members, gifts, bookings and orders.",
+  "homepage": "https://github.com/pravahaone/payload-plugins",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "check:install": "node tools/scripts/check-install.mjs",
+    "check:types": "turbo run check:types",
+    "clean": "turbo run clean && rm -rf node_modules/.cache",
+    "format": "oxfmt",
+    "format:check": "node tools/scripts/check-format.mjs",
+    "lint": "turbo run lint",
+    "lint:fix": "turbo run lint:fix",
+    "test": "turbo run test",
+    "test:int": "turbo run test:int",
+    "test:unit": "turbo run test:unit"
+  },
+  "devDependencies": {
+    "intl-messageformat": "catalog:",
+    "knip": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "tailwindcss": "catalog:",
+    "turbo": "^2.11.7",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "pnpm": ">=12.6.0"
+  },
+  "packageManager": "pnpm@12.11.2"
+}

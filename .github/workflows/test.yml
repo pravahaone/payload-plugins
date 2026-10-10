@@ -1,0 +1,83 @@
+# CI for the plugins, in tiers, cheapest first, so a typo fails in seconds:
+#
+#   1. checks:   types, lint and formatting over every package.
+#      commits:  every commit message against `commitlint.config.ts`.
+#   2. unit:     vitest over pure-logic modules. No database by design.
+#      install:  `pnpm check:install`: a published package packed and
+#                installed into a bare project outside the workspace.
+#
+# The integration suites need Postgres and are not run here; `pnpm test:int`
+# runs them where a server is at hand.
+
+name: test
+
+on:
+  # On demand too, so the workflow can be run without a commit.
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          cache: pnpm
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:types
+      - run: pnpm lint
+      - run: pnpm format:check
+
+  # Conventional Commits, a header of at most 72 characters, and the lists of
+  # types and scopes: a pull request's commits, or the one a push ends on.
+  commits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - if: github.event_name == 'pull_request'
+        run: pnpm dlx @commitlint/cli@21.3.0 --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
+      - if: github.event_name != 'pull_request'
+        run: pnpm dlx @commitlint/cli@21.3.0 --last
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          cache: pnpm
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:unit
+
+  # What publishes, installed as a third party takes it: packed from the
+  # tarball into a bare project, with each entry's optional peer added only
+  # when that entry is loaded.
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          cache: pnpm
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:install

@@ -1,0 +1,142 @@
+packages:
+  - packages/*
+  - tools/*
+
+# Shared versions. Workspaces reference these as `catalog:` (default) or
+# `catalog:payload`, so a framework bump is an edit here, not across N files.
+catalog:
+  typescript: npm:@typescript/typescript6@6.0.2
+  '@types/node': ^26.6.5
+  '@types/react': 19.3.0
+  '@types/react-dom': 19.3.0
+  next: 16.4.0
+  '@playwright/test': ^1.64.0
+  react: 19.3.0
+  react-dom: 19.3.0
+  '@swc/cli': ^0.8.1
+  graphql: ^16.14.2
+  # The DOM a unit test renders into, where one renders a page.
+  happy-dom: ^20.14.6
+  intl-messageformat: ^12.1.3
+  rimraf: ^6.1.3
+  sharp: ^0.35.5
+  tailwindcss: ^4.3.3
+  vitest: ^5.0.3
+  knip: 6.41.0
+  # Exact: a 0.x formatter whose output a bump can change across the tree.
+  oxfmt: 0.72.0
+  eslint-plugin-boundaries: 7.2.0
+  # A class string against the stylesheet (`tools/oxlint-config`): a class
+  # Tailwind does not know, two that contradict, one twice, a v3 name, and
+  # the canonical form Tailwind's own `canonicalizeCandidates` gives. Exact,
+  # as a 4.x library whose rules read Tailwind's internals.
+  eslint-plugin-better-tailwindcss: 4.9.0
+  # Exact, as the formatter: a linter's or its type checker's bump can
+  # change what the tree is held to.
+  oxlint: 1.87.0
+  oxlint-tsgolint: 7.0.2004
+
+catalogs:
+  # What a module asks of its site, each range written once so every module
+  # asks the same. Payload's floor is the beta the workspace builds and
+  # tests against. Semver sorts every nightly canary and internal build
+  # above every beta, whenever it was cut, so the range stops below
+  # `canary` and takes up again at the first release candidate.
+  peers:
+    payload: '>=4.0.0-beta.0 <4.0.0-canary || >=4.0.0-rc.0 <5'
+  # Payload is pinned to one prerelease build across every package that
+  # consumes it: a beta, or a per-commit `internal` build of `main` when one
+  # carries changes Pravaha needs before the next beta.
+  payload:
+    payload: 4.0.0-beta.0
+    '@payloadcms/db-postgres': 4.0.0-beta.0
+    '@payloadcms/next': 4.0.0-beta.0
+    '@payloadcms/richtext-lexical': 4.0.0-beta.0
+    '@payloadcms/transformer-sharp': 4.0.0-beta.0
+    '@payloadcms/ui': 4.0.0-beta.0
+
+# Dependencies permitted to run install scripts (pnpm >= 10 blocks the rest).
+allowBuilds:
+  sharp: true
+  esbuild: true
+  unrs-resolver: true
+  '@swc/core': true
+  mongodb-memory-server: false # its postinstall downloads a MongoDB binary
+
+# The agent skills a dependency ships are declined: an install links none.
+permissions:
+  payload:
+    skills: false
+
+# A newly published version waits a day before it may be installed, here and
+# not in anyone's global config, so CI and every contributor hold the same
+# line (most compromised releases are pulled within hours). Set explicitly,
+# it is strict: a range no aged version satisfies fails the install rather
+# than falling back. Payload, its plugins and shadcn are exempt by name
+# and pinned exactly where a workspace takes them; each is read before it
+# is taken by convention, and a release a module needs is taken the day it
+# ships. Any other package
+# that must move on release day is exempted below at an exact version;
+# pnpm drops such an exemption once the lockfile no longer resolves it.
+minimumReleaseAge: 1440
+minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeExclude:
+  - payload
+  - '@payloadcms/*'
+  - '@typescript/typescript6@6.0.2'
+
+# The alt-text plugin and the SMS plugin still *declare*
+# Payload 3 peers, and pnpm fills a missing peer at the highest version its range
+# allows: without these a whole second Payload (`@payloadcms/next`,
+# `@payloadcms/ui`, `@payloadcms/graphql` at 3.x) was installed beside the
+# real one for nobody.
+# A peer overridden to the catalog stays a peer and resolves to what the
+# workspace already has.
+overrides:
+  # Payload's Sharp transformer pins its own Sharp; the workspace's is the one
+  # copy, as the native binary it loads is the largest install there is.
+  '@payloadcms/transformer-sharp>sharp': 'catalog:'
+  # Next peers Playwright, optionally; pnpm fills the peer in every
+  # workspace that installs Next and keeps the version it first locked, so a
+  # bump left the modules on another copy of Next than the app's.
+  'next>@playwright/test': 'catalog:'
+  # Vitest peers happy-dom, optionally, and pnpm kept 20 for it across the
+  # catalog's move to 21, as with Next and Playwright above.
+  'vitest>happy-dom': 'catalog:'
+
+# A dependency the catalog names is added from the catalog, or `pnpm add`
+# refuses: a version is written once (an app once carried its own
+# `eslint-config-next` beside the catalog's).
+catalogMode: strict
+
+# When one version of a package satisfies every range in the workspace,
+# installs that write the lockfile settle on it; peer suffixes are
+# `name@version` rather than the nested dep paths that made every Next
+# bump rewrite hundreds of lockfile lines.
+autoDedupe: true
+dedupePeers: true
+
+# A workspace package may not depend on itself through another; the module
+# order in `payload.config.ts` is the only order there is.
+disallowWorkspaceCycles: true
+
+# A version published with weaker trust evidence than an earlier one (a
+# package that had provenance and now has none) is refused, when it is
+# under thirty days old: the check exists for the fresh release nobody has
+# looked at yet, and a version the ecosystem has run for a month is judged
+# by that. An exemption is pinned to an exact version and pruned when the
+# lockfile moves on.
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 43200
+trustPolicyExcludePrune: true
+
+update:
+  # `pnpm outdated` and `pnpm update` leave these alone, with the reason:
+  # graphql 17 waits on Payload, whose peer is ^16.8.1.
+  ignoreDeps:
+    - graphql
+  # …and read the GitHub Actions the workflows pin, so `pnpm outdated`
+  # reports a stale `actions/checkout` beside a stale package.
+  githubActions: true
+
+shellEmulator: true
