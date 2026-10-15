@@ -5,6 +5,10 @@ packages:
 # Shared versions. Workspaces reference these as `catalog:` (default) or
 # `catalog:payload`, so a framework bump is an edit here, not across N files.
 catalog:
+  # TypeScript 7 provides `tsc`; tools that import `typescript` (knip, TypeDoc,
+  # editors) get the 6.0 compatibility API until 7.1 ships one.
+  # https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0
+  '@typescript/native': npm:typescript@7.0.2
   typescript: npm:@typescript/typescript6@6.0.2
   '@types/node': ^26.6.5
   '@types/react': 19.3.0
@@ -14,6 +18,10 @@ catalog:
   react: 19.3.0
   react-dom: 19.3.0
   '@swc/cli': ^0.8.1
+  '@swc/core': ^1.16.13
+  # A day and a clock time in a zone (core's `dayInZone`, `instantInZone`).
+  # Exact, as a library two workspaces share enters.
+  '@date-fns/tz': 1.5.0
   graphql: ^16.14.2
   # The DOM a unit test renders into, where one renders a page.
   happy-dom: ^20.14.6
@@ -43,6 +51,7 @@ catalogs:
   # above every beta, whenever it was cut, so the range stops below
   # `canary` and takes up again at the first release candidate.
   peers:
+    '@date-fns/tz': ^1.5.0
     payload: '>=4.0.0-beta.0 <4.0.0-canary || >=4.0.0-rc.0 <5'
   # Payload is pinned to one prerelease build across every package that
   # consumes it: a beta, or a per-commit `internal` build of `main` when one
@@ -83,6 +92,7 @@ minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
   - payload
   - '@payloadcms/*'
+  - typescript@7.0.2
   - '@typescript/typescript6@6.0.2'
 
 # The alt-text plugin and the SMS plugin still *declare*

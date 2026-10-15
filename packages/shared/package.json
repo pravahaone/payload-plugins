@@ -1,0 +1,88 @@
+{
+  "name": "@pravahaone/shared",
+  "version": "0.0.0",
+  "description": "Not a plugin: the support package the @pravahaone Payload plugins share. A refusal and the request client that reads it, a form's refusal, an id and a moment in a zone, browser-safe at its main entry; the server's half beside Payload at ./payload; zone arithmetic at ./zones.",
+  "keywords": [
+    "payload",
+    "pravaha"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/shared#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/shared"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./payload": "./src/payload/index.ts",
+    "./zones": "./src/zones/index.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./payload": {
+        "types": "./dist/payload/index.d.ts",
+        "import": "./dist/payload/index.js",
+        "default": "./dist/payload/index.js"
+      },
+      "./zones": {
+        "types": "./dist/zones/index.d.ts",
+        "import": "./dist/zones/index.js",
+        "default": "./dist/zones/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types",
+    "check:types": "tsc --noEmit",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit",
+    "test:unit": "vitest run"
+  },
+  "devDependencies": {
+    "@date-fns/tz": "catalog:",
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
+    "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "payload": "catalog:payload",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@date-fns/tz": "catalog:peers",
+    "payload": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@date-fns/tz": {
+      "optional": true
+    },
+    "payload": {
+      "optional": true
+    }
+  }
+}
