@@ -13,35 +13,35 @@ catalog:
   '@types/node': ^26.6.5
   '@types/react': 19.3.0
   '@types/react-dom': 19.3.0
-  next: 16.4.0
-  '@playwright/test': ^1.64.0
-  react: 19.3.0
-  react-dom: 19.3.0
+  next: 16.4.2
+  '@playwright/test': ^1.64.1
+  react: 19.3.1
+  react-dom: 19.3.1
   '@swc/cli': ^0.8.1
-  '@swc/core': ^1.16.13
+  '@swc/core': ^1.16.18
   # A day and a clock time in a zone (core's `dayInZone`, `instantInZone`).
   # Exact, as a library two workspaces share enters.
   '@date-fns/tz': 1.5.0
   graphql: ^16.14.2
   # The DOM a unit test renders into, where one renders a page.
-  happy-dom: ^20.14.6
+  happy-dom: ^21.0.3
   intl-messageformat: ^12.1.3
   rimraf: ^6.1.3
   sharp: ^0.35.5
   tailwindcss: ^4.3.3
-  vitest: ^5.0.3
+  vitest: ^5.0.5
   knip: 6.41.0
   # Exact: a 0.x formatter whose output a bump can change across the tree.
-  oxfmt: 0.72.0
+  oxfmt: 0.73.0
   eslint-plugin-boundaries: 7.2.0
   # A class string against the stylesheet (`tools/oxlint-config`): a class
   # Tailwind does not know, two that contradict, one twice, a v3 name, and
   # the canonical form Tailwind's own `canonicalizeCandidates` gives. Exact,
   # as a 4.x library whose rules read Tailwind's internals.
-  eslint-plugin-better-tailwindcss: 4.9.0
+  eslint-plugin-better-tailwindcss: 4.9.1
   # Exact, as the formatter: a linter's or its type checker's bump can
   # change what the tree is held to.
-  oxlint: 1.87.0
+  oxlint: 1.88.0
   oxlint-tsgolint: 7.0.2004
 
 catalogs:
@@ -52,17 +52,17 @@ catalogs:
   # `canary` and takes up again at the first release candidate.
   peers:
     '@date-fns/tz': ^1.5.0
-    payload: '>=4.0.0-beta.0 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    payload: '>=4.0.0-beta.2 <4.0.0-canary || >=4.0.0-rc.0 <5'
   # Payload is pinned to one prerelease build across every package that
   # consumes it: a beta, or a per-commit `internal` build of `main` when one
   # carries changes Pravaha needs before the next beta.
   payload:
-    payload: 4.0.0-beta.0
-    '@payloadcms/db-postgres': 4.0.0-beta.0
-    '@payloadcms/next': 4.0.0-beta.0
-    '@payloadcms/richtext-lexical': 4.0.0-beta.0
-    '@payloadcms/transformer-sharp': 4.0.0-beta.0
-    '@payloadcms/ui': 4.0.0-beta.0
+    payload: 4.0.0-beta.2
+    '@payloadcms/db-postgres': 4.0.0-beta.2
+    '@payloadcms/next': 4.0.0-beta.2
+    '@payloadcms/richtext-lexical': 4.0.0-beta.2
+    '@payloadcms/transformer-sharp': 4.0.0-beta.2
+    '@payloadcms/ui': 4.0.0-beta.2
 
 # Dependencies permitted to run install scripts (pnpm >= 10 blocks the rest).
 allowBuilds:
