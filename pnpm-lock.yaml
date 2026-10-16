@@ -204,6 +204,12 @@ catalogs:
     knip:
       specifier: 6.41.0
       version: 6.41.0
+    lib-address:
+      specifier: 0.7.0
+      version: 0.7.0
+    libphonenumber-js:
+      specifier: ^1.13.15
+      version: 1.13.15
     next:
       specifier: 16.4.2
       version: 16.4.2
@@ -241,10 +247,16 @@ catalogs:
     '@payloadcms/next':
       specifier: 4.0.0-beta.2
       version: 4.0.0-beta.2
+    '@payloadcms/plugin-seo':
+      specifier: 4.0.0-beta.2
+      version: 4.0.0-beta.2
     '@payloadcms/richtext-lexical':
       specifier: 4.0.0-beta.2
       version: 4.0.0-beta.2
     '@payloadcms/transformer-sharp':
+      specifier: 4.0.0-beta.2
+      version: 4.0.0-beta.2
+    '@payloadcms/translations':
       specifier: 4.0.0-beta.2
       version: 4.0.0-beta.2
     '@payloadcms/ui':
@@ -287,6 +299,63 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
+
+  packages/fields:
+    devDependencies:
+      '@payloadcms/plugin-seo':
+        specifier: catalog:payload
+        version: 4.0.0-beta.2(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.2)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      '@payloadcms/translations':
+        specifier: catalog:payload
+        version: 4.0.0-beta.2
+      '@payloadcms/ui':
+        specifier: catalog:payload
+        version: 4.0.0-beta.2(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.2)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      '@pravahaone/oxlint-config':
+        specifier: workspace:*
+        version: link:../../tools/oxlint-config
+      '@pravahaone/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@swc/cli':
+        specifier: 'catalog:'
+        version: 0.8.1(@swc/core@1.16.18)(supports-color@7.2.0)
+      '@swc/core':
+        specifier: 'catalog:'
+        version: 1.16.18(@swc/helpers@0.5.23)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.5
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      lib-address:
+        specifier: 'catalog:'
+        version: 0.7.0
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.15
+      payload:
+        specifier: catalog:payload
+        version: 4.0.0-beta.2(@typescript/typescript6@6.0.2)(graphql@16.14.2)(supports-color@7.2.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.3
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@types/node@26.6.5)(vite@8.3.4)
 
   packages/messaging:
     devDependencies:
@@ -2422,6 +2491,13 @@ packages:
       graphql: ^16.8.1
       next: '>=16.4.0 <17.0.0'
       payload: 4.0.0-beta.2
+
+  '@payloadcms/plugin-seo@4.0.0-beta.2':
+    resolution: {integrity: sha512-HavnN2zIQ2nswGG4YXbecmiUGz1FQONp06PUE5Jb302dmh5chyAIG2kxcOJSlhE8wDPY9X4uPFAngjbYVSfLYw==}
+    peerDependencies:
+      payload: 4.0.0-beta.2
+      react: ^19.0.1 || ^19.1.2 || ^19.2.1
+      react-dom: ^19.0.1 || ^19.1.2 || ^19.2.1
 
   '@payloadcms/richtext-lexical@4.0.0-beta.2':
     resolution: {integrity: sha512-kqrFl0dufu6mxg1dGkMWitN3yH0LEE6inWZnsc079vyEtkPUbxSKc0orabURtG72XZ4slmVcO3r3LCben1GvPQ==}
@@ -4616,10 +4692,17 @@ packages:
       typescript:
         optional: true
 
+  lib-address@0.7.0:
+    resolution: {integrity: sha512-3rZ/KCwCotNA032W+PMfKAqmXNgs+PwTW099z6Uxf4lRRIIcOPTclO3LrSjkxJjIVNSfhITSTmWyW1wY8LM5NQ==}
+    engines: {node: '>=22.12.0'}
+
   lib0@0.2.119:
     resolution: {integrity: sha512-vh+TiejVy8Xm+hCdnRfn9BthGNvNUZdEXltNjVZL3TzRIKP3s1lnQh8pWd/Q0wCgY0FPAGVVjFF4ZiHUV3LFgA==}
     engines: {node: '>=16'}
     hasBin: true
+
+  libphonenumber-js@1.13.15:
+    resolution: {integrity: sha512-AHdhEQeDFEJ4GKDAQ9AwxChy+v2kUILUB3TGQRpkXMkWePjXTU/WQEzWVQoIx/Gz8fE73Wr5SEuZCy2vk8jrMQ==}
 
   libsql@0.4.7:
     resolution: {integrity: sha512-T9eIRCs6b0J1SHKYIvD8+KCJMcWZ900iZyxdnSCdqxN12Z1ijzT+jY5nrk72Jw4B0HGzms2NgpryArlJqvc3Lw==}
@@ -6291,6 +6374,9 @@ packages:
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
+
+  zod@3.25.76:
+    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
 
   zod@4.6.5:
     resolution: {integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==}
@@ -7977,6 +8063,20 @@ snapshots:
       - supports-color
       - typescript
 
+  '@payloadcms/plugin-seo@4.0.0-beta.2(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.2)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)':
+    dependencies:
+      '@payloadcms/translations': 4.0.0-beta.2
+      '@payloadcms/ui': 4.0.0-beta.2(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.2)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      payload: 4.0.0-beta.2(@typescript/typescript6@6.0.2)(graphql@16.14.2)(supports-color@7.2.0)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
+      - date-fns-tz
+      - monaco-editor
+      - supports-color
+      - typescript
+
   '@payloadcms/richtext-lexical@4.0.0-beta.2(@faceless-ui/modal@3.0.2)(@faceless-ui/scroll-info@2.0.0)(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.2)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)(yjs@13.6.33)':
     dependencies:
       '@faceless-ui/modal': 3.0.2(react-dom@19.3.1)(react@19.3.1)
@@ -8582,7 +8682,7 @@ snapshots:
       estree-walker: 3.0.3
       magic-string: 1.4.3
     optionalDependencies:
-      vite: 8.3.4(@types/node@26.6.5)(esbuild@0.25.12)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1)
 
   '@vitest/spy@5.0.5': {}
 
@@ -10292,9 +10392,15 @@ snapshots:
     optionalDependencies:
       typescript: '@typescript/typescript6@6.0.2'
 
+  lib-address@0.7.0:
+    optionalDependencies:
+      zod: 3.25.76
+
   lib0@0.2.119:
     dependencies:
       isomorphic.js: 0.2.5
+
+  libphonenumber-js@1.13.15: {}
 
   libsql@0.4.7:
     dependencies:
@@ -12197,7 +12303,7 @@ snapshots:
       tinybench: 6.2.2
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
-      vite: 8.3.4(@types/node@26.6.5)(esbuild@0.25.12)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1)
+      vite: 8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.5
@@ -12325,6 +12431,9 @@ snapshots:
       lib0: 0.2.119
 
   yocto-queue@0.1.0: {}
+
+  zod@3.25.76:
+    optional: true
 
   zod@4.6.5: {}
 

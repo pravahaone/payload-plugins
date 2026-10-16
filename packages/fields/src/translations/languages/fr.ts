@@ -1,0 +1,91 @@
+import type { PluginDefaultTranslationsObject, PluginLanguage } from '../types'
+
+/** French; the titles as the site words them. */
+export const frTranslations: PluginDefaultTranslationsObject = {
+  'payload-fields': {
+    additionalName: 'Deuxième prénom',
+    addressAppleMapsAuid: 'Apple Maps AUID',
+    addressApplied: 'Adresse suggérée par Google appliquée.',
+    addressApply: 'Appliquer l’adresse suggérée',
+    addressChecking: 'Vérification…',
+    addressCity: 'Ville',
+    addressConfirmed: 'Confirmée.',
+    addressConfirmedTag: '✓ Confirmée',
+    addressCouldNotCheck:
+      'Vérification impossible pour le moment (Address Validation n’est pas configuré ou est indisponible).',
+    addressCountry: 'Pays',
+    addressExtended: 'Appartement / bureau / unité',
+    addressExtendedPlaceholder: 'Appt 4B',
+    addressGoogleMapsPlaceId: 'Google Maps Place ID',
+    addressLastChecked: ' — dernière vérification {{when}}',
+    addressLatitude: 'Latitude',
+    addressLoadingMaps: 'Chargement de Google Maps…',
+    addressLongitude: 'Longitude',
+    addressNeedsReviewTag: '⚠ À vérifier',
+    addressPartsUnconfirmed:
+      'Certaines parties de cette adresse n’ont pas pu être confirmées.',
+    addressPostalCode: 'Code postal',
+    addressRow: 'Adresse {{number}}',
+    addressRowWith: 'Adresse {{number}} : {{detail}}',
+    addressSearchHint:
+      'Facultatif — choisir une suggestion remplit les champs ci-dessous. Vous pouvez aussi saisir une adresse à la main.',
+    addressSearchLabel: 'Rechercher une adresse',
+    addressState: 'État / province',
+    addressStreet: 'Adresse',
+    addressStreetPlaceholder: '1234, rue Principale',
+    addressSuggests: 'Google suggère : {{address}}',
+    addressUnconfirmed: 'Non confirmé : {{parts}}.',
+    addressValidate: 'Valider l’adresse',
+    addressValidationHint:
+      'Facultatif — vérifie les champs ci-dessus avec Google Address Validation. N’empêche jamais l’enregistrement, quel que soit le résultat.',
+    addressValidationLabel: 'Validation de l’adresse',
+    dataURLChoose: 'Choisir un fichier',
+    dataURLInvalid: 'Le fichier n’a pas pu être lu comme une image.',
+    dataURLPreview: 'Aperçu',
+    dataURLRemove: 'Retirer',
+    dataURLTooLarge: 'Le fichier dépasse {{size}} Ko.',
+    dataURLTypeRefused:
+      'Choisissez un fichier de l’un de ces types : {{types}}.',
+    dayFriday: 'Vendredi',
+    dayMonday: 'Lundi',
+    daySaturday: 'Samedi',
+    daySunday: 'Dimanche',
+    dayThursday: 'Jeudi',
+    dayTuesday: 'Mardi',
+    dayWednesday: 'Mercredi',
+    familyName: 'Nom',
+    givenName: 'Prénom',
+    honorificPrefix: 'Titre',
+    honorificSuffix: 'Suffixe',
+    hours: 'Horaires',
+    hoursCloses: 'Ferme',
+    hoursDays: 'Jours',
+    hoursNote: 'Note',
+    hoursOpens: 'Ouvre',
+    hoursRowDescription:
+      'Une ligne indique les jours qu’elle couvre et les horaires ; une note précise à quoi sert la ligne.',
+    hoursTime: 'Une heure s’écrit HH:MM, sur 24 heures : 09:30, 17:00.',
+    phoneCountry: 'Pays',
+    phoneCountryDescription:
+      'Tiré du numéro à l’enregistrement ; un numéro d’un autre pays s’écrit avec + et son indicatif.',
+    phoneExt: 'Poste',
+    phoneNumber: 'Numéro de téléphone',
+    phoneRow: 'Téléphone {{number}}',
+    phoneRowWith: 'Téléphone {{number}} : {{detail}}',
+    suffixJr: 'fils',
+    suffixPhd: 'PhD',
+    suffixSr: 'père',
+    titleDr: 'Dr',
+    titleMr: 'M.',
+    titleMrs: 'Mme',
+    titleMs: 'Mme/Mlle',
+    titleProf: 'Pr',
+    titleRev: 'Rév.',
+  },
+}
+
+/** French as one of Payload's languages, for the map in `../index.ts`. */
+export const fr: PluginLanguage = {
+  dateFNSKey: 'fr',
+  translations: frTranslations,
+}

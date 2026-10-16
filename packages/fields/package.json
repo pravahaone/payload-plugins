@@ -1,0 +1,183 @@
+{
+  "name": "@pravahaone/payload-fields",
+  "version": "0.0.0",
+  "description": "Single-value fields any Payload project can take, each at its own subpath with its library an optional peer of that subpath: a person's name, opening hours, a phone number, a postal address, an encrypted value and a small file as a data URL.",
+  "keywords": [
+    "fields",
+    "payload",
+    "payload-plugin",
+    "pravaha"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/fields#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/fields"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./address": "./src/address.ts",
+    "./address/client": "./src/client/address/index.ts",
+    "./address/react": "./src/react/address/index.ts",
+    "./countries": "./src/countries.ts",
+    "./data-url": "./src/data-url.ts",
+    "./data-url/client": "./src/client/data-url/index.ts",
+    "./encrypted": "./src/encrypted.ts",
+    "./hours": "./src/hours.ts",
+    "./name": "./src/name.ts",
+    "./phone": "./src/phone.ts",
+    "./phone/client": "./src/client/phone/index.ts",
+    "./seo": "./src/seo.ts",
+    "./translations/languages/all": "./src/translations/index.ts",
+    "./translations/languages/*": "./src/translations/languages/*.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./address": {
+        "types": "./dist/address.d.ts",
+        "import": "./dist/address.js",
+        "default": "./dist/address.js"
+      },
+      "./address/client": {
+        "types": "./dist/client/address/index.d.ts",
+        "import": "./dist/client/address/index.js",
+        "default": "./dist/client/address/index.js"
+      },
+      "./address/react": {
+        "types": "./dist/react/address/index.d.ts",
+        "import": "./dist/react/address/index.js",
+        "default": "./dist/react/address/index.js"
+      },
+      "./countries": {
+        "types": "./dist/countries.d.ts",
+        "import": "./dist/countries.js",
+        "default": "./dist/countries.js"
+      },
+      "./data-url": {
+        "types": "./dist/data-url.d.ts",
+        "import": "./dist/data-url.js",
+        "default": "./dist/data-url.js"
+      },
+      "./data-url/client": {
+        "types": "./dist/client/data-url/index.d.ts",
+        "import": "./dist/client/data-url/index.js",
+        "default": "./dist/client/data-url/index.js"
+      },
+      "./encrypted": {
+        "types": "./dist/encrypted.d.ts",
+        "import": "./dist/encrypted.js",
+        "default": "./dist/encrypted.js"
+      },
+      "./hours": {
+        "types": "./dist/hours.d.ts",
+        "import": "./dist/hours.js",
+        "default": "./dist/hours.js"
+      },
+      "./name": {
+        "types": "./dist/name.d.ts",
+        "import": "./dist/name.js",
+        "default": "./dist/name.js"
+      },
+      "./phone": {
+        "types": "./dist/phone.d.ts",
+        "import": "./dist/phone.js",
+        "default": "./dist/phone.js"
+      },
+      "./phone/client": {
+        "types": "./dist/client/phone/index.d.ts",
+        "import": "./dist/client/phone/index.js",
+        "default": "./dist/client/phone/index.js"
+      },
+      "./seo": {
+        "types": "./dist/seo.d.ts",
+        "import": "./dist/seo.js",
+        "default": "./dist/seo.js"
+      },
+      "./translations/languages/all": {
+        "types": "./dist/translations/index.d.ts",
+        "import": "./dist/translations/index.js",
+        "default": "./dist/translations/index.js"
+      },
+      "./translations/languages/*": {
+        "types": "./dist/translations/languages/*.d.ts",
+        "import": "./dist/translations/languages/*.js",
+        "default": "./dist/translations/languages/*.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types",
+    "check:types": "tsc --noEmit",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit",
+    "test:unit": "vitest run"
+  },
+  "devDependencies": {
+    "@payloadcms/plugin-seo": "catalog:payload",
+    "@payloadcms/translations": "catalog:payload",
+    "@payloadcms/ui": "catalog:payload",
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
+    "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@typescript/native": "catalog:",
+    "lib-address": "catalog:",
+    "libphonenumber-js": "catalog:",
+    "payload": "catalog:payload",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@payloadcms/plugin-seo": "catalog:peers",
+    "@payloadcms/translations": "catalog:peers",
+    "@payloadcms/ui": "catalog:peers",
+    "lib-address": "catalog:peers",
+    "libphonenumber-js": "catalog:peers",
+    "payload": "catalog:peers",
+    "react": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@payloadcms/plugin-seo": {
+      "optional": true
+    },
+    "@payloadcms/ui": {
+      "optional": true
+    },
+    "lib-address": {
+      "optional": true
+    },
+    "libphonenumber-js": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}

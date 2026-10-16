@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+
+import { addressRules, isPostalCodeValid } from '../src/address-rules'
+
+describe('addressRules', () => {
+  it('reads a US address as street, city, state and ZIP, all required', () => {
+    const us = addressRules('US')
+    expect(us.parts).toEqual(['streetAddress', 'city', 'state', 'postalCode'])
+    expect(us.required).toEqual([
+      'streetAddress',
+      'city',
+      'state',
+      'postalCode',
+    ])
+    expect(us.subdivisions.find(({ key }) => key === 'IL')?.name).toBe(
+      'Illinois',
+    )
+  })
+
+  it('has no state where the country has none', () => {
+    expect(addressRules('GB').parts).not.toContain('state')
+    expect(addressRules('DE').parts).toEqual([
+      'streetAddress',
+      'postalCode',
+      'city',
+    ])
+  })
+
+  it('takes libaddressinput’s street-and-city default where none is named', () => {
+    const ie = addressRules('IE')
+    expect(ie.required).toEqual(['streetAddress', 'city'])
+    expect(ie.parts).toContain('state')
+  })
+
+  it('keeps every part for a country the data does not hold', () => {
+    expect(addressRules('ZZ').parts).toEqual([
+      'streetAddress',
+      'city',
+      'state',
+      'postalCode',
+    ])
+  })
+})
+
+describe('isPostalCodeValid', () => {
+  it('holds a postal code to its country’s pattern', () => {
+    expect(isPostalCodeValid('US', '62701')).toBe(true)
+    expect(isPostalCodeValid('US', '62701-1234')).toBe(true)
+    expect(isPostalCodeValid('US', '6270')).toBe(false)
+    expect(isPostalCodeValid('IN', '700001')).toBe(true)
+    expect(isPostalCodeValid('IN', '62701')).toBe(false)
+    expect(isPostalCodeValid('CA', 'K1A 0B1')).toBe(true)
+  })
+
+  it('reads lower case as the capitals the pattern is written in', () => {
+    expect(isPostalCodeValid('GB', 'sw1a 1aa')).toBe(true)
+  })
+
+  it('leaves an empty value and a country without a pattern alone', () => {
+    expect(isPostalCodeValid('US', '')).toBe(true)
+    expect(isPostalCodeValid('AE', 'anything')).toBe(true)
+  })
+})
