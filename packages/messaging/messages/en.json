@@ -1,0 +1,13 @@
+{
+  "footer": {
+    "account": "This message was sent to {email} because it belongs to an account at {site}.",
+    "notice": "This message was sent to {email} by {site}.",
+    "ignore": "If you did not expect this message, you can ignore it; nothing changes unless you act on it."
+  },
+  "newsletter": {
+    "reason": "This issue was sent to {email} because you confirmed a subscription at {site}.",
+    "unsubscribe": "Unsubscribe",
+    "preferences": "Manage your subscriptions",
+    "browser": "View in browser"
+  }
+}

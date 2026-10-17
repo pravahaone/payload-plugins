@@ -1,104 +1,103 @@
 {
   "name": "@pravahaone/payload-messaging",
   "version": "0.0.0",
-  "private": true,
-  "description": "A blank template to get started with Payload",
+  "description": "Delivery for a Payload site's messages: Payload's own email adapter with the sender read from the site, a bulk seam for mailings, the SMS plugin over an injected gateway, a development sink for both, and the theme-aware mail kit every module's message is rendered with, so a receipt, a sign-in link and a newsletter issue look like one site.",
+  "keywords": [
+    "cms",
+    "email",
+    "payload",
+    "payload-plugin",
+    "pravaha",
+    "sms"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/messaging#readme",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/messaging"
+  },
   "files": [
-    "dist"
+    "dist",
+    "messages"
   ],
   "type": "module",
+  "sideEffects": false,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": {
-      "import": "./src/index.ts",
-      "types": "./src/index.ts",
-      "default": "./src/index.ts"
-    },
-    "./client": {
-      "import": "./src/exports/client.ts",
-      "types": "./src/exports/client.ts",
-      "default": "./src/exports/client.ts"
-    },
-    "./rsc": {
-      "import": "./src/exports/rsc.ts",
-      "types": "./src/exports/rsc.ts",
-      "default": "./src/exports/rsc.ts"
-    }
+    ".": "./src/index.ts",
+    "./server": "./src/delivery/index.ts",
+    "./email": "./src/email/index.ts"
   },
   "publishConfig": {
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "exports": {
       ".": {
-        "import": "./dist/index.js",
         "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
         "default": "./dist/index.js"
       },
-      "./client": {
-        "import": "./dist/exports/client.js",
-        "types": "./dist/exports/client.d.ts",
-        "default": "./dist/exports/client.js"
+      "./server": {
+        "types": "./dist/delivery/index.d.ts",
+        "import": "./dist/delivery/index.js",
+        "default": "./dist/delivery/index.js"
       },
-      "./rsc": {
-        "import": "./dist/exports/rsc.js",
-        "types": "./dist/exports/rsc.d.ts",
-        "default": "./dist/exports/rsc.js"
+      "./email": {
+        "types": "./dist/email/index.d.ts",
+        "import": "./dist/email/index.js",
+        "default": "./dist/email/index.js"
       }
-    }
+    },
+    "access": "public"
   },
   "scripts": {
-    "build": "pnpm copyfiles && pnpm build:types && pnpm build:swc",
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
     "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
-    "build:types": "tsc --outDir dist --rootDir ./src",
-    "clean": "rimraf {dist,*.tsbuildinfo}",
-    "copyfiles": "copyfiles -u 1 \"src/**/*.{html,css,scss,ttf,woff,woff2,eot,svg,jpg,png,json}\" dist/",
-    "dev": "next dev dev --turbo",
-    "dev:generate-importmap": "pnpm dev:payload generate:importmap",
-    "dev:generate-types": "pnpm dev:payload generate:types",
-    "dev:payload": "cross-env PAYLOAD_CONFIG_PATH=./dev/payload.config.ts payload",
-    "generate:importmap": "pnpm dev:generate-importmap",
-    "generate:types": "pnpm dev:generate-types",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types",
+    "check:types": "tsc --noEmit",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "dev": "email dev --dir emails --port 3030",
+    "generate:types": "pnpm payload generate:types",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "test": "pnpm test:int && pnpm test:e2e",
-    "test:e2e": "playwright test",
-    "test:int": "vitest"
+    "payload": "PAYLOAD_CONFIG_PATH=dev/payload.config.ts payload",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit && pnpm run test:int",
+    "test:int": "vitest run --config vitest.int.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@pravahaone/shared": "workspace:*",
+    "intl-messageformat": "catalog:",
+    "react-email": "catalog:"
   },
   "devDependencies": {
-    "@payloadcms/db-mongodb": "4.0.0-beta.2",
+    "@elghaied/payload-plugin-sms": "catalog:",
     "@payloadcms/db-postgres": "catalog:payload",
-    "@payloadcms/db-sqlite": "4.0.0-beta.2",
-    "@payloadcms/next": "catalog:payload",
+    "@payloadcms/email-nodemailer": "catalog:payload",
     "@payloadcms/richtext-lexical": "catalog:payload",
-    "@payloadcms/transformer-sharp": "catalog:payload",
-    "@payloadcms/ui": "catalog:payload",
-    "@playwright/test": "catalog:",
     "@pravahaone/oxlint-config": "workspace:*",
-    "@swc-node/register": "1.10.9",
+    "@pravahaone/typescript-config": "workspace:*",
     "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "copyfiles": "2.4.1",
-    "cross-env": "10.1.0",
-    "graphql": "catalog:",
-    "mongodb-memory-server": "10.1.4",
-    "next": "catalog:",
-    "open": "^10.1.0",
-    "oxlint": "catalog:",
-    "oxlint-tsgolint": "catalog:",
+    "@typescript/native": "catalog:",
     "payload": "catalog:payload",
-    "qs-esm": "8.0.1",
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
     "typescript": "catalog:",
-    "vite-tsconfig-paths": "6.0.5",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "payload": "catalog:peers"
+    "@payloadcms/richtext-lexical": "catalog:peers",
+    "payload": "catalog:peers",
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
   }
 }

@@ -1,78 +1,63 @@
-import path from 'path'
-import { fileURLToPath } from 'url'
-import { MongoMemoryReplSet } from 'mongodb-memory-server'
-import { payloadMessaging } from 'payload-messaging'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { smsPlugin } from '@elghaied/payload-plugin-sms'
 
-import { mongooseAdapter } from '@payloadcms/db-mongodb'
-import { lexicalEditor } from '@payloadcms/richtext-lexical'
-import { sharpTransformer } from '@payloadcms/transformer-sharp'
+import { postgresAdapter } from '@payloadcms/db-postgres'
 import { buildConfig } from 'payload'
 
-import { testEmailAdapter } from './helpers/testEmailAdapter.js'
-import { seed } from './seed.js'
+import { messagingPlugin } from '../src'
+import { recordingBulk, recordingEmailAdapter, recordingSms } from './adapters'
 
-const filename = fileURLToPath(import.meta.url)
-const dirname = path.dirname(filename)
+const dirname = path.dirname(fileURLToPath(import.meta.url))
 
-if (!process.env.ROOT_DIR) {
-  process.env.ROOT_DIR = dirname
-}
-
-const buildConfigWithMemoryDB = async () => {
-  if (process.env.NODE_ENV === 'test') {
-    const memoryDB = await MongoMemoryReplSet.create({
-      replSet: {
-        count: 3,
-        dbName: 'payloadmemory',
-      },
-    })
-
-    process.env.DATABASE_URL = `${memoryDB.getUri()}&retryWrites=true`
-  }
-
-  return buildConfig({
-    admin: {
-      importMap: {
-        baseDir: path.resolve(dirname),
-      },
+/**
+ * The plugin with every delivery it offers, in an app of its own: the app's
+ * `email` wrapped with the sender it names, a bulk mailer, and the SMS plugin
+ * over a gateway as an app installs it, each recording rather than sending.
+ * The config the package is developed and its types generated against. The
+ * schema comes from Payload's dev push into a database of the package's own,
+ * so a fresh one needs nothing but to exist.
+ */
+export default buildConfig({
+  // An upload collection, as an app whose mail places images has one.
+  collections: [
+    { slug: 'users', auth: true, fields: [] },
+    { slug: 'media', fields: [{ name: 'alt', type: 'text' }], upload: true },
+  ],
+  db: postgresAdapter({
+    idType: 'uuidv7',
+    migrationDir: path.resolve(dirname, '../src/migrations'),
+    pool: {
+      connectionString:
+        process.env.PRAVAHA_MESSAGING_DATABASE_URL ||
+        'postgresql://localhost:5432/pravaha_messaging',
     },
-    collections: [
-      {
-        slug: 'posts',
-        fields: [],
-      },
-      {
-        slug: 'media',
-        fields: [],
-        upload: {
-          staticDir: path.resolve(dirname, 'media'),
+    push: true,
+  }),
+  email: recordingEmailAdapter(),
+  plugins: [
+    messagingPlugin({
+      mail: {
+        bulk: recordingBulk(),
+        sender: {
+          address: 'hello@example.com',
+          name: 'Example Organization',
         },
+        sink: path.resolve(dirname, '.mail-sink'),
       },
-    ],
-    db: mongooseAdapter({
-      ensureIndexes: true,
-      url: process.env.DATABASE_URL || '',
+      site: { name: 'Example Organization' },
     }),
-    editor: lexicalEditor(),
-    email: testEmailAdapter,
-    onInit: async (payload) => {
-      await seed(payload)
-    },
-    plugins: [
-      payloadMessaging({
-        collections: {
-          posts: true,
-        },
-      }),
-    ],
-    secret: process.env.PAYLOAD_SECRET || 'test-secret_key',
-    typescript: {
-      outputFile: path.resolve(dirname, 'payload-types.ts'),
-    },
-    upload: {
-      transformers: [sharpTransformer()],
-    },
-  })
-}
-
-export default buildConfigWithMemoryDB()
+    smsPlugin({
+      adapter: recordingSms(),
+      collections: { logs: false },
+      widgets: false,
+    }),
+  ],
+  secret: process.env.PAYLOAD_SECRET || 'pravaha-messaging-dev',
+  serverURL: 'https://example.com',
+  typescript: {
+    // The generated file augments Payload's `GeneratedTypes`; nothing under
+    // `src/` imports it, so an app's program never sees it.
+    outputFile: path.resolve(dirname, 'payload-types.ts'),
+  },
+})

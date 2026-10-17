@@ -1,0 +1,285 @@
+import { readdirSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import {
+  commitTransaction,
+  createPayloadRequest,
+  getPayload,
+  initTransaction,
+  killTransaction,
+  type Payload,
+} from 'payload'
+
+import { recorded } from '../../dev/adapters'
+import config from '../../dev/standalone.config'
+import {
+  deliverBatch,
+  deliverEmail,
+  deliverQueuedMail,
+  emailSender,
+  hasBulkTransport,
+  sendSms,
+  siteEmailContext,
+  smsConfigured,
+} from '../../src/delivery'
+import { DELIVER_EMAIL_TASK } from '../../src/delivery/mail-queue'
+import { NEUTRAL_THEME } from '../../src/email/theme'
+import { messagingOptions } from '../../src/options'
+
+/**
+ * The plugin in a site that is not Pravaha: it wraps
+ * the site's own adapter with the sender the site named, describes the
+ * site from the site's option, writes the sink, and refuses a text message
+ * with nobody to send it through, and registers nothing with a platform
+ * that is not there.
+ */
+
+let payload: Payload
+let sink: string
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  sink = messagingOptions(payload).mail.sink!
+  rmSync(sink, { force: true, recursive: true })
+})
+
+afterAll(async () => {
+  await payload.db.destroy?.()
+})
+
+describe('messagingPlugin() without pravaha()', () => {
+  it('boots with no Pravaha registry on the config, holding the options it was given', () => {
+    expect(
+      (payload.config.custom as { pravaha?: unknown } | undefined)?.pravaha,
+    ).toBeUndefined()
+    const options = messagingOptions(payload)
+    expect(options.site).toMatchObject({
+      identity: undefined,
+      name: 'Example Organization',
+    })
+    expect(payload.config.serverURL).toBe('https://example.com')
+    expect(options.site.look(new Date())).toBe(NEUTRAL_THEME)
+    expect(options.mail.sender).toEqual({
+      address: 'notices@example.com',
+      name: 'Example Organization',
+    })
+  })
+
+  it('sends through the app’s adapter with the app’s sender filled in, and writes the sink', async () => {
+    recorded.mail.length = 0
+    await deliverEmail(payload, {
+      subject: 'Hello',
+      text: 'A line.',
+      to: 'someone@real.tld',
+    })
+    expect(recorded.mail).toHaveLength(1)
+    expect(recorded.mail[0]!.from).toBe(
+      'Example Organization <notices@example.com>',
+    )
+    expect(await emailSender(payload)).toEqual({
+      address: 'notices@example.com',
+      name: 'Example Organization',
+    })
+    const files = readdirSync(sink)
+    expect(files).toHaveLength(1)
+    expect(
+      (
+        JSON.parse(readFileSync(join(sink, files[0]!), 'utf8')) as {
+          to: string
+        }
+      ).to,
+    ).toBe('someone@real.tld')
+  })
+
+  it('keeps a message’s own sender', async () => {
+    recorded.mail.length = 0
+    await payload.sendEmail({
+      from: 'Someone Else <else@example.com>',
+      subject: 'Hello',
+      text: 'A line.',
+      to: 'someone@real.tld',
+    })
+    expect(recorded.mail[0]!.from).toBe('Someone Else <else@example.com>')
+  })
+
+  it('never hands a reserved domain to the adapter', async () => {
+    recorded.mail.length = 0
+    await deliverEmail(payload, {
+      subject: 'Hello',
+      text: 'A line.',
+      to: 'nobody@example.com',
+    })
+    expect(recorded.mail).toHaveLength(0)
+  })
+
+  it('screens a message sent past deliverEmail, as a form’s notification is', async () => {
+    recorded.mail.length = 0
+    const before = readdirSync(sink).length
+    await payload.sendEmail({
+      cc: 'office@example.test',
+      html: '<p>A form was sent.</p>',
+      subject: 'A form',
+      to: 'nobody@example.test, someone@real.tld',
+    })
+    expect(recorded.mail).toHaveLength(1)
+    expect(recorded.mail[0]!.to).toEqual(['someone@real.tld'])
+    expect(recorded.mail[0]!.cc).toBeUndefined()
+    await payload.sendEmail({
+      subject: 'A form',
+      text: 'A line.',
+      to: 'office@example.test',
+    })
+    expect(recorded.mail).toHaveLength(1)
+    expect(readdirSync(sink)).toHaveLength(before + 2)
+  })
+
+  it('describes the site from the option, with the kit’s own theme', async () => {
+    const context = await siteEmailContext(payload, 'fr')
+    expect(context.site).toEqual({
+      locale: 'fr',
+      name: 'Example Organization',
+      url: 'https://example.com',
+    })
+    expect(context.theme.colors).toBeDefined()
+  })
+
+  it('lets the sink stand in for a bulk mailer', async () => {
+    expect(hasBulkTransport(payload)).toBe(true)
+    const result = await deliverBatch(payload, {
+      from: 'Example Organization <notices@example.com>',
+      idempotencyKey: 'k-1',
+      listId: 'example.com',
+      messages: [
+        {
+          html: '<p>hi</p>',
+          subject: 'Issue',
+          text: 'hi',
+          to: 'reader@real.tld',
+          unsubscribeUrl: 'https://example.com/u?t=1',
+        },
+      ],
+      replyTo: 'notices@example.com',
+    })
+    expect(result).toEqual({ accepted: ['reader@real.tld'] })
+  })
+
+  it('refuses a text message with no SMS plugin, rather than pretending', async () => {
+    expect(smsConfigured(payload)).toBe(false)
+    await expect(
+      sendSms(payload, { body: 'Your code is 123456', to: '+15551234567' }),
+    ).rejects.toThrow(/no SMS gateway/)
+  })
+})
+
+describe('a message written inside a write', () => {
+  const queued = async () =>
+    (
+      await payload.find({
+        collection: 'payload-jobs',
+        depth: 0,
+        overrideAccess: true,
+        where: { taskSlug: { equals: DELIVER_EMAIL_TASK } },
+      })
+    ).docs
+
+  /** A request in a transaction of its own, as a hook's `req` is. */
+  const writing = async () => {
+    const req = await createPayloadRequest({ payload })
+    await initTransaction(req)
+    return req
+  }
+
+  it('is sent once the write commits, never with the response waiting on it', async () => {
+    recorded.mail.length = 0
+    const mail = messagingOptions(payload).mail
+    const asked: (() => Promise<void>)[] = []
+    const previous = mail.afterResponse
+    mail.afterResponse = (task) => {
+      asked.push(task)
+    }
+    try {
+      const req = await writing()
+      for (const to of ['first@real.tld', 'second@real.tld']) {
+        await deliverEmail(
+          payload,
+          { subject: 'Confirmed', text: 'Your place is held.', to },
+          { req },
+        )
+      }
+      expect(recorded.mail).toHaveLength(0)
+      // One run asked for per request, however many messages it wrote.
+      expect(asked).toHaveLength(1)
+      // Uncommitted, the queued messages are invisible to the run.
+      expect(await queued()).toHaveLength(0)
+      await commitTransaction(req)
+      expect(await queued()).toHaveLength(2)
+
+      await asked[0]!()
+      expect(recorded.mail.map((message) => message.to)).toEqual([
+        'first@real.tld',
+        'second@real.tld',
+      ])
+      expect(recorded.mail[0]!.from).toBe(
+        'Example Organization <notices@example.com>',
+      )
+      // Sent, and gone from the queue.
+      expect(await queued()).toHaveLength(0)
+    } finally {
+      mail.afterResponse = previous
+    }
+  })
+
+  it('is never sent for a write rolled back', async () => {
+    recorded.mail.length = 0
+    const req = await writing()
+    await deliverEmail(
+      payload,
+      { subject: 'Promoted', text: 'A place opened.', to: 'third@real.tld' },
+      { req },
+    )
+    await killTransaction(req)
+    await deliverQueuedMail(payload)
+    expect(recorded.mail).toHaveLength(0)
+    expect(await queued()).toHaveLength(0)
+  })
+
+  it('waits for the scheduled run where there is no response to follow', async () => {
+    recorded.mail.length = 0
+    const mail = messagingOptions(payload).mail
+    const previous = mail.afterResponse
+    mail.afterResponse = () => {
+      throw new Error('`after` was called outside a request scope.')
+    }
+    try {
+      const req = await writing()
+      await deliverEmail(
+        payload,
+        { subject: 'Seeded', text: 'A line.', to: 'fourth@real.tld' },
+        { req },
+      )
+      await commitTransaction(req)
+      expect(recorded.mail).toHaveLength(0)
+      await payload.jobs.run({ allQueues: true, overrideAccess: true })
+      expect(recorded.mail.map((message) => message.to)).toEqual([
+        'fourth@real.tld',
+      ])
+    } finally {
+      mail.afterResponse = previous
+    }
+  })
+
+  it('is sent at once when the request is in no transaction', async () => {
+    recorded.mail.length = 0
+    const req = await createPayloadRequest({ payload })
+    await deliverEmail(
+      payload,
+      { subject: 'Now', text: 'A line.', to: 'fifth@real.tld' },
+      { req },
+    )
+    expect(recorded.mail.map((message) => message.to)).toEqual([
+      'fifth@real.tld',
+    ])
+    expect(await queued()).toHaveLength(0)
+  })
+})

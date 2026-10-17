@@ -1,0 +1,235 @@
+import type { BasePayload, PayloadRequest, SendEmailOptions } from 'payload'
+
+import { messagingOptions } from '../options'
+import type { BatchRequest, BatchResult } from './bulk/types'
+import { mailIsQueued, queueEmail } from './mail-queue'
+import { sinkMail } from './sink'
+
+/** The Payloads already told that the plugin is missing, so a site hears it once. */
+const warned = new WeakSet<BasePayload>()
+
+/** Domains reserved as permanently unroutable (RFC 2606 / 6761). */
+const UNDELIVERABLE = [
+  '.invalid',
+  '.test',
+  '.example',
+  '.localhost',
+  '@example.com',
+  '@example.net',
+  '@example.org',
+]
+
+/**
+ * Returns whether an address is reserved as unroutable. Such an address is
+ * never handed to the provider, where it would bounce and count against the
+ * sending domain.
+ */
+const isUndeliverable = (to: string): boolean => {
+  const address = to.toLowerCase().trim()
+
+  return UNDELIVERABLE.some((suffix) => address.endsWith(suffix))
+}
+
+/** A file sent with a message, its content as text. */
+type EmailAttachment = {
+  content: string
+  contentType: string
+  filename: string
+}
+
+/** One transactional message: the text part is what every message must have. */
+export type OutboundEmail = {
+  attachments?: EmailAttachment[]
+  html?: string
+  /**
+   * Where a reply goes, when it is not the sender, such as the visitor a
+   * notice to staff is about.
+   */
+  replyTo?: string
+  subject: string
+  text: string
+  to: string
+}
+
+/** How a message is sent: the request it belongs to, when it belongs to one. */
+export type DeliverOptions = {
+  /** The request whose write the message tells of; inside its transaction the message is queued with the write. */
+  req?: PayloadRequest
+}
+
+/**
+ * Send one transactional message through Payload's email adapter. Given the
+ * `req` of a write still in its transaction, it is queued on the `mail` queue
+ * with the write and sent once that commits, never for a rollback; anything else is sent at once.
+ */
+export const deliverEmail = async (
+  payload: BasePayload,
+  message: OutboundEmail,
+  { req }: DeliverOptions = {},
+): Promise<void> => {
+  if (!mailIsQueued(payload) && !warned.has(payload)) {
+    warned.add(payload)
+    payload.logger.warn(
+      "messaging: messagingPlugin is not among the plugins, so mail is sent at once rather than after its write commits, and without the site's sender.",
+    )
+  }
+  if (req?.transactionID && mailIsQueued(payload)) {
+    await queueEmail(payload, message, req)
+    return
+  }
+  await sendEmailNow(payload, message)
+}
+
+/**
+ * The send itself. The sink is written first, whatever happens next; a
+ * reserved recipient is logged with the body and returned, never thrown.
+ */
+export const sendEmailNow = async (
+  payload: BasePayload,
+  { attachments, html, replyTo, subject, text, to }: OutboundEmail,
+): Promise<void> => {
+  sinkMail(payload, { html, subject, text, to })
+
+  if (isUndeliverable(to)) {
+    payload.logger.info(
+      { subject, to },
+      'Skipping email: the recipient domain is reserved as undeliverable (RFC 2606 / 6761). Body follows.',
+    )
+    payload.logger.info({ text }, 'Email body (not sent)')
+
+    return
+  }
+
+  const message = {
+    attachments,
+    html,
+    ...(replyTo ? { replyTo } : {}),
+    subject,
+    text,
+    to,
+  }
+  screened.add(message)
+  await payload.sendEmail(message)
+}
+
+/** Messages `sendEmailNow` has already written to the sink and checked. */
+const screened = new WeakSet<object>()
+
+/** A recipient as Nodemailer takes one: an address, or a name and address. */
+type Recipient = string | { address: string; name?: string }
+
+const addressOf = (entry: Recipient): string =>
+  typeof entry === 'string' ? entry : entry.address
+
+/**
+ * Returns the recipients of a `to`, `cc` or `bcc`, with a comma-separated
+ * string split into one per address.
+ */
+const recipientsOf = (field: unknown): Recipient[] =>
+  (
+    (Array.isArray(field) ? field : field ? [field] : []) as Recipient[]
+  ).flatMap((entry): Recipient[] =>
+    typeof entry === 'string'
+      ? entry
+          .split(',')
+          .map((address) => address.trim())
+          .filter(Boolean)
+      : [entry],
+  )
+
+/**
+ * Screens a message that reached Payload's adapter other than through
+ * `deliverEmail` (Payload's form builder calls `payload.sendEmail` itself)
+ * as `deliverEmail` does: writes it to the sink and leaves out its reserved
+ * recipients. Returns undefined when no recipient is left.
+ */
+export const screenEmail = (
+  payload: BasePayload,
+  message: SendEmailOptions,
+): SendEmailOptions | undefined => {
+  if (screened.has(message)) return message
+  const kept = (field: unknown) =>
+    recipientsOf(field).filter((entry) => !isUndeliverable(addressOf(entry)))
+  const to = kept(message.to)
+  const cc = kept(message.cc)
+  const bcc = kept(message.bcc)
+  sinkMail(payload, {
+    html: typeof message.html === 'string' ? message.html : undefined,
+    subject: message.subject ?? '',
+    text: typeof message.text === 'string' ? message.text : '',
+    to: recipientsOf(message.to).map(addressOf).join(', '),
+  })
+  if (to.length + cc.length + bcc.length === 0) {
+    payload.logger.info(
+      { subject: message.subject },
+      'Skipping email: every recipient domain is reserved as undeliverable (RFC 2606 / 6761).',
+    )
+    return undefined
+  }
+  return {
+    ...message,
+    bcc: bcc.length ? bcc : undefined,
+    cc: cc.length ? cc : undefined,
+    to: to.length ? to : undefined,
+  }
+}
+
+/**
+ * Returns whether a mailing has somewhere to go, the bulk mailer or the
+ * sink; check it before starting a mailing.
+ */
+export const hasBulkTransport = (payload: BasePayload): boolean => {
+  const { bulk, sink } = messagingOptions(payload).mail
+
+  return Boolean(bulk || sink)
+}
+
+/**
+ * Returns the most messages one `deliverBatch` accepts, for the caller to
+ * split a mailing into chunks of: the bulk mailer's `batchMax`, else 100.
+ */
+export const batchMaxOf = (payload: BasePayload): number =>
+  messagingOptions(payload).mail.bulk?.batchMax ?? 100
+
+/**
+ * Sends one chunk of a mailing through the bulk mailer. A reserved recipient
+ * counts as accepted and is never sent; without a mailer the sink is the
+ * delivery; a chunk over `batchMax` is refused, never truncated.
+ */
+export const deliverBatch = async (
+  payload: BasePayload,
+  request: BatchRequest,
+): Promise<BatchResult> => {
+  const { messages } = request
+  if (messages.length === 0) return { accepted: [] }
+
+  const { bulk, sink } = messagingOptions(payload).mail
+  const batchMax = bulk?.batchMax ?? 100
+
+  if (messages.length > batchMax) {
+    return {
+      accepted: [],
+      error: `batch of ${messages.length} exceeds the ${batchMax} maximum`,
+    }
+  }
+
+  for (const message of messages) sinkMail(payload, message)
+
+  const deliverable = messages.filter((message) => !isUndeliverable(message.to))
+  const notSent = messages
+    .filter((message) => isUndeliverable(message.to))
+    .map((message) => message.to)
+
+  if (!bulk) {
+    return sink
+      ? { accepted: messages.map((message) => message.to) }
+      : { accepted: [], error: 'no bulk mailer is configured' }
+  }
+
+  if (deliverable.length === 0) return { accepted: notSent }
+
+  const result = await bulk.sendBatch({ ...request, messages: deliverable })
+  if (result.error) return result
+
+  return { ...result, accepted: [...result.accepted, ...notSent] }
+}

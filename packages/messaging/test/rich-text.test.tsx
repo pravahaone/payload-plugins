@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest'
+
+import { EDITORIAL_THEME } from '../emails/editorial-theme'
+import { SAMPLE_ISSUE } from '../emails/sample-issue'
+import {
+  emailTheme,
+  isRichTextValue,
+  renderEmail,
+  RichText,
+  unrenderedBlockTypes,
+} from '../src/email'
+
+const site = {
+  locale: 'en',
+  name: 'Example Organization',
+  url: 'https://example.org',
+}
+const theme = emailTheme(EDITORIAL_THEME)
+
+const renderContent = (content: unknown) =>
+  renderEmail(<RichText content={content} site={site} theme={theme} />)
+
+const only = (nodes: unknown[]) => ({
+  root: { children: nodes, type: 'root' },
+})
+
+/**
+ * Every node the editor writes, laid out for mail. The sample body carries
+ * one of each; a node the renderer does not lay out must still surface its
+ * words rather than leave a gap.
+ */
+describe('rich text for mail', () => {
+  it('marks a run with the language it was marked in', async () => {
+    const { html } = await renderContent(
+      only([
+        {
+          children: [
+            { format: 0, text: 'She wrote ', type: 'text', version: 1 },
+            {
+              $: { lang: 'bn' },
+              format: 0,
+              text: 'আবার দেখা হবে',
+              type: 'text',
+              version: 1,
+            },
+          ],
+          type: 'paragraph',
+          version: 1,
+        },
+      ]),
+    )
+    expect(html).toContain('<span dir="auto" lang="bn">আবার দেখা হবে</span>')
+    expect(html).not.toContain('<span lang="">')
+  })
+
+  it('renders every node in the sample body, styles inline, nothing by class', async () => {
+    const { html, text } = await renderContent(SAMPLE_ISSUE)
+    for (const fragment of [
+      'From the Organization, this month',
+      '<strong>bold</strong>',
+      '<em>italic</em>',
+      '<u>underlined</u>',
+      '<s>struck</s>',
+      '<sub>2</sub>',
+      '<sup>2</sup>',
+      'Mṛṇāl Jośī',
+      'आपका स्वागत है',
+      '<ol',
+      '<ul',
+      'Nested two',
+      '☑ <span>Done',
+      '☐ <span>Not yet',
+      '<blockquote',
+      '<hr',
+      '<h2',
+      '<h4',
+    ]) {
+      expect(html).toContain(fragment)
+    }
+    expect(html).toContain('<code style="')
+    expect(html).not.toMatch(/class="(?!email-)/)
+    expect(text).toContain('Nested one')
+    expect(text).toContain('Step two')
+  })
+
+  it('makes every link absolute and resolves internal links through the routes', async () => {
+    const { html, text } = await renderContent(SAMPLE_ISSUE)
+    expect(html).toContain('href="https://example.org/about"')
+    expect(html).toContain('href="https://example.org/en/events"')
+    expect(html).toContain('href="https://example.org/en/posts/summer-fair"')
+    expect(html).toContain('href="https://example.org/en/donate"')
+    expect(html).not.toMatch(/href="\//)
+    expect(text).toContain('https://example.org/en/posts/summer-fair')
+  })
+
+  it('links to a document at its stored path, a page under a parent included', async () => {
+    const link = (relationTo: string, value: object) => ({
+      children: [{ format: 0, text: relationTo, type: 'text', version: 1 }],
+      fields: { doc: { relationTo, value }, linkType: 'internal' },
+      type: 'link',
+      version: 3,
+    })
+    const { html } = await renderContent(
+      only([
+        {
+          children: [
+            link('pages', { path: 'about/team', slug: 'team' }),
+            link('posts', { path: 'articles/spring', slug: 'spring' }),
+          ],
+          type: 'paragraph',
+          version: 1,
+        },
+      ]),
+    )
+    expect(html).toContain('href="https://example.org/en/about/team"')
+    expect(html).toContain('href="https://example.org/en/articles/spring"')
+  })
+
+  it('lets a module resolve internal links its own way', async () => {
+    const { html } = await renderEmail(
+      <RichText
+        content={SAMPLE_ISSUE}
+        hrefFor={({ relationTo, value }) =>
+          `https://example.org/x/${relationTo}/${(value as { slug: string }).slug}`
+        }
+        site={site}
+        theme={theme}
+      />,
+    )
+    expect(html).toContain('href="https://example.org/x/pages/events"')
+  })
+
+  it('renders an unresolvable internal link as its text', async () => {
+    const { html } = await renderContent(
+      only([
+        {
+          children: [
+            {
+              children: [{ text: 'a page', type: 'text' }],
+              fields: {
+                doc: { relationTo: 'pages', value: 42 },
+                linkType: 'internal',
+              },
+              type: 'link',
+            },
+          ],
+          type: 'paragraph',
+        },
+      ]),
+    )
+    expect(html).toContain('a page')
+    expect(html).not.toContain('<a ')
+  })
+
+  it('sizes an image to the card from the smallest size that covers it twice', async () => {
+    const { html } = await renderContent(SAMPLE_ISSUE)
+    expect(html).toContain(
+      'src="https://example.org/api/media/file/hall-1400x900.jpg"',
+    )
+    expect(html).toContain('alt="The hall at dusk"')
+    expect(html).toMatch(/width="536"/)
+    expect(html).toMatch(/height="345"/)
+    expect(html).toContain(
+      'href="https://example.org/api/media/file/minutes.pdf"',
+    )
+    expect(html).toContain('minutes.pdf')
+  })
+
+  it('falls back to the original image when no size is large enough', async () => {
+    const { html } = await renderContent(
+      only([
+        {
+          type: 'upload',
+          value: {
+            height: 300,
+            mimeType: 'image/png',
+            variants: {
+              small: { height: 150, url: '/small.png', width: 200 },
+            },
+            url: '/original.png',
+            width: 400,
+          },
+        },
+      ]),
+    )
+    expect(html).toContain('src="https://example.org/original.png"')
+    expect(html).toMatch(/width="400"/)
+  })
+
+  it('surfaces the words of a node it cannot lay out', async () => {
+    const { html } = await renderContent(SAMPLE_ISSUE)
+    expect(html).toContain('Cell one Cell two')
+  })
+
+  it('leaves a block with no renderer out, and names it for the sender', async () => {
+    const { html } = await renderContent(SAMPLE_ISSUE)
+    expect(html).not.toContain('A block the site renders')
+    expect(unrenderedBlockTypes(SAMPLE_ISSUE)).toEqual(['banner'])
+    expect(unrenderedBlockTypes(SAMPLE_ISSUE, { banner: () => null })).toEqual(
+      [],
+    )
+    expect(unrenderedBlockTypes(null)).toEqual([])
+  })
+
+  it('renders a block through the renderer a module supplies', async () => {
+    const { html } = await renderEmail(
+      <RichText
+        blocks={{
+          banner: (fields) => <p data-banner="">{String(fields.content)}</p>,
+        }}
+        content={SAMPLE_ISSUE}
+        site={site}
+        theme={theme}
+      />,
+    )
+    expect(html).toContain('<p data-banner="">A block the site renders</p>')
+  })
+
+  it('paints from the palette and sets alignment from the element', async () => {
+    const { html } = await renderContent(SAMPLE_ISSUE)
+    expect(html).toContain(theme.colors.brand)
+    expect(html).toContain('text-align:center')
+    expect(html).not.toMatch(/#(?:1a1a1a|f6f6f6|6b6b6b)/)
+  })
+
+  it('drops blank paragraphs and renders nothing for a value that is not rich text', async () => {
+    const { html } = await renderContent(SAMPLE_ISSUE)
+    expect(html).not.toMatch(/<p[^>]*>\s*<\/p>/)
+    expect(isRichTextValue(null)).toBe(false)
+    expect(isRichTextValue({ root: {} })).toBe(false)
+    expect(isRichTextValue(SAMPLE_ISSUE)).toBe(true)
+    const { html: empty } = await renderContent('<p>not rich text</p>')
+    expect(empty).not.toContain('not rich text')
+  })
+})

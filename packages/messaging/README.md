@@ -1,218 +1,256 @@
-# Payload Plugin Template
+# @pravahaone/payload-messaging
 
-A template repo to create a [Payload CMS](https://payloadcms.com) plugin.
+Delivery for a Payload 4 site's messages. Email is Payload's own: your app
+sets `config.email` with one of the two adapters Payload ships and the plugin
+wraps it so the sender falls back to the site's own name and address, read at
+send time. A mailing to many people goes through a bulk seam the
+transactional adapter does not cover, with the same guards in front. Text
+messages go through `@elghaied/payload-plugin-sms`'s `payload.sendSMS`,
+which your app installs beside this plugin with its gateway (below). Both
+channels have a development sink. The theme-aware mail kit every message is
+rendered with (the shell, the primitives, a rich-text renderer and
+`renderEmail`) is the `./email` entry. It is a Payload plugin in the shape
+of the first-party ones: your app installs it and passes what it
+holds; the plugin reads no environment variable.
 
-Payload is built with a robust infrastructure intended to support Plugins with ease. This provides a simple, modular, and reusable way for developers to extend the core capabilities of Payload.
+## Install
 
-To build your own Payload plugin, all you need is:
+The package is not on npm. A site installs it from a release on GitHub,
+as the repository's README says under
+[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
 
-- An understanding of the basic Payload concepts
-- And some JavaScript/Typescript experience
+`@pravahaone/shared` comes with it; nothing of the Pravaha platform does,
+and nothing of the SMS plugin. `payload`, Payload's own
+`@payloadcms/richtext-lexical`, `react` and `react-dom` are peers, your
+app's own copies, Payload's in the range `peerDependencies` names. The
+email adapter is your app's: it installs the one it builds (Payload's
+`@payloadcms/email-resend` or `@payloadcms/email-nodemailer`) and sets
+`config.email`. An app that sends texts installs the SMS plugin too.
 
-## Background
+## Text messages
 
-Here is a short recap on how to integrate plugins with Payload, to learn more visit the [plugin overview page](https://payloadcms.com/docs/plugins/overview).
+Messaging sends a text with `sendSms(payload, { to, body })`, which calls
+`payload.sendSMS`, the method `@elghaied/payload-plugin-sms` adds. Your app
+installs that plugin with its gateway (`twilioAdapter(…)` from
+`@elghaied/payload-plugin-sms/twilio`, which needs `twilio`; the
+development `sinkSmsAdapter(dir)`; or its own), and leaves it out where it
+has no gateway. Without it, `smsConfigured(payload)` is false and `sendSms`
+refuses, so a screen that offers texts says they are off rather than
+promising a code. Its log collection and widget stay off: a log would hold
+every one-time code sent. List it before `content`, whose legal check asks
+`smsConfigured` once at boot: a plugin listed after has not yet set
+`payload.sendSMS` then.
 
-### How to install a plugin
+> **The SMS plugin still declares `payload ^3.0.0` as its peer** (0.5.0).
+> Until a release names Payload 4, a Payload 4 host overrides that peer to
+> its own Payload, or npm refuses the install (`ERESOLVE`) and pnpm warns of
+> an unmet peer. With pnpm, in `pnpm-workspace.yaml` (pnpm 10 and later;
+> `pnpm.overrides` in `package.json` before that), pinning the plugin
+> exactly, as this workspace does:
+>
+> ```yaml
+> overrides:
+>   '@elghaied/payload-plugin-sms>payload': <the host's payload version>
+> ```
+>
+> With npm, in `package.json`, where `payload` is a direct dependency:
+>
+> ```json
+> "overrides": { "@elghaied/payload-plugin-sms": { "payload": "$payload" } }
+> ```
+>
+> The Payload 4 range is asked for upstream:
+> [elghaied/payload-plugin-sms](https://github.com/elghaied/payload-plugin-sms/issues).
 
-To install any plugin, simply add it to your payload.config() in the Plugin array.
+## Use
 
 ```ts
-import myPlugin from 'my-plugin'
+import { smsPlugin } from '@elghaied/payload-plugin-sms'
+import { twilioAdapter } from '@elghaied/payload-plugin-sms/twilio'
 
-export const config = buildConfig({
+import { resendAdapter } from '@payloadcms/email-resend'
+import { buildConfig } from 'payload'
+
+import { messagingPlugin, resendBulk } from '@pravahaone/payload-messaging'
+
+export default buildConfig({
+  // ...
+  email: resendAdapter({ apiKey, defaultFromAddress, defaultFromName }),
   plugins: [
-    // You can pass options to the plugin
-    myPlugin({
-      enabled: true,
+    messagingPlugin({
+      mail: {
+        bulk: resendBulk({ apiKey }),
+        sender: {
+          address: 'hello@example.com',
+          name: 'Example Organization',
+        },
+      },
+      site: { name: 'Example Organization' },
     }),
+    smsPlugin({
+      adapter: twilioAdapter({ accountSid, authToken, defaultFrom }),
+      collections: { logs: false },
+      widgets: false,
+    }),
+    // ...every plugin that sends
   ],
 })
 ```
 
-### Initialization
-
-The initialization process goes in the following order:
-
-1. Incoming config is validated
-2. **Plugins execute**
-3. Default options are integrated
-4. Sanitization cleans and validates data
-5. Final config gets initialized
-
-## Building the Plugin
-
-When you build a plugin, you are purely building a feature for your project and then abstracting it outside of the project.
-
-### Template Files
-
-In the Payload [plugin template](https://github.com/payloadcms/payload/tree/main/templates/plugin), you will see a common file structure that is used across all plugins:
-
-1. root folder
-2. /src folder
-3. /dev folder
-
-#### Root
-
-In the root folder, you will see various files that relate to the configuration of the plugin. We set up our environment in a similar manner in Payload core and across other projects, so hopefully these will look familiar:
-
-- **README**.md\* - This contains instructions on how to use the template. When you are ready, update this to contain instructions on how to use your Plugin.
-- **package**.json\* - Contains necessary scripts and dependencies. Overwrite the metadata in this file to describe your Plugin.
-- .**eslint**.config.js - Eslint configuration for reporting on problematic patterns.
-- .**gitignore** - List specific untracked files to omit from Git.
-- .**prettierrc**.json - Configuration for Prettier code formatting.
-- **tsconfig**.json - Configures the compiler options for TypeScript
-- .**swcrc** - Configuration for SWC, a fast compiler that transpiles and bundles TypeScript.
-- **vitest**.config.js - Config file for Vitest, defining how tests are run and how modules are resolved
-
-**IMPORTANT\***: You will need to modify these files.
-
-#### Dev
-
-In the dev folder, you’ll find a basic payload project, created with `npx create-payload-app` and the blank template.
-
-**IMPORTANT**: Make a copy of the `.env.example` file and rename it to `.env`. Update the `DATABASE_URL` to match the database you are using and your plugin name. Update `PAYLOAD_SECRET` to a unique string.
-**You will not be able to run `pnpm/yarn dev` until you have created this `.env` file.**
-
-`myPlugin` has already been added to the `payload.config()` file in this project.
+The plugin reads nothing from the environment. A Pravaha site builds
+the adapters from its own in `src/adapters/delivery.ts`, reads the sender
+and the sink inline, and hands it the site as the platform keeps it,
+`mailSite(config)` from `@pravahaone/core/plugin`: the `meta` global's name
+and contact address, and the look the site's theme gives mail:
 
 ```ts
-plugins: [
-  myPlugin({
-    collections: {
-      posts: true,
-    },
-  }),
-]
-```
+import { bulkMailer, emailAdapter, smsAdapter } from '@/adapters/adapters'
 
-Later when you rename the plugin or add additional options, **make sure to update it here**.
-
-You may wish to add collections or expand the test project depending on the purpose of your plugin. Just make sure to keep this dev environment as simplified as possible - users should be able to install your plugin without additional configuration required.
-
-When you’re ready to start development, initiate the project with `pnpm/npm/yarn dev` and pull up [http://localhost:3000](http://localhost:3000) in your browser.
-
-#### Src
-
-Now that we have our environment setup and we have a dev project ready to - it’s time to build the plugin!
-
-**index.ts**
-
-The essence of a Payload plugin is simply to extend the payload config - and that is exactly what we are doing in this file.
-
-```ts
-export const myPlugin =
-  (pluginOptions: MyPluginConfig) =>
-  (config: Config): Config => {
-    // do cool stuff with the config here
-
-    return config
-  }
-```
-
-First, we receive the existing payload config along with any plugin options.
-
-From here, you can extend the config as you wish.
-
-Finally, you return the config and that is it!
-
-##### Spread Syntax
-
-Spread syntax (or the spread operator) is a feature in JavaScript that uses the dot notation **(...)** to spread elements from arrays, strings, or objects into various contexts.
-
-We are going to use spread syntax to allow us to add data to existing arrays without losing the existing data. It is crucial to spread the existing data correctly – else this can cause adverse behavior and conflicts with Payload config and other plugins.
-
-Let’s say you want to build a plugin that adds a new collection:
-
-```ts
-config.collections = [
-  ...(config.collections || []),
-  // Add additional collections here
-]
-```
-
-First we spread the `config.collections` to ensure that we don’t lose the existing collections, then you can add any additional collections just as you would in a regular payload config.
-
-This same logic is applied to other properties like admin, hooks, globals:
-
-```ts
-config.globals = [
-  ...(config.globals || []),
-  // Add additional globals here
-]
-
-config.hooks = {
-  ...(incomingConfig.hooks || {}),
-  // Add additional hooks here
-}
-```
-
-Some properties will be slightly different to extend, for instance the onInit property:
-
-```ts
-import { onInitExtension } from './onInitExtension' // example file
-
-config.onInit = async (payload) => {
-  if (incomingConfig.onInit) await incomingConfig.onInit(payload)
-  // Add additional onInit code by defining an onInitExtension function
-  onInitExtension(pluginOptions, payload)
-}
-```
-
-If you wish to add to the onInit, you must include the **async/await**. We don’t use spread syntax in this case, instead you must await the existing `onInit` before running additional functionality.
-
-In the template, we have stubbed out some addition `onInit` actions that seeds in a document to the `plugin-collection`, you can use this as a base point to add more actions - and if not needed, feel free to delete it.
-
-##### Types.ts
-
-If your plugin has options, you should define and provide types for these options.
-
-```ts
-export type MyPluginConfig = {
-  /**
-   * List of collections to add a custom field
-   */
-  collections?: Partial<Record<CollectionSlug, true>>
-  /**
-   * Disable the plugin
-   */
-  disabled?: boolean
-}
-```
-
-If possible, include JSDoc comments to describe the options and their types. This allows a developer to see details about the options in their editor.
-
-##### Testing
-
-Having a test suite for your plugin is essential to ensure quality and stability. **Vitest** is a fast, modern testing framework that works seamlessly with Vite and supports TypeScript out of the box.
-
-Vitest organizes tests into test suites and cases, similar to other testing frameworks. We recommend creating individual tests based on the expected behavior of your plugin from start to finish.
-
-Writing tests with Vitest is very straightforward, and you can learn more about how it works in the [Vitest documentation.](https://vitest.dev/)
-
-For this template, we stubbed out `int.spec.ts` in the `dev` folder where you can write your tests.
-
-```ts
-describe('Plugin tests', () => {
-  // Create tests to ensure expected behavior from the plugin
-  it('some condition that must be met', () => {
-   // Write your test logic here
-   expect(...)
-  })
+export default buildConfig({
+  email: emailAdapter,
+  plugins: [
+    ...pravaha(config, …),
+    messagingPlugin({
+      mail: {
+        bulk: bulkMailer,
+        sender: {
+          address: process.env.EMAIL_FROM_ADDRESS,
+          name: process.env.EMAIL_FROM_NAME,
+        },
+        sink: process.env.MAIL_SINK_DIR,
+      },
+      site: mailSite(config),
+    }),
+    ...(smsAdapter
+      ? [
+          smsPlugin({
+            adapter: smsAdapter,
+            collections: { logs: false },
+            widgets: false,
+          }),
+        ]
+      : []),
+    …
+  ],
 })
 ```
 
-## Best practices
+Then, in a module:
 
-With this tutorial and the plugin template, you should have everything you need to start building your own plugin.
-In addition to the setup, here are other best practices aim we follow:
+```ts
+import { renderEmail } from '@pravahaone/payload-messaging/email'
+import {
+  deliverEmail,
+  sendSms,
+  siteEmailContext,
+} from '@pravahaone/payload-messaging/server'
 
-- **Providing an enable / disable option:** For a better user experience, provide a way to disable the plugin without uninstalling it. This is especially important if your plugin adds additional webpack aliases, this will allow you to still let the webpack run to prevent errors.
-- **Include tests in your GitHub CI workflow**: If you’ve configured tests for your package, integrate them into your workflow to run the tests each time you commit to the plugin repository. Learn more about [how to configure tests into your GitHub CI workflow.](https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs)
-- **Publish your finished plugin to NPM**: The best way to share and allow others to use your plugin once it is complete is to publish an NPM package. This process is straightforward and well documented, find out more [creating and publishing a NPM package here.](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/).
-- **Add payload-plugin topic tag**: Apply the tag **payload-plugin **to your GitHub repository. This will boost the visibility of your plugin and ensure it gets listed with [existing payload plugins](https://github.com/topics/payload-plugin).
-- **Use [Semantic Versioning](https://semver.org/) (SemVar)** - With the SemVar system you release version numbers that reflect the nature of changes (major, minor, patch). Ensure all major versions reference their Payload compatibility.
+const context = await siteEmailContext(payload, locale)
+const { html, text } = await renderEmail(<Message context={context} />)
+await deliverEmail(payload, { to, subject, html, text })
+await sendSms(payload, { to, body })
+```
 
-# Questions
+A message that tells of a write, sent from a hook, passes the hook's `req`:
 
-Please contact [Payload](mailto:dev@payloadcms.com) with any questions about using this plugin template.
+```ts
+await deliverEmail(payload, { to, subject, html, text }, { req })
+```
+
+The plugin adds no collection. It registers one job task,
+`messagingDeliverEmail`, which an app's `payload-jobs` schema lists, so an
+app that keeps migrations makes one when it adds the plugin.
+
+## Mail written inside a write
+
+A hook runs inside its write's transaction, before the commit. A message
+sent from one would go out for a write that may still roll back, and the
+response would wait on the provider. Given a `req` with a transaction,
+`deliverEmail` instead queues the rendered message on the `mail` queue in
+that transaction: it commits or rolls back with the write. It is sent by
+the `mail.afterResponse` option once the response is out, and by your
+app's scheduled run of the job queue otherwise, with retries either way.
+A `req` without a transaction (an endpoint after its commit, a job) and no
+`req` at all send at once, as do the sign-in mails. The message is rendered
+when it is queued, so it says what the write did.
+
+A Next app passes Next's `after`; the scheduled run calls Payload's
+`GET /api/payload-jobs/run?allQueues=true` with the cron secret. Outside a
+request (a script, a seed, a test) `after` throws, and the message waits
+for the scheduled run; `deliverQueuedMail(payload)` sends the queue at
+once, which is what a test does before reading the sink.
+
+## Options
+
+Every option is optional; the default is what an unconfigured app gets.
+
+| Option               | Type                                                | Default                               | What it is                                                                                                                                                                                                                                                            |
+| -------------------- | --------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mail.afterResponse` | `(task: () => Promise<void>) => void`               | none                                  | Runs a task once the response to the current request is out: Next's `after`. Mail queued inside a write is sent by it; without it, the scheduled run of the job queue sends it.                                                                                       |
+| `mail.sink`          | `string`                                            | none                                  | A directory every outbound message is also written to, one JSON file each, so a test can read the link or the code it carries. The files are live credentials: development only.                                                                                      |
+| `mail.sender`        | `{ name?, address? }`                               | `site.identity`'s, else the adapter's | Who a message comes from when it names nobody. Deliverability is infrastructure (an editor cannot know which domains are verified), so this wins over the site's own contact address.                                                                                 |
+| `mail.bulk`          | `BulkMailer`: `{ name, batchMax, sendBatch }`       | none                                  | What sends a mailing to many people at once, where the transactional adapter sends one message per call: `resendBulk({ apiKey })`, or an app's own. None: a mailing has nowhere to go and the job that sends it says so, unless the sink is on, which then stands in. |
+| `site.identity`      | `(payload, locale) => Promise<{ name?, address? }>` | none                                  | The site's name and contact address as your app keeps them, read at send time so an editor's rename reaches the next message: the name where `site.name` gives none, and the sender where `mail.sender` gives none.                                                   |
+| `site.name`          | `string`                                            | the origin's host                     | What a message says about the site it comes from, over `site.identity`'s name. Every link is built on Payload's `serverURL`, which the plugin says is missing once at init.                                                                                           |
+| `site.theme`         | `MailTheme`, or `(now: Date) => MailTheme`          | `NEUTRAL_THEME`                       | The look mail wears: the colors as hex, serif or sans headings, the corner radius and rule width. A function is asked at each send, so a seasonal palette reaches the mail sent while it is open.                                                                     |
+
+The site's variables are `EMAIL_ADAPTER` (`resend` or `nodemailer`;
+unset, `resend` when `RESEND_API_KEY` is set), `RESEND_API_KEY`, the
+`SMTP_*` variables (`HOST`, `PORT`, `USER`, `PASS`, `SECURE`),
+`EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `MAIL_SINK_DIR`, `SMS_PROVIDER`
+(`none`, `sink`, `twilio`), `SMS_SINK_DIR` and the `TWILIO_*` variables
+(`ACCOUNT_SID`, `AUTH_TOKEN`, `FROM` or `MESSAGING_SERVICE_SID`), read in
+its `src/adapters/delivery.ts` and by the platform's boot report; the
+plugin reads none. An adapter or gateway
+named without what it needs is refused at boot, naming the variable;
+Nodemailer in particular is never built without a host, since given none it
+would open a test account on a stranger's server.
+
+## What an app reads
+
+From `@pravahaone/payload-messaging/server`: `deliverEmail`, `deliverQueuedMail`,
+`deliverBatch`, `hasBulkTransport`, `batchMaxOf`, `siteEmailContext`,
+`emailSender`, `sendSms`, `smsConfigured`, `smsSegments`,
+`messagingOptions` and `formatMessage`. From the root:
+`messagingOptions(payload)` (the resolved options), `MESSAGING_PLUGIN_SLUG`
+(the slug other plugins find it by), what an app passes as an option:
+`resendBulk` and the `BulkMailer` it makes, the `SiteIdentity` and
+`MailTheme` types and `NEUTRAL_THEME`, and `sinkSmsAdapter`, the SMS
+plugin's development gateway.
+
+## Subpaths
+
+| Import                                 | Runs in | Holds                                                                                                                                                    |
+| -------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/payload-messaging`        | server  | `messagingPlugin`, the options, `resendBulk`, `sinkSmsAdapter`, the `BulkMailer`, `SiteIdentity` and `MailTheme` types, `NEUTRAL_THEME`                  |
+| `@pravahaone/payload-messaging/server` | server  | The send paths with their guards, the mail queue, the site context, the sender, `sendSms`, `smsConfigured`, `formatMessage`                              |
+| `@pravahaone/payload-messaging/email`  | server  | The mail kit: `emailTheme`, `emailKit` (the layout, the footers and the primitives, themed), `RichText`, `renderEmail`, `emailMessages`, `formatMessage` |
+
+## In an app that is not Pravaha
+
+The plugin imports nothing of the platform and tells it nothing: Pravaha's
+boot report and legal documents read its resolved options from core. The
+sender is the
+`mail.sender` option, else `site.identity`'s, else the adapter's
+defaults; the site's name the `site` option's, else the origin's host;
+the look `NEUTRAL_THEME`. `dev/standalone.config.ts` in the source tree is
+that app, with its own adapter, sender and site and no SMS plugin; its
+suite is what the shape is held to, and the packed tarball, installed into
+a bare project, sends one mail through an app's adapter
+(`pnpm check:install`).
+
+The other plugins that mail (content, donation, location, payment,
+profile, reservation, store, subscription) send through this one. Listed
+without it, they still send, at once rather than after the write commits
+and without the site's sender, and the first send says so in the log.
+
+## Development
+
+The package is built with `swc` for JavaScript and `tsc` for declarations
+into `dist/`, which is what the tarball carries with `messages/`; in the
+workspace every subpath resolves to `src/`. `pnpm build`, `pnpm check`,
+`pnpm test:unit` (the kit's rendering, the bulk seam, the options, the
+Nodemailer adapter against an SMTP server the suite runs),
+`pnpm test:int` (needs Postgres; see `vitest.int.config.ts`). `pnpm dev`
+starts the `react-email` preview server over `emails/`. The `dev/` Payload
+apps and the suites are not published.
