@@ -1,0 +1,107 @@
+{
+  "name": "@pravahaone/payload-translate",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Machine translation for a Payload site's localized content: the sync of every locale against the default one tracked on each document, a job that fills empty locales from the default through a vendor a host passes as an adapter, and a stale badge in the admin.",
+  "keywords": [
+    "cms",
+    "i18n",
+    "localization",
+    "payload",
+    "payload-plugin",
+    "pravaha",
+    "translation"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/translate#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/translate"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client/index.ts",
+    "./translations/languages/all": "./src/translations/index.ts",
+    "./translations/languages/*": "./src/translations/languages/*.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./client": {
+        "types": "./dist/client/index.d.ts",
+        "import": "./dist/client/index.js",
+        "default": "./dist/client/index.js"
+      },
+      "./translations/languages/all": {
+        "types": "./dist/translations/index.d.ts",
+        "import": "./dist/translations/index.js",
+        "default": "./dist/translations/index.js"
+      },
+      "./translations/languages/*": {
+        "types": "./dist/translations/languages/*.d.ts",
+        "import": "./dist/translations/languages/*.js",
+        "default": "./dist/translations/languages/*.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types",
+    "check:types": "tsc --noEmit",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "generate:types": "pnpm payload generate:types",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "payload": "PAYLOAD_CONFIG_PATH=dev/payload.config.ts payload",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit && pnpm run test:int",
+    "test:int": "vitest run --config vitest.int.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@google-cloud/translate": "^10.3.0",
+    "@pravahaone/shared": "workspace:*",
+    "entities": "^8.1.0"
+  },
+  "devDependencies": {
+    "@payloadcms/db-postgres": "catalog:payload",
+    "@payloadcms/richtext-lexical": "catalog:payload",
+    "@payloadcms/translations": "catalog:payload",
+    "@payloadcms/ui": "catalog:payload",
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
+    "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@typescript/native": "catalog:",
+    "payload": "catalog:payload",
+    "react": "catalog:",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@payloadcms/translations": "catalog:peers",
+    "@payloadcms/ui": "catalog:peers",
+    "payload": "catalog:peers",
+    "react": "catalog:peers"
+  }
+}

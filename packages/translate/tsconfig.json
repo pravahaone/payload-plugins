@@ -1,0 +1,15 @@
+{
+  "extends": "@pravahaone/typescript-config/react-library.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "dev/**/*.ts",
+    "test/**/*.ts",
+    "vitest.config.ts",
+    "vitest.int.config.ts"
+  ],
+  "exclude": ["dev/payload-types.ts", "dev/standalone-types.ts"]
+}
