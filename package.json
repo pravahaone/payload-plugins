@@ -27,12 +27,12 @@
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "tailwindcss": "catalog:",
-    "turbo": "^2.11.8",
+    "turbo": "^2.11.10",
     "typescript": "catalog:"
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
     "pnpm": ">=12.6.0"
   },
-  "packageManager": "pnpm@12.14.0"
+  "packageManager": "pnpm@12.15.0"
 }

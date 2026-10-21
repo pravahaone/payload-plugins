@@ -1,0 +1,196 @@
+{
+  "content": {
+    "nav": {
+      "main": "मुख्य",
+      "openMenu": "मेनू खोलें",
+      "closeMenu": "मेनू बंद करें",
+      "submenu": "{label} उप-मेनू",
+      "overview": "{label} का परिचय",
+      "home": "मुखपृष्ठ"
+    },
+    "notice": {
+      "label": "सूचना",
+      "urgentLabel": "महत्वपूर्ण सूचना",
+      "dismiss": "यह सूचना हटाएँ"
+    },
+    "search": {
+      "title": "खोज",
+      "open": "खोजें",
+      "dialog": "साइट में खोज",
+      "inputLabel": "पृष्ठों, पोस्ट और कानूनी दस्तावेज़ों में खोजें",
+      "placeholder": "खोजें…",
+      "fieldLabel": "खोजें",
+      "fieldPlaceholder": "खोजें",
+      "submit": "खोजें",
+      "searching": "खोज जारी है…",
+      "unavailable": "खोज अभी उपलब्ध नहीं है।",
+      "prompt": "पृष्ठों, पोस्ट और कानूनी दस्तावेज़ों में खोजने के लिए लिखें।",
+      "keepTyping": "लिखते रहें…",
+      "nothing": "“{query}” से कुछ मेल नहीं खाता। उन्नत खोज आज़माएँ।",
+      "advanced": "उन्नत खोज",
+      "advancedFor": "“{query}” के लिए उन्नत खोज",
+      "more": "और",
+      "noResults": "कोई परिणाम नहीं मिला।",
+      "found": "{count} परिणाम।",
+      "elsewhere": "{language} में {count} परिणाम।",
+      "searchIn": "{language} में खोजें",
+      "metaTitle": "{site} में खोज",
+      "groups": {
+        "pages": "पृष्ठ",
+        "posts": "पोस्ट",
+        "legal": "कानूनी दस्तावेज़",
+        "albums": "एल्बम"
+      }
+    },
+    "posts": {
+      "title": "पोस्ट",
+      "author": "लेखक",
+      "published": "प्रकाशन की तिथि",
+      "untitledTag": "बिना शीर्षक का टैग",
+      "none": "अभी तक कुछ प्रकाशित नहीं हुआ है।",
+      "showing": "{total, plural, one {# पोस्ट} other {# पोस्ट}} में से {start}–{end} दिखाए जा रहे हैं",
+      "edit": "पोस्ट संपादित करें",
+      "metaTitle": "{site} की पोस्ट",
+      "metaTitlePage": "{site} की पोस्ट, पृष्ठ {page}",
+      "metaTitleOf": "{site} की {section}",
+      "metaTitlePageOf": "{site} की {section}, पृष्ठ {page}"
+    },
+    "pages": {
+      "edit": "पृष्ठ संपादित करें",
+      "notFound": "यह पृष्ठ नहीं मिला।",
+      "goHome": "मुखपृष्ठ पर जाएँ",
+      "failed": "यह पृष्ठ लोड नहीं हो सका।",
+      "retry": "फिर से कोशिश करें"
+    },
+    "pagination": {
+      "label": "पृष्ठ क्रम",
+      "previous": "पिछला",
+      "next": "अगला",
+      "previousPage": "पिछले पृष्ठ पर जाएँ",
+      "nextPage": "अगले पृष्ठ पर जाएँ"
+    },
+    "form": {
+      "required": "(आवश्यक)",
+      "requiredError": "यह फ़ील्ड आवश्यक है",
+      "loading": "लोड हो रहा है, कृपया प्रतीक्षा करें...",
+      "failed": "कुछ गड़बड़ हो गई।",
+      "serverError": "फ़ॉर्म भेजा नहीं जा सका।",
+      "captchaMissing": "यह जाँच अभी पूरी नहीं हुई है कि आप एक व्यक्ति हैं। यदि कोई चुनौती दिख रही है, तो उसे पूरा करें और फिर से प्रयास करें।",
+      "refusals": {
+        "captcha": "सत्यापन विफल रहा। कृपया चुनौती पूरी करें और फिर से कोशिश करें।",
+        "notSent": "फ़ॉर्म भेजा नहीं जा सका।",
+        "tooMany": "यह फ़ॉर्म पिछले कुछ मिनटों में कई बार भेजा गया है। कृपया थोड़ी देर में फिर से कोशिश करें।"
+      },
+      "noMatch": "कोई मेल नहीं मिला।",
+      "openAnswer": "पेज खोलें",
+      "mayAnswer": "ये पेज शायद पहले से इसका उत्तर देते हैं:"
+    },
+    "video": {
+      "play": "पृष्ठभूमि वीडियो चलाएँ",
+      "pause": "पृष्ठभूमि वीडियो रोकें"
+    },
+    "staff": {
+      "label": "कर्मचारी",
+      "dashboard": "डैशबोर्ड",
+      "exitPreview": "पूर्वावलोकन से बाहर निकलें"
+    },
+    "legal": {
+      "version": "संस्करण {version}",
+      "versionEffective": "संस्करण {version} · {date} से प्रभावी"
+    },
+    "siteFallback": "वेबसाइट",
+    "records": {
+      "posts": "{count, plural, one {# पोस्ट जो आपने लिखी} other {# पोस्ट जो आपने लिखीं}}"
+    },
+    "toast": {
+      "dismiss": "हटाएँ",
+      "region": "सूचनाएँ"
+    },
+    "listing": {
+      "groups": {
+        "pages": "पृष्ठ",
+        "posts": "पोस्ट",
+        "biographies": "जीवनियाँ",
+        "places": "स्थान",
+        "facilities": "सुविधाएँ",
+        "albums": "एल्बम",
+        "photos": "फ़ोटो",
+        "timelineEntries": "समयरेखा",
+        "quotes": "उद्धरण"
+      },
+      "subscribe": "कैलेंडर की सदस्यता लें",
+      "nothingThatDay": "उस दिन कुछ नहीं है।",
+      "circa": "लगभग {date}",
+      "map": {
+        "show": "मानचित्र दिखाएँ",
+        "loadsFrom": "मानचित्र {host} से बनता है; इसे दिखाने पर उनसे टाइलें माँगी जाती हैं।",
+        "places": "मानचित्र पर स्थान",
+        "close": "बंद करें",
+        "zoomIn": "ज़ूम इन",
+        "zoomOut": "ज़ूम आउट",
+        "attribution": "श्रेय दिखाएँ या छिपाएँ",
+        "title": "मानचित्र"
+      }
+    },
+    "postKinds": {
+      "article": {
+        "title": "लेख"
+      },
+      "announcement": {
+        "title": "घोषणाएँ"
+      },
+      "report": {
+        "title": "रिपोर्टें"
+      }
+    },
+    "feeds": {
+      "heading": "फ़ीड",
+      "posts": "{site}: सभी पोस्ट",
+      "kind": "{site}: {subject}",
+      "tag": "{site}: {subject} पर पोस्ट",
+      "location": "{site}: {subject} से पोस्ट",
+      "section": "{site}: {subject}",
+      "description": "{site} जो प्रकाशित करता है, प्रकाशित होते ही।",
+      "allPosts": "सभी पोस्ट",
+      "publicationsLink": "प्रकाशन"
+    },
+    "blocks": {
+      "download": "डाउनलोड",
+      "play": "{title} चलाएँ",
+      "copy": "कॉपी करें",
+      "copied": "कॉपी हो गया"
+    },
+    "albums": {
+      "title": "फ़ोटो एल्बम",
+      "intro": "कार्यक्रमों और रोज़मर्रा की ज़िंदगी की तस्वीरें।",
+      "empty": "अभी कोई एल्बम नहीं है।",
+      "photoCount": "{count, plural, one {# फ़ोटो} other {# फ़ोटो}}",
+      "noPhotos": "इस एल्बम में अभी कोई फ़ोटो नहीं है।",
+      "signInForMore": "इस एल्बम की सभी फ़ोटो देखने के लिए <link>साइन इन करें</link>।",
+      "signInTitle": "यह एल्बम देखने के लिए साइन इन करें",
+      "signInBody": "यह एल्बम साइन इन किए हुए सदस्यों के लिए है।",
+      "signIn": "साइन इन करें",
+      "removal": "क्या आप यहाँ किसी फ़ोटो में नहीं दिखना चाहेंगे? <link>हमसे उसे हटाने को कहें</link>।",
+      "lightbox": {
+        "carousel": "फ़ोटो",
+        "close": "बंद करें",
+        "gallery": "फ़ोटो गैलरी",
+        "lightbox": "फ़ोटो दर्शक",
+        "next": "अगली फ़ोटो",
+        "position": "{total} में से {index}",
+        "previous": "पिछली फ़ोटो",
+        "slide": "फ़ोटो"
+      }
+    },
+    "facts": {
+      "born": "जन्म",
+      "died": "निधन",
+      "earlierName": "पूर्व नाम",
+      "tenure": "कार्यकाल"
+    },
+    "quote": {
+      "readAloud": "उच्चारण में पढ़ें",
+      "translatedBy": "अनुवाद: {translator}"
+    }
+  }
+}

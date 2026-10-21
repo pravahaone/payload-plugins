@@ -1,0 +1,22 @@
+/**
+ * The plugin's admin panel components, referenced from field configs by
+ * import-map path (`@pravahaone/payload-content/client#Name`).
+ *
+ * @packageDocumentation
+ */
+export {
+  CtaRowLabel,
+  GroupRowLabel,
+  ItemRowLabel,
+  NavItemRowLabel,
+  NoticeRowLabel,
+} from './header-row-labels'
+export {
+  NavigationGroupsLabel,
+  NavigationLinksLabel,
+  SocialLinksLabel,
+  UtilityLinksLabel,
+} from './footer-row-labels'
+export { GeneratePoster } from './generate-poster'
+export { LegalPolicyCheck } from './legal-policy-check'
+export { RegistrySelect } from './registry-select'

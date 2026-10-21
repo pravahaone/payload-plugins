@@ -1,0 +1,98 @@
+import type { MetadataRoute } from 'next'
+
+import type { CollectionSlug, Payload, TypedLocale } from 'payload'
+
+import { defaultLocaleOf, siteLocaleCodesOf } from '../locales'
+import { searchableEntries } from '../search/config'
+
+/**
+ * Returns whether a collection keeps the translate plugin's
+ * `localeSyncedAt`, which says whether a locale was ever written.
+ */
+const tracksTranslation = (payload: Payload, collection: string): boolean =>
+  Boolean(
+    payload.collections[
+      collection as CollectionSlug
+    ]?.config.flattenedFields.some((field) => field.name === 'localeSyncedAt'),
+  )
+
+type Row = {
+  address: string
+  languages: Map<string, string>
+  lastModified: string
+}
+
+/**
+ * Returns the sitemap's reader: every published document of every
+ * searchable collection, in each locale it is written in, each entry
+ * naming all its locales, itself included, and `x-default` for the default
+ * locale, since Google ignores a cluster whose members do not all list the
+ * same set. A locale a document was never translated into (no
+ * `localeSyncedAt` there) is left out, since its page is a duplicate of
+ * the default locale's. Read as a visitor, one query per collection per
+ * locale.
+ */
+export const createSitemap =
+  (getPayload: () => Promise<Payload>) =>
+  async (): Promise<MetadataRoute.Sitemap> => {
+    const payload = await getPayload()
+    const locales = siteLocaleCodesOf(payload)
+    const defaultLocale = defaultLocaleOf(payload)
+    const origin = payload.config.serverURL
+    const rows = new Map<string, Row>()
+
+    for (const entry of searchableEntries(payload)) {
+      const tracked = tracksTranslation(payload, entry.collection)
+      const addressField = entry.addressField ?? 'slug'
+      for (const locale of locales) {
+        const { docs } = await payload.find({
+          collection: entry.collection as CollectionSlug,
+          depth: 0,
+          fallbackLocale: false,
+          limit: 0,
+          locale: locale as TypedLocale,
+          overrideAccess: false,
+          pagination: false,
+          select: {
+            [addressField]: true,
+            ...(tracked ? { localeSyncedAt: true } : {}),
+            updatedAt: true,
+          } as never,
+          // A collection that does not publish says which of it is public.
+          ...(entry.publicWhere ? { where: entry.publicWhere } : {}),
+        })
+        for (const doc of docs as unknown as Record<string, unknown>[]) {
+          const address = doc[addressField]
+          if (typeof address !== 'string' || !address) continue
+          if (tracked && locale !== defaultLocale && !doc.localeSyncedAt)
+            continue
+          const href = entry.href(locales, address, locale)
+          if (!href) continue
+          const key = `${entry.collection}:${String(doc.id)}`
+          const row = rows.get(key) ?? {
+            address,
+            languages: new Map<string, string>(),
+            lastModified:
+              typeof doc.updatedAt === 'string'
+                ? doc.updatedAt
+                : new Date().toISOString(),
+          }
+          row.languages.set(locale, `${origin}${href}`)
+          rows.set(key, row)
+        }
+      }
+    }
+
+    return [...rows.values()].flatMap(({ languages, lastModified }) => {
+      const fallback = languages.get(defaultLocale)
+      const set = Object.fromEntries([
+        ...languages.entries(),
+        ...(fallback ? [['x-default', fallback] as const] : []),
+      ])
+      return [...languages.values()].map((url) => ({
+        alternates: { languages: set },
+        lastModified,
+        url,
+      }))
+    })
+  }

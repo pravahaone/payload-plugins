@@ -1,0 +1,196 @@
+{
+  "content": {
+    "nav": {
+      "main": "Main",
+      "openMenu": "Open menu",
+      "closeMenu": "Close menu",
+      "submenu": "{label} submenu",
+      "overview": "{label} overview",
+      "home": "Home"
+    },
+    "notice": {
+      "label": "Notice",
+      "urgentLabel": "Important notice",
+      "dismiss": "Dismiss this notice"
+    },
+    "search": {
+      "title": "Search",
+      "open": "Search",
+      "dialog": "Site search",
+      "inputLabel": "Search pages, posts and legal documents",
+      "placeholder": "Search…",
+      "fieldLabel": "Search",
+      "fieldPlaceholder": "Search",
+      "submit": "Search",
+      "searching": "Searching…",
+      "unavailable": "Search is unavailable right now.",
+      "prompt": "Type to search pages, posts and legal documents.",
+      "keepTyping": "Keep typing…",
+      "nothing": "Nothing matches “{query}”. Try advanced search.",
+      "advanced": "Advanced search",
+      "advancedFor": "Advanced search for “{query}”",
+      "more": "More",
+      "noResults": "No results found.",
+      "found": "{count, plural, one {# result} other {# results}}.",
+      "elsewhere": "{count, plural, one {# result} other {# results}} in {language}.",
+      "searchIn": "Search in {language}",
+      "metaTitle": "{site} Search",
+      "groups": {
+        "pages": "Pages",
+        "posts": "Posts",
+        "legal": "Legal",
+        "albums": "Albums"
+      }
+    },
+    "posts": {
+      "title": "Posts",
+      "author": "Author",
+      "published": "Date Published",
+      "untitledTag": "Untitled tag",
+      "none": "Nothing has been posted yet.",
+      "showing": "Showing {start}–{end} of {total, plural, one {# post} other {# posts}}",
+      "edit": "Edit post",
+      "metaTitle": "{site} Posts",
+      "metaTitlePage": "{site} Posts Page {page}",
+      "metaTitleOf": "{site} {section}",
+      "metaTitlePageOf": "{site} {section} Page {page}"
+    },
+    "pages": {
+      "edit": "Edit page",
+      "notFound": "This page could not be found.",
+      "goHome": "Go home",
+      "failed": "This page could not load.",
+      "retry": "Try again"
+    },
+    "pagination": {
+      "label": "Pagination",
+      "previous": "Previous",
+      "next": "Next",
+      "previousPage": "Go to previous page",
+      "nextPage": "Go to next page"
+    },
+    "form": {
+      "required": "(required)",
+      "requiredError": "This field is required",
+      "loading": "Loading, please wait...",
+      "failed": "Something went wrong.",
+      "serverError": "The form could not be sent.",
+      "captchaMissing": "The check that you are a person has not finished. If a challenge is showing, complete it, then try again.",
+      "refusals": {
+        "captcha": "Verification failed. Please complete the challenge and try again.",
+        "notSent": "The form could not be sent.",
+        "tooMany": "This form has been sent many times in the last few minutes. Please try again shortly."
+      },
+      "noMatch": "Nothing matches.",
+      "openAnswer": "Open the page",
+      "mayAnswer": "These pages may already answer it:"
+    },
+    "video": {
+      "play": "Play background video",
+      "pause": "Pause background video"
+    },
+    "staff": {
+      "label": "Staff",
+      "dashboard": "Dashboard",
+      "exitPreview": "Exit preview"
+    },
+    "legal": {
+      "version": "Version {version}",
+      "versionEffective": "Version {version} · Effective {date}"
+    },
+    "siteFallback": "Website",
+    "records": {
+      "posts": "{count, plural, one {# post you wrote} other {# posts you wrote}}"
+    },
+    "toast": {
+      "dismiss": "Dismiss",
+      "region": "Notifications"
+    },
+    "listing": {
+      "groups": {
+        "pages": "Pages",
+        "posts": "Posts",
+        "biographies": "Biographies",
+        "places": "Places",
+        "facilities": "Facilities",
+        "albums": "Albums",
+        "photos": "Photos",
+        "timelineEntries": "Timeline",
+        "quotes": "Quotes"
+      },
+      "subscribe": "Subscribe to the calendar",
+      "nothingThatDay": "Nothing on that day.",
+      "circa": "c. {date}",
+      "map": {
+        "show": "Show the map",
+        "loadsFrom": "The map is drawn from {host}; showing it asks them for the tiles.",
+        "places": "The places on the map",
+        "close": "Close",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "attribution": "Show or hide the credits",
+        "title": "Map"
+      }
+    },
+    "postKinds": {
+      "article": {
+        "title": "Articles"
+      },
+      "announcement": {
+        "title": "Announcements"
+      },
+      "report": {
+        "title": "Reports"
+      }
+    },
+    "feeds": {
+      "heading": "Feeds",
+      "posts": "{site}: all posts",
+      "kind": "{site}: {subject}",
+      "tag": "{site}: posts on {subject}",
+      "location": "{site}: posts from {subject}",
+      "section": "{site}: {subject}",
+      "description": "What {site} publishes, as it is published.",
+      "allPosts": "All posts",
+      "publicationsLink": "Publications"
+    },
+    "blocks": {
+      "download": "download",
+      "play": "Play {title}",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+    "albums": {
+      "title": "Photo albums",
+      "intro": "Photos from events and everyday life.",
+      "empty": "There are no albums yet.",
+      "photoCount": "{count, plural, one {# photo} other {# photos}}",
+      "noPhotos": "There are no photos in this album yet.",
+      "signInForMore": "<link>Sign in</link> to see all the photos in this album.",
+      "signInTitle": "Sign in to see this album",
+      "signInBody": "This album is for signed-in members.",
+      "signIn": "Sign in",
+      "removal": "Would you rather not appear in a photo here? <link>Ask us to remove it</link>.",
+      "lightbox": {
+        "carousel": "Photos",
+        "close": "Close",
+        "gallery": "Photo gallery",
+        "lightbox": "Photo viewer",
+        "next": "Next photo",
+        "position": "{index} of {total}",
+        "previous": "Previous photo",
+        "slide": "Photo"
+      }
+    },
+    "facts": {
+      "born": "Born",
+      "died": "Died",
+      "earlierName": "Earlier name",
+      "tenure": "Tenure"
+    },
+    "quote": {
+      "readAloud": "Read it aloud",
+      "translatedBy": "Translation: {translator}"
+    }
+  }
+}

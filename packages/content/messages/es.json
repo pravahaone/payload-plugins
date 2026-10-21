@@ -1,0 +1,196 @@
+{
+  "content": {
+    "nav": {
+      "main": "Principal",
+      "openMenu": "Abrir el menú",
+      "closeMenu": "Cerrar el menú",
+      "submenu": "Submenú de {label}",
+      "overview": "{label}: vista general",
+      "home": "Inicio"
+    },
+    "notice": {
+      "label": "Aviso",
+      "urgentLabel": "Aviso importante",
+      "dismiss": "Descartar este aviso"
+    },
+    "search": {
+      "title": "Buscar",
+      "open": "Buscar",
+      "dialog": "Búsqueda en el sitio",
+      "inputLabel": "Buscar en páginas, entradas y documentos legales",
+      "placeholder": "Buscar…",
+      "fieldLabel": "Buscar",
+      "fieldPlaceholder": "Buscar",
+      "submit": "Buscar",
+      "searching": "Buscando…",
+      "unavailable": "La búsqueda no está disponible en este momento.",
+      "prompt": "Escribe para buscar en páginas, entradas y documentos legales.",
+      "keepTyping": "Sigue escribiendo…",
+      "nothing": "Nada coincide con «{query}». Prueba la búsqueda avanzada.",
+      "advanced": "Búsqueda avanzada",
+      "advancedFor": "Búsqueda avanzada de «{query}»",
+      "more": "Más",
+      "noResults": "No se encontraron resultados.",
+      "found": "{count, plural, one {# resultado} other {# resultados}}.",
+      "elsewhere": "{count, plural, one {# resultado} other {# resultados}} en {language}.",
+      "searchIn": "Buscar en {language}",
+      "metaTitle": "Buscar en {site}",
+      "groups": {
+        "pages": "Páginas",
+        "posts": "Entradas",
+        "legal": "Documentos legales",
+        "albums": "Álbumes"
+      }
+    },
+    "posts": {
+      "title": "Entradas",
+      "author": "Autor",
+      "published": "Fecha de publicación",
+      "untitledTag": "Etiqueta sin título",
+      "none": "Todavía no se ha publicado nada.",
+      "showing": "Mostrando {start}–{end} de {total, plural, one {# entrada} other {# entradas}}",
+      "edit": "Editar la entrada",
+      "metaTitle": "Entradas de {site}",
+      "metaTitlePage": "Entradas de {site}, página {page}",
+      "metaTitleOf": "{section} de {site}",
+      "metaTitlePageOf": "{section} de {site}, página {page}"
+    },
+    "pages": {
+      "edit": "Editar la página",
+      "notFound": "No se pudo encontrar esta página.",
+      "goHome": "Ir al inicio",
+      "failed": "No se pudo cargar esta página.",
+      "retry": "Reintentar"
+    },
+    "pagination": {
+      "label": "Paginación",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "previousPage": "Ir a la página anterior",
+      "nextPage": "Ir a la página siguiente"
+    },
+    "form": {
+      "required": "(obligatorio)",
+      "requiredError": "Este campo es obligatorio",
+      "loading": "Cargando, espera un momento...",
+      "failed": "Algo salió mal.",
+      "serverError": "No se pudo enviar el formulario.",
+      "captchaMissing": "La comprobación de que es usted una persona aún no ha terminado. Si aparece un desafío, complételo y vuelva a intentarlo.",
+      "refusals": {
+        "captcha": "La verificación falló. Complete el desafío e inténtelo de nuevo.",
+        "notSent": "No se pudo enviar el formulario.",
+        "tooMany": "Este formulario se ha enviado muchas veces en los últimos minutos. Inténtelo de nuevo en breve."
+      },
+      "noMatch": "No hay coincidencias.",
+      "openAnswer": "Abrir la página",
+      "mayAnswer": "Estas páginas quizá ya lo respondan:"
+    },
+    "video": {
+      "play": "Reproducir el vídeo de fondo",
+      "pause": "Pausar el vídeo de fondo"
+    },
+    "staff": {
+      "label": "Personal",
+      "dashboard": "Panel",
+      "exitPreview": "Salir de la vista previa"
+    },
+    "legal": {
+      "version": "Versión {version}",
+      "versionEffective": "Versión {version} · En vigor desde el {date}"
+    },
+    "siteFallback": "Sitio web",
+    "records": {
+      "posts": "{count, plural, one {# publicación que escribiste} other {# publicaciones que escribiste}}"
+    },
+    "toast": {
+      "dismiss": "Descartar",
+      "region": "Notificaciones"
+    },
+    "listing": {
+      "groups": {
+        "pages": "Páginas",
+        "posts": "Entradas",
+        "biographies": "Biografías",
+        "places": "Lugares",
+        "facilities": "Instalaciones",
+        "albums": "Álbumes",
+        "photos": "Fotos",
+        "timelineEntries": "Cronología",
+        "quotes": "Citas"
+      },
+      "subscribe": "Suscribirse al calendario",
+      "nothingThatDay": "Nada ese día.",
+      "circa": "hacia {date}",
+      "map": {
+        "show": "Mostrar el mapa",
+        "loadsFrom": "El mapa se dibuja desde {host}; al mostrarlo se le piden los mosaicos.",
+        "places": "Los lugares del mapa",
+        "close": "Cerrar",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "attribution": "Mostrar u ocultar los créditos",
+        "title": "Mapa"
+      }
+    },
+    "postKinds": {
+      "article": {
+        "title": "Artículos"
+      },
+      "announcement": {
+        "title": "Anuncios"
+      },
+      "report": {
+        "title": "Informes"
+      }
+    },
+    "feeds": {
+      "heading": "Fuentes",
+      "posts": "{site}: todas las publicaciones",
+      "kind": "{site}: {subject}",
+      "tag": "{site}: entradas sobre {subject}",
+      "location": "{site}: entradas de {subject}",
+      "section": "{site}: {subject}",
+      "description": "Lo que {site} publica, a medida que se publica.",
+      "allPosts": "Todas las entradas",
+      "publicationsLink": "Publicaciones"
+    },
+    "blocks": {
+      "download": "descargar",
+      "play": "Reproducir {title}",
+      "copy": "Copiar",
+      "copied": "Copiado"
+    },
+    "albums": {
+      "title": "Álbumes de fotos",
+      "intro": "Fotos de eventos y del día a día.",
+      "empty": "Todavía no hay álbumes.",
+      "photoCount": "{count, plural, one {# foto} other {# fotos}}",
+      "noPhotos": "Todavía no hay fotos en este álbum.",
+      "signInForMore": "<link>Inicia sesión</link> para ver todas las fotos de este álbum.",
+      "signInTitle": "Inicia sesión para ver este álbum",
+      "signInBody": "Este álbum es para los miembros que han iniciado sesión.",
+      "signIn": "Iniciar sesión",
+      "removal": "¿Prefieres no aparecer en una foto de aquí? <link>Pídenos que la retiremos</link>.",
+      "lightbox": {
+        "carousel": "Fotos",
+        "close": "Cerrar",
+        "gallery": "Galería de fotos",
+        "lightbox": "Visor de fotos",
+        "next": "Foto siguiente",
+        "position": "{index} de {total}",
+        "previous": "Foto anterior",
+        "slide": "Foto"
+      }
+    },
+    "facts": {
+      "born": "Nacimiento",
+      "died": "Fallecimiento",
+      "earlierName": "Nombre anterior",
+      "tenure": "Mandato"
+    },
+    "quote": {
+      "readAloud": "Léelo en voz alta",
+      "translatedBy": "Traducción: {translator}"
+    }
+  }
+}

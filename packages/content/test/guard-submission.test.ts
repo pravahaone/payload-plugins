@@ -1,0 +1,142 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { FORM_HONEYPOT, guardSubmission } from '../src/forms/guard-submission'
+import { resolveContentOptions } from '../src/options'
+
+type Args = Parameters<typeof guardSubmission>[0]
+
+/** The site's captcha check the module was installed with; none by default. */
+let verify:
+  | ((token: null | string, action: string) => Promise<{ ok: boolean }>)
+  | undefined
+
+const request = ({
+  api = 'REST',
+  body = {},
+  recent = 0,
+  token,
+  user = null,
+}: {
+  api?: 'local' | 'REST'
+  body?: Record<string, unknown>
+  recent?: number
+  token?: string
+  user?: null | { id: number }
+} = {}) => {
+  const count = vi.fn(async () => ({ totalDocs: recent }))
+  const req = {
+    data: body,
+    headers: new Headers(token ? { 'x-captcha-response': token } : {}),
+    payload: {
+      collections: {},
+      config: {
+        custom: {
+          'pravaha.content': resolveContentOptions({
+            captcha: { verify },
+          }),
+        },
+      },
+      count,
+      logger: { warn: vi.fn() },
+    },
+    payloadAPI: api,
+    user,
+  }
+  return { count, req: req as unknown as Args['req'] }
+}
+
+const guard = (req: Args['req'], operation: 'create' | 'update' = 'create') =>
+  guardSubmission({
+    collection: {} as Args['collection'],
+    context: {},
+    data: { form: 7, submissionData: [] },
+    operation,
+    req,
+  } as Args)
+
+const refusal = async (run: Promise<unknown>) => {
+  try {
+    await run
+  } catch (error) {
+    const { data, status } = error as {
+      data: { refusal: { key: string } }
+      status: number
+    }
+    return { key: data.refusal.key, status }
+  }
+  return null
+}
+
+afterEach(() => {
+  verify = undefined
+})
+
+describe('guardSubmission', () => {
+  it('lets a visitor through where no challenge is configured', async () => {
+    const { count, req } = request()
+    await expect(guard(req)).resolves.toMatchObject({ form: 7 })
+    expect(count).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a filled honeypot with the sentence any failure gets', async () => {
+    const { req } = request({
+      body: { [FORM_HONEYPOT]: 'https://spam.example' },
+    })
+    expect(await refusal(guard(req))).toEqual({
+      key: 'content.form.refusals.notSent',
+      status: 400,
+    })
+  })
+
+  it('refuses a visitor the app’s check refuses', async () => {
+    verify = async (token) => ({ ok: Boolean(token) })
+    const { count, req } = request()
+    expect(await refusal(guard(req))).toEqual({
+      key: 'content.form.refusals.captcha',
+      status: 403,
+    })
+    expect(count).not.toHaveBeenCalled()
+  })
+
+  it('asks the app to check the token for the form action', async () => {
+    const check = vi.fn(async () => ({ ok: true }))
+    verify = check
+    await expect(guard(request({ token: 'a-token' }).req)).resolves.toBeTruthy()
+    expect(check).toHaveBeenCalledWith('a-token', 'form')
+  })
+
+  it('does not challenge an account holder', async () => {
+    verify = async () => ({ ok: false })
+    const { req } = request({ user: { id: 1 } })
+    await expect(guard(req)).resolves.toBeTruthy()
+  })
+
+  it('stops a form that has been sent too often in a short while', async () => {
+    const { count, req } = request({ recent: 30 })
+    expect(await refusal(guard(req))).toEqual({
+      key: 'content.form.refusals.tooMany',
+      status: 429,
+    })
+    expect(count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'form-submissions',
+        where: {
+          and: [
+            { form: { equals: 7 } },
+            { createdAt: { greater_than: expect.any(String) } },
+          ],
+        },
+      }),
+    )
+  })
+
+  it('leaves the Local API and an update alone', async () => {
+    verify = async () => ({ ok: false })
+    const local = request({ api: 'local', body: { [FORM_HONEYPOT]: 'x' } })
+    await expect(guard(local.req)).resolves.toBeTruthy()
+    const update = request({ body: { [FORM_HONEYPOT]: 'x' } })
+    await expect(guard(update.req, 'update')).resolves.toBeTruthy()
+    expect(local.count).not.toHaveBeenCalled()
+    expect(update.count).not.toHaveBeenCalled()
+  })
+})

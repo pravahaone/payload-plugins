@@ -1,0 +1,57 @@
+import type { Block } from 'payload'
+
+import { slugOf, type ContentSlugs } from '../../slugs'
+import { tr } from '../../translations/labels'
+
+/**
+ * Builds the documents block: files with a label and a date, such as an
+ * annual report or a form to print. The file's name, type and size are
+ * read from the upload; the label is what a reader sees.
+ */
+export const documentsBlock = (slugs: ContentSlugs): Block => ({
+  slug: 'documents',
+  interfaceName: 'DocumentsBlock',
+  labels: {
+    plural: tr('content:blocks.documentLists'),
+    singular: tr('content:blocks.documentList'),
+  },
+  fields: [
+    {
+      name: 'heading',
+      type: 'text',
+      label: tr('content:blocks.documentsHeading'),
+      localized: true,
+    },
+    {
+      name: 'items',
+      type: 'array',
+      admin: { initCollapsed: true },
+      fields: [
+        {
+          name: 'file',
+          type: 'upload',
+          relationTo: slugOf(slugs, 'media'),
+          required: true,
+        },
+        {
+          name: 'label',
+          type: 'text',
+          label: tr('content:blocks.documentLabel'),
+          localized: true,
+          required: true,
+        },
+        {
+          name: 'date',
+          type: 'date',
+          admin: { date: { pickerAppearance: 'dayOnly' } },
+          label: tr('content:blocks.documentDate'),
+        },
+      ],
+      labels: {
+        plural: tr('content:blocks.documents'),
+        singular: tr('content:blocks.document'),
+      },
+      minRows: 1,
+    },
+  ],
+})

@@ -1,0 +1,259 @@
+import {
+  BlocksFeature,
+  HeadingFeature,
+  lexicalEditor,
+  OrderedListFeature,
+  UnorderedListFeature,
+} from '@payloadcms/richtext-lexical'
+import type {
+  CollectionConfig,
+  Field,
+  OptionObject,
+  SelectFieldSingleValidation,
+  TextFieldSingleValidation,
+} from 'payload'
+
+import { metaGroup } from '@pravahaone/payload-fields/seo'
+import { revalidateAddressed } from '@pravahaone/shared/payload'
+
+import {
+  canUpdateLegalDocuments,
+  canManageLegalDocuments,
+  legalOrPublished,
+  publishGated,
+} from '../../access'
+import { fillLegalValues, policyCheckEndpoint } from '../../legal/endpoints'
+import { FEATURE_OPTIONS } from '../../legal/features'
+import { finishedToPublish } from '../../legal/finished'
+import { contentOptions } from '../../options'
+import type { ContentSlugs } from '../../slugs'
+import { everyLanguage, tr } from '../../translations/labels'
+import { legalFeatureBlock } from './legal-feature'
+import { legalPlaceholderBlock } from './legal-placeholder'
+import { legalValueBlock } from './legal-value'
+
+/**
+ * Revalidates a published legal document's page in every language, and the
+ * footer's link list by its tag.
+ */
+const revalidateLegalDocument = revalidateAddressed<{
+  id: number | string
+  slug?: null | string
+}>({
+  pathOf: (doc) => (doc.slug ? `/legal/${doc.slug}` : undefined),
+  revalidate: (req) => contentOptions(req.payload).revalidate,
+  tags: ['legal-documents'],
+})
+
+/**
+ * The legal document types. The reserved ones are found by type
+ * (`getTermsVersion` reads `terms`); `other` takes any other document.
+ */
+export const LEGAL_DOCUMENT_TYPES = [
+  { label: tr('content:legal.kindTerms'), value: 'terms' },
+  { label: tr('content:legal.kindPrivacy'), value: 'privacy' },
+  { label: tr('content:legal.kindCookies'), value: 'cookies' },
+  { label: tr('content:legal.kindOther'), value: 'other' },
+] as const
+
+/**
+ * Validates one document per reserved type, which code finds by type;
+ * `other` repeats, so the field is not `unique`.
+ */
+const uniqueReservedType: SelectFieldSingleValidation = async (
+  value,
+  { collectionSlug, id, req },
+) => {
+  if (typeof value !== 'string' || value === 'other') return true
+  if (!req?.payload || !collectionSlug) return true
+
+  const existing = await req.payload.find({
+    collection: collectionSlug as 'legal-documents',
+    where: { type: { equals: value } },
+    limit: 2,
+    pagination: false,
+    depth: 0,
+    // Sees every document, so one hidden from the editor still clashes.
+    overrideAccess: true,
+    // In the save's transaction, so it sees what that transaction wrote.
+    req,
+  })
+
+  const clash = existing.docs.some((doc) => doc.id !== id)
+
+  return clash
+    ? req.t('content:legal.typeTaken' as never, { value } as never)
+    : true
+}
+
+/**
+ * Validates that a slug is one path segment, since every link builds
+ * `/${locale}/legal/${slug}`; a bad one is refused at save, never cleaned
+ * on read.
+ */
+const slugIsASegment: TextFieldSingleValidation = (value, { req }) => {
+  if (!value) return req.t('content:legal.slugRequired' as never)
+
+  if (value !== value.trim()) {
+    return req.t('content:legal.slugSpaced' as never)
+  }
+
+  if (value.includes('/')) {
+    return req.t('content:legal.slugOneSegment' as never)
+  }
+
+  if (!/^[a-z0-9-]+$/.test(value)) {
+    return req.t('content:legal.slugCharacters' as never)
+  }
+
+  return true
+}
+
+/** The check against the configuration, in the document's sidebar. */
+const policyCheckField: Field = {
+  name: 'policyCheck',
+  type: 'ui',
+  admin: {
+    components: {
+      Field: '@pravahaone/payload-content/client#LegalPolicyCheck',
+    },
+    position: 'sidebar',
+  },
+}
+
+/**
+ * Builds the legal documents collection: terms of use, privacy and cookie
+ * policies and any other legal text, in one collection rather than three
+ * globals. Legal text is never machine-translated, so there is no
+ * translate hook.
+ *
+ * A value the text states inline (`legalValue`) is one a setting decides,
+ * filled at each save, or one of the app's own; a placeholder
+ * (`legalPlaceholder`) marks a starting text. Either still unfinished keeps
+ * a document from being published. Where the site passes its policy
+ * (`legal.policy`), `policy` adds what the text is checked with:
+ * the tag saying which feature a passage covers (`legalFeature`), the
+ * values filled at each save, and the check in the sidebar.
+ */
+export const legalDocuments = (
+  slugs: ContentSlugs,
+  { policy = false }: { policy?: boolean } = {},
+): CollectionConfig => {
+  const featureOptions: OptionObject[] = []
+  const { create, delete: remove } = publishGated(canManageLegalDocuments)
+  return {
+    slug: slugs.legalDocuments,
+    access: {
+      // `updateLegalDocuments` changes the text; `manageLegalDocuments`
+      // decides which documents exist. Publishing one, and changing or
+      // removing a published one, is `publishContent`'s.
+      create,
+      delete: remove,
+      read: legalOrPublished,
+      update: publishGated(canUpdateLegalDocuments).update,
+    },
+    admin: {
+      defaultColumns: ['title', 'type', 'version', 'effectiveDate'],
+      description: tr('content:legal.collectionDescription'),
+      group: everyLanguage((s) => s.content['legal.group']),
+      useAsTitle: 'title',
+    },
+    fields: [
+      {
+        name: 'title',
+        type: 'text',
+        required: true,
+        localized: true,
+      },
+      {
+        name: 'type',
+        type: 'select',
+        options: [...LEGAL_DOCUMENT_TYPES],
+        required: true,
+        index: true,
+        validate: uniqueReservedType,
+        admin: {
+          description: tr('content:legal.kindDescription'),
+        },
+      },
+      {
+        name: 'slug',
+        type: 'text',
+        required: true,
+        unique: true,
+        index: true,
+        // Shared across locales and typed by hand, never derived from the
+        // title: app store listings and print quote these URLs.
+        validate: slugIsASegment,
+        admin: {
+          // Its example holds no slash, so nobody pastes a path.
+          description: tr('content:legal.slugDescription'),
+          position: 'sidebar',
+        },
+      },
+      {
+        name: 'version',
+        type: 'text',
+        required: true,
+        defaultValue: '1.0',
+        admin: {
+          description: tr('content:legal.versionDescription'),
+          position: 'sidebar',
+        },
+      },
+      {
+        name: 'effectiveDate',
+        type: 'date',
+        required: true,
+        admin: {
+          date: { pickerAppearance: 'dayOnly' },
+          description: tr('content:legal.effectiveDescription'),
+          position: 'sidebar',
+        },
+      },
+      ...(policy ? [policyCheckField] : []),
+      {
+        name: 'body',
+        type: 'richText',
+        required: true,
+        localized: true,
+        validate: finishedToPublish,
+        // Lists, the values the text states inline, the feature tags, and
+        // the placeholder a starting text opens with.
+        editor: lexicalEditor({
+          features: ({ rootFeatures }) => [
+            ...rootFeatures,
+            HeadingFeature({ enabledHeadingSizes: ['h2', 'h3', 'h4'] }),
+            OrderedListFeature(),
+            UnorderedListFeature(),
+            BlocksFeature({
+              blocks: [legalPlaceholderBlock],
+              inlineBlocks: [
+                legalValueBlock,
+                ...(policy ? [legalFeatureBlock(featureOptions)] : []),
+              ],
+            }),
+          ],
+        }),
+      },
+      // No OG image column: a policy page is shared with the site's image.
+      metaGroup({ image: false }),
+    ],
+    ...(policy
+      ? {
+          custom: { [FEATURE_OPTIONS]: featureOptions },
+          endpoints: [policyCheckEndpoint],
+        }
+      : {}),
+    hooks: {
+      // Cache only: legal text is never machine-translated.
+      afterChange: [revalidateLegalDocument.afterChange],
+      afterDelete: [revalidateLegalDocument.afterDelete],
+      ...(policy ? { beforeChange: [fillLegalValues] } : {}),
+    },
+    versions: {
+      // An accepted version's text stays answerable after it is superseded.
+      drafts: true,
+    },
+  }
+}

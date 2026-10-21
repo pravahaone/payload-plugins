@@ -1,0 +1,243 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { createPayloadRequest, getPayload, type Payload } from 'payload'
+
+import config from '../../dev/payload.config'
+import { deleteExpiredSubmissions } from '../../src/forms/routing'
+import { suggestPages } from '../../src/search/suggest-pages'
+
+/**
+ * A form's submissions against a real database: written to the staff its
+ * routes name by what the visitor chose, the language they wrote from
+ * recorded, and deleted once the form keeps them no longer.
+ */
+
+let payload: Payload
+let sent: { replyTo?: string; subject: string; text: string; to: string }[]
+let previousSend: Payload['sendEmail']
+const stamp = Date.now().toString(36)
+
+const text = (value: string) => ({
+  root: {
+    type: 'root',
+    children: [
+      {
+        type: 'paragraph',
+        children: [{ type: 'text', text: value, version: 1 }],
+        version: 1,
+      },
+    ],
+    direction: 'ltr',
+    format: '',
+    indent: 0,
+    version: 1,
+  },
+})
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  sent = []
+  previousSend = payload.sendEmail
+  payload.sendEmail = (async (message: (typeof sent)[number]) => {
+    sent.push(message)
+  }) as never
+})
+
+afterAll(async () => {
+  payload.sendEmail = previousSend
+  await payload.db.destroy?.()
+})
+
+const contactForm = (overrides: Record<string, unknown> = {}) =>
+  payload.create({
+    collection: 'forms',
+    data: {
+      confirmationMessage: text('Thank you.'),
+      confirmationType: 'message',
+      fields: [
+        { blockType: 'text', label: 'Your name', name: 'name' },
+        { blockType: 'email', label: 'Your email', name: 'email' },
+        {
+          blockType: 'select',
+          label: 'What is this about?',
+          name: 'topic',
+          options: [
+            { label: 'A book', value: 'books' },
+            { label: 'Something else', value: 'other' },
+          ],
+        },
+        { blockType: 'textarea', label: 'Message', name: 'message' },
+      ],
+      routes: [
+        {
+          equals: 'books',
+          field: 'topic',
+          to: [{ email: `shop-${stamp}@pravaha.org` }],
+        },
+        { to: [{ email: `office-${stamp}@pravaha.org` }] },
+      ],
+      submitButtonLabel: 'Send',
+      title: `Contact ${stamp}`,
+      ...overrides,
+    } as never,
+    overrideAccess: true,
+  })
+
+const submit = (form: number | string, topic: string, locale = 'en') =>
+  payload.create({
+    collection: 'form-submissions',
+    data: {
+      form,
+      submissionData: [
+        { field: 'name', value: 'A Visitor' },
+        { field: 'email', value: `visitor-${stamp}@pravaha.org` },
+        { field: 'topic', value: topic },
+        { field: 'message', value: 'How can I buy this book?' },
+      ],
+    } as never,
+    locale: locale as never,
+    overrideAccess: true,
+  })
+
+describe('a contact form', () => {
+  it('writes to every route that matches, once each, with the answers and a reply to the visitor', async () => {
+    const form = await contactForm()
+    sent = []
+    const submission = await submit(form.id, 'books', 'es')
+
+    expect((submission as { locale?: string }).locale).toBe('es')
+    const notices = sent.filter((mail) => mail.subject.startsWith('Form sent'))
+    expect(notices.map((mail) => mail.to).sort()).toEqual(
+      [`shop-${stamp}@pravaha.org`, `office-${stamp}@pravaha.org`].sort(),
+    )
+    expect(notices[0]!.text).toContain('What is this about?')
+    expect(notices[0]!.text).toContain('How can I buy this book?')
+    expect(notices[0]!.replyTo).toBe(`visitor-${stamp}@pravaha.org`)
+
+    sent = []
+    await submit(form.id, 'other')
+    expect(
+      sent
+        .filter((mail) => mail.subject.startsWith('Form sent'))
+        .map((mail) => mail.to),
+    ).toEqual([`office-${stamp}@pravaha.org`])
+  })
+
+  it('keeps a submission as long as its form says, and one kept for ever for ever', async () => {
+    const brief = await contactForm({ keepFor: '30', routes: [] })
+    const lasting = await contactForm({ keepFor: 'forever', routes: [] })
+    expect((await contactForm({ routes: [] })).keepFor).toBe('180')
+    const gone = await submit(brief.id, 'other')
+    const kept = await submit(lasting.id, 'other')
+
+    const req = await createPayloadRequest({ payload })
+    const later = new Date(Date.now() + 31 * 86_400_000)
+    expect(await deleteExpiredSubmissions(req, later)).toBeGreaterThanOrEqual(1)
+
+    const left = await payload.find({
+      collection: 'form-submissions',
+      depth: 0,
+      overrideAccess: true,
+      where: { id: { in: [gone.id, kept.id] } },
+    })
+    expect(left.docs.map((doc) => doc.id)).toEqual([kept.id])
+  })
+  it('is not deleted while it has submissions, and says so', async () => {
+    const form = await contactForm({ routes: [] })
+    const submission = await submit(form.id, 'other')
+    await expect(
+      payload.delete({
+        collection: 'forms',
+        id: form.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/submissions \(1\)/),
+      status: 409,
+    })
+    await payload.delete({
+      collection: 'form-submissions',
+      id: submission.id,
+      overrideAccess: true,
+    })
+    await payload.delete({
+      collection: 'forms',
+      id: form.id,
+      overrideAccess: true,
+    })
+  })
+})
+
+describe('guiding a visitor before they write', () => {
+  it('keeps an answer and a link on a select option', async () => {
+    const form = await contactForm({
+      fields: [
+        {
+          blockType: 'select',
+          label: 'What is this about?',
+          name: 'topic',
+          options: [
+            {
+              answer: 'The shop takes orders and ships.',
+              answerLinkLabel: 'Visit the shop',
+              answerUrl: '/store',
+              label: 'Buying a book',
+              value: 'books',
+            },
+          ],
+        },
+      ],
+      suggestPages: true,
+    })
+    const read = (await payload.findByID({
+      collection: 'forms',
+      id: form.id,
+      depth: 0,
+      overrideAccess: false,
+    })) as unknown as {
+      fields: { options?: { answer?: string; answerUrl?: string }[] }[]
+      suggestPages?: boolean
+    }
+    expect(read.suggestPages).toBe(true)
+    expect(read.fields[0]!.options?.[0]).toMatchObject({
+      answer: 'The shop takes orders and ships.',
+      answerUrl: '/store',
+    })
+  })
+
+  it('offers the pages that match most of what the visitor wrote', async () => {
+    const word = `zanthor${stamp}`
+    const other = `quilvex${stamp}`
+    const make = (title: string, body: string) =>
+      payload.create({
+        collection: 'pages',
+        data: {
+          _status: 'published',
+          hero: { type: 'none' },
+          layout: [
+            {
+              blockType: 'content',
+              columns: [{ richText: text(body), size: 'full' }],
+            },
+          ],
+          slug: title.toLowerCase().replaceAll(' ', '-'),
+          title,
+        } as never,
+        draft: false,
+        overrideAccess: true,
+      })
+    await make(`Both ${stamp}`, `${word} and ${other}`)
+    await make(`One ${stamp}`, `only ${word}`)
+
+    const pages = await suggestPages({
+      locale: 'en',
+      payload,
+      text: `Could you tell me about ${word} and ${other} please?`,
+    })
+    expect(pages[0]?.title).toBe(`Both ${stamp}`)
+    expect(pages.length).toBeGreaterThanOrEqual(2)
+    expect(
+      await suggestPages({ locale: 'en', payload, text: `Is ${word} open?` }),
+    ).toEqual([])
+  })
+})

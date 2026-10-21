@@ -1,0 +1,196 @@
+{
+  "content": {
+    "nav": {
+      "main": "Principale",
+      "openMenu": "Ouvrir le menu",
+      "closeMenu": "Fermer le menu",
+      "submenu": "Sous-menu {label}",
+      "overview": "{label} : vue d’ensemble",
+      "home": "Accueil"
+    },
+    "notice": {
+      "label": "Avis",
+      "urgentLabel": "Avis important",
+      "dismiss": "Fermer cet avis"
+    },
+    "search": {
+      "title": "Recherche",
+      "open": "Rechercher",
+      "dialog": "Recherche sur le site",
+      "inputLabel": "Rechercher dans les pages, les articles et les documents juridiques",
+      "placeholder": "Rechercher…",
+      "fieldLabel": "Rechercher",
+      "fieldPlaceholder": "Rechercher",
+      "submit": "Rechercher",
+      "searching": "Recherche en cours…",
+      "unavailable": "La recherche est indisponible pour le moment.",
+      "prompt": "Saisissez un texte pour chercher dans les pages, les articles et les documents juridiques.",
+      "keepTyping": "Continuez à saisir…",
+      "nothing": "Rien ne correspond à « {query} ». Essayez la recherche avancée.",
+      "advanced": "Recherche avancée",
+      "advancedFor": "Recherche avancée de « {query} »",
+      "more": "Plus",
+      "noResults": "Aucun résultat.",
+      "found": "{count, plural, one {# résultat} other {# résultats}}.",
+      "elsewhere": "{count, plural, one {# résultat} other {# résultats}} en {language}.",
+      "searchIn": "Rechercher en {language}",
+      "metaTitle": "Recherche – {site}",
+      "groups": {
+        "pages": "Pages",
+        "posts": "Articles",
+        "legal": "Documents juridiques",
+        "albums": "Albums"
+      }
+    },
+    "posts": {
+      "title": "Articles",
+      "author": "Auteur",
+      "published": "Date de publication",
+      "untitledTag": "Étiquette sans titre",
+      "none": "Rien n’a encore été publié.",
+      "showing": "{start}–{end} sur {total, plural, one {# article} other {# articles}}",
+      "edit": "Modifier l’article",
+      "metaTitle": "Articles – {site}",
+      "metaTitlePage": "Articles – {site}, page {page}",
+      "metaTitleOf": "{section} – {site}",
+      "metaTitlePageOf": "{section} – {site}, page {page}"
+    },
+    "pages": {
+      "edit": "Modifier la page",
+      "notFound": "Cette page est introuvable.",
+      "goHome": "Retour à l’accueil",
+      "failed": "Cette page n’a pas pu se charger.",
+      "retry": "Réessayer"
+    },
+    "pagination": {
+      "label": "Pagination",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "previousPage": "Aller à la page précédente",
+      "nextPage": "Aller à la page suivante"
+    },
+    "form": {
+      "required": "(obligatoire)",
+      "requiredError": "Ce champ est obligatoire",
+      "loading": "Chargement, veuillez patienter...",
+      "failed": "Une erreur s’est produite.",
+      "serverError": "Le formulaire n’a pas pu être envoyé.",
+      "captchaMissing": "La vérification que vous êtes une personne n’est pas terminée. Si un défi s’affiche, complétez-le, puis réessayez.",
+      "refusals": {
+        "captcha": "La vérification a échoué. Complétez le défi et réessayez.",
+        "notSent": "Le formulaire n’a pas pu être envoyé.",
+        "tooMany": "Ce formulaire a été envoyé de nombreuses fois ces dernières minutes. Veuillez réessayer dans un instant."
+      },
+      "noMatch": "Aucun résultat.",
+      "openAnswer": "Ouvrir la page",
+      "mayAnswer": "Ces pages y répondent peut-être déjà :"
+    },
+    "video": {
+      "play": "Lire la vidéo d’arrière-plan",
+      "pause": "Mettre en pause la vidéo d’arrière-plan"
+    },
+    "staff": {
+      "label": "Équipe",
+      "dashboard": "Tableau de bord",
+      "exitPreview": "Quitter l’aperçu"
+    },
+    "legal": {
+      "version": "Version : {version}",
+      "versionEffective": "Version {version} · En vigueur le {date}"
+    },
+    "siteFallback": "Site web",
+    "records": {
+      "posts": "{count, plural, one {# article que vous avez écrit} other {# articles que vous avez écrits}}"
+    },
+    "toast": {
+      "dismiss": "Ignorer",
+      "region": "Notifications"
+    },
+    "listing": {
+      "groups": {
+        "pages": "Pages",
+        "posts": "Articles",
+        "biographies": "Biographies",
+        "places": "Lieux",
+        "facilities": "Installations",
+        "albums": "Albums",
+        "photos": "Photos",
+        "timelineEntries": "Chronologie",
+        "quotes": "Citations"
+      },
+      "subscribe": "S’abonner au calendrier",
+      "nothingThatDay": "Rien ce jour-là.",
+      "circa": "vers {date}",
+      "map": {
+        "show": "Afficher la carte",
+        "loadsFrom": "La carte est dessinée depuis {host} ; l’afficher lui demande les tuiles.",
+        "places": "Les lieux de la carte",
+        "close": "Fermer",
+        "zoomIn": "Zoomer",
+        "zoomOut": "Dézoomer",
+        "attribution": "Afficher ou masquer les crédits",
+        "title": "Carte"
+      }
+    },
+    "postKinds": {
+      "article": {
+        "title": "Articles"
+      },
+      "announcement": {
+        "title": "Annonces"
+      },
+      "report": {
+        "title": "Comptes rendus"
+      }
+    },
+    "feeds": {
+      "heading": "Flux",
+      "posts": "{site} : tous les billets",
+      "kind": "{site} : {subject}",
+      "tag": "{site} : billets sur {subject}",
+      "location": "{site} : billets de {subject}",
+      "section": "{site} : {subject}",
+      "description": "Ce que {site} publie, au fil de sa parution.",
+      "allPosts": "Tous les billets",
+      "publicationsLink": "Publications"
+    },
+    "blocks": {
+      "download": "télécharger",
+      "play": "Lire {title}",
+      "copy": "Copier",
+      "copied": "Copié"
+    },
+    "albums": {
+      "title": "Albums photo",
+      "intro": "Des photos des événements et de la vie de tous les jours.",
+      "empty": "Il n’y a pas encore d’album.",
+      "photoCount": "{count, plural, =0 {aucune photo} one {# photo} other {# photos}}",
+      "noPhotos": "Cet album ne contient pas encore de photo.",
+      "signInForMore": "<link>Connectez-vous</link> pour voir toutes les photos de cet album.",
+      "signInTitle": "Connectez-vous pour voir cet album",
+      "signInBody": "Cet album est réservé aux membres connectés.",
+      "signIn": "Se connecter",
+      "removal": "Vous préférez ne pas figurer sur une photo ici ? <link>Demandez-nous de la retirer</link>.",
+      "lightbox": {
+        "carousel": "Photos",
+        "close": "Fermer",
+        "gallery": "Galerie de photos",
+        "lightbox": "Visionneuse de photos",
+        "next": "Photo suivante",
+        "position": "{index} sur {total}",
+        "previous": "Photo précédente",
+        "slide": "Photo"
+      }
+    },
+    "facts": {
+      "born": "Naissance",
+      "died": "Décès",
+      "earlierName": "Nom antérieur",
+      "tenure": "Mandat"
+    },
+    "quote": {
+      "readAloud": "Le lire à voix haute",
+      "translatedBy": "Traduction : {translator}"
+    }
+  }
+}
