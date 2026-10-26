@@ -1,0 +1,146 @@
+{
+  "name": "@pravahaone/payload-location",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The places an organization operates from: a public locations collection with an address, phone numbers and a landing page each, a relationship field other modules attach to their content, and the footer listing.",
+  "keywords": [
+    "cms",
+    "legal-entities",
+    "locations",
+    "payload",
+    "payload-plugin",
+    "pravaha"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/location#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/location"
+  },
+  "files": [
+    "dist",
+    "messages"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./lib": "./src/lib/index.ts",
+    "./messages": "./src/messages.ts",
+    "./options": "./src/resolved-options.ts",
+    "./roles": "./src/roles.ts",
+    "./server": "./src/server/index.ts",
+    "./types": "./src/types.ts",
+    "./translations/languages/all": "./src/translations/index.ts",
+    "./translations/languages/*": "./src/translations/languages/*.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./lib": {
+        "types": "./dist/lib/index.d.ts",
+        "import": "./dist/lib/index.js",
+        "default": "./dist/lib/index.js"
+      },
+      "./messages": {
+        "types": "./dist/messages.d.ts",
+        "import": "./dist/messages.js",
+        "default": "./dist/messages.js"
+      },
+      "./options": {
+        "types": "./dist/resolved-options.d.ts",
+        "import": "./dist/resolved-options.js",
+        "default": "./dist/resolved-options.js"
+      },
+      "./roles": {
+        "types": "./dist/roles.d.ts",
+        "import": "./dist/roles.js",
+        "default": "./dist/roles.js"
+      },
+      "./server": {
+        "types": "./dist/server/index.d.ts",
+        "import": "./dist/server/index.js",
+        "default": "./dist/server/index.js"
+      },
+      "./types": {
+        "types": "./dist/types.d.ts",
+        "import": "./dist/types.js",
+        "default": "./dist/types.js"
+      },
+      "./translations/languages/all": {
+        "types": "./dist/translations/index.d.ts",
+        "import": "./dist/translations/index.js",
+        "default": "./dist/translations/index.js"
+      },
+      "./translations/languages/*": {
+        "types": "./dist/translations/languages/*.d.ts",
+        "import": "./dist/translations/languages/*.js",
+        "default": "./dist/translations/languages/*.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types && pnpm run check:types:untyped",
+    "check:types": "pnpm run generate:types && tsc --noEmit",
+    "check:types:untyped": "tsc --noEmit -p tsconfig.untyped.json",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "generate:types": "pnpm payload generate:types",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "payload": "PAYLOAD_CONFIG_PATH=dev/payload.config.ts payload",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit && pnpm run test:int",
+    "test:int": "vitest run --config vitest.int.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@date-fns/tz": "catalog:",
+    "@pravahaone/payload-content": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:*",
+    "@pravahaone/shared": "workspace:*",
+    "lib-address": "catalog:",
+    "libphonenumber-js": "catalog:"
+  },
+  "devDependencies": {
+    "@payloadcms/db-postgres": "catalog:payload",
+    "@payloadcms/richtext-lexical": "catalog:payload",
+    "@payloadcms/translations": "catalog:payload",
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/payload-fields": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
+    "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "next": "catalog:",
+    "payload": "catalog:payload",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@payloadcms/richtext-lexical": "catalog:peers",
+    "@payloadcms/translations": "catalog:peers",
+    "@pravahaone/payload-fields": "workspace:*",
+    "next": "catalog:peers",
+    "payload": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    }
+  }
+}

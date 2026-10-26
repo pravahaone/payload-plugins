@@ -1,0 +1,29 @@
+{
+  "location": {
+    "address": "Dirección",
+    "phone": "Teléfono",
+    "directions": "Cómo llegar",
+    "saveContact": "Guardar en Contactos",
+    "hours": "Horario",
+    "days": {
+      "mon": "Lunes",
+      "tue": "Martes",
+      "wed": "Miércoles",
+      "thu": "Jueves",
+      "fri": "Viernes",
+      "sat": "Sábado",
+      "sun": "Domingo"
+    },
+    "footerHeading": "Nuestras sedes",
+    "taxStatus": {
+      "us501c3": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita.",
+      "us501c3WithEin": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3) (EIN {taxId}). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita."
+    },
+    "search": {
+      "group": "Sedes"
+    },
+    "listing": {
+      "activities": "Actividades"
+    }
+  }
+}

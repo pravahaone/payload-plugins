@@ -1,0 +1,29 @@
+{
+  "location": {
+    "address": "Address",
+    "phone": "Phone",
+    "directions": "Get Directions",
+    "saveContact": "Save to Contacts",
+    "hours": "Hours",
+    "days": {
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday",
+      "sun": "Sunday"
+    },
+    "footerHeading": "Our locations",
+    "taxStatus": {
+      "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Contributions are tax-deductible to the extent allowed by law.",
+      "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Contributions are tax-deductible to the extent allowed by law."
+    },
+    "search": {
+      "group": "Locations"
+    },
+    "listing": {
+      "activities": "Activities"
+    }
+  }
+}

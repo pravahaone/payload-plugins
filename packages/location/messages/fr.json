@@ -1,0 +1,29 @@
+{
+  "location": {
+    "address": "Adresse",
+    "phone": "Téléphone",
+    "directions": "Itinéraire",
+    "saveContact": "Enregistrer dans les contacts",
+    "hours": "Horaires",
+    "days": {
+      "mon": "Lundi",
+      "tue": "Mardi",
+      "wed": "Mercredi",
+      "thu": "Jeudi",
+      "fri": "Vendredi",
+      "sat": "Samedi",
+      "sun": "Dimanche"
+    },
+    "footerHeading": "Nos lieux",
+    "taxStatus": {
+      "us501c3": "{legalName} est une organization exonérée d’impôt au titre de l’article 501(c)(3). Les contributions sont déductibles des impôts dans la mesure permise par la loi.",
+      "us501c3WithEin": "{legalName} est une organization exonérée d’impôt au titre de l’article 501(c)(3) (EIN {taxId}). Les contributions sont déductibles des impôts dans la mesure permise par la loi."
+    },
+    "search": {
+      "group": "Lieux"
+    },
+    "listing": {
+      "activities": "Activités"
+    }
+  }
+}

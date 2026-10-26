@@ -491,6 +491,73 @@ importers:
         specifier: 'catalog:'
         version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(vite@8.3.4)
 
+  packages/location:
+    dependencies:
+      '@date-fns/tz':
+        specifier: 'catalog:'
+        version: 1.5.0
+      '@pravahaone/payload-content':
+        specifier: workspace:*
+        version: link:../content
+      '@pravahaone/payload-messaging':
+        specifier: workspace:*
+        version: link:../messaging
+      '@pravahaone/shared':
+        specifier: workspace:*
+        version: link:../shared
+      lib-address:
+        specifier: 'catalog:'
+        version: 0.7.0
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.15
+    devDependencies:
+      '@payloadcms/db-postgres':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@libsql/client@0.14.0)(@opentelemetry/api@1.9.1)(payload@4.0.0-beta.4)(supports-color@7.2.0)
+      '@payloadcms/richtext-lexical':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@faceless-ui/modal@3.0.2)(@faceless-ui/scroll-info@2.0.0)(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.4)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)(yjs@13.6.33)
+      '@payloadcms/translations':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4
+      '@pravahaone/oxlint-config':
+        specifier: workspace:*
+        version: link:../../tools/oxlint-config
+      '@pravahaone/payload-fields':
+        specifier: workspace:*
+        version: link:../fields
+      '@pravahaone/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@swc/cli':
+        specifier: 'catalog:'
+        version: 0.8.1(@swc/core@1.16.20)(chokidar@5.0.0)(supports-color@7.2.0)
+      '@swc/core':
+        specifier: 'catalog:'
+        version: 1.16.20(@swc/helpers@0.5.23)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.5
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      next:
+        specifier: 'catalog:'
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(babel-plugin-macros@3.1.0)(react-dom@19.3.1)(react@19.3.1)(sass@1.77.4)
+      payload:
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@typescript/typescript6@6.0.2)(graphql@16.14.2)(supports-color@7.2.0)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.3
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(vite@8.3.4)
+
   packages/messaging:
     dependencies:
       '@pravahaone/shared':
