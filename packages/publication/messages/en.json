@@ -1,0 +1,35 @@
+{
+  "publication": {
+    "title": "Publications",
+    "intro": "Publications to read here or take with you.",
+    "empty": "Nothing to read here yet.",
+    "contents": "Contents",
+    "download": "Download the ePub",
+    "downloadOriginal": "Download the original edition",
+    "downloadPending": "The ePub is being prepared.",
+    "inThisEntry": "In this entry",
+    "previous": "Previous",
+    "next": "Next",
+    "breadcrumb": "You are here",
+    "series": "Parts of this series",
+    "part": "Part {number}",
+    "by": "By {names}",
+    "pages": "Pages {range}",
+    "extracted": "Extracted from the printed edition",
+    "signIn": "Sign in to read",
+    "restricted": "This publication is for signed-in readers.",
+    "kind": {
+      "periodical": "Periodical"
+    },
+    "search": {
+      "group": "Publications"
+    },
+    "listing": {
+      "group": "Publications"
+    },
+    "records": {
+      "entries": "{count, plural, one {# entry you are an author of} other {# entries you are an author of}}",
+      "publications": "{count, plural, one {# publication you are an author of} other {# publications you are an author of}}"
+    }
+  }
+}

@@ -26,6 +26,7 @@ catalog:
   # A day and a clock time in a zone (core's `dayInZone`, `instantInZone`).
   # Exact, as a library two workspaces share enters.
   '@date-fns/tz': 1.5.0
+  fflate: ^0.8.3
   # The DOM a unit test renders into, where one renders a page.
   happy-dom: ^21.0.4
   intl-messageformat: ^12.1.4

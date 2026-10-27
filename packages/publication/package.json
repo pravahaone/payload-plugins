@@ -1,0 +1,138 @@
+{
+  "name": "@pravahaone/payload-publication",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Long-form publications for Payload: periodicals and the kinds a site names as trees of entries read on the web, series across issues, a role-gated wall on every document and file, an ePub generated per language on publish, and the reader's sections for a Next.js host.",
+  "keywords": [
+    "cms",
+    "epub",
+    "payload",
+    "payload-plugin",
+    "periodical",
+    "pravaha",
+    "publications"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/publication#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/publication"
+  },
+  "files": [
+    "dist",
+    "messages"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./lib": "./src/lib/index.ts",
+    "./messages": "./src/messages.ts",
+    "./options": "./src/options.ts",
+    "./roles": "./src/roles.ts",
+    "./server": "./src/server/index.ts",
+    "./types": "./src/types.ts",
+    "./translations/languages/all": "./src/translations/index.ts",
+    "./translations/languages/*": "./src/translations/languages/*.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./lib": {
+        "types": "./dist/lib/index.d.ts",
+        "import": "./dist/lib/index.js",
+        "default": "./dist/lib/index.js"
+      },
+      "./messages": {
+        "types": "./dist/messages.d.ts",
+        "import": "./dist/messages.js",
+        "default": "./dist/messages.js"
+      },
+      "./options": {
+        "types": "./dist/options.d.ts",
+        "import": "./dist/options.js",
+        "default": "./dist/options.js"
+      },
+      "./roles": {
+        "types": "./dist/roles.d.ts",
+        "import": "./dist/roles.js",
+        "default": "./dist/roles.js"
+      },
+      "./server": {
+        "types": "./dist/server/index.d.ts",
+        "import": "./dist/server/index.js",
+        "default": "./dist/server/index.js"
+      },
+      "./types": {
+        "types": "./dist/types.d.ts",
+        "import": "./dist/types.js",
+        "default": "./dist/types.js"
+      },
+      "./translations/languages/all": {
+        "types": "./dist/translations/index.d.ts",
+        "import": "./dist/translations/index.js",
+        "default": "./dist/translations/index.js"
+      },
+      "./translations/languages/*": {
+        "types": "./dist/translations/languages/*.d.ts",
+        "import": "./dist/translations/languages/*.js",
+        "default": "./dist/translations/languages/*.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types:fallback && pnpm run check:types && pnpm run check:types:untyped",
+    "check:types": "pnpm run generate:types && tsc --noEmit",
+    "check:types:fallback": "node ../../tools/scripts/fallback-types.mjs --check",
+    "check:types:untyped": "tsc --noEmit -p tsconfig.untyped.json",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "generate:fallback": "node ../../tools/scripts/fallback-types.mjs",
+    "generate:types": "pnpm payload generate:types",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "payload": "PAYLOAD_CONFIG_PATH=dev/payload.config.ts payload",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit && pnpm run test:int",
+    "test:int": "vitest run --config vitest.int.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@pravahaone/payload-content": "workspace:*",
+    "@pravahaone/shared": "workspace:*",
+    "fflate": "catalog:"
+  },
+  "devDependencies": {
+    "@payloadcms/db-postgres": "catalog:payload",
+    "@payloadcms/richtext-lexical": "catalog:payload",
+    "@payloadcms/translations": "catalog:payload",
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
+    "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "fast-xml-parser": "^5.11.2",
+    "payload": "catalog:payload",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@payloadcms/richtext-lexical": "catalog:peers",
+    "@payloadcms/translations": "catalog:peers",
+    "payload": "catalog:peers"
+  }
+}

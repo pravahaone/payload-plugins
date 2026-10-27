@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  // Every tier against no `GeneratedTypes` augmentation: what a site that
+  // has generated no types installs. The site tier (`src/server`, `src/ui`)
+  // is covered too, since it ships: the document
+  // types it reads come from the fallbacks in `src/types.ts`.
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["dev/**", "test/**"]
+}

@@ -1,0 +1,156 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { XMLValidator } from 'fast-xml-parser'
+import { strFromU8, unzipSync } from 'fflate'
+import { describe, expect, it } from 'vitest'
+
+import { buildEpub, type EpubBook } from '../src/epub/build'
+import { richTextToXhtml } from '../src/epub/html'
+import { body, heading, SAMPLE_BODY } from './fixtures'
+
+const book = (): EpubBook => ({
+  authors: ['A. Writer', 'B. Editor'],
+  chapters: [
+    {
+      body: richTextToXhtml(SAMPLE_BODY),
+      depth: 0,
+      id: '1',
+      title: 'Part one',
+    },
+    {
+      body: '<p>Nested.</p>',
+      byline: 'By C.',
+      depth: 1,
+      id: '2',
+      title: 'Chapter 1 & more',
+    },
+    { body: '<p>Deeper.</p>', depth: 2, id: '3', title: 'Section' },
+    { body: '<p>Back up.</p>', depth: 0, id: '4', title: 'Part two' },
+  ],
+  description: 'A test book',
+  identifier: 'urn:pravaha:test:1',
+  images: [],
+  language: 'en',
+  modified: new Date('2026-09-17T00:00:00Z'),
+  title: 'Test <Book>',
+})
+
+describe('richTextToXhtml', () => {
+  it('renders headings with derived anchors, marks, lists, quotes and rules through Payload’s converters, as well-formed XHTML', () => {
+    const xhtml = richTextToXhtml(SAMPLE_BODY)
+    expect(xhtml).toContain('<h2 id="opening">Opening</h2>')
+    expect(xhtml).toContain('<h3 id="detail">Detail</h3>')
+    expect(xhtml).toContain('<strong>bold</strong>')
+    expect(xhtml).toContain('&amp; &lt;escaped&gt;')
+    expect(xhtml).toMatch(
+      /<ul[^>]*>\s*<li[^>]*>one<\/li>\s*<li[^>]*>two<\/li>\s*<\/ul>/,
+    )
+    expect(xhtml).toContain('<blockquote>A quoted line.</blockquote>')
+    expect(xhtml).toContain('<hr />')
+    expect(XMLValidator.validate(`<body>${xhtml}</body>`)).toBe(true)
+  })
+
+  it('numbers a repeated heading and embeds an upload the resolver knows', () => {
+    const value = body(
+      heading('h2', 'Notes'),
+      heading('h2', 'Notes'),
+      {
+        fields: null,
+        format: '',
+        relationTo: 'media',
+        type: 'upload',
+        value: { id: 'm1', alt: 'A figure', filename: 'f.png' },
+        version: 3,
+      },
+      {
+        fields: null,
+        format: '',
+        relationTo: 'media',
+        type: 'upload',
+        value: { id: 'm2', alt: 'Missing', filename: 'g.png' },
+        version: 3,
+      },
+    )
+    const xhtml = richTextToXhtml(value, {
+      image: (upload) =>
+        upload.id === 'm1'
+          ? { alt: 'A figure', href: 'images/1.png' }
+          : undefined,
+    })
+    expect(xhtml).toContain('<h2 id="notes">Notes</h2>')
+    expect(xhtml).toContain('<h2 id="notes-2">Notes</h2>')
+    expect(xhtml).toContain(
+      '<figure><img src="images/1.png" alt="A figure"/></figure>',
+    )
+    expect(xhtml).not.toContain('Missing')
+    expect(XMLValidator.validate(`<body>${xhtml}</body>`)).toBe(true)
+  })
+})
+
+describe('buildEpub', () => {
+  const bytes = buildEpub(book())
+  const files = unzipSync(bytes)
+
+  it('stores the mimetype first and uncompressed', () => {
+    // The zip's first local header: signature, then the method at offset 8.
+    expect(bytes.subarray(30, 38)).toEqual(new TextEncoder().encode('mimetype'))
+    expect(bytes[8]).toBe(0)
+    expect(strFromU8(files.mimetype!)).toBe('application/epub+zip')
+  })
+
+  it('writes every document as well-formed XML', () => {
+    for (const [name, data] of Object.entries(files)) {
+      if (!/\.(xml|opf|xhtml)$/.test(name)) continue
+      expect(XMLValidator.validate(strFromU8(data)), name).toBe(true)
+    }
+  })
+
+  it('lists every chapter in the manifest, the spine and the nested navigation', () => {
+    const opf = strFromU8(files['OEBPS/content.opf']!)
+    const nav = strFromU8(files['OEBPS/nav.xhtml']!)
+    for (const index of [1, 2, 3, 4]) {
+      expect(opf).toContain(`href="chapter-00${index}.xhtml"`)
+      expect(opf).toContain(`<itemref idref="chapter-${index}"/>`)
+    }
+    expect(nav).toContain('Chapter 1 &amp; more')
+    expect(nav.match(/<ol>/g)).toHaveLength(3)
+    expect(strFromU8(files['OEBPS/chapter-002.xhtml']!)).toContain(
+      '<p class="byline">By C.</p>',
+    )
+  })
+
+  /*
+    Full EPUB 3 conformance needs epubcheck, a Java program. It runs when
+    `EPUBCHECK_JAR` names its jar; otherwise this test skips loudly rather
+    than pass silently, so a gate that lacks it says so.
+  */
+  const jar = process.env.EPUBCHECK_JAR
+  const withEpubcheck = jar && existsSync(jar) ? it : it.skip
+  if (!jar)
+    console.warn(
+      'epub.test: EPUBCHECK_JAR not set; EPUB 3 conformance not checked.',
+    )
+
+  withEpubcheck(
+    'passes epubcheck',
+    () => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'pravaha-epub-'))
+      const file = path.join(dir, 'test.epub')
+      writeFileSync(file, bytes)
+      // epubcheck exits non-zero on any error and prints each to stderr.
+      let report = ''
+      try {
+        execFileSync('java', ['-jar', jar!, file, '--quiet', '--error'], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+      } catch (error) {
+        report = String((error as { stderr?: string }).stderr ?? error)
+      }
+      expect(report).toBe('')
+    },
+    60_000,
+  )
+})

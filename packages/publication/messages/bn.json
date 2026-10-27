@@ -1,0 +1,35 @@
+{
+  "publication": {
+    "title": "প্রকাশনা",
+    "intro": "প্রকাশনা — এখানে পড়ুন বা সঙ্গে নিয়ে যান।",
+    "empty": "এখানে এখনও পড়ার কিছু নেই।",
+    "contents": "সূচিপত্র",
+    "download": "ePub ডাউনলোড করুন",
+    "downloadOriginal": "মূল সংস্করণ ডাউনলোড করুন",
+    "downloadPending": "ePub তৈরি হচ্ছে।",
+    "inThisEntry": "এই লেখায়",
+    "previous": "আগের",
+    "next": "পরের",
+    "breadcrumb": "আপনি এখানে আছেন",
+    "series": "এই ধারাবাহিকের পর্বগুলি",
+    "part": "পর্ব {number}",
+    "by": "লেখক: {names}",
+    "pages": "পৃষ্ঠা {range}",
+    "extracted": "মুদ্রিত সংস্করণ থেকে নেওয়া",
+    "signIn": "পড়তে সাইন ইন করুন",
+    "restricted": "এই প্রকাশনাটি সাইন-ইন করা পাঠকদের জন্য।",
+    "kind": {
+      "periodical": "সাময়িকী"
+    },
+    "search": {
+      "group": "প্রকাশনা"
+    },
+    "listing": {
+      "group": "প্রকাশনা"
+    },
+    "records": {
+      "entries": "{count, plural, one {#টি লেখা যার লেখক আপনি} other {#টি লেখা যার লেখক আপনি}}",
+      "publications": "{count, plural, one {#টি প্রকাশনা যার লেখক আপনি} other {#টি প্রকাশনা যার লেখক আপনি}}"
+    }
+  }
+}

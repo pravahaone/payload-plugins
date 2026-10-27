@@ -1,0 +1,35 @@
+{
+  "publication": {
+    "title": "प्रकाशन",
+    "intro": "प्रकाशन — यहाँ पढ़ें या साथ ले जाएँ।",
+    "empty": "यहाँ अभी पढ़ने के लिए कुछ नहीं है।",
+    "contents": "विषय-सूची",
+    "download": "ePub डाउनलोड करें",
+    "downloadOriginal": "मूल संस्करण डाउनलोड करें",
+    "downloadPending": "ePub तैयार किया जा रहा है।",
+    "inThisEntry": "इस प्रविष्टि में",
+    "previous": "पिछला",
+    "next": "अगला",
+    "breadcrumb": "आप यहाँ हैं",
+    "series": "इस शृंखला के भाग",
+    "part": "भाग {number}",
+    "by": "लेखक: {names}",
+    "pages": "पृष्ठ {range}",
+    "extracted": "मुद्रित संस्करण से लिया गया",
+    "signIn": "पढ़ने के लिए साइन इन करें",
+    "restricted": "यह प्रकाशन साइन-इन किए हुए पाठकों के लिए है।",
+    "kind": {
+      "periodical": "पत्रिका"
+    },
+    "search": {
+      "group": "प्रकाशन"
+    },
+    "listing": {
+      "group": "प्रकाशन"
+    },
+    "records": {
+      "entries": "{count, plural, one {# प्रविष्टि जिसके आप लेखक हैं} other {# प्रविष्टियाँ जिनके आप लेखक हैं}}",
+      "publications": "{count, plural, one {# प्रकाशन जिसके आप लेखक हैं} other {# प्रकाशन जिनके आप लेखक हैं}}"
+    }
+  }
+}
