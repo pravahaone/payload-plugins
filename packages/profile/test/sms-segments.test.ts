@@ -1,0 +1,35 @@
+import { readdirSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+import { smsSegments } from '@pravahaone/payload-messaging/server'
+
+import { smsBody, type SmsKind } from '../src/sms/messages'
+
+/**
+ * Every code message fits one billed segment in every language, with the
+ * six-digit code the sign-in and phone verification send: a character
+ * outside GSM-7 (an accent, a typographic apostrophe, any Indic script)
+ * holds the message to 70, and a second segment doubles its price.
+ */
+const KINDS: SmsKind[] = ['secondFactorCode', 'verifyPhone']
+
+/** Every language the package ships its texts in. */
+const LOCALES = readdirSync(new URL('../messages/sms', import.meta.url)).map(
+  (file) => file.replace(/\.json$/, ''),
+)
+
+describe('code messages', () => {
+  it('ships its texts in every site language', () => {
+    expect(LOCALES.sort()).toEqual(['bn', 'en', 'es', 'fr', 'hi', 'ta', 'te'])
+  })
+
+  for (const locale of LOCALES) {
+    for (const kind of KINDS) {
+      it(`${locale} ${kind} is one segment`, () => {
+        const body = smsBody(locale, kind, { code: '123456' })
+        expect(body).toContain('123456')
+        expect(smsSegments(body), body).toMatchObject({ segments: 1 })
+      })
+    }
+  }
+})

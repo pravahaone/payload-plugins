@@ -1,0 +1,490 @@
+import type { CollectionConfig, Field, Plugin } from 'payload'
+import {
+  deepMergeWithCombinedArrays,
+  fieldAffectsData,
+  fieldIsPresentationalOnly,
+} from 'payload/shared'
+
+import type { HonorificOption } from '@pravahaone/payload-fields/name'
+
+import { manageCredentialsFieldLevel } from '../access'
+import { queueRecordClaims } from '../account/claim-records'
+import { sessionStrategy } from '../auth/session-strategy'
+import type { TermsVersionSource } from '../auth/terms-acceptance'
+import { birthdateFields } from '../fields/birthdate'
+import { addressesField, phonesField } from '../fields/contact-lists'
+import { emailGroup } from '../fields/email-group'
+import { nameGroup } from '../fields/name-group'
+import { relationshipsField } from '../fields/relationships'
+import { MAX_ADDRESSES, MAX_PHONE_NUMBERS } from '../lib/row-limits'
+import { tr } from '../translations/labels'
+import { addUserPreferences, USERS_SLUG } from './base'
+import { acceptTermsEndpoint } from './endpoints/accept-terms'
+import { accountDeletionImpactEndpoint } from './endpoints/account-deletion-impact'
+import { cancelAccountDeletionEndpoint } from './endpoints/cancel-account-deletion'
+import { cancelAddEmailEndpoint } from './endpoints/cancel-add-email'
+import { confirmAccountDeletionEndpoint } from './endpoints/confirm-account-deletion'
+import { confirmAddEmailEndpoint } from './endpoints/confirm-add-email'
+import { eraseEndpoint } from './endpoints/erase'
+import { memorializeEndpoint } from './endpoints/memorialize'
+import { previewAddEmailEndpoint } from './endpoints/preview-add-email'
+import { promoteEmailEndpoint } from './endpoints/promote-email'
+import { promotePhoneEndpoint } from './endpoints/promote-phone'
+import { reassignRecordsEndpoint } from './endpoints/reassign-records'
+import { removeEmailEndpoint } from './endpoints/remove-email'
+import { requestAccountDeletionEndpoint } from './endpoints/request-account-deletion'
+import { requestAddEmailEndpoint } from './endpoints/request-add-email'
+import { requestEmailChangeEndpoint } from './endpoints/request-email-change'
+import { requestMergeEndpoint } from './endpoints/request-merge'
+import { requestPhoneVerificationEndpoint } from './endpoints/request-phone-verification'
+import { resendVerificationEndpoint } from './endpoints/resend-verification'
+import { revertEmailEndpoint } from './endpoints/revert-email'
+import { verifyPhoneEndpoint } from './endpoints/verify-phone'
+import { composeName } from './hooks/compose-name'
+import { deleteAuthRecords } from './hooks/delete-auth-records'
+import { enforceMinorRestriction } from './hooks/enforce-minor-restriction'
+import { guardPhoneRows } from './hooks/guard-phone-rows'
+import { guardTwoFactorChannel } from './hooks/guard-two-factor-channel'
+import { keepAName } from './hooks/keep-a-name'
+import { keepDocuments } from './hooks/keep-documents'
+import {
+  mirrorPrimaryEmail,
+  sendPendingEmailChangeNotice,
+} from './hooks/mirror-primary-email'
+import { mirrorPrimaryPhone } from './hooks/mirror-primary-phone'
+import { mirrorRelationshipInverse } from './hooks/mirror-relationship-inverse'
+import { prepareCreatedAccount } from './hooks/prepare-created-account'
+import { validateBirthdate } from './hooks/validate-birthdate'
+
+/**
+ * Returns a field's own name, a `ui` field's included: what one field puts in
+ * another's place by.
+ */
+const nameOf = (field: Field): string | undefined =>
+  fieldAffectsData(field) || fieldIsPresentationalOnly(field)
+    ? field.name
+    : undefined
+
+/**
+ * Returns a date only the identity endpoints write: stamped to the minute
+ * unless `day` makes it a calendar day, read-only to staff unless `readOnly` is
+ * false, in the sidebar unless `sidebar` is false, and read by staff alone
+ * where `read` says so.
+ */
+const identityDate = (
+  name: string,
+  {
+    day = false,
+    description,
+    read = false,
+    readOnly = true,
+    sidebar = true,
+  }: {
+    day?: boolean
+    description?: ReturnType<typeof tr>
+    read?: boolean
+    readOnly?: boolean
+    sidebar?: boolean
+  } = {},
+): Field => ({
+  name,
+  type: 'date',
+  access: {
+    create: manageCredentialsFieldLevel,
+    ...(read ? { read: manageCredentialsFieldLevel } : {}),
+    update: manageCredentialsFieldLevel,
+  },
+  admin: {
+    date: { pickerAppearance: day ? 'dayOnly' : 'dayAndTime' },
+    ...(description ? { description } : {}),
+    ...(sidebar ? { position: 'sidebar' as const } : {}),
+    ...(readOnly ? { readOnly: true } : {}),
+  },
+})
+
+/** Read and written by whoever answers for identity, and by system code. */
+const identityOnly = {
+  create: manageCredentialsFieldLevel,
+  read: manageCredentialsFieldLevel,
+  update: manageCredentialsFieldLevel,
+}
+
+/**
+ * The account's own preferences this module adds: which channel a one-time
+ * code comes by, and the locale a sign-in found unsupported. They sit in
+ * the panel's preferences group; their data paths are top-level.
+ */
+const preferenceFields = (locales: readonly string[]): Field[] => [
+  {
+    // The unsupported locale a sign-in replaced, for the account page's
+    // one-time notice; cleared when it is dismissed.
+    name: 'localeResetFrom',
+    type: 'select',
+    options: [...locales],
+    jsonSchema: [({ jsonSchema: { enum: _codes, ...schema } }) => schema],
+    admin: {
+      description: tr('profile:localeResetFromDescription'),
+    },
+  },
+  {
+    // The channel the `otp` second factor comes by, the member's to choose.
+    // `sms` needs a verified primary phone: `guardTwoFactorChannel`
+    // refuses it otherwise, and `mirrorPrimaryPhone` resets it to `email`.
+    name: 'twoFactorOtpChannel',
+    type: 'select',
+    defaultValue: 'email',
+    options: [
+      { label: tr('profile:twoFactorOtpChannelEmail'), value: 'email' },
+      { label: tr('profile:twoFactorOtpChannelSms'), value: 'sms' },
+    ],
+    admin: {
+      description: tr('profile:twoFactorOtpChannelDescription'),
+    },
+  },
+]
+
+/**
+ * Extends the users collection, the app's or the plugin's own base, with the
+ * account model: Better Auth's strategy and the fields its schema names, the
+ * profile fields, and the endpoints and hooks that keep them consistent.
+ * `profilePlugin()` installs it.
+ */
+export const usersExtension =
+  ({
+    contact,
+    currentTermsVersion,
+    honorifics,
+    locales,
+  }: {
+    /** The country a number or an address names none in, and Google's lookup on the addresses. */
+    contact: {
+      defaultCountry: string
+      google: { apiKey?: string; uspsCass?: boolean }
+    }
+    currentTermsVersion: TermsVersionSource
+    honorifics: readonly HonorificOption[]
+    locales: readonly string[]
+  }): Plugin =>
+  (config) => {
+    const account: Pick<CollectionConfig, 'endpoints' | 'hooks' | 'trash'> & {
+      fields: Field[]
+    } = {
+      trash: true,
+      endpoints: [
+        acceptTermsEndpoint(currentTermsVersion),
+        // Staff: erasure, memorializing, reassigning records, starting a merge.
+        eraseEndpoint,
+        memorializeEndpoint,
+        reassignRecordsEndpoint,
+        requestMergeEndpoint,
+        // The member's own addresses; `previewAddEmailEndpoint`,
+        // `confirmAddEmailEndpoint` and `revertEmailEndpoint` take a mailed
+        // token with no session.
+        promoteEmailEndpoint,
+        removeEmailEndpoint,
+        resendVerificationEndpoint,
+        requestEmailChangeEndpoint,
+        requestAddEmailEndpoint,
+        cancelAddEmailEndpoint,
+        previewAddEmailEndpoint,
+        confirmAddEmailEndpoint,
+        revertEmailEndpoint,
+        // The only way to Better Auth's phone OTP, whose own routes are
+        // disabled.
+        requestPhoneVerificationEndpoint,
+        verifyPhoneEndpoint,
+        promotePhoneEndpoint,
+        // Self-service closure, never erasure; confirm redeems a mailed token
+        // with no session.
+        accountDeletionImpactEndpoint,
+        requestAccountDeletionEndpoint,
+        cancelAccountDeletionEndpoint,
+        confirmAccountDeletionEndpoint,
+      ],
+      hooks: {
+        afterChange: [
+          enforceMinorRestriction,
+          // Emailed once the write that set its token has committed.
+          sendPendingEmailChangeNotice,
+          mirrorRelationshipInverse,
+          // An address newly verified claims the app's `records` at it.
+          queueRecordClaims,
+        ],
+        // Collection hooks, since each reads the stored document; the phone
+        // guard runs before the channel guard and before `isPrimary`'s
+        // validate, which read what it leaves.
+        beforeValidate: [
+          prepareCreatedAccount,
+          validateBirthdate,
+          guardPhoneRows,
+          guardTwoFactorChannel,
+          keepAName,
+        ],
+        // The mirrors move the primary row and `email`/`phoneNumber` in one
+        // write, so they never diverge.
+        beforeChange: [composeName, mirrorPrimaryEmail, mirrorPrimaryPhone],
+        // Payload emits `ON DELETE set null` on a required relationship's NOT
+        // NULL column, so a user's auth rows go first or the delete fails;
+        // the documents staff keep are records, so they refuse it instead.
+        beforeDelete: [keepDocuments, deleteAuthRecords],
+      },
+      fields: [
+        // Better Auth's schema fields, under these names. A member may update
+        // their own document, so every field only the system writes is
+        // staff-only by field access; Payload silently drops a field a
+        // request may not write, and system writers pass `overrideAccess`.
+        {
+          name: 'email',
+          type: 'email',
+          required: true,
+          unique: true,
+          index: true,
+          // A member's PATCH would pass no claim guard and no verification.
+          access: {
+            update: manageCredentialsFieldLevel,
+          },
+        },
+        {
+          name: 'emailVerified',
+          type: 'checkbox',
+          defaultValue: false,
+          // A member who could set it would skip verification.
+          access: {
+            update: manageCredentialsFieldLevel,
+          },
+          admin: {
+            description: tr('profile:emailVerifiedDescription'),
+          },
+        },
+        // Better Auth's own flag, which its adapter would add with no access
+        // of its own: an owner who set it would put a staff role in force
+        // unenrolled.
+        {
+          name: 'twoFactorEnabled',
+          type: 'checkbox',
+          defaultValue: false,
+          access: {
+            create: manageCredentialsFieldLevel,
+            update: manageCredentialsFieldLevel,
+          },
+          admin: { position: 'sidebar', readOnly: true },
+        },
+        // Better Auth's phone-number schema, which the adapter drops without
+        // these fields; `mirrorPrimaryPhone` derives both from the verified
+        // primary in `phones`.
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'phoneNumber',
+              type: 'text',
+              unique: true,
+              index: true,
+              access: { update: manageCredentialsFieldLevel },
+              admin: {
+                description: tr('profile:phoneNumberDescription'),
+                readOnly: true,
+                width: '60%',
+              },
+            },
+            {
+              name: 'phoneNumberVerified',
+              type: 'checkbox',
+              defaultValue: false,
+              access: { update: manageCredentialsFieldLevel },
+              admin: {
+                description: tr('profile:phoneNumberVerifiedDescription'),
+                readOnly: true,
+                width: '40%',
+              },
+            },
+          ],
+        },
+        {
+          name: 'resendVerification',
+          type: 'ui',
+          admin: {
+            components: {
+              Field:
+                '@pravahaone/payload-profile/client#ResendVerificationButton',
+            },
+          },
+        },
+        {
+          // Stored, since Better Auth writes it on social sign-up;
+          // `composeName` keeps it in step with the name fields.
+          name: 'name',
+          type: 'text',
+          admin: {
+            description: tr('profile:nameDescription'),
+            readOnly: true,
+          },
+        },
+        {
+          name: 'image',
+          type: 'text',
+          admin: {
+            description: tr('profile:imageDescription'),
+          },
+        },
+        // The avatar is `image`, then Gravatar, then the identicon.
+        ...nameGroup(honorifics),
+        // Which terms were accepted, and when, never a bare boolean. A newer
+        // version shows as a badge on the avatar, never a blocking page.
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'termsAcceptedVersion',
+              type: 'text',
+              access: {
+                // No member forges an acceptance; signup writes it with
+                // access overridden.
+                create: manageCredentialsFieldLevel,
+                update: manageCredentialsFieldLevel,
+              },
+              admin: {
+                description: tr('profile:termsAcceptedVersionDescription'),
+                readOnly: true,
+              },
+            },
+            identityDate('termsAcceptedAt', {
+              description: tr('profile:termsAcceptedAtDescription'),
+              sidebar: false,
+            }),
+          ],
+        },
+        ...birthdateFields(),
+        relationshipsField(),
+        // An account whose owner has died, still in good standing;
+        // only `memorializeEndpoint` sets it, and it blocks sign-in.
+        identityDate('memorializedAt', {
+          description: tr('profile:memorializedAtDescription'),
+        }),
+        // schema.org's `deathDate`, as staff are told it; plaintext, unlike
+        // the birthdate. `memorializedAt` is when staff acted.
+        identityDate('deathDate', {
+          day: true,
+          description: tr('profile:deathDateDescription'),
+          readOnly: false,
+        }),
+        // When the personal data was cleared under Article 17, where
+        // `deletedAt` is closure; it stays after erasure as its evidence, and
+        // releases the address at once.
+        identityDate('erasedAt', {
+          description: tr('profile:erasedAtDescription'),
+        }),
+        // A member closing their own account: closure, never erasure.
+        // The owner reads this state, never the token below; only the
+        // closure endpoints write it.
+        identityDate('deletionRequestedAt', {
+          description: tr('profile:deletionRequestedAtDescription'),
+        }),
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'deletionToken',
+              type: 'text',
+              index: true,
+              // A bearer token redeemed with no session, so `hidden` as
+              // Payload hides its own tokens and read with
+              // `showHiddenFields`; a session alone never closes the account.
+              hidden: true,
+              access: {
+                create: manageCredentialsFieldLevel,
+                read: manageCredentialsFieldLevel,
+                update: manageCredentialsFieldLevel,
+              },
+            },
+            identityDate('deletionTokenExpiresAt', {
+              read: true,
+              sidebar: false,
+            }),
+          ],
+        },
+        // Wrong step-up passwords or codes and the lock they set
+        // (`account/step-up.ts`), hidden as Payload hides its login lock.
+        {
+          name: 'stepUpAttempts',
+          type: 'number',
+          defaultValue: 0,
+          hidden: true,
+          access: identityOnly,
+        },
+        {
+          name: 'stepUpLockUntil',
+          type: 'date',
+          hidden: true,
+          access: identityOnly,
+        },
+        {
+          name: 'startMerge',
+          type: 'ui',
+          admin: {
+            components: {
+              Field: '@pravahaone/payload-profile/client#StartMergeButton',
+            },
+          },
+        },
+        emailGroup(),
+        // The member's postal addresses. The row limits are shared with the
+        // account page's forms.
+        addressesField({ ...contact, maxRows: MAX_ADDRESSES }),
+        phonesField({
+          defaultCountry: contact.defaultCountry,
+          maxRows: MAX_PHONE_NUMBERS,
+          // A holder of `manageCredentials` may mark a number verified.
+          verificationAccess: manageCredentialsFieldLevel,
+        }),
+      ],
+    }
+    if (!config.collections?.some(({ slug }) => slug === USERS_SLUG)) {
+      throw new Error(
+        `profile: no collection with slug "${USERS_SLUG}"; list the plugin that adds it before this one.`,
+      )
+    }
+    // A field the account words again (the base's `name`) takes that
+    // field's place; the rest follow the base's. Hooks and endpoints run
+    // after the base's.
+    const replacing = new Map(
+      account.fields.flatMap((field) => {
+        const name = nameOf(field)
+        return name ? [[name, field] as const] : []
+      }),
+    )
+    config.collections = config.collections.map((collection) => {
+      if (collection.slug !== USERS_SLUG) return collection
+      const named = new Set(collection.fields.flatMap((f) => nameOf(f) ?? []))
+      const appAuth = typeof collection.auth === 'object' ? collection.auth : {}
+      return {
+        ...collection,
+        // The site's auth settings stand; Better Auth's session signs in,
+        // from the site's origins, ahead of any strategy the site adds, and
+        // Payload's password sign-in is off.
+        auth: {
+          ...appAuth,
+          disableLocalStrategy: true,
+          strategies: [sessionStrategy(), ...(appAuth.strategies ?? [])],
+        },
+        endpoints: [
+          ...(collection.endpoints || []),
+          ...(account.endpoints || []),
+        ],
+        fields: [
+          ...collection.fields.map(
+            (field) => replacing.get(nameOf(field) ?? '') ?? field,
+          ),
+          ...account.fields.filter((field) => !named.has(nameOf(field) ?? '')),
+        ],
+        hooks: deepMergeWithCombinedArrays(
+          collection.hooks ?? {},
+          account.hooks ?? {},
+        ),
+        trash: account.trash,
+      }
+    })
+    const users = config.collections.find(({ slug }) => slug === USERS_SLUG)
+    if (users) addUserPreferences(users, preferenceFields(locales))
+    return config
+  }

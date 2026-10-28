@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+
+import type { AuthStrategy, CollectionConfig, Config } from 'payload'
+
+import { usersExtension } from '../src/users/extend'
+
+const extend = (auth: CollectionConfig['auth']) =>
+  usersExtension({
+    contact: { defaultCountry: 'US', google: {} },
+    currentTermsVersion: () => undefined,
+    honorifics: [],
+    locales: ['en'],
+  } as never)({
+    collections: [{ auth, fields: [], slug: 'users' }],
+  } as unknown as Config) as Config
+
+describe('usersExtension', () => {
+  it('keeps the app’s auth settings and strategies, with Better Auth first and password sign-in off', async () => {
+    const appStrategy: AuthStrategy = {
+      authenticate: () => ({ user: null }),
+      name: 'app',
+    }
+    const config = await extend({
+      strategies: [appStrategy],
+      tokenExpiration: 600,
+    })
+    const auth = config.collections![0]!.auth as Exclude<
+      CollectionConfig['auth'],
+      boolean | undefined
+    >
+    expect(auth.tokenExpiration).toBe(600)
+    expect(auth.disableLocalStrategy).toBe(true)
+    expect(auth.strategies?.map((strategy) => strategy.name)).toEqual([
+      expect.not.stringMatching(/^app$/),
+      'app',
+    ])
+  })
+
+  it('takes an app’s `auth: true` as no settings of its own', async () => {
+    const config = await extend(true)
+    const auth = config.collections![0]!.auth as Exclude<
+      CollectionConfig['auth'],
+      boolean | undefined
+    >
+    expect(auth.disableLocalStrategy).toBe(true)
+    expect(auth.strategies).toHaveLength(1)
+  })
+})

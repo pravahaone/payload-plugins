@@ -1,0 +1,899 @@
+{
+  "profile": {
+    "auth": {
+      "page": {
+        "heading": "Sign in"
+      },
+      "fields": {
+        "firstName": "First name",
+        "lastName": "Last name",
+        "password": "Password"
+      },
+      "consent": {
+        "signup": "I accept the <terms>terms of use</terms> and have read the <privacy>privacy policy</privacy>.",
+        "signin": "By continuing you accept the <terms>terms of use</terms> and <privacy>privacy policy</privacy>."
+      },
+      "submit": {
+        "signin": "Sign in"
+      },
+      "links": {
+        "backToSignIn": "Back to sign in"
+      },
+      "oauthErrors": {
+        "noCode": "We didn't receive a response from the sign-in provider. This can happen if the sign-in was cancelled or interrupted.",
+        "providerNotFound": "This sign-in method isn't available right now.",
+        "issuer": "We couldn't verify the sign-in provider's response. Please try again.",
+        "invalidCode": "That sign-in link has expired or already been used. Please try signing in again.",
+        "nonceExpired": "Your sign-in attempt took too long and expired. Please try again.",
+        "userInfo": "We couldn't retrieve your account details from the sign-in provider. Please try again, or use another sign-in method.",
+        "noCallbackUrl": "Something went wrong completing your sign-in. Please try again.",
+        "linkFailed": "This account couldn't be linked. Try another sign-in method, or contact us if this keeps happening.",
+        "emailMismatch": "The email address from your sign-in provider doesn't match the account you're trying to link.",
+        "alreadyLinked": "This account is already linked to a different member.",
+        "emailNotFound": "Your sign-in provider didn't share an email address with us, which we need to find or create your account.",
+        "emailNotVerified": "Your email address hasn't been verified with your sign-in provider yet.",
+        "serverError": "Something went wrong on our end. Please try again shortly.",
+        "emailClaimed": "This email address is already on an account here. Sign in the usual way, then connect this sign-in method from your account settings.",
+        "twoFactorsNeeded": "This account signs in with a password and a code, or with a passkey. If it has no password yet, choose \"Forgot password?\" to set one.",
+        "generic": "Something went wrong signing you in. Please try again, or use another sign-in method."
+      }
+    },
+    "authErrors": {
+      "tooManyRequests": "Too many attempts in a short time. Wait a moment, then try again.",
+      "codes": {
+        "ACCOUNT_NOT_FOUND": "That connected account could not be found.",
+        "ACCOUNT_TEMPORARILY_LOCKED": "Too many attempts. This account is locked for a short while; try again later.",
+        "AUTHENTICATION_FAILED": "That passkey was not accepted.",
+        "AUTH_CANCELLED": "Signing in with a passkey was cancelled.",
+        "BACKUP_CODES_NOT_ENABLED": "Backup codes are not set up for this account.",
+        "CHALLENGE_NOT_FOUND": "That took too long. Try again.",
+        "CREDENTIAL_ACCOUNT_NOT_FOUND": "This account has no password. Sign in another way, or set a password first.",
+        "EMAIL_ALREADY_VERIFIED": "This email address is already verified.",
+        "EMAIL_CAN_NOT_BE_UPDATED": "This email address cannot be changed here.",
+        "EMAIL_MISMATCH": "That email address does not match the one on this account.",
+        "EMAIL_NOT_VERIFIED": "This email address has not been verified yet. Use the link sent to your inbox.",
+        "FAILED_TO_GET_USER_INFO": "The provider did not share your details. Try again, or sign in another way.",
+        "FAILED_TO_UNLINK_LAST_ACCOUNT": "This is your only way to sign in, so it cannot be disconnected.",
+        "FAILED_TO_VERIFY_REGISTRATION": "The passkey could not be confirmed. Try again.",
+        "INVALID_BACKUP_CODE": "That backup code was not accepted. Each code works once.",
+        "INVALID_CODE": "That code was not accepted. Check it and try again.",
+        "INVALID_EMAIL": "That does not look like an email address.",
+        "INVALID_EMAIL_OR_PASSWORD": "That email and password combination was not recognized.",
+        "INVALID_OTP": "That code was not accepted. Check it and try again.",
+        "INVALID_PASSWORD": "That password is not right.",
+        "INVALID_PHONE_NUMBER": "That does not look like a phone number.",
+        "INVALID_PHONE_NUMBER_OR_PASSWORD": "That phone number and password combination was not recognized.",
+        "INVALID_TOKEN": "This link is not valid. Ask for a new one.",
+        "INVALID_TWO_FACTOR_COOKIE": "That took too long. Sign in again from the start.",
+        "INVALID_USER": "This link belongs to a different account from the one signed in. Sign out, then open it again.",
+        "LINKED_ACCOUNT_ALREADY_EXISTS": "That account is already connected.",
+        "MISSING_RESPONSE": "Please complete the verification challenge.",
+        "OTP_EXPIRED": "That code has expired. Ask for a new one.",
+        "OTP_HAS_EXPIRED": "That code has expired. Ask for a new one.",
+        "OTP_NOT_ENABLED": "Codes by email or text message are not turned on for this account.",
+        "OTP_NOT_FOUND": "There is no code to check. Ask for a new one.",
+        "PASSKEY_NOT_FOUND": "That passkey could not be found.",
+        "PASSWORD_ALREADY_SET": "This account already has a password.",
+        "PASSWORD_TOO_LONG": "That password is too long.",
+        "PASSWORD_TOO_SHORT": "That password is too short.",
+        "PHONE_NUMBER_EXIST": "That phone number is already in use.",
+        "PHONE_NUMBER_NOT_EXIST": "That phone number is not on any account.",
+        "PHONE_NUMBER_NOT_VERIFIED": "This phone number has not been verified yet.",
+        "PREVIOUSLY_REGISTERED": "This passkey is already on your account.",
+        "REGISTRATION_CANCELLED": "Adding the passkey was cancelled.",
+        "SESSION_EXPIRED": "Your session has expired. Sign in again to continue.",
+        "SESSION_NOT_FRESH": "For your security, this needs a recent sign-in. Sign out and back in, then try again.",
+        "SESSION_REQUIRED": "Sign in before adding a passkey.",
+        "SOCIAL_ACCOUNT_ALREADY_LINKED": "That account is already connected to a member.",
+        "TOKEN_EXPIRED": "This link has expired. Ask for a new one.",
+        "TOO_MANY_ATTEMPTS": "Too many attempts. Ask for a new code.",
+        "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Too many attempts. Ask for a new code.",
+        "TOTP_ALREADY_ENABLED": "An authenticator app is already set up for this account.",
+        "TOTP_NOT_ENABLED": "An authenticator app is not set up for this account.",
+        "TWO_FACTOR_NOT_ENABLED": "Two-step verification is not turned on for this account.",
+        "USER_ALREADY_EXISTS": "An account with this email address already exists.",
+        "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": "An account with this email address already exists. Use a different address.",
+        "USER_ALREADY_HAS_PASSWORD": "This account has a password. Enter it to continue.",
+        "USER_EMAIL_NOT_FOUND": "The provider did not share an email address, and signing in needs one.",
+        "USER_NOT_FOUND": "We could not find that account.",
+        "VERIFICATION_FAILED": "The verification challenge did not pass. Try it again.",
+        "YOU_ARE_NOT_ALLOWED_TO_REGISTER_THIS_PASSKEY": "This passkey cannot be added to your account."
+      }
+    },
+    "nav": {
+      "profile": "Profile",
+      "security": "Security",
+      "documents": "Documents",
+      "preferences": "Preferences",
+      "account": "Account"
+    },
+    "preferences": {
+      "trigger": "Preferences",
+      "scheme": "Theme",
+      "schemes": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "language": "Language",
+      "languageSaved": "Your account language is now {language}",
+      "languageSavedDescription": "Emails and future sign-ins use it.",
+      "languageNotSaved": "Your account language could not be saved. You can set it under Preferences.",
+      "undo": "Undo"
+    },
+    "pages": {
+      "account": "Your account",
+      "addEmail": "Confirm this email address",
+      "closeAccount": "Close your account",
+      "confirmMerge": "Confirm account merge",
+      "revertEmail": "Undo an email address change",
+      "verifyEmail": "Confirm your email address",
+      "resetPassword": "Set a new password",
+      "signInProblem": "Sign-in problem",
+      "loadingAccount": "Loading your account…"
+    },
+    "menu": {
+      "signIn": "Sign in or create an account",
+      "account": "Your account: {name}",
+      "accountOutstanding": "Your account, {count, plural, one {# thing} other {# things}} to do: {name}",
+      "yourAccount": "Your account",
+      "reviewTerms": "Review updated terms",
+      "languageChanged": "Your language preference changed",
+      "finishProfile": "Finish your profile",
+      "admin": "Admin dashboard",
+      "signOut": "Sign out"
+    },
+    "nudges": {
+      "terms": {
+        "title": "Our terms have changed",
+        "description": "Please review and accept the current version. You can keep using your account in the meantime.",
+        "read": "Read the terms",
+        "accept": "Accept",
+        "failed": "Could not record that. Please try again.",
+        "accepted": "Thank you. Your acceptance has been recorded."
+      },
+      "language": {
+        "title": "Your preferred language changed",
+        "description": "{from} is no longer available on this site. We have switched you to {to} for now.",
+        "choose": "Choose a language",
+        "dismiss": "Dismiss",
+        "failed": "Could not dismiss that notice. Please try again."
+      },
+      "checklist": {
+        "title": "Finish setting up your profile",
+        "progress": "{done} of {total} done",
+        "intro": "A few optional touches. Nothing here is required to keep using your account.",
+        "show": "Show steps",
+        "hide": "Hide steps",
+        "done": "Done",
+        "open": "Not done yet"
+      },
+      "reminders": {
+        "turnOff": "Do not remind me about these",
+        "turnOn": "Remind me again",
+        "isOff": "Reminders about these steps are off."
+      },
+      "items": {
+        "name": {
+          "title": "Add your name",
+          "description": "So we can address you properly instead of just your email.",
+          "action": "Add your name"
+        },
+        "passkey": {
+          "title": "Add a passkey",
+          "description": "A faster, phishing-resistant way to sign in from this device.",
+          "action": "Add a passkey"
+        },
+        "twoFactor": {
+          "title": "Turn on two-factor authentication",
+          "description": "A password alone is enough to sign in to this account. A second step means that a leaked or guessed password is not enough by itself.",
+          "action": "Turn on two-factor authentication"
+        }
+      },
+      "reminder": {
+        "terms": {
+          "title": "Our terms have changed",
+          "description": "Please review and accept the current version.",
+          "action": "Review"
+        },
+        "language": {
+          "title": "Your preferred language changed",
+          "description": "{from} is no longer available. We have switched you to {to} for now.",
+          "action": "Choose a language"
+        },
+        "steps": {
+          "title": "Finish setting up your profile",
+          "description": "{count, plural, one {# optional step left} other {# optional steps left}}. Nothing here is required.",
+          "action": "Review",
+          "later": "Remind me later",
+          "never": "Do not remind me"
+        }
+      }
+    },
+    "badges": {
+      "heading": "Your badges",
+      "admin": {
+        "label": "Administrator",
+        "description": "You administer this site."
+      },
+      "editor": {
+        "label": "Editor",
+        "description": "You edit this site’s pages and posts."
+      },
+      "author": {
+        "label": "Author",
+        "description": "You write for this site."
+      },
+      "longTime": {
+        "label": "Long-time member",
+        "description": "A member since {year}."
+      },
+      "complete": {
+        "label": "Profile complete",
+        "description": "You have finished every step of setting up your profile."
+      }
+    },
+    "details": {
+      "title": "Your details",
+      "fullName": "Full name:",
+      "notSet": "Not set",
+      "pronouns": {
+        "he-him": "he/him",
+        "she-her": "she/her",
+        "they-them": "they/them"
+      },
+      "titles": {
+        "mr": "Mr",
+        "mrs": "Mrs",
+        "ms": "Ms",
+        "dr": "Dr",
+        "rev": "Rev",
+        "prof": "Prof"
+      },
+      "suffixes": {
+        "jr": "Jr",
+        "sr": "Sr",
+        "phd": "PhD"
+      },
+      "name": {
+        "title": "Edit your name",
+        "description": "Your first and last name, as a booking records them.",
+        "honorific": "Title",
+        "suffix": "Suffix",
+        "pronouns": "Pronouns",
+        "notSpecified": "Not specified",
+        "save": "Save",
+        "bothRequired": "Please give both a first and a last name.",
+        "failed": "Could not save those changes."
+      }
+    },
+    "birthdate": {
+      "title": "Birthday",
+      "description": "Entirely optional, but if you tell us, we need the whole date: day, month and year together.",
+      "stored": "We have <b>{date}</b>.",
+      "storedNote": "Ask us if it is wrong. It can only be corrected by staff.",
+      "nothing": "Nothing to save yet.",
+      "failed": "Could not save that birthday.",
+      "saved": "Saved.",
+      "unreachable": "Could not reach the server. Please try again.",
+      "saving": "Saving…",
+      "save": "Save birthday",
+      "label": "Date of birth",
+      "calendar": "Choose from a calendar",
+      "hintInvalid": "This does not look like a date yet. Try \"{example}\", or use the calendar.",
+      "hint": "Type it, or open the calendar and use the year dropdown to jump straight there."
+    },
+    "emails": {
+      "title": "Email addresses",
+      "description": "Every address verified on this account. Your primary address is the one you sign in with.",
+      "verified": "Verified",
+      "primary": "Primary",
+      "unverified": "Unverified",
+      "connectedTo": "Connected to {provider}",
+      "actionsFor": "Actions for {address}",
+      "makePrimary": "Make primary",
+      "remove": "Remove",
+      "expires": "Link expires {when}",
+      "resend": "Resend link",
+      "cancel": "Cancel request",
+      "failed": "Something went wrong.",
+      "promoted": "{address} is now your primary email.",
+      "promote": {
+        "title": "Make this your primary email",
+        "description": "{address} will become the address you sign in with. Enter your password to confirm.",
+        "descriptionNoPassword": "{address} will become the address you sign in with."
+      },
+      "removeLinked": {
+        "title": "Remove {address}?",
+        "description": "Removing this address also disconnects {provider} sign-in."
+      },
+      "removed": "Removed {address}.",
+      "cancelled": "Cancelled the request to add {address}.",
+      "resendFailed": "Could not resend that link.",
+      "resent": "If that address can be added, we just sent it a new link.",
+      "add": {
+        "trigger": "Add another",
+        "sentTitle": "Check your inbox",
+        "sentDescription": "If that address can be added, we just sent a confirmation link to it. Open it to finish adding the address.",
+        "done": "Done",
+        "title": "Add an email address",
+        "description": "We will email a confirmation link to this address. Once confirmed, it is added as a secondary address - you can promote it to your primary sign-in address afterward.",
+        "label": "Email address",
+        "submit": "Send confirmation link",
+        "failed": "Could not start adding that address."
+      },
+      "confirm": {
+        "checking": "Checking this link…",
+        "prompt": "The account {requester} asked to add {email} as one of its addresses.",
+        "effect": "If you confirm, this address becomes a way to sign in to that account. Earlier gifts, registrations and orders made with this address will appear in that account.",
+        "otherwise": "If that account is not yours, do nothing. You can close this page and nothing will change.",
+        "action": "Yes, add this address",
+        "working": "Confirming this address…",
+        "invalid": "That link is no longer valid. It may have already been used, or it may have expired.",
+        "requestFresh": "You can request a fresh link from your account page.",
+        "toAccount": "Go to your account",
+        "already": "This address was already added to your account.",
+        "done": "Done. This email address has been added to your account.",
+        "doneNote": "It is not your primary sign-in address yet. You can promote it from your account page whenever you like."
+      }
+    },
+    "phones": {
+      "title": "Phone numbers",
+      "description": "Verify a number with a one-time text code. Your verified primary number is where text-message codes go, if you choose that for two-step sign-in.",
+      "primary": "Primary",
+      "verified": "Verified",
+      "unverified": "Unverified",
+      "actionsFor": "Actions for {number}",
+      "edit": "Edit",
+      "verify": "Verify",
+      "makePrimary": "Make primary",
+      "remove": "Remove",
+      "limit": "You have reached the limit of {max} phone numbers. Remove one to add another.",
+      "saveFailed": "Could not save your phone numbers.",
+      "unreachable": "Could not reach the server. Please try again.",
+      "promoteFailed": "Could not change your primary number.",
+      "promoted": "{number} is now your primary number.",
+      "removed": "Removed {number}.",
+      "verifiedPrimary": "{number} is verified and is now your primary number.",
+      "verifiedNotice": "{number} is verified.",
+      "form": {
+        "number": "Number",
+        "hint": "A number from another country? Start with its country code, e.g. +44 20 7946 0958.",
+        "required": "Enter a phone number.",
+        "failed": "Could not save that number.",
+        "saving": "Saving…"
+      },
+      "add": {
+        "title": "Add a phone number",
+        "description": "Add the number, then verify it with a one-time text code from its menu. The first number you verify becomes your primary.",
+        "submit": "Add number"
+      },
+      "editDialog": {
+        "title": "Edit phone number",
+        "description": "Update the number below. Changing a verified number means verifying it again.",
+        "submit": "Save changes"
+      },
+      "verifyDialog": {
+        "title": "Verify your phone number",
+        "description": "Enter the 6-digit code we texted to {number}.",
+        "code": "Code",
+        "recent": "A code was sent recently - enter it below, or wait to send another.",
+        "sendFailed": "Could not send a code.",
+        "sent": "We sent a code to {number}.",
+        "invalid": "That code is not valid or has expired.",
+        "again": "Send again",
+        "againIn": "Send again in {seconds}s"
+      }
+    },
+    "addresses": {
+      "title": "Addresses",
+      "description": "Mark one as primary. It is the one we would use for letters and tax receipts.",
+      "primary": "Primary",
+      "actionsFor": "Actions for {address}",
+      "edit": "Edit",
+      "makePrimary": "Make primary",
+      "remove": "Remove",
+      "limit": "You have reached the limit of {max} addresses. Remove one to add another.",
+      "saveFailed": "Could not save your addresses.",
+      "unreachable": "Could not reach the server. Please try again.",
+      "fallback": "Address",
+      "promoted": "{address} is now your primary address.",
+      "removed": "Removed {address}.",
+      "fields": {
+        "street": "Street",
+        "streetPlaceholder": "12 Station Road",
+        "unit": "Apartment, suite or unit (optional)",
+        "unitPlaceholder": "Unit 4B",
+        "cityLabel": {
+          "city": "City",
+          "district": "District",
+          "post_town": "Post town",
+          "suburb": "Suburb"
+        },
+        "stateLabel": {
+          "area": "Area",
+          "county": "County",
+          "department": "Department",
+          "district": "District",
+          "do_si": "Do/Si",
+          "emirate": "Emirate",
+          "island": "Island",
+          "oblast": "Oblast",
+          "parish": "Parish",
+          "prefecture": "Prefecture",
+          "province": "Province",
+          "region": "Region",
+          "state": "State"
+        },
+        "postalLabel": {
+          "eircode": "Eircode",
+          "pin": "PIN code",
+          "postal": "Postal code",
+          "zip": "ZIP code"
+        },
+        "country": "Country",
+        "noCountry": "No matching country.",
+        "optional": "{label} (optional)",
+        "noMatch": "Nothing matches.",
+        "required": "An address in {country} needs this."
+      },
+      "form": {
+        "failed": "Could not save that address.",
+        "checking": "Checking address…",
+        "saving": "Saving…"
+      },
+      "confirm": {
+        "description": "We could not fully confirm this address. Choose which version to save.",
+        "unconfirmed": "Unconfirmed: {types}.",
+        "unconfirmedGeneric": "Some parts of this address could not be confirmed.",
+        "entered": "You entered",
+        "suggested": "Google suggests",
+        "back": "Back",
+        "useEntered": "Use as entered",
+        "useSuggested": "Use suggested address"
+      },
+      "add": {
+        "title": "Add an address",
+        "first": "This becomes your primary address.",
+        "another": "Add another address. You can make it primary afterward from its menu.",
+        "submit": "Add address"
+      },
+      "editDialog": {
+        "title": "Edit address",
+        "description": "Update the fields below.",
+        "submit": "Save changes"
+      }
+    },
+    "gate": {
+      "signedOut": "You need to be signed in to see this page."
+    },
+    "settingsNav": {
+      "label": "Account settings"
+    },
+    "security": {
+      "twoFactor": {
+        "ineligible": {
+          "emailUnverified": "Verify your email address first. Until then we cannot be sure this account belongs to you, and an authenticator added now could belong to someone else.",
+          "noFirstFactor": "Set a password or connect Google first. A second step only helps on top of a first one, and an emailed link is not one — anyone reading your email could already sign in."
+        },
+        "channel": {
+          "heading": "Where to send one-time codes",
+          "description": "Used by the one-time code method above. Text messages are less secure than an authenticator app (a SIM swap can intercept them) but are better than no second factor at all.",
+          "groupLabel": "One-time code delivery",
+          "email": "Email ({email})",
+          "sms": "Text message to {phone}",
+          "smsUnavailable": "Text message - verify a phone number on the Profile tab first"
+        },
+        "errors": {
+          "channelSaveFailed": "Could not save that choice. Reload to see what is stored.",
+          "channelUnreachable": "Could not reach the server to save that choice."
+        },
+        "notices": {
+          "channelSms": "One-time codes will be texted to {phone}.",
+          "channelEmail": "One-time codes will be emailed."
+        }
+      },
+      "currentSession": {
+        "signedIn": "Signed in: {when}"
+      }
+    },
+    "closing": {
+      "errors": {
+        "passwordRequired": "Enter your password to confirm this.",
+        "codeRequired": "Enter a code from your second-factor method to confirm this.",
+        "requestFailed": "Could not start closing your account.",
+        "cancelFailed": "Could not cancel closing your account.",
+        "network": "Could not reach the server. Please try again."
+      },
+      "pending": {
+        "title": "Confirm closing your account",
+        "description": "We sent a confirmation link to your email address.",
+        "body": "Check your inbox and follow the link to finish closing your account. The link works for 24 hours. If you did not mean to request this, you can cancel it below instead.",
+        "cancelling": "Cancelling…",
+        "cancel": "Cancel this request"
+      },
+      "form": {
+        "title": "Delete your account",
+        "description": "This closes your account. Your data is kept, but you and staff will not be able to use it until it's restored. For a while afterward, we can restore it if you contact us; after that, its email addresses can be used for a new account. The data stays until a staff member erases it, which you can ask us to do.",
+        "warning": "Once this is confirmed, you will be signed out and will not be able to sign back in. All of your communication, donation, and order history becomes inaccessible while your account is closed.",
+        "checkingImpact": "Checking what's on your account…",
+        "impactHeading": "This account currently has:",
+        "securityHint": "Changed your mind about your address, not your account? A staff member can help — see the <link>{tab}</link> tab first if you just need to update sign-in details.",
+        "sending": "Sending…",
+        "submit": "Send confirmation email",
+        "impactOther": "{count, plural, one {# other record ({collection})} other {# other records ({collection})}}"
+      },
+      "section": {
+        "title": "Delete account",
+        "description": "Close your account. For a while afterward, it can be restored if you contact us.",
+        "action": "Delete my account"
+      },
+      "confirm": {
+        "prompt": "Close your account? You will be signed out, and will not be able to sign back in until it's restored.",
+        "action": "Yes, close my account",
+        "working": "Closing your account…",
+        "invalid": "That link is no longer valid. It may have already been used, or it may have expired. Sign in and request closure again if you still want to.",
+        "already": "This account was already closed.",
+        "done": "Done — your account is closed.",
+        "doneDetail": "We're sorry to see you go. If you change your mind, contact us: for a while, we can restore your account. Your data is kept until a staff member erases it, which you can also ask us to do."
+      },
+      "backToSite": "Back to the site"
+    },
+    "merge": {
+      "prompt": "A staff member started merging this account with another one. Confirming does not change anything by itself — nothing happens until the other account confirms too, and a staff member still reviews the merge afterward.",
+      "action": "Yes, confirm this merge",
+      "working": "Confirming…",
+      "invalid": "That link is no longer valid. It may have already been used, or it may have expired. Contact us if you still want this merge to happen.",
+      "confirmed": "Confirmed.",
+      "bothConfirmed": "Both accounts have now confirmed. A staff member will review and complete the merge.",
+      "waiting": "We’re waiting on the other account to confirm too before anything happens.",
+      "backToSite": "Back to the site"
+    },
+    "revertEmail": {
+      "prompt": "Undo the recent email address change on this account? Your previous address will be the sign-in address again, and every other address on the account will be removed. You can add your own again afterward. Everyone will be signed out, and the password will stop working until you set a new one. Passkeys and connected sign-ins added since the change will be removed too, along with any connected sign-in that used a removed address. Two-factor authentication will be turned off; you can turn it on again afterward.",
+      "action": "Yes, undo this change",
+      "working": "Undoing the change…",
+      "invalid": "That link is no longer valid. It may have already been used, or it may have expired.",
+      "already": "This change was already undone, or never took effect.",
+      "done": "Done — the previous email address is back in place.",
+      "doneDetail": "Everyone has been signed out, and every other address on the account has been removed. You can add your own again from your account page. To set a new password, use the link we sent to your previous address, or choose \"Forgot password?\" on the sign-in page. Passkeys and connected sign-ins added since the change were removed too, along with any connected sign-in that used a removed address.",
+      "backToSite": "Back to the site"
+    },
+    "verifyEmail": {
+      "signupPrompt": "An account was just created with {email}.",
+      "changePrompt": "The account {requester} asked to make {email} its sign-in address.",
+      "effect": "If you confirm, this address becomes the sign-in address of that account. Earlier gifts, registrations and orders made with it will appear in that account.",
+      "otherwise": "If you did not ask for this, do nothing. You can close this page and nothing will change.",
+      "action": "Yes, confirm this address",
+      "invalid": "That link is no longer valid. It may have expired. You can ask for a new one from the site.",
+      "backToSite": "Back to the site"
+    },
+    "regional": {
+      "title": "Language & timezone",
+      "description": "Both default to Auto-detect - your browser's language and system timezone - until you pick one explicitly. Language switches the site to that locale immediately; timezone is used when showing dates and times.",
+      "language": "Preferred language",
+      "auto": "Auto-detect",
+      "detectedLanguage": "Your detected language is {language}.",
+      "timezone": "Timezone",
+      "noMatch": "No matching timezone.",
+      "detectedTimezone": "Your detected timezone is {timezone}.",
+      "useCurrent": "Use my current timezone ({timezone})",
+      "saved": "Saved.",
+      "errors": {
+        "saveFailed": "Could not save that change.",
+        "network": "Could not reach the server. Please try again."
+      }
+    },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Which theme this account uses everywhere you sign in. The preferences control in the header saves the same choice.",
+      "saved": "Saved.",
+      "errors": {
+        "saveFailed": "Could not save that change.",
+        "network": "Could not reach the server. Please try again."
+      }
+    },
+    "documents": {
+      "title": "Your documents",
+      "description": "Files we have shared with you."
+    },
+    "dialog": {
+      "close": "Close"
+    },
+    "records": {
+      "documents": "{count, plural, one {# document filed for you} other {# documents filed for you}}"
+    },
+    "refusals": {
+      "addressHeld": "An account already holds that email address. Find that account; do not create another for the same person.",
+      "birthdateFullNeeded": "A date of birth needs the day, the month and the year. Enter the full date.",
+      "birthdateInvalid": "That date of birth is not valid.",
+      "birthdateNotChangeable": "A date of birth can be added to but not changed once given. Ask us to correct it.",
+      "birthdateNotCollected": "This site does not collect dates of birth.",
+      "birthdateNotRemovable": "A date of birth can be added to but not removed. Ask us to change it.",
+      "codeInvalidOrExpired": "That code is not right, or it has expired.",
+      "codeNotSent": "Could not send a code just now. Try again in a minute.",
+      "codeRejected": "That code was not accepted.",
+      "codeSentRecently": "A code was sent a moment ago. Wait a minute before asking for another.",
+      "linkSentRecently": "A link was sent a moment ago. Wait a minute before asking for another.",
+      "tooManyTries": "Too many wrong tries. Wait 15 minutes, then try again.",
+      "tooManyCodesToday": "Too many codes were sent today. Try again tomorrow.",
+      "confirmationNotSent": "Could not send the confirmation email. Try again.",
+      "emailAlreadyPrimary": "That is already your email address.",
+      "emailAlreadyYours": "That address is already on your account.",
+      "emailChangeNotStarted": "Could not start the email change. Try again.",
+      "emailNeeded": "Enter the email address to add.",
+      "invalidPhone": "That does not look like a phone number.",
+      "linkInvalid": "That link is no longer valid.",
+      "nameRequired": "Your account needs a first or a last name.",
+      "newEmailNeeded": "Enter the new email address.",
+      "noTermsToAccept": "There are no published terms to accept.",
+      "notYourEmail": "That address is not on your account.",
+      "notYourNumber": "That number is not on your account.",
+      "onlySignInUsesEmail": "{provider} sign-in uses this address, and it is your only way to sign in besides an emailed link. Add a password first, then remove this address.",
+      "numberAndCodeNeeded": "Enter the number and the code you received.",
+      "passwordNeeded": "Enter your password to confirm this.",
+      "passwordWrong": "That password is not right.",
+      "primaryEmailStays": "That is your primary address. Make a different address primary before removing it.",
+      "secondFactorNeeded": "Enter a code from your two-step verification method to confirm this.",
+      "signInAgain": "For your security, sign in again to continue.",
+      "signInRequired": "Sign in to do this.",
+      "textCodesNeedVerifiedPhone": "Codes by text message need a verified primary phone number first.",
+      "textsNotSetUp": "Text messages are not set up on this site yet, so phone numbers cannot be verified here.",
+      "undoLinkEmailStays": "That address was sent a link to undo your recent email change. It stays on your account until that link expires.",
+      "verifyBeforePrimary": "Verify that number before making it primary.",
+      "fields": {
+        "invalidEmail": "That does not look like an email address.",
+        "invalidPhone": "That does not look like a phone number.",
+        "invalidPostalCode": "That postal code does not look right for the country chosen.",
+        "labelTaken": "Another entry already has that label. Use a different one.",
+        "onePrimaryAddress": "Only one address can be the primary one.",
+        "onePrimaryPhone": "Only one number can be the primary one.",
+        "primaryNeedsVerified": "Only a verified number can be the primary one.",
+        "required": "Something required was left empty.",
+        "unique": "That is already in use."
+      },
+      "phoneVerifiedElsewhere": "That number is already verified on another account. If it is yours, contact us."
+    },
+    "authUI": {
+      "core": {
+        "errors": {
+          "generic": "Something went wrong. Please try again.",
+          "sessionExpired": "Please sign in again to continue.",
+          "permissionDenied": "You don't have permission to do this.",
+          "rateLimited": "Too many attempts. Please wait and try again.",
+          "popupBlocked": "Allow popups in your browser, then try signing in again.",
+          "popupTimeout": "Sign-in timed out. Please try again.",
+          "passkeyFailed": "Couldn't sign in with your passkey. Try again or use another sign-in method.",
+          "walletFailed": "Couldn't complete the wallet request. Check your wallet and try again.",
+          "copyFailed": "Couldn't copy. Try again.",
+          "imageUploadFailed": "Couldn't upload this image. Try another image.",
+          "imageDeleteFailed": "Couldn't delete the image. Please try again.",
+          "roleHasMembers": "Move members to another role before deleting this role."
+        },
+        "auth": {
+          "callbackAccountLinkedTitle": "Account linked",
+          "callbackAccountLinkedDescription": "Your account is now connected.",
+          "callbackAccountLinkConflictTitle": "This account is already connected",
+          "callbackAccountLinkConflictDescription": "The provider account belongs to a different user or cannot be linked safely.",
+          "callbackCancelledTitle": "Authentication was cancelled",
+          "callbackCancelledDescription": "No changes were made. You can try again when you are ready.",
+          "callbackFailedTitle": "We could not complete authentication",
+          "callbackFailedDescription": "The callback could not be verified. Return to sign in and try again.",
+          "callbackContinue": "Continue",
+          "callbackEmailVerifiedTitle": "Email verified",
+          "callbackEmailVerifiedDescription": "Your email address is verified. You can continue to your account.",
+          "callbackEmailNotVerifiedTitle": "Verify your email first",
+          "callbackEmailNotVerifiedDescription": "Check your inbox for a verification link before you sign in.",
+          "callbackExpiredLinkTitle": "This link has expired",
+          "callbackExpiredLinkDescription": "Request a new link and use the most recent message in your inbox.",
+          "callbackGenericErrorTitle": "Something went wrong",
+          "callbackGenericErrorDescription": "We could not finish this request. Return to sign in and try again.",
+          "callbackGenericSuccessTitle": "All set",
+          "callbackGenericSuccessDescription": "Authentication completed successfully.",
+          "callbackMissingEmailTitle": "Email address unavailable",
+          "callbackMissingEmailDescription": "The provider did not share an email address. Try another sign-in method.",
+          "callbackPasswordResetTitle": "Password reset",
+          "callbackPasswordResetDescription": "Your password was reset. Sign in with your new password.",
+          "callbackSignupCompleteTitle": "Account created",
+          "callbackSignupCompleteDescription": "Your account is ready. You can continue.",
+          "callbackSignupDisabledTitle": "Sign-up is unavailable",
+          "callbackSignupDisabledDescription": "New accounts cannot be created with this sign-in method. Try signing in instead.",
+          "callbackViewAccountSettings": "Account settings",
+          "account": "Account",
+          "alreadyHaveAnAccount": "Already have an account?",
+          "alreadyVerifiedYourEmail": "Already verified your email?",
+          "confirmPassword": "Confirm password",
+          "confirmPasswordPlaceholder": "Confirm your password",
+          "checkYourEmail": "Check your email for a verification link",
+          "checkYourEmailTitle": "Check your email",
+          "continueWith": "Continue with {provider}",
+          "email": "Email",
+          "emailPlaceholder": "m@example.com",
+          "fieldRequired": "This field is required",
+          "forgotPassword": "Forgot password",
+          "forgotPasswordLink": "Forgot password?",
+          "hidePassword": "Hide password",
+          "invalidEmail": "Please enter a valid email address",
+          "invalidResetPasswordToken": "Invalid reset password token",
+          "name": "Name",
+          "namePlaceholder": "Name",
+          "needToCreateAnAccount": "Need to create an account?",
+          "newPassword": "New password",
+          "newPasswordPlaceholder": "New password",
+          "openEmailProvider": "Open {provider}",
+          "or": "OR",
+          "optional": " (optional)",
+          "password": "Password",
+          "passwordCompromised": "This password has appeared in a data breach. Pick a different one.",
+          "passwordFair": "Fair",
+          "passwordGood": "Good",
+          "passwordPlaceholder": "Password",
+          "passwordResetEmailSent": "Password reset email sent",
+          "passwordResetErrorDescription": "Unable to reset your password. Try again.",
+          "passwordResetSuccess": "Password reset successfully",
+          "passwordResetSuccessDescription": "Password reset successfully. You can sign in with your new password.",
+          "passwordStrength": "Password strength",
+          "passwordStrong": "Strong",
+          "passwordWeak": "Weak",
+          "passwordsDoNotMatch": "Passwords do not match",
+          "rememberMe": "Remember me",
+          "tooLong": "Must be at most {max} characters",
+          "tooShort": "Must be at least {min} characters",
+          "rememberYourPassword": "Remember your password?",
+          "resend": "Resend",
+          "resendIn": "Resend in {seconds}s",
+          "resetLinkSentTo": "We sent a password reset link to {email}",
+          "resetPassword": "Reset password",
+          "sendResetLink": "Send reset link",
+          "scanToOpenEmailProvider": "Scan to open {provider} on your phone",
+          "showPassword": "Show password",
+          "signIn": "Sign in",
+          "signOut": "Sign out",
+          "signUp": "Sign up",
+          "verificationEmailSent": "Verification email sent!",
+          "verifyEmail": "Verify email"
+        },
+        "settings": {
+          "account": "Account",
+          "accountUnlinked": "Account unlinked",
+          "active": "Active",
+          "activeSessions": "Active sessions",
+          "reauthenticationTitle": "Sign in again",
+          "reauthenticationDescription": "Please sign in again to verify it’s you before continuing.",
+          "reauthenticationAction": "Sign in again",
+          "avatar": "Avatar",
+          "currentSession": "Current session",
+          "avatarChangedSuccess": "Avatar changed successfully",
+          "avatarDeletedSuccess": "Avatar deleted successfully",
+          "changeAvatar": "Change avatar",
+          "deleteAvatar": "Delete avatar",
+          "link": "Link",
+          "linkedAccounts": "Linked accounts",
+          "lastAccountUnlinkingDisabled": "Link another sign-in method before unlinking this account.",
+          "linkProvider": "Link your {provider} account",
+          "cancel": "Cancel",
+          "copyToClipboard": "Copy to clipboard",
+          "copiedToClipboard": "Copied to clipboard",
+          "changeEmail": "Change email",
+          "changeEmailSuccess": "Check your email to confirm the change",
+          "changePassword": "Change password",
+          "changePasswordSuccess": "Password changed successfully",
+          "currentPassword": "Current password",
+          "currentPasswordPlaceholder": "Enter your current password",
+          "dangerZone": "Danger zone",
+          "delete": "Delete",
+          "optional": "Optional",
+          "profileUpdatedSuccess": "Profile updated successfully",
+          "revoke": "Revoke",
+          "revokeSession": "Revoke session",
+          "revokeSessionSuccess": "Session revoked successfully",
+          "signOutOtherDevices": "Sign out other devices",
+          "signOutOtherDevicesDescription": "This signs you out on every device except this one.",
+          "signOutOtherDevicesSuccess": "Other devices signed out successfully",
+          "signOutEverywhere": "Sign out everywhere",
+          "signOutEverywhereDescription": "This signs you out on this device and every other device.",
+          "saveChanges": "Save changes",
+          "setPassword": "Set password",
+          "setPasswordDescription": "You don't have a password yet. Request a reset link to set one up.",
+          "security": "Security",
+          "settings": "Settings",
+          "time": "Time",
+          "unlinkProvider": "Unlink {provider}",
+          "updateEmail": "Update email",
+          "updatePassword": "Update password",
+          "uploadAvatar": "Upload avatar",
+          "userProfile": "User profile"
+        }
+      },
+      "plugins": {
+        "magicLink": {
+          "magicLink": "Magic Link",
+          "sendMagicLink": "Send Magic Link",
+          "magicLinkSent": "Check your email for the magic link",
+          "magicLinkSentTo": "We sent a magic link to {email}"
+        },
+        "emailOtp": {
+          "emailOtp": "Email Code",
+          "sendCode": "Send code",
+          "code": "Code",
+          "verifyCode": "Verify code",
+          "codeSentTo": "We sent a code to {email}",
+          "codeLengthMismatch": "Enter the {length}-digit code",
+          "useDifferentEmail": "Use a different email",
+          "codeSent": "Code sent",
+          "emailVerified": "Email verified",
+          "confirmCurrentEmail": "Confirm your current email",
+          "confirmNewEmail": "Confirm your new email",
+          "confirmEmailDescription": "Enter the code we sent to {email} to finish the change"
+        },
+        "twoFactor": {
+          "twoFactor": "Two-factor authentication",
+          "twoFactorDescription": "Add a second step to sign-in so a stolen password isn't enough",
+          "enableTwoFactor": "Enable two-factor",
+          "disableTwoFactor": "Disable two-factor",
+          "twoFactorEnabled": "Two-factor authentication is on",
+          "twoFactorDisabled": "Two-factor authentication is off",
+          "passwordConfirmation": "Enter your password to continue",
+          "chooseEnrollmentMethod": "Choose how you want to verify future sign-ins",
+          "authenticatorApp": "Authenticator app",
+          "authenticatorAppDescription": "Use a rotating code from an authenticator app",
+          "deliveredCode": "Email or SMS code",
+          "deliveredCodeDescription": "Receive a new code each time you sign in",
+          "scanQrCode": "Scan this with your authenticator app",
+          "setupKey": "Can't scan? Enter this setup key instead",
+          "setupKeyCopied": "Setup key copied",
+          "setupKeyCopyFailed": "Couldn't copy the setup key. Select and copy it manually.",
+          "authenticatorCode": "Authenticator code",
+          "authenticatorCodeDescription": "Enter the code from your authenticator app",
+          "emailedCode": "Code we sent you",
+          "emailedCodeDescription": "We sent you a code by email or text message. Enter it to finish signing in",
+          "sendEmailCode": "Send me a code",
+          "backupCode": "Backup code",
+          "backupCodeDescription": "Enter one of the backup codes you saved",
+          "backupCodes": "Backup codes",
+          "backupCodesForWebsite": "Backup codes for {website}",
+          "backupCodesDescription": "Save these somewhere safe. Each code works once if you lose your authenticator.",
+          "backupCodesCopied": "Backup codes copied",
+          "backupCodesCopyFailed": "Couldn't copy the backup codes. Select and copy them manually.",
+          "downloadBackupCodes": "Download .txt",
+          "printBackupCodes": "Print",
+          "regenerateBackupCodes": "Regenerate backup codes",
+          "backupCodesRegenerated": "New backup codes generated. The old ones no longer work.",
+          "useAuthenticator": "Use your authenticator app",
+          "useEmailedCode": "Use a code we send you",
+          "useBackupCode": "Use a backup code",
+          "trustDevice": "Trust this device",
+          "trustDeviceDescription": "Skip the second step on this device from now on",
+          "verify": "Verify",
+          "codeLengthMismatch": "Enter the {length}-digit code",
+          "backToSignIn": "Back to sign in",
+          "done": "Done"
+        },
+        "passkey": {
+          "passkey": "Passkey",
+          "addPasskey": "Add passkey",
+          "deletePasskey": "Delete passkey {name}",
+          "deletePasskeyTitle": "Delete passkey",
+          "deletePasskeyWarning": "This action cannot be undone. You will need to add this passkey again before you can use it to sign in.",
+          "passkeys": "Passkeys",
+          "passkeysDescription": "Create a passkey to securely access your account.",
+          "noPasskeys": "No passkeys",
+          "name": "Name",
+          "renamePasskey": "Rename passkey",
+          "renamePasskeySuccess": "Passkey renamed"
+        },
+        "lastLoginMethod": {
+          "lastUsed": "Last used",
+          "lastUsedShort": "Last"
+        }
+      }
+    },
+    "zone": {
+      "title": "This device is in another time zone",
+      "description": "Your account shows times in {account} time, and this device is on {device} time.",
+      "use": "Use {device} time",
+      "keep": "Keep {account}",
+      "failed": "Could not change your time zone. Change it in your account’s preferences."
+    }
+  }
+}

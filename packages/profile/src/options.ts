@@ -1,0 +1,378 @@
+import type { CaptchaOptions } from 'better-auth/plugins'
+import { isSupportedCountry, type CountryCode } from 'libphonenumber-js'
+
+import type { CollectionConfig, PayloadRequest, Where } from 'payload'
+
+import {
+  HONORIFIC_PREFIX_OPTIONS,
+  honorificPrefixOptions,
+  type HonorificOption,
+} from '@pravahaone/payload-fields/name'
+import {
+  defineOptionsStore,
+  type OptionsSource,
+} from '@pravahaone/shared/payload'
+
+/** A title a person may be addressed by beyond the platform's own: a lowercase code (`hon`) and what is shown, in English (`Hon`). */
+export type Honorific = { label: string; value: string }
+
+/** How members' age is collected and acted on: legal thresholds, kept in the site's source. */
+export type MemberPolicy = {
+  /** Whether the profile asks for a birthdate at all. Requires field-encryption keys. */
+  collectBirthdate: boolean
+  /** Years of age below which an account is restricted (marketing consent cannot stand). */
+  minimumAgeYears: number
+  /** Whether a birthdate under the threshold restricts the account, or is only stored. */
+  restrictMinorAccounts: boolean
+}
+
+/** The member policy where the site says nothing. */
+export const memberPolicyDefaults: MemberPolicy = {
+  collectBirthdate: false,
+  minimumAgeYears: 18,
+  restrictMinorAccounts: true,
+}
+
+/** A site's override, as Payload's ecommerce plugin takes one; the slug stays. */
+export type CollectionOverride = (args: {
+  defaultCollection: CollectionConfig
+}) => CollectionConfig | Promise<CollectionConfig>
+
+/** `defaultCollection` as the site's override returns it; a renamed one is refused. */
+export const withOverride = async (
+  defaultCollection: CollectionConfig,
+  override: CollectionOverride | undefined,
+): Promise<CollectionConfig> => {
+  const collection = override
+    ? await override({ defaultCollection })
+    : defaultCollection
+  if (collection.slug !== defaultCollection.slug) {
+    throw new Error(
+      `profile: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
+    )
+  }
+  return collection
+}
+
+/**
+ * A staff decision the site makes: may the request's person do this? Asked
+ * with the person and the config alone and answered at once, so a site
+ * passes the same function where Payload takes an `Access`.
+ */
+export type Permission = (args: {
+  req: Pick<PayloadRequest, 'payload' | 'user'>
+}) => boolean
+
+/**
+ * Who does the staff work on people's accounts: required, as ecommerce's
+ * staff access is. A member keeps their own record
+ * whatever it says.
+ */
+export type ProfileAccess = {
+  /** Changes what proves who a person is and how they sign in; reads sign-in records. */
+  manageCredentials: Permission
+  /** Corrects another person's record: name, addresses, phones, not what proves who they are. */
+  updateUsers: Permission
+  /** Erases a person's account for good. */
+  eraseUsers: Permission
+  /** Writes notes and documents about people, reads them, and resends a verification. */
+  writeUserRecords: Permission
+  /** Deletes a note or a document, changes a colleague's note, clears out merge requests. */
+  manageUserRecords: Permission
+  /** Memorializes the account of someone who has died. */
+  memorializeUsers: Permission
+  /** Starts, carries out and cancels a merge of two accounts that are one person. */
+  mergeUsers: Permission
+  /** Reads a person's whole record. */
+  readUsers: Permission
+  /** Moves one person's records to another account. */
+  reassignUserRecords: Permission
+}
+
+/** Nobody does the staff work: where the plugin has not run. */
+const NOBODY: ProfileAccess = {
+  manageCredentials: () => false,
+  updateUsers: () => false,
+  eraseUsers: () => false,
+  writeUserRecords: () => false,
+  manageUserRecords: () => false,
+  memorializeUsers: () => false,
+  mergeUsers: () => false,
+  readUsers: () => false,
+  reassignUserRecords: () => false,
+}
+
+/**
+ * What the plugin is told, once, by whoever installs it; it reads no
+ * environment variable, and every default is inert.
+ */
+export type ProfileOptions = {
+  /** Who does the staff work on people's accounts. */
+  access: ProfileAccess
+  /** Better Auth's public URL. */
+  auth?: {
+    /** Origin of auth links; absent, links are relative, never `site.url`. */
+    baseUrl?: string
+    /** Better Auth's secret; absent, Better Auth reads `BETTER_AUTH_SECRET` itself. A placeholder stops a production run. */
+    secret?: string
+    /** The site's other origins (a preview's branch address), accepted too. */
+    trustedOrigins?: readonly string[]
+    /**
+     * Better Auth's error messages by Payload language code, merged over
+     * Better Auth's own: a message overridden, or one of Payload's languages
+     * Better Auth has no dictionary for (Tamil). Each maps an error code to
+     * its message.
+     */
+    translations?: Readonly<Record<string, Record<string, string>>>
+    /**
+     * Whether an account must sign in with two factors, its password then a
+     * code, or a passkey: a link or a code by email, and a provider, then
+     * open no session for it. Nobody unless said.
+     */
+    requireTwoFactor?: Permission
+  }
+  /**
+   * Overrides for the collections the plugin owns: any setting but the slug,
+   * the fields as a function of the plugin's. `users` is the site's own.
+   */
+  overrides?: {
+    pendingEmailLinks?: CollectionOverride
+    userDocuments?: CollectionOverride
+    userJournal?: CollectionOverride
+    userMergeRequests?: CollectionOverride
+    userNotes?: CollectionOverride
+  }
+  /**
+   * Where local storage keeps the documents staff upload for members,
+   * outside `public/`; default `user-documents` beside the working
+   * directory. A storage adapter, where the host has one, keeps them instead.
+   */
+  documents?: { staticDir?: string }
+  /** Better Auth's captcha on email/password sign-up, the provider the site's; `endpoints` defaults to sign-up alone, as the panel's login sends no token. Absent, sign-up is unprotected. */
+  captcha?: CaptchaOptions
+  /**
+   * Keys for Payload's `encrypt` on what members write about themselves, the
+   * first writing and every one reading; absent, nothing is encrypted.
+   */
+  crypto?: { encryptionKeys?: readonly string[] }
+  /**
+   * Titles a person may be addressed by beyond the built-in ones (Mr, Mrs,
+   * Ms, Dr, Rev, Prof), offered after them in the order given. A code the
+   * plugin already has, or one given twice, is refused at boot.
+   */
+  honorifics?: readonly Honorific[]
+  /** How members' age is collected and acted on; `memberPolicyDefaults` where not said. */
+  memberPolicy?: Partial<MemberPolicy>
+  /**
+   * The site's records a person holds by their address, as seo names the
+   * collections it adds to: an address an account verifies links the rows
+   * at it that no account holds yet. None unless said.
+   */
+  records?: readonly RecordsByAddress[]
+  /** What a member is told each record is, by `collection.field`: a plural message key of the site's. Profile labels its own. */
+  recordLabels?: Readonly<Record<string, string>>
+  /** Rows kept about a person, not theirs to lose, by `collection.field`: moved on a merge, never counted as held. Profile's own are among them. */
+  incidentalRecords?: readonly string[]
+  /** How long an address a member gave up may be reclaimed by them, in days; 30 unless said. */
+  recovery?: { windowDays?: number }
+  /** What sign-up asks for and where it lands. */
+  signup?: {
+    /**
+     * Where a signed-in member with nowhere more specific to go lands, without
+     * a locale (`/account`); the locale home page unless said.
+     */
+    defaultPostLoginPath?: string
+    /** The zone a new account gets when none was captured; none unless said. */
+    defaultTimezone?: string
+    /** Whether sign-up demands a first name; off unless said. */
+    requireFirstName?: boolean
+  }
+  /** Google's place search and Address Validation on a member's addresses, with the site's browser key; without a key, neither shows. */
+  address?: { google?: { apiKey?: string; uspsCass?: boolean } }
+  /** The site's own facts the account screens need. */
+  site?: {
+    /** The country a phone number is read in when it names none, as an ISO code; `US` unless said or where the phone library knows no such country. */
+    defaultCountry?: string
+  }
+  /** Social sign-in providers; a provider with both values is offered. */
+  social?: {
+    apple?: { clientId: string; clientSecret: string }
+    google?: { clientId: string; clientSecret: string }
+  }
+}
+
+/**
+ * A collection of the site's whose rows a person holds by their address: the field the address is in, a dotted path where
+ * it is in a group, and the relationship to the accounts that links a row
+ * to one. `where` narrows the rows an address claims. A collection the
+ * site does not have is passed over, so one list serves every site.
+ */
+export type RecordsByAddress = {
+  collection: string
+  email: string
+  link: string
+  where?: Where
+}
+
+/** Every option with its default applied. */
+export type ResolvedProfileOptions = {
+  access: ProfileAccess
+  address: { google: { apiKey?: string; uspsCass: boolean } }
+  auth: {
+    baseUrl: string | undefined
+    secret: string | undefined
+    translations: Readonly<Record<string, Record<string, string>>>
+    trustedOrigins: readonly string[]
+    requireTwoFactor: Permission
+  }
+  captcha: CaptchaOptions | undefined
+  overrides: NonNullable<ProfileOptions['overrides']>
+  crypto: { encryptionKeys: readonly string[] }
+  honorifics: readonly Honorific[]
+  memberPolicy: MemberPolicy
+  records: readonly RecordsByAddress[]
+  recordLabels: Readonly<Record<string, string>>
+  incidentalRecords: readonly string[]
+  recovery: { windowDays: number }
+  signup: {
+    defaultPostLoginPath: string
+    defaultTimezone: string | undefined
+    requireFirstName: boolean
+  }
+  site: { defaultCountry: CountryCode }
+  social: NonNullable<ProfileOptions['social']>
+}
+
+const DEFAULT_RECOVERY_WINDOW_DAYS = 30
+
+/** What a member's own documents are called among their records. */
+const OWN_RECORD_LABELS = {
+  'user-documents.owner': 'profile.records.documents',
+}
+
+/** What the account keeps about a person: the journal, staff notes, a sign-in factor. */
+const OWN_INCIDENTAL_RECORDS = [
+  'twoFactors.user',
+  'user-journal.user',
+  'user-notes.user',
+]
+
+/** The declared titles, refusing a code that is not one, a built-in one, or one repeated, and an empty label. */
+const checkedHonorifics = (
+  honorifics: readonly Honorific[] = [],
+): readonly Honorific[] => {
+  const taken = new Set<string>(
+    HONORIFIC_PREFIX_OPTIONS.map((option) => option.value),
+  )
+  for (const { label, value } of honorifics) {
+    if (!/^[a-z][a-z0-9-]*$/.test(value) || !label?.trim()) {
+      throw new Error(
+        `honorifics: "${value}" needs a lowercase code such as hon and a label`,
+      )
+    }
+    if (taken.has(value)) {
+      throw new Error(
+        `honorifics: "${value}" is already a title or is declared twice`,
+      )
+    }
+    taken.add(value)
+  }
+  return honorifics
+}
+
+/** The member policy, refusing an age threshold that is not a whole number of years. */
+const checkedMemberPolicy = (policy: MemberPolicy): MemberPolicy => {
+  if (!Number.isInteger(policy.minimumAgeYears) || policy.minimumAgeYears < 0) {
+    throw new Error(
+      `memberPolicy.minimumAgeYears: expected a whole number of years, got ${policy.minimumAgeYears}`,
+    )
+  }
+  return policy
+}
+
+/** Returns `code` in upper case if the phone library knows it, else `'US'`. */
+const supportedCountry = (code: string | undefined): CountryCode => {
+  const upper = code?.trim().toUpperCase()
+  return upper && isSupportedCountry(upper) ? upper : 'US'
+}
+
+/** The options as the plugin uses them: each with its default. */
+export const resolveProfileOptions = (
+  options: Omit<ProfileOptions, 'access'> & { access?: ProfileAccess } = {},
+): ResolvedProfileOptions => ({
+  // Only `DEFAULTS` is resolved without it; the app always passes `access`.
+  access: options.access ?? NOBODY,
+  address: {
+    google: {
+      apiKey: options.address?.google?.apiKey?.trim() || undefined,
+      uspsCass: options.address?.google?.uspsCass ?? false,
+    },
+  },
+  auth: {
+    baseUrl: options.auth?.baseUrl?.trim() || undefined,
+    secret: options.auth?.secret?.trim() || undefined,
+    translations: options.auth?.translations ?? {},
+    trustedOrigins: options.auth?.trustedOrigins ?? [],
+    requireTwoFactor: options.auth?.requireTwoFactor ?? (() => false),
+  },
+  captcha: options.captcha,
+  overrides: options.overrides ?? {},
+  crypto: { encryptionKeys: options.crypto?.encryptionKeys ?? [] },
+  honorifics: checkedHonorifics(options.honorifics),
+  memberPolicy: checkedMemberPolicy({
+    ...memberPolicyDefaults,
+    ...options.memberPolicy,
+  }),
+  records: options.records ?? [],
+  recordLabels: { ...OWN_RECORD_LABELS, ...options.recordLabels },
+  incidentalRecords: [
+    ...OWN_INCIDENTAL_RECORDS,
+    ...(options.incidentalRecords ?? []),
+  ],
+  recovery: {
+    windowDays:
+      typeof options.recovery?.windowDays === 'number' &&
+      Number.isFinite(options.recovery.windowDays) &&
+      options.recovery.windowDays >= 0
+        ? options.recovery.windowDays
+        : DEFAULT_RECOVERY_WINDOW_DAYS,
+  },
+  signup: {
+    defaultPostLoginPath: options.signup?.defaultPostLoginPath ?? '',
+    defaultTimezone: options.signup?.defaultTimezone || undefined,
+    requireFirstName: options.signup?.requireFirstName ?? false,
+  },
+  site: {
+    defaultCountry: supportedCountry(options.site?.defaultCountry),
+  },
+  social: {
+    ...(options.social?.google ? { google: options.social.google } : {}),
+    ...(options.social?.apple ? { apple: options.social.apple } : {}),
+  },
+})
+
+const KEY = 'pravaha.profile'
+
+/** Every option at its default: what is read where the plugin has not run. */
+const DEFAULTS = resolveProfileOptions()
+
+/**
+ * Anything that holds the config: the config itself, sanitized or not, or the
+ * Payload instance.
+ */
+export type ProfileOptionsSource = OptionsSource
+
+/** Returns the resolved options, on the config, never a process global. */
+export const profileOptionsStore = defineOptionsStore<ResolvedProfileOptions>(
+  KEY,
+  () => DEFAULTS,
+)
+
+/** Returns the plugin's resolved options; the defaults where it has not run. */
+export const profileOptions = profileOptionsStore.read
+
+/** The titles this site offers: the built-in ones, then those it declared. */
+export const honorificPrefixOptionsOf = (
+  source: ProfileOptionsSource,
+): HonorificOption[] =>
+  honorificPrefixOptions(profileOptions(source).honorifics)

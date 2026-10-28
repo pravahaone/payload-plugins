@@ -1,0 +1,88 @@
+import type { Access, CollectionConfig, Where } from 'payload'
+
+import {
+  hasAnyPermission,
+  manageCredentialsFieldLevel,
+  nobody,
+} from '../access'
+import { groupLabel, tr } from '../translations/labels'
+
+/** Its owner, to see that a request is pending; and whoever answers for identity. */
+const ownOrIdentity: Access = ({ req }) => {
+  const { user } = req
+  if (!user) return false
+  if (hasAnyPermission(req, 'manageCredentials')) return true
+  const own: Where = { owner: { equals: user.id } }
+  return own
+}
+
+/**
+ * A member's request to add an address, one row each, held until the mailed
+ * token redeems it into `users.emails` or it is cancelled or expires. Only
+ * the add-email endpoints write here, with `overrideAccess`, after the claim
+ * guard; the owner may read a row to see a request is pending.
+ */
+export const PendingEmailLinks: CollectionConfig = {
+  slug: 'pending-email-links',
+  access: {
+    create: nobody,
+    delete: nobody,
+    read: ownOrIdentity,
+    update: nobody,
+  },
+  admin: {
+    defaultColumns: ['address', 'owner', 'tokenExpiresAt'],
+    group: groupLabel,
+    useAsTitle: 'address',
+  },
+  fields: [
+    {
+      name: 'address',
+      type: 'email',
+      required: true,
+      index: true,
+      admin: {
+        description: tr('profile:pendingLinkAddressDescription'),
+        readOnly: true,
+      },
+    },
+    {
+      name: 'owner',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+      // Not a record about the person, so the records registry skips it.
+      custom: { excludeFromRecordsRegistry: true },
+      admin: {
+        description: tr('profile:pendingLinkOwnerDescription'),
+        readOnly: true,
+      },
+    },
+    {
+      name: 'token',
+      type: 'text',
+      required: true,
+      unique: true,
+      index: true,
+      // The owner reads the row, never the bearer value that redeems it.
+      access: { read: manageCredentialsFieldLevel },
+      admin: {
+        description: tr('profile:pendingLinkTokenDescription'),
+        readOnly: true,
+      },
+    },
+    {
+      name: 'tokenExpiresAt',
+      type: 'date',
+      required: true,
+      admin: {
+        date: { pickerAppearance: 'dayAndTime' },
+        readOnly: true,
+      },
+    },
+  ],
+  // A verification token, written by no person; `owner` says whose it is.
+  authorship: false,
+  versions: false,
+}

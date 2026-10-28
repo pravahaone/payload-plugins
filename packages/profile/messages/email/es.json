@@ -1,0 +1,304 @@
+{
+  "messages": {
+    "verifySignup": {
+      "subject": "Verifique su correo electrónico",
+      "preview": "Falta un paso para terminar de configurar su cuenta en {site}.",
+      "heading": "Verifique su dirección de correo electrónico",
+      "body": [
+        "Se acaba de crear una cuenta en {site} con {email}.",
+        "Si usted confirma, esta dirección será la de inicio de sesión de esa cuenta. Las donaciones, inscripciones y pedidos anteriores hechos con ella aparecerán en esa cuenta.",
+        "Si la creó usted, abra la página siguiente y confirme allí:"
+      ],
+      "button": "Verificar dirección",
+      "after": [
+        "El enlace funciona durante un tiempo limitado y nada cambia hasta que usted confirme en la página que abre. Si ha caducado, solicite uno nuevo desde el sitio.",
+        "Si usted no creó esta cuenta, no haga nada. Nada cambiará."
+      ]
+    },
+    "verifyChange": {
+      "subject": "Confirme su nueva dirección de correo electrónico",
+      "preview": "La cuenta {requester} en {site} pidió que esta sea su dirección de inicio de sesión.",
+      "heading": "Confirme su nueva dirección de correo electrónico",
+      "body": [
+        "La cuenta {requester} en {site} pidió que {email} sea su dirección de inicio de sesión.",
+        "Si usted confirma, esta dirección será la de inicio de sesión de esa cuenta. Las donaciones, inscripciones y pedidos anteriores hechos con ella aparecerán en esa cuenta.",
+        "Si esa cuenta es suya, abra la página siguiente y confirme allí:"
+      ],
+      "button": "Confirmar nueva dirección",
+      "after": [
+        "El enlace funciona durante un tiempo limitado y nada cambia hasta que usted confirme en la página que abre. Si ha caducado, solicite uno nuevo desde el sitio.",
+        "Si esa cuenta no es suya, no haga nada. Nada cambiará."
+      ]
+    },
+    "magicLink": {
+      "subject": "Su enlace para iniciar sesión",
+      "preview": "Abra este enlace para iniciar sesión en {site}.",
+      "heading": "Inicie sesión en {site}",
+      "body": [
+        "Abra este enlace para iniciar sesión. Se puede usar una sola vez y caduca pronto."
+      ],
+      "button": "Iniciar sesión",
+      "after": [
+        "Si no lo solicitó, ignore este mensaje; nadie puede iniciar sesión sin él."
+      ]
+    },
+    "signInCode": {
+      "subject": "Su código para iniciar sesión",
+      "preview": "Su código para iniciar sesión en {site}.",
+      "heading": "Su código para iniciar sesión",
+      "body": ["Introduzca este código para iniciar sesión en {site}."],
+      "after": ["Caduca en 5 minutos. Si no lo solicitó, ignore este mensaje."]
+    },
+    "verifyCode": {
+      "subject": "Su código para confirmar esta dirección",
+      "preview": "Su código para confirmar esta dirección de correo en {site}.",
+      "heading": "Confirme esta dirección de correo",
+      "body": [
+        "Introduzca este código para confirmar esta dirección de correo en {site}."
+      ],
+      "after": ["Caduca en 5 minutos. Si no lo pidió, ignore este mensaje."]
+    },
+    "resetCode": {
+      "subject": "Su código para restablecer la contraseña",
+      "preview": "Su código para restablecer su contraseña en {site}.",
+      "heading": "Su código para restablecer la contraseña",
+      "body": [
+        "Introduzca este código para establecer una contraseña nueva para su cuenta en {site}."
+      ],
+      "after": [
+        "Caduca en 5 minutos. Si no lo pidió, ignore este mensaje; su contraseña sigue igual."
+      ]
+    },
+    "secondFactorCode": {
+      "subject": "Su código de verificación",
+      "preview": "Su código para terminar de iniciar sesión en {site}.",
+      "heading": "Su código de verificación",
+      "body": [
+        "Introduzca este código para terminar de iniciar sesión en {site}."
+      ],
+      "after": [
+        "Caduca pronto. Si no intentó iniciar sesión, ignore este mensaje."
+      ]
+    },
+    "resetPassword": {
+      "subject": "Restablezca su contraseña",
+      "preview": "Alguien pidió restablecer la contraseña de su cuenta en {site}.",
+      "heading": "Restablezca su contraseña",
+      "body": [
+        "Alguien pidió restablecer la contraseña de su cuenta en {site}."
+      ],
+      "button": "Restablecer contraseña",
+      "after": [
+        "Si no fue usted, puede ignorar este mensaje; su contraseña sigue igual."
+      ]
+    },
+    "resetAfterUndo": {
+      "subject": "Establezca una contraseña nueva",
+      "preview": "Se deshizo el cambio de dirección de correo de su cuenta en {site}. Establezca una contraseña nueva para iniciar sesión.",
+      "heading": "Establezca una contraseña nueva",
+      "body": [
+        "Se deshizo el cambio reciente de dirección de correo de su cuenta en {site}. Esta dirección vuelve a ser la de inicio de sesión.",
+        "Por precaución, se quitaron la contraseña y la autenticación de dos factores, y se cerraron todas las sesiones. Establezca una contraseña nueva aquí:"
+      ],
+      "button": "Establecer contraseña nueva",
+      "after": [
+        "Este enlace funciona durante un tiempo limitado. Si ha caducado, elija «¿Olvidaste tu contraseña?» en la página de inicio de sesión para obtener uno nuevo.",
+        "Si usaba la autenticación de dos factores, vuelva a activarla en la pestaña Seguridad de su cuenta después de iniciar sesión."
+      ]
+    },
+    "passwordChanged": {
+      "subject": "Se cambió la contraseña de su cuenta",
+      "preview": "Se cambió la contraseña de su cuenta en {site}.",
+      "heading": "Se cambió la contraseña de su cuenta",
+      "body": [
+        "Se cambió la contraseña de su cuenta en {site}.",
+        "Si usted hizo este cambio, no hace falta nada más.",
+        "Si no fue usted, restablezca su contraseña ahora:"
+      ],
+      "button": "Restablecer contraseña",
+      "after": [
+        "Restablecerla cierra la sesión de la cuenta en todos los dispositivos, así que quien cambió la contraseña también queda fuera. Después, revise las sesiones en la pestaña Seguridad de su cuenta."
+      ]
+    },
+    "newSignIn": {
+      "subject": "Nuevo inicio de sesión en su cuenta",
+      "preview": "Se inició sesión en su cuenta de {site} desde un dispositivo que no se había usado antes.",
+      "heading": "Nuevo inicio de sesión en su cuenta",
+      "intro": [
+        "Se acaba de iniciar sesión en su cuenta de {site} desde un navegador o dispositivo que no se había usado antes."
+      ],
+      "facts": {
+        "when": "Cuándo",
+        "device": "Dispositivo",
+        "address": "Dirección de red"
+      },
+      "body": [
+        "Si fue usted, no hace falta nada más.",
+        "Si no fue usted, restablezca su contraseña ahora. Restablecerla cierra la sesión de la cuenta en todos los dispositivos:"
+      ],
+      "button": "Restablecer contraseña",
+      "after": [
+        "Restablecer la contraseña no quita las llaves de acceso de la cuenta, los inicios de sesión conectados como Google ni las direcciones de correo añadidas. Revíselos en su cuenta y quite los que no reconozca.",
+        "También puede activar la autenticación de dos factores en la pestaña Seguridad de su cuenta, para que iniciar sesión con la contraseña pida además un código."
+      ]
+    },
+    "signInAdded": {
+      "subject": "Se añadió una forma de iniciar sesión a su cuenta",
+      "preview": "Se añadió una nueva forma de iniciar sesión a su cuenta en {site}.",
+      "heading": "Se añadió una forma de iniciar sesión",
+      "intro": [
+        "Se añadió una nueva forma de iniciar sesión a su cuenta en {site}."
+      ],
+      "facts": {
+        "method": "Añadido",
+        "when": "Cuándo"
+      },
+      "body": [
+        "Si fue usted, no necesita hacer nada más.",
+        "Si no fue usted, abra su cuenta y quítelo:"
+      ],
+      "button": "Abrir su cuenta",
+      "after": [
+        "Después, restablezca su contraseña, lo que cierra la sesión de la cuenta en todos los dispositivos. Restablecerla por sí solo no quita lo que se añadió."
+      ]
+    },
+    "addressAdded": {
+      "subject": "Se añadió una dirección de correo a su cuenta",
+      "preview": "Se añadió una dirección de correo a su cuenta en {site}.",
+      "heading": "Se añadió una dirección de correo",
+      "intro": ["Se añadió una dirección de correo a su cuenta en {site}."],
+      "facts": {
+        "address": "Dirección",
+        "when": "Cuándo"
+      },
+      "body": [
+        "Si fue usted, no necesita hacer nada más. No sirve para iniciar sesión hasta que alguien con la sesión iniciada en la cuenta la convierta en la dirección de inicio de sesión.",
+        "Si no es suya, abra su cuenta y quítela:"
+      ],
+      "button": "Abrir su cuenta",
+      "after": [
+        "Si usted no la añadió, restablezca también su contraseña, lo que cierra la sesión de la cuenta en todos los dispositivos."
+      ]
+    },
+    "existingAccount": {
+      "subject": "Ya tiene una cuenta",
+      "preview": "Alguien intentó crear una cuenta con esta dirección; usted ya tiene una.",
+      "heading": "Ya tiene una cuenta",
+      "body": [
+        "Alguien acaba de intentar crear una cuenta en {site} con esta dirección de correo.",
+        "Usted ya tiene una, así que no hay nada que hacer: inicie sesión como siempre. Si ha olvidado cómo se registró, use «¿Olvidó su contraseña?» en la página de inicio de sesión para establecer una.",
+        "Si no fue usted, puede ignorar este mensaje. Nadie ha accedido a su cuenta y no se creó ninguna cuenta nueva."
+      ],
+      "after": []
+    },
+    "closedAccount": {
+      "subject": "Su cuenta está cerrada",
+      "preview": "Su cuenta en {site} se cerró el {closed}. Puede restaurarse hasta el {until}.",
+      "heading": "Su cuenta está cerrada",
+      "body": [
+        "Alguien acaba de intentar iniciar sesión o registrarse en {site} con esta dirección de correo.",
+        "Esta dirección pertenece a una cuenta que se cerró el {closed}. Puede restaurarse hasta el {until}.",
+        "Para restaurarla, responda a este mensaje o póngase en contacto con nosotros."
+      ],
+      "after": [
+        "Si no fue usted, puede ignorar este mensaje. Nadie ha obtenido acceso a la cuenta."
+      ]
+    },
+    "addedAddress": {
+      "subject": "Esta dirección no inicia sesión aquí",
+      "preview": "Esta dirección de correo está en una cuenta de {site}, pero no es la dirección con la que esa cuenta inicia sesión.",
+      "heading": "Esta dirección no inicia sesión aquí",
+      "body": [
+        "Alguien acaba de intentar iniciar sesión o registrarse en {site} con esta dirección de correo.",
+        "Es una dirección añadida a una cuenta de allí, no la dirección con la que esa cuenta inicia sesión. Para iniciar sesión, use la dirección de inicio de sesión de esa cuenta; una vez dentro, puede hacer que esta sea la dirección de inicio de sesión en la página Perfil de la cuenta."
+      ],
+      "after": [
+        "Si no conoce esta cuenta, puede ignorar este mensaje o contactarnos para quitar la dirección de ella. Nadie ha obtenido acceso a nada."
+      ]
+    },
+    "deleteAccount": {
+      "subject": "Confirme el cierre de su cuenta",
+      "preview": "Una solicitud para cerrar su cuenta en {site} necesita su confirmación.",
+      "heading": "Confirme el cierre de su cuenta",
+      "body": [
+        "Recibimos una solicitud para cerrar su cuenta en {site}, hecha por alguien con la sesión iniciada en ella."
+      ],
+      "button": "Confirmar el cierre de mi cuenta",
+      "after": [
+        "Este enlace funciona durante 24 horas. Después, o una vez usado, deja de funcionar y tendría que solicitar el cierre de nuevo.",
+        "Si no lo solicitó, no tiene que hacer nada: la solicitud caduca por sí sola y su cuenta queda exactamente como está a menos que se use este enlace."
+      ]
+    },
+    "addEmail": {
+      "subject": "Confirme esta dirección de correo electrónico",
+      "preview": "La cuenta {requester} en {site} pidió añadir {email}.",
+      "heading": "Confirme esta dirección de correo electrónico",
+      "body": [
+        "La cuenta {requester} en {site} pidió añadir {email} como una de sus direcciones.",
+        "Si usted confirma, esta dirección servirá para iniciar sesión en esa cuenta. Las donaciones, inscripciones y pedidos anteriores hechos con esta dirección aparecerán en esa cuenta.",
+        "Si esa cuenta es suya, abra la página siguiente y confirme allí:"
+      ],
+      "button": "Revisar esta solicitud",
+      "after": [
+        "Este enlace funciona durante 48 horas. No se añade nada hasta que usted confirme en la página que abre.",
+        "Si esa cuenta no es suya, no haga nada. Nada cambiará."
+      ]
+    },
+    "revertEmail": {
+      "subject": "Se cambió la dirección de correo de su cuenta",
+      "preview": "La dirección de correo de su cuenta en {site} cambió de {previous} a {next}.",
+      "heading": "Se cambió la dirección de correo de su cuenta",
+      "body": [
+        "La dirección de correo de su cuenta en {site} cambió de {previous} a {next}.",
+        "Si usted hizo este cambio, no hace falta nada más.",
+        "Si no fue usted, deshágalo aquí:"
+      ],
+      "button": "Deshacer este cambio",
+      "after": [
+        "Este enlace funciona durante 14 días. Después, o una vez usado, deja de funcionar."
+      ]
+    },
+    "mergeSurvivor": {
+      "subject": "Confirme la fusión de sus cuentas",
+      "preview": "Un miembro del personal empezó a fusionar esta cuenta con {other}.",
+      "heading": "Confirme la fusión de sus cuentas",
+      "body": [
+        "Un miembro del personal de {site} empezó a fusionar esta cuenta con {other}.",
+        "Su cuenta, esta, se conservaría, y todo lo de {other} pasaría a ella.",
+        "Esto solo ocurre cuando ambas cuentas confirman; nada cambia hasta entonces, y el personal revisa la fusión después. Si es usted y quiere continuar, confirme aquí:"
+      ],
+      "button": "Confirmar la fusión",
+      "after": [
+        "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
+        "Si no esperaba esto, puede ignorar este mensaje; no ocurre nada a menos que ambas cuentas confirmen."
+      ]
+    },
+    "mergeLoser": {
+      "subject": "Confirme la fusión de sus cuentas",
+      "preview": "Un miembro del personal empezó a fusionar esta cuenta con {other}.",
+      "heading": "Confirme la fusión de sus cuentas",
+      "body": [
+        "Un miembro del personal de {site} empezó a fusionar esta cuenta con {other}.",
+        "Esta cuenta se cerraría, y todo lo que contiene pasaría a su otra cuenta, {other}.",
+        "Esto solo ocurre cuando ambas cuentas confirman; nada cambia hasta entonces, y el personal revisa la fusión después. Si es usted y quiere continuar, confirme aquí:"
+      ],
+      "button": "Confirmar la fusión",
+      "after": [
+        "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
+        "Si no esperaba esto, puede ignorar este mensaje; no ocurre nada a menos que ambas cuentas confirmen."
+      ]
+    }
+  },
+  "link": {
+    "fallback": "O copie este enlace en su navegador:"
+  },
+  "device": {
+    "browserOnOs": "{browser} en {os}",
+    "unknown": "Dispositivo desconocido"
+  },
+  "signInMethod": {
+    "password": "Una contraseña",
+    "passkey": "Una llave de acceso",
+    "provider": "Inicio de sesión con {provider}"
+  }
+}

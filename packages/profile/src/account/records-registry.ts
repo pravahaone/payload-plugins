@@ -1,0 +1,307 @@
+import type {
+  CollectionSlug,
+  FlattenedField,
+  Payload,
+  PayloadRequest,
+  RelationshipField,
+  SanitizedCollectionConfig,
+  SanitizedConfig,
+} from 'payload'
+
+import { throwOnBulkErrors } from '@pravahaone/shared/payload'
+
+import { profileOptions } from '../options'
+
+/**
+ * Returns whether a field is a relationship to `users` that is a record about
+ * the person. A field that is not, such as a stamp of who acted, opts out
+ * with `custom: { excludeFromRecordsRegistry: true }`. Throws on a
+ * relationship that may point at `users` among other collections: its values
+ * are `{ relationTo, value }`, which `reassignRecords` does not write.
+ */
+const isRecordRelationshipField = (
+  collection: string,
+  path: string,
+  field: RelationshipField,
+): boolean => {
+  if (
+    (field.custom as { excludeFromRecordsRegistry?: boolean } | undefined)
+      ?.excludeFromRecordsRegistry
+  ) {
+    return false
+  }
+  if (Array.isArray(field.relationTo)) {
+    if (field.relationTo.includes('users')) {
+      throw new Error(
+        `${collection}.${path} may point at users among other collections; the records registry repoints a relationship to users alone. Point it at users only, or mark it custom.excludeFromRecordsRegistry.`,
+      )
+    }
+    return false
+  }
+  return field.relationTo === 'users'
+}
+
+/**
+ * Returns every relationship field under Payload's flattened fields, by its
+ * path as a query names it: a named group, array, tab or block adds its name. A
+ * block a field names by its slug is the config's (`blocks`), as Payload's
+ * `getFieldByPath` reads it.
+ */
+const relationshipPaths = (
+  fields: readonly FlattenedField[],
+  blocks: SanitizedConfig['blocks'],
+  prefix = '',
+): { field: RelationshipField; path: string }[] =>
+  fields.flatMap((field) => {
+    if (field.type === 'relationship') {
+      return [{ field, path: `${prefix}${field.name}` }]
+    }
+    if (field.type === 'blocks') {
+      return field.blocks.flatMap((block) => {
+        const found =
+          typeof block === 'string'
+            ? blocks?.find(({ slug }) => slug === block)
+            : block
+        return found
+          ? relationshipPaths(
+              found.flattenedFields,
+              blocks,
+              `${prefix}${field.name}.`,
+            )
+          : []
+      })
+    }
+    return 'flattenedFields' in field
+      ? relationshipPaths(
+          field.flattenedFields,
+          blocks,
+          `${prefix}${field.name}.`,
+        )
+      : []
+  })
+
+/**
+ * Returns whether a field is the collection's authorship stamp, `createdBy` or
+ * `updatedBy` with authorship on: who wrote a document, not a record the person
+ * holds.
+ */
+const isAuthorshipField = (
+  collection: SanitizedCollectionConfig,
+  field: RelationshipField,
+): boolean =>
+  (field.name === 'createdBy' || field.name === 'updatedBy') &&
+  collection.authorship[field.name]
+
+/**
+ * Returns whether a collection is one of Payload's own `payload-*` collections,
+ * which hold Payload's state, not records; `payload.count()` throws on their
+ * relationship to every auth collection when filtered by a plain id.
+ */
+const isPayloadInternalCollection = (slug: string): boolean =>
+  slug.startsWith('payload-')
+
+/**
+ * A field that points at a person: its collection, its path, and whether it
+ * holds several.
+ */
+export type RecordField = {
+  collection: string
+  field: string
+  hasMany?: true
+}
+
+/**
+ * Returns every {collection, field} pair that points at a profile: what moves
+ * with a person when profiles are merged or records reassigned. All of it, the
+ * audit trail and the sign-in factor included, or those would be orphaned.
+ * Authorship stamps are not among them: who wrote a page is not something the
+ * person holds.
+ */
+export const userRecordFields = (payload: Payload): RecordField[] =>
+  payload.config.collections
+    .filter((collection) => !isPayloadInternalCollection(collection.slug))
+    .flatMap((collection) =>
+      relationshipPaths(collection.flattenedFields, payload.config.blocks)
+        .filter(
+          ({ field, path }) =>
+            path !== field.name || !isAuthorshipField(collection, field),
+        )
+        .filter(({ field, path }) =>
+          isRecordRelationshipField(collection.slug, path, field),
+        )
+        .map(({ field, path }) => ({
+          collection: collection.slug,
+          field: path,
+          ...(field.hasMany ? { hasMany: true } : {}),
+        })),
+    )
+
+/**
+ * The pairs a person holds: `userRecordFields` less the incidental ones
+ * (`incidentalRecords`), such as the journal every closure writes to.
+ */
+export const heldRecordFields = (
+  payload: Payload,
+): { collection: string; field: string }[] => {
+  const incidental = new Set(profileOptions(payload).incidentalRecords)
+  return userRecordFields(payload).filter(
+    ({ collection, field }) => !incidental.has(`${collection}.${field}`),
+  )
+}
+
+/**
+ * True the moment any held field, on any collection, points at this
+ * profile: the gate for "automatic reclaim only when there is nothing to
+ * lose".
+ */
+export const hasAnyProfileRecords = async (
+  payload: Payload,
+  userId: number | string,
+): Promise<boolean> => {
+  for (const { collection, field } of heldRecordFields(payload)) {
+    const { totalDocs } = await payload.count({
+      collection: collection as CollectionSlug,
+      where: { [field]: { equals: userId } },
+      overrideAccess: true,
+    })
+
+    if (totalDocs > 0) return true
+  }
+
+  return false
+}
+
+/** How many records of one kind hang on a profile. */
+type ProfileRecordCount = {
+  collection: string
+  count: number
+  field: string
+  label?: string
+}
+
+/**
+ * Returns how many records of each held kind point at a profile, every field
+ * scanned and zero counts left out. `label` is the plural message key the app
+ * gave (`recordLabels`); an unlabeled collection has none.
+ */
+export const profileRecordCounts = async (
+  payload: Payload,
+  userId: number | string,
+): Promise<ProfileRecordCount[]> => {
+  const counts: ProfileRecordCount[] = []
+  const labels = profileOptions(payload).recordLabels
+
+  for (const { collection, field } of heldRecordFields(payload)) {
+    const { totalDocs } = await payload.count({
+      collection: collection as CollectionSlug,
+      where: { [field]: { equals: userId } },
+      overrideAccess: true,
+    })
+
+    if (totalDocs > 0) {
+      const label = labels[`${collection}.${field}`]
+      counts.push({
+        collection,
+        count: totalDocs,
+        field,
+        ...(label ? { label } : {}),
+      })
+    }
+  }
+
+  return counts
+}
+
+/**
+ * Returns whether two references name the same id, a number and its string
+ * alike.
+ */
+const sameId = (a: unknown, b: unknown): boolean =>
+  (typeof a === 'number' ? String(a) : a) ===
+  (typeof b === 'number' ? String(b) : b)
+
+/**
+ * Returns the value at `path` with every reference to `from` made a reference
+ * to `to`, arrays included.
+ */
+const repointed = (
+  value: unknown,
+  path: readonly string[],
+  from: string,
+  to: number | string,
+): unknown => {
+  if (Array.isArray(value)) {
+    const items = value.map((item) => repointed(item, path, from, to))
+    if (path.length > 0) return items
+    // A list of references that held both people holds the survivor once.
+    return items.filter(
+      (item, index) =>
+        typeof item === 'object' ||
+        items.findIndex((other) => sameId(other, item)) === index,
+    )
+  }
+  if (path.length === 0) {
+    return String(value) === from ? to : value
+  }
+  if (!value || typeof value !== 'object') return value
+  const [head, ...rest] = path as [string, ...string[]]
+  const record = value as Record<string, unknown>
+  return head in record
+    ? { ...record, [head]: repointed(record[head], rest, from, to) }
+    : record
+}
+
+/**
+ * Points every `field` of `collection` that names `from` at `to` instead, and
+ * returns how many documents changed. A top-level field holding one person is
+ * one update; a field inside a group, an array or a block, or one holding
+ * several people, is rewritten document by document, since an update's data
+ * names a top-level field whole and would put `to` in place of everyone else
+ * beside `from`.
+ */
+export const repointRecords = async (
+  payload: Payload,
+  { collection, field, hasMany }: RecordField,
+  from: number | string,
+  to: number | string,
+  req?: PayloadRequest,
+): Promise<number> => {
+  const where = { [field]: { equals: from } }
+  const [top, ...rest] = field.split('.') as [string, ...string[]]
+  if (rest.length === 0 && !hasMany) {
+    // The registry's names are runtime strings, so the data is a plain record.
+    const data: Record<string, unknown> = { [field]: to }
+    const result = throwOnBulkErrors(
+      await payload.update({
+        collection: collection as CollectionSlug,
+        data,
+        overrideAccess: true,
+        req,
+        where,
+      }),
+    )
+    return result.docs.length
+  }
+  const { docs } = await payload.find({
+    collection: collection as CollectionSlug,
+    depth: 0,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    where,
+  })
+  for (const doc of docs as unknown as Record<string, unknown>[]) {
+    const data: Record<string, unknown> = {
+      [top]: repointed(doc[top], rest, String(from), to),
+    }
+    await payload.update({
+      collection: collection as CollectionSlug,
+      data,
+      depth: 0,
+      id: doc.id as number | string,
+      overrideAccess: true,
+      req,
+    })
+  }
+  return docs.length
+}

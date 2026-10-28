@@ -1,0 +1,17 @@
+{
+  "extends": "@pravahaone/typescript-config/react-library.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {
+      "@pravahaone/payload-profile/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "dev/**/*.ts",
+    "test/**/*.ts",
+    "vitest.config.ts",
+    "vitest.int.config.ts"
+  ]
+}

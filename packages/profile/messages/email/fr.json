@@ -1,0 +1,306 @@
+{
+  "messages": {
+    "verifySignup": {
+      "subject": "Vérifiez votre adresse e-mail",
+      "preview": "Il ne reste qu’une étape pour terminer la création de votre compte sur {site}.",
+      "heading": "Vérifiez votre adresse e-mail",
+      "body": [
+        "Un compte vient d’être créé sur {site} avec {email}.",
+        "Si vous confirmez, cette adresse devient l’adresse de connexion de ce compte. Les dons, inscriptions et commandes passés avec elle apparaîtront dans ce compte.",
+        "Si c’est vous qui l’avez créé, ouvrez la page ci-dessous et confirmez-y :"
+      ],
+      "button": "Vérifier l’adresse e-mail",
+      "after": [
+        "Le lien fonctionne pour une durée limitée, et rien ne change tant que vous n’avez pas confirmé sur la page qu’il ouvre. S’il a expiré, demandez-en un nouveau depuis le site.",
+        "Si vous n’avez pas créé ce compte, ne faites rien. Rien ne changera."
+      ]
+    },
+    "verifyChange": {
+      "subject": "Confirmez votre nouvelle adresse e-mail",
+      "preview": "Le compte {requester} sur {site} a demandé que cette adresse devienne son adresse de connexion.",
+      "heading": "Confirmez votre nouvelle adresse e-mail",
+      "body": [
+        "Le compte {requester} sur {site} a demandé que {email} devienne son adresse de connexion.",
+        "Si vous confirmez, cette adresse devient l’adresse de connexion de ce compte. Les dons, inscriptions et commandes passés avec elle apparaîtront dans ce compte.",
+        "Si ce compte est le vôtre, ouvrez la page ci-dessous et confirmez-y :"
+      ],
+      "button": "Confirmer la nouvelle adresse",
+      "after": [
+        "Le lien fonctionne pour une durée limitée, et rien ne change tant que vous n’avez pas confirmé sur la page qu’il ouvre. S’il a expiré, demandez-en un nouveau depuis le site.",
+        "Si ce compte n’est pas le vôtre, ne faites rien. Rien ne changera."
+      ]
+    },
+    "magicLink": {
+      "subject": "Votre lien de connexion",
+      "preview": "Ouvrez ce lien pour vous connecter à {site}.",
+      "heading": "Connectez-vous à {site}",
+      "body": [
+        "Ouvrez ce lien pour vous connecter. Il ne sert qu’une fois et expire bientôt."
+      ],
+      "button": "Se connecter",
+      "after": [
+        "Si vous ne l’avez pas demandé, ignorez ce message ; personne ne peut se connecter sans lui."
+      ]
+    },
+    "signInCode": {
+      "subject": "Votre code de connexion",
+      "preview": "Votre code pour vous connecter à {site}.",
+      "heading": "Votre code de connexion",
+      "body": ["Saisissez ce code pour vous connecter à {site}."],
+      "after": [
+        "Il expire dans 5 minutes. Si vous ne l’avez pas demandé, ignorez ce message."
+      ]
+    },
+    "verifyCode": {
+      "subject": "Votre code pour confirmer cette adresse",
+      "preview": "Votre code pour confirmer cette adresse e-mail sur {site}.",
+      "heading": "Confirmez cette adresse e-mail",
+      "body": [
+        "Saisissez ce code pour confirmer cette adresse e-mail sur {site}."
+      ],
+      "after": [
+        "Il expire dans 5 minutes. Si vous ne l’avez pas demandé, ignorez ce message."
+      ]
+    },
+    "resetCode": {
+      "subject": "Votre code de réinitialization du mot de passe",
+      "preview": "Votre code pour réinitializer votre mot de passe sur {site}.",
+      "heading": "Votre code de réinitialization du mot de passe",
+      "body": [
+        "Saisissez ce code pour définir un nouveau mot de passe pour votre compte sur {site}."
+      ],
+      "after": [
+        "Il expire dans 5 minutes. Si vous ne l’avez pas demandé, ignorez ce message ; votre mot de passe reste inchangé."
+      ]
+    },
+    "secondFactorCode": {
+      "subject": "Votre code de vérification",
+      "preview": "Votre code pour terminer votre connexion à {site}.",
+      "heading": "Votre code de vérification",
+      "body": ["Saisissez ce code pour terminer votre connexion à {site}."],
+      "after": [
+        "Il expire bientôt. Si vous n’avez pas tenté de vous connecter, ignorez ce message."
+      ]
+    },
+    "resetPassword": {
+      "subject": "Réinitializez votre mot de passe",
+      "preview": "Quelqu’un a demandé la réinitialization du mot de passe de votre compte sur {site}.",
+      "heading": "Réinitializez votre mot de passe",
+      "body": [
+        "Quelqu’un a demandé la réinitialization du mot de passe de votre compte sur {site}."
+      ],
+      "button": "Réinitializer le mot de passe",
+      "after": [
+        "Si ce n’était pas vous, vous pouvez ignorer ce message ; votre mot de passe reste inchangé."
+      ]
+    },
+    "resetAfterUndo": {
+      "subject": "Définissez un nouveau mot de passe",
+      "preview": "Le changement d’adresse e-mail de votre compte sur {site} a été annulé. Définissez un nouveau mot de passe pour vous connecter.",
+      "heading": "Définissez un nouveau mot de passe",
+      "body": [
+        "Le récent changement d’adresse e-mail de votre compte sur {site} a été annulé. Cette adresse est de nouveau l’adresse de connexion.",
+        "Par précaution, le mot de passe et l’authentification à deux facteurs ont été supprimés, et tout le monde a été déconnecté. Définissez un nouveau mot de passe ici :"
+      ],
+      "button": "Définir un nouveau mot de passe",
+      "after": [
+        "Ce lien fonctionne pour une durée limitée. S’il a expiré, choisissez « Mot de passe oublié ? » sur la page de connexion pour en obtenir un nouveau.",
+        "Si vous utiliziez l’authentification à deux facteurs, réactivez-la dans l’onglet Sécurité de votre compte une fois connecté."
+      ]
+    },
+    "passwordChanged": {
+      "subject": "Le mot de passe de votre compte a été modifié",
+      "preview": "Le mot de passe de votre compte sur {site} a été modifié.",
+      "heading": "Le mot de passe de votre compte a été modifié",
+      "body": [
+        "Le mot de passe de votre compte sur {site} a été modifié.",
+        "Si vous avez fait cette modification, il n’y a rien de plus à faire.",
+        "Si ce n’était pas vous, réinitializez votre mot de passe dès maintenant :"
+      ],
+      "button": "Réinitializer le mot de passe",
+      "after": [
+        "La réinitialization déconnecte le compte sur tous les appareils, y compris celui de la personne qui a changé le mot de passe. Vérifiez ensuite les sessions dans l’onglet Sécurité de votre compte."
+      ]
+    },
+    "newSignIn": {
+      "subject": "Nouvelle connexion à votre compte",
+      "preview": "Votre compte sur {site} a été connecté depuis un appareil jamais utilizé auparavant.",
+      "heading": "Nouvelle connexion à votre compte",
+      "intro": [
+        "Votre compte sur {site} vient d’être connecté depuis un navigateur ou un appareil jamais utilizé auparavant."
+      ],
+      "facts": {
+        "when": "Quand",
+        "device": "Appareil",
+        "address": "Adresse réseau"
+      },
+      "body": [
+        "Si c’était vous, il n’y a rien de plus à faire.",
+        "Si ce n’était pas vous, réinitializez votre mot de passe dès maintenant. La réinitialization déconnecte le compte sur tous les appareils :"
+      ],
+      "button": "Réinitializer le mot de passe",
+      "after": [
+        "La réinitialization ne supprime pas les clés d’accès du compte, les connexions associées comme Google ni les adresses e-mail ajoutées. Vérifiez-les dans votre compte et supprimez celles que vous ne reconnaissez pas.",
+        "Vous pouvez aussi activer l’authentification à deux facteurs dans l’onglet Sécurité de votre compte, pour qu’une connexion avec le mot de passe demande aussi un code."
+      ]
+    },
+    "signInAdded": {
+      "subject": "Un moyen de connexion a été ajouté à votre compte",
+      "preview": "Un nouveau moyen de connexion a été ajouté à votre compte sur {site}.",
+      "heading": "Un moyen de connexion a été ajouté",
+      "intro": [
+        "Un nouveau moyen de connexion a été ajouté à votre compte sur {site}."
+      ],
+      "facts": {
+        "method": "Ajouté",
+        "when": "Quand"
+      },
+      "body": [
+        "Si c’était vous, rien de plus n’est nécessaire.",
+        "Si ce n’était pas vous, ouvrez votre compte et supprimez-le :"
+      ],
+      "button": "Ouvrir votre compte",
+      "after": [
+        "Réinitializez ensuite votre mot de passe, ce qui déconnecte le compte sur tous les appareils. Une réinitialization seule ne supprime pas ce qui a été ajouté."
+      ]
+    },
+    "addressAdded": {
+      "subject": "Une adresse e-mail a été ajoutée à votre compte",
+      "preview": "Une adresse e-mail a été ajoutée à votre compte sur {site}.",
+      "heading": "Une adresse e-mail a été ajoutée",
+      "intro": ["Une adresse e-mail a été ajoutée à votre compte sur {site}."],
+      "facts": {
+        "address": "Adresse",
+        "when": "Quand"
+      },
+      "body": [
+        "Si c’était vous, rien de plus n’est nécessaire. Elle ne permet pas de se connecter tant qu’une personne connectée au compte n’en fait pas l’adresse de connexion.",
+        "Si elle n’est pas à vous, ouvrez votre compte et supprimez-la :"
+      ],
+      "button": "Ouvrir votre compte",
+      "after": [
+        "Si vous ne l’avez pas ajoutée, réinitializez aussi votre mot de passe, ce qui déconnecte le compte sur tous les appareils."
+      ]
+    },
+    "existingAccount": {
+      "subject": "Vous avez déjà un compte",
+      "preview": "Quelqu’un a tenté de créer un compte avec cette adresse ; vous en avez déjà un.",
+      "heading": "Vous avez déjà un compte",
+      "body": [
+        "Quelqu’un vient de tenter de créer un compte sur {site} avec cette adresse e-mail.",
+        "Vous en avez déjà un, il n’y a donc rien à faire : connectez-vous comme d’habitude. Si vous ne vous souvenez plus de la façon dont vous vous êtes inscrit, utilizez « Mot de passe oublié ? » sur la page de connexion pour définir un mot de passe.",
+        "Si ce n’était pas vous, vous pouvez ignorer ce message. Personne n’a eu accès à votre compte et aucun nouveau compte n’a été créé."
+      ],
+      "after": []
+    },
+    "closedAccount": {
+      "subject": "Votre compte est fermé",
+      "preview": "Votre compte sur {site} a été fermé le {closed}. Il peut être rétabli jusqu’au {until}.",
+      "heading": "Votre compte est fermé",
+      "body": [
+        "Quelqu’un vient d’essayer de se connecter ou de s’inscrire sur {site} avec cette adresse e-mail.",
+        "Cette adresse appartient à un compte qui a été fermé le {closed}. Il peut être rétabli jusqu’au {until}.",
+        "Pour le rétablir, répondez à ce message ou contactez-nous."
+      ],
+      "after": [
+        "Si ce n’était pas vous, vous pouvez ignorer ce message. Personne n’a obtenu l’accès au compte."
+      ]
+    },
+    "addedAddress": {
+      "subject": "Cette adresse ne permet pas de se connecter ici",
+      "preview": "Cette adresse e-mail figure sur un compte de {site}, mais ce n’est pas l’adresse avec laquelle ce compte se connecte.",
+      "heading": "Cette adresse ne permet pas de se connecter ici",
+      "body": [
+        "Quelqu’un vient d’essayer de se connecter ou de s’inscrire sur {site} avec cette adresse e-mail.",
+        "C’est une adresse ajoutée à un compte, et non l’adresse avec laquelle ce compte se connecte. Pour vous connecter, utilizez l’adresse de connexion de ce compte ; une fois connecté, vous pouvez faire de celle-ci l’adresse de connexion dans la page Profil du compte."
+      ],
+      "after": [
+        "Si vous ne connaissez pas ce compte, vous pouvez ignorer ce message ou nous contacter pour retirer l’adresse de ce compte. Personne n’a obtenu accès à quoi que ce soit."
+      ]
+    },
+    "deleteAccount": {
+      "subject": "Confirmez la fermeture de votre compte",
+      "preview": "Une demande de fermeture de votre compte sur {site} attend votre confirmation.",
+      "heading": "Confirmez la fermeture de votre compte",
+      "body": [
+        "Nous avons reçu une demande de fermeture de votre compte sur {site}, faite par une personne connectée à ce compte."
+      ],
+      "button": "Confirmer la fermeture de mon compte",
+      "after": [
+        "Ce lien fonctionne pendant 24 heures. Passé ce délai, ou une fois utilizé, il cesse de fonctionner et il faudrait demander la fermeture à nouveau.",
+        "Si vous n’avez pas fait cette demande, aucune action n’est nécessaire : la demande expire d’elle-même et votre compte reste exactement tel qu’il est tant que ce lien n’est pas utilizé."
+      ]
+    },
+    "addEmail": {
+      "subject": "Confirmez cette adresse e-mail",
+      "preview": "Le compte {requester} sur {site} a demandé l’ajout de {email}.",
+      "heading": "Confirmez cette adresse e-mail",
+      "body": [
+        "Le compte {requester} sur {site} a demandé l’ajout de {email} à ses adresses.",
+        "Si vous confirmez, cette adresse permettra de se connecter à ce compte. Les dons, inscriptions et commandes passés avec cette adresse apparaîtront dans ce compte.",
+        "Si ce compte est le vôtre, ouvrez la page ci-dessous et confirmez-y :"
+      ],
+      "button": "Examiner cette demande",
+      "after": [
+        "Ce lien fonctionne pendant 48 heures. Rien n’est ajouté tant que vous n’avez pas confirmé sur la page qu’il ouvre.",
+        "Si ce compte n’est pas le vôtre, ne faites rien. Rien ne changera."
+      ]
+    },
+    "revertEmail": {
+      "subject": "L’adresse e-mail de votre compte a été modifiée",
+      "preview": "L’adresse e-mail de votre compte sur {site} a été changée de {previous} en {next}.",
+      "heading": "L’adresse e-mail de votre compte a été modifiée",
+      "body": [
+        "L’adresse e-mail de votre compte sur {site} a été changée de {previous} en {next}.",
+        "Si vous avez fait cette modification, il n’y a rien de plus à faire.",
+        "Si vous n’avez pas fait cette modification, annulez-la ici :"
+      ],
+      "button": "Annuler cette modification",
+      "after": [
+        "Ce lien fonctionne pendant 14 jours. Passé ce délai, ou une fois utilizé, il cesse de fonctionner."
+      ]
+    },
+    "mergeSurvivor": {
+      "subject": "Confirmez la fusion de vos comptes",
+      "preview": "Un membre de l’équipe a commencé à fusionner ce compte avec {other}.",
+      "heading": "Confirmez la fusion de vos comptes",
+      "body": [
+        "Un membre de l’équipe de {site} a commencé à fusionner ce compte avec {other}.",
+        "Votre compte, celui-ci, serait conservé, et tout ce qui se trouve sur {other} y serait transféré.",
+        "Cela n’a lieu qu’une fois que les deux comptes ont confirmé ; rien ne change d’ici là, et l’équipe examine encore la fusion ensuite. Si c’est bien vous et que vous souhaitez continuer, confirmez ici :"
+      ],
+      "button": "Confirmer la fusion",
+      "after": [
+        "Ce lien fonctionne pendant 48 heures. Passé ce délai, ou une fois utilizé, il cesse de fonctionner.",
+        "Si vous ne vous attendiez pas à ce message, vous pouvez l’ignorer ; rien ne se passe tant que les deux comptes n’ont pas confirmé."
+      ]
+    },
+    "mergeLoser": {
+      "subject": "Confirmez la fusion de vos comptes",
+      "preview": "Un membre de l’équipe a commencé à fusionner ce compte avec {other}.",
+      "heading": "Confirmez la fusion de vos comptes",
+      "body": [
+        "Un membre de l’équipe de {site} a commencé à fusionner ce compte avec {other}.",
+        "Ce compte serait fermé, et tout ce qui s’y trouve serait transféré sur votre autre compte, {other}.",
+        "Cela n’a lieu qu’une fois que les deux comptes ont confirmé ; rien ne change d’ici là, et l’équipe examine encore la fusion ensuite. Si c’est bien vous et que vous souhaitez continuer, confirmez ici :"
+      ],
+      "button": "Confirmer la fusion",
+      "after": [
+        "Ce lien fonctionne pendant 48 heures. Passé ce délai, ou une fois utilizé, il cesse de fonctionner.",
+        "Si vous ne vous attendiez pas à ce message, vous pouvez l’ignorer ; rien ne se passe tant que les deux comptes n’ont pas confirmé."
+      ]
+    }
+  },
+  "link": {
+    "fallback": "Ou copiez ce lien dans votre navigateur :"
+  },
+  "device": {
+    "browserOnOs": "{browser} sur {os}",
+    "unknown": "Appareil inconnu"
+  },
+  "signInMethod": {
+    "password": "Un mot de passe",
+    "passkey": "Une clé d’accès",
+    "provider": "Connexion avec {provider}"
+  }
+}

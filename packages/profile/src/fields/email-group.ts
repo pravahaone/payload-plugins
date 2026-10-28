@@ -1,0 +1,131 @@
+import type { ArrayField, Field } from 'payload'
+import { deepMergeWithSourceArrays } from 'payload/shared'
+
+import { manageCredentialsFieldLevel } from '../access'
+import { tr } from '../translations/labels'
+
+type EmailGroupType = (options?: { overrides?: Partial<ArrayField> }) => Field
+
+/**
+ * Returns the `emails` field: every address a profile holds, one row each,
+ * unique across all profiles. A row means verified; pending additions live
+ * in `pending-email-links`. The row with `isPrimary` is mirrored onto
+ * `users.email`, Better Auth's key. Only the plugin's own writes, with
+ * `overrideAccess`, change the array, and `address` is also staff-only, as
+ * a second guard; Payload drops a field a request may not write.
+ */
+export const emailGroup: EmailGroupType = ({ overrides = {} } = {}) => {
+  const generatedEmailGroup: Field = {
+    name: 'emails',
+    type: 'array',
+    access: {
+      update: manageCredentialsFieldLevel,
+    },
+    admin: {
+      description: tr('profile:emailsDescription'),
+      initCollapsed: true,
+    },
+    fields: [
+      {
+        type: 'row',
+        fields: [
+          {
+            name: 'address',
+            type: 'email',
+            required: true,
+            unique: true,
+            index: true,
+            access: {
+              update: manageCredentialsFieldLevel,
+            },
+            admin: {
+              description: tr('profile:emailAddressDescription'),
+              readOnly: true,
+              width: '60%',
+            },
+          },
+          {
+            name: 'isPrimary',
+            type: 'checkbox',
+            defaultValue: false,
+            admin: {
+              description: tr('profile:emailIsPrimaryDescription'),
+              readOnly: true,
+              width: '40%',
+            },
+            // At most one primary; a profile not yet verified has none.
+            validate: (value, { data, req }) => {
+              if (!value) return true
+
+              const emails =
+                (data as Partial<{ emails: { isPrimary?: boolean }[] }>)
+                  ?.emails || []
+              return (
+                emails.filter((row) => row.isPrimary).length < 2 ||
+                req.t('profile:emailOnePrimary' as never)
+              )
+            },
+          },
+        ],
+      },
+      // The provider that last verified this address, for the account
+      // page's badge; only `tagLinkedEmailProvider` sets it.
+      {
+        type: 'row',
+        fields: [
+          {
+            name: 'provider',
+            type: 'select',
+            options: [
+              { label: tr('profile:emailProviderGoogle'), value: 'google' },
+              { label: tr('profile:emailProviderApple'), value: 'apple' },
+            ],
+            admin: {
+              description: tr('profile:emailProviderDescription'),
+              readOnly: true,
+              width: '40%',
+            },
+          },
+          {
+            name: 'linkedAccountId',
+            type: 'text',
+            admin: {
+              description: tr('profile:emailLinkedAccountIdDescription'),
+              readOnly: true,
+              width: '60%',
+            },
+          },
+        ],
+      },
+      // The email-change revert, set on the outgoing primary row and
+      // emailed to it; redeemed without a session, and never readable by the
+      // member, whose session may be the stolen one.
+      {
+        type: 'row',
+        fields: [
+          {
+            name: 'revertToken',
+            type: 'text',
+            // Hidden as Payload hides its own tokens; the revert reads it
+            // with `showHiddenFields`. Payload refills it from the stored row
+            // of the same id when a write leaves it out.
+            hidden: true,
+            index: true,
+            access: { read: manageCredentialsFieldLevel },
+          },
+          {
+            name: 'revertTokenExpiresAt',
+            type: 'date',
+            access: { read: manageCredentialsFieldLevel },
+            admin: {
+              date: { pickerAppearance: 'dayAndTime' },
+              readOnly: true,
+            },
+          },
+        ],
+      },
+    ],
+  }
+
+  return deepMergeWithSourceArrays(generatedEmailGroup, overrides)
+}

@@ -1,0 +1,906 @@
+{
+  "profile": {
+    "auth": {
+      "page": {
+        "heading": "Se connecter"
+      },
+      "fields": {
+        "firstName": "Prénom",
+        "lastName": "Nom",
+        "password": "Mot de passe"
+      },
+      "consent": {
+        "signup": "J’accepte les <terms>conditions d’utilization</terms> et j’ai lu la <privacy>politique de confidentialité</privacy>.",
+        "signin": "En continuant, vous acceptez les <terms>conditions d’utilization</terms> et la <privacy>politique de confidentialité</privacy>."
+      },
+      "submit": {
+        "signin": "Se connecter"
+      },
+      "links": {
+        "backToSignIn": "Retour à la connexion"
+      },
+      "oauthErrors": {
+        "noCode": "Nous n’avons reçu aucune réponse du fournisseur de connexion. Cela peut arriver si la connexion a été annulée ou interrompue.",
+        "providerNotFound": "Cette méthode de connexion n’est pas disponible pour le moment.",
+        "issuer": "Nous n’avons pas pu vérifier la réponse du fournisseur de connexion. Veuillez réessayer.",
+        "invalidCode": "Ce lien de connexion a expiré ou a déjà été utilizé. Veuillez vous reconnecter.",
+        "nonceExpired": "Votre tentative de connexion a pris trop de temps et a expiré. Veuillez réessayer.",
+        "userInfo": "Nous n’avons pas pu récupérer les informations de votre compte auprès du fournisseur de connexion. Veuillez réessayer, ou utilizez une autre méthode de connexion.",
+        "noCallbackUrl": "Un problème est survenu lors de la finalization de votre connexion. Veuillez réessayer.",
+        "linkFailed": "Ce compte n’a pas pu être lié. Essayez une autre méthode de connexion, ou contactez-nous si le problème persiste.",
+        "emailMismatch": "L’adresse e-mail de votre fournisseur de connexion ne correspond pas au compte que vous essayez de lier.",
+        "alreadyLinked": "Ce compte est déjà lié à un autre membre.",
+        "emailNotFound": "Votre fournisseur de connexion ne nous a pas communiqué d’adresse e-mail, et nous en avons besoin pour trouver ou créer votre compte.",
+        "emailNotVerified": "Votre adresse e-mail n’a pas encore été vérifiée auprès de votre fournisseur de connexion.",
+        "serverError": "Un problème est survenu de notre côté. Veuillez réessayer dans un instant.",
+        "emailClaimed": "Cette adresse e-mail figure déjà sur un compte ici. Connectez-vous comme d’habitude, puis liez cette méthode de connexion depuis les paramètres de votre compte.",
+        "twoFactorsNeeded": "Ce compte se connecte avec un mot de passe et un code, ou avec une clé d’accès. S’il n’a pas encore de mot de passe, choisissez « Mot de passe oublié ? » pour en définir un.",
+        "generic": "Un problème est survenu lors de votre connexion. Veuillez réessayer, ou utilizez une autre méthode de connexion."
+      }
+    },
+    "authErrors": {
+      "tooManyRequests": "Trop de tentatives en peu de temps. Patientez un instant, puis réessayez.",
+      "codes": {
+        "ACCOUNT_NOT_FOUND": "Ce compte lié est introuvable.",
+        "ACCOUNT_TEMPORARILY_LOCKED": "Trop de tentatives. Ce compte est verrouillé pour un court moment ; réessayez plus tard.",
+        "AUTHENTICATION_FAILED": "Cette clé d’accès n’a pas été acceptée.",
+        "AUTH_CANCELLED": "La connexion par clé d’accès a été annulée.",
+        "BACKUP_CODES_NOT_ENABLED": "Aucun code de secours n’est configuré pour ce compte.",
+        "CHALLENGE_NOT_FOUND": "Cela a pris trop de temps. Réessayez.",
+        "CREDENTIAL_ACCOUNT_NOT_FOUND": "Ce compte n’a pas de mot de passe. Connectez-vous autrement, ou définissez d’abord un mot de passe.",
+        "EMAIL_ALREADY_VERIFIED": "Cette adresse e-mail est déjà vérifiée.",
+        "EMAIL_CAN_NOT_BE_UPDATED": "Cette adresse e-mail ne peut pas être modifiée ici.",
+        "EMAIL_MISMATCH": "Cette adresse e-mail ne correspond pas à celle de ce compte.",
+        "EMAIL_NOT_VERIFIED": "Cette adresse e-mail n’a pas encore été vérifiée. Utilizez le lien envoyé dans votre boîte de réception.",
+        "FAILED_TO_GET_USER_INFO": "Le fournisseur n’a pas communiqué vos informations. Réessayez, ou connectez-vous autrement.",
+        "FAILED_TO_UNLINK_LAST_ACCOUNT": "C’est votre seul moyen de vous connecter ; il ne peut donc pas être dissocié.",
+        "FAILED_TO_VERIFY_REGISTRATION": "La clé d’accès n’a pas pu être confirmée. Réessayez.",
+        "INVALID_BACKUP_CODE": "Ce code de secours n’a pas été accepté. Chaque code ne fonctionne qu’une fois.",
+        "INVALID_CODE": "Ce code n’a pas été accepté. Vérifiez-le et réessayez.",
+        "INVALID_EMAIL": "Cela ne ressemble pas à une adresse e-mail.",
+        "INVALID_EMAIL_OR_PASSWORD": "Cette combinaison d’adresse e-mail et de mot de passe n’a pas été reconnue.",
+        "INVALID_OTP": "Ce code n’a pas été accepté. Vérifiez-le et réessayez.",
+        "INVALID_PASSWORD": "Ce mot de passe n’est pas le bon.",
+        "INVALID_PHONE_NUMBER": "Cela ne ressemble pas à un numéro de téléphone.",
+        "INVALID_PHONE_NUMBER_OR_PASSWORD": "Cette combinaison de numéro de téléphone et de mot de passe n’a pas été reconnue.",
+        "INVALID_TOKEN": "Ce lien n’est pas valide. Demandez-en un nouveau.",
+        "INVALID_TWO_FACTOR_COOKIE": "Cela a pris trop de temps. Reprenez la connexion depuis le début.",
+        "INVALID_USER": "Ce lien appartient à un autre compte que celui qui est connecté. Déconnectez-vous, puis ouvrez-le de nouveau.",
+        "LINKED_ACCOUNT_ALREADY_EXISTS": "Ce compte est déjà lié.",
+        "MISSING_RESPONSE": "Veuillez compléter la vérification de sécurité.",
+        "OTP_EXPIRED": "Ce code a expiré. Demandez-en un nouveau.",
+        "OTP_HAS_EXPIRED": "Ce code a expiré. Demandez-en un nouveau.",
+        "OTP_NOT_ENABLED": "Les codes par e-mail ou par SMS ne sont pas activés pour ce compte.",
+        "OTP_NOT_FOUND": "Il n’y a aucun code à vérifier. Demandez-en un nouveau.",
+        "PASSKEY_NOT_FOUND": "Cette clé d’accès est introuvable.",
+        "PASSWORD_ALREADY_SET": "Ce compte a déjà un mot de passe.",
+        "PASSWORD_TOO_LONG": "Ce mot de passe est trop long.",
+        "PASSWORD_TOO_SHORT": "Ce mot de passe est trop court.",
+        "PHONE_NUMBER_EXIST": "Ce numéro de téléphone est déjà utilizé.",
+        "PHONE_NUMBER_NOT_EXIST": "Ce numéro de téléphone n’est associé à aucun compte.",
+        "PHONE_NUMBER_NOT_VERIFIED": "Ce numéro de téléphone n’a pas encore été vérifié.",
+        "PREVIOUSLY_REGISTERED": "Cette clé d’accès est déjà enregistrée sur votre compte.",
+        "REGISTRATION_CANCELLED": "L’ajout de la clé d’accès a été annulé.",
+        "SESSION_EXPIRED": "Votre session a expiré. Reconnectez-vous pour continuer.",
+        "SESSION_NOT_FRESH": "Pour votre sécurité, cette action nécessite une connexion récente. Déconnectez-vous, reconnectez-vous, puis réessayez.",
+        "SESSION_REQUIRED": "Connectez-vous avant d’ajouter une clé d’accès.",
+        "SOCIAL_ACCOUNT_ALREADY_LINKED": "Ce compte est déjà lié à un membre.",
+        "TOKEN_EXPIRED": "Ce lien a expiré. Demandez-en un nouveau.",
+        "TOO_MANY_ATTEMPTS": "Trop de tentatives. Demandez un nouveau code.",
+        "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Trop de tentatives. Demandez un nouveau code.",
+        "TOTP_ALREADY_ENABLED": "Une application d’authentification est déjà configurée pour ce compte.",
+        "TOTP_NOT_ENABLED": "Aucune application d’authentification n’est configurée pour ce compte.",
+        "TWO_FACTOR_NOT_ENABLED": "La validation en deux étapes n’est pas activée pour ce compte.",
+        "USER_ALREADY_EXISTS": "Un compte existe déjà avec cette adresse e-mail.",
+        "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": "Un compte existe déjà avec cette adresse e-mail. Utilizez une autre adresse.",
+        "USER_ALREADY_HAS_PASSWORD": "Ce compte a un mot de passe. Saisissez-le pour continuer.",
+        "USER_EMAIL_NOT_FOUND": "Le fournisseur n’a pas communiqué d’adresse e-mail, et il en faut une pour se connecter.",
+        "USER_NOT_FOUND": "Nous n’avons pas trouvé ce compte.",
+        "VERIFICATION_FAILED": "La vérification de sécurité a échoué. Recommencez-la.",
+        "YOU_ARE_NOT_ALLOWED_TO_REGISTER_THIS_PASSKEY": "Cette clé d’accès ne peut pas être ajoutée à votre compte."
+      }
+    },
+    "nav": {
+      "profile": "Profil",
+      "security": "Sécurité",
+      "documents": "Documents",
+      "preferences": "Préférences",
+      "account": "Compte"
+    },
+    "preferences": {
+      "trigger": "Préférences",
+      "scheme": "Thème",
+      "schemes": {
+        "system": "Système",
+        "light": "Clair",
+        "dark": "Sombre"
+      },
+      "language": "Langue",
+      "languageSaved": "La langue de votre compte est désormais {language}",
+      "languageSavedDescription": "Les e-mails et vos prochaines connexions l’utilizeront.",
+      "languageNotSaved": "La langue de votre compte n’a pas pu être enregistrée. Vous pouvez la choisir dans Préférences.",
+      "undo": "Annuler"
+    },
+    "pages": {
+      "account": "Votre compte",
+      "addEmail": "Confirmer cette adresse e-mail",
+      "closeAccount": "Fermer votre compte",
+      "confirmMerge": "Confirmer la fusion des comptes",
+      "revertEmail": "Annuler un changement d’adresse e-mail",
+      "verifyEmail": "Confirmez votre adresse e-mail",
+      "resetPassword": "Définir un nouveau mot de passe",
+      "signInProblem": "Problème de connexion",
+      "loadingAccount": "Chargement de votre compte…"
+    },
+    "menu": {
+      "signIn": "Se connecter ou créer un compte",
+      "account": "Votre compte — {name}",
+      "accountOutstanding": "Votre compte, {count, plural, one {# point à traiter} other {# points à traiter}} — {name}",
+      "yourAccount": "Votre compte",
+      "reviewTerms": "Consulter les conditions mises à jour",
+      "languageChanged": "Votre préférence de langue a changé",
+      "finishProfile": "Complétez votre profil",
+      "admin": "Tableau de bord d’administration",
+      "signOut": "Se déconnecter"
+    },
+    "nudges": {
+      "terms": {
+        "title": "Nos conditions ont changé",
+        "description": "Veuillez lire et accepter la version en vigueur. Vous pouvez continuer à utilizer votre compte entre-temps.",
+        "read": "Lire les conditions",
+        "accept": "Accepter",
+        "failed": "Impossible d’enregistrer cela. Veuillez réessayer.",
+        "accepted": "Merci — votre acceptation a été enregistrée."
+      },
+      "language": {
+        "title": "Votre langue préférée a changé",
+        "description": "{from} n’est plus disponible sur ce site. Nous vous avons basculé vers {to} pour le moment.",
+        "choose": "Choisir une langue",
+        "dismiss": "Ignorer",
+        "failed": "Impossible d’ignorer cet avis. Veuillez réessayer."
+      },
+      "checklist": {
+        "title": "Terminez la configuration de votre profil",
+        "progress": "{done} sur {total} terminés",
+        "intro": "Quelques touches facultatives — rien ici n’est nécessaire pour continuer à utilizer votre compte.",
+        "show": "Afficher les étapes",
+        "hide": "Masquer les étapes",
+        "done": "Terminé",
+        "open": "Pas encore fait"
+      },
+      "reminders": {
+        "turnOff": "Ne plus me le rappeler",
+        "turnOn": "Me le rappeler à nouveau",
+        "isOff": "Les rappels concernant ces étapes sont désactivés."
+      },
+      "items": {
+        "name": {
+          "title": "Ajoutez votre nom",
+          "description": "Pour nous adresser à vous correctement, et pas seulement par votre e-mail.",
+          "action": "Ajouter votre nom"
+        },
+        "passkey": {
+          "title": "Ajoutez une clé d’accès",
+          "description": "Une façon plus rapide et résistante à l’hameçonnage de vous connecter depuis cet appareil.",
+          "action": "Ajouter une clé d’accès"
+        },
+        "twoFactor": {
+          "title": "Activez l’authentification à deux facteurs",
+          "description": "Un mot de passe seul suffit pour se connecter à ce compte — une seconde étape empêche qu’un mot de passe divulgué ou deviné suffise.",
+          "action": "Activer l’authentification à deux facteurs"
+        }
+      },
+      "reminder": {
+        "terms": {
+          "title": "Nos conditions ont changé",
+          "description": "Veuillez lire et accepter la version en vigueur.",
+          "action": "Consulter"
+        },
+        "language": {
+          "title": "Votre langue préférée a changé",
+          "description": "{from} n’est plus disponible — nous vous avons basculé vers {to} pour le moment.",
+          "action": "Choisir une langue"
+        },
+        "steps": {
+          "title": "Terminez la configuration de votre profil",
+          "description": "{count, plural, one {# étape facultative restante} other {# étapes facultatives restantes}} — rien ici n’est obligatoire.",
+          "action": "Consulter",
+          "later": "Me le rappeler plus tard",
+          "never": "Ne plus me le rappeler"
+        }
+      }
+    },
+    "badges": {
+      "heading": "Vos badges",
+      "admin": {
+        "label": "Administrateur",
+        "description": "Vous administrez ce site."
+      },
+      "editor": {
+        "label": "Éditeur",
+        "description": "Vous éditez les pages et les articles de ce site."
+      },
+      "author": {
+        "label": "Auteur",
+        "description": "Vous écrivez pour ce site."
+      },
+      "longTime": {
+        "label": "Membre de longue date",
+        "description": "Membre depuis {year}."
+      },
+      "complete": {
+        "label": "Profil complet",
+        "description": "Vous avez terminé toutes les étapes de configuration de votre profil."
+      }
+    },
+    "details": {
+      "title": "Vos informations",
+      "fullName": "Nom complet :",
+      "notSet": "Non renseigné",
+      "pronouns": {
+        "he-him": "il",
+        "she-her": "elle",
+        "they-them": "iel"
+      },
+      "titles": {
+        "mr": "M.",
+        "mrs": "Mme",
+        "ms": "Mme/Mlle",
+        "dr": "Dr",
+        "rev": "Rév.",
+        "prof": "Pr"
+      },
+      "suffixes": {
+        "jr": "fils",
+        "sr": "père",
+        "phd": "PhD"
+      },
+      "name": {
+        "title": "Modifier votre nom",
+        "description": "Votre prénom et votre nom, tels qu’une réservation les enregistre.",
+        "honorific": "Titre",
+        "suffix": "Suffixe",
+        "pronouns": "Pronoms",
+        "notSpecified": "Non précisé",
+        "save": "Enregistrer",
+        "bothRequired": "Indiquez à la fois un prénom et un nom.",
+        "failed": "Impossible d’enregistrer ces modifications."
+      }
+    },
+    "birthdate": {
+      "title": "Date d’anniversaire",
+      "description": "Entièrement facultatif — mais si vous nous l’indiquez, il nous faut la date complète : jour, mois et année ensemble.",
+      "stored": "Nous avons <b>{date}</b>.",
+      "storedNote": "Contactez-nous si elle est erronée — seul le personnel peut la corriger.",
+      "nothing": "Rien à enregistrer pour l’instant.",
+      "failed": "Impossible d’enregistrer cette date d’anniversaire.",
+      "saved": "Enregistré.",
+      "unreachable": "Impossible de joindre le serveur. Veuillez réessayer.",
+      "saving": "Enregistrement…",
+      "save": "Enregistrer la date d’anniversaire",
+      "label": "Date de naissance",
+      "calendar": "Choisir dans un calendrier",
+      "hintInvalid": "Cela ne ressemble pas encore à une date — essayez « {example} », ou utilizez le calendrier.",
+      "hint": "Saisissez-la, ou ouvrez le calendrier et utilizez la liste déroulante des années pour y aller directement."
+    },
+    "emails": {
+      "title": "Adresses e-mail",
+      "description": "Toutes les adresses vérifiées de ce compte. Votre adresse principale est celle avec laquelle vous vous connectez.",
+      "verified": "Vérifiée",
+      "primary": "Principale",
+      "unverified": "Non vérifiée",
+      "connectedTo": "Connectée à {provider}",
+      "actionsFor": "Actions pour {address}",
+      "makePrimary": "Définir comme principale",
+      "remove": "Supprimer",
+      "expires": "Le lien expire {when}",
+      "resend": "Renvoyer le lien",
+      "cancel": "Annuler la demande",
+      "failed": "Une erreur s’est produite.",
+      "promoted": "{address} est désormais votre adresse e-mail principale.",
+      "promote": {
+        "title": "En faire votre adresse e-mail principale",
+        "description": "{address} deviendra l’adresse avec laquelle vous vous connectez. Saisissez votre mot de passe pour confirmer.",
+        "descriptionNoPassword": "{address} deviendra l’adresse avec laquelle vous vous connectez."
+      },
+      "removeLinked": {
+        "title": "Retirer {address} ?",
+        "description": "Retirer cette adresse déconnecte aussi la connexion avec {provider}."
+      },
+      "removed": "{address} a été supprimée.",
+      "cancelled": "La demande d’ajout de {address} a été annulée.",
+      "resendFailed": "Impossible de renvoyer ce lien.",
+      "resent": "Si cette adresse peut être ajoutée, nous venons de lui envoyer un nouveau lien.",
+      "add": {
+        "trigger": "Ajouter une autre",
+        "sentTitle": "Consultez votre boîte de réception",
+        "sentDescription": "Si cette adresse peut être ajoutée, nous venons de lui envoyer un lien de confirmation. Ouvrez-le pour terminer l’ajout de l’adresse.",
+        "done": "Terminé",
+        "title": "Ajouter une adresse e-mail",
+        "description": "Nous enverrons un lien de confirmation à cette adresse. Une fois confirmée, elle est ajoutée comme adresse secondaire : vous pourrez ensuite en faire votre adresse de connexion principale.",
+        "label": "Adresse e-mail",
+        "submit": "Envoyer le lien de confirmation",
+        "failed": "Impossible de lancer l’ajout de cette adresse."
+      },
+      "confirm": {
+        "checking": "Vérification de ce lien…",
+        "prompt": "Le compte {requester} a demandé l’ajout de {email} à ses adresses.",
+        "effect": "Si vous confirmez, cette adresse permettra de se connecter à ce compte. Les dons, inscriptions et commandes passés avec cette adresse apparaîtront dans ce compte.",
+        "otherwise": "Si ce compte n’est pas le vôtre, ne faites rien. Vous pouvez fermer cette page et rien ne changera.",
+        "action": "Oui, ajouter cette adresse",
+        "working": "Confirmation de cette adresse…",
+        "invalid": "Ce lien n’est plus valide. Il a peut-être déjà été utilizé, ou il a expiré.",
+        "requestFresh": "Vous pouvez demander un nouveau lien depuis la page de votre compte.",
+        "toAccount": "Accéder à votre compte",
+        "already": "Cette adresse avait déjà été ajoutée à votre compte.",
+        "done": "C’est fait — cette adresse e-mail a été ajoutée à votre compte.",
+        "doneNote": "Ce n’est pas encore votre adresse de connexion principale. Vous pouvez la définir comme principale depuis la page de votre compte quand vous le souhaitez."
+      }
+    },
+    "phones": {
+      "title": "Numéros de téléphone",
+      "description": "Vérifiez un numéro avec un code à usage unique reçu par SMS. Votre numéro principal vérifié est celui qui reçoit les codes par SMS, si vous choisissez cette option pour la connexion en deux étapes.",
+      "primary": "Principal",
+      "verified": "Vérifié",
+      "unverified": "Non vérifié",
+      "actionsFor": "Actions pour {number}",
+      "edit": "Modifier",
+      "verify": "Vérifier",
+      "makePrimary": "Définir comme principal",
+      "remove": "Supprimer",
+      "limit": "Vous avez atteint la limite de {max} numéros de téléphone. Supprimez-en un pour en ajouter un autre.",
+      "saveFailed": "Impossible d’enregistrer vos numéros de téléphone.",
+      "unreachable": "Impossible de joindre le serveur. Veuillez réessayer.",
+      "promoteFailed": "Impossible de changer votre numéro principal.",
+      "promoted": "{number} est désormais votre numéro principal.",
+      "removed": "{number} a été supprimé.",
+      "verifiedPrimary": "{number} est vérifié et est désormais votre numéro principal.",
+      "verifiedNotice": "{number} est vérifié.",
+      "form": {
+        "number": "Numéro",
+        "hint": "Un numéro d’un autre pays ? Commencez par l’indicatif de ce pays, p. ex. +44 20 7946 0958.",
+        "required": "Saisissez un numéro de téléphone.",
+        "failed": "Impossible d’enregistrer ce numéro.",
+        "saving": "Enregistrement…"
+      },
+      "add": {
+        "title": "Ajouter un numéro de téléphone",
+        "description": "Ajoutez le numéro, puis vérifiez-le avec un code à usage unique par SMS depuis son menu. Le premier numéro que vous vérifiez devient votre numéro principal.",
+        "submit": "Ajouter le numéro"
+      },
+      "editDialog": {
+        "title": "Modifier le numéro de téléphone",
+        "description": "Mettez à jour le numéro ci-dessous. Modifier un numéro vérifié implique de le vérifier à nouveau.",
+        "submit": "Enregistrer les modifications"
+      },
+      "verifyDialog": {
+        "title": "Vérifiez votre numéro de téléphone",
+        "description": "Saisissez le code à 6 chiffres que nous avons envoyé par SMS au {number}.",
+        "code": "Code",
+        "recent": "Un code a été envoyé récemment : saisissez-le ci-dessous, ou patientez avant d’en envoyer un autre.",
+        "sendFailed": "Impossible d’envoyer un code.",
+        "sent": "Nous avons envoyé un code au {number}.",
+        "invalid": "Ce code n’est pas valide ou a expiré.",
+        "again": "Renvoyer",
+        "againIn": "Renvoyer dans {seconds} s"
+      }
+    },
+    "addresses": {
+      "title": "Adresses",
+      "description": "Définissez-en une comme principale — c’est celle que nous utilizerions pour les envois postaux et les reçus fiscaux.",
+      "primary": "Principale",
+      "actionsFor": "Actions pour {address}",
+      "edit": "Modifier",
+      "makePrimary": "Définir comme principale",
+      "remove": "Supprimer",
+      "limit": "Vous avez atteint la limite de {max} adresses. Supprimez-en une pour en ajouter une autre.",
+      "saveFailed": "Impossible d’enregistrer vos adresses.",
+      "unreachable": "Impossible de joindre le serveur. Veuillez réessayer.",
+      "fallback": "Adresse",
+      "promoted": "{address} est désormais votre adresse principale.",
+      "removed": "{address} a été supprimée.",
+      "fields": {
+        "street": "Rue",
+        "streetPlaceholder": "12 rue de la Paix",
+        "unit": "Appartement / bureau / porte (facultatif)",
+        "unitPlaceholder": "Appt 4B",
+        "cityLabel": {
+          "city": "Ville",
+          "district": "District",
+          "post_town": "Ville postale",
+          "suburb": "Localité"
+        },
+        "stateLabel": {
+          "area": "Zone",
+          "county": "Comté",
+          "department": "Département",
+          "district": "District",
+          "do_si": "Province (do/si)",
+          "emirate": "Émirat",
+          "island": "Île",
+          "oblast": "Oblast",
+          "parish": "Paroisse",
+          "prefecture": "Préfecture",
+          "province": "Province",
+          "region": "Région",
+          "state": "État"
+        },
+        "postalLabel": {
+          "eircode": "Eircode",
+          "pin": "Code PIN",
+          "postal": "Code postal",
+          "zip": "Code ZIP"
+        },
+        "country": "Pays",
+        "noCountry": "Aucun pays correspondant.",
+        "optional": "{label} (facultatif)",
+        "noMatch": "Aucun résultat.",
+        "required": "Obligatoire pour une adresse dans ce pays ({country})."
+      },
+      "form": {
+        "failed": "Impossible d’enregistrer cette adresse.",
+        "checking": "Vérification de l’adresse…",
+        "saving": "Enregistrement…"
+      },
+      "confirm": {
+        "description": "Nous n’avons pas pu confirmer entièrement cette adresse. Choisissez la version à enregistrer.",
+        "unconfirmed": "Non confirmé : {types}.",
+        "unconfirmedGeneric": "Certaines parties de cette adresse n’ont pas pu être confirmées.",
+        "entered": "Vous avez saisi",
+        "suggested": "Google suggère",
+        "back": "Retour",
+        "useEntered": "Utilizer l’adresse saisie",
+        "useSuggested": "Utilizer l’adresse suggérée"
+      },
+      "add": {
+        "title": "Ajouter une adresse",
+        "first": "Elle deviendra votre adresse principale.",
+        "another": "Ajoutez une autre adresse. Vous pourrez ensuite la définir comme principale depuis son menu.",
+        "submit": "Ajouter l’adresse"
+      },
+      "editDialog": {
+        "title": "Modifier l’adresse",
+        "description": "Mettez à jour les champs ci-dessous.",
+        "submit": "Enregistrer les modifications"
+      }
+    },
+    "gate": {
+      "signedOut": "Vous devez être connecté pour voir cette page."
+    },
+    "settingsNav": {
+      "label": "Paramètres du compte"
+    },
+    "security": {
+      "twoFactor": {
+        "ineligible": {
+          "emailUnverified": "Vérifiez d’abord votre adresse e-mail. D’ici là, nous ne pouvons pas être sûrs que ce compte vous appartient, et une application d’authentification ajoutée maintenant pourrait appartenir à quelqu’un d’autre.",
+          "noFirstFactor": "Définissez d’abord un mot de passe ou liez Google. Une seconde étape n’est utile qu’en complément d’une première, et un lien envoyé par e-mail n’en est pas une — toute personne lisant vos e-mails pourrait déjà se connecter."
+        },
+        "channel": {
+          "heading": "Où envoyer les codes à usage unique",
+          "description": "Utilizé par la méthode du code à usage unique ci-dessus. Les SMS sont moins sûrs qu’une application d’authentification (un échange de carte SIM peut les intercepter), mais valent mieux que l’absence de second facteur.",
+          "groupLabel": "Envoi des codes à usage unique",
+          "email": "E-mail ({email})",
+          "sms": "SMS au {phone}",
+          "smsUnavailable": "SMS - vérifiez d’abord un numéro de téléphone dans l’onglet Profil"
+        },
+        "errors": {
+          "channelSaveFailed": "Impossible d’enregistrer ce choix. Rechargez la page pour voir ce qui est enregistré.",
+          "channelUnreachable": "Impossible de joindre le serveur pour enregistrer ce choix."
+        },
+        "notices": {
+          "channelSms": "Les codes à usage unique seront envoyés par SMS au {phone}.",
+          "channelEmail": "Les codes à usage unique seront envoyés par e-mail."
+        }
+      },
+      "currentSession": {
+        "signedIn": "Connecté : {when}"
+      }
+    },
+    "closing": {
+      "methods": {
+        "totp": "Application d’authentification",
+        "otp": "Code envoyé à mon adresse e-mail",
+        "backup": "Code de secours"
+      },
+      "errors": {
+        "passwordRequired": "Saisissez votre mot de passe pour confirmer.",
+        "codeRequired": "Saisissez un code de votre méthode de second facteur pour confirmer.",
+        "requestFailed": "Impossible de lancer la fermeture de votre compte.",
+        "cancelFailed": "Impossible d’annuler la fermeture de votre compte.",
+        "network": "Impossible de joindre le serveur. Veuillez réessayer."
+      },
+      "pending": {
+        "title": "Confirmez la fermeture de votre compte",
+        "description": "Nous avons envoyé un lien de confirmation à votre adresse e-mail.",
+        "body": "Consultez votre boîte de réception et suivez le lien pour terminer la fermeture de votre compte. Le lien est valable 24 heures. Si vous ne vouliez pas faire cette demande, vous pouvez l’annuler ci-dessous.",
+        "cancelling": "Annulation…",
+        "cancel": "Annuler cette demande"
+      },
+      "form": {
+        "title": "Supprimer votre compte",
+        "description": "Cette action ferme votre compte. Vos données sont conservées, mais ni vous ni l’équipe ne pourrez l’utilizer tant qu’il n’est pas rétabli. Pendant un certain temps ensuite, nous pouvons le rétablir si vous nous contactez ; passé ce délai, ses adresses e-mail peuvent servir à un nouveau compte. Les données restent jusqu’à ce qu’un membre de l’équipe les efface, ce que vous pouvez nous demander.",
+        "warning": "Une fois la fermeture confirmée, vous serez déconnecté et ne pourrez plus vous reconnecter. Tout votre historique de communications, de dons et de commandes devient inaccessible tant que votre compte est fermé.",
+        "checkingImpact": "Vérification du contenu de votre compte…",
+        "impactHeading": "Ce compte contient actuellement :",
+        "securityHint": "C’est votre adresse que vous souhaitez changer, et non votre compte ? Un membre de l’équipe peut vous aider — consultez d’abord l’onglet <link>{tab}</link> si vous devez seulement mettre à jour vos informations de connexion.",
+        "method": "Méthode de second facteur",
+        "code": "Code",
+        "sending": "Envoi…",
+        "submit": "Envoyer l’e-mail de confirmation",
+        "impactOther": "{count, plural, one {# autre enregistrement ({collection})} other {# autres enregistrements ({collection})}}"
+      },
+      "section": {
+        "title": "Supprimer le compte",
+        "description": "Fermez votre compte. Pendant un certain temps ensuite, il peut être rétabli si vous nous contactez.",
+        "action": "Supprimer mon compte"
+      },
+      "confirm": {
+        "prompt": "Fermer votre compte ? Vous serez déconnecté et ne pourrez plus vous reconnecter tant qu’il n’est pas rétabli.",
+        "action": "Oui, fermer mon compte",
+        "working": "Fermeture de votre compte…",
+        "invalid": "Ce lien n’est plus valide. Il a peut-être déjà été utilizé, ou il a expiré. Connectez-vous et demandez à nouveau la fermeture si vous le souhaitez toujours.",
+        "already": "Ce compte était déjà fermé.",
+        "done": "C’est fait — votre compte est fermé.",
+        "doneDetail": "Nous sommes désolés de vous voir partir. Si vous changez d’avis, contactez-nous : pendant un certain temps, nous pouvons rétablir votre compte. Vos données sont conservées jusqu’à ce qu’un membre de l’équipe les efface, ce que vous pouvez aussi nous demander."
+      },
+      "backToSite": "Retour au site"
+    },
+    "merge": {
+      "prompt": "Un membre de l’équipe a lancé la fusion de ce compte avec un autre. Confirmer ne change rien en soi — rien ne se passe tant que l’autre compte n’a pas confirmé lui aussi, et un membre de l’équipe examine encore la fusion ensuite.",
+      "action": "Oui, confirmer cette fusion",
+      "working": "Confirmation…",
+      "invalid": "Ce lien n’est plus valide. Il a peut-être déjà été utilizé, ou il a expiré. Contactez-nous si vous souhaitez toujours que cette fusion ait lieu.",
+      "confirmed": "Confirmé.",
+      "bothConfirmed": "Les deux comptes ont maintenant confirmé. Un membre de l’équipe examinera et finalizera la fusion.",
+      "waiting": "Nous attendons que l’autre compte confirme lui aussi avant que quoi que ce soit ne se passe.",
+      "backToSite": "Retour au site"
+    },
+    "revertEmail": {
+      "prompt": "Annuler le récent changement d’adresse e-mail de ce compte ? Votre adresse précédente redeviendra l’adresse de connexion et toutes les autres adresses du compte seront retirées. Vous pourrez rajouter les vôtres ensuite. Tout le monde sera déconnecté et le mot de passe ne fonctionnera plus tant que vous n’en aurez pas défini un nouveau. Les clés d’accès et les connexions liées ajoutées depuis le changement seront retirées aussi, de même que toute connexion liée qui utilizait une adresse retirée. L’authentification à deux facteurs sera désactivée ; vous pourrez la réactiver ensuite.",
+      "action": "Oui, annuler ce changement",
+      "working": "Annulation du changement…",
+      "invalid": "Ce lien n’est plus valide. Il a peut-être déjà été utilizé, ou il a expiré.",
+      "already": "Ce changement avait déjà été annulé, ou n’a jamais pris effet.",
+      "done": "C’est fait — l’adresse e-mail précédente est de nouveau en place.",
+      "doneDetail": "Tout le monde a été déconnecté et toutes les autres adresses du compte ont été retirées. Vous pouvez rajouter les vôtres depuis la page de votre compte. Pour définir un nouveau mot de passe, utilizez le lien envoyé à votre adresse précédente, ou choisissez « Mot de passe oublié ? » sur la page de connexion. Les clés d’accès et les connexions liées ajoutées depuis le changement ont été retirées aussi, de même que toute connexion liée qui utilizait une adresse retirée.",
+      "backToSite": "Retour au site"
+    },
+    "verifyEmail": {
+      "signupPrompt": "Un compte vient d’être créé avec {email}.",
+      "changePrompt": "Le compte {requester} a demandé que {email} devienne son adresse de connexion.",
+      "effect": "Si vous confirmez, cette adresse devient l’adresse de connexion de ce compte. Les dons, inscriptions et commandes passés avec elle apparaîtront dans ce compte.",
+      "otherwise": "Si vous n’avez rien demandé, ne faites rien. Vous pouvez fermer cette page et rien ne changera.",
+      "action": "Oui, confirmer cette adresse",
+      "invalid": "Ce lien n’est plus valide. Il a peut-être expiré. Vous pouvez en demander un nouveau depuis le site.",
+      "backToSite": "Retour au site"
+    },
+    "regional": {
+      "title": "Langue et fuseau horaire",
+      "description": "Les deux sont réglés par défaut sur Détection automatique (la langue de votre navigateur et le fuseau horaire de votre système) jusqu’à ce que vous en choisissiez un. La langue bascule immédiatement le site dans cette langue ; le fuseau horaire sert à afficher les dates et les heures.",
+      "language": "Langue préférée",
+      "auto": "Détection automatique",
+      "detectedLanguage": "Votre langue détectée est {language}.",
+      "timezone": "Fuseau horaire",
+      "noMatch": "Aucun fuseau horaire correspondant.",
+      "detectedTimezone": "Votre fuseau horaire détecté est {timezone}.",
+      "useCurrent": "Utilizer mon fuseau horaire actuel ({timezone})",
+      "saved": "Enregistré.",
+      "errors": {
+        "saveFailed": "Impossible d’enregistrer ce changement.",
+        "network": "Impossible de joindre le serveur. Veuillez réessayer."
+      }
+    },
+    "appearance": {
+      "title": "Apparence",
+      "description": "Le thème que ce compte utilize partout où vous vous connectez. La commande des préférences dans l’en-tête enregistre le même choix.",
+      "saved": "Enregistré.",
+      "errors": {
+        "saveFailed": "Impossible d’enregistrer ce changement.",
+        "network": "Impossible de joindre le serveur. Veuillez réessayer."
+      }
+    },
+    "documents": {
+      "title": "Vos documents",
+      "description": "Les fichiers que nous avons partagés avec vous."
+    },
+    "dialog": {
+      "close": "Fermer"
+    },
+    "records": {
+      "documents": "{count, plural, one {# document classé pour vous} other {# documents classés pour vous}}"
+    },
+    "refusals": {
+      "addressHeld": "Un compte détient déjà cette adresse e-mail. Retrouvez ce compte ; n’en créez pas un autre pour la même personne.",
+      "birthdateFullNeeded": "Une date de naissance comporte le jour, le mois et l’année. Saisissez la date complète.",
+      "birthdateInvalid": "Cette date de naissance n’est pas valide.",
+      "birthdateNotChangeable": "Une date de naissance peut être complétée, mais pas modifiée une fois donnée. Demandez-nous de la corriger.",
+      "birthdateNotCollected": "Ce site ne recueille pas les dates de naissance.",
+      "birthdateNotRemovable": "Une date de naissance peut être complétée, mais pas supprimée. Demandez-nous de la modifier.",
+      "codeInvalidOrExpired": "Ce code n’est pas le bon, ou il a expiré.",
+      "codeNotSent": "Impossible d’envoyer un code pour le moment. Réessayez dans une minute.",
+      "codeRejected": "Ce code n’a pas été accepté.",
+      "codeSentRecently": "Un code vient d’être envoyé. Patientez une minute avant d’en demander un autre.",
+      "linkSentRecently": "Un lien vient d’être envoyé. Patientez une minute avant d’en demander un autre.",
+      "tooManyTries": "Trop d’essais erronés. Patientez 15 minutes, puis réessayez.",
+      "tooManyCodesToday": "Trop de codes ont été envoyés aujourd’hui. Réessayez demain.",
+      "confirmationNotSent": "Impossible d’envoyer l’e-mail de confirmation. Réessayez.",
+      "emailAlreadyPrimary": "C’est déjà votre adresse e-mail.",
+      "emailAlreadyYours": "Cette adresse figure déjà sur votre compte.",
+      "emailChangeNotStarted": "Impossible de lancer le changement d’adresse e-mail. Réessayez.",
+      "emailNeeded": "Saisissez l’adresse e-mail à ajouter.",
+      "invalidPhone": "Cela ne ressemble pas à un numéro de téléphone.",
+      "linkInvalid": "Ce lien n’est plus valide.",
+      "nameRequired": "Votre compte doit garder un prénom ou un nom.",
+      "newEmailNeeded": "Saisissez la nouvelle adresse e-mail.",
+      "noTermsToAccept": "Aucunes conditions publiées ne sont à accepter.",
+      "notYourEmail": "Cette adresse ne figure pas sur votre compte.",
+      "notYourNumber": "Ce numéro ne figure pas sur votre compte.",
+      "onlySignInUsesEmail": "La connexion avec {provider} utilize cette adresse, et c’est votre seul moyen de vous connecter en dehors d’un lien envoyé par e-mail. Ajoutez d’abord un mot de passe, puis retirez cette adresse.",
+      "numberAndCodeNeeded": "Saisissez le numéro et le code que vous avez reçu.",
+      "passwordNeeded": "Saisissez votre mot de passe pour confirmer.",
+      "passwordWrong": "Ce mot de passe n’est pas le bon.",
+      "primaryEmailStays": "C’est votre adresse principale. Choisissez-en une autre comme principale avant de la supprimer.",
+      "secondFactorNeeded": "Saisissez un code de votre méthode de validation en deux étapes pour confirmer.",
+      "signInAgain": "Pour votre sécurité, reconnectez-vous pour continuer.",
+      "signInRequired": "Connectez-vous pour faire cela.",
+      "textCodesNeedVerifiedPhone": "Les codes par SMS nécessitent d’abord un numéro de téléphone principal vérifié.",
+      "textsNotSetUp": "Les SMS ne sont pas encore configurés sur ce site ; les numéros de téléphone ne peuvent donc pas y être vérifiés.",
+      "undoLinkEmailStays": "Un lien permettant d’annuler votre récent changement d’adresse e-mail a été envoyé à cette adresse. Elle reste sur votre compte jusqu’à l’expiration de ce lien.",
+      "verifyBeforePrimary": "Vérifiez ce numéro avant d’en faire le numéro principal.",
+      "fields": {
+        "invalidEmail": "Cela ne ressemble pas à une adresse e-mail.",
+        "invalidPhone": "Cela ne ressemble pas à un numéro de téléphone.",
+        "invalidPostalCode": "Ce code postal ne semble pas correct pour le pays choisi.",
+        "labelTaken": "Une autre entrée porte déjà ce libellé. Utilizez-en un autre.",
+        "onePrimaryAddress": "Une seule adresse peut être l’adresse principale.",
+        "onePrimaryPhone": "Un seul numéro peut être le numéro principal.",
+        "primaryNeedsVerified": "Seul un numéro vérifié peut être le numéro principal.",
+        "required": "Un champ obligatoire est resté vide.",
+        "unique": "Cette valeur est déjà utilizée."
+      },
+      "phoneVerifiedElsewhere": "Ce numéro est déjà vérifié sur un autre compte. S’il est à vous, contactez-nous."
+    },
+    "authUI": {
+      "core": {
+        "errors": {
+          "generic": "Une erreur s’est produite. Veuillez réessayer.",
+          "sessionExpired": "Veuillez vous reconnecter pour continuer.",
+          "permissionDenied": "Vous n’avez pas l’autorisation de faire cela.",
+          "rateLimited": "Trop de tentatives. Patientez puis réessayez.",
+          "popupBlocked": "Autorisez les fenêtres surgissantes dans votre navigateur, puis réessayez de vous connecter.",
+          "popupTimeout": "La connexion a expiré. Veuillez réessayer.",
+          "passkeyFailed": "Impossible de vous connecter avec votre clé d’accès. Réessayez ou utilizez une autre méthode de connexion.",
+          "walletFailed": "Impossible de terminer la demande du portefeuille. Vérifiez votre portefeuille et réessayez.",
+          "copyFailed": "Impossible de copier. Réessayez.",
+          "imageUploadFailed": "Impossible d’envoyer cette image. Essayez-en une autre.",
+          "imageDeleteFailed": "Impossible de supprimer l’image. Veuillez réessayer.",
+          "roleHasMembers": "Déplacez les membres vers un autre rôle avant de supprimer celui-ci."
+        },
+        "auth": {
+          "callbackAccountLinkedTitle": "Compte lié",
+          "callbackAccountLinkedDescription": "Votre compte est maintenant connecté.",
+          "callbackAccountLinkConflictTitle": "Ce compte est déjà connecté",
+          "callbackAccountLinkConflictDescription": "Le compte du fournisseur appartient à un autre utilizateur ou ne peut pas être lié en toute sécurité.",
+          "callbackCancelledTitle": "L’authentification a été annulée",
+          "callbackCancelledDescription": "Aucune modification n’a été apportée. Vous pourrez réessayer quand vous serez prêt.",
+          "callbackFailedTitle": "Nous n’avons pas pu terminer l’authentification",
+          "callbackFailedDescription": "Le retour n’a pas pu être vérifié. Revenez à la connexion et réessayez.",
+          "callbackContinue": "Continuer",
+          "callbackEmailVerifiedTitle": "Adresse e-mail vérifiée",
+          "callbackEmailVerifiedDescription": "Votre adresse e-mail est vérifiée. Vous pouvez accéder à votre compte.",
+          "callbackEmailNotVerifiedTitle": "Vérifiez d’abord votre adresse e-mail",
+          "callbackEmailNotVerifiedDescription": "Cherchez un lien de vérification dans votre boîte de réception avant de vous connecter.",
+          "callbackExpiredLinkTitle": "Ce lien a expiré",
+          "callbackExpiredLinkDescription": "Demandez un nouveau lien et utilizez le message le plus récent de votre boîte de réception.",
+          "callbackGenericErrorTitle": "Une erreur s’est produite",
+          "callbackGenericErrorDescription": "Nous n’avons pas pu terminer cette demande. Revenez à la connexion et réessayez.",
+          "callbackGenericSuccessTitle": "C’est fait",
+          "callbackGenericSuccessDescription": "L’authentification a réussi.",
+          "callbackMissingEmailTitle": "Adresse e-mail indisponible",
+          "callbackMissingEmailDescription": "Le fournisseur n’a pas communiqué d’adresse e-mail. Essayez une autre méthode de connexion.",
+          "callbackPasswordResetTitle": "Mot de passe réinitializé",
+          "callbackPasswordResetDescription": "Votre mot de passe a été réinitializé. Connectez-vous avec le nouveau.",
+          "callbackSignupCompleteTitle": "Compte créé",
+          "callbackSignupCompleteDescription": "Votre compte est prêt. Vous pouvez continuer.",
+          "callbackSignupDisabledTitle": "L’inscription n’est pas disponible",
+          "callbackSignupDisabledDescription": "Cette méthode de connexion ne permet pas de créer un compte. Essayez plutôt de vous connecter.",
+          "callbackViewAccountSettings": "Paramètres du compte",
+          "account": "Compte",
+          "alreadyHaveAnAccount": "Vous avez déjà un compte ?",
+          "alreadyVerifiedYourEmail": "Adresse e-mail déjà vérifiée ?",
+          "confirmPassword": "Confirmer le mot de passe",
+          "confirmPasswordPlaceholder": "Confirmez votre mot de passe",
+          "checkYourEmail": "Un lien de vérification vous attend dans votre boîte de réception",
+          "checkYourEmailTitle": "Consultez vos e-mails",
+          "continueWith": "Continuer avec {provider}",
+          "email": "Adresse e-mail",
+          "emailPlaceholder": "nom@exemple.fr",
+          "fieldRequired": "Ce champ est obligatoire",
+          "forgotPassword": "Mot de passe oublié",
+          "forgotPasswordLink": "Mot de passe oublié ?",
+          "hidePassword": "Masquer le mot de passe",
+          "invalidEmail": "Saisissez une adresse e-mail valide",
+          "invalidResetPasswordToken": "Lien de réinitialization non valide",
+          "name": "Nom",
+          "namePlaceholder": "Nom",
+          "needToCreateAnAccount": "Vous n’avez pas encore de compte ?",
+          "newPassword": "Nouveau mot de passe",
+          "newPasswordPlaceholder": "Nouveau mot de passe",
+          "openEmailProvider": "Ouvrir {provider}",
+          "or": "OU",
+          "optional": " (facultatif)",
+          "password": "Mot de passe",
+          "passwordCompromised": "Ce mot de passe est apparu dans une fuite de données. Choisissez-en un autre.",
+          "passwordFair": "Moyen",
+          "passwordGood": "Bon",
+          "passwordPlaceholder": "Mot de passe",
+          "passwordResetEmailSent": "E-mail de réinitialization envoyé",
+          "passwordResetErrorDescription": "Impossible de réinitializer votre mot de passe. Réessayez.",
+          "passwordResetSuccess": "Mot de passe réinitializé",
+          "passwordResetSuccessDescription": "Mot de passe réinitializé. Vous pouvez vous connecter avec le nouveau.",
+          "passwordStrength": "Robustesse du mot de passe",
+          "passwordStrong": "Robuste",
+          "passwordWeak": "Faible",
+          "passwordsDoNotMatch": "Les mots de passe ne correspondent pas",
+          "rememberMe": "Se souvenir de moi",
+          "tooLong": "{max} caractères au maximum",
+          "tooShort": "{min} caractères au minimum",
+          "rememberYourPassword": "Vous vous souvenez de votre mot de passe ?",
+          "resend": "Renvoyer",
+          "resendIn": "Renvoyer dans {seconds} s",
+          "resetLinkSentTo": "Nous avons envoyé un lien de réinitialization à {email}",
+          "resetPassword": "Réinitializer le mot de passe",
+          "sendResetLink": "Envoyer le lien de réinitialization",
+          "scanToOpenEmailProvider": "Scannez pour ouvrir {provider} sur votre téléphone",
+          "showPassword": "Afficher le mot de passe",
+          "signIn": "Se connecter",
+          "signOut": "Se déconnecter",
+          "signUp": "Créer un compte",
+          "verificationEmailSent": "E-mail de vérification envoyé !",
+          "verifyEmail": "Vérifier l’adresse e-mail"
+        },
+        "settings": {
+          "account": "Compte",
+          "accountUnlinked": "Compte dissocié",
+          "active": "Active",
+          "activeSessions": "Sessions actives",
+          "reauthenticationTitle": "Reconnectez-vous",
+          "reauthenticationDescription": "Reconnectez-vous pour confirmer votre identité avant de continuer.",
+          "reauthenticationAction": "Se reconnecter",
+          "avatar": "Photo de profil",
+          "currentSession": "Session en cours",
+          "avatarChangedSuccess": "Photo de profil modifiée",
+          "avatarDeletedSuccess": "Photo de profil supprimée",
+          "changeAvatar": "Changer la photo de profil",
+          "deleteAvatar": "Supprimer la photo de profil",
+          "link": "Lier",
+          "linkedAccounts": "Comptes liés",
+          "lastAccountUnlinkingDisabled": "Liez une autre méthode de connexion avant de dissocier ce compte.",
+          "linkProvider": "Lier votre compte {provider}",
+          "cancel": "Annuler",
+          "copyToClipboard": "Copier dans le presse-papiers",
+          "copiedToClipboard": "Copié dans le presse-papiers",
+          "changeEmail": "Changer d’adresse e-mail",
+          "changeEmailSuccess": "Consultez vos e-mails pour confirmer le changement",
+          "changePassword": "Changer le mot de passe",
+          "changePasswordSuccess": "Mot de passe modifié",
+          "currentPassword": "Mot de passe actuel",
+          "currentPasswordPlaceholder": "Saisissez votre mot de passe actuel",
+          "dangerZone": "Zone sensible",
+          "delete": "Supprimer",
+          "optional": "Facultatif",
+          "profileUpdatedSuccess": "Profil mis à jour",
+          "revoke": "Révoquer",
+          "revokeSession": "Révoquer la session",
+          "revokeSessionSuccess": "Session révoquée",
+          "signOutOtherDevices": "Déconnecter les autres appareils",
+          "signOutOtherDevicesDescription": "Vous serez déconnecté de tous les appareils sauf celui-ci.",
+          "signOutOtherDevicesSuccess": "Les autres appareils ont été déconnectés",
+          "signOutEverywhere": "Se déconnecter partout",
+          "signOutEverywhereDescription": "Vous serez déconnecté de cet appareil et de tous les autres.",
+          "saveChanges": "Enregistrer les modifications",
+          "setPassword": "Définir un mot de passe",
+          "setPasswordDescription": "Vous n’avez pas encore de mot de passe. Demandez un lien de réinitialization pour en définir un.",
+          "security": "Sécurité",
+          "settings": "Paramètres",
+          "time": "Heure",
+          "unlinkProvider": "Dissocier {provider}",
+          "updateEmail": "Mettre à jour l’adresse e-mail",
+          "updatePassword": "Mettre à jour le mot de passe",
+          "uploadAvatar": "Importer une photo de profil",
+          "userProfile": "Profil"
+        }
+      },
+      "plugins": {
+        "magicLink": {
+          "magicLink": "Lien de connexion",
+          "sendMagicLink": "Envoyer un lien de connexion",
+          "magicLinkSent": "Un lien de connexion vous attend dans votre boîte de réception",
+          "magicLinkSentTo": "Nous avons envoyé un lien de connexion à {email}"
+        },
+        "emailOtp": {
+          "emailOtp": "Code par e-mail",
+          "sendCode": "Envoyer le code",
+          "code": "Code",
+          "verifyCode": "Vérifier le code",
+          "codeSentTo": "Nous avons envoyé un code à {email}",
+          "codeLengthMismatch": "Saisissez le code à {length} chiffres",
+          "useDifferentEmail": "Utilizer une autre adresse e-mail",
+          "codeSent": "Code envoyé",
+          "emailVerified": "Adresse e-mail vérifiée",
+          "confirmCurrentEmail": "Confirmez votre adresse e-mail actuelle",
+          "confirmNewEmail": "Confirmez votre nouvelle adresse e-mail",
+          "confirmEmailDescription": "Saisissez le code envoyé à {email} pour terminer le changement"
+        },
+        "twoFactor": {
+          "twoFactor": "Authentification à deux facteurs",
+          "twoFactorDescription": "Ajoutez une deuxième étape à la connexion : un mot de passe volé ne suffira plus",
+          "enableTwoFactor": "Activer la double authentification",
+          "disableTwoFactor": "Désactiver la double authentification",
+          "twoFactorEnabled": "L’authentification à deux facteurs est activée",
+          "twoFactorDisabled": "L’authentification à deux facteurs est désactivée",
+          "passwordConfirmation": "Saisissez votre mot de passe pour continuer",
+          "chooseEnrollmentMethod": "Choisissez comment vérifier vos prochaines connexions",
+          "authenticatorApp": "Application d’authentification",
+          "authenticatorAppDescription": "Utilizez un code renouvelé par une application d’authentification",
+          "deliveredCode": "Code par e-mail ou SMS",
+          "deliveredCodeDescription": "Recevez un nouveau code à chaque connexion",
+          "scanQrCode": "Scannez ceci avec votre application d’authentification",
+          "setupKey": "Impossible de scanner ? Saisissez plutôt cette clé de configuration",
+          "setupKeyCopied": "Clé de configuration copiée",
+          "setupKeyCopyFailed": "Impossible de copier la clé de configuration. Sélectionnez-la et copiez-la vous-même.",
+          "authenticatorCode": "Code d’authentification",
+          "authenticatorCodeDescription": "Saisissez le code de votre application d’authentification",
+          "emailedCode": "Code que nous vous avons envoyé",
+          "emailedCodeDescription": "Nous vous avons envoyé un code par e-mail ou par SMS. Saisissez-le pour terminer la connexion",
+          "sendEmailCode": "M’envoyer un code",
+          "backupCode": "Code de secours",
+          "backupCodeDescription": "Saisissez l’un des codes de secours que vous avez conservés",
+          "backupCodes": "Codes de secours",
+          "backupCodesForWebsite": "Codes de secours pour {website}",
+          "backupCodesDescription": "Conservez-les en lieu sûr. Chaque code fonctionne une seule fois si vous perdez votre application d’authentification.",
+          "backupCodesCopied": "Codes de secours copiés",
+          "backupCodesCopyFailed": "Impossible de copier les codes de secours. Sélectionnez-les et copiez-les vous-même.",
+          "downloadBackupCodes": "Télécharger le .txt",
+          "printBackupCodes": "Imprimer",
+          "regenerateBackupCodes": "Générer de nouveaux codes de secours",
+          "backupCodesRegenerated": "Nouveaux codes de secours générés. Les anciens ne fonctionnent plus.",
+          "useAuthenticator": "Utilizer votre application d’authentification",
+          "useEmailedCode": "Utilizer un code que nous vous envoyons",
+          "useBackupCode": "Utilizer un code de secours",
+          "trustDevice": "Faire confiance à cet appareil",
+          "trustDeviceDescription": "Ne plus demander la deuxième étape sur cet appareil",
+          "verify": "Vérifier",
+          "codeLengthMismatch": "Saisissez le code à {length} chiffres",
+          "backToSignIn": "Retour à la connexion",
+          "done": "Terminé"
+        },
+        "passkey": {
+          "passkey": "Clé d’accès",
+          "addPasskey": "Ajouter une clé d’accès",
+          "deletePasskey": "Supprimer la clé d’accès {name}",
+          "deletePasskeyTitle": "Supprimer la clé d’accès",
+          "deletePasskeyWarning": "Cette action est irréversible. Vous devrez ajouter cette clé d’accès à nouveau pour vous en servir pour vous connecter.",
+          "passkeys": "Clés d’accès",
+          "passkeysDescription": "Créez une clé d’accès pour accéder à votre compte en toute sécurité.",
+          "noPasskeys": "Aucune clé d’accès",
+          "name": "Nom",
+          "renamePasskey": "Renommer la clé d’accès",
+          "renamePasskeySuccess": "Clé d’accès renommée"
+        },
+        "lastLoginMethod": {
+          "lastUsed": "Utilizé la dernière fois",
+          "lastUsedShort": "Dernier"
+        }
+      }
+    },
+    "zone": {
+      "title": "Cet appareil est sur un autre fuseau horaire",
+      "description": "Votre compte affiche les heures de {account}, et cet appareil est à l’heure de {device}.",
+      "use": "Utilizer l’heure de {device}",
+      "keep": "Garder {account}",
+      "failed": "Impossible de changer votre fuseau horaire. Changez-le dans les préférences de votre compte."
+    }
+  }
+}

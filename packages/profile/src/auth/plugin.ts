@@ -1,0 +1,133 @@
+import {
+  betterAuthCollections,
+  createBetterAuthPlugin,
+} from '@delmaredigital/payload-better-auth'
+
+import type { Plugin } from 'payload'
+import { fieldAffectsData } from 'payload/shared'
+
+import { can, nobody } from '../access'
+import type { ResolvedProfileOptions } from '../options'
+import { betterAuthSchemaOptions, createAuth } from './better-auth.config'
+import {
+  markPasswordChange,
+  sendPasswordChangedNotice,
+} from './password-changed-notice'
+import { noticeSignInAdded } from './sign-in-added-notice'
+import type { TermsVersionSource } from './terms-acceptance'
+
+/**
+ * Returns the plugin that adds the collections Better Auth stores in (sessions,
+ * accounts, verifications, passkeys and the rest), built from the plugin's
+ * resolved options. Users is authored here, so it is skipped.
+ */
+export const authCollections = (options: ResolvedProfileOptions): Plugin =>
+  betterAuthCollections({
+    betterAuthOptions: betterAuthSchemaOptions(options),
+    skipCollections: ['user'],
+    // Only the adapter writes a row, with access overridden: a session made by
+    // hand would let staff act as a member untraced. Reading and deleting
+    // (revoking) one takes `profile.manageCredentials`.
+    access: {
+      create: nobody,
+      read: can('manageCredentials'),
+      update: nobody,
+      delete: can('manageCredentials'),
+    },
+    // Credential rows carry no authorship stamps; the adapter leaves them
+    // unversioned itself. A row's `user` is not a record about the person,
+    // so the records registry leaves it out.
+    customizeCollection: (modelKey, collection) => {
+      const plain = { ...collection, authorship: false }
+
+      // The adapter runs Better Auth's `Date.now()` default once, when the
+      // config is built, which would write that moment into the schema;
+      // Better Auth sets the field on every write itself.
+      if (modelKey === 'rateLimit') {
+        return {
+          ...plain,
+          fields: plain.fields.map((field) =>
+            fieldAffectsData(field) && field.name === 'lastRequest'
+              ? { ...field, defaultValue: undefined }
+              : field,
+          ),
+        }
+      }
+
+      if (
+        modelKey !== 'session' &&
+        modelKey !== 'account' &&
+        modelKey !== 'passkey'
+      ) {
+        return plain
+      }
+
+      // A changed password, and a way in added, are mailed to the owner.
+      const hooks =
+        modelKey === 'account'
+          ? {
+              ...plain.hooks,
+              afterChange: [
+                ...(plain.hooks?.afterChange ?? []),
+                sendPasswordChangedNotice,
+                noticeSignInAdded,
+              ],
+              beforeChange: [
+                ...(plain.hooks?.beforeChange ?? []),
+                markPasswordChange,
+              ],
+            }
+          : modelKey === 'passkey'
+            ? {
+                ...plain.hooks,
+                afterChange: [
+                  ...(plain.hooks?.afterChange ?? []),
+                  noticeSignInAdded,
+                ],
+              }
+            : plain.hooks
+
+      return {
+        ...plain,
+        hooks,
+        fields: plain.fields.map((field) =>
+          field.type === 'relationship' && field.name === 'user'
+            ? {
+                ...field,
+                custom: { ...field.custom, excludeFromRecordsRegistry: true },
+              }
+            : field,
+        ),
+      }
+    },
+    // The adapter's first-user hook writes one role string, which an app's
+    // own role field may not hold; the app grants its first admin itself.
+    firstUserAdmin: false,
+    acknowledgeRoleGuardDisabled: true,
+  })
+
+/**
+ * Returns the Better Auth adapter's Payload plugin, which builds the live
+ * instance at init and adds the admin login views.
+ */
+export const betterAuth = (
+  currentTermsVersion: TermsVersionSource,
+  options: ResolvedProfileOptions,
+): Plugin =>
+  createBetterAuthPlugin({
+    createAuth: (payload) => createAuth(payload, currentTermsVersion),
+    admin: {
+      // The adapter shows passkey and two-factor management only for the
+      // Better Auth plugins it reads here, never from `createAuth`.
+      betterAuthOptions: betterAuthSchemaOptions(options),
+      login: {
+        // The adapter's role check reads its `roleField` (`role`), which
+        // the plugin does not add: `users.access.admin` decides instead.
+        requiredRole: null,
+        // Accounts are created on the app's sign-in pages only.
+        enableSignUp: false,
+        enableSocial: ['google'],
+        enablePasskey: 'auto',
+      },
+    },
+  })

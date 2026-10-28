@@ -1,0 +1,433 @@
+import { passkey } from '@better-auth/passkey'
+import { payloadAdapter } from '@delmaredigital/payload-better-auth'
+import { betterAuth } from 'better-auth'
+import type { BetterAuthOptions } from 'better-auth'
+import {
+  captcha,
+  emailOTP,
+  lastLoginMethod,
+  magicLink,
+  phoneNumber,
+  twoFactor,
+} from 'better-auth/plugins'
+// Lets the declarations name zod's types that Better Auth's carry (TS2883).
+import type {} from 'zod/v4/core'
+
+import type { BasePayload } from 'payload'
+
+import {
+  messagingOptions,
+  sendSms,
+  smsConfigured,
+} from '@pravahaone/payload-messaging/server'
+
+import { resetMailKind } from '../account/email-change-revert'
+import { validateUserInfo } from '../account/email-claim'
+import { normalizePhoneNumber } from '../account/phones'
+import {
+  emailLocaleFor,
+  preferredLocaleOf,
+  preferredLocaleOfPhone,
+} from '../email/context'
+import { USER_ADDITIONAL_FIELDS } from '../lib/additional-fields'
+import {
+  profileOptions,
+  resolveProfileOptions,
+  type ProfileOptionsSource,
+  type ResolvedProfileOptions,
+} from '../options'
+import { smsBody } from '../sms/messages'
+import { codeMailKind, sendAuthMessage } from './auth-mail'
+import { authDatabaseHooks, type AuthDeps } from './database-hooks'
+import { enrollmentGuardPlugin } from './enrollment-guard'
+import { errorLanguagePlugin } from './error-language'
+import { cookieSeconds } from './lifetimes'
+import { refuseMagicLinkForUnknownAddress } from './magic-link-guard'
+import { mapAppleProfileToUser } from './map-apple-profile-to-user'
+import { mapGoogleProfileToUser } from './map-google-profile-to-user'
+import { newDeviceNoticePlugin } from './new-device-notice'
+import { RECENT_SIGN_IN_SECONDS, recentSignInPlugin } from './recent-sign-in'
+import type { TermsVersionSource } from './terms-acceptance'
+import { sendVerificationMail } from './verification-mail'
+
+/**
+ * Returns the language a user record names, which Better Auth passes because
+ * `USER_ADDITIONAL_FIELDS` declares it.
+ */
+const preferredOf = (user: object): null | string | undefined =>
+  (user as { preferredLocale?: null | string }).preferredLocale
+
+/**
+ * Whether each social provider may create an account or only sign in and
+ * link, read by both the config and the sign-up screen.
+ */
+const SOCIAL_PROVIDER_DISABLE_SIGN_UP = {
+  apple: true,
+  google: false,
+} as const
+
+/**
+ * Returns whether each social provider's sign-up is disabled, for the sign-in
+ * page to pass down: `apple: true` means Apple cannot create an account.
+ */
+export const getSocialProviderDisableSignUp = () =>
+  SOCIAL_PROVIDER_DISABLE_SIGN_UP
+
+/**
+ * Returns the social providers this app configures, for the sign-in page (a
+ * server component) to pass down: a button belongs on the page only for a
+ * provider `buildSocialProviders()` registers.
+ */
+export const getConfiguredSocialProviders = (
+  source: ProfileOptionsSource,
+): Array<'apple' | 'google'> => {
+  const { apple, google } = profileOptions(source).social
+  return [
+    ...(google ? (['google'] as const) : []),
+    ...(apple ? (['apple'] as const) : []),
+  ]
+}
+
+/**
+ * Returns each provider whose credentials are configured. Apple only signs in
+ * and links, with `disableSignUp`, which a client cannot override as it can
+ * `disableImplicitSignUp`. Both map a verified secondary address to its
+ * profile's primary one, so Better Auth's link-by-email finds the profile.
+ */
+const buildSocialProviders = ({ getPayload, options }: AuthDeps) => {
+  const { apple, google } = options.social
+  return {
+    ...(google
+      ? {
+          google: {
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
+            disableSignUp: SOCIAL_PROVIDER_DISABLE_SIGN_UP.google,
+            mapProfileToUser: mapGoogleProfileToUser(getPayload),
+          },
+        }
+      : {}),
+    ...(apple
+      ? {
+          apple: {
+            clientId: apple.clientId,
+            clientSecret: apple.clientSecret,
+            disableSignUp: SOCIAL_PROVIDER_DISABLE_SIGN_UP.apple,
+            mapProfileToUser: mapAppleProfileToUser(getPayload),
+          },
+        }
+      : {}),
+  }
+}
+
+/**
+ * The plugins every site registers. Magic link and email OTP are
+ * sign-in only and pass no second-factor challenge, so an account that
+ * signs in with two factors gets no session from them
+ * (`refuseSingleFactorSignIn`); for any other, whoever holds the
+ * mailbox holds the account.
+ */
+const alwaysOnPlugins = (deps: AuthDeps) => [
+  passkey(),
+  enrollmentGuardPlugin(),
+  recentSignInPlugin(),
+  errorLanguagePlugin(deps),
+
+  twoFactor({
+    // A member without a password enrolls too; `enrollmentGuardPlugin` holds
+    // the precondition, and one with a password still gives it.
+    allowPasswordless: true,
+    trustDeviceMaxAge: cookieSeconds('trustedDevice'),
+    otpOptions: {
+      // By text only to a verified primary number the member chose for it,
+      // and by email where the site has no text gateway any more.
+      sendOTP: async ({ otp, user }) => {
+        const { phoneNumber, phoneNumberVerified, twoFactorOtpChannel } =
+          user as typeof user & {
+            phoneNumber?: null | string
+            phoneNumberVerified?: boolean | null
+            twoFactorOtpChannel?: null | string
+          }
+        const payload = deps.getPayload()
+        if (
+          twoFactorOtpChannel === 'sms' &&
+          phoneNumberVerified &&
+          typeof phoneNumber === 'string' &&
+          phoneNumber &&
+          smsConfigured(payload)
+        ) {
+          await sendSms(payload, {
+            body: smsBody(
+              emailLocaleFor(payload, { preferred: preferredOf(user) }),
+              'secondFactorCode',
+              { code: otp },
+            ),
+            to: phoneNumber,
+          })
+          return
+        }
+        await sendAuthMessage(payload, {
+          code: otp,
+          email: user.email,
+          kind: 'secondFactorCode',
+          preferred: preferredOf(user),
+        })
+      },
+    },
+  }),
+
+  // Registered for its code only: every route it adds is in `disabledPaths`,
+  // and the phone endpoints call it on the server.
+  phoneNumber({
+    allowedAttempts: 3,
+    expiresIn: 300,
+    otpLength: 6,
+    phoneNumberValidator: async (value) =>
+      normalizePhoneNumber(value, deps.getPayload()) !== undefined,
+    sendOTP: async ({ code, phoneNumber: to }) => {
+      const payload = deps.getPayload()
+      await sendSms(payload, {
+        body: smsBody(
+          emailLocaleFor(payload, {
+            preferred: await preferredLocaleOfPhone(payload, to),
+          }),
+          'verifyPhone',
+          { code },
+        ),
+        to,
+      })
+    },
+  }),
+
+  // Sign-in only: every account is created by password or Google, through
+  // the captcha and the terms, and an unknown address gets the same answer
+  // as a known one.
+  magicLink({
+    disableSignUp: true,
+    sendMagicLink: async ({ email, url }) => {
+      const payload = deps.getPayload()
+      await sendAuthMessage(payload, {
+        email,
+        kind: 'magicLink',
+        preferred: await preferredLocaleOf(payload, email),
+        url,
+      })
+    },
+  }),
+
+  emailOTP({
+    disableSignUp: true,
+    expiresIn: 300,
+    otpLength: 6,
+    async sendVerificationOTP({ email, otp, type }) {
+      const payload = deps.getPayload()
+      await sendAuthMessage(payload, {
+        code: otp,
+        email,
+        kind: codeMailKind(type),
+        preferred: await preferredLocaleOf(payload, email),
+      })
+    },
+  }),
+
+  // A cookie the sign-in screens read.
+  lastLoginMethod({ maxAge: cookieSeconds('lastSignInMethod') }),
+
+  // After `twoFactor`, so it sees a sign-in only once its code is given.
+  newDeviceNoticePlugin({ getPayload: deps.getPayload }),
+]
+
+/**
+ * The plugins, with the site's captcha where it passes one; without it the
+ * boot report warns that sign-up is open.
+ */
+const buildPlugins = (deps: AuthDeps) => [
+  ...alwaysOnPlugins(deps),
+  ...(deps.options.captcha
+    ? [
+        // Sign-up only by default: the adapter's admin login view sends no
+        // token, so sign-in and reset are held by `rateLimit` instead.
+        captcha({ endpoints: ['/sign-up/email'], ...deps.options.captcha }),
+      ]
+    : []),
+]
+
+/**
+ * The Better Auth options, bound to the site. Callbacks reach Payload
+ * through `getPayload`, so the same shape serves schema derivation before
+ * Payload exists (with a getter that throws) and the live instance after.
+ */
+const createBetterAuthOptions = (deps: AuthDeps) => {
+  const { getPayload } = deps
+  const baseURL = deps.options.auth.baseUrl
+  return {
+    account: {
+      accountLinking: {
+        // A provider that asserts a verified address links, on a bare
+        // sign-in, to the profile whose verified address it is; a signed-in
+        // member may link one with another address, which
+        // `validateUserInfo` refuses when another profile claims it.
+        allowDifferentEmails: true,
+        enabled: true,
+        // No provider is believed about an address it does not verify.
+        trustedProviders: [],
+      },
+    },
+
+    advanced: {
+      // The literal `false`: the database makes every id, Payload's uuidv7.
+      database: { generateId: false },
+    },
+    baseURL,
+    ...(deps.options.auth.secret ? { secret: deps.options.auth.secret } : {}),
+
+    databaseHooks: authDatabaseHooks(deps),
+
+    // Routes closed to HTTP only; `auth.api` still calls them in-process.
+    disabledPaths: [
+      // The phone plugin's every route: phone sign-in is not offered.
+      '/sign-in/phone-number',
+      '/phone-number/send-otp',
+      '/phone-number/verify',
+      '/phone-number/request-password-reset',
+      '/phone-number/reset-password',
+      // The email change runs through the plugin's endpoint and its step-up.
+      '/change-email',
+    ],
+
+    emailAndPassword: {
+      enabled: true,
+      // Signing up with an address that has an account answers as a new
+      // signup would, and mails the owner instead.
+      onExistingUserSignUp: async ({ user }) => {
+        await sendAuthMessage(getPayload(), {
+          email: user.email,
+          kind: 'existingAccount',
+          preferred: preferredOf(user),
+        })
+      },
+      requireEmailVerification: true,
+      // A reset signs the account out everywhere.
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ url, user }) => {
+        await sendAuthMessage(getPayload(), {
+          email: user.email,
+          kind: resetMailKind(String(user.id)),
+          preferred: preferredOf(user),
+          url,
+        })
+      },
+    },
+
+    emailVerification: {
+      autoSignInAfterVerification: true,
+      sendOnSignUp: true,
+      sendVerificationEmail: (data) => sendVerificationMail(getPayload(), data),
+    },
+
+    hooks: { before: refuseMagicLinkForUnknownAddress(getPayload) },
+
+    ...(baseURL ? { onAPIError: { errorURL: `${baseURL}/auth/error` } } : {}),
+
+    // Never `nextCookies()`: the adapter passes cookies through itself, and
+    // with both the admin panel resubmits its forms without end.
+    plugins: buildPlugins(deps),
+
+    // A window resets after that long without a request, not on a rolling
+    // clock, and counts per client IP: the limits leave room for a shared
+    // address doing ordinary work.
+    rateLimit: {
+      customRules: {
+        '/email-otp/send-verification-otp': { max: 10, window: 60 },
+        '/email-otp/verify-email': { max: 15, window: 60 },
+        '/request-password-reset': { max: 10, window: 60 },
+        '/send-verification-email': { max: 10, window: 60 },
+        '/sign-in/email': { max: 30, window: 60 },
+        '/sign-in/email-otp': { max: 15, window: 60 },
+        '/sign-in/magic-link': { max: 10, window: 60 },
+        '/sign-up/email': { max: 15, window: 60 },
+        // A profile save: Better Auth keeps one counter per address and
+        // path.
+        '/update-user': { max: 5, window: 3600 },
+        // Read on every page a member opens, and no guess: counting it would
+        // write a row each time.
+        '/get-session': false,
+      },
+      enabled: true,
+      max: 300,
+      // In the database, so every server instance counts against one limit.
+      storage: 'database',
+      window: 60,
+    },
+
+    // Renewed once a day while it is used, Better Auth's own rhythm. A
+    // change to how the account is reached needs a sign-in this recent.
+    session: {
+      expiresIn: cookieSeconds('session'),
+      freshAge: RECENT_SIGN_IN_SECONDS,
+    },
+
+    socialProviders: buildSocialProviders(deps),
+
+    trustedOrigins: [
+      baseURL,
+      ...deps.options.auth.trustedOrigins,
+      'https://appleid.apple.com',
+    ].filter((origin): origin is string => Boolean(origin)),
+
+    user: {
+      // Better Auth writes only the fields its schema declares, so every
+      // field a hook sets is declared there too.
+      additionalFields: USER_ADDITIONAL_FIELDS,
+      // Confirmed at the new address alone; the email-change endpoint is the
+      // only caller (the route is disabled), and it holds the step-up and the
+      // revert link.
+      changeEmail: { enabled: true },
+      validateUserInfo: validateUserInfo(getPayload),
+    },
+  } satisfies BetterAuthOptions
+}
+
+/**
+ * Builds the live Better Auth instance. Called by the plugin during Payload's
+ * `onInit`, i.e. after Payload is ready, which is why the adapter can take a
+ * concrete `payload` rather than a lazy getter.
+ */
+export const createAuth = (
+  payload: BasePayload,
+  currentTermsVersion: TermsVersionSource,
+) =>
+  betterAuth({
+    ...createBetterAuthOptions({
+      currentTermsVersion,
+      getPayload: () => payload,
+      options: profileOptions(payload),
+    }),
+    // What an authenticator app and a passkey prompt call the site: the
+    // name the site fixes for its messages, else the server's host.
+    appName:
+      messagingOptions(payload).site.name ??
+      (payload.config.serverURL
+        ? new URL(payload.config.serverURL).host
+        : undefined),
+    database: payloadAdapter({ payloadClient: payload }),
+  })
+
+/**
+ * The options before Payload exists: for deriving the schema of the
+ * collections the adapter generates, for the admin views, and for tests that
+ * read static settings such as rate limits. No callback in them can run. Built
+ * from the plugin's resolved options where it has them, the defaults otherwise.
+ */
+export const betterAuthSchemaOptions = (
+  options: ResolvedProfileOptions = resolveProfileOptions(),
+) =>
+  createBetterAuthOptions({
+    currentTermsVersion: async () => null,
+    getPayload: () => {
+      throw new Error(
+        'Better Auth callbacks need a Payload instance; these options are for schema only.',
+      )
+    },
+    options,
+  })

@@ -23,13 +23,20 @@ catalog:
   '@swc/core': ^1.16.20
   '@tanstack/react-pacer': ^0.24.1
   '@tanstack/react-query': ^5.104.5
+  bowser: ^2.14.1
   # A day and a clock time in a zone (core's `dayInZone`, `instantInZone`).
   # Exact, as a library two workspaces share enters.
   '@date-fns/tz': 1.5.0
+  # SHA-256 in a render (profile's Gravatar). Exact, as a library two
+  # workspaces share enters; better-auth brings the same.
+  '@noble/hashes': 2.4.0
   fflate: ^0.8.3
   # The DOM a unit test renders into, where one renders a page.
   happy-dom: ^21.0.4
   intl-messageformat: ^12.1.4
+  # Google Wallet's save link (the reservation module's tickets) signs its JWT
+  # with it; Better Auth already brings it, so the two share one copy.
+  jose: ^6.2.13
   # Google's address metadata (libaddressinput's data) for the address forms.
   # Exact: a 0.x package with one maintainer, so a bump is read, not taken.
   lib-address: 0.7.0
@@ -40,6 +47,7 @@ catalog:
   sharp: ^0.35.5
   tailwindcss: ^4.3.3
   vitest: ^5.0.5
+  zod: ^4.6.7
   # Exact: its peer range still names Payload 3 and is overridden to the
   # catalog below; a patch, when one is needed, is keyed to this version.
   '@elghaied/payload-plugin-sms': 0.5.0
@@ -89,6 +97,7 @@ catalogs:
     payload: 4.0.0-beta.4
     '@payloadcms/db-postgres': 4.0.0-beta.4
     '@payloadcms/email-nodemailer': 4.0.0-beta.4
+    '@payloadcms/next': 4.0.0-beta.4
     '@payloadcms/plugin-form-builder': 4.0.0-beta.4
     '@payloadcms/plugin-redirects': 4.0.0-beta.4
     '@payloadcms/plugin-search': 4.0.0-beta.4
@@ -97,6 +106,21 @@ catalogs:
     '@payloadcms/transformer-sharp': 4.0.0-beta.4
     '@payloadcms/translations': 4.0.0-beta.4
     '@payloadcms/ui': 4.0.0-beta.4
+  # Better Auth and the Payload adapter over it move together, pinned
+  # exactly: the adapter peers a Better Auth range. The adapter's Payload 4
+  # line is a prerelease on its `next` tag, from its `payload-4` branch.
+  auth:
+    better-auth: 1.7.12
+    '@better-auth/passkey': 1.7.12
+    # The adapter's API-key peer, at Better Auth's own version.
+    '@better-auth/api-key': 1.7.12
+    # The server's error messages in the request's language.
+    '@better-auth/i18n': 1.7.12
+    '@delmaredigital/payload-better-auth': 0.40.0-next.0
+    # The sign-in and security screens' library: its registry items (under
+    # the binding's `src/profile/better-auth-ui/`) are generated against this
+    # version, its latest.
+    '@better-auth-ui/core': 1.7.30
 
 # Dependencies permitted to run install scripts (pnpm >= 10 blocks the rest).
 allowBuilds:
@@ -109,6 +133,8 @@ allowBuilds:
 
 # The agent skills a dependency ships are declined: an install links none.
 permissions:
+  '@better-auth-ui/core':
+    skills: false
   payload:
     skills: false
 
@@ -127,6 +153,7 @@ minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
   - payload
   - '@payloadcms/*'
+  - '@delmaredigital/payload-better-auth'
   - '@elghaied/payload-plugin-sms'
   - typescript@7.0.2
   - '@typescript/typescript6@6.0.2'
@@ -140,6 +167,17 @@ minimumReleaseAgeExclude:
 # workspace already has.
 overrides:
   '@elghaied/payload-plugin-sms>payload': catalog:payload
+  # The Better Auth adapter peers `@payloadcms/next` and `next`, which no
+  # workspace that installs it declares, so pnpm fills them and keeps the
+  # versions it first locked: across a Payload bump that was the previous
+  # build's admin, still so with the peers optional. Better Auth's own Next
+  # peer stays the same way.
+  '@delmaredigital/payload-better-auth>@payloadcms/next': catalog:payload
+  '@delmaredigital/payload-better-auth>next': 'catalog:'
+  'better-auth>next': 'catalog:'
+  # The API-key plugin is an optional peer of the adapter and of the auth UI,
+  # filled at the version first locked; it moves with Better Auth.
+  '@better-auth/api-key': catalog:auth
   # Payload's Sharp transformer pins its own Sharp; the workspace's is the one
   # copy, as the native binary it loads is the largest install there is.
   '@payloadcms/transformer-sharp>sharp': 'catalog:'

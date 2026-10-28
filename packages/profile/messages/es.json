@@ -1,0 +1,899 @@
+{
+  "profile": {
+    "auth": {
+      "page": {
+        "heading": "Iniciar sesión"
+      },
+      "fields": {
+        "firstName": "Nombre",
+        "lastName": "Apellidos",
+        "password": "Contraseña"
+      },
+      "consent": {
+        "signup": "Acepto las <terms>condiciones de uso</terms> y he leído la <privacy>política de privacidad</privacy>.",
+        "signin": "Al continuar aceptas las <terms>condiciones de uso</terms> y la <privacy>política de privacidad</privacy>."
+      },
+      "submit": {
+        "signin": "Iniciar sesión"
+      },
+      "links": {
+        "backToSignIn": "Volver al inicio de sesión"
+      },
+      "oauthErrors": {
+        "noCode": "No recibimos respuesta del proveedor de inicio de sesión. Puede ocurrir si el inicio de sesión se canceló o se interrumpió.",
+        "providerNotFound": "Este método de inicio de sesión no está disponible en este momento.",
+        "issuer": "No pudimos verificar la respuesta del proveedor de inicio de sesión. Inténtalo de nuevo.",
+        "invalidCode": "Ese enlace de inicio de sesión ha caducado o ya se usó. Intenta iniciar sesión de nuevo.",
+        "nonceExpired": "Tu intento de inicio de sesión tardó demasiado y caducó. Inténtalo de nuevo.",
+        "userInfo": "No pudimos obtener los datos de tu cuenta del proveedor de inicio de sesión. Inténtalo de nuevo o usa otro método de inicio de sesión.",
+        "noCallbackUrl": "Algo salió mal al completar tu inicio de sesión. Inténtalo de nuevo.",
+        "linkFailed": "No se pudo vincular esta cuenta. Prueba otro método de inicio de sesión o contáctanos si sigue ocurriendo.",
+        "emailMismatch": "La dirección de correo de tu proveedor de inicio de sesión no coincide con la cuenta que intentas vincular.",
+        "alreadyLinked": "Esta cuenta ya está vinculada a otro miembro.",
+        "emailNotFound": "Tu proveedor de inicio de sesión no nos compartió una dirección de correo, y la necesitamos para encontrar o crear tu cuenta.",
+        "emailNotVerified": "Tu dirección de correo aún no se ha verificado con tu proveedor de inicio de sesión.",
+        "serverError": "Algo salió mal por nuestra parte. Inténtalo de nuevo en unos instantes.",
+        "emailClaimed": "Esta dirección de correo ya está en una cuenta de este sitio. Inicia sesión como de costumbre y luego vincula este método de inicio de sesión desde la configuración de tu cuenta.",
+        "twoFactorsNeeded": "Esta cuenta inicia sesión con una contraseña y un código, o con una llave de acceso. Si aún no tiene contraseña, elige «¿Olvidaste tu contraseña?» para crear una.",
+        "generic": "Algo salió mal al iniciar tu sesión. Inténtalo de nuevo o usa otro método de inicio de sesión."
+      }
+    },
+    "authErrors": {
+      "tooManyRequests": "Demasiados intentos en poco tiempo. Espera un momento e inténtalo de nuevo.",
+      "codes": {
+        "ACCOUNT_NOT_FOUND": "No se pudo encontrar esa cuenta vinculada.",
+        "ACCOUNT_TEMPORARILY_LOCKED": "Demasiados intentos. Esta cuenta está bloqueada por un rato; inténtalo más tarde.",
+        "AUTHENTICATION_FAILED": "Esa llave de acceso no fue aceptada.",
+        "AUTH_CANCELLED": "Se canceló el inicio de sesión con llave de acceso.",
+        "BACKUP_CODES_NOT_ENABLED": "Esta cuenta no tiene códigos de respaldo.",
+        "CHALLENGE_NOT_FOUND": "Eso tardó demasiado. Inténtalo de nuevo.",
+        "CREDENTIAL_ACCOUNT_NOT_FOUND": "Esta cuenta no tiene contraseña. Inicia sesión de otra manera o crea primero una contraseña.",
+        "EMAIL_ALREADY_VERIFIED": "Esta dirección de correo ya está verificada.",
+        "EMAIL_CAN_NOT_BE_UPDATED": "Esta dirección de correo no se puede cambiar aquí.",
+        "EMAIL_MISMATCH": "Esa dirección de correo no coincide con la de esta cuenta.",
+        "EMAIL_NOT_VERIFIED": "Esta dirección de correo aún no se ha verificado. Usa el enlace enviado a tu bandeja de entrada.",
+        "FAILED_TO_GET_USER_INFO": "El proveedor no compartió tus datos. Inténtalo de nuevo o inicia sesión de otra manera.",
+        "FAILED_TO_UNLINK_LAST_ACCOUNT": "Esta es tu única forma de iniciar sesión, así que no se puede desvincular.",
+        "FAILED_TO_VERIFY_REGISTRATION": "No se pudo confirmar la llave de acceso. Inténtalo de nuevo.",
+        "INVALID_BACKUP_CODE": "Ese código de respaldo no fue aceptado. Cada código sirve una vez.",
+        "INVALID_CODE": "Ese código no fue aceptado. Compruébalo e inténtalo de nuevo.",
+        "INVALID_EMAIL": "Eso no parece una dirección de correo.",
+        "INVALID_EMAIL_OR_PASSWORD": "No se reconoció esa combinación de correo y contraseña.",
+        "INVALID_OTP": "Ese código no fue aceptado. Compruébalo e inténtalo de nuevo.",
+        "INVALID_PASSWORD": "Esa contraseña no es correcta.",
+        "INVALID_PHONE_NUMBER": "Eso no parece un número de teléfono.",
+        "INVALID_PHONE_NUMBER_OR_PASSWORD": "No se reconoció esa combinación de número de teléfono y contraseña.",
+        "INVALID_TOKEN": "Este enlace no es válido. Solicita uno nuevo.",
+        "INVALID_TWO_FACTOR_COOKIE": "Eso tardó demasiado. Inicia sesión de nuevo desde el principio.",
+        "INVALID_USER": "Este enlace pertenece a una cuenta distinta de la que tiene la sesión iniciada. Cierra sesión y ábrelo de nuevo.",
+        "LINKED_ACCOUNT_ALREADY_EXISTS": "Esa cuenta ya está vinculada.",
+        "MISSING_RESPONSE": "Completa la verificación de seguridad.",
+        "OTP_EXPIRED": "Ese código ha caducado. Solicita uno nuevo.",
+        "OTP_HAS_EXPIRED": "Ese código ha caducado. Solicita uno nuevo.",
+        "OTP_NOT_ENABLED": "Los códigos por correo o mensaje de texto no están activados en esta cuenta.",
+        "OTP_NOT_FOUND": "No hay ningún código que comprobar. Solicita uno nuevo.",
+        "PASSKEY_NOT_FOUND": "No se pudo encontrar esa llave de acceso.",
+        "PASSWORD_ALREADY_SET": "Esta cuenta ya tiene contraseña.",
+        "PASSWORD_TOO_LONG": "Esa contraseña es demasiado larga.",
+        "PASSWORD_TOO_SHORT": "Esa contraseña es demasiado corta.",
+        "PHONE_NUMBER_EXIST": "Ese número de teléfono ya está en uso.",
+        "PHONE_NUMBER_NOT_EXIST": "Ese número de teléfono no está en ninguna cuenta.",
+        "PHONE_NUMBER_NOT_VERIFIED": "Este número de teléfono aún no se ha verificado.",
+        "PREVIOUSLY_REGISTERED": "Esta llave de acceso ya está en tu cuenta.",
+        "REGISTRATION_CANCELLED": "Se canceló la adición de la llave de acceso.",
+        "SESSION_EXPIRED": "Tu sesión ha caducado. Inicia sesión de nuevo para continuar.",
+        "SESSION_NOT_FRESH": "Por tu seguridad, esto requiere haber iniciado sesión hace poco. Cierra sesión, vuelve a entrar e inténtalo de nuevo.",
+        "SESSION_REQUIRED": "Inicia sesión antes de añadir una llave de acceso.",
+        "SOCIAL_ACCOUNT_ALREADY_LINKED": "Esa cuenta ya está vinculada a un miembro.",
+        "TOKEN_EXPIRED": "Este enlace ha caducado. Solicita uno nuevo.",
+        "TOO_MANY_ATTEMPTS": "Demasiados intentos. Solicita un código nuevo.",
+        "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Demasiados intentos. Solicita un código nuevo.",
+        "TOTP_ALREADY_ENABLED": "Esta cuenta ya tiene configurada una aplicación de autenticación.",
+        "TOTP_NOT_ENABLED": "Esta cuenta no tiene configurada una aplicación de autenticación.",
+        "TWO_FACTOR_NOT_ENABLED": "La verificación en dos pasos no está activada en esta cuenta.",
+        "USER_ALREADY_EXISTS": "Ya existe una cuenta con esta dirección de correo.",
+        "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": "Ya existe una cuenta con esta dirección de correo. Usa otra dirección.",
+        "USER_ALREADY_HAS_PASSWORD": "Esta cuenta tiene contraseña. Introdúcela para continuar.",
+        "USER_EMAIL_NOT_FOUND": "El proveedor no compartió una dirección de correo, y hace falta una para iniciar sesión.",
+        "USER_NOT_FOUND": "No pudimos encontrar esa cuenta.",
+        "VERIFICATION_FAILED": "La verificación de seguridad no se superó. Inténtala de nuevo.",
+        "YOU_ARE_NOT_ALLOWED_TO_REGISTER_THIS_PASSKEY": "Esta llave de acceso no se puede añadir a tu cuenta."
+      }
+    },
+    "nav": {
+      "profile": "Perfil",
+      "security": "Seguridad",
+      "documents": "Documentos",
+      "preferences": "Preferencias",
+      "account": "Cuenta"
+    },
+    "preferences": {
+      "trigger": "Preferencias",
+      "scheme": "Tema",
+      "schemes": {
+        "system": "Sistema",
+        "light": "Claro",
+        "dark": "Oscuro"
+      },
+      "language": "Idioma",
+      "languageSaved": "El idioma de tu cuenta ahora es {language}",
+      "languageSavedDescription": "Los correos y los próximos inicios de sesión lo usarán.",
+      "languageNotSaved": "No se pudo guardar el idioma de tu cuenta. Puedes elegirlo en Preferencias.",
+      "undo": "Deshacer"
+    },
+    "pages": {
+      "account": "Tu cuenta",
+      "addEmail": "Confirma esta dirección de correo",
+      "closeAccount": "Cerrar tu cuenta",
+      "confirmMerge": "Confirmar la fusión de cuentas",
+      "revertEmail": "Deshacer un cambio de dirección de correo",
+      "verifyEmail": "Confirma tu dirección de correo",
+      "resetPassword": "Establecer una nueva contraseña",
+      "signInProblem": "Problema al iniciar sesión",
+      "loadingAccount": "Cargando tu cuenta…"
+    },
+    "menu": {
+      "signIn": "Inicia sesión o crea una cuenta",
+      "account": "Tu cuenta: {name}",
+      "accountOutstanding": "Tu cuenta, {count, plural, one {# asunto pendiente} other {# asuntos pendientes}}: {name}",
+      "yourAccount": "Tu cuenta",
+      "reviewTerms": "Revisar los términos actualizados",
+      "languageChanged": "Tu preferencia de idioma ha cambiado",
+      "finishProfile": "Completa tu perfil",
+      "admin": "Panel de administración",
+      "signOut": "Cerrar sesión"
+    },
+    "nudges": {
+      "terms": {
+        "title": "Nuestros términos han cambiado",
+        "description": "Revisa y acepta la versión vigente. Mientras tanto puedes seguir usando tu cuenta.",
+        "read": "Leer los términos",
+        "accept": "Aceptar",
+        "failed": "No se pudo registrar. Inténtalo de nuevo.",
+        "accepted": "Gracias: tu aceptación ha quedado registrada."
+      },
+      "language": {
+        "title": "Tu idioma preferido ha cambiado",
+        "description": "{from} ya no está disponible en este sitio. Por ahora te hemos cambiado a {to}.",
+        "choose": "Elegir un idioma",
+        "dismiss": "Descartar",
+        "failed": "No se pudo descartar el aviso. Inténtalo de nuevo."
+      },
+      "checklist": {
+        "title": "Termina de configurar tu perfil",
+        "progress": "{done} de {total} completados",
+        "intro": "Unos detalles opcionales: nada de esto es necesario para seguir usando tu cuenta.",
+        "show": "Mostrar pasos",
+        "hide": "Ocultar pasos",
+        "done": "Hecho",
+        "open": "Pendiente"
+      },
+      "reminders": {
+        "turnOff": "No me lo recuerdes más",
+        "turnOn": "Volver a recordármelo",
+        "isOff": "Los recordatorios de estos pasos están desactivados."
+      },
+      "items": {
+        "name": {
+          "title": "Añade tu nombre",
+          "description": "Para dirigirnos a ti como corresponde y no solo por tu correo.",
+          "action": "Añadir tu nombre"
+        },
+        "passkey": {
+          "title": "Añade una llave de acceso",
+          "description": "Una forma más rápida y resistente al phishing de iniciar sesión desde este dispositivo.",
+          "action": "Añadir una llave de acceso"
+        },
+        "twoFactor": {
+          "title": "Activa la autenticación en dos pasos",
+          "description": "Basta una contraseña para entrar en esta cuenta. Un segundo paso hace que una contraseña filtrada o adivinada no sea suficiente por sí sola.",
+          "action": "Activar la autenticación en dos pasos"
+        }
+      },
+      "reminder": {
+        "terms": {
+          "title": "Nuestros términos han cambiado",
+          "description": "Revisa y acepta la versión vigente.",
+          "action": "Revisar"
+        },
+        "language": {
+          "title": "Tu idioma preferido ha cambiado",
+          "description": "{from} ya no está disponible; por ahora te hemos cambiado a {to}.",
+          "action": "Elegir un idioma"
+        },
+        "steps": {
+          "title": "Termina de configurar tu perfil",
+          "description": "{count, plural, one {Queda # paso opcional} other {Quedan # pasos opcionales}}: nada de esto es obligatorio.",
+          "action": "Revisar",
+          "later": "Recuérdamelo más tarde",
+          "never": "No me lo recuerdes"
+        }
+      }
+    },
+    "badges": {
+      "heading": "Tus insignias",
+      "admin": {
+        "label": "Administrador",
+        "description": "Administras este sitio."
+      },
+      "editor": {
+        "label": "Editor",
+        "description": "Editas las páginas y publicaciones de este sitio."
+      },
+      "author": {
+        "label": "Autor",
+        "description": "Escribes para este sitio."
+      },
+      "longTime": {
+        "label": "Miembro veterano",
+        "description": "Miembro desde {year}."
+      },
+      "complete": {
+        "label": "Perfil completo",
+        "description": "Has terminado todos los pasos para configurar tu perfil."
+      }
+    },
+    "details": {
+      "title": "Tus datos",
+      "fullName": "Nombre completo:",
+      "notSet": "Sin definir",
+      "pronouns": {
+        "he-him": "él",
+        "she-her": "ella",
+        "they-them": "elle"
+      },
+      "titles": {
+        "mr": "Sr.",
+        "mrs": "Sra.",
+        "ms": "Sra./Srta.",
+        "dr": "Dr./Dra.",
+        "rev": "Rvdo./Rvda.",
+        "prof": "Prof."
+      },
+      "suffixes": {
+        "jr": "hijo",
+        "sr": "padre",
+        "phd": "PhD"
+      },
+      "name": {
+        "title": "Edita tu nombre",
+        "description": "Tu nombre y tus apellidos, tal como los registra una reserva.",
+        "honorific": "Tratamiento",
+        "suffix": "Sufijo",
+        "pronouns": "Pronombres",
+        "notSpecified": "Sin especificar",
+        "save": "Guardar",
+        "bothRequired": "Indica tanto el nombre como los apellidos.",
+        "failed": "No se pudieron guardar esos cambios."
+      }
+    },
+    "birthdate": {
+      "title": "Cumpleaños",
+      "description": "Totalmente opcional, pero si nos lo dices necesitamos la fecha completa: día, mes y año juntos.",
+      "stored": "Tenemos <b>{date}</b>.",
+      "storedNote": "Avísanos si es incorrecta: solo el personal puede corregirla.",
+      "nothing": "Aún no hay nada que guardar.",
+      "failed": "No se pudo guardar ese cumpleaños.",
+      "saved": "Guardado.",
+      "unreachable": "No se pudo conectar con el servidor. Inténtalo de nuevo.",
+      "saving": "Guardando…",
+      "save": "Guardar cumpleaños",
+      "label": "Fecha de nacimiento",
+      "calendar": "Elegir en un calendario",
+      "hintInvalid": "Aún no parece una fecha: prueba con «{example}» o usa el calendario.",
+      "hint": "Escríbela, o abre el calendario y usa el desplegable del año para ir directamente."
+    },
+    "emails": {
+      "title": "Direcciones de correo electrónico",
+      "description": "Todas las direcciones verificadas de esta cuenta. Tu dirección principal es con la que inicias sesión.",
+      "verified": "Verificada",
+      "primary": "Principal",
+      "unverified": "Sin verificar",
+      "connectedTo": "Conectada a {provider}",
+      "actionsFor": "Acciones para {address}",
+      "makePrimary": "Hacer principal",
+      "remove": "Eliminar",
+      "expires": "El enlace caduca {when}",
+      "resend": "Reenviar enlace",
+      "cancel": "Cancelar solicitud",
+      "failed": "Algo salió mal.",
+      "promoted": "{address} es ahora tu correo principal.",
+      "promote": {
+        "title": "Convertir en tu correo principal",
+        "description": "{address} pasará a ser la dirección con la que inicias sesión. Introduce tu contraseña para confirmarlo.",
+        "descriptionNoPassword": "{address} pasará a ser la dirección con la que inicias sesión."
+      },
+      "removeLinked": {
+        "title": "¿Quitar {address}?",
+        "description": "Al quitar esta dirección también se desconecta el inicio de sesión con {provider}."
+      },
+      "removed": "Se eliminó {address}.",
+      "cancelled": "Se canceló la solicitud para añadir {address}.",
+      "resendFailed": "No se pudo reenviar ese enlace.",
+      "resent": "Si esa dirección se puede añadir, acabamos de enviarle un enlace nuevo.",
+      "add": {
+        "trigger": "Añadir otra",
+        "sentTitle": "Revisa tu bandeja de entrada",
+        "sentDescription": "Si esa dirección se puede añadir, acabamos de enviarle un enlace de confirmación. Ábrelo para terminar de añadir la dirección.",
+        "done": "Listo",
+        "title": "Añadir una dirección de correo",
+        "description": "Enviaremos un enlace de confirmación a esta dirección. Una vez confirmada, se añade como dirección secundaria; después puedes convertirla en tu dirección principal de inicio de sesión.",
+        "label": "Dirección de correo electrónico",
+        "submit": "Enviar enlace de confirmación",
+        "failed": "No se pudo empezar a añadir esa dirección."
+      },
+      "confirm": {
+        "checking": "Comprobando este enlace…",
+        "prompt": "La cuenta {requester} pidió añadir {email} como una de sus direcciones.",
+        "effect": "Si confirmas, esta dirección servirá para iniciar sesión en esa cuenta. Las donaciones, inscripciones y pedidos anteriores hechos con esta dirección aparecerán en esa cuenta.",
+        "otherwise": "Si esa cuenta no es tuya, no hagas nada. Puedes cerrar esta página y nada cambiará.",
+        "action": "Sí, añadir esta dirección",
+        "working": "Confirmando esta dirección…",
+        "invalid": "Ese enlace ya no es válido. Puede que ya se haya usado o que haya caducado.",
+        "requestFresh": "Puedes solicitar un enlace nuevo desde la página de tu cuenta.",
+        "toAccount": "Ir a tu cuenta",
+        "already": "Esta dirección ya se había añadido a tu cuenta.",
+        "done": "Listo: esta dirección de correo se ha añadido a tu cuenta.",
+        "doneNote": "Todavía no es tu dirección principal de inicio de sesión. Puedes convertirla en principal desde la página de tu cuenta cuando quieras."
+      }
+    },
+    "phones": {
+      "title": "Números de teléfono",
+      "description": "Verifica un número con un código de un solo uso enviado por SMS. Tu número principal verificado es donde llegan los códigos por SMS, si eliges esa opción para el inicio de sesión en dos pasos.",
+      "primary": "Principal",
+      "verified": "Verificado",
+      "unverified": "Sin verificar",
+      "actionsFor": "Acciones para {number}",
+      "edit": "Editar",
+      "verify": "Verificar",
+      "makePrimary": "Hacer principal",
+      "remove": "Eliminar",
+      "limit": "Has alcanzado el límite de {max} números de teléfono. Elimina uno para añadir otro.",
+      "saveFailed": "No se pudieron guardar tus números de teléfono.",
+      "unreachable": "No se pudo conectar con el servidor. Inténtalo de nuevo.",
+      "promoteFailed": "No se pudo cambiar tu número principal.",
+      "promoted": "{number} es ahora tu número principal.",
+      "removed": "Se eliminó {number}.",
+      "verifiedPrimary": "{number} está verificado y es ahora tu número principal.",
+      "verifiedNotice": "{number} está verificado.",
+      "form": {
+        "number": "Número",
+        "hint": "¿Un número de otro país? Empieza por el prefijo de ese país, p. ej. +44 20 7946 0958.",
+        "required": "Introduce un número de teléfono.",
+        "failed": "No se pudo guardar ese número.",
+        "saving": "Guardando…"
+      },
+      "add": {
+        "title": "Añadir un número de teléfono",
+        "description": "Añade el número y luego verifícalo con un código de un solo uso por SMS desde su menú. El primer número que verifiques pasa a ser el principal.",
+        "submit": "Añadir número"
+      },
+      "editDialog": {
+        "title": "Editar número de teléfono",
+        "description": "Actualiza el número a continuación. Si cambias un número verificado, tendrás que verificarlo de nuevo.",
+        "submit": "Guardar cambios"
+      },
+      "verifyDialog": {
+        "title": "Verifica tu número de teléfono",
+        "description": "Introduce el código de 6 dígitos que enviamos por SMS a {number}.",
+        "code": "Código",
+        "recent": "Hace poco se envió un código: introdúcelo abajo o espera para enviar otro.",
+        "sendFailed": "No se pudo enviar un código.",
+        "sent": "Enviamos un código a {number}.",
+        "invalid": "Ese código no es válido o ha caducado.",
+        "again": "Enviar de nuevo",
+        "againIn": "Enviar de nuevo en {seconds} s"
+      }
+    },
+    "addresses": {
+      "title": "Direcciones",
+      "description": "Marca una como principal. Es la que usaríamos para cartas y recibos fiscales.",
+      "primary": "Principal",
+      "actionsFor": "Acciones para {address}",
+      "edit": "Editar",
+      "makePrimary": "Hacer principal",
+      "remove": "Eliminar",
+      "limit": "Has alcanzado el límite de {max} direcciones. Elimina una para añadir otra.",
+      "saveFailed": "No se pudieron guardar tus direcciones.",
+      "unreachable": "No se pudo conectar con el servidor. Inténtalo de nuevo.",
+      "fallback": "Dirección",
+      "promoted": "{address} es ahora tu dirección principal.",
+      "removed": "Se eliminó {address}.",
+      "fields": {
+        "street": "Calle",
+        "streetPlaceholder": "Calle Mayor 1234",
+        "unit": "Piso / puerta / unidad (opcional)",
+        "unitPlaceholder": "Piso 4B",
+        "cityLabel": {
+          "city": "Ciudad",
+          "district": "Distrito",
+          "post_town": "Ciudad postal",
+          "suburb": "Localidad"
+        },
+        "stateLabel": {
+          "area": "Área",
+          "county": "Condado",
+          "department": "Departamento",
+          "district": "Distrito",
+          "do_si": "Provincia (do/si)",
+          "emirate": "Emirato",
+          "island": "Isla",
+          "oblast": "Óblast",
+          "parish": "Parroquia",
+          "prefecture": "Prefectura",
+          "province": "Provincia",
+          "region": "Región",
+          "state": "Estado"
+        },
+        "postalLabel": {
+          "eircode": "Eircode",
+          "pin": "Código PIN",
+          "postal": "Código postal",
+          "zip": "Código ZIP"
+        },
+        "country": "País",
+        "noCountry": "Ningún país coincide.",
+        "optional": "{label} (opcional)",
+        "noMatch": "No hay coincidencias.",
+        "required": "Hace falta para una dirección en {country}."
+      },
+      "form": {
+        "failed": "No se pudo guardar esa dirección.",
+        "checking": "Comprobando la dirección…",
+        "saving": "Guardando…"
+      },
+      "confirm": {
+        "description": "No pudimos confirmar del todo esta dirección. Elige qué versión guardar.",
+        "unconfirmed": "Sin confirmar: {types}.",
+        "unconfirmedGeneric": "Algunas partes de esta dirección no se pudieron confirmar.",
+        "entered": "Lo que escribiste",
+        "suggested": "Google sugiere",
+        "back": "Atrás",
+        "useEntered": "Usar tal como la escribí",
+        "useSuggested": "Usar la dirección sugerida"
+      },
+      "add": {
+        "title": "Añadir una dirección",
+        "first": "Esta será tu dirección principal.",
+        "another": "Añade otra dirección. Después puedes hacerla principal desde su menú.",
+        "submit": "Añadir dirección"
+      },
+      "editDialog": {
+        "title": "Editar dirección",
+        "description": "Actualiza los campos de abajo.",
+        "submit": "Guardar cambios"
+      }
+    },
+    "gate": {
+      "signedOut": "Debes iniciar sesión para ver esta página."
+    },
+    "settingsNav": {
+      "label": "Ajustes de la cuenta"
+    },
+    "security": {
+      "twoFactor": {
+        "ineligible": {
+          "emailUnverified": "Primero verifica tu dirección de correo. Hasta entonces no podemos estar seguros de que esta cuenta te pertenece, y una aplicación de autenticación añadida ahora podría ser de otra persona.",
+          "noFirstFactor": "Primero crea una contraseña o vincula Google. Un segundo paso solo ayuda si hay un primero, y un enlace enviado por correo no lo es: cualquiera que lea tu correo ya podría iniciar sesión."
+        },
+        "channel": {
+          "heading": "Dónde enviar los códigos de un solo uso",
+          "description": "Lo usa el método de código de un solo uso de arriba. Los mensajes de texto son menos seguros que una aplicación de autenticación (un duplicado de SIM puede interceptarlos), pero son mejores que no tener ningún segundo factor.",
+          "groupLabel": "Envío de los códigos de un solo uso",
+          "email": "Correo electrónico ({email})",
+          "sms": "Mensaje de texto al {phone}",
+          "smsUnavailable": "Mensaje de texto - primero verifica un número de teléfono en la pestaña Perfil"
+        },
+        "errors": {
+          "channelSaveFailed": "No se pudo guardar esa elección. Recarga la página para ver qué está guardado.",
+          "channelUnreachable": "No se pudo contactar con el servidor para guardar esa elección."
+        },
+        "notices": {
+          "channelSms": "Los códigos de un solo uso se enviarán por SMS al {phone}.",
+          "channelEmail": "Los códigos de un solo uso se enviarán por correo."
+        }
+      },
+      "currentSession": {
+        "signedIn": "Sesión iniciada: {when}"
+      }
+    },
+    "closing": {
+      "errors": {
+        "passwordRequired": "Introduce tu contraseña para confirmarlo.",
+        "codeRequired": "Introduce un código de tu método de segundo factor para confirmarlo.",
+        "requestFailed": "No se pudo iniciar el cierre de tu cuenta.",
+        "cancelFailed": "No se pudo cancelar el cierre de tu cuenta.",
+        "network": "No se pudo conectar con el servidor. Inténtalo de nuevo."
+      },
+      "pending": {
+        "title": "Confirma el cierre de tu cuenta",
+        "description": "Enviamos un enlace de confirmación a tu dirección de correo.",
+        "body": "Revisa tu bandeja de entrada y sigue el enlace para terminar de cerrar tu cuenta. El enlace funciona durante 24 horas. Si no querías solicitar esto, puedes cancelarlo aquí abajo.",
+        "cancelling": "Cancelando…",
+        "cancel": "Cancelar esta solicitud"
+      },
+      "form": {
+        "title": "Eliminar tu cuenta",
+        "description": "Esto cierra tu cuenta. Tus datos se conservan, pero ni tú ni el personal podrán usarla hasta que se restaure. Durante un tiempo después, podemos restaurarla si nos contactas; pasado ese plazo, sus direcciones de correo se pueden usar para una cuenta nueva. Los datos se conservan hasta que un miembro del personal los borre, lo que puedes pedirnos.",
+        "warning": "Una vez confirmado, se cerrará tu sesión y no podrás volver a iniciarla. Todo tu historial de comunicaciones, donaciones y pedidos queda inaccesible mientras tu cuenta esté cerrada.",
+        "checkingImpact": "Comprobando qué hay en tu cuenta…",
+        "impactHeading": "Esta cuenta tiene actualmente:",
+        "securityHint": "¿Lo que quieres cambiar es tu dirección y no tu cuenta? Un miembro del personal puede ayudarte; consulta primero la pestaña <link>{tab}</link> si solo necesitas actualizar tus datos de inicio de sesión.",
+        "sending": "Enviando…",
+        "submit": "Enviar correo de confirmación",
+        "impactOther": "{count, plural, one {# registro más ({collection})} other {# registros más ({collection})}}"
+      },
+      "section": {
+        "title": "Eliminar cuenta",
+        "description": "Cierra tu cuenta. Durante un tiempo después, se puede restaurar si nos contactas.",
+        "action": "Eliminar mi cuenta"
+      },
+      "confirm": {
+        "prompt": "¿Cerrar tu cuenta? Se cerrará tu sesión y no podrás volver a iniciarla hasta que se restaure.",
+        "action": "Sí, cerrar mi cuenta",
+        "working": "Cerrando tu cuenta…",
+        "invalid": "Ese enlace ya no es válido. Puede que ya se haya usado o que haya caducado. Inicia sesión y vuelve a solicitar el cierre si aún lo deseas.",
+        "already": "Esta cuenta ya estaba cerrada.",
+        "done": "Listo: tu cuenta está cerrada.",
+        "doneDetail": "Lamentamos que te vayas. Si cambias de opinión, contáctanos: durante un tiempo podemos restaurar tu cuenta. Tus datos se conservan hasta que un miembro del personal los borre, lo que también puedes pedirnos."
+      },
+      "backToSite": "Volver al sitio"
+    },
+    "merge": {
+      "prompt": "Un miembro del personal inició la fusión de esta cuenta con otra. Confirmar no cambia nada por sí solo: no ocurre nada hasta que la otra cuenta también confirme, y después un miembro del personal aún revisa la fusión.",
+      "action": "Sí, confirmar esta fusión",
+      "working": "Confirmando…",
+      "invalid": "Ese enlace ya no es válido. Puede que ya se haya usado o que haya caducado. Contáctanos si aún quieres que se haga esta fusión.",
+      "confirmed": "Confirmado.",
+      "bothConfirmed": "Ambas cuentas ya han confirmado. Un miembro del personal revisará y completará la fusión.",
+      "waiting": "Estamos esperando a que la otra cuenta también confirme antes de que ocurra algo.",
+      "backToSite": "Volver al sitio"
+    },
+    "revertEmail": {
+      "prompt": "¿Deshacer el cambio reciente de dirección de correo de esta cuenta? Tu dirección anterior volverá a ser la de inicio de sesión y todas las demás direcciones de la cuenta se quitarán. Podrás volver a añadir las tuyas después. Se cerrarán todas las sesiones y la contraseña dejará de funcionar hasta que crees una nueva. También se quitarán las llaves de acceso y los inicios de sesión vinculados añadidos desde el cambio, así como cualquier inicio de sesión vinculado que usara una dirección quitada. La autenticación de dos factores se desactivará; puedes volver a activarla después.",
+      "action": "Sí, deshacer este cambio",
+      "working": "Deshaciendo el cambio…",
+      "invalid": "Ese enlace ya no es válido. Puede que ya se haya usado o que haya caducado.",
+      "already": "Este cambio ya se había deshecho o nunca llegó a aplicarse.",
+      "done": "Listo: la dirección de correo anterior vuelve a estar en uso.",
+      "doneDetail": "Se cerraron todas las sesiones y se quitaron todas las demás direcciones de la cuenta. Puedes volver a añadir las tuyas desde la página de tu cuenta. Para crear una contraseña nueva, usa el enlace que enviamos a tu dirección anterior o elige «¿Olvidaste tu contraseña?» en la página de inicio de sesión. También se quitaron las llaves de acceso y los inicios de sesión vinculados añadidos desde el cambio, así como cualquier inicio de sesión vinculado que usara una dirección quitada.",
+      "backToSite": "Volver al sitio"
+    },
+    "verifyEmail": {
+      "signupPrompt": "Se acaba de crear una cuenta con {email}.",
+      "changePrompt": "La cuenta {requester} pidió que {email} sea su dirección de inicio de sesión.",
+      "effect": "Si confirmas, esta dirección será la de inicio de sesión de esa cuenta. Las donaciones, inscripciones y pedidos anteriores hechos con ella aparecerán en esa cuenta.",
+      "otherwise": "Si no lo pediste, no hagas nada. Puedes cerrar esta página y nada cambiará.",
+      "action": "Sí, confirmar esta dirección",
+      "invalid": "Ese enlace ya no es válido. Puede que haya caducado. Puedes pedir uno nuevo desde el sitio.",
+      "backToSite": "Volver al sitio"
+    },
+    "regional": {
+      "title": "Idioma y zona horaria",
+      "description": "Ambos usan Detección automática (el idioma de tu navegador y la zona horaria de tu sistema) hasta que elijas uno. El idioma cambia el sitio a esa versión de inmediato; la zona horaria se usa al mostrar fechas y horas.",
+      "language": "Idioma preferido",
+      "auto": "Detección automática",
+      "detectedLanguage": "Tu idioma detectado es {language}.",
+      "timezone": "Zona horaria",
+      "noMatch": "Ninguna zona horaria coincide.",
+      "detectedTimezone": "Tu zona horaria detectada es {timezone}.",
+      "useCurrent": "Usar mi zona horaria actual ({timezone})",
+      "saved": "Guardado.",
+      "errors": {
+        "saveFailed": "No se pudo guardar ese cambio.",
+        "network": "No se pudo conectar con el servidor. Inténtalo de nuevo."
+      }
+    },
+    "appearance": {
+      "title": "Apariencia",
+      "description": "El tema que usa esta cuenta en todos los lugares donde inicias sesión. El control de preferencias del encabezado guarda la misma elección.",
+      "saved": "Guardado.",
+      "errors": {
+        "saveFailed": "No se pudo guardar ese cambio.",
+        "network": "No se pudo conectar con el servidor. Inténtalo de nuevo."
+      }
+    },
+    "documents": {
+      "title": "Tus documentos",
+      "description": "Archivos que hemos compartido contigo."
+    },
+    "dialog": {
+      "close": "Cerrar"
+    },
+    "records": {
+      "documents": "{count, plural, one {# documento archivado para ti} other {# documentos archivados para ti}}"
+    },
+    "refusals": {
+      "addressHeld": "Ya hay una cuenta con esa dirección de correo. Busque esa cuenta; no cree otra para la misma persona.",
+      "birthdateFullNeeded": "Una fecha de nacimiento necesita el día, el mes y el año. Introduce la fecha completa.",
+      "birthdateInvalid": "Esa fecha de nacimiento no es válida.",
+      "birthdateNotChangeable": "Una fecha de nacimiento se puede completar, pero no cambiar una vez dada. Pídenos que la corrijamos.",
+      "birthdateNotCollected": "Este sitio no recoge fechas de nacimiento.",
+      "birthdateNotRemovable": "Una fecha de nacimiento se puede completar, pero no eliminar. Pídenos que la cambiemos.",
+      "codeInvalidOrExpired": "Ese código no es correcto o ha caducado.",
+      "codeNotSent": "No se pudo enviar un código en este momento. Inténtalo de nuevo en un minuto.",
+      "codeRejected": "Ese código no fue aceptado.",
+      "codeSentRecently": "Se envió un código hace un momento. Espera un minuto antes de pedir otro.",
+      "linkSentRecently": "Se envió un enlace hace un momento. Espera un minuto antes de pedir otro.",
+      "tooManyTries": "Demasiados intentos fallidos. Espera 15 minutos y vuelve a intentarlo.",
+      "tooManyCodesToday": "Se enviaron demasiados códigos hoy. Vuelve a intentarlo mañana.",
+      "confirmationNotSent": "No se pudo enviar el correo de confirmación. Inténtalo de nuevo.",
+      "emailAlreadyPrimary": "Esa ya es tu dirección de correo.",
+      "emailAlreadyYours": "Esa dirección ya está en tu cuenta.",
+      "emailChangeNotStarted": "No se pudo iniciar el cambio de correo. Inténtalo de nuevo.",
+      "emailNeeded": "Introduce la dirección de correo que quieres añadir.",
+      "invalidPhone": "Eso no parece un número de teléfono.",
+      "linkInvalid": "Ese enlace ya no es válido.",
+      "nameRequired": "Tu cuenta necesita un nombre o un apellido.",
+      "newEmailNeeded": "Introduce la nueva dirección de correo.",
+      "noTermsToAccept": "No hay términos publicados que aceptar.",
+      "notYourEmail": "Esa dirección no está en tu cuenta.",
+      "notYourNumber": "Ese número no está en tu cuenta.",
+      "onlySignInUsesEmail": "El inicio de sesión con {provider} usa esta dirección, y es tu única forma de iniciar sesión además de un enlace por correo. Añade primero una contraseña y después quita esta dirección.",
+      "numberAndCodeNeeded": "Introduce el número y el código que recibiste.",
+      "passwordNeeded": "Introduce tu contraseña para confirmar esto.",
+      "passwordWrong": "Esa contraseña no es correcta.",
+      "primaryEmailStays": "Esa es tu dirección principal. Haz principal otra dirección antes de eliminarla.",
+      "secondFactorNeeded": "Introduce un código de tu método de verificación en dos pasos para confirmar esto.",
+      "signInAgain": "Por tu seguridad, inicia sesión de nuevo para continuar.",
+      "signInRequired": "Inicia sesión para hacer esto.",
+      "textCodesNeedVerifiedPhone": "Los códigos por mensaje de texto requieren primero un número de teléfono principal verificado.",
+      "textsNotSetUp": "Los mensajes de texto aún no están configurados en este sitio, así que aquí no se pueden verificar números de teléfono.",
+      "undoLinkEmailStays": "A esa dirección se envió un enlace para deshacer tu cambio reciente de dirección de correo. Seguirá en tu cuenta hasta que ese enlace caduque.",
+      "verifyBeforePrimary": "Verifica ese número antes de hacerlo principal.",
+      "fields": {
+        "invalidEmail": "Eso no parece una dirección de correo.",
+        "invalidPhone": "Eso no parece un número de teléfono.",
+        "invalidPostalCode": "Ese código postal no parece correcto para el país elegido.",
+        "labelTaken": "Otra entrada ya tiene esa etiqueta. Usa una distinta.",
+        "onePrimaryAddress": "Solo una dirección puede ser la principal.",
+        "onePrimaryPhone": "Solo un número puede ser el principal.",
+        "primaryNeedsVerified": "Solo un número verificado puede ser el principal.",
+        "required": "Se dejó vacío un campo obligatorio.",
+        "unique": "Eso ya está en uso."
+      },
+      "phoneVerifiedElsewhere": "Ese número ya está verificado en otra cuenta. Si es tuyo, contáctanos."
+    },
+    "authUI": {
+      "core": {
+        "errors": {
+          "generic": "Algo salió mal. Inténtalo de nuevo.",
+          "sessionExpired": "Vuelve a iniciar sesión para continuar.",
+          "permissionDenied": "No tienes permiso para realizar esta acción.",
+          "rateLimited": "Demasiados intentos. Espera y vuelve a intentarlo.",
+          "popupBlocked": "Permite las ventanas emergentes en tu navegador y vuelve a iniciar sesión.",
+          "popupTimeout": "Se agotó el tiempo para iniciar sesión. Inténtalo de nuevo.",
+          "passkeyFailed": "No se pudo iniciar sesión con tu clave de acceso. Inténtalo de nuevo o usa otro método.",
+          "walletFailed": "No se pudo completar la solicitud de la cartera. Revisa tu cartera e inténtalo de nuevo.",
+          "copyFailed": "No se pudo copiar. Inténtalo de nuevo.",
+          "imageUploadFailed": "No se pudo subir la imagen. Prueba con otra imagen.",
+          "imageDeleteFailed": "No se pudo eliminar la imagen. Inténtalo de nuevo.",
+          "roleHasMembers": "Asigna otro rol a los miembros antes de eliminar este rol."
+        },
+        "auth": {
+          "callbackAccountLinkedTitle": "Cuenta vinculada",
+          "callbackAccountLinkedDescription": "Tu cuenta ahora está conectada.",
+          "callbackAccountLinkConflictTitle": "Esta cuenta ya está vinculada",
+          "callbackAccountLinkConflictDescription": "La cuenta del proveedor pertenece a otro usuario o no se puede vincular de forma segura.",
+          "callbackCancelledTitle": "Autenticación cancelada",
+          "callbackCancelledDescription": "No se realizó ningún cambio. Puedes volver a intentarlo cuando quieras.",
+          "callbackFailedTitle": "No se pudo completar la autenticación",
+          "callbackFailedDescription": "No se pudo verificar la respuesta. Vuelve a la pantalla de inicio de sesión e inténtalo de nuevo.",
+          "callbackContinue": "Continuar",
+          "callbackEmailVerifiedTitle": "Correo electrónico verificado",
+          "callbackEmailVerifiedDescription": "Tu correo electrónico está verificado. Puedes continuar con tu cuenta.",
+          "callbackEmailNotVerifiedTitle": "Verifica primero tu correo electrónico",
+          "callbackEmailNotVerifiedDescription": "Antes de iniciar sesión, revisa tu bandeja de entrada en busca de un enlace de verificación.",
+          "callbackExpiredLinkTitle": "Este enlace ha caducado",
+          "callbackExpiredLinkDescription": "Solicita un nuevo enlace y usa el mensaje más reciente de tu bandeja de entrada.",
+          "callbackGenericErrorTitle": "Algo salió mal",
+          "callbackGenericErrorDescription": "No se pudo completar la solicitud. Vuelve a la pantalla de inicio de sesión e inténtalo de nuevo.",
+          "callbackGenericSuccessTitle": "Todo listo",
+          "callbackGenericSuccessDescription": "La autenticación se completó correctamente.",
+          "callbackMissingEmailTitle": "Correo electrónico no disponible",
+          "callbackMissingEmailDescription": "El proveedor no proporcionó un correo electrónico. Prueba con otro método de inicio de sesión.",
+          "callbackPasswordResetTitle": "Contraseña restablecida",
+          "callbackPasswordResetDescription": "Tu contraseña ha sido restablecida. Inicia sesión con tu nueva contraseña.",
+          "callbackSignupCompleteTitle": "Cuenta creada",
+          "callbackSignupCompleteDescription": "Tu cuenta está lista. Puedes continuar.",
+          "callbackSignupDisabledTitle": "Registro no disponible",
+          "callbackSignupDisabledDescription": "No se pueden crear cuentas nuevas con este método de inicio de sesión. Prueba a iniciar sesión en su lugar.",
+          "callbackViewAccountSettings": "Ajustes de la cuenta",
+          "account": "Cuenta",
+          "alreadyHaveAnAccount": "¿Ya tienes una cuenta?",
+          "alreadyVerifiedYourEmail": "¿Ya verificaste tu correo electrónico?",
+          "confirmPassword": "Confirmar contraseña",
+          "confirmPasswordPlaceholder": "Confirma tu contraseña",
+          "checkYourEmail": "Revisa tu correo electrónico para ver el enlace de verificación",
+          "checkYourEmailTitle": "Revisa tu correo electrónico",
+          "continueWith": "Continuar con {provider}",
+          "email": "Correo electrónico",
+          "emailPlaceholder": "nombre@ejemplo.com",
+          "fieldRequired": "Este campo es obligatorio",
+          "forgotPassword": "Olvidé mi contraseña",
+          "forgotPasswordLink": "¿Olvidaste tu contraseña?",
+          "hidePassword": "Ocultar contraseña",
+          "invalidEmail": "Introduce un correo electrónico válido",
+          "invalidResetPasswordToken": "Token de restablecimiento de contraseña no válido",
+          "name": "Nombre",
+          "namePlaceholder": "Nombre",
+          "needToCreateAnAccount": "¿Necesitas crear una cuenta?",
+          "newPassword": "Nueva contraseña",
+          "newPasswordPlaceholder": "Nueva contraseña",
+          "openEmailProvider": "Abrir {provider}",
+          "or": "O",
+          "optional": " (opcional)",
+          "password": "Contraseña",
+          "passwordCompromised": "Esta contraseña ha aparecido en una filtración de datos. Elige otra contraseña.",
+          "passwordFair": "Aceptable",
+          "passwordGood": "Buena",
+          "passwordPlaceholder": "Contraseña",
+          "passwordResetEmailSent": "Correo de restablecimiento de contraseña enviado",
+          "passwordResetErrorDescription": "No se pudo restablecer tu contraseña. Inténtalo de nuevo.",
+          "passwordResetSuccess": "Contraseña restablecida correctamente",
+          "passwordResetSuccessDescription": "La contraseña se restableció correctamente. Ya puedes iniciar sesión con tu nueva contraseña.",
+          "passwordStrength": "Seguridad de la contraseña",
+          "passwordStrong": "Fuerte",
+          "passwordWeak": "Débil",
+          "passwordsDoNotMatch": "Las contraseñas no coinciden",
+          "rememberMe": "Mantener sesión iniciada",
+          "tooLong": "No puede tener más de {max} caracteres",
+          "tooShort": "Debe tener al menos {min} caracteres",
+          "rememberYourPassword": "¿Recordaste tu contraseña?",
+          "resend": "Reenviar",
+          "resendIn": "Reenviar en {seconds} s",
+          "resetLinkSentTo": "Hemos enviado un enlace de restablecimiento de contraseña a {email}",
+          "resetPassword": "Restablecer contraseña",
+          "sendResetLink": "Enviar enlace de restablecimiento",
+          "scanToOpenEmailProvider": "Escanea el código para abrir {provider} en tu teléfono",
+          "showPassword": "Mostrar contraseña",
+          "signIn": "Iniciar sesión",
+          "signOut": "Cerrar sesión",
+          "signUp": "Registrarse",
+          "verificationEmailSent": "¡Correo de verificación enviado!",
+          "verifyEmail": "Verificar correo electrónico"
+        },
+        "settings": {
+          "account": "Cuenta",
+          "accountUnlinked": "Vinculación de cuenta eliminada",
+          "active": "Activo",
+          "activeSessions": "Sesiones activas",
+          "reauthenticationTitle": "Inicia sesión de nuevo",
+          "reauthenticationDescription": "Inicia sesión de nuevo para verificar tu identidad antes de continuar.",
+          "reauthenticationAction": "Iniciar sesión de nuevo",
+          "avatar": "Avatar",
+          "currentSession": "Sesión actual",
+          "avatarChangedSuccess": "Avatar cambiado correctamente",
+          "avatarDeletedSuccess": "Avatar eliminado correctamente",
+          "changeAvatar": "Cambiar avatar",
+          "deleteAvatar": "Eliminar avatar",
+          "link": "Vincular",
+          "linkedAccounts": "Cuentas vinculadas",
+          "lastAccountUnlinkingDisabled": "Vincula otro método de inicio de sesión antes de desvincular esta cuenta.",
+          "linkProvider": "Vincular cuenta de {provider}",
+          "cancel": "Cancelar",
+          "copyToClipboard": "Copiar al portapapeles",
+          "copiedToClipboard": "Copiado al portapapeles",
+          "changeEmail": "Cambiar correo electrónico",
+          "changeEmailSuccess": "Revisa tu correo electrónico para confirmar el cambio",
+          "changePassword": "Cambiar contraseña",
+          "changePasswordSuccess": "Contraseña cambiada correctamente",
+          "currentPassword": "Contraseña actual",
+          "currentPasswordPlaceholder": "Introduce tu contraseña actual",
+          "dangerZone": "Zona de peligro",
+          "delete": "Eliminar",
+          "optional": "Opcional",
+          "profileUpdatedSuccess": "Perfil actualizado correctamente",
+          "revoke": "Revocar",
+          "revokeSession": "Revocar sesión",
+          "revokeSessionSuccess": "Sesión revocada correctamente",
+          "signOutOtherDevices": "Cerrar sesión en otros dispositivos",
+          "signOutOtherDevicesDescription": "Se cerrará tu sesión en todos los dispositivos excepto en este.",
+          "signOutOtherDevicesSuccess": "Se cerró correctamente la sesión en otros dispositivos",
+          "signOutEverywhere": "Cerrar sesión en todas partes",
+          "signOutEverywhereDescription": "Se cerrará tu sesión en este dispositivo y en todos los demás.",
+          "saveChanges": "Guardar cambios",
+          "setPassword": "Establecer contraseña",
+          "setPasswordDescription": "Todavía no tienes una contraseña. Solicita un enlace de restablecimiento para establecer una.",
+          "security": "Seguridad",
+          "settings": "Ajustes",
+          "time": "Hora",
+          "unlinkProvider": "Desvincular {provider}",
+          "updateEmail": "Actualizar correo electrónico",
+          "updatePassword": "Actualizar contraseña",
+          "uploadAvatar": "Subir avatar",
+          "userProfile": "Perfil de usuario"
+        }
+      },
+      "plugins": {
+        "magicLink": {
+          "magicLink": "Enlace mágico",
+          "sendMagicLink": "Enviar enlace mágico",
+          "magicLinkSent": "Revisa tu correo electrónico para ver el enlace mágico",
+          "magicLinkSentTo": "Hemos enviado un enlace mágico a {email}"
+        },
+        "emailOtp": {
+          "emailOtp": "Código por correo electrónico",
+          "sendCode": "Enviar código",
+          "code": "Código",
+          "verifyCode": "Verificar código",
+          "codeSentTo": "Hemos enviado un código a {email}",
+          "codeLengthMismatch": "Introduce el código de {length} dígitos",
+          "useDifferentEmail": "Usar otro correo electrónico",
+          "codeSent": "Código enviado",
+          "emailVerified": "Correo electrónico verificado",
+          "confirmCurrentEmail": "Confirmar correo electrónico actual",
+          "confirmNewEmail": "Confirmar nuevo correo electrónico",
+          "confirmEmailDescription": "Introduce el código enviado a {email} para completar el cambio"
+        },
+        "twoFactor": {
+          "twoFactor": "Autenticación de dos factores",
+          "twoFactorDescription": "Añade un segundo paso al inicio de sesión para que una contraseña robada no sea suficiente",
+          "enableTwoFactor": "Activar autenticación de dos factores",
+          "disableTwoFactor": "Desactivar autenticación de dos factores",
+          "twoFactorEnabled": "La autenticación de dos factores está activada",
+          "twoFactorDisabled": "La autenticación de dos factores está desactivada",
+          "passwordConfirmation": "Introduce tu contraseña para continuar",
+          "chooseEnrollmentMethod": "Elige cómo quieres confirmar tus futuros inicios de sesión",
+          "authenticatorApp": "Aplicación de autenticación",
+          "authenticatorAppDescription": "Usa un código cambiante de una aplicación de autenticación",
+          "deliveredCode": "Código por correo electrónico o SMS",
+          "deliveredCodeDescription": "Recibe un código nuevo cada vez que inicies sesión",
+          "scanQrCode": "Escanea esto con tu aplicación de autenticación",
+          "setupKey": "¿No puedes escanear? Introduce esta clave en su lugar",
+          "setupKeyCopied": "Clave de configuración copiada",
+          "setupKeyCopyFailed": "No se pudo copiar la clave de configuración. Selecciónala y cópiala manualmente.",
+          "authenticatorCode": "Código de autenticación",
+          "authenticatorCodeDescription": "Introduce el código de tu aplicación de autenticación",
+          "emailedCode": "Código que te enviamos",
+          "emailedCodeDescription": "Te hemos enviado un código por correo electrónico o mensaje de texto. Introdúcelo para completar el inicio de sesión",
+          "sendEmailCode": "Enviarme un código",
+          "backupCode": "Código de recuperación",
+          "backupCodeDescription": "Introduce uno de tus códigos de recuperación guardados",
+          "backupCodes": "Códigos de recuperación",
+          "backupCodesForWebsite": "Códigos de recuperación para {website}",
+          "backupCodesDescription": "Guarda estos códigos en un lugar seguro. Cada código funciona una vez si pierdes tu autenticador.",
+          "backupCodesCopied": "Códigos de recuperación copiados",
+          "backupCodesCopyFailed": "No se pudieron copiar los códigos de recuperación. Selecciónalos y cópialos manualmente.",
+          "downloadBackupCodes": "Descargar .txt",
+          "printBackupCodes": "Imprimir",
+          "regenerateBackupCodes": "Regenerar códigos de recuperación",
+          "backupCodesRegenerated": "Se han creado nuevos códigos de recuperación. Los códigos antiguos ya no funcionan.",
+          "useAuthenticator": "Usar aplicación de autenticación",
+          "useEmailedCode": "Usar un código que te enviamos",
+          "useBackupCode": "Usar código de recuperación",
+          "trustDevice": "Confiar en este dispositivo",
+          "trustDeviceDescription": "Omitir el segundo paso en este dispositivo en el futuro",
+          "verify": "Verificar",
+          "codeLengthMismatch": "Introduce el código de {length} dígitos",
+          "backToSignIn": "Volver a iniciar sesión",
+          "done": "Listo"
+        },
+        "passkey": {
+          "passkey": "Passkey",
+          "addPasskey": "Añadir passkey",
+          "deletePasskey": "Eliminar passkey {name}",
+          "deletePasskeyTitle": "Eliminar passkey",
+          "deletePasskeyWarning": "Esta acción no se puede deshacer. Tendrás que añadir este passkey de nuevo antes de poder usarlo otra vez para iniciar sesión.",
+          "passkeys": "Passkeys",
+          "passkeysDescription": "Crea un passkey para el acceso seguro a tu cuenta.",
+          "noPasskeys": "No hay passkeys",
+          "name": "Nombre",
+          "renamePasskey": "Renombrar passkey",
+          "renamePasskeySuccess": "Passkey renombrado"
+        },
+        "lastLoginMethod": {
+          "lastUsed": "Usado por última vez",
+          "lastUsedShort": "Última vez"
+        }
+      }
+    },
+    "zone": {
+      "title": "Este dispositivo está en otra zona horaria",
+      "description": "Tu cuenta muestra las horas de {account} y este dispositivo usa la hora de {device}.",
+      "use": "Usar la hora de {device}",
+      "keep": "Mantener {account}",
+      "failed": "No se pudo cambiar tu zona horaria. Cámbiala en las preferencias de tu cuenta."
+    }
+  }
+}
