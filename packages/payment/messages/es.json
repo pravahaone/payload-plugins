@@ -1,0 +1,90 @@
+{
+  "payment": {
+    "check": {
+      "payable": "Extienda el cheque a nombre de {payee}.",
+      "mailTo": "Envíelo por correo a:",
+      "noDetails": "Pregúntenos a nombre de quién extender el cheque."
+    },
+    "zelle": {
+      "sendTo": "Envíe por Zelle a {handle}.",
+      "shownAs": "Su banco mostrará al destinatario como {name}.",
+      "scan": "O escanee el código con la aplicación de su banco.",
+      "scanOnly": "Escanee el código con la aplicación de su banco."
+    },
+    "paypal": {
+      "link": "Pague con PayPal desde el enlace siguiente."
+    },
+    "bankTransfer": {
+      "onRequest": "Pídanos los datos bancarios.",
+      "onRequestFrom": "Pídanos los datos bancarios: {contact}.",
+      "detail": "{label}: {value}",
+      "accountName": "Titular de la cuenta",
+      "bankName": "Banco",
+      "routingNumber": "Número de ruta",
+      "accountNumber": "Número de cuenta",
+      "swift": "SWIFT"
+    },
+    "cash": {
+      "inPerson": "Pague en efectivo cuando venga."
+    },
+    "methods": {
+      "cash": "Efectivo",
+      "check": "Cheque",
+      "bank-transfer": "Transferencia bancaria",
+      "zelle": "Zelle",
+      "paypal": "PayPal",
+      "other": "Otro"
+    },
+    "report": {
+      "heading": "¿Pagó por Zelle o con cheque?",
+      "intro": "Díganos qué envió para que podamos encontrarlo. Aparecerá como pagado cuando nuestro banco lo reciba.",
+      "giftHeading": "¿Donó por Zelle o con cheque?",
+      "giftIntro": "Díganos qué envió para que podamos encontrarlo y enviarle su recibo. Se registra como donación cuando nuestro banco lo reciba.",
+      "method": "Cómo pagó",
+      "amount": "Importe enviado",
+      "restIsGift": "Lo que exceda lo que debo es una donación",
+      "zelleNumber": "Número de transacción",
+      "zelleNumberHint": "En la aplicación de su banco, en los detalles del pago: por ejemplo, once dígitos, o nueve o doce letras y dígitos.",
+      "payerName": "Nombre en la cuenta de origen (opcional)",
+      "checkNumber": "Número de cheque",
+      "routing": "Número de ruta",
+      "routingHint": "Los nueve dígitos en la parte inferior izquierda del cheque.",
+      "accountLast4": "Últimos cuatro dígitos de la cuenta",
+      "accountLast4Hint": "Solo los últimos cuatro. Nunca pedimos el número de cuenta completo.",
+      "writtenOn": "Fecha del cheque",
+      "bank": "Banco (opcional)",
+      "submit": "Enviar",
+      "submitting": "Enviando…",
+      "failed": "No se pudo enviar. Inténtelo de nuevo.",
+      "thanks": "Gracias. Aparecerá como pagado cuando nuestro banco lo reciba.",
+      "zelleSent": "Nos dijo que envió {amount} por Zelle el {date}, transacción {reference}. Aparecerá como pagado cuando nuestro banco lo reciba.",
+      "checkSent": "Nos dijo que el cheque número {reference} por {amount} está en camino ({date}). Aparecerá como pagado cuando se deposite.",
+      "withdraw": "Retirarlo",
+      "withdrawing": "Retirando…",
+      "withdrawn": "Retirado.",
+      "giftsOnTheWay": "Donaciones en camino",
+      "giftOnTheWay": "{amount} por {method}, informado el {date}: se registra cuando nuestro banco lo reciba.",
+      "giftNotFound": "{amount} por Zelle, número {reference}, nos lo indicó el {date}: nuestro banco no muestra ningún pago con ese número. Revíselo, retírelo y vuelva a indicárnoslo."
+    },
+    "refusals": {
+      "signInRequired": "Inicie sesión para informarnos de un pago.",
+      "reportNotFound": "No hay nada suyo que pagar ahí.",
+      "methodNotTaken": "Aquí no aceptamos pagos de esa forma.",
+      "amount": "Indique cuánto envió.",
+      "nothingOwing": "No hay nada pendiente ahí.",
+      "zelleNumber": "Escriba el número de transacción que su banco muestra para el pago.",
+      "check": {
+        "routing": "Ese número de ruta no es uno que use un banco.",
+        "accountLast4": "Escriba los últimos cuatro dígitos de la cuenta del cheque.",
+        "number": "Escriba el número del cheque tal como aparece impreso.",
+        "writtenOn": "Escriba la fecha escrita en el cheque."
+      },
+      "referenceTaken": "Ese número ya está registrado para otro pago. Si es suyo, contáctenos.",
+      "reportNotOpen": "Ese aviso ya no está abierto.",
+      "notTheirs": "No puede registrar pagos ahí."
+    },
+    "records": {
+      "reports": "{count, plural, one {# pago informado} other {# pagos informados}}"
+    }
+  }
+}

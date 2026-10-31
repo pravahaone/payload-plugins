@@ -1,0 +1,165 @@
+{
+  "name": "@pravahaone/payload-payment",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Payments for Payload: the card processor as an adapter a host configures, the account's one processor customer, the webhook route every module's handlers register on, the payments inbox for money that arrives outside the processor, and the ways to pay a site publishes, worded in every language.",
+  "keywords": [
+    "cms",
+    "payload",
+    "payload-plugin",
+    "payments",
+    "pravaha",
+    "stripe"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/payment#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/payment"
+  },
+  "files": [
+    "dist",
+    "messages"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api/index.ts",
+    "./client": "./src/client/index.ts",
+    "./client/react": "./src/client/react/index.ts",
+    "./lib": "./src/lib/index.ts",
+    "./messages": "./src/messages.ts",
+    "./options": "./src/resolved-options.ts",
+    "./roles": "./src/roles.ts",
+    "./types": "./src/types.ts",
+    "./translations/languages/all": "./src/translations/index.ts",
+    "./translations/languages/*": "./src/translations/languages/*.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./api": {
+        "types": "./dist/api/index.d.ts",
+        "import": "./dist/api/index.js",
+        "default": "./dist/api/index.js"
+      },
+      "./client": {
+        "types": "./dist/client/index.d.ts",
+        "import": "./dist/client/index.js",
+        "default": "./dist/client/index.js"
+      },
+      "./client/react": {
+        "types": "./dist/client/react/index.d.ts",
+        "import": "./dist/client/react/index.js",
+        "default": "./dist/client/react/index.js"
+      },
+      "./lib": {
+        "types": "./dist/lib/index.d.ts",
+        "import": "./dist/lib/index.js",
+        "default": "./dist/lib/index.js"
+      },
+      "./messages": {
+        "types": "./dist/messages.d.ts",
+        "import": "./dist/messages.js",
+        "default": "./dist/messages.js"
+      },
+      "./options": {
+        "types": "./dist/resolved-options.d.ts",
+        "import": "./dist/resolved-options.js",
+        "default": "./dist/resolved-options.js"
+      },
+      "./roles": {
+        "types": "./dist/roles.d.ts",
+        "import": "./dist/roles.js",
+        "default": "./dist/roles.js"
+      },
+      "./types": {
+        "types": "./dist/types.d.ts",
+        "import": "./dist/types.js",
+        "default": "./dist/types.js"
+      },
+      "./translations/languages/all": {
+        "types": "./dist/translations/index.d.ts",
+        "import": "./dist/translations/index.js",
+        "default": "./dist/translations/index.js"
+      },
+      "./translations/languages/*": {
+        "types": "./dist/translations/languages/*.d.ts",
+        "import": "./dist/translations/languages/*.js",
+        "default": "./dist/translations/languages/*.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types:fallback && pnpm run check:types && pnpm run check:types:untyped",
+    "check:types": "pnpm run generate:types && tsc --noEmit",
+    "check:types:fallback": "node ../../tools/scripts/fallback-types.mjs --check",
+    "check:types:untyped": "tsc --noEmit -p tsconfig.untyped.json",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "generate:fallback": "node ../../tools/scripts/fallback-types.mjs",
+    "generate:types": "pnpm payload generate:types",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "payload": "PAYLOAD_CONFIG_PATH=dev/payload.config.ts payload",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit && pnpm run test:int",
+    "test:int": "vitest run --config vitest.int.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@date-fns/tz": "catalog:",
+    "@pravahaone/payload-messaging": "workspace:*",
+    "@pravahaone/shared": "workspace:*",
+    "@stripe/stripe-js": "catalog:",
+    "croner": "catalog:",
+    "csv-parse": "catalog:",
+    "date-fns": "catalog:",
+    "stripe": "catalog:"
+  },
+  "devDependencies": {
+    "@payloadcms/db-postgres": "catalog:payload",
+    "@payloadcms/translations": "catalog:payload",
+    "@payloadcms/ui": "catalog:payload",
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
+    "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@typescript/native": "catalog:",
+    "payload": "catalog:payload",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@payloadcms/translations": "catalog:peers",
+    "@payloadcms/ui": "catalog:peers",
+    "@tanstack/react-query": "catalog:peers",
+    "payload": "catalog:peers",
+    "react": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/react-query": {
+      "optional": true
+    }
+  }
+}

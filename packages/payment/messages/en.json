@@ -1,0 +1,90 @@
+{
+  "payment": {
+    "check": {
+      "payable": "Make your check payable to {payee}.",
+      "mailTo": "Mail it to:",
+      "noDetails": "Ask us whom to make a check out to."
+    },
+    "zelle": {
+      "sendTo": "Send by Zelle to {handle}.",
+      "shownAs": "Your bank will show the recipient as {name}.",
+      "scan": "Or scan the code with your bank’s app.",
+      "scanOnly": "Scan the code with your bank’s app."
+    },
+    "paypal": {
+      "link": "Pay with PayPal from the link below."
+    },
+    "bankTransfer": {
+      "onRequest": "Ask us for the bank details.",
+      "onRequestFrom": "Ask us for the bank details: {contact}.",
+      "detail": "{label}: {value}",
+      "accountName": "Account name",
+      "bankName": "Bank",
+      "routingNumber": "Routing number",
+      "accountNumber": "Account number",
+      "swift": "SWIFT"
+    },
+    "cash": {
+      "inPerson": "Pay in cash when you come."
+    },
+    "methods": {
+      "cash": "Cash",
+      "check": "Check",
+      "bank-transfer": "Bank transfer",
+      "zelle": "Zelle",
+      "paypal": "PayPal",
+      "other": "Other"
+    },
+    "report": {
+      "heading": "Paid by Zelle or check?",
+      "intro": "Tell us what you sent so we can find it. It shows as paid once our bank has it.",
+      "giftHeading": "Gave by Zelle or check?",
+      "giftIntro": "Tell us what you sent so we can find it and send your receipt. It is recorded as a gift once our bank has it.",
+      "method": "How you paid",
+      "amount": "Amount sent",
+      "restIsGift": "Anything over what I owe is a gift",
+      "zelleNumber": "Transaction number",
+      "zelleNumberHint": "In your bank’s app, on the payment’s details: for example eleven digits, or nine or twelve letters and digits.",
+      "payerName": "Name on the account it came from (optional)",
+      "checkNumber": "Check number",
+      "routing": "Routing number",
+      "routingHint": "The nine digits at the bottom left of the check.",
+      "accountLast4": "Last four digits of the account",
+      "accountLast4Hint": "Only the last four. We never ask for the whole account number.",
+      "writtenOn": "Date on the check",
+      "bank": "Bank (optional)",
+      "submit": "Tell us",
+      "submitting": "Sending…",
+      "failed": "That did not go through. Try again.",
+      "thanks": "Thank you. It shows as paid once our bank has it.",
+      "zelleSent": "You told us you sent {amount} by Zelle on {date}, transaction {reference}. It shows as paid once our bank has it.",
+      "checkSent": "You told us check number {reference} for {amount} is on its way ({date}). It shows as paid once it is deposited.",
+      "withdraw": "Take it back",
+      "withdrawing": "Taking it back…",
+      "withdrawn": "Taken back.",
+      "giftsOnTheWay": "Gifts on their way",
+      "giftOnTheWay": "{amount} by {method}, told us {date}: recorded once our bank has it.",
+      "giftNotFound": "{amount} by Zelle, number {reference}, told us {date}: our bank shows no payment with that number. Check it, take this back, and tell us again."
+    },
+    "refusals": {
+      "signInRequired": "Sign in to tell us about a payment.",
+      "reportNotFound": "There is nothing of yours to pay toward there.",
+      "methodNotTaken": "We do not take payments that way here.",
+      "amount": "Say how much you sent.",
+      "nothingOwing": "Nothing is owing there.",
+      "zelleNumber": "Type the transaction number your bank shows for the payment.",
+      "check": {
+        "routing": "That routing number is not one a bank uses.",
+        "accountLast4": "Type the last four digits of the account the check is from.",
+        "number": "Type the check’s number as printed on it.",
+        "writtenOn": "Type the date written on the check."
+      },
+      "referenceTaken": "That number is already recorded against another payment. If it is yours, contact us.",
+      "reportNotOpen": "That report is no longer open.",
+      "notTheirs": "You may not record payments there."
+    },
+    "records": {
+      "reports": "{count, plural, one {# reported payment} other {# reported payments}}"
+    }
+  }
+}

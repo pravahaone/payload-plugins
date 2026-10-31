@@ -1,0 +1,317 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import type { Payload } from 'payload'
+
+import { EXAMPLE_BANK } from '../dev/bank'
+import { stripeBankFeed } from '../src'
+
+const NOW = Date.now()
+
+/** A paged list as the SDK's auto-pagination reads it. */
+const paged = <T>(items: T[]) => ({
+  async *[Symbol.asyncIterator]() {
+    yield* items
+  },
+})
+
+/** A payload whose payment options hold a Stripe adapter over `client`, and a key-value store. */
+const payloadOver = (
+  client: unknown,
+  publishableKey?: string,
+  kv = new Map<string, unknown>(),
+) =>
+  ({
+    collections: {},
+    config: {
+      custom: {
+        'pravaha.payment': {
+          stripe: { client: () => client, publishableKey },
+        },
+      },
+    },
+    kv: {
+      get: async (key: string) => kv.get(key) ?? null,
+      set: async (key: string, value: unknown) => {
+        kv.set(key, value)
+      },
+    },
+    logger: { warn: vi.fn() },
+  }) as unknown as Payload
+
+const accountsAt = (
+  ...accounts: {
+    id: string
+    next?: null | number
+    status?: string
+    subscribed?: boolean
+  }[]
+) =>
+  accounts.map(({ id, next = null, status = 'active', subscribed = true }) => ({
+    id,
+    permissions: ['transactions'],
+    status,
+    subscriptions: subscribed ? ['transactions'] : [],
+    transaction_refresh: {
+      id: `fctxnref_${id}`,
+      next_refresh_available_at: next,
+      status: next === null ? 'pending' : 'succeeded',
+    },
+  }))
+
+describe('the Stripe bank feed', () => {
+  it('reads the own account’s linked accounts, subscribing the new and fetching again when Stripe allows', async () => {
+    const client = {
+      customers: {
+        search: vi.fn(() => paged([{ id: 'cus_own' }])),
+      },
+      financialConnections: {
+        accounts: {
+          list: vi.fn(() =>
+            paged(
+              accountsAt(
+                { id: 'fca_new', subscribed: false },
+                { id: 'fca_due', next: Math.floor(NOW / 1000) - 60 },
+                { id: 'fca_later', next: Math.floor(NOW / 1000) + 3600 },
+                { id: 'fca_fetching', next: null },
+                { id: 'fca_gone', status: 'disconnected' },
+              ),
+            ),
+          ),
+          refresh: vi.fn(async () => ({})),
+          subscribe: vi.fn(async () => ({})),
+        },
+        transactions: {
+          list: vi.fn(({ account }: { account: string }) =>
+            paged([
+              {
+                amount: 5000,
+                currency: 'usd',
+                description: `Zelle payment from SAM LEE 2501021345${account.length}`,
+                id: `fctxn_${account}`,
+                status: 'pending',
+                transacted_at: Math.floor(NOW / 1000),
+              },
+            ]),
+          ),
+        },
+      },
+    }
+    const feed = stripeBankFeed({ profile: EXAMPLE_BANK })
+    const found = await feed.transactions({
+      payload: payloadOver(client),
+      since: new Date(NOW - 30 * 24 * 60 * 60 * 1000),
+    })
+
+    expect(client.customers.search).toHaveBeenCalledWith({
+      query: "metadata['pravaha_bank_feed']:'own-account'",
+    })
+    expect(client.financialConnections.accounts.subscribe.mock.calls).toEqual([
+      ['fca_new', { features: ['transactions'] }],
+    ])
+    expect(client.financialConnections.accounts.refresh.mock.calls).toEqual([
+      ['fca_due', { features: ['transactions'] }],
+    ])
+    expect(found.map(({ id }) => id)).toEqual([
+      'fctxn_fca_new',
+      'fctxn_fca_due',
+      'fctxn_fca_later',
+      'fctxn_fca_fetching',
+    ])
+    expect(feed).toMatchObject({
+      key: 'feed:stripe',
+      refreshedBy: ['financial_connections.account.refreshed_transactions'],
+    })
+  })
+
+  it('lists only what refreshes after the last one read in full changed, and the whole window once a day', async () => {
+    const list = vi.fn((_params: Record<string, unknown>) => paged([]))
+    const client = {
+      customers: { search: vi.fn(() => paged([{ id: 'cus_own' }])) },
+      financialConnections: {
+        accounts: {
+          list: vi.fn(() =>
+            paged(
+              accountsAt(
+                { id: 'fca_done', next: Math.floor(NOW / 1000) + 3600 },
+                { id: 'fca_running', next: null },
+                { id: 'fca_stale', next: Math.floor(NOW / 1000) + 3600 },
+              ),
+            ),
+          ),
+          refresh: vi.fn(async () => ({})),
+          subscribe: vi.fn(async () => ({})),
+        },
+        transactions: { list },
+      },
+    }
+    const today = new Date(NOW).toISOString()
+    const kv = new Map<string, unknown>([
+      [
+        'payment:bank-feed:fca_done',
+        { after: 'fctxnref_0', fullReadAt: today },
+      ],
+      [
+        'payment:bank-feed:fca_running',
+        { after: 'fctxnref_1', fullReadAt: today },
+      ],
+      [
+        'payment:bank-feed:fca_stale',
+        {
+          after: 'fctxnref_2',
+          fullReadAt: new Date(NOW - 25 * 60 * 60 * 1000).toISOString(),
+        },
+      ],
+    ])
+    const since = new Date(NOW - 30 * 24 * 60 * 60 * 1000)
+    await stripeBankFeed({ profile: EXAMPLE_BANK }).transactions({
+      payload: payloadOver(client, undefined, kv),
+      since,
+    })
+
+    expect(list.mock.calls.map(([params]) => params)).toEqual([
+      {
+        account: 'fca_done',
+        limit: 100,
+        transaction_refresh: { after: 'fctxnref_0' },
+      },
+      {
+        account: 'fca_running',
+        limit: 100,
+        transaction_refresh: { after: 'fctxnref_1' },
+      },
+      {
+        account: 'fca_stale',
+        limit: 100,
+        transacted_at: { gte: Math.floor(since.getTime() / 1000) },
+      },
+    ])
+    // A finished refresh moves the cursor; one still running leaves it.
+    expect(kv.get('payment:bank-feed:fca_done')).toEqual({
+      after: 'fctxnref_fca_done',
+      fullReadAt: today,
+    })
+    expect(kv.get('payment:bank-feed:fca_running')).toEqual({
+      after: 'fctxnref_1',
+      fullReadAt: today,
+    })
+    expect(kv.get('payment:bank-feed:fca_stale')).toMatchObject({
+      after: 'fctxnref_fca_stale',
+    })
+  })
+
+  it('shows every linked account, read or not, and when each was last fetched', async () => {
+    const client = {
+      customers: { search: vi.fn(() => paged([{ id: 'cus_own' }])) },
+      financialConnections: {
+        accounts: {
+          list: vi.fn(() =>
+            paged([
+              {
+                display_name: 'Business Checking',
+                id: 'fca_1',
+                institution_name: 'Example Bank',
+                last4: '6823',
+                status: 'active',
+                transaction_refresh: {
+                  last_attempted_at: 1791335104,
+                  next_refresh_available_at: 1791338704,
+                  status: 'succeeded',
+                },
+              },
+              {
+                display_name: null,
+                id: 'fca_2',
+                institution_name: 'Example Bank',
+                last4: '6831',
+                status: 'inactive',
+                transaction_refresh: null,
+              },
+            ]),
+          ),
+        },
+      },
+    }
+    expect(
+      await stripeBankFeed({ profile: EXAMPLE_BANK }).accounts({
+        payload: payloadOver(client),
+      }),
+    ).toEqual([
+      {
+        id: 'fca_1',
+        institution: 'Example Bank',
+        last4: '6823',
+        name: 'Business Checking',
+        refreshStatus: 'succeeded',
+        refreshedAt: '2026-10-07T01:05:04.000Z',
+        status: 'active',
+      },
+      {
+        id: 'fca_2',
+        institution: 'Example Bank',
+        last4: '6831',
+        name: null,
+        refreshStatus: null,
+        refreshedAt: null,
+        status: 'inactive',
+      },
+    ])
+  })
+
+  it('links under the own-account customer, made the first time, asking for transactions only', async () => {
+    const client = {
+      customers: {
+        create: vi.fn(async () => ({ id: 'cus_new' })),
+        search: vi.fn(() => paged([])),
+      },
+      financialConnections: {
+        sessions: {
+          create: vi.fn(async () => ({ client_secret: 'fcsess_secret' })),
+        },
+      },
+    }
+    const link = await stripeBankFeed({ profile: EXAMPLE_BANK }).link({
+      payload: payloadOver(client, 'pk_test_1'),
+    })
+    expect(link).toEqual({
+      clientSecret: 'fcsess_secret',
+      processor: 'stripe',
+      publishableKey: 'pk_test_1',
+    })
+    expect(client.customers.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: { pravaha_bank_feed: 'own-account' },
+      }),
+    )
+    expect(client.financialConnections.sessions.create).toHaveBeenCalledWith({
+      account_holder: { customer: 'cus_new', type: 'customer' },
+      filters: {
+        account_subcategories: ['checking', 'savings'],
+        country: 'US',
+      },
+      permissions: ['transactions'],
+      prefetch: ['transactions'],
+    })
+    await expect(
+      stripeBankFeed({ profile: EXAMPLE_BANK }).link({
+        payload: payloadOver(client),
+      }),
+    ).rejects.toThrow('publishable key')
+  })
+
+  it('refuses a link session that comes back without a client secret, rather than handing the browser none', async () => {
+    const client = {
+      customers: {
+        create: vi.fn(async () => ({ id: 'cus_new' })),
+        search: vi.fn(() => paged([])),
+      },
+      financialConnections: {
+        sessions: { create: vi.fn(async () => ({ client_secret: null })) },
+      },
+    }
+    await expect(
+      stripeBankFeed({ profile: EXAMPLE_BANK }).link({
+        payload: payloadOver(client, 'pk_test_1'),
+      }),
+    ).rejects.toThrow('without a client secret')
+  })
+})

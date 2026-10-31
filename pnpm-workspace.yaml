@@ -24,6 +24,12 @@ catalog:
   '@tanstack/react-pacer': ^0.24.1
   '@tanstack/react-query': ^5.104.5
   bowser: ^2.14.1
+  # Reading a job's cron schedule (payment's bank feed). Exact, Payload's
+  # own, as a library a workspace shares with Payload enters.
+  croner: 10.0.1
+  # Exact: the version Payload's import-export plugin depends on, so one copy.
+  csv-parse: 7.0.2
+  date-fns: ^4.4.0
   # A day and a clock time in a zone (core's `dayInZone`, `instantInZone`).
   # Exact, as a library two workspaces share enters.
   '@date-fns/tz': 1.5.0
@@ -45,6 +51,9 @@ catalog:
   next-intl: ^4.14.9
   rimraf: ^6.1.3
   sharp: ^0.35.5
+  stripe: ^23.0.1
+  # Stripe.js: the store's card form and the bank feed's account link.
+  '@stripe/stripe-js': ^10.1.0
   tailwindcss: ^4.3.3
   vitest: ^5.0.5
   zod: ^4.6.7

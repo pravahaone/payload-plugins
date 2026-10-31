@@ -190,6 +190,9 @@ catalogs:
     '@noble/hashes':
       specifier: 2.4.0
       version: 2.4.0
+    '@stripe/stripe-js':
+      specifier: ^10.1.0
+      version: 10.2.0
     '@swc/cli':
       specifier: ^0.8.1
       version: 0.8.1
@@ -217,6 +220,15 @@ catalogs:
     bowser:
       specifier: ^2.14.1
       version: 2.15.0
+    croner:
+      specifier: 10.0.1
+      version: 10.0.1
+    csv-parse:
+      specifier: 7.0.2
+      version: 7.0.2
+    date-fns:
+      specifier: ^4.4.0
+      version: 4.4.0
     eslint-plugin-better-tailwindcss:
       specifier: 4.10.0
       version: 4.10.0
@@ -277,6 +289,9 @@ catalogs:
     sharp:
       specifier: ^0.35.5
       version: 0.35.5
+    stripe:
+      specifier: ^23.0.1
+      version: 23.1.0
     tailwindcss:
       specifier: ^4.3.3
       version: 4.3.3
@@ -632,6 +647,88 @@ importers:
       '@swc/core':
         specifier: 'catalog:'
         version: 1.16.20(@swc/helpers@0.5.23)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.5
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      payload:
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@typescript/typescript6@6.0.2)(graphql@16.14.2)(supports-color@7.2.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.3
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.4)
+
+  packages/payment:
+    dependencies:
+      '@date-fns/tz':
+        specifier: 'catalog:'
+        version: 1.5.0
+      '@pravahaone/payload-messaging':
+        specifier: workspace:*
+        version: link:../messaging
+      '@pravahaone/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@stripe/stripe-js':
+        specifier: 'catalog:'
+        version: 10.2.0
+      croner:
+        specifier: 'catalog:'
+        version: 10.0.1
+      csv-parse:
+        specifier: 'catalog:'
+        version: 7.0.2
+      date-fns:
+        specifier: 'catalog:'
+        version: 4.4.0
+      stripe:
+        specifier: 'catalog:'
+        version: 23.1.0(@types/node@26.6.5)
+    devDependencies:
+      '@payloadcms/db-postgres':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@libsql/client@0.14.0)(@opentelemetry/api@1.9.1)(kysely@0.29.7)(payload@4.0.0-beta.4)(supports-color@7.2.0)
+      '@payloadcms/translations':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4
+      '@payloadcms/ui':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.4)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      '@pravahaone/oxlint-config':
+        specifier: workspace:*
+        version: link:../../tools/oxlint-config
+      '@pravahaone/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@swc/cli':
+        specifier: 'catalog:'
+        version: 0.8.1(@swc/core@1.16.20)(chokidar@5.0.0)(supports-color@7.2.0)
+      '@swc/core':
+        specifier: 'catalog:'
+        version: 1.16.20(@swc/helpers@0.5.23)
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.104.5(@types/react@19.3.0)(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.5
@@ -3451,6 +3548,10 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
+  '@stripe/stripe-js@10.2.0':
+    resolution: {integrity: sha512-C0F6LKxvsa9ONtxfJ4JG/vo8XjramVyy7tOZNZvoaZkw0M82OTm9LD3Ifcvw0QMDI7qPA14h+IP3qagkuC3b2Q==}
+    engines: {node: '>=12.16'}
+
   '@swc/cli@0.8.1':
     resolution: {integrity: sha512-L+ACCGHCiS0VqHVep/INLVnvRvJ2XooQFLZq4L8snhxw1jsqz+XRcY313UsyPVturPPE1shW3jic7rt3qEQTSQ==}
     engines: {node: '>= 20.19.0'}
@@ -4504,6 +4605,9 @@ packages:
 
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
+
+  csv-parse@7.0.2:
+    resolution: {integrity: sha512-uKZghv9UmPkMVLYy//KZ9HFAIJsl7wkhoEdIL0+rhuSY9pZQlhaeGEDPIe+/w7eh81MOql8Q/9+inAGWG6ZHYA==}
 
   data-uri-to-buffer@4.0.1:
     resolution: {integrity: sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==}
@@ -6813,6 +6917,15 @@ packages:
   strip-json-comments@5.0.3:
     resolution: {integrity: sha512-1tB5mhVo7U+ETBKNf92xT4hrQa3pm0MZ0PQvuDnWgAAGHDsfp4lPSpiS6psrSiet87wyGPh9ft6wmhOMQ0hDiw==}
     engines: {node: '>=14.16'}
+
+  stripe@23.1.0:
+    resolution: {integrity: sha512-fVUfMSfTPoukfoV//MUKAx2+YxyKmYaYtnAL9VkfnHfaPNQylFdWZMD+zgUFerI8rjbaiER8Vzj2XEUQ2AhAsQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
 
   strnum@2.5.1:
     resolution: {integrity: sha512-UM4nTLWzQiDBseVxUGxN0wJzIk0UU89Qi7pKXz9qISo+lhviJikTuikBsK/oFRlpvYHvSdz0TVoLyQ+sEpYwxA==}
@@ -9498,6 +9611,8 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
+  '@stripe/stripe-js@10.2.0': {}
+
   '@swc/cli@0.8.1(@swc/core@1.16.20)(chokidar@5.0.0)(supports-color@7.2.0)':
     dependencies:
       '@swc/core': 1.16.20(@swc/helpers@0.5.23)
@@ -10456,6 +10571,8 @@ snapshots:
   cssfilter@0.0.10: {}
 
   csstype@3.2.3: {}
+
+  csv-parse@7.0.2: {}
 
   data-uri-to-buffer@4.0.1: {}
 
@@ -13359,6 +13476,10 @@ snapshots:
   strip-json-comments@3.1.1: {}
 
   strip-json-comments@5.0.3: {}
+
+  stripe@23.1.0(@types/node@26.6.5):
+    optionalDependencies:
+      '@types/node': 26.6.5
 
   strnum@2.5.1:
     dependencies:

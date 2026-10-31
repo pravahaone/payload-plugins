@@ -1,0 +1,13 @@
+{
+  "reportNotFound": {
+    "subject": "Nous n’avons pas encore trouvé votre paiement Zelle",
+    "heading": "Nous n’avons pas encore trouvé votre paiement Zelle",
+    "body": "Vous nous avez indiqué avoir envoyé {amount} par Zelle avec le numéro de transaction {reference}. {days, plural, one {Un jour ouvré plus tard} other {# jours ouvrés plus tard}}, notre banque n’affiche aucun paiement portant ce numéro.",
+    "check": "Vérifiez le numéro dans l’historique Zelle de votre banque et indiquez-le-nous de nouveau depuis votre compte. Si vous l’avez envoyé depuis un autre compte, ou pas encore, vous pouvez payer par l’un des moyens proposés dans votre compte.",
+    "button": "Ouvrir mon compte",
+    "settled": "Si cela a déjà été réglé avec nous, vous n’avez rien d’autre à faire.",
+    "for": "Pour",
+    "amount": "Montant",
+    "number": "Numéro"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "reportNotFound": {
+    "subject": "We have not found your Zelle payment yet",
+    "heading": "We have not found your Zelle payment yet",
+    "body": "You told us you sent {amount} by Zelle with the transaction number {reference}. {days, plural, one {One business day on} other {# business days on}}, our bank shows no payment with that number.",
+    "check": "Please check the number in your bank’s Zelle activity and tell us again from your account. If you sent it from another account, or have not sent it yet, you can pay any way your account offers.",
+    "button": "Open my account",
+    "settled": "If this has already been sorted out with us, there is nothing more to do.",
+    "for": "For",
+    "amount": "Amount",
+    "number": "Number"
+  }
+}

@@ -1,0 +1,227 @@
+import { parse as parseCsvText } from 'csv-parse/sync'
+import { isValid, parse } from 'date-fns'
+
+import { minorOf, minorUnitsOf } from './format-amount'
+import type { PaymentMethod } from './payment-methods'
+
+/**
+ * How one bank's activity export is read. A profile is
+ * data, not branches: where the columns are, how a date is written, which
+ * rows are money coming in, and per method which rows they are and what the
+ * description yields. A site with another bank passes its own.
+ */
+export type BankProfile = {
+  /**
+   * Columns by position, from zero. A header is never trusted: a bank may
+   * write fewer header cells than it writes fields in a row.
+   */
+  columns: {
+    /** Signed, in the currency's main unit, e.g. `150.00` or `-12.50`. */
+    amount: number
+    description: number
+    /** The column that says credit or debit, where the export has one. */
+    direction?: number
+    postingDate: number
+    /** The bank's own kind of transaction, where the export has one. */
+    type?: number
+  }
+  /** The value of `columns.direction` on a row of money coming in. */
+  creditValue?: string
+  currency: string
+  /** How `columns.postingDate` is written. */
+  dateFormat: 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD'
+  /** Rows before the first transaction. */
+  headerRows: number
+  key: string
+  label: string
+  /** The first rule whose types and pattern a row matches names its method. */
+  methods: readonly BankMethodRule[]
+}
+
+/** Which rows of an export are one payment method's, and what they say. */
+type BankMethodRule = {
+  method: PaymentMethod
+  /**
+   * Run against the description. A first group is the payer's name, a
+   * second the payment's reference. For display and matching only: the
+   * row's key never depends on it.
+   */
+  pattern: RegExp
+  /** Values of `columns.type`; any type when empty or absent. */
+  types?: readonly string[]
+}
+
+/** One row of money coming in, as a profile read it. */
+type BankRow = {
+  /** In the smallest unit of `currency`. */
+  amount: number
+  currency: string
+  description: string
+  /**
+   * What makes the row the same row when the export is downloaded again:
+   * posting date, amount and the description with its whitespace
+   * collapsed, and a count where one file holds the same three twice.
+   * Never the parsed reference, which a row may not have.
+   */
+  key: string
+  method: PaymentMethod
+  payerName: null | string
+  /** An ISO date, at noon UTC so no timezone moves it to another day. */
+  postedAt: string
+  /** The fields of the row as the export wrote them. */
+  raw: string[]
+  reference: null | string
+}
+
+/** What a profile made of an export: the rows to record, and what it passed over. */
+export type BankCsvReading = {
+  rows: BankRow[]
+  /** Rows of money coming in that no method rule matched. */
+  unrecognized: number
+}
+
+/**
+ * Returns a CSV text as rows of fields, read by `csv-parse`: quoted fields
+ * may hold commas, newlines and doubled quotes, a quote inside an unquoted
+ * field is kept as written, and rows with no value are dropped.
+ */
+export const parseCsv = (text: string): string[][] =>
+  parseCsvText(text, {
+    bom: true,
+    // A bank export may mix line endings.
+    record_delimiter: ['\r\n', '\n', '\r'],
+    relax_column_count: true,
+    relax_quotes: true,
+    skip_empty_lines: true,
+    skip_records_with_empty_values: true,
+  })
+
+const collapse = (value: string): string => value.replace(/\s+/g, ' ').trim()
+
+/** Each profile's date order, as `date-fns` reads it; one or two digits for a day or month. */
+const DATE_PATTERNS = {
+  'DD/MM/YYYY': 'd/M/yyyy',
+  'MM/DD/YYYY': 'M/d/yyyy',
+  'YYYY-MM-DD': 'yyyy/M/d',
+} as const satisfies Record<BankProfile['dateFormat'], string>
+
+/** A posting date in the profile's order, `/` or `-` between its parts, as noon UTC that day; nothing for a date that is not one. */
+const isoDate = (
+  value: string,
+  format: BankProfile['dateFormat'],
+): null | string => {
+  const date = parse(
+    value.trim().replaceAll('-', '/'),
+    DATE_PATTERNS[format],
+    new Date(0),
+  )
+  return isValid(date)
+    ? new Date(
+        Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12),
+      ).toISOString()
+    : null
+}
+
+/** `150.00`, `1,250.5` or `$75` as the smallest unit of the currency (`minorUnitsOf`). */
+const minorUnits = (value: string, currency: string): null | number => {
+  const units = minorUnitsOf(currency)
+  const cleaned = value.replace(/[^0-9.-]/g, '')
+  const digits = Math.round(Math.log10(units))
+  const pattern = digits ? `^-?\\d+(\\.\\d{1,${digits}})?$` : '^-?\\d+$'
+  return new RegExp(pattern).test(cleaned) ? minorOf(cleaned, currency) : null
+}
+
+/**
+ * The payments a bank export holds, read by a profile: rows of money coming
+ * in that one of the profile's method rules recognizes. Everything else in
+ * the statement (debits, card settlements, deposits) is not the inbox's
+ * and is counted, never recorded.
+ */
+export const readBankCsv = (
+  text: string,
+  profile: BankProfile,
+): BankCsvReading => {
+  const { columns } = profile
+  const seen = new Map<string, number>()
+  const rows: BankRow[] = []
+  let unrecognized = 0
+
+  for (const raw of parseCsv(text).slice(profile.headerRows)) {
+    const amount = minorUnits(raw[columns.amount] ?? '', profile.currency)
+    const postedAt = isoDate(raw[columns.postingDate] ?? '', profile.dateFormat)
+    if (amount === null || postedAt === null || amount <= 0) continue
+    if (
+      columns.direction !== undefined &&
+      profile.creditValue !== undefined &&
+      (raw[columns.direction] ?? '').trim().toUpperCase() !==
+        profile.creditValue.toUpperCase()
+    ) {
+      continue
+    }
+
+    const description = collapse(raw[columns.description] ?? '')
+    const type =
+      columns.type === undefined ? '' : (raw[columns.type] ?? '').trim()
+    const matched = matchBankDescription(profile, description, type)
+    if (!matched) {
+      unrecognized += 1
+      continue
+    }
+
+    const base = `${postedAt.slice(0, 10)}|${amount}|${description}`
+    const count = (seen.get(base) ?? 0) + 1
+    seen.set(base, count)
+    rows.push({
+      amount,
+      currency: profile.currency,
+      description,
+      key: count === 1 ? base : `${base}|${count}`,
+      postedAt,
+      raw,
+      ...matched,
+    })
+  }
+  return { rows, unrecognized }
+}
+
+/** What a profile's method rules make of one credit's description. */
+type BankMatch = Pick<BankRow, 'method' | 'payerName' | 'reference'>
+
+/**
+ * Returns what the first of a profile's method rules that a credit's
+ * description matches yields. `type` is the bank's own kind of the row
+ * where the source has one; a source with none (a bank feed) is matched on
+ * the description alone, so a rule's `types` do not apply to it.
+ */
+export const matchBankDescription = (
+  profile: Pick<BankProfile, 'methods'>,
+  description: string,
+  type?: string,
+): BankMatch | null => {
+  const text = collapse(description)
+  for (const rule of profile.methods) {
+    if (type !== undefined && rule.types?.length && !rule.types.includes(type))
+      continue
+    const match = rule.pattern.exec(text)
+    if (!match) continue
+    return {
+      method: rule.method,
+      payerName: match[1] ? collapse(match[1]) : null,
+      reference: match[2] ?? null,
+    }
+  }
+  return null
+}
+
+/**
+ * Returns a payer as a source knows them, in one spelling: what a confirmed
+ * pairing is remembered by. A source that has something steadier than a name
+ * (an account id, a recurring-payment id) passes it as the handle.
+ */
+export const payerIdentity = (
+  method: PaymentMethod,
+  handle: null | string | undefined,
+): null | string => {
+  const spelled = collapse(handle ?? '').toLowerCase()
+  return spelled ? `${method}:${spelled}` : null
+}

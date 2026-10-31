@@ -1,0 +1,13 @@
+{
+  "reportNotFound": {
+    "subject": "Aún no hemos encontrado su pago por Zelle",
+    "heading": "Aún no hemos encontrado su pago por Zelle",
+    "body": "Nos indicó que envió {amount} por Zelle con el número de transacción {reference}. {days, plural, one {Un día hábil después} other {# días hábiles después}}, nuestro banco no muestra ningún pago con ese número.",
+    "check": "Revise el número en la actividad de Zelle de su banco y vuelva a indicárnoslo desde su cuenta. Si lo envió desde otra cuenta o aún no lo ha enviado, puede pagar de cualquiera de las formas que ofrece su cuenta.",
+    "button": "Abrir mi cuenta",
+    "settled": "Si esto ya se ha resuelto con nosotros, no tiene que hacer nada más.",
+    "for": "Para",
+    "amount": "Importe",
+    "number": "Número"
+  }
+}

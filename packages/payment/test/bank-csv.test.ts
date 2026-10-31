@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest'
+
+import { EXAMPLE_BANK } from '../dev/bank'
+import {
+  feedTransactionOf,
+  matchBankDescription,
+  parseCsv,
+  payerIdentity,
+  readBankCsv,
+} from '../src'
+
+// The three shapes a Zelle credit takes in the example bank's export: a
+// seven-cell header over eight-field rows, a blank balance on the same-day
+// row, the reference in either alphabet after one space or two.
+const HEADER = 'Direction,Posted,Description,Amount,Type,Balance,Slip'
+const OTHER_BANK_UPPER =
+  'CREDIT,09/18/2026,"ZELLE PAYMENT FROM JANE Q PUBLIC 2ZK0K9HFGHWB",150.00,P2P_FROM_OTHER_BANK, ,,'
+const OTHER_BANK_MIXED =
+  'CREDIT,09/15/2026,"Zelle payment from RAVI EXAMPLE  CTIabLZmZM1O",75.00,P2P_FROM_OTHER_BANK,64544.77,,'
+const SAME_BANK =
+  'CREDIT,09/10/2026,"Zelle payment from Maria Sample 30761847296",108.00,P2P_CREDIT,58843.92,,'
+
+const csv = (...rows: string[]) => [HEADER, ...rows].join('\n')
+
+describe('parseCsv', () => {
+  it('reads quoted fields with commas, doubled quotes and line breaks', () => {
+    expect(parseCsv('a,"b, ""c""",d\r\n"two\nlines",,\n\n')).toEqual([
+      ['a', 'b, "c"', 'd'],
+      ['two\nlines', '', ''],
+    ])
+  })
+})
+
+describe('a stray quote', () => {
+  it('in a payer’s name keeps the lines after it', () => {
+    expect(
+      parseCsv(
+        [
+          '01/05/2026,Zelle from JOHN 5" DOE ref ABC,50.00',
+          '01/06/2026,Zelle from ANA ref DEF,20.00',
+          '01/07/2026,Zelle from LEE ref GHI,30.00',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      ['01/05/2026', 'Zelle from JOHN 5" DOE ref ABC', '50.00'],
+      ['01/06/2026', 'Zelle from ANA ref DEF', '20.00'],
+      ['01/07/2026', 'Zelle from LEE ref GHI', '30.00'],
+    ])
+  })
+})
+
+describe('a bank profile', () => {
+  it('reads the three shapes of a Zelle credit by position', () => {
+    const { rows, unrecognized } = readBankCsv(
+      csv(OTHER_BANK_UPPER, OTHER_BANK_MIXED, SAME_BANK),
+      EXAMPLE_BANK,
+    )
+    expect(unrecognized).toBe(0)
+    expect(
+      rows.map(({ amount, method, payerName, postedAt, reference }) => ({
+        amount,
+        method,
+        payerName,
+        postedAt: postedAt.slice(0, 10),
+        reference,
+      })),
+    ).toEqual([
+      {
+        amount: 15000,
+        method: 'zelle',
+        payerName: 'JANE Q PUBLIC',
+        postedAt: '2026-09-18',
+        reference: '2ZK0K9HFGHWB',
+      },
+      {
+        amount: 7500,
+        method: 'zelle',
+        payerName: 'RAVI EXAMPLE',
+        postedAt: '2026-09-15',
+        // Kept as the bank wrote it; the inbox matches it case folded.
+        reference: 'CTIabLZmZM1O',
+      },
+      {
+        amount: 10800,
+        method: 'zelle',
+        payerName: 'Maria Sample',
+        postedAt: '2026-09-10',
+        reference: '30761847296',
+      },
+    ])
+  })
+
+  it('reads an amount in the smallest unit of the profile’s currency', () => {
+    const amounts = (currency: string, amount: string) =>
+      readBankCsv(
+        csv(
+          `CREDIT,09/18/2026,"ZELLE PAYMENT FROM JANE Q PUBLIC 2ZK0K9HFGHWB",${amount},P2P_FROM_OTHER_BANK, ,,`,
+        ),
+        { ...EXAMPLE_BANK, currency },
+      ).rows.map((row) => row.amount)
+    expect(amounts('JPY', '2500')).toEqual([2500])
+    expect(amounts('JPY', '2500.50')).toEqual([])
+    expect(amounts('KWD', '1.250')).toEqual([1250])
+    expect(amounts('USD', '1.250')).toEqual([])
+  })
+
+  it('keys a row by date, amount and description, never by the balance', () => {
+    const sameDay = readBankCsv(csv(OTHER_BANK_UPPER), EXAMPLE_BANK).rows[0]!
+    // The same row downloaded later: the balance is filled in.
+    const later = readBankCsv(
+      csv(OTHER_BANK_UPPER.replace(', ,,', ',61200.10,,')),
+      EXAMPLE_BANK,
+    ).rows[0]!
+    expect(later.key).toBe(sameDay.key)
+    expect(sameDay.key).toBe(
+      '2026-09-18|15000|ZELLE PAYMENT FROM JANE Q PUBLIC 2ZK0K9HFGHWB',
+    )
+    // Spacing is collapsed in the key; case is kept.
+    expect(readBankCsv(csv(OTHER_BANK_MIXED), EXAMPLE_BANK).rows[0]!.key).toBe(
+      '2026-09-15|7500|Zelle payment from RAVI EXAMPLE CTIabLZmZM1O',
+    )
+  })
+
+  it('never lets a parsed reference decide what is a duplicate', () => {
+    // No reference: a twelve-letter surname fits the reference's pattern.
+    const first =
+      'CREDIT,09/01/2026,"Zelle payment from ANNA BARTHOLOMEWS",50.00,P2P_CREDIT,100.00,,'
+    const second =
+      'CREDIT,10/01/2026,"Zelle payment from ANNA BARTHOLOMEWS",50.00,P2P_CREDIT,150.00,,'
+    const { rows } = readBankCsv(csv(first, second), EXAMPLE_BANK)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.reference).toBe('BARTHOLOMEWS')
+    expect(rows[0]!.key).not.toBe(rows[1]!.key)
+  })
+
+  it('reads a row with no reference for its name alone', () => {
+    const { rows } = readBankCsv(
+      csv(
+        'CREDIT,09/02/2026,"Zelle payment from LI WEI",20.00,P2P_CREDIT,1.00,,',
+      ),
+      EXAMPLE_BANK,
+    )
+    expect(rows[0]).toMatchObject({ payerName: 'LI WEI', reference: null })
+  })
+
+  it('tells two identical rows of one file apart, the same way every time', () => {
+    const twice = csv(SAME_BANK, SAME_BANK)
+    const keys = readBankCsv(twice, EXAMPLE_BANK).rows.map((row) => row.key)
+    expect(new Set(keys).size).toBe(2)
+    expect(readBankCsv(twice, EXAMPLE_BANK).rows.map((row) => row.key)).toEqual(
+      keys,
+    )
+  })
+
+  it('reads a posting date with one-digit parts or dashes, and passes over one that is not a date', () => {
+    const zelle = (date: string) =>
+      `CREDIT,${date},"Zelle payment from ANNA BARTHOLOMEWS",50.00,P2P_CREDIT,100.00,,`
+    const { rows } = readBankCsv(
+      csv(zelle('9/4/2026'), zelle('09-05-2026'), zelle('02/30/2026')),
+      EXAMPLE_BANK,
+    )
+    expect(rows.map((row) => row.postedAt)).toEqual([
+      '2026-09-04T12:00:00.000Z',
+      '2026-09-05T12:00:00.000Z',
+    ])
+  })
+
+  it('passes over debits and counts the credits it does not recognize', () => {
+    const { rows, unrecognized } = readBankCsv(
+      csv(
+        'DEBIT,09/03/2026,"ELECTRIC COMPANY AUTOPAY",-210.44,ACH_DEBIT,900.00,,',
+        'CREDIT,09/04/2026,"DEPOSIT  ID NUMBER 123456",500.00,DEPOSIT,1400.00,,',
+        // A Zelle-looking description on another type is not a Zelle credit.
+        'CREDIT,09/05/2026,"Zelle payment from SOMEONE ELSE 12345678901",10.00,ACH_CREDIT,1410.00,,',
+        SAME_BANK,
+      ),
+      EXAMPLE_BANK,
+    )
+    expect(rows).toHaveLength(1)
+    expect(unrecognized).toBe(2)
+  })
+})
+
+describe('payerIdentity', () => {
+  it('spells a payer one way whatever the source’s case and spacing', () => {
+    expect(payerIdentity('zelle', 'JANE  Q PUBLIC')).toBe('zelle:jane q public')
+    expect(payerIdentity('zelle', ' jane q public ')).toBe(
+      'zelle:jane q public',
+    )
+    expect(payerIdentity('paypal', 'jane q public')).toBe(
+      'paypal:jane q public',
+    )
+    expect(payerIdentity('zelle', '  ')).toBeNull()
+  })
+})
+
+describe('a bank feed row', () => {
+  it('is matched on its description alone, having no type', () => {
+    expect(
+      matchBankDescription(
+        EXAMPLE_BANK,
+        'Zelle payment from RAVI EXAMPLE  CTIabLZmZM1O',
+      ),
+    ).toEqual({
+      method: 'zelle',
+      payerName: 'RAVI EXAMPLE',
+      reference: 'CTIabLZmZM1O',
+    })
+    expect(
+      matchBankDescription(EXAMPLE_BANK, 'REMOTE ONLINE DEPOSIT # 1'),
+    ).toBeNull()
+    // A statement row of another type is not a Zelle payment, whatever it says.
+    expect(
+      matchBankDescription(
+        EXAMPLE_BANK,
+        'Zelle payment from RAVI EXAMPLE CTIabLZmZM1O',
+        'ACH_CREDIT',
+      ),
+    ).toBeNull()
+  })
+
+  it('is read from a Financial Connections transaction as it was transacted', () => {
+    expect(
+      feedTransactionOf({
+        amount: 5000,
+        currency: 'usd',
+        description: 'Zelle payment from Maria Sample 30761847296',
+        id: 'fctxn_1',
+        status: 'pending',
+        transacted_at: 1791201600,
+      }),
+    ).toEqual({
+      amount: 5000,
+      currency: 'usd',
+      description: 'Zelle payment from Maria Sample 30761847296',
+      id: 'fctxn_1',
+      status: 'pending',
+      transactedAt: '2026-10-05T12:00:00.000Z',
+    })
+  })
+})
