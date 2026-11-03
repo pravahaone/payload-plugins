@@ -1,0 +1,171 @@
+{
+  "name": "@pravahaone/payload-subscription",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Subscriptions for Payload: subscribers with per-tag double opt-in consent, linked to an account where there is one, the do-not-mail list, issues that record every send and the job that delivers them in bulk, the provider webhook, and the subscriber pages for a Next.js host.",
+  "keywords": [
+    "cms",
+    "email",
+    "newsletter",
+    "payload",
+    "payload-plugin",
+    "pravaha",
+    "subscriptions"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/subscription#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/subscription"
+  },
+  "files": [
+    "dist",
+    "messages"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rsc": "./src/rsc/index.ts",
+    "./api": "./src/api/index.ts",
+    "./client/react": "./src/client/react/index.ts",
+    "./lib": "./src/lib/index.ts",
+    "./messages": "./src/messages.ts",
+    "./options": "./src/resolved-options.ts",
+    "./roles": "./src/roles.ts",
+    "./server": "./src/server/index.ts",
+    "./types": "./src/types.ts",
+    "./translations/languages/all": "./src/translations/index.ts",
+    "./translations/languages/*": "./src/translations/languages/*.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./rsc": {
+        "types": "./dist/rsc/index.d.ts",
+        "import": "./dist/rsc/index.js",
+        "default": "./dist/rsc/index.js"
+      },
+      "./api": {
+        "types": "./dist/api/index.d.ts",
+        "import": "./dist/api/index.js",
+        "default": "./dist/api/index.js"
+      },
+      "./client/react": {
+        "types": "./dist/client/react/index.d.ts",
+        "import": "./dist/client/react/index.js",
+        "default": "./dist/client/react/index.js"
+      },
+      "./lib": {
+        "types": "./dist/lib/index.d.ts",
+        "import": "./dist/lib/index.js",
+        "default": "./dist/lib/index.js"
+      },
+      "./messages": {
+        "types": "./dist/messages.d.ts",
+        "import": "./dist/messages.js",
+        "default": "./dist/messages.js"
+      },
+      "./options": {
+        "types": "./dist/resolved-options.d.ts",
+        "import": "./dist/resolved-options.js",
+        "default": "./dist/resolved-options.js"
+      },
+      "./roles": {
+        "types": "./dist/roles.d.ts",
+        "import": "./dist/roles.js",
+        "default": "./dist/roles.js"
+      },
+      "./server": {
+        "types": "./dist/server/index.d.ts",
+        "import": "./dist/server/index.js",
+        "default": "./dist/server/index.js"
+      },
+      "./types": {
+        "types": "./dist/types.d.ts",
+        "import": "./dist/types.js",
+        "default": "./dist/types.js"
+      },
+      "./translations/languages/all": {
+        "types": "./dist/translations/index.d.ts",
+        "import": "./dist/translations/index.js",
+        "default": "./dist/translations/index.js"
+      },
+      "./translations/languages/*": {
+        "types": "./dist/translations/languages/*.d.ts",
+        "import": "./dist/translations/languages/*.js",
+        "default": "./dist/translations/languages/*.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types:fallback && pnpm run check:types && pnpm run check:types:untyped",
+    "check:types": "pnpm run generate:types && tsc --noEmit",
+    "check:types:fallback": "node ../../tools/scripts/fallback-types.mjs --check",
+    "check:types:untyped": "tsc --noEmit -p tsconfig.untyped.json",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "generate:fallback": "node ../../tools/scripts/fallback-types.mjs",
+    "generate:types": "PAYLOAD_CONFIG_PATH=dev/payload.config.ts payload generate:types",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "payload": "PAYLOAD_CONFIG_PATH=dev/payload.config.ts payload",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit && pnpm run test:int",
+    "test:int": "vitest run --config vitest.int.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@pravahaone/payload-messaging": "workspace:*",
+    "@pravahaone/shared": "workspace:*",
+    "react-email": "catalog:",
+    "svix": "^2.8.0"
+  },
+  "devDependencies": {
+    "@payloadcms/db-postgres": "catalog:payload",
+    "@payloadcms/richtext-lexical": "catalog:payload",
+    "@payloadcms/translations": "catalog:payload",
+    "@payloadcms/ui": "catalog:payload",
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/payload-profile": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
+    "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@typescript/native": "catalog:",
+    "payload": "catalog:payload",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@payloadcms/richtext-lexical": "catalog:peers",
+    "@payloadcms/translations": "catalog:peers",
+    "@payloadcms/ui": "catalog:peers",
+    "@tanstack/react-query": "catalog:peers",
+    "payload": "catalog:peers",
+    "react": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/react-query": {
+      "optional": true
+    }
+  }
+}

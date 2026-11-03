@@ -1,0 +1,61 @@
+{
+  "subscription": {
+    "nav": {
+      "notifications": "Notificaciones",
+      "preferences": "Preferencias del boletín"
+    },
+    "common": {
+      "backToSite": "Volver al sitio",
+      "language": "Idioma de los boletines"
+    },
+    "confirm": {
+      "title": "Confirme su suscripción",
+      "intro": "Confirme que desea recibir los envíos que solicitó. No se enviará nada hasta que lo haga.",
+      "button": "Confirmar suscripción",
+      "working": "Confirmando su suscripción…",
+      "done": "Gracias. Su suscripción está confirmada.",
+      "doneNote": "Cada mensaje que enviamos incluye un enlace para darse de baja.",
+      "failed": "Ese enlace de confirmación ya no es válido. Los enlaces caducan a las 48 horas y solo pueden usarse una vez.",
+      "failedNote": "Si vuelve a suscribirse, recibirá un enlace nuevo."
+    },
+    "unsubscribe": {
+      "title": "Darse de baja",
+      "working": "Dándole de baja…",
+      "done": "Se ha dado de baja. Lamentamos que se vaya.",
+      "doneTag": "Se ha dado de baja de ese envío. Lamentamos que se vaya.",
+      "note": "Lo que ya se esté enviando puede tardar un poco en detenerse."
+    },
+    "signup": {
+      "email": "Correo electrónico",
+      "name": "Nombre (opcional)",
+      "tags": "¿Qué le gustaría recibir?",
+      "submit": "Suscribirse",
+      "consent": "Le enviaremos un enlace para confirmar. Puede darse de baja desde cualquier mensaje.",
+      "done": "Revise su correo y abra el enlace de confirmación. No recibirá nada hasta que lo haga.",
+      "chooseTag": "Elija al menos un envío.",
+      "captchaMissing": "La comprobación de que es usted una persona aún no ha terminado. Si aparece un desafío, complételo y vuelva a intentarlo.",
+      "captchaFailed": "La verificación falló. Complete el desafío e inténtelo de nuevo.",
+      "network": "No se pudo conectar con el servidor. Inténtelo de nuevo."
+    },
+    "preferences": {
+      "title": "Preferencias del boletín",
+      "description": "Elija qué le enviamos. Desmarcar algo surte efecto de inmediato; marcar algo nuevo envía primero un enlace de confirmación.",
+      "legend": "Envíos",
+      "pending": "(confirmación pendiente)",
+      "save": "Guardar preferencias",
+      "loadFailed": "No se pudo cargar la lista de envíos en este momento.",
+      "saveFailed": "No se pudieron guardar sus preferencias. Inténtelo de nuevo.",
+      "blocked": "No pudimos añadir: {tags}. Contáctenos si cree que es un error.",
+      "savedPending": "Guardado. Revise su correo y abra el enlace de confirmación para iniciar los envíos nuevos; no se envía nada hasta que lo haga.",
+      "saved": "Guardado.",
+      "network": "No se pudo conectar con el servidor. Inténtelo de nuevo."
+    },
+    "records": {
+      "subscribers": "{count, plural, one {# suscripción al boletín} other {# suscripciones al boletín}}"
+    },
+    "refusals": {
+      "linkInvalid": "Ese enlace de confirmación ya no es válido.",
+      "signInRequired": "Inicia sesión para hacer esto."
+    }
+  }
+}

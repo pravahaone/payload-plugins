@@ -1,0 +1,22 @@
+{
+  "confirm": {
+    "subject": "Confirme su suscripción",
+    "preview": "Un clic para empezar a recibir {tags} de {site}.",
+    "heading": "Confirme su suscripción",
+    "body": [
+      "Confirme que desea que {site} envíe {tags} a {email}. No se enviará nada hasta que lo haga."
+    ],
+    "button": "Confirmar suscripción",
+    "after": [
+      "El enlace funciona una sola vez y caduca en 48 horas. Si no pidió suscribirse, ignore este mensaje; ninguna suscripción comienza sin él."
+    ]
+  },
+  "link": {
+    "fallback": "O copie este enlace en su navegador:"
+  },
+  "digest": {
+    "subject": "{tag}: {count, plural, one {# novedad} other {# novedades}}",
+    "preheader": "Lo publicado en {tag} desde el {since, date, long}.",
+    "readMore": "Leer más"
+  }
+}

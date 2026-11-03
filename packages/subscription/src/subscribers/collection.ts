@@ -1,0 +1,93 @@
+import type { CollectionConfig } from 'payload'
+
+import { can } from '../access'
+import type { ResolvedSubscriptionOptions } from '../options'
+import { SUBSCRIBERS_SLUG } from '../slugs'
+import { groupLabel, tr } from '../translations/labels'
+import { confirmSubscriptionEndpoint } from './endpoints/confirm-subscription'
+import {
+  preferencesEndpoint,
+  preferencesReadEndpoint,
+} from './endpoints/preferences'
+import { subscribeEndpoint } from './endpoints/subscribe'
+import { unsubscribeEndpoint } from './endpoints/unsubscribe'
+import { unsubscribeRedirectEndpoint } from './endpoints/unsubscribe-redirect'
+import { consentFields } from './fields'
+
+/**
+ * The `subscribers` collection, one document per address: the consent record
+ * and the tokens, kept apart from accounts, so subscribing creates no account
+ * and a subscriber needs none. `account` links it to an account where there
+ * is one, for the member's own preference center. Managed with
+ * `manageSubscribers`.
+ */
+export const subscribersCollection = ({
+  slugs,
+  tags,
+}: ResolvedSubscriptionOptions): CollectionConfig => ({
+  slug: SUBSCRIBERS_SLUG,
+  access: {
+    create: can('manageSubscribers'),
+    delete: can('manageSubscribers'),
+    read: can('manageSubscribers'),
+    update: can('manageSubscribers'),
+  },
+  admin: {
+    defaultColumns: ['email', 'name', 'account', 'updatedAt'],
+    description: tr('subscription:subscribers.collectionDescription'),
+    group: groupLabel,
+    useAsTitle: 'email',
+  },
+  endpoints: [
+    subscribeEndpoint,
+    confirmSubscriptionEndpoint,
+    unsubscribeEndpoint,
+    // Same path, GET: one URL serves the provider's one-click POST and a
+    // person clicking a link; the GET only redirects.
+    unsubscribeRedirectEndpoint,
+    // The preference center: authenticated, so no captcha and no token.
+    preferencesReadEndpoint,
+    preferencesEndpoint,
+  ],
+  fields: [
+    {
+      name: 'email',
+      type: 'email',
+      required: true,
+      unique: true,
+      index: true,
+      admin: {
+        description: tr('subscription:subscribers.emailDescription'),
+      },
+      // One spelling per address, however it is written: two would mail
+      // one person twice, and a lookup could miss the subscriber that exists.
+      hooks: {
+        beforeValidate: [
+          ({ value }) =>
+            typeof value === 'string' ? value.trim().toLowerCase() : value,
+        ],
+      },
+    },
+    { name: 'name', type: 'text' },
+    {
+      name: 'preferredLocale',
+      type: 'text',
+      admin: {
+        description: tr('subscription:subscribers.preferredLocaleDescription'),
+      },
+    },
+    {
+      name: 'account',
+      type: 'relationship',
+      relationTo: slugs.users,
+      index: true,
+      admin: {
+        description: tr('subscription:subscribers.accountDescription'),
+      },
+      // In the records registry: a merge carries the row to the survivor.
+    },
+    ...consentFields(tags),
+  ],
+  timestamps: true,
+  versions: false,
+})

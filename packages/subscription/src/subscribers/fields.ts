@@ -1,0 +1,198 @@
+import type {
+  CollectionSlug,
+  Field,
+  Payload,
+  PayloadRequest,
+  TypedLocale,
+} from 'payload'
+
+import { canFieldLevel } from '../access'
+import { defaultLocaleOf } from '../locales'
+import { subscriptionOptions } from '../options'
+import { tr } from '../translations/labels'
+
+/**
+ * The access of a consent field no request writes; the subscriber endpoints
+ * write it with access overridden.
+ */
+const writtenByEndpoints = { create: () => false, update: () => false }
+
+/**
+ * Per-tag subscription rows. Status is per tag because consent is per
+ * tag: unsubscribing from one mailing must not drop the others, and
+ * "which list did they agree to, and when" is answered per list.
+ */
+const subscriptions = (tags: CollectionSlug): Field => ({
+  name: 'subscriptions',
+  type: 'array',
+  labels: {
+    plural: tr('subscription:subscribers.subscriptions'),
+    singular: tr('subscription:subscribers.subscription'),
+  },
+  admin: {
+    description: tr('subscription:subscribers.subscriptionsDescription'),
+  },
+  fields: [
+    {
+      name: 'tag',
+      type: 'relationship',
+      relationTo: tags,
+      required: true,
+    },
+    {
+      name: 'status',
+      type: 'select',
+      required: true,
+      defaultValue: 'pending',
+      options: [
+        {
+          label: tr('subscription:subscribers.statusPending'),
+          value: 'pending',
+        },
+        {
+          label: tr('subscription:subscribers.statusSubscribed'),
+          value: 'subscribed',
+        },
+        {
+          label: tr('subscription:subscribers.statusUnsubscribed'),
+          value: 'unsubscribed',
+        },
+      ],
+      // Written only by the endpoints, with access overridden: a row marked
+      // subscribed by hand would skip the confirmation the consent rests on.
+      access: writtenByEndpoints,
+      admin: {
+        description: tr('subscription:subscribers.statusDescription'),
+      },
+    },
+    {
+      name: 'requestedAt',
+      type: 'date',
+      admin: { date: { pickerAppearance: 'dayAndTime' } },
+    },
+    {
+      // The consent evidence: the moment the person proved they control
+      // the mailbox, which is what a complaint or a regulator asks about.
+      // Never overwritten on a later save.
+      name: 'confirmedAt',
+      type: 'date',
+      access: writtenByEndpoints,
+      admin: { date: { pickerAppearance: 'dayAndTime' } },
+    },
+    {
+      name: 'unsubscribedAt',
+      type: 'date',
+      admin: { date: { pickerAppearance: 'dayAndTime' } },
+    },
+    {
+      name: 'source',
+      type: 'text',
+      admin: {
+        description: tr('subscription:subscribers.sourceDescription'),
+      },
+    },
+  ],
+})
+
+/**
+ * Confirmation and unsubscribe tokens: bearer capabilities, since a
+ * subscriber may have no account. Never derived from the email, the row id
+ * or a hash of either (a derivable token lets anyone who can guess an
+ * address unsubscribe that person, or confirm a subscription they never
+ * asked for), and always from a CSPRNG.
+ *
+ * Hidden, as Payload hides its own reset and verification tokens: no read
+ * returns them, not even one past access that populates the row onto
+ * another document. The endpoints that redeem them query with
+ * `overrideAccess`, and the code that mails a token or checks for one reads
+ * it with `showHiddenFields`. They are read by those `manageIssueRecords`
+ * answers yes for.
+ */
+const readsTokens = canFieldLevel('manageIssueRecords')
+
+const tokens: Field[] = [
+  {
+    type: 'row',
+    fields: [
+      {
+        name: 'confirmationToken',
+        type: 'text',
+        hidden: true,
+        index: true,
+        access: { read: readsTokens },
+      },
+      {
+        name: 'confirmationExpiresAt',
+        type: 'date',
+        access: { read: readsTokens },
+        admin: {
+          date: { pickerAppearance: 'dayAndTime' },
+          readOnly: true,
+        },
+      },
+    ],
+  },
+  // Long-lived, in every mailing's unsubscribe link, and never rotated on
+  // use: a link in a two-year-old email must still work, or someone who
+  // cannot opt out reports the mail as spam instead.
+  {
+    name: 'unsubscribeToken',
+    type: 'text',
+    hidden: true,
+    index: true,
+    access: { read: readsTokens },
+  },
+]
+
+/** A subscriber's consent record and its tokens. */
+export const consentFields = (tags: CollectionSlug): Field[] => [
+  subscriptions(tags),
+  ...tokens,
+]
+
+/** A tag as the subscriber pages and endpoints read it. */
+export type SubscribableTag = {
+  id: number | string
+  newsletter?: { description?: string | null; frequency?: string | null } | null
+  slug: string
+  title: string
+}
+
+/** The tags people may subscribe to, by slug or all, in `locale`. */
+export const subscribableTags = async ({
+  locale,
+  payload,
+  req,
+  slugs,
+}: {
+  locale?: string
+  payload: Payload
+  req?: PayloadRequest
+  slugs?: readonly string[]
+}): Promise<SubscribableTag[]> => {
+  if (slugs?.length === 0) return []
+
+  const found = await payload.find({
+    collection: subscriptionOptions(payload).tags,
+    where: {
+      and: [
+        { 'newsletter.subscribable': { equals: true } },
+        ...(slugs ? [{ slug: { in: [...slugs] } }] : []),
+      ],
+    },
+    depth: 0,
+    limit: 100,
+    pagination: false,
+    ...(locale
+      ? {
+          locale: locale as TypedLocale,
+          fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
+        }
+      : {}),
+    sort: 'title',
+    overrideAccess: true,
+    req,
+  })
+
+  return found.docs as unknown as SubscribableTag[]
+}

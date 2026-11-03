@@ -1,0 +1,22 @@
+{
+  "confirm": {
+    "subject": "Confirm your subscription",
+    "preview": "One click to start receiving {tags} from {site}.",
+    "heading": "Confirm your subscription",
+    "body": [
+      "Confirm that you want {site} to send {tags} to {email}. Nothing is sent until you do."
+    ],
+    "button": "Confirm subscription",
+    "after": [
+      "The link works once and expires in 48 hours. If you did not ask to subscribe, ignore this message; no subscription starts without it."
+    ]
+  },
+  "link": {
+    "fallback": "Or copy this link into your browser:"
+  },
+  "digest": {
+    "subject": "{tag}: {count, plural, one {# new item} other {# new items}}",
+    "preheader": "What published under {tag} since {since, date, long}.",
+    "readMore": "Read more"
+  }
+}

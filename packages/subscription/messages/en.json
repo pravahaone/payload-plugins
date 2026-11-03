@@ -1,0 +1,61 @@
+{
+  "subscription": {
+    "nav": {
+      "notifications": "Notifications",
+      "preferences": "Newsletter preferences"
+    },
+    "common": {
+      "backToSite": "Back to the site",
+      "language": "Language for newsletters"
+    },
+    "confirm": {
+      "title": "Confirm your subscription",
+      "intro": "Confirm that you want to receive the mailings you asked for. Nothing is sent until you do.",
+      "button": "Confirm subscription",
+      "working": "Confirming your subscription…",
+      "done": "Thank you. Your subscription is confirmed.",
+      "doneNote": "Every message we send includes a link to unsubscribe.",
+      "failed": "That confirmation link is no longer valid. Links expire after 48 hours, and each one can be used once.",
+      "failedNote": "Subscribing again will send a fresh link."
+    },
+    "unsubscribe": {
+      "title": "Unsubscribe",
+      "working": "Unsubscribing…",
+      "done": "You have been unsubscribed. We are sorry to see you go.",
+      "doneTag": "You have been unsubscribed from that mailing. We are sorry to see you go.",
+      "note": "It may take a little while for anything already being sent to stop."
+    },
+    "signup": {
+      "email": "Email",
+      "name": "Name (optional)",
+      "tags": "What would you like to receive?",
+      "submit": "Subscribe",
+      "consent": "We will email you a link to confirm. You can unsubscribe from any message.",
+      "done": "Please check your email and open the confirmation link. You will not receive anything until you do.",
+      "chooseTag": "Please choose at least one mailing.",
+      "captchaMissing": "The check that you are a person has not finished. If a challenge is showing, complete it, then try again.",
+      "captchaFailed": "Verification failed. Please complete the challenge and try again.",
+      "network": "Could not reach the server. Please try again."
+    },
+    "preferences": {
+      "title": "Newsletter preferences",
+      "description": "Choose what we send you. Unchecking something takes effect right away; checking something new sends a confirmation link first.",
+      "legend": "Mailings",
+      "pending": "(confirmation pending)",
+      "save": "Save preferences",
+      "loadFailed": "Could not load the list of mailings right now.",
+      "saveFailed": "Could not save your preferences. Please try again.",
+      "blocked": "We could not add: {tags}. Contact us if you think this is wrong.",
+      "savedPending": "Saved. Check your email and open the confirmation link to start any new mailings; nothing is sent until you do.",
+      "saved": "Saved.",
+      "network": "Could not reach the server. Please try again."
+    },
+    "records": {
+      "subscribers": "{count, plural, one {# newsletter subscription} other {# newsletter subscriptions}}"
+    },
+    "refusals": {
+      "linkInvalid": "That confirmation link is no longer valid.",
+      "signInRequired": "Sign in to do this."
+    }
+  }
+}

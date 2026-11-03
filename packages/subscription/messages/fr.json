@@ -1,0 +1,61 @@
+{
+  "subscription": {
+    "nav": {
+      "notifications": "Notifications",
+      "preferences": "Préférences de la lettre d'information"
+    },
+    "common": {
+      "backToSite": "Retour au site",
+      "language": "Langue des lettres d'information"
+    },
+    "confirm": {
+      "title": "Confirmez votre abonnement",
+      "intro": "Confirmez que vous souhaitez recevoir les envois demandés. Rien n'est envoyé tant que vous ne l'avez pas fait.",
+      "button": "Confirmer l'abonnement",
+      "working": "Confirmation de votre abonnement…",
+      "done": "Merci. Votre abonnement est confirmé.",
+      "doneNote": "Chaque message que nous envoyons contient un lien de désabonnement.",
+      "failed": "Ce lien de confirmation n'est plus valide. Les liens expirent après 48 heures et ne servent qu'une fois.",
+      "failedNote": "Un nouvel abonnement enverra un nouveau lien."
+    },
+    "unsubscribe": {
+      "title": "Se désabonner",
+      "working": "Désabonnement en cours…",
+      "done": "Vous êtes désabonné. Nous regrettons votre départ.",
+      "doneTag": "Vous êtes désabonné de cet envoi. Nous regrettons votre départ.",
+      "note": "Ce qui est déjà en cours d'envoi peut mettre un peu de temps à s'arrêter."
+    },
+    "signup": {
+      "email": "Adresse e-mail",
+      "name": "Nom (facultatif)",
+      "tags": "Que souhaitez-vous recevoir ?",
+      "submit": "S'abonner",
+      "consent": "Nous vous enverrons un lien de confirmation. Vous pouvez vous désabonner depuis n'importe quel message.",
+      "done": "Consultez votre messagerie et ouvrez le lien de confirmation. Vous ne recevrez rien avant de l'avoir fait.",
+      "chooseTag": "Choisissez au moins un envoi.",
+      "captchaMissing": "La vérification que vous êtes une personne n’est pas terminée. Si un défi s’affiche, complétez-le, puis réessayez.",
+      "captchaFailed": "La vérification a échoué. Complétez le défi et réessayez.",
+      "network": "Impossible de joindre le serveur. Veuillez réessayer."
+    },
+    "preferences": {
+      "title": "Préférences de la lettre d'information",
+      "description": "Choisissez ce que nous vous envoyons. Décocher prend effet immédiatement ; cocher une nouveauté envoie d'abord un lien de confirmation.",
+      "legend": "Envois",
+      "pending": "(confirmation en attente)",
+      "save": "Enregistrer les préférences",
+      "loadFailed": "Impossible de charger la liste des envois pour le moment.",
+      "saveFailed": "Impossible d'enregistrer vos préférences. Veuillez réessayer.",
+      "blocked": "Impossible d'ajouter : {tags}. Contactez-nous si vous pensez qu'il s'agit d'une erreur.",
+      "savedPending": "Enregistré. Consultez votre messagerie et ouvrez le lien de confirmation pour démarrer les nouveaux envois ; rien n'est envoyé avant.",
+      "saved": "Enregistré.",
+      "network": "Impossible de joindre le serveur. Veuillez réessayer."
+    },
+    "records": {
+      "subscribers": "{count, plural, one {# abonnement à la lettre d'information} other {# abonnements à la lettre d'information}}"
+    },
+    "refusals": {
+      "linkInvalid": "Ce lien de confirmation n’est plus valide.",
+      "signInRequired": "Connectez-vous pour faire cela."
+    }
+  }
+}
