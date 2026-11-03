@@ -1,0 +1,152 @@
+{
+  "donation": {
+    "nav": {
+      "donations": "Donaciones"
+    },
+    "pages": {
+      "donate": "Donar",
+      "thanksTitle": "Gracias",
+      "thanksBody": "Gracias: tu donación está en camino. Recibirás el recibo por correo electrónico en breve.",
+      "toAccount": "Ir a tu cuenta",
+      "verifyTitle": "Verificar una carta de donación",
+      "loading": "Cargando…"
+    },
+    "donate": {
+      "loading": "Cargando…",
+      "minimum": "Introduce un importe de al menos {amount}.",
+      "checkoutFailed": "No se pudo iniciar el pago. Inténtalo de nuevo.",
+      "canceled": "El pago se canceló: no se ha cobrado nada.",
+      "existingTitle": "Ya tienes una donación periódica",
+      "existing": "Estás donando {amount} cada {interval, select, year {año} other {mes}}. Para cambiarla, gestiónala desde tu cuenta; solo se inicia una segunda si la pides abajo.",
+      "manage": "Gestionar tu donación periódica",
+      "frequency": "Frecuencia de la donación",
+      "donationFor": "Esta donación es para",
+      "oneTime": "Una vez",
+      "monthly": "Mensual",
+      "amount": "Importe de la donación",
+      "custom": "O introduce otro importe",
+      "coverFee": "Añadir {fee} para cubrir la comisión de pago con tarjeta, para que los {amount} lleguen íntegros",
+      "coverFeeNote": "La comisión indicada es la de una tarjeta. Un donativo por débito bancario cuesta menos de cobrar, y la diferencia nos llega con su donativo.",
+      "redirecting": "Redirigiendo…",
+      "submit": "Donar {amount}{frequency, select, monthly { al mes} other {}}",
+      "submitAnother": "Iniciar una segunda donación mensual de {amount}",
+      "cardHeading": "Donar con tarjeta o cuenta bancaria",
+      "otherHeading": "Otras formas de donar",
+      "reportSignIn": "¿Donó por Zelle o con cheque? Inicie sesión para informarnos, así podremos encontrarlo y enviarle su recibo.",
+      "openLink": "Abrir",
+      "timing": "Una tarjeta se cobra al momento; un débito bancario tarda unos días hábiles en completarse. Un reembolso a una tarjeta suele llegar en un plazo de cinco a diez días hábiles; uno a un banco vuelve como un abono que registra su banco, lo que puede tardar más."
+    },
+    "history": {
+      "title": "Tus donaciones",
+      "description": "Un registro de tus donaciones, agrupadas por año.",
+      "pdfFailed": "No se pudo generar el PDF. Inténtalo de nuevo.",
+      "preparing": "Preparando…",
+      "downloadLetter": "Descargar la carta de {year}",
+      "downloadLetterFrom": "Descargar la carta de {year} de {legalName}",
+      "downloadReceipt": "Descargar el recibo",
+      "receiptedElsewhere": "Recibo fiscal de {name}",
+      "receipters": {
+        "givingPlatform": "una plataforma de donaciones",
+        "donorAdvisedFund": "un fondo asesorado por donantes"
+      },
+      "total": "En total: {amount}",
+      "refundedPart": "de los cuales {amount} reembolsados",
+      "methods": {
+        "bankTransfer": "Transferencia bancaria",
+        "card": "Tarjeta",
+        "cash": "Efectivo",
+        "check": "Cheque",
+        "other": "Otro",
+        "paypal": "PayPal",
+        "zelle": "Zelle"
+      },
+      "status": {
+        "disputed": "En disputa",
+        "failed": "Fallida",
+        "refunded": "Reembolsada"
+      }
+    },
+    "recurring": {
+      "title": "Donación periódica",
+      "description": "Tu donación mensual o anual en curso.",
+      "portalFailed": "No se pudo abrir el portal de facturación.",
+      "opening": "Abriendo…",
+      "manage": "Gestionar",
+      "per": "<b>{amount}</b> / {interval, select, year {año} other {mes}}",
+      "status": {
+        "active": "Activa",
+        "canceled": "Cancelada",
+        "incomplete": "Incompleta",
+        "incomplete_expired": "Caducada",
+        "past_due": "Pago atrasado",
+        "paused": "En pausa",
+        "trialing": "En prueba",
+        "unpaid": "Impagada"
+      }
+    },
+    "verify": {
+      "checking": "Comprobando…",
+      "invalidTitle": "El código no es válido",
+      "invalidBody": "Este código no coincide con nada que hayamos emitido. Si lo escaneaste de una carta impresa o descargada, es posible que ese documento haya sido alterado; escríbenos si tienes dudas.",
+      "withdrawnTitle": "Recibo auténtico, retirado después",
+      "withdrawnBody": "Este recibo fue emitido por {name} y posteriormente fue retirado. Si es tu recibo, puedes pedir a {name} uno actualizado.",
+      "verified": "Verificado: registro auténtico",
+      "verifiedFor": "Verificado: registro auténtico de {name}",
+      "donor": "Donante",
+      "amount": "Importe",
+      "date": "Fecha",
+      "year": "Año",
+      "donations": "Donaciones",
+      "total": "Suma total",
+      "note": "Esto confirma que el código fue emitido por nosotros y muestra el registro ACTUAL en nuestros archivos; si difiere de lo impreso en tu carta, escríbenos para ayudarte a aclararlo."
+    },
+    "enrichment": {
+      "donorAddress": {
+        "title": "Añade una dirección postal",
+        "description": "Los donativos requieren un nombre y una dirección postal para tu recibo fiscal; la dirección de facturación de una tarjeta no siempre coincide.",
+        "action": "Añadir tu dirección"
+      }
+    },
+    "badges": {
+      "donor": {
+        "label": "Donante",
+        "description": "Has hecho un donativo en {years, plural, one {el último año} other {los últimos # años}}. Gracias."
+      }
+    },
+    "records": {
+      "donations": "{count, plural, one {# donativo} other {# donativos}}",
+      "recurring": "{count, plural, one {# donativo periódico} other {# donativos periódicos}}"
+    },
+    "refusals": {
+      "amountTooSmall": "Ese importe es inferior a la donación mínima que este sitio puede aceptar.",
+      "captcha": "La verificación falló. Completa el desafío e inténtalo de nuevo.",
+      "checkoutNotStarted": "No se pudo iniciar el pago. No se cobró nada; inténtalo de nuevo.",
+      "closeWithRecurring": "Tienes una donación periódica en curso, así que tu cuenta aún no se puede cerrar. Cancélala en la página Donaciones de tu cuenta y después cierra la cuenta.",
+      "currencyNotTaken": "No se aceptan donaciones en {currency}.",
+      "noRecurringDonation": "No se encontró ninguna donación periódica en tu cuenta.",
+      "portalNotOpened": "No se pudo abrir el portal de facturación. Inténtalo de nuevo.",
+      "signInRequired": "Inicia sesión para hacer esto."
+    },
+    "ways": {
+      "memo": "Escriba en la línea de concepto del cheque el centro al que destina su donación.",
+      "zelleLocation": "Una donación por Zelle se cuenta para {location}, salvo que nos indique otra cosa.",
+      "matching": "Es posible que su empleador iguale su donación.",
+      "matchingOn": "Es posible que su empleador iguale su donación. Figuramos en {platform}.",
+      "givingPlatform": "Done a través de {name}, que es la entidad benéfica receptora de su donación y le envía el recibo fiscal.",
+      "securities": "Para donar acciones u otros valores, consúltenos antes.",
+      "securitiesFrom": "Para donar acciones u otros valores, consúltenos antes: {contact}.",
+      "bequest": "Para recordarnos en su testamento, consúltenos.",
+      "bequestFrom": "Para recordarnos en su testamento, consúltenos: {contact}.",
+      "kinds": {
+        "employer-matching": "Donación igualada por el empleador",
+        "giving-platform": "Plataforma de donaciones",
+        "securities": "Acciones y valores",
+        "bequest": "Un legado en su testamento"
+      }
+    },
+    "taxStatus": {
+      "us501c3": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita.",
+      "us501c3WithEin": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3) (EIN {taxId}). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita."
+    }
+  }
+}

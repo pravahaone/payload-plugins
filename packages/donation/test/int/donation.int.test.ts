@@ -1,0 +1,2414 @@
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { createPayloadRequest, getPayload, type Payload } from 'payload'
+import { fieldAffectsData } from 'payload/shared'
+
+import { mainLocationOf } from '@pravahaone/payload-location'
+import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import {
+  paymentOptions,
+  REFUND_STRIPE_WEBHOOKS,
+  STRIPE_WEBHOOK_PATH,
+  stripeWebhooksOf,
+} from '@pravahaone/payload-payment'
+
+import config from '../../dev/payload.config'
+import { createCheckoutEndpoint } from '../../src/endpoints/create-checkout'
+import { donationLetterEndpoints } from '../../src/endpoints/letter'
+import { sendReceiptEndpoint } from '../../src/endpoints/send-receipt'
+import { donationVerifyEndpoint } from '../../src/endpoints/verify'
+import { coveredFeeOf } from '../../src/lib/processing-fee'
+import { donationOptions } from '../../src/options'
+import { readSignature } from '../../src/server/issuer'
+import { waysToDonate } from '../../src/server/ways-to-donate'
+
+/**
+ * The module on a site of its own accounts and roles, against a real
+ * database: what `donationPlugin()` installs and registers, the ledger's
+ * access rule, and the payment plugin's Stripe webhook route.
+ */
+
+let payload: Payload
+const stamp = Date.now().toString(36)
+
+/**
+ * Stripe as a handler reads it: every payment intent paid by one charge of
+ * the given type, and every invoice paid by one payment whose intent is
+ * named for it.
+ */
+const stripeThatPaidWith = (type: string) => ({
+  invoicePayments: {
+    list: async ({ invoice }: { invoice: string }) => ({
+      data: [{ payment: { payment_intent: `pi_for_${invoice}` } }],
+    }),
+  },
+  paymentIntents: {
+    retrieve: async (id: string) => ({
+      id,
+      latest_charge: {
+        created: 1_700_000_000,
+        id: `ch_${id}`,
+        payment_method_details: { type },
+      },
+    }),
+  },
+})
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  // A donation is for a location; the first one is the main one.
+  if (!(await mainLocationOf(payload))) {
+    await payload.create({
+      collection: 'locations',
+      data: { name: `Main ${stamp}`, slug: `main-${stamp}` } as never,
+      overrideAccess: true,
+    })
+  }
+})
+
+const account = async (name: string, roles: string[] = []) =>
+  payload.create({
+    collection: 'users',
+    data: {
+      email: `${name}-${stamp}@example.test`,
+      grants: roles.map((role) => ({ note: 'test', role })),
+      password: 'int-test-password-1',
+    } as never,
+    overrideAccess: true,
+  })
+
+const donationFor = async (
+  donor: { id: number | string },
+  note?: string,
+  more: Record<string, unknown> = {},
+) =>
+  payload.create({
+    collection: 'donations',
+    data: {
+      amount: 2500,
+      currency: 'usd',
+      donatedAt: new Date().toISOString(),
+      donor: donor.id,
+      method: 'check',
+      note,
+      status: 'completed',
+      ...more,
+    } as never,
+    depth: 0,
+    overrideAccess: true,
+  })
+
+afterAll(async () => {
+  await payload.db.destroy?.()
+})
+
+describe('donation()', () => {
+  it('installs the ledger and the recurring pointer, unversioned', () => {
+    for (const slug of ['donations', 'recurring-donations'] as const) {
+      expect(payload.collections[slug], slug).toBeDefined()
+      expect(payload.collections[slug]!.config.versions, slug).toBeFalsy()
+    }
+  })
+
+  it('leaves the legal identity to the location module’s legal entities', () => {
+    expect(payload.collections['legal-entities']).toBeDefined()
+    for (const slug of ['donations', 'recurring-donations'] as const) {
+      const field = payload.collections[slug]!.config.fields.find(
+        (candidate) =>
+          fieldAffectsData(candidate) && candidate.name === 'location',
+      )
+      expect(field, slug).toMatchObject({
+        relationTo: 'locations',
+        required: true,
+      })
+    }
+  })
+
+  it('reads a legal entity’s signature alone, and never carries it on a donation, however deep', async () => {
+    // A transparent 1×1 PNG.
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const entity = await payload.create({
+      collection: 'legal-entities',
+      data: {
+        legalName: `Signing ${stamp}`,
+        signature: `data:image/png;base64,${png.toString('base64')}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const donor = await account('signature-donor')
+    const gift = await donationFor(donor, undefined, {
+      receiptingEntity: entity.id,
+    })
+
+    expect(await readSignature(payload, entity as never)).toEqual(png)
+    const deep = (await payload.findByID({
+      collection: 'donations',
+      depth: 2,
+      id: gift.id,
+      overrideAccess: true,
+    })) as unknown as { receiptingEntity: Record<string, unknown> }
+    expect(deep.receiptingEntity).toMatchObject({
+      legalName: `Signing ${stamp}`,
+    })
+    expect(deep.receiptingEntity).not.toHaveProperty('signature')
+  })
+
+  it('registers its Stripe events on the platform route', () => {
+    const registered = stripeWebhooksOf(payload).find(
+      (entry) => entry.owner === 'donation',
+    )
+    expect(Object.keys(registered?.handlers ?? {})).toEqual(
+      expect.arrayContaining(['checkout.session.completed', 'invoice.paid']),
+    )
+    expect(payload.config.endpoints.map((endpoint) => endpoint.path)).toContain(
+      STRIPE_WEBHOOK_PATH,
+    )
+  })
+
+  it('mounts the letter, verification and logo endpoints', () => {
+    const paths = payload.config.endpoints.map((endpoint) => endpoint.path)
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        '/donation-letters/code',
+        '/donation-letters/identities',
+        '/donation-letters/signature-stamp',
+        '/donation-letters/verify',
+        '/donation-letters/logo',
+      ]),
+    )
+  })
+})
+
+describe('the ledger', () => {
+  it('shows a donor only their own donations, and a visitor none', async () => {
+    const donor = await payload.create({
+      collection: 'users',
+      data: {
+        email: `donor-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const other = await payload.create({
+      collection: 'users',
+      data: {
+        email: `other-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const donation = await payload.create({
+      collection: 'donations',
+      data: {
+        amount: 2500,
+        currency: 'usd',
+        donatedAt: new Date().toISOString(),
+        donor: donor.id,
+        method: 'check',
+        status: 'completed',
+      } as never,
+      overrideAccess: true,
+    })
+    const own = await payload.find({
+      collection: 'donations',
+      overrideAccess: false,
+      user: donor as never,
+      where: { id: { equals: donation.id } },
+    })
+    expect(own.totalDocs).toBe(1)
+    const theirs = await payload.find({
+      collection: 'donations',
+      overrideAccess: false,
+      user: other as never,
+      where: { id: { equals: donation.id } },
+    })
+    expect(theirs.totalDocs).toBe(0)
+    // A signed-out request is refused outright rather than answered empty.
+    await expect(
+      payload.find({
+        collection: 'donations',
+        overrideAccess: false,
+        where: { id: { equals: donation.id } },
+      }),
+    ).rejects.toThrow(/not allowed/)
+  })
+
+  it('records the instrument of a donation the processor took, never the processor', async () => {
+    const donor = await payload.create({
+      collection: 'users',
+      data: {
+        email: `giver-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const account = await payload.findByID({
+      collection: 'users',
+      id: donor.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const handlers = stripeWebhooksOf(payload).find(
+      (entry) => entry.owner === 'donation',
+    )!.handlers
+    const session = (paymentIntent: string) => ({
+      data: {
+        object: {
+          amount_total: 1500,
+          client_reference_id: account.publicId,
+          currency: 'usd',
+          metadata: { paymentType: 'donation' },
+          mode: 'payment',
+          payment_intent: paymentIntent,
+          payment_status: 'paid',
+        },
+      },
+    })
+    const recordedAs = async (reference: string) => {
+      const [doc] = (
+        await payload.find({
+          collection: 'donations',
+          depth: 0,
+          where: { externalReference: { equals: reference } },
+          overrideAccess: true,
+        })
+      ).docs
+      return doc
+        ? { method: doc.method, processorMethod: doc.processorMethod }
+        : null
+    }
+
+    // Paid when the session completes, by a wallet over a card: what the
+    // charge says, not the event.
+    await handlers['checkout.session.completed']!({
+      event: session(`pi_card_${stamp}`) as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('link') as never,
+    })
+    expect(await recordedAs(`pi_card_${stamp}`)).toEqual({
+      method: 'card',
+      processorMethod: 'link',
+    })
+    // Receipted at once, to the donor's address, which the webhook reads
+    // as the server although it has no user.
+    const receipted = await payload.find({
+      collection: 'donations',
+      depth: 0,
+      overrideAccess: true,
+      where: { externalReference: { equals: `pi_card_${stamp}` } },
+    })
+    expect(receipted.docs[0]?.receiptSent).toBe(true)
+
+    // Cleared after the session: a bank debit, which is a bank transfer.
+    await handlers['checkout.session.async_payment_succeeded']!({
+      event: session(`pi_bank_${stamp}`) as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('us_bank_account') as never,
+    })
+    expect(await recordedAs(`pi_bank_${stamp}`)).toEqual({
+      method: 'bank-transfer',
+      processorMethod: 'us_bank_account',
+    })
+
+    // A method the platform's list has no name for is other, and the
+    // processor's name is kept beside it.
+    await handlers['checkout.session.completed']!({
+      event: session(`pi_cashapp_${stamp}`) as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('cashapp') as never,
+    })
+    expect(await recordedAs(`pi_cashapp_${stamp}`)).toEqual({
+      method: 'other',
+      processorMethod: 'cashapp',
+    })
+
+    // A charge the processor cannot show right now records nothing: the
+    // handler fails, and Stripe delivers the event again.
+    await expect(
+      handlers['checkout.session.completed']!({
+        event: session(`pi_unread_${stamp}`) as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: {
+          paymentIntents: {
+            retrieve: async () => {
+              throw new Error('Stripe is down')
+            },
+          },
+        } as never,
+      }),
+    ).rejects.toThrow('Stripe is down')
+    expect(await recordedAs(`pi_unread_${stamp}`)).toBeNull()
+  })
+
+  it('records the gift beside a booking’s price as a donation, and the price not at all', async () => {
+    const guest = await payload.create({
+      collection: 'users',
+      data: {
+        email: `giver-at-booking-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const account = await payload.findByID({
+      collection: 'users',
+      id: guest.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const handlers = stripeWebhooksOf(payload).find(
+      (entry) => entry.owner === 'donation',
+    )!.handlers
+    // What the reservation module's checkout sends when the guest added a
+    // $15.00 gift to a $10.00 registration.
+    await handlers['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 2500,
+            client_reference_id: account.publicId,
+            currency: 'usd',
+            metadata: {
+              bookingCollection: 'registrations',
+              bookingId: '1',
+              giftAmount: '1500',
+              giftFor: 'Spring fair',
+              paymentType: 'event',
+            },
+            mode: 'payment',
+            payment_intent: `pi_booking_gift_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    const [gift] = (
+      await payload.find({
+        collection: 'donations',
+        depth: 0,
+        overrideAccess: true,
+        where: {
+          externalReference: { equals: `pi_booking_gift_${stamp}` },
+        },
+      })
+    ).docs
+    expect(gift).toMatchObject({
+      amount: 1500,
+      givenWith: 'Spring fair',
+      receiptSent: true,
+    })
+    expect(gift?.coveredFee ?? null).toBeNull()
+  })
+
+  it('says on a gift’s receipt what the stay it came with is estimated to be worth', async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'donation-stay-gift-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const guest = await payload.create({
+        collection: 'users',
+        data: {
+          email: `stay-giver-${stamp}@example.test`,
+          password: 'int-test-password-1',
+        } as never,
+        overrideAccess: true,
+      })
+      const account = await payload.findByID({
+        collection: 'users',
+        id: guest.id,
+        depth: 0,
+        overrideAccess: true,
+      })
+      const handlers = stripeWebhooksOf(payload).find(
+        (entry) => entry.owner === 'donation',
+      )!.handlers
+      // A two-night stay at $50 a night with a $30.00 gift; a night valued
+      // at $40.00 by its stay type.
+      await handlers['checkout.session.completed']!({
+        event: {
+          data: {
+            object: {
+              amount_total: 13000,
+              client_reference_id: account.publicId,
+              currency: 'usd',
+              metadata: {
+                bookingCollection: 'reservations',
+                bookingId: '1',
+                giftAmount: '3000',
+                giftFor: 'Stay',
+                giftForValue: '8000',
+                paymentType: 'stay',
+              },
+              mode: 'payment',
+              payment_intent: `pi_stay_gift_${stamp}`,
+              payment_status: 'paid',
+            },
+          },
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: stripeThatPaidWith('card') as never,
+      })
+      const [gift] = (
+        await payload.find({
+          collection: 'donations',
+          depth: 0,
+          overrideAccess: true,
+          where: { externalReference: { equals: `pi_stay_gift_${stamp}` } },
+        })
+      ).docs
+      expect(gift).toMatchObject({
+        amount: 3000,
+        givenWith: 'Stay',
+        givenWithValue: 8000,
+      })
+      const receipt = readdirSync(sinkDir)
+        .map(
+          (file) =>
+            JSON.parse(readFileSync(join(sinkDir, file), 'utf8')) as {
+              text: string
+              to: string
+            },
+        )
+        .find((sent) => sent.to === `stay-giver-${stamp}@example.test`)
+      expect(receipt?.text).toContain(
+        'Stay (estimated value $80.00; its price is not part of this donation)',
+      )
+    } finally {
+      mail.sink = previousSink
+    }
+  })
+
+  it('leaves a paid booking’s session alone: it is the booking’s, not a gift', async () => {
+    const guest = await payload.create({
+      collection: 'users',
+      data: {
+        email: `guest-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const account = await payload.findByID({
+      collection: 'users',
+      id: guest.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const handlers = stripeWebhooksOf(payload).find(
+      (entry) => entry.owner === 'donation',
+    )!.handlers
+    // What the reservation module's checkout sends: the same signed-in
+    // payer, a payment-mode session, and the booking named in metadata.
+    await handlers['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 3000,
+            client_reference_id: account.publicId,
+            currency: 'usd',
+            metadata: {
+              bookingCollection: 'registrations',
+              bookingId: '1',
+              paymentType: 'event',
+            },
+            mode: 'payment',
+            payment_intent: `pi_booking_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    const recorded = await payload.find({
+      collection: 'donations',
+      depth: 0,
+      overrideAccess: true,
+      where: { externalReference: { equals: `pi_booking_${stamp}` } },
+    })
+    expect(recorded.totalDocs).toBe(0)
+  })
+
+  it('keeps a canceled recurring gift canceled when an update arrives after it', async () => {
+    const donor = await payload.create({
+      collection: 'users',
+      data: {
+        email: `recurring-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const subscription = `sub_late_${stamp}`
+    await payload.create({
+      collection: 'recurring-donations',
+      data: {
+        amount: 2500,
+        donor: donor.id,
+        processor: 'stripe',
+        startedAt: new Date().toISOString(),
+        processorReference: subscription,
+      } as never,
+      overrideAccess: true,
+    })
+    const handlers = stripeWebhooksOf(payload).find(
+      (entry) => entry.owner === 'donation',
+    )!.handlers
+    for (const [type, status] of [
+      ['customer.subscription.deleted', 'canceled'],
+      ['customer.subscription.updated', 'past_due'],
+    ] as const) {
+      await handlers[type]!({
+        event: {
+          data: { object: { id: subscription, status } },
+          type,
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: {} as never,
+      })
+    }
+    const { docs } = await payload.find({
+      collection: 'recurring-donations',
+      depth: 0,
+      overrideAccess: true,
+      where: { processorReference: { equals: subscription } },
+    })
+    expect(docs[0]?.status).toBe('canceled')
+  })
+})
+
+describe('a refund through Stripe', () => {
+  const sinkDir = mkdtempSync(join(tmpdir(), 'donation-refund-'))
+  const mails = () =>
+    readdirSync(sinkDir).map(
+      (file) =>
+        JSON.parse(readFileSync(join(sinkDir, file), 'utf8')) as {
+          subject: string
+          to: string
+        },
+    )
+  const refunded = (paymentIntent: string, fields = {}) => ({
+    created: 1790870400,
+    data: {
+      object: {
+        amount: 2500,
+        amount_captured: 2500,
+        amount_refunded: 2500,
+        currency: 'usd',
+        id: `ch_${paymentIntent}`,
+        payment_intent: paymentIntent,
+        refunded: true,
+        ...fields,
+      },
+    },
+  })
+  /**
+   * Delivers an event, Stripe read for its charge or dispute as it stands:
+   * `now`, else what the event carries with one refund gone through.
+   */
+  const deliver = async (
+    type: string,
+    event: { created: number; data: { object: Record<string, unknown> } },
+    now: Record<string, unknown> = {
+      ...event.data.object,
+      refunds: {
+        data: [
+          { amount: event.data.object.amount_refunded, status: 'succeeded' },
+        ],
+        has_more: false,
+      },
+    },
+  ) =>
+    REFUND_STRIPE_WEBHOOKS[type]!({
+      event: event as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: {
+        charges: { retrieve: async () => now },
+        disputes: { retrieve: async () => now },
+      } as never,
+    })
+  const statusOf = async (id: number | string) =>
+    (
+      await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })
+    ).status
+
+  it('marks a gift refunded in full and tells its donor the receipt no longer stands, and takes it back when the refund fails', async () => {
+    messagingOptions(payload).mail.sink = sinkDir
+    const donor = await account('refunded-donor')
+    const gift = await donationFor(donor, undefined, {
+      processorReference: `pi_refund_${stamp}`,
+      method: 'card',
+      receiptSent: true,
+    })
+    await deliver('charge.refunded', refunded(`pi_refund_${stamp}`))
+    expect(await statusOf(gift.id)).toBe('refunded')
+    const told = mails().filter((mail) => mail.to === donor.email)
+    expect(told.map((mail) => mail.subject)).toEqual([
+      expect.stringMatching(/was refunded/),
+    ])
+    // A redelivery changes nothing and tells nobody again.
+    await deliver('charge.refunded', refunded(`pi_refund_${stamp}`))
+    expect(mails().filter((mail) => mail.to === donor.email)).toHaveLength(1)
+
+    const back = {
+      amount: 2500,
+      amount_refunded: 0,
+      refunded: false,
+      refunds: { data: [{ amount: 2500, status: 'failed' }], has_more: false },
+    }
+    await deliver(
+      'refund.failed',
+      {
+        created: 1790870400,
+        data: {
+          object: {
+            amount: 2500,
+            charge: `ch_pi_refund_${stamp}`,
+            currency: 'usd',
+            id: `re_refund_${stamp}`,
+            payment_intent: `pi_refund_${stamp}`,
+          },
+        },
+      },
+      back,
+    )
+    expect(await statusOf(gift.id)).toBe('completed')
+    // The refund's own event, delivered again, finds it failed at Stripe.
+    await deliver('charge.refunded', refunded(`pi_refund_${stamp}`), back)
+    expect(
+      await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id: gift.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({ refundedAmount: 0, status: 'completed' })
+    const { docs } = await payload.find({
+      collection: 'incoming-payments',
+      depth: 0,
+      overrideAccess: true,
+      where: { reference: { equals: `pi_refund_${stamp}` } },
+    })
+    expect(docs).toHaveLength(1)
+    expect(docs[0]?.memo).toMatch(/no longer counts as gone back on/)
+  })
+
+  it('marks a gift once and tells its donor once when two deliveries of the refund arrive together', async () => {
+    messagingOptions(payload).mail.sink = sinkDir
+    const donor = await account('twice-refunded-donor')
+    const gift = await donationFor(donor, undefined, {
+      processorReference: `pi_twice_${stamp}`,
+      method: 'card',
+      receiptSent: true,
+    })
+    await Promise.all(
+      [1, 2].map(() =>
+        deliver('charge.refunded', refunded(`pi_twice_${stamp}`)),
+      ),
+    )
+    expect(await statusOf(gift.id)).toBe('refunded')
+    expect(mails().filter((mail) => mail.to === donor.email)).toHaveLength(1)
+  })
+
+  it('tells the staff of a dispute once when two deliveries arrive together, and once when it is won, and never its donor', async () => {
+    messagingOptions(payload).mail.sink = sinkDir
+    const staff = `disputes-staff-${stamp}@example.test`
+    const options = donationOptions(payload)
+    const keptNotify = options.notify
+    options.notify = { failedPayments: () => [staff] }
+    const donor = await account('disputed-donor')
+    const gift = await donationFor(donor, undefined, {
+      processorReference: `pi_dispute_${stamp}`,
+      method: 'card',
+      receiptSent: true,
+    })
+    /** A dispute's event as sent with `status`, Stripe holding it at `now`. */
+    const dispute = (type: string, status: string, now = status) => {
+      const object = {
+        amount: 2500,
+        currency: 'usd',
+        evidence_details: { due_by: 1791734400 },
+        id: `dp_${stamp}`,
+        payment_intent: `pi_dispute_${stamp}`,
+        reason: 'fraudulent',
+        status,
+      }
+      return deliver(
+        `charge.dispute.${type}`,
+        { created: 1790870400, data: { object } },
+        { ...object, status: now },
+      )
+    }
+    // A notice is queued with its write, and sent by the mail queue's run.
+    const told = async () => {
+      await payload.jobs.run({ allQueues: true, overrideAccess: true })
+      return mails()
+        .filter((mail) => mail.to === staff)
+        .map((mail) => mail.subject)
+        .sort()
+    }
+    try {
+      // The inbox row's key lets one of the two through; the other finds
+      // the row, or is refused by it and delivered again.
+      await Promise.allSettled([
+        dispute('created', 'needs_response'),
+        dispute('created', 'needs_response'),
+      ])
+      await dispute('funds_withdrawn', 'needs_response')
+      expect(await statusOf(gift.id)).toBe('disputed')
+      expect(await told()).toEqual([
+        expect.stringMatching(/^A gift is disputed/),
+      ])
+
+      await dispute('closed', 'won')
+      await dispute('funds_reinstated', 'won')
+      // Its opening, handled after the win, finds it won at Stripe.
+      await dispute('funds_withdrawn', 'needs_response', 'won')
+      expect(await statusOf(gift.id)).toBe('completed')
+      expect(await told()).toEqual([
+        expect.stringMatching(/^A gift is disputed/),
+        expect.stringMatching(/^A gift's dispute was won/),
+      ])
+      expect(mails().filter((mail) => mail.to === donor.email)).toEqual([])
+    } finally {
+      options.notify = keptNotify
+    }
+  })
+
+  it('records a part of a gift refunded beside what was charged, and raises it saying so', async () => {
+    const donor = await account('part-refunded-donor')
+    const gift = await donationFor(donor, undefined, {
+      processorReference: `pi_part_${stamp}`,
+      method: 'card',
+    })
+    await deliver(
+      'charge.refunded',
+      refunded(`pi_part_${stamp}`, { amount_refunded: 1000, refunded: false }),
+    )
+    expect(
+      await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id: gift.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({ amount: 2500, refundedAmount: 1000, status: 'completed' })
+    const { docs } = await payload.find({
+      collection: 'incoming-payments',
+      depth: 0,
+      overrideAccess: true,
+      where: { reference: { equals: `pi_part_${stamp}` } },
+    })
+    expect(docs).toMatchObject([
+      {
+        amount: 1000,
+        kind: 'refund',
+        memo: expect.stringMatching(/recorded on: Donation of/),
+        reverses: [{ collection: 'donations', doc: String(gift.id) }],
+      },
+    ])
+  })
+})
+
+describe('who reaches the ledger', () => {
+  it('shows the donation recorder every donation with its note, and the donor their own without it', async () => {
+    const donor = await account('noted-donor')
+    const recorder = await account('recorder', ['donation:recorder'])
+    const donation = await donationFor(
+      donor,
+      'Called to confirm the check number.',
+    )
+
+    const asProcessor = await payload.findByID({
+      collection: 'donations',
+      id: donation.id,
+      depth: 0,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    expect(asProcessor.note).toBe('Called to confirm the check number.')
+
+    const asDonor = await payload.findByID({
+      collection: 'donations',
+      id: donation.id,
+      depth: 0,
+      overrideAccess: false,
+      user: donor as never,
+    })
+    expect(asDonor.amount).toBe(2500)
+    expect(asDonor.note).toBeUndefined()
+  })
+
+  it('names the donor in the ledger’s list for the donation recorder, from the account chosen', async () => {
+    const donor = await payload.create({
+      collection: 'users',
+      data: {
+        email: `named-donor-${stamp}@example.test`,
+        name: 'Dana Donor',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const recorder = await account('listing-recorder', ['donation:recorder'])
+    const donation = await donationFor(donor)
+    const listed = await payload.findByID({
+      collection: 'donations',
+      id: donation.id,
+      depth: 0,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    expect(listed).toMatchObject({
+      email: `named-donor-${stamp}@example.test`,
+      name: 'Dana Donor',
+    })
+    // With no account chosen, the address is the donor's record and asked.
+    await expect(
+      payload.create({
+        collection: 'donations',
+        data: {
+          amount: 2500,
+          currency: 'usd',
+          donatedAt: new Date().toISOString(),
+          method: 'check',
+        } as never,
+        overrideAccess: false,
+        user: recorder as never,
+      }),
+    ).rejects.toThrow(/email/i)
+  })
+
+  it('shows nothing to a person whose job is elsewhere', async () => {
+    const donor = await account('elsewhere-donor')
+    // A role of the site's that answers none of the module's permissions.
+    const editor = await account('elsewhere', ['editor'])
+    const donation = await donationFor(donor)
+    for (const collection of ['donations', 'recurring-donations'] as const) {
+      const found = await payload.find({
+        collection,
+        overrideAccess: false,
+        user: editor as never,
+      })
+      expect(found.totalDocs, collection).toBe(0)
+    }
+    await expect(
+      payload.update({
+        collection: 'donations',
+        id: donation.id,
+        data: { note: 'not mine to write' } as never,
+        overrideAccess: false,
+        user: editor as never,
+      }),
+    ).rejects.toThrow(/not allowed/)
+  })
+
+  it('lets the donation recorder enter, correct and remove a donation, and a donor none of it', async () => {
+    const donor = await account('writes-donor')
+    const recorder = await account('writes-recorder', ['donation:recorder'])
+    const data = {
+      amount: 4000,
+      currency: 'usd',
+      donatedAt: new Date().toISOString(),
+      donor: donor.id,
+      method: 'cash',
+      status: 'completed',
+    }
+    await expect(
+      payload.create({
+        collection: 'donations',
+        data: data as never,
+        overrideAccess: false,
+        user: donor as never,
+      }),
+    ).rejects.toThrow(/not allowed/)
+
+    const entered = await payload.create({
+      collection: 'donations',
+      data: data as never,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    const enterer = entered.createdBy?.value
+    expect(typeof enterer === 'object' ? enterer?.id : enterer).toBe(
+      recorder.id,
+    )
+
+    await expect(
+      payload.update({
+        collection: 'donations',
+        id: entered.id,
+        data: { amount: 1 } as never,
+        overrideAccess: false,
+        user: donor as never,
+      }),
+    ).rejects.toThrow(/not allowed/)
+    const corrected = await payload.update({
+      collection: 'donations',
+      id: entered.id,
+      data: { amount: 4500 } as never,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    expect(corrected.amount).toBe(4500)
+
+    await payload.delete({
+      collection: 'donations',
+      id: entered.id,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+  })
+
+  const ask = async (
+    endpoint: (typeof donationLetterEndpoints)[number],
+    user: unknown,
+    {
+      query = '',
+      routeParams = {},
+    }: { query?: string; routeParams?: Record<string, string> } = {},
+  ) => {
+    const req = await createPayloadRequest({
+      user: (user ?? undefined) as never,
+      payload,
+    })
+    Object.assign(req, { searchParams: new URLSearchParams(query) })
+    req.routeParams = routeParams
+    const response = (await endpoint.handler(req)) as Response
+    return response.status
+  }
+
+  it('hands a donation’s verification code to its donor and to whoever reads every donation, and to nobody else', async () => {
+    const donor = await account('code-donor')
+    const other = await account('code-other')
+    const recorder = await account('code-recorder', ['donation:recorder'])
+    const donation = await donationFor(donor)
+    const code = donationLetterEndpoints.find((endpoint) =>
+      endpoint.path.endsWith('/code'),
+    )!
+    const query = `type=donation&id=${donation.id}`
+    expect(await ask(code, donor, { query })).toBe(200)
+    expect(await ask(code, recorder, { query })).toBe(200)
+    expect(await ask(code, other, { query })).toBe(403)
+    expect(await ask(code, null, { query })).toBe(403)
+  })
+
+  it('sends a receipt only for whoever keeps the ledger', async () => {
+    const donor = await account('receipt-donor')
+    const donation = await donationFor(donor)
+    const routeParams = { id: String(donation.id) }
+    expect(await ask(sendReceiptEndpoint, donor, { routeParams })).toBe(403)
+    expect(await ask(sendReceiptEndpoint, null, { routeParams })).toBe(403)
+    const recorder = await account('receipt-recorder', ['donation:recorder'])
+    expect(await ask(sendReceiptEndpoint, recorder, { routeParams })).not.toBe(
+      403,
+    )
+  })
+})
+
+describe('a donation is for a location, and its letters are its legal entity’s', () => {
+  type Id = number | string
+  let trust: { id: Id }
+  let foundation: { id: Id }
+  let eastside: { id: Id }
+  let sideHall: { id: Id }
+
+  const ask = async (
+    endpoint: (typeof donationLetterEndpoints)[number],
+    user: unknown,
+    query = '',
+  ) => {
+    const req = await createPayloadRequest({
+      user: (user ?? undefined) as never,
+      payload,
+    })
+    Object.assign(req, { searchParams: new URLSearchParams(query) })
+    const response = (await endpoint.handler(req)) as Response
+    return {
+      body: (await response.json()) as Record<string, unknown>,
+      status: response.status,
+    }
+  }
+  const endpoint = (suffix: string) =>
+    donationLetterEndpoints.find((each) => each.path.endsWith(suffix))!
+
+  beforeAll(async () => {
+    trust = await payload.create({
+      collection: 'legal-entities',
+      data: {
+        taxId: '36-0000001',
+        legalName: `Example Organization ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    foundation = await payload.create({
+      collection: 'legal-entities',
+      data: {
+        taxId: '38-0000002',
+        legalName: `Example Foundation ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const main = (await mainLocationOf(payload))!
+    await payload.update({
+      collection: 'locations',
+      id: main.id,
+      data: { legalEntity: trust.id } as never,
+      overrideAccess: true,
+    })
+    // Shares the main location's entity by naming none; its donations are still its own.
+    eastside = await payload.create({
+      collection: 'locations',
+      data: { name: `Eastside ${stamp}`, slug: `eastside-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    sideHall = await payload.create({
+      collection: 'locations',
+      data: {
+        legalEntity: foundation.id,
+        name: `Side Hall ${stamp}`,
+        slug: `foundation-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+  })
+
+  it('gives a donation with no location the main one, and keeps the one it names', async () => {
+    const donor = await account('placed-donor')
+    const main = (await mainLocationOf(payload))!
+    const unplaced = await donationFor(donor)
+    expect(String(unplaced.location)).toBe(String(main.id))
+    const placed = await donationFor(donor, undefined, {
+      location: eastside.id,
+    })
+    expect(String(placed.location)).toBe(String(eastside.id))
+  })
+
+  it('lets the donation recorder say which location a donation is for', async () => {
+    const donor = await account('moved-donor')
+    const recorder = await account('moving-recorder', ['donation:recorder'])
+    const donation = await donationFor(donor)
+    const moved = await payload.update({
+      collection: 'donations',
+      id: donation.id,
+      data: { location: sideHall.id } as never,
+      depth: 0,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    expect(String(moved.location)).toBe(String(sideHall.id))
+  })
+
+  it('records the location the donor chose on the give form, from the session’s metadata', async () => {
+    const donor = await account('chooser')
+    const fresh = await payload.findByID({
+      collection: 'users',
+      id: donor.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const handlers = stripeWebhooksOf(payload).find(
+      (entry) => entry.owner === 'donation',
+    )!.handlers
+    await handlers['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 1800,
+            client_reference_id: fresh.publicId,
+            currency: 'usd',
+            metadata: {
+              location: `foundation-${stamp}`,
+              paymentType: 'donation',
+            },
+            mode: 'payment',
+            payment_intent: `pi_placed_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    const recorded = await payload.find({
+      collection: 'donations',
+      depth: 0,
+      where: { externalReference: { equals: `pi_placed_${stamp}` } },
+      overrideAccess: true,
+    })
+    expect(String(recorded.docs[0]?.location)).toBe(String(sideHall.id))
+  })
+
+  it('tells the account page which legal entity each location’s donations are received by', async () => {
+    const donor = await account('identities-donor')
+    expect((await ask(endpoint('/identities'), null)).status).toBe(401)
+    const { body, status } = await ask(endpoint('/identities'), donor)
+    expect(status).toBe(200)
+    const locations = body.locations as { entity: string; id: string }[]
+    const entityOf = (id: Id) =>
+      locations.find((each) => each.id === String(id))?.entity
+    expect(entityOf(eastside.id)).toBe(String(trust.id))
+    expect(entityOf(sideHall.id)).toBe(String(foundation.id))
+    expect(body.fallbackEntity).toBe(String(trust.id))
+    expect(
+      (body.entities as { taxId: string }[]).map((each) => each.taxId),
+    ).toEqual(expect.arrayContaining(['36-0000001', '38-0000002']))
+  })
+
+  it('writes one annual letter per legal entity, each verified for its own donations only', async () => {
+    const donor = await account('two-letters')
+    const year = new Date().getUTCFullYear()
+    await donationFor(donor, undefined, { amount: 1000 })
+    await donationFor(donor, undefined, { amount: 2000, location: eastside.id })
+    await donationFor(donor, undefined, { amount: 4000, location: sideHall.id })
+
+    const codeFor = async (entity: Id) => {
+      const answered = await ask(
+        endpoint('/code'),
+        donor,
+        `type=annual&year=${year}&entity=${entity}`,
+      )
+      expect(answered.status).toBe(200)
+      return answered.body.code as string
+    }
+    const trustCode = await codeFor(trust.id)
+    const foundationCode = await codeFor(foundation.id)
+    expect(trustCode).not.toBe(foundationCode)
+    // No entity named is the main location's.
+    expect(
+      (await ask(endpoint('/code'), donor, `type=annual&year=${year}`)).body
+        .code,
+    ).toBe(trustCode)
+    expect(
+      (
+        await ask(
+          endpoint('/code'),
+          donor,
+          `type=annual&year=${year}&entity=00000000-0000-7000-8000-000000000000`,
+        )
+      ).status,
+    ).toBe(400)
+
+    const verify = async (code: string) =>
+      (await ask(donationVerifyEndpoint, null, `code=${code}`)).body
+    // The main location's and Eastside's donations, which share an entity.
+    expect(await verify(trustCode)).toMatchObject({
+      donationCount: 2,
+      legalName: `Example Organization ${stamp}`,
+      totals: [{ amount: '$30.00', currency: 'usd' }],
+      valid: true,
+    })
+    expect(await verify(foundationCode)).toMatchObject({
+      donationCount: 1,
+      legalName: `Example Foundation ${stamp}`,
+      totals: [{ amount: '$40.00', currency: 'usd' }],
+      valid: true,
+    })
+  })
+
+  it('verifies a receipt under the legal entity of its donation’s location', async () => {
+    const donor = await account('receipt-entity')
+    const donation = await donationFor(donor, undefined, {
+      location: sideHall.id,
+    })
+    const { body } = await ask(
+      endpoint('/code'),
+      donor,
+      `type=donation&id=${donation.id}`,
+    )
+    const verified = await ask(
+      donationVerifyEndpoint,
+      null,
+      `code=${body.code as string}`,
+    )
+    expect(verified.body).toMatchObject({
+      legalName: `Example Foundation ${stamp}`,
+      valid: true,
+    })
+  })
+
+  it('lets what the donation recorder enters hold: a donation for one location, receipted by another’s entity', async () => {
+    // A check payable to the Organization and marked for Side Hall: Side
+    // Hall's revenue, receipted as the books have it.
+    const donor = await account('entered-holds')
+    const recorder = await account('entered-recorder', ['donation:recorder'])
+    const year = new Date().getUTCFullYear()
+    const donation = await payload.create({
+      collection: 'donations',
+      data: {
+        amount: 50000,
+        currency: 'usd',
+        donatedAt: new Date().toISOString(),
+        donor: donor.id,
+        location: sideHall.id,
+        method: 'check',
+        receiptingEntity: trust.id,
+        status: 'completed',
+      } as never,
+      depth: 0,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    expect(String(donation.location)).toBe(String(sideHall.id))
+
+    const receipt = await ask(
+      endpoint('/code'),
+      donor,
+      `type=donation&id=${donation.id}`,
+    )
+    expect(
+      (
+        await ask(
+          donationVerifyEndpoint,
+          null,
+          `code=${receipt.body.code as string}`,
+        )
+      ).body,
+    ).toMatchObject({
+      legalName: `Example Organization ${stamp}`,
+      valid: true,
+    })
+
+    // The Organization's annual letter counts it; the Foundation's does not.
+    const annual = async (entity: Id) => {
+      const { body } = await ask(
+        endpoint('/code'),
+        donor,
+        `type=annual&year=${year}&entity=${entity}`,
+      )
+      return (
+        await ask(donationVerifyEndpoint, null, `code=${body.code as string}`)
+      ).body
+    }
+    expect(await annual(trust.id)).toMatchObject({
+      donationCount: 1,
+      totals: [{ amount: '$500.00', currency: 'usd' }],
+    })
+    // The entity that receipted nothing that year has no letter to verify.
+    expect(
+      (
+        await ask(
+          endpoint('/code'),
+          donor,
+          `type=annual&year=${year}&entity=${foundation.id}`,
+        )
+      ).status,
+    ).toBe(404)
+
+    // A donor does not choose who receipts their donation.
+    await expect(
+      payload.update({
+        collection: 'donations',
+        id: donation.id,
+        data: { receiptingEntity: foundation.id } as never,
+        overrideAccess: false,
+        user: donor as never,
+      }),
+    ).rejects.toThrow(/not allowed/)
+
+    // An entity a donation names is not deleted from under its receipt, though
+    // no location names it.
+    const unplaced = await payload.create({
+      collection: 'legal-entities',
+      data: { legalName: `Unplaced ${stamp}` } as never,
+      overrideAccess: true,
+    })
+    await donationFor(donor, undefined, { receiptingEntity: unplaced.id })
+    await expect(
+      payload.delete({
+        collection: 'legal-entities',
+        id: unplaced.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow(/receipted/)
+  })
+
+  it('thanks a donor for a donation a fund receipts, and gives it no receipt and no line of the annual letter', async () => {
+    const donor = await account('fund-donor')
+    const year = new Date().getUTCFullYear()
+    await donationFor(donor, undefined, { amount: 1000 })
+    const grant = await donationFor(donor, undefined, {
+      amount: 900000,
+      receiptedBy: 'donor-advised-fund',
+      receiptedByName: 'A Charitable Fund',
+      // Said of a donation we do not receipt, it is dropped.
+      receiptingEntity: trust.id,
+    })
+    expect(grant.receiptingEntity ?? null).toBeNull()
+    expect(grant.receiptedByName).toBe('A Charitable Fund')
+
+    const receipt = await ask(
+      endpoint('/code'),
+      donor,
+      `type=donation&id=${grant.id}`,
+    )
+    expect(receipt.status).toBe(422)
+
+    const { body } = await ask(
+      endpoint('/code'),
+      donor,
+      `type=annual&year=${year}&entity=${trust.id}`,
+    )
+    expect(
+      (await ask(donationVerifyEndpoint, null, `code=${body.code as string}`))
+        .body,
+    ).toMatchObject({
+      donationCount: 1,
+      totals: [{ amount: '$10.00', currency: 'usd' }],
+    })
+  })
+
+  it('lets the donations administrator keep a legal entity, and the donation recorder not', async () => {
+    const administrator = await account('entity-admin', [
+      'donation:administrator',
+    ])
+    const recorder = await account('entity-recorder', ['donation:recorder'])
+    const renamed = await payload.update({
+      collection: 'legal-entities',
+      id: foundation.id,
+      data: { signatoryName: 'A. Signatory' } as never,
+      overrideAccess: false,
+      user: administrator as never,
+    })
+    expect(renamed.signatoryName).toBe('A. Signatory')
+    await expect(
+      payload.update({
+        collection: 'legal-entities',
+        id: foundation.id,
+        data: { taxId: '11-1111111' } as never,
+        overrideAccess: false,
+        user: recorder as never,
+      }),
+    ).rejects.toThrow(/not allowed/)
+  })
+})
+
+describe('the give page, generated for a visitor', () => {
+  it('words the ways to give for the location chosen, and says what its legal entity is', async () => {
+    const trust = await payload.create({
+      collection: 'legal-entities',
+      data: {
+        taxId: '36-0000077',
+        legalName: `Example Organization ${stamp}`,
+        mailingAddress: {
+          city: 'Eastfield',
+          postalCode: '43004',
+          state: 'OH',
+          streetAddress: '1 Main Street',
+        },
+        taxStatus: 'us-501c3',
+      } as never,
+      overrideAccess: true,
+    })
+    const main = (await mainLocationOf(payload))!
+    await payload.update({
+      collection: 'locations',
+      id: main.id,
+      data: { legalEntity: trust.id } as never,
+      overrideAccess: true,
+    })
+    const outlet = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Outlet ${stamp}`,
+        slug: `outlet-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.updateGlobal({
+      slug: 'payment-instructions',
+      data: {
+        givingIntroduction: 'Thank you for keeping the lamp lit.',
+        givingWays: [
+          { kind: 'employer-matching', name: 'Benevity' },
+          { kind: 'giving-platform', link: 'https://giving.example/fund' },
+          { contact: 'treasurer@example.test', kind: 'securities' },
+        ],
+        methods: [
+          // Nothing typed: the payee and the address are the Organization's.
+          { method: 'check' },
+          { handle: 'give@example.test', method: 'zelle' },
+          { link: 'https://paypal.example/main', method: 'paypal' },
+          // Not how a donation is made.
+          { method: 'cash', offeredFor: ['orders'] },
+        ],
+        paypalByLocation: [
+          { link: 'https://paypal.example/outlet', location: outlet.id },
+        ],
+      } as never,
+      overrideAccess: true,
+    })
+
+    const forMain = await waysToDonate(payload, 'en')
+    expect(forMain.introduction).toBe('Thank you for keeping the lamp lit.')
+    expect(forMain.statement).toBe(
+      `Example Organization ${stamp} is a 501(c)(3) tax-exempt organization (EIN 36-0000077). Contributions are tax-deductible to the extent allowed by law.`,
+    )
+    expect(forMain.ways.map((way) => way.kind)).toEqual([
+      'check',
+      'zelle',
+      'paypal',
+      'employer-matching',
+      'giving-platform',
+      'securities',
+    ])
+    const [check, zelle, paypal, matching, fund, securities] = forMain.ways
+    // A check is the organization's; the memo carries the donor's choice.
+    expect(check!.lines).toEqual([
+      `Make your check payable to Example Organization ${stamp}.`,
+      'Mail it to:',
+      '1 Main Street',
+      'Eastfield, OH 43004',
+      'Write the location your donation is for on the memo line.',
+    ])
+    // A Zelle memo reaches nobody, so none is asked for.
+    expect(zelle!.lines.at(-1)).toBe(
+      `A donation by Zelle is counted for ${main.name} unless you tell us otherwise.`,
+    )
+    expect(paypal!.link).toBe('https://paypal.example/main')
+    expect(matching!.lines).toEqual([
+      'Your employer may match your donation. We are listed on Benevity.',
+    ])
+    expect(fund).toMatchObject({
+      lines: [
+        'Donate through PayPal Giving Fund, which is the charity of record for your donation and sends you the tax receipt.',
+      ],
+      link: 'https://giving.example/fund',
+    })
+    expect(securities!.lines).toEqual([
+      'To donate stock or other securities, ask us first: treasurer@example.test.',
+    ])
+
+    // A location with a PayPal button of its own gets it, and the
+    // statement is still its entity's: the outlet names none, so the
+    // Organization's.
+    const forOutlet = await waysToDonate(payload, 'fr', outlet.slug)
+    expect(forOutlet.ways.find((way) => way.kind === 'paypal')!.link).toBe(
+      'https://paypal.example/outlet',
+    )
+    expect(forOutlet.statement).toContain('article 501(c)(3)')
+    expect(forOutlet.ways[0]!.lines[0]).toContain('à l’ordre de')
+  })
+})
+
+describe('a donor may cover the processor’s fee', () => {
+  const rates = { fixed: 30, percent: 2.2, recurringPercent: 0.7 }
+
+  it('offers the organization’s rates on the give page, and none where it does not offer', async () => {
+    await payload.updateGlobal({
+      slug: 'payment-instructions',
+      data: { processingFee: { offered: true, ...rates } } as never,
+      overrideAccess: true,
+    })
+    expect((await waysToDonate(payload, 'en')).processingFee).toEqual(rates)
+
+    await payload.updateGlobal({
+      slug: 'payment-instructions',
+      data: { processingFee: { offered: false } } as never,
+      overrideAccess: true,
+    })
+    expect((await waysToDonate(payload, 'en')).processingFee).toBeNull()
+  })
+
+  it('charges the gift and the fee worked out on the server, and records both as the donation', async () => {
+    await payload.updateGlobal({
+      slug: 'payment-instructions',
+      data: { processingFee: { offered: true, ...rates } } as never,
+      overrideAccess: true,
+    })
+    const donor = await account('fee-donor')
+    const user = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: donor.id,
+      overrideAccess: true,
+    })
+
+    // What the processor was asked for, and nothing charged.
+    type Asked = {
+      line_items: {
+        price_data: { recurring?: unknown; unit_amount: number }
+      }[]
+      metadata: Record<string, string>
+      payment_intent_data?: { metadata: Record<string, string> }
+      subscription_data?: { metadata: Record<string, string> }
+    }
+    const asked: Asked[] = []
+    const fake = {
+      checkout: {
+        sessions: {
+          create: async (params: Asked) => {
+            asked.push(params)
+            return { url: 'https://checkout.example/session' }
+          },
+        },
+      },
+      customers: { create: async () => ({ id: `cus_fee_${stamp}` }) },
+    }
+    const adapter = paymentOptions(payload).stripe!
+    const client = adapter.client
+    adapter.client = () => fake as never
+    const checkout = async (body: Record<string, unknown>) => {
+      const req = await createPayloadRequest({ user: user as never, payload })
+      req.data = { locale: 'en', ...body }
+      return createCheckoutEndpoint.handler(req)
+    }
+    try {
+      // The donor asks to cover it; the amount of it is never theirs to say.
+      const covered = await checkout({
+        amount: 5000,
+        coverFee: true,
+        coveredFee: 1,
+        frequency: 'one-time',
+      })
+      expect(covered.status).toBe(200)
+      const oneTime = asked.at(-1)!
+      expect(
+        oneTime.line_items.map((item) => item.price_data.unit_amount),
+      ).toEqual([5000, 144])
+      expect(oneTime.metadata.coveredFee).toBe('144')
+      expect(oneTime.payment_intent_data!.metadata.coveredFee).toBe('144')
+
+      // A monthly gift pays the billing percentage too.
+      await checkout({ amount: 5000, coverFee: true, frequency: 'monthly' })
+      const monthly = asked.at(-1)!
+      const monthlyFee = coveredFeeOf(5000, rates, 'monthly')
+      expect(monthlyFee).toBeGreaterThan(144)
+      expect(monthly.line_items[1]!.price_data).toMatchObject({
+        recurring: { interval: 'month' },
+        unit_amount: monthlyFee,
+      })
+      expect(monthly.subscription_data!.metadata.coveredFee).toBe(
+        String(monthlyFee),
+      )
+
+      // Unticked, the gift alone.
+      await checkout({ amount: 5000, frequency: 'one-time' })
+      expect(asked.at(-1)!.line_items).toHaveLength(1)
+      expect(asked.at(-1)!.metadata.coveredFee).toBeUndefined()
+
+      // Not offered, nothing added whatever the form says.
+      await payload.updateGlobal({
+        slug: 'payment-instructions',
+        data: { processingFee: { offered: false } } as never,
+        overrideAccess: true,
+      })
+      await checkout({ amount: 5000, coverFee: true, frequency: 'one-time' })
+      expect(asked.at(-1)!.line_items).toHaveLength(1)
+
+      // The currency is the plugin's: a body that names another opens
+      // nothing, and one that names the same is taken.
+      const before = asked.length
+      const foreign = await checkout({
+        amount: 2500,
+        currency: 'jpy',
+        frequency: 'one-time',
+      })
+      expect(foreign.status).toBe(400)
+      expect(asked).toHaveLength(before)
+      expect(
+        (
+          await checkout({
+            amount: 2500,
+            currency: 'USD',
+            frequency: 'one-time',
+          })
+        ).status,
+      ).toBe(200)
+    } finally {
+      adapter.client = client
+    }
+
+    const handlers = stripeWebhooksOf(payload).find(
+      (entry) => entry.owner === 'donation',
+    )!.handlers
+    const recorded = async (reference: string) =>
+      (
+        await payload.find({
+          collection: 'donations',
+          depth: 0,
+          overrideAccess: true,
+          where: { externalReference: { equals: reference } },
+        })
+      ).docs[0]
+
+    // One gift: the amount is the whole charge, the fee kept beside it.
+    await handlers['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 5144,
+            client_reference_id: user.publicId,
+            currency: 'usd',
+            metadata: { coveredFee: '144', paymentType: 'donation' },
+            mode: 'payment',
+            payment_intent: `pi_fee_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect(await recorded(`pi_fee_${stamp}`)).toMatchObject({
+      amount: 5144,
+      coveredFee: 144,
+    })
+
+    // A charge in a currency donations do not take is neither recorded nor
+    // receipted as the plugin's: not a gift, not a monthly one, not an
+    // invoice of one. It is raised for a person instead.
+    await handlers['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 5000,
+            client_reference_id: user.publicId,
+            currency: 'jpy',
+            metadata: { paymentType: 'donation' },
+            mode: 'payment',
+            payment_intent: `pi_yen_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect(await recorded(`pi_yen_${stamp}`)).toBeUndefined()
+    await handlers['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 5000,
+            client_reference_id: user.publicId,
+            currency: 'jpy',
+            customer: `cus_yen_${stamp}`,
+            metadata: { paymentType: 'donation' },
+            mode: 'subscription',
+            subscription: `sub_yen_${stamp}`,
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: {} as never,
+    })
+    expect(
+      (
+        await payload.find({
+          collection: 'recurring-donations',
+          depth: 0,
+          overrideAccess: true,
+          where: { processorReference: { equals: `sub_yen_${stamp}` } },
+        })
+      ).docs,
+    ).toEqual([])
+    // Each is raised in the payments inbox, for a person to refund or record.
+    const raised = await payload.find({
+      collection: 'incoming-payments' as never,
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        sourceKey: {
+          in: [`pi_yen_${stamp}:currency`, `sub_yen_${stamp}:currency`],
+        },
+      },
+    })
+    expect(
+      raised.docs.map((doc) => {
+        const { amount, currency, source, status } = doc as unknown as {
+          amount: number
+          currency: string
+          source: string
+          status: string
+        }
+        return { amount, currency, source, status }
+      }),
+    ).toEqual([
+      { amount: 5000, currency: 'jpy', source: 'stripe', status: 'unmatched' },
+      { amount: 5000, currency: 'jpy', source: 'stripe', status: 'unmatched' },
+    ])
+
+    // A monthly gift: every charge of the amount chosen carries the fee,
+    // and a charge of any other amount none.
+    const total = 5000 + monthlyFeeOf()
+    await handlers['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: total,
+            client_reference_id: user.publicId,
+            currency: 'usd',
+            customer: `cus_fee_${stamp}`,
+            metadata: {
+              coveredFee: String(monthlyFeeOf()),
+              paymentType: 'donation',
+            },
+            mode: 'subscription',
+            subscription: `sub_fee_${stamp}`,
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: {} as never,
+    })
+    const invoice = (id: string, amount: number) => ({
+      data: {
+        object: {
+          amount_paid: amount,
+          currency: 'usd',
+          id,
+          parent: {
+            subscription_details: { subscription: `sub_fee_${stamp}` },
+          },
+        },
+      },
+    })
+    // What paid the invoice is read through its payment's intent, since
+    // the event's invoice carries no charge: a bank debit here.
+    await handlers['invoice.paid']!({
+      event: invoice(`in_fee_${stamp}`, total) as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('us_bank_account') as never,
+    })
+    expect(await recorded(`in_fee_${stamp}`)).toMatchObject({
+      amount: total,
+      coveredFee: monthlyFeeOf(),
+      method: 'bank-transfer',
+      processorMethod: 'us_bank_account',
+    })
+    await handlers['invoice.paid']!({
+      event: invoice(`in_other_${stamp}`, 2500) as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect((await recorded(`in_other_${stamp}`))?.coveredFee ?? null).toBeNull()
+    await handlers['invoice.paid']!({
+      event: {
+        data: {
+          object: {
+            ...invoice(`in_yen_${stamp}`, 2500).data.object,
+            currency: 'jpy',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect(await recorded(`in_yen_${stamp}`)).toBeUndefined()
+  })
+
+  const monthlyFeeOf = () => coveredFeeOf(5000, rates, 'monthly')
+})
+
+describe('a guest gives with no account', () => {
+  const sinkDir = mkdtempSync(join(tmpdir(), 'donation-guest-'))
+  const mailsTo = (to: string) =>
+    readdirSync(sinkDir)
+      .map(
+        (file) =>
+          JSON.parse(readFileSync(join(sinkDir, file), 'utf8')) as {
+            subject: string
+            text: string
+            to: string
+          },
+      )
+      .filter((mail) => mail.to === to)
+  const handlers = () =>
+    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+      .handlers
+  const recorded = async (reference: string) =>
+    (
+      await payload.find({
+        collection: 'donations',
+        depth: 0,
+        overrideAccess: true,
+        where: { externalReference: { equals: reference } },
+      })
+    ).docs[0]
+
+  it('opens a checkout for a visitor as Stripe’s guest, in the page’s language', async () => {
+    const asked: Record<string, unknown>[] = []
+    const adapter = paymentOptions(payload).stripe!
+    const client = adapter.client
+    adapter.client = () =>
+      ({
+        checkout: {
+          sessions: {
+            create: async (params: Record<string, unknown>) => {
+              asked.push(params)
+              return { url: 'https://checkout.example/guest' }
+            },
+          },
+        },
+      }) as never
+    try {
+      const req = await createPayloadRequest({ payload })
+      req.data = { amount: 2500, frequency: 'one-time', locale: 'es' }
+      expect((await createCheckoutEndpoint.handler(req)).status).toBe(200)
+    } finally {
+      adapter.client = client
+    }
+    const [session] = asked
+    // Stripe's page asks the address; no account, so no customer to save
+    // a method to and no reference back to one.
+    expect(session).not.toHaveProperty('customer')
+    expect(session).not.toHaveProperty('client_reference_id')
+    expect(session).not.toHaveProperty('saved_payment_method_options')
+    expect(session?.metadata).toMatchObject({
+      locale: 'es',
+      paymentType: 'donation',
+    })
+    expect(session?.metadata).not.toHaveProperty('donorId')
+  })
+
+  it('opens a visitor’s checkout only past the app’s captcha, and never asks a donor', async () => {
+    const checked: [null | string, string][] = []
+    const options = donationOptions(payload)
+    options.captcha.verify = async (token, action) => {
+      checked.push([token, action])
+      return { ok: token === 'good', reason: 'test' }
+    }
+    let opened = 0
+    const adapter = paymentOptions(payload).stripe!
+    const client = adapter.client
+    adapter.client = () =>
+      ({
+        checkout: {
+          sessions: {
+            create: async () => {
+              opened += 1
+              return { url: 'https://checkout.example/guest' }
+            },
+          },
+        },
+        customers: { create: async () => ({ id: `cus_captcha_${stamp}` }) },
+      }) as never
+    const donor = await account('captcha-donor')
+    const user = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: donor.id,
+      overrideAccess: true,
+    })
+    const checkout = async (token?: string, signedIn?: unknown) => {
+      const req = await createPayloadRequest({
+        payload,
+        req: {
+          headers: new Headers(token ? { 'x-captcha-response': token } : {}),
+        },
+        user: signedIn as never,
+      })
+      req.data = { amount: 2500, frequency: 'one-time', locale: 'en' }
+      return createCheckoutEndpoint.handler(req)
+    }
+    try {
+      const refused = await checkout()
+      expect(refused.status).toBe(403)
+      expect(await refused.json()).toMatchObject({
+        refusal: { key: 'donation.refusals.captcha' },
+      })
+      expect((await checkout('bad')).status).toBe(403)
+      expect(opened).toBe(0)
+      expect((await checkout('good')).status).toBe(200)
+      expect((await checkout(undefined, user)).status).toBe(200)
+    } finally {
+      adapter.client = client
+      options.captcha.verify = undefined
+    }
+    expect(opened).toBe(2)
+    expect(checked).toEqual([
+      [null, 'give'],
+      ['bad', 'give'],
+      ['good', 'give'],
+    ])
+  })
+
+  it('records a guest’s gift under the address Stripe took, and receipts it there', async () => {
+    messagingOptions(payload).mail.sink = sinkDir
+    const address = `guest-${stamp}@example.test`
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 3000,
+            currency: 'usd',
+            customer_details: { email: address, name: 'Gail Guest' },
+            metadata: { locale: 'es', paymentType: 'donation' },
+            mode: 'payment',
+            payment_intent: `pi_guest_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    const gift = await recorded(`pi_guest_${stamp}`)
+    expect(gift).toMatchObject({
+      email: address,
+      name: 'Gail Guest',
+      preferredLocale: 'es',
+      receiptSent: true,
+    })
+    expect(gift?.donor ?? null).toBeNull()
+    const [receipt] = mailsTo(address)
+    expect(receipt?.subject).toMatch(/Thank you for your donation/)
+    // No account to point at: the mail is the record.
+    expect(receipt?.text).toMatch(/Keep this email/)
+    expect(receipt?.text).not.toMatch(/your account/)
+  })
+
+  it('records each charge of a guest’s monthly gift under the address it began with', async () => {
+    messagingOptions(payload).mail.sink = sinkDir
+    const address = `monthly-guest-${stamp}@example.test`
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 2000,
+            currency: 'usd',
+            customer: `cus_guest_${stamp}`,
+            customer_details: { email: address, name: 'Mo Monthly' },
+            metadata: { locale: 'es', paymentType: 'donation' },
+            mode: 'subscription',
+            subscription: `sub_guest_${stamp}`,
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: {} as never,
+    })
+    const [recurring] = (
+      await payload.find({
+        collection: 'recurring-donations',
+        depth: 0,
+        overrideAccess: true,
+        where: { processorReference: { equals: `sub_guest_${stamp}` } },
+      })
+    ).docs
+    expect(recurring).toMatchObject({ email: address, name: 'Mo Monthly' })
+    expect(recurring?.donor ?? null).toBeNull()
+
+    await handlers()['invoice.paid']!({
+      event: {
+        data: {
+          object: {
+            amount_paid: 2000,
+            currency: 'usd',
+            id: `in_guest_${stamp}`,
+            parent: {
+              subscription_details: { subscription: `sub_guest_${stamp}` },
+            },
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect(await recorded(`in_guest_${stamp}`)).toMatchObject({
+      email: address,
+      name: 'Mo Monthly',
+      preferredLocale: 'es',
+      receiptSent: true,
+    })
+    expect(mailsTo(address)).toHaveLength(1)
+  })
+
+  it('raises a gift whose address the ledger refuses, rather than failing it', async () => {
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 1000,
+            currency: 'usd',
+            customer_details: { email: `gift-${stamp}@example.xn--p1ai` },
+            metadata: { paymentType: 'donation' },
+            mode: 'payment',
+            payment_intent: `pi_unaddressed_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect(await recorded(`pi_unaddressed_${stamp}`)).toBeUndefined()
+    const { totalDocs } = await payload.count({
+      collection: 'incoming-payments',
+      overrideAccess: true,
+      where: { sourceKey: { equals: `pi_unaddressed_${stamp}:no-donor` } },
+    })
+    expect(totalDocs).toBe(1)
+  })
+
+  it('takes the address and name of the account a gift is corrected to', async () => {
+    messagingOptions(payload).mail.sink = sinkDir
+    const first = await account('first-linked')
+    const second = await payload.create({
+      collection: 'users',
+      data: {
+        email: `second-linked-${stamp}@example.test`,
+        name: 'Sam Second',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const gift = await donationFor(first)
+    expect(gift).toMatchObject({ email: first.email })
+    const corrected = await payload.update({
+      collection: 'donations',
+      data: { donor: second.id },
+      id: gift.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(corrected).toMatchObject({
+      email: `second-linked-${stamp}@example.test`,
+      name: 'Sam Second',
+    })
+    // Staff who give another address with the correction keep theirs.
+    const kept = await payload.update({
+      collection: 'donations',
+      data: { donor: first.id, email: `kept-${stamp}@example.test` },
+      id: gift.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    // The name was the other account's, and goes with it.
+    expect(kept).toMatchObject({
+      email: `kept-${stamp}@example.test`,
+      name: null,
+    })
+    // A receipt follows the linked account's address as it is now.
+    const recorder = await account('resend-recorder', ['donation:recorder'])
+    const req = await createPayloadRequest({
+      payload,
+      user: recorder as never,
+    })
+    req.routeParams = { id: String(gift.id) }
+    expect((await sendReceiptEndpoint.handler(req)).status).toBe(200)
+    expect(mailsTo(first.email)).toHaveLength(1)
+  })
+
+  it('records one gift when two deliveries of a guest’s session arrive together', async () => {
+    const address = `twice-guest-${stamp}@example.test`
+    const event = {
+      data: {
+        object: {
+          amount_total: 1000,
+          currency: 'usd',
+          customer_details: { email: address },
+          metadata: { paymentType: 'donation' },
+          mode: 'payment',
+          payment_intent: `pi_twice_guest_${stamp}`,
+          payment_status: 'paid',
+        },
+      },
+    }
+    const deliver = async () =>
+      handlers()['checkout.session.completed']!({
+        event: event as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: stripeThatPaidWith('card') as never,
+      })
+    const settled = await Promise.allSettled([deliver(), deliver()])
+    // The one that lost the race fails; Stripe delivers it again.
+    if (settled.some(({ status }) => status === 'rejected')) await deliver()
+    const { totalDocs } = await payload.count({
+      collection: 'donations',
+      overrideAccess: true,
+      where: { externalReference: { equals: `pi_twice_guest_${stamp}` } },
+    })
+    expect(totalDocs).toBe(1)
+  })
+})
+
+describe('a gift’s day is the day where it was given', () => {
+  const handlers = () =>
+    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+      .handlers
+  const recorded = async (reference: string) =>
+    (
+      await payload.find({
+        collection: 'donations',
+        depth: 0,
+        overrideAccess: true,
+        where: { externalReference: { equals: reference } },
+      })
+    ).docs[0] as undefined | { timeZone?: null | string }
+
+  it('takes a gift taken in person or typed in on its location’s clock', async () => {
+    const donor = await account('zone-typed')
+    const hall = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Zone hall ${stamp}`,
+        slug: `zone-hall-${stamp}`,
+        timeZone: 'America/Chicago',
+      } as never,
+      overrideAccess: true,
+    })
+    const typed = await donationFor(donor, undefined, { location: hall.id })
+    expect(typed.timeZone).toBe('America/Chicago')
+    // A zone given stands; one that names no zone is the location's.
+    const given = await donationFor(donor, undefined, {
+      location: hall.id,
+      timeZone: 'Asia/Tokyo',
+    })
+    expect(given.timeZone).toBe('Asia/Tokyo')
+    const nonsense = await donationFor(donor, undefined, {
+      location: hall.id,
+      timeZone: 'Mars/Olympus',
+    })
+    expect(nonsense.timeZone).toBe('America/Chicago')
+  })
+
+  it('keeps the zone the donor’s browser gave at checkout, for a gift and each charge of a monthly one', async () => {
+    const donor = await account('zone-online')
+    const { publicId } = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: donor.id,
+      overrideAccess: true,
+    })
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 2000,
+            client_reference_id: publicId,
+            currency: 'usd',
+            metadata: { paymentType: 'donation', timeZone: 'Asia/Tokyo' },
+            mode: 'payment',
+            payment_intent: `pi_zone_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect((await recorded(`pi_zone_${stamp}`))?.timeZone).toBe('Asia/Tokyo')
+
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 3000,
+            client_reference_id: publicId,
+            currency: 'usd',
+            customer: `cus_zone_${stamp}`,
+            metadata: { paymentType: 'donation', timeZone: 'Europe/London' },
+            mode: 'subscription',
+            subscription: `sub_zone_${stamp}`,
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: {} as never,
+    })
+    await handlers()['invoice.paid']!({
+      event: {
+        data: {
+          object: {
+            amount_paid: 3000,
+            currency: 'usd',
+            id: `in_zone_${stamp}`,
+            parent: {
+              subscription_details: { subscription: `sub_zone_${stamp}` },
+            },
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect((await recorded(`in_zone_${stamp}`))?.timeZone).toBe('Europe/London')
+  })
+})
+
+describe('a Stripe gift whose donor is in doubt', () => {
+  const stamp = `${Date.now()}d`
+  const handlers = () =>
+    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+      .handlers
+  const giver = async (name: string, customer: string) => {
+    const user = await payload.create({
+      collection: 'users',
+      data: {
+        email: `${name}-${stamp}@example.test`,
+        name,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.db.updateOne({
+      collection: 'users',
+      data: { stripeCustomerId: customer },
+      id: user.id,
+    })
+    return payload.findByID({
+      collection: 'users',
+      id: user.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+  }
+  const send = async (
+    clientReferenceId: unknown,
+    paymentIntent: string,
+    customer?: string,
+  ) =>
+    handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 2000,
+            client_reference_id: clientReferenceId,
+            currency: 'usd',
+            customer,
+            metadata: { paymentType: 'donation' },
+            mode: 'payment',
+            payment_intent: paymentIntent,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+  const donationsFor = async (reference: string) =>
+    (
+      await payload.find({
+        collection: 'donations',
+        depth: 0,
+        overrideAccess: true,
+        where: { externalReference: { equals: reference } },
+      })
+    ).docs
+
+  it('records one donation when Stripe delivers the same event twice at once', async () => {
+    const donor = await giver('twice', `cus_twice_${stamp}`)
+    const settled = await Promise.allSettled([
+      send(donor.publicId, `pi_twice_${stamp}`),
+      send(donor.publicId, `pi_twice_${stamp}`),
+    ])
+    // The one that lost the race fails; Stripe delivers it again.
+    if (settled.some(({ status }) => status === 'rejected'))
+      await send(donor.publicId, `pi_twice_${stamp}`)
+    expect(await donationsFor(`pi_twice_${stamp}`)).toHaveLength(1)
+  })
+
+  it('takes the account the Stripe customer names where two share a publicId', async () => {
+    const first = await giver('first', `cus_first_${stamp}`)
+    const second = await giver('second', `cus_second_${stamp}`)
+    await payload.db.updateOne({
+      collection: 'users',
+      data: { publicId: first.publicId },
+      id: second.id,
+    })
+    // The older of the two, which a newest-first lookup would pass over.
+    await send(first.publicId, `pi_shared_${stamp}`, `cus_first_${stamp}`)
+    const [donation] = await donationsFor(`pi_shared_${stamp}`)
+    expect(String(donation?.donor)).toBe(String(first.id))
+  })
+
+  it('raises a gift no account matches in the payments inbox, not nowhere', async () => {
+    await send(`NOBODY${stamp}`, `pi_nobody_${stamp}`)
+    expect(await donationsFor(`pi_nobody_${stamp}`)).toHaveLength(0)
+    const raised = await payload.find({
+      collection: 'incoming-payments',
+      depth: 0,
+      overrideAccess: true,
+      where: { reference: { equals: `pi_nobody_${stamp}` } },
+    })
+    expect(raised.totalDocs).toBe(1)
+  })
+
+  it('raises each later charge of a monthly gift no account matches, and waits for a checkout not yet recorded', async () => {
+    const charge = async (id: string, subscription: string, reason: string) =>
+      handlers()['invoice.paid']!({
+        event: {
+          data: {
+            object: {
+              amount_paid: 2000,
+              billing_reason: reason,
+              currency: 'usd',
+              id,
+              parent: {
+                subscription_details: {
+                  metadata: { paymentType: 'donation' },
+                  subscription,
+                },
+              },
+            },
+          },
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: stripeThatPaidWith('card') as never,
+      })
+    // Stripe delivers it again once the checkout has made the row.
+    await expect(
+      charge(`in_early_${stamp}`, `sub_early_${stamp}`, 'subscription_create'),
+    ).rejects.toThrow(/before its checkout/)
+
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 2000,
+            client_reference_id: `NOBODY${stamp}`,
+            currency: 'usd',
+            customer: `cus_monthly_${stamp}`,
+            metadata: { paymentType: 'donation' },
+            mode: 'subscription',
+            payment_status: 'paid',
+            subscription: `sub_nobody_${stamp}`,
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    await charge(
+      `in_first_${stamp}`,
+      `sub_nobody_${stamp}`,
+      'subscription_create',
+    )
+    await charge(
+      `in_next_${stamp}`,
+      `sub_nobody_${stamp}`,
+      'subscription_cycle',
+    )
+    const raised = await payload.find({
+      collection: 'incoming-payments',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        sourceKey: {
+          in: [
+            `sub_nobody_${stamp}:no-donor`,
+            `in_first_${stamp}:unrecorded`,
+            `in_next_${stamp}:unrecorded`,
+          ],
+        },
+      },
+    })
+    expect(raised.docs.map((row) => row.sourceKey).sort()).toEqual([
+      `in_next_${stamp}:unrecorded`,
+      `sub_nobody_${stamp}:no-donor`,
+    ])
+  })
+})

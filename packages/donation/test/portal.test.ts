@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { PayloadRequest } from 'payload'
+
+import { createPortalEndpoint } from '../src/endpoints/create-portal'
+import { getStripeClient } from '../src/stripe/client'
+
+vi.mock('../src/stripe/client', () => ({ getStripeClient: vi.fn() }))
+
+const create = vi.fn(async (_: { customer: string; return_url: string }) => ({
+  url: 'https://billing.example/session',
+}))
+
+/** A member whose account has its own customer, asking over these plans. */
+const requestOver = (docs: Record<string, unknown>[], body: object = {}) =>
+  ({
+    data: { locale: 'en', ...body },
+    payload: {
+      config: { custom: {}, serverURL: 'https://site.example' },
+      find: vi.fn(async () => ({ docs })),
+      logger: { error: vi.fn() },
+    },
+    user: { id: 7, stripeCustomerId: 'cus_account' },
+  }) as unknown as PayloadRequest
+
+describe('the billing portal', () => {
+  beforeEach(() => {
+    create.mockClear()
+    vi.mocked(getStripeClient).mockReturnValue({
+      billingPortal: { sessions: { create } },
+      subscriptions: { retrieve: async () => ({ customer: 'cus_guest' }) },
+    } as never)
+  })
+
+  it('opens on the customer of a gift begun as a guest, and comes back to the giving page', async () => {
+    const answer = await createPortalEndpoint.handler(
+      requestOver([{ status: 'active', processorReference: 'sub_1' }]),
+    )
+    expect(await answer.json()).toEqual({
+      url: 'https://billing.example/session',
+    })
+    expect(create).toHaveBeenCalledWith({
+      customer: 'cus_guest',
+      return_url: 'https://site.example/en/account/donations',
+    })
+  })
+
+  it('asks for the plan the page names, among the donor’s own', async () => {
+    const req = requestOver([], { id: 12 })
+    const answer = await createPortalEndpoint.handler(req)
+    expect(answer.status).toBe(404)
+    expect(vi.mocked(req.payload.find).mock.calls[0]?.[0].where).toEqual({
+      and: [
+        { donor: { equals: 7 } },
+        { processor: { equals: 'stripe' } },
+        { id: { equals: 12 } },
+      ],
+    })
+    expect(create).not.toHaveBeenCalled()
+  })
+})

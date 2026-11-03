@@ -1,0 +1,152 @@
+{
+  "donation": {
+    "nav": {
+      "donations": "Donations"
+    },
+    "pages": {
+      "donate": "Donate",
+      "thanksTitle": "Thank you",
+      "thanksBody": "Thank you — your donation is on its way through. Your receipt will come by email shortly.",
+      "toAccount": "Go to your account",
+      "verifyTitle": "Verify a donation letter",
+      "loading": "Loading…"
+    },
+    "donate": {
+      "loading": "Loading…",
+      "minimum": "Enter an amount of at least {amount}.",
+      "checkoutFailed": "Could not start checkout. Please try again.",
+      "canceled": "Checkout was canceled. Nothing was charged.",
+      "existingTitle": "You already have a recurring donation",
+      "existing": "You donate {amount} every {interval, select, year {year} other {month}}. To change it, manage it from your account; a second one starts only if you ask for it below.",
+      "manage": "Manage your recurring donation",
+      "frequency": "Donation frequency",
+      "donationFor": "This donation is for",
+      "oneTime": "One-time",
+      "monthly": "Monthly",
+      "amount": "Donation amount",
+      "custom": "Or enter a custom amount",
+      "coverFee": "Add {fee} to cover the card processing fee, so the whole {amount} reaches us",
+      "coverFeeNote": "The fee shown is a card's. A gift by bank debit costs less to take, and the difference reaches us with your gift.",
+      "redirecting": "Redirecting…",
+      "submit": "Donate {amount}{frequency, select, monthly { / month} other {}}",
+      "submitAnother": "Start a second monthly gift of {amount}",
+      "cardHeading": "Donate by card or bank account",
+      "otherHeading": "Other ways to donate",
+      "reportSignIn": "Donated by Zelle or check? Sign in to tell us, so we can find it and send your receipt.",
+      "openLink": "Open",
+      "timing": "A card is charged at once; a bank debit takes a few business days to clear. A refund to a card usually arrives within five to ten business days; one to a bank comes back as a credit your bank posts, which can take longer."
+    },
+    "history": {
+      "title": "Your donations",
+      "description": "A record of your donations, grouped by year.",
+      "pdfFailed": "Could not generate the PDF. Please try again.",
+      "preparing": "Preparing…",
+      "downloadLetter": "Download {year} letter",
+      "downloadLetterFrom": "Download {year} letter from {legalName}",
+      "downloadReceipt": "Download receipt",
+      "receiptedElsewhere": "Tax receipt from {name}",
+      "receipters": {
+        "givingPlatform": "a giving platform",
+        "donorAdvisedFund": "a donor-advised fund"
+      },
+      "total": "Total: {amount}",
+      "refundedPart": "of which {amount} refunded",
+      "methods": {
+        "bankTransfer": "Bank transfer",
+        "card": "Card",
+        "cash": "Cash",
+        "check": "Check",
+        "other": "Other",
+        "paypal": "PayPal",
+        "zelle": "Zelle"
+      },
+      "status": {
+        "disputed": "Disputed",
+        "failed": "Failed",
+        "refunded": "Refunded"
+      }
+    },
+    "recurring": {
+      "title": "Recurring donation",
+      "description": "Your ongoing monthly or yearly donation.",
+      "portalFailed": "Could not open the billing portal.",
+      "opening": "Opening…",
+      "manage": "Manage",
+      "per": "<b>{amount}</b> / {interval, select, year {year} other {month}}",
+      "status": {
+        "active": "Active",
+        "canceled": "Canceled",
+        "incomplete": "Incomplete",
+        "incomplete_expired": "Expired",
+        "past_due": "Past due",
+        "paused": "Paused",
+        "trialing": "Trialing",
+        "unpaid": "Unpaid"
+      }
+    },
+    "verify": {
+      "checking": "Checking…",
+      "invalidTitle": "Not a valid code",
+      "invalidBody": "This code does not match anything we issued. If you scanned it from a physical or downloaded letter, that document may have been altered. Contact us if you have questions.",
+      "withdrawnTitle": "Genuine receipt, since withdrawn",
+      "withdrawnBody": "This receipt was issued by {name} and has since been withdrawn. If it is your receipt, you can ask {name} for a current one.",
+      "verified": "Verified: genuine record",
+      "verifiedFor": "Verified: genuine {name} record",
+      "donor": "Donor",
+      "amount": "Amount",
+      "date": "Date",
+      "year": "Year",
+      "donations": "Donations",
+      "total": "Total",
+      "note": "This confirms the code was issued by us and shows the CURRENT record on file. If it differs from what is printed on your letter, please contact us so we can help reconcile it."
+    },
+    "enrichment": {
+      "donorAddress": {
+        "title": "Add a mailing address",
+        "description": "Donations need a name and mailing address on file for your tax receipt. The billing address on a card does not always match.",
+        "action": "Add your address"
+      }
+    },
+    "badges": {
+      "donor": {
+        "label": "Donor",
+        "description": "You have donated within the last {years, plural, one {year} other {# years}}. Thank you."
+      }
+    },
+    "records": {
+      "donations": "{count, plural, one {# donation} other {# donations}}",
+      "recurring": "{count, plural, one {# recurring donation} other {# recurring donations}}"
+    },
+    "refusals": {
+      "amountTooSmall": "That amount is below the smallest donation this site can take.",
+      "captcha": "Verification failed. Please complete the challenge and try again.",
+      "checkoutNotStarted": "Could not start checkout. Nothing was charged; try again.",
+      "closeWithRecurring": "You have a recurring donation that is still running, so your account cannot be closed yet. Cancel it on the Donations page of your account, then close your account.",
+      "currencyNotTaken": "Donations are not taken in {currency}.",
+      "noRecurringDonation": "No recurring donation was found for your account.",
+      "portalNotOpened": "Could not open the billing portal. Try again.",
+      "signInRequired": "Sign in to do this."
+    },
+    "ways": {
+      "memo": "Write the location your donation is for on the memo line.",
+      "zelleLocation": "A donation by Zelle is counted for {location} unless you tell us otherwise.",
+      "matching": "Your employer may match your donation.",
+      "matchingOn": "Your employer may match your donation. We are listed on {platform}.",
+      "givingPlatform": "Donate through {name}, which is the charity of record for your donation and sends you the tax receipt.",
+      "securities": "To donate stock or other securities, ask us first.",
+      "securitiesFrom": "To donate stock or other securities, ask us first: {contact}.",
+      "bequest": "To remember us in your will, ask us.",
+      "bequestFrom": "To remember us in your will, ask us: {contact}.",
+      "kinds": {
+        "employer-matching": "Employer matching",
+        "giving-platform": "Giving platform",
+        "securities": "Stock and securities",
+        "bequest": "A donation in your will"
+      }
+    },
+    "taxStatus": {
+      "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Contributions are tax-deductible to the extent allowed by law.",
+      "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Contributions are tax-deductible to the extent allowed by law."
+    }
+  }
+}

@@ -487,6 +487,85 @@ importers:
         specifier: 'catalog:'
         version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.4)
 
+  packages/donation:
+    dependencies:
+      '@date-fns/tz':
+        specifier: 'catalog:'
+        version: 1.5.0
+      '@pravahaone/payload-messaging':
+        specifier: workspace:*
+        version: link:../messaging
+      '@pravahaone/payload-payment':
+        specifier: workspace:*
+        version: link:../payment
+      '@pravahaone/shared':
+        specifier: workspace:*
+        version: link:../shared
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@26.6.5)
+      stripe:
+        specifier: 'catalog:'
+        version: 23.1.0(@types/node@26.6.5)
+    devDependencies:
+      '@payloadcms/db-postgres':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@libsql/client@0.14.0)(@opentelemetry/api@1.9.1)(kysely@0.29.7)(payload@4.0.0-beta.4)(supports-color@7.2.0)
+      '@payloadcms/richtext-lexical':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@faceless-ui/modal@3.0.2)(@faceless-ui/scroll-info@2.0.0)(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.4)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)(yjs@13.6.33)
+      '@payloadcms/translations':
+        specifier: catalog:payload
+        version: 4.0.0-beta.4
+      '@pravahaone/oxlint-config':
+        specifier: workspace:*
+        version: link:../../tools/oxlint-config
+      '@pravahaone/payload-location':
+        specifier: workspace:*
+        version: link:../location
+      '@pravahaone/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@swc/cli':
+        specifier: 'catalog:'
+        version: 0.8.1(@swc/core@1.16.20)(chokidar@5.0.0)(supports-color@7.2.0)
+      '@swc/core':
+        specifier: 'catalog:'
+        version: 1.16.20(@swc/helpers@0.5.23)
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.104.5(@types/react@19.3.0)(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.5
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      payload:
+        specifier: catalog:payload
+        version: 4.0.0-beta.4(@typescript/typescript6@6.0.2)(graphql@16.14.2)(supports-color@7.2.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.3
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.4)
+
   packages/fields:
     devDependencies:
       '@payloadcms/plugin-seo':
