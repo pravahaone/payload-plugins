@@ -27,6 +27,7 @@ import { REFUND_STRIPE_WEBHOOKS } from './refunds/webhooks'
 import { deleteMemberReports } from './reports/delete-with-member'
 import { flagUnfoundReportsTask } from './reports/not-found'
 import { paymentReports } from './reports/payment-reports'
+import { settlePaidReportTask } from './reports/reports'
 import { PAYMENT_PERMISSIONS } from './roles'
 import {
   registerStripeWebhooks,
@@ -110,6 +111,10 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
       ...(payloadConfig.globals ?? []),
       paymentInstructions(resolved),
     ]
+    payloadConfig.jobs = {
+      ...payloadConfig.jobs,
+      tasks: [...(payloadConfig.jobs?.tasks ?? []), settlePaidReportTask],
+    }
     const { users } = resolved.slugs
     if (!payloadConfig.collections?.some(({ slug }) => slug === users)) {
       throw new Error(

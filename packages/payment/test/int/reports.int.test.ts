@@ -400,6 +400,31 @@ describe('a member reports a payment', () => {
     )
   })
 
+  it('lets one number stand for one payment when two members send it at once', async () => {
+    const first = await reqAs(member.id)
+    await initTransaction(first)
+    await reportPayment({
+      input: {
+        amount: 5000,
+        doc: 'b1',
+        method: 'zelle',
+        reference: 'CTIbothatonce',
+        target: 'test.bills',
+      },
+      req: first,
+    })
+    const second = refusalOf(zelle(other.id, 'b2', 'CTIbothatonce'))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await commitTransaction(first)
+    expect(await second).toBe('payment.refusals.referenceTaken')
+    const { totalDocs } = await payload.count({
+      collection: 'payment-reports',
+      overrideAccess: true,
+      where: { referenceKey: { equals: 'ctibothatonce' } },
+    })
+    expect(totalDocs).toBe(1)
+  })
+
   it('is read by its member and by those who look after it, nobody else', async () => {
     await zelle(member.id, 'b1', 'CTIabcdefghi')
     const read = async (id: string) =>

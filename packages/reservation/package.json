@@ -1,0 +1,205 @@
+{
+  "name": "@pravahaone/payload-reservation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Booking on the account model for Payload: stays on payload-reserve with coordinator approval per location, events with sessions and capacities, registrations placed under a lock with a waitlist and a ticket, the guest party every booking shares, a booking's money through the payment plugin's processor or settled at the desk, the calendar files, and the member's own view of their bookings for a Next.js host.",
+  "keywords": [
+    "bookings",
+    "cms",
+    "events",
+    "payload",
+    "payload-plugin",
+    "pravaha",
+    "reservations",
+    "rsvp",
+    "stripe"
+  ],
+  "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/reservation#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pravahaone/payload-plugins.git",
+    "directory": "packages/reservation"
+  },
+  "files": [
+    "dist",
+    "messages"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api/index.ts",
+    "./client": "./src/client/index.ts",
+    "./client/react": "./src/client/react/index.ts",
+    "./lib": "./src/lib/index.ts",
+    "./messages": "./src/messages.ts",
+    "./options": "./src/options.ts",
+    "./roles": "./src/roles.ts",
+    "./server": "./src/server/index.ts",
+    "./testing": "./src/testing.ts",
+    "./types": "./src/types.ts",
+    "./translations/languages/all": "./src/translations/index.ts",
+    "./translations/languages/*": "./src/translations/languages/*.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./api": {
+        "types": "./dist/api/index.d.ts",
+        "import": "./dist/api/index.js",
+        "default": "./dist/api/index.js"
+      },
+      "./client": {
+        "types": "./dist/client/index.d.ts",
+        "import": "./dist/client/index.js",
+        "default": "./dist/client/index.js"
+      },
+      "./client/react": {
+        "types": "./dist/client/react/index.d.ts",
+        "import": "./dist/client/react/index.js",
+        "default": "./dist/client/react/index.js"
+      },
+      "./lib": {
+        "types": "./dist/lib/index.d.ts",
+        "import": "./dist/lib/index.js",
+        "default": "./dist/lib/index.js"
+      },
+      "./messages": {
+        "types": "./dist/messages.d.ts",
+        "import": "./dist/messages.js",
+        "default": "./dist/messages.js"
+      },
+      "./options": {
+        "types": "./dist/options.d.ts",
+        "import": "./dist/options.js",
+        "default": "./dist/options.js"
+      },
+      "./roles": {
+        "types": "./dist/roles.d.ts",
+        "import": "./dist/roles.js",
+        "default": "./dist/roles.js"
+      },
+      "./server": {
+        "types": "./dist/server/index.d.ts",
+        "import": "./dist/server/index.js",
+        "default": "./dist/server/index.js"
+      },
+      "./testing": {
+        "types": "./dist/testing.d.ts",
+        "import": "./dist/testing.js",
+        "default": "./dist/testing.js"
+      },
+      "./types": {
+        "types": "./dist/types.d.ts",
+        "import": "./dist/types.js",
+        "default": "./dist/types.js"
+      },
+      "./translations/languages/all": {
+        "types": "./dist/translations/index.d.ts",
+        "import": "./dist/translations/index.js",
+        "default": "./dist/translations/index.js"
+      },
+      "./translations/languages/*": {
+        "types": "./dist/translations/languages/*.d.ts",
+        "import": "./dist/translations/languages/*.js",
+        "default": "./dist/translations/languages/*.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "pnpm run clean && pnpm run build:types && pnpm run build:swc",
+    "build:swc": "swc ./src -d ./dist --config-file .swcrc --strip-leading-paths",
+    "build:types": "tsc -p tsconfig.build.json",
+    "check": "pnpm run check:types:fallback && pnpm run check:types && pnpm run check:types:untyped",
+    "check:types": "pnpm run generate:types && tsc --noEmit",
+    "check:types:fallback": "node ../../tools/scripts/fallback-types.mjs --check",
+    "check:types:untyped": "tsc --noEmit -p tsconfig.untyped.json",
+    "clean": "rimraf -g dist *.tsbuildinfo",
+    "generate:fallback": "node ../../tools/scripts/fallback-types.mjs",
+    "generate:types": "pnpm payload generate:types",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "payload": "PAYLOAD_CONFIG_PATH=dev/payload.config.ts payload",
+    "prepublishOnly": "pnpm run build",
+    "test": "pnpm run test:unit && pnpm run test:int",
+    "test:int": "vitest run --config vitest.int.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@date-fns/tz": "catalog:",
+    "@pravahaone/payload-fields": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:*",
+    "@pravahaone/payload-payment": "workspace:*",
+    "@pravahaone/shared": "workspace:*",
+    "ical-generator": "^11.1.3",
+    "jose": "catalog:",
+    "node-forge": "^1.4.3",
+    "passkit-generator": "3.7.0",
+    "payload-reserve": "catalog:",
+    "qrcode": "catalog:",
+    "sharp": "catalog:",
+    "stripe": "catalog:",
+    "timezones-ical-library": "catalog:"
+  },
+  "devDependencies": {
+    "@payloadcms/db-postgres": "catalog:payload",
+    "@payloadcms/plugin-seo": "catalog:payload",
+    "@payloadcms/richtext-lexical": "catalog:payload",
+    "@payloadcms/translations": "catalog:payload",
+    "@payloadcms/ui": "catalog:payload",
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/payload-content": "workspace:*",
+    "@pravahaone/payload-location": "workspace:*",
+    "@pravahaone/payload-profile": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
+    "@swc/cli": "catalog:",
+    "@swc/core": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@types/node": "catalog:",
+    "@types/node-forge": "^1.3.14",
+    "@types/qrcode": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@typescript/native": "catalog:",
+    "fflate": "catalog:",
+    "payload": "catalog:payload",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@payloadcms/plugin-seo": "catalog:peers",
+    "@payloadcms/richtext-lexical": "catalog:peers",
+    "@payloadcms/translations": "catalog:peers",
+    "@payloadcms/ui": "catalog:peers",
+    "@pravahaone/payload-content": "workspace:*",
+    "@pravahaone/payload-location": "workspace:*",
+    "@tanstack/react-query": "catalog:peers",
+    "payload": "catalog:peers",
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@pravahaone/payload-content": {
+      "optional": true
+    },
+    "@pravahaone/payload-location": {
+      "optional": true
+    },
+    "@tanstack/react-query": {
+      "optional": true
+    }
+  }
+}

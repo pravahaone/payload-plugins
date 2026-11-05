@@ -17,10 +17,7 @@ import type { User } from '../types'
  * core's confirmation window.
  */
 
-/**
- * Mails the new address, never the account's others: only whoever reads that
- * inbox may claim it. A failed send throws; the endpoint logs it.
- */
+/** Mails the new address, never the account's others: only whoever reads that inbox may claim it. A failed send throws; the endpoint logs it. */
 export const sendAddEmailLink = async ({
   address,
   payload,

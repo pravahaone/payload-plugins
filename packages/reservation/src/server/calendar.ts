@@ -1,0 +1,61 @@
+import type { Payload } from 'payload'
+
+import {
+  formatMessage,
+  siteEmailContext,
+} from '@pravahaone/payload-messaging/server'
+
+import { icsCalendar, type CalendarEntry } from '../lib/ics'
+import { eventPath } from '../lib/routes'
+import { reservationMessages, type ReservationMessages } from '../messages'
+import { eventServer } from './events'
+
+/** A calendar file as a route answers with it: the text and its name. */
+export type Calendar = {
+  entries: readonly CalendarEntry[]
+  /** The iCalendar text. */
+  ics: string
+  /** What the subscriber's calendar shows for it. */
+  name: string
+}
+
+/**
+ * Returns the app's published events as a calendar, or one location's, or one
+ * event's, read as an anonymous visitor would, so the response may be cached.
+ * It is named after the app (as the emails print it) and the location, or after
+ * the one event. An unpublished event has no entries, which its route answers
+ * as not found.
+ */
+export const readCalendar = async (
+  payload: Payload,
+  {
+    event,
+    locale,
+    location,
+  }: {
+    /** One event's slug, for its own file. */
+    event?: string
+    locale: string
+    /** A location's slug, for its calendar. */
+    location?: string
+  },
+): Promise<Calendar> => {
+  const entries = await eventServer(async () => payload).getCalendarEntries({
+    event,
+    locale,
+    location,
+    pageUrl: (slug) => `${payload.config.serverURL}${eventPath(locale, slug)}`,
+  })
+  const { site } = await siteEmailContext(payload, locale)
+  const strings = ((await reservationMessages(locale)) as ReservationMessages)
+    .reservation.calendar
+  const name = event
+    ? (entries[0]?.summary ?? site.name)
+    : location
+      ? formatMessage(locale, strings.nameLocation, {
+          location: entries[0]?.location ?? location,
+          site: site.name,
+        })
+      : formatMessage(locale, strings.name, { site: site.name })
+  return { entries, ics: icsCalendar({ entries, name }), name }
+}

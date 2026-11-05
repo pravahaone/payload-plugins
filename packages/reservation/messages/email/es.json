@@ -1,0 +1,252 @@
+{
+  "labels": {
+    "event": "Evento",
+    "where": "Dónde",
+    "when": "Cuándo",
+    "sessions": "Sesiones",
+    "before": "Antes del cambio",
+    "party": "Asistentes",
+    "payment": "Pago",
+    "ticket": "Código de entrada",
+    "checkInCode": "Código de mostrador",
+    "stay": "Estancia",
+    "manage": "Puede revisar o cambiar esto en cualquier momento desde {link}.",
+    "manageLink": "sus inscripciones",
+    "showTicket": "Muestre este código en el mostrador al llegar, en su teléfono o impreso; si no se puede escanear, indique el código de mostrador.",
+    "ticketLink": "Abrir su entrada",
+    "addToAppleWallet": "Agregar a Apple Wallet",
+    "addToGoogleWallet": "Agregar a la Billetera de Google",
+    "walletElsewhere": "¿Lee esto en una computadora? Abra este mensaje en su teléfono para agregar la entrada a su billetera.",
+    "waiver": "Aceptó {title} al inscribirse; puede volver a leerlo en {link}.",
+    "waiverLink": "la exención",
+    "hosted": "Nuestro personal hizo esta inscripción por usted; para cualquier cambio, responda a este mensaje o contáctenos.",
+    "visitor": "Para cualquier cambio, responda a este mensaje o contáctenos. {link} muestra su inscripción y permite pagarla cuando el pago se hace en línea.",
+    "visitorLink": "Su inscripción",
+    "links": "Antes de venir",
+    "donate": "Si desea apoyar esta labor, puede {link}.",
+    "donateLink": "hacer un donativo",
+    "stayPending": "Su estancia está solicitada y la confirmará un coordinador.",
+    "stayNone": "No había cama libre en ese momento; un coordinador se pondrá en contacto.",
+    "stayCancelled": "Su estancia se canceló con esta inscripción.",
+    "payment_none": "Nada que pagar",
+    "payment_due": "Pendiente",
+    "payment_processing": "En proceso",
+    "payment_paid": "Pagado",
+    "guests": "{count, plural, one {# persona} other {# personas}}",
+    "howToPay": "Quedan {amount} por pagar. Puede pagar antes de venir o al llegar.",
+    "method_cash": "Efectivo",
+    "method_check": "Cheque",
+    "method_bank-transfer": "Transferencia bancaria",
+    "method_zelle": "Zelle",
+    "method_paypal": "PayPal",
+    "method_other": "Otro",
+    "timing_card": "Una tarjeta se cobra al momento. Un reembolso a una tarjeta suele llegar en un plazo de cinco a diez días hábiles.",
+    "timing_bank-transfer": "Un débito bancario tarda unos días hábiles en completarse, y mientras tanto no se le pide nada más. Un reembolso vuelve como un abono que registra su banco, lo que puede tardar más.",
+    "timing_paypal": "PayPal se cobra al momento. Un reembolso vuelve a través de PayPal."
+  },
+  "messages": {
+    "confirmed": {
+      "subject": "Está inscrito en {event}",
+      "preview": "Su plaza en {event} está confirmada. Su entrada va dentro.",
+      "heading": "Su plaza está confirmada",
+      "body": ["Estimado/a {name}, su inscripción en {event} está confirmada."],
+      "after": ["Esperamos darle la bienvenida."]
+    },
+    "waitlisted": {
+      "subject": "Está en la lista de espera de {event}",
+      "preview": "{event} está completo para lo que pidió; está en la lista de espera.",
+      "heading": "Está en la lista de espera",
+      "body": [
+        "Estimado/a {name}, {event} no tiene plazas para lo que pidió, así que su inscripción está en la lista de espera.",
+        "Si se libera una plaza, las inscripciones se confirman por orden de llegada y se lo comunicaremos por correo. No se cobra nada hasta entonces."
+      ],
+      "after": ["No tiene que hacer nada ahora."]
+    },
+    "pending": {
+      "subject": "Hemos recibido su inscripción en {event}",
+      "preview": "Su plaza en {event} la confirma una persona de nuestro equipo, o la llegada de su pago.",
+      "heading": "Su inscripción está a la espera de confirmación",
+      "body": [
+        "Estimado/a {name}, gracias por inscribirse en {event}. Las plazas de este evento son limitadas, así que una inscripción que se paga a la llegada la confirma una persona de nuestro equipo, o la llegada de su pago. Hasta entonces no ocupa plaza.",
+        "Puede pagar ahora por cualquiera de las vías indicadas abajo, o esperar nuestra respuesta. Le escribiremos en cuanto su plaza esté confirmada."
+      ],
+      "after": [
+        "Puede cancelar en cualquier momento desde la página de sus inscripciones."
+      ],
+      "visitor": {
+        "after": ["Para cancelar, responda a este mensaje o contáctenos."]
+      }
+    },
+    "promoted": {
+      "subject": "Se ha liberado una plaza: está confirmado para {event}",
+      "preview": "Se liberó una plaza en {event} y su inscripción está confirmada.",
+      "heading": "Se liberó una plaza: está confirmado",
+      "body": [
+        "Estimado/a {name}, se liberó una plaza en {event} y su inscripción en lista de espera ya está confirmada."
+      ],
+      "after": ["Esperamos darle la bienvenida."]
+    },
+    "cancelled": {
+      "subject": "Su inscripción en {event} está cancelada",
+      "preview": "Su inscripción en {event} ha sido cancelada.",
+      "heading": "Su inscripción está cancelada",
+      "body": [
+        "Estimado/a {name}, su inscripción en {event} ha sido cancelada y la plaza que ocupaba ha quedado libre."
+      ],
+      "after": ["Si no fue usted, o desea inscribirse de nuevo, contáctenos."]
+    },
+    "eventCancelled": {
+      "subject": "{event} se ha cancelado",
+      "preview": "{event} no se celebrará, y su inscripción se cancela con él.",
+      "heading": "El evento se ha cancelado",
+      "body": [
+        "Estimado/a {name}, lamentamos comunicarle que {event} no se celebrará. Su inscripción se cancela con él, y no tiene que hacer nada."
+      ],
+      "after": [
+        "Si tiene alguna pregunta, o pagó esta inscripción, contáctenos."
+      ]
+    },
+    "reminder": {
+      "subject": "Se acerca {event}",
+      "preview": "Un recordatorio de su inscripción en {event}, con su entrada.",
+      "heading": "Hasta pronto",
+      "body": ["Estimado/a {name}, le recordamos que se acerca {event}."],
+      "after": ["Esperamos verle."]
+    },
+    "moved": {
+      "subject": "Nuevo horario para {event}",
+      "preview": "El horario de {event} ha cambiado, y su inscripción cambia con él.",
+      "heading": "El horario ha cambiado",
+      "body": [
+        "Estimado/a {name}, el horario de {event} ha cambiado, y su inscripción cambia con él. Abajo tiene el nuevo horario, junto con el que tenía antes."
+      ],
+      "after": [
+        "Si ya no puede venir en el nuevo horario, avísenos, para que su plaza pueda ser para otra persona."
+      ]
+    },
+    "paymentDue": {
+      "subject": "Recordatorio: {amount} por pagar para {event}",
+      "preview": "Quedan {amount} por pagar para {event}. Dentro encontrará cómo pagar.",
+      "heading": "Su inscripción aún no está pagada",
+      "body": [
+        "Estimado/a {name}: le recordamos que quedan {amount} por pagar de su inscripción en {event}.",
+        "Su plaza no se ve afectada. Si ya ha pagado, gracias: podemos tardar unos días en registrar un pago, y no tiene que hacer nada."
+      ],
+      "after": ["Esperamos darle la bienvenida."]
+    },
+    "paymentDueOnline": {
+      "subject": "Recordatorio: {amount} por pagar para {event}",
+      "preview": "Quedan {amount} por pagar para {event}. Dentro encontrará cómo pagar.",
+      "heading": "Su inscripción aún no está pagada",
+      "body": [
+        "Estimado/a {name}: le recordamos que quedan {amount} por pagar de su inscripción en {event}.",
+        "Su plaza no se ve afectada. Puede volver a pagar desde su página de inscripciones, con tarjeta u otro medio."
+      ],
+      "after": ["Esperamos darle la bienvenida."],
+      "visitor": {
+        "body": [
+          "Estimado/a {name}: le recordamos que quedan {amount} por pagar de su inscripción en {event}.",
+          "Su plaza no se ve afectada. Puede volver a pagar desde el enlace a su inscripción que aparece abajo, con tarjeta u otro medio."
+        ]
+      }
+    },
+    "paymentFailed": {
+      "subject": "Su pago para {event} no se ha completado",
+      "preview": "Su banco ha devuelto el pago para {event}; quedan {amount} por pagar.",
+      "heading": "Su pago no se ha completado",
+      "body": [
+        "Estimado/a {name}: su banco ha devuelto el pago que hizo por su inscripción en {event}, por lo que quedan {amount} por pagar. No se ha cobrado nada.",
+        "Su plaza no se ve afectada. Puede volver a pagar desde su página de inscripciones, con tarjeta u otro medio."
+      ],
+      "after": [
+        "Si cree que se trata de un error, póngase en contacto con nosotros."
+      ],
+      "visitor": {
+        "body": [
+          "Estimado/a {name}: su banco ha devuelto el pago que hizo por su inscripción en {event}, por lo que quedan {amount} por pagar. No se ha cobrado nada.",
+          "Su plaza no se ve afectada. Puede volver a pagar desde el enlace a su inscripción que aparece abajo, con tarjeta u otro medio."
+        ]
+      }
+    }
+  },
+  "stays": {
+    "labels": {
+      "location": "Lugar",
+      "checkIn": "Llegada",
+      "checkOut": "Salida",
+      "guests": "Se alojan",
+      "guestCoordinator": "Su coordinador de huéspedes",
+      "payment": "Contribución a los gastos de la estancia",
+      "manage": "Puede consultarlo en cualquier momento desde {link}.",
+      "manageLink": "sus reservas",
+      "hosted": "Nuestro personal organizó esta estancia por usted; para cualquier cambio, responda a este mensaje o contáctenos.",
+      "visitor": "Para cualquier cambio, responda a este mensaje o contáctenos. {link} muestra su estancia y permite cancelarla mientras aún haya tiempo.",
+      "visitorLink": "Su estancia",
+      "houseTerms": "Las normas de estancia se aplican a la suya; el miembro del personal que la organizó las ha aceptado en su nombre. Pídanos una copia si lo desea.",
+      "calendarSummary": "Estancia en {location}"
+    },
+    "messages": {
+      "received": {
+        "subject": "Hemos recibido su solicitud de estancia en {location}",
+        "preview": "Hemos recibido su solicitud para alojarse en {location}.",
+        "heading": "Hemos recibido su solicitud",
+        "body": [
+          "Estimado/a {name}: gracias por solicitar una estancia en {location}. Un coordinador revisará su solicitud y la confirmará; recibirá otro mensaje cuando eso ocurra."
+        ],
+        "after": []
+      },
+      "confirmed": {
+        "subject": "Su estancia en {location} está confirmada",
+        "preview": "Un coordinador ha confirmado su estancia en {location}.",
+        "heading": "Su estancia está confirmada",
+        "body": [
+          "Estimado/a {name}: un coordinador ha confirmado su estancia en {location}."
+        ],
+        "after": ["Esperamos darle la bienvenida."]
+      },
+      "paymentDue": {
+        "subject": "Recordatorio: {amount} por pagar de su estancia en {location}",
+        "preview": "Quedan {amount} por pagar de su estancia en {location}. Dentro encontrará cómo pagar.",
+        "heading": "Su estancia aún no está pagada",
+        "body": [
+          "Estimado/a {name}: le recordamos que quedan {amount} por pagar de su estancia en {location}.",
+          "Su estancia no se ve afectada. Si ya ha pagado, gracias: podemos tardar unos días en registrar un pago, y no tiene que hacer nada."
+        ],
+        "after": ["Esperamos darle la bienvenida."]
+      },
+      "paymentDueOnline": {
+        "subject": "Recordatorio: {amount} por pagar de su estancia en {location}",
+        "preview": "Quedan {amount} por pagar de su estancia en {location}. Dentro encontrará cómo pagar.",
+        "heading": "Su estancia aún no está pagada",
+        "body": [
+          "Estimado/a {name}: le recordamos que quedan {amount} por pagar de su estancia en {location}.",
+          "Su estancia no se ve afectada. Puede volver a pagar desde su página de reservas, con tarjeta u otro medio."
+        ],
+        "after": ["Esperamos darle la bienvenida."]
+      },
+      "paymentFailed": {
+        "subject": "Su pago de su estancia en {location} no se ha completado",
+        "preview": "Su banco ha devuelto el pago de su estancia en {location}; quedan {amount} por pagar.",
+        "heading": "Su pago no se ha completado",
+        "body": [
+          "Estimado/a {name}: su banco ha devuelto el pago que hizo por su estancia en {location}, por lo que quedan {amount} por pagar. No se ha cobrado nada.",
+          "Su estancia no se ve afectada. Puede volver a pagar desde su página de reservas, con tarjeta u otro medio."
+        ],
+        "after": [
+          "Si cree que se trata de un error, póngase en contacto con nosotros."
+        ]
+      },
+      "cancelled": {
+        "subject": "Su estancia en {location} está cancelada",
+        "preview": "Su estancia en {location} ha sido cancelada.",
+        "heading": "Su estancia está cancelada",
+        "body": [
+          "Estimado/a {name}: su estancia en {location} ha sido cancelada y la habitación que tenía reservada ha quedado libre."
+        ],
+        "after": [
+          "Si no fue usted, o desea alojarse con nosotros en otra ocasión, contáctenos."
+        ]
+      }
+    }
+  }
+}

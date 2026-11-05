@@ -144,6 +144,7 @@ export const flagUnfoundReports = async ({
       const report = await withTransaction(req, async () => {
         const open = await openReport({ id: candidate.id, req })
         if (open.notFoundAt) return null
+        await unmark(open, { payload, req })
         const updated = (await payload.update({
           collection: PAYMENT_REPORTS_SLUG,
           data: { notFoundAt: now.toISOString() },
@@ -152,7 +153,6 @@ export const flagUnfoundReports = async ({
           overrideAccess: true,
           req,
         })) as unknown as ReportedPayment
-        await unmark(open, { payload, req })
         const member = (await payload
           .findByID({
             collection: users,

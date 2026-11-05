@@ -1,0 +1,248 @@
+{
+  "labels": {
+    "event": "Event",
+    "where": "Where",
+    "when": "When",
+    "sessions": "Sessions",
+    "before": "Before the change",
+    "party": "Attending",
+    "payment": "Payment",
+    "ticket": "Ticket code",
+    "checkInCode": "Desk code",
+    "stay": "Stay",
+    "manage": "You can review or change this any time from {link}.",
+    "manageLink": "your registrations",
+    "showTicket": "Show this code at the desk when you arrive, on your phone or printed; if it cannot be scanned, give the desk code.",
+    "ticketLink": "Open your ticket",
+    "addToAppleWallet": "Add to Apple Wallet",
+    "addToGoogleWallet": "Add to Google Wallet",
+    "walletElsewhere": "Reading this on a computer? Open this message on your phone to add the ticket to its wallet.",
+    "waiver": "You accepted the {title} when you registered; read it again at {link}.",
+    "waiverLink": "the waiver",
+    "hosted": "This registration was made for you by our staff; for any change, please reply to this message or contact us.",
+    "visitor": "For any change, please reply to this message or contact us. {link} shows your registration, and pays for it when payment is due online.",
+    "visitorLink": "Your registration",
+    "links": "Before you come",
+    "donate": "If you would like to support this work, you can {link}.",
+    "donateLink": "make a donation",
+    "stayPending": "Your stay is requested and will be confirmed by a coordinator.",
+    "stayNone": "No bed was free at the time; a coordinator will be in touch.",
+    "stayCancelled": "Your stay was cancelled with this registration.",
+    "payment_none": "Nothing to pay",
+    "payment_due": "Due",
+    "payment_processing": "Processing",
+    "payment_paid": "Paid",
+    "guests": "{count, plural, one {# guest} other {# guests}}",
+    "howToPay": "{amount} is still to pay. You can pay before you come, or when you arrive.",
+    "method_cash": "Cash",
+    "method_check": "Check",
+    "method_bank-transfer": "Bank transfer",
+    "method_zelle": "Zelle",
+    "method_paypal": "PayPal",
+    "method_other": "Other",
+    "timing_card": "A card is charged at once. A refund to a card usually arrives within five to ten business days.",
+    "timing_bank-transfer": "A bank debit takes a few business days to clear, and nothing more is asked of you meanwhile. A refund comes back as a credit your bank posts, which can take longer.",
+    "timing_paypal": "PayPal is charged at once. A refund goes back through PayPal."
+  },
+  "messages": {
+    "confirmed": {
+      "subject": "You are registered for {event}",
+      "preview": "Your place at {event} is confirmed. Your ticket is inside.",
+      "heading": "Your place is confirmed",
+      "body": ["Dear {name}, your registration for {event} is confirmed."],
+      "after": ["We look forward to welcoming you."]
+    },
+    "waitlisted": {
+      "subject": "You are on the waitlist for {event}",
+      "preview": "{event} is full for what you asked; you are on the waitlist.",
+      "heading": "You are on the waitlist",
+      "body": [
+        "Dear {name}, {event} has no places left for what you asked, so your registration is on the waitlist.",
+        "If a place opens, registrations are confirmed in the order they came, and we will tell you by email. Nothing is charged until then."
+      ],
+      "after": ["You need do nothing now."]
+    },
+    "pending": {
+      "subject": "We have your registration for {event}",
+      "preview": "Your place at {event} is confirmed by one of us, or when your payment arrives.",
+      "heading": "Your registration is waiting for confirmation",
+      "body": [
+        "Dear {name}, thank you for registering for {event}. Places at this event are limited, so a registration paid on arrival is confirmed by one of us, or as soon as its payment arrives. Until then it holds no place.",
+        "You can pay now in any of the ways below, or wait to hear from us. We will write to you as soon as your place is confirmed."
+      ],
+      "after": ["You can cancel from your registrations page at any time."],
+      "visitor": {
+        "after": ["To cancel, please reply to this message or contact us."]
+      }
+    },
+    "promoted": {
+      "subject": "A place opened up: you are confirmed for {event}",
+      "preview": "A place opened up for {event}, and your registration is confirmed.",
+      "heading": "A place opened up: you are confirmed",
+      "body": [
+        "Dear {name}, a place opened up for {event}, and your waitlisted registration is now confirmed."
+      ],
+      "after": ["We look forward to welcoming you."]
+    },
+    "cancelled": {
+      "subject": "Your registration for {event} is cancelled",
+      "preview": "Your registration for {event} has been cancelled.",
+      "heading": "Your registration is cancelled",
+      "body": [
+        "Dear {name}, your registration for {event} has been cancelled, and any place it held has been released."
+      ],
+      "after": [
+        "If this was not you, or you would like to register again, please contact us."
+      ]
+    },
+    "eventCancelled": {
+      "subject": "{event} is cancelled",
+      "preview": "{event} will not take place, and your registration is cancelled with it.",
+      "heading": "The event is cancelled",
+      "body": [
+        "Dear {name}, we are sorry to tell you that {event} will not take place. Your registration is cancelled with it, and you need do nothing."
+      ],
+      "after": [
+        "If you have any questions, or paid for this registration, please contact us."
+      ]
+    },
+    "reminder": {
+      "subject": "{event} is coming up",
+      "preview": "A reminder of your registration for {event}, with your ticket.",
+      "heading": "See you soon",
+      "body": ["Dear {name}, a reminder that {event} is coming up."],
+      "after": ["We look forward to seeing you."]
+    },
+    "moved": {
+      "subject": "New time for {event}",
+      "preview": "The time of {event} has changed, and your registration moves with it.",
+      "heading": "The time has changed",
+      "body": [
+        "Dear {name}, the time of {event} has changed, and your registration moves with it. The new time is below, with the time it had before."
+      ],
+      "after": [
+        "If you can no longer come at the new time, please let us know, so your place can go to someone else."
+      ]
+    },
+    "paymentDue": {
+      "subject": "A reminder: {amount} to pay for {event}",
+      "preview": "{amount} is still to pay for {event}. How to pay is inside.",
+      "heading": "Your registration is not yet paid",
+      "body": [
+        "Dear {name}, this is a reminder that {amount} is still to pay for your registration for {event}.",
+        "Your place is not affected. If you have already paid, thank you: it can take us a few days to record a payment, and you need do nothing."
+      ],
+      "after": ["We look forward to welcoming you."]
+    },
+    "paymentDueOnline": {
+      "subject": "A reminder: {amount} to pay for {event}",
+      "preview": "{amount} is still to pay for {event}. How to pay is inside.",
+      "heading": "Your registration is not yet paid",
+      "body": [
+        "Dear {name}, this is a reminder that {amount} is still to pay for your registration for {event}.",
+        "Your place is not affected. You can pay again from your registrations page, with a card or another method."
+      ],
+      "after": ["We look forward to welcoming you."],
+      "visitor": {
+        "body": [
+          "Dear {name}, this is a reminder that {amount} is still to pay for your registration for {event}.",
+          "Your place is not affected. You can pay again from the link to your registration below, with a card or another method."
+        ]
+      }
+    },
+    "paymentFailed": {
+      "subject": "Your payment for {event} did not go through",
+      "preview": "The payment for {event} was returned by your bank; {amount} is still to pay.",
+      "heading": "Your payment did not go through",
+      "body": [
+        "Dear {name}, the payment you made for your registration for {event} was returned by your bank, so {amount} is still to pay. Nothing was taken.",
+        "Your place is not affected. You can pay again from your registrations page, with a card or another method."
+      ],
+      "after": ["If you think this is a mistake, please contact us."],
+      "visitor": {
+        "body": [
+          "Dear {name}, the payment you made for your registration for {event} was returned by your bank, so {amount} is still to pay. Nothing was taken.",
+          "Your place is not affected. You can pay again from the link to your registration below, with a card or another method."
+        ]
+      }
+    }
+  },
+  "stays": {
+    "labels": {
+      "location": "Location",
+      "checkIn": "Check-in",
+      "checkOut": "Check-out",
+      "guests": "Staying",
+      "guestCoordinator": "Your guest coordinator",
+      "payment": "Stay contribution toward costs",
+      "manage": "You can review this any time from {link}.",
+      "manageLink": "your reservations",
+      "hosted": "This stay was arranged for you by our staff; for any change, please reply to this message or contact us.",
+      "visitor": "For any change, please reply to this message or contact us. {link} shows your stay, and cancels it while there is still time.",
+      "visitorLink": "Your stay",
+      "houseTerms": "The terms for a stay here apply to yours; the staff member who arranged it has acknowledged them on your behalf. Please ask us for a copy.",
+      "calendarSummary": "Stay at {location}"
+    },
+    "messages": {
+      "received": {
+        "subject": "We received your stay request at {location}",
+        "preview": "Your request to stay at {location} was received.",
+        "heading": "We received your request",
+        "body": [
+          "Dear {name}, thank you for asking to stay at {location}. A coordinator will review your request and confirm it; you will get another message once that happens."
+        ],
+        "after": []
+      },
+      "confirmed": {
+        "subject": "Your stay at {location} is confirmed",
+        "preview": "A coordinator has confirmed your stay at {location}.",
+        "heading": "Your stay is confirmed",
+        "body": [
+          "Dear {name}, a coordinator has confirmed your stay at {location}."
+        ],
+        "after": ["We look forward to welcoming you."]
+      },
+      "paymentDue": {
+        "subject": "A reminder: {amount} to pay for your stay at {location}",
+        "preview": "{amount} is still to pay for your stay at {location}. How to pay is inside.",
+        "heading": "Your stay is not yet paid",
+        "body": [
+          "Dear {name}, this is a reminder that {amount} is still to pay for your stay at {location}.",
+          "Your stay is not affected. If you have already paid, thank you: it can take us a few days to record a payment, and you need do nothing."
+        ],
+        "after": ["We look forward to welcoming you."]
+      },
+      "paymentDueOnline": {
+        "subject": "A reminder: {amount} to pay for your stay at {location}",
+        "preview": "{amount} is still to pay for your stay at {location}. How to pay is inside.",
+        "heading": "Your stay is not yet paid",
+        "body": [
+          "Dear {name}, this is a reminder that {amount} is still to pay for your stay at {location}.",
+          "Your stay is not affected. You can pay again from your reservations page, with a card or another method."
+        ],
+        "after": ["We look forward to welcoming you."]
+      },
+      "paymentFailed": {
+        "subject": "Your payment for your stay at {location} did not go through",
+        "preview": "The payment for your stay at {location} was returned by your bank; {amount} is still to pay.",
+        "heading": "Your payment did not go through",
+        "body": [
+          "Dear {name}, the payment you made for your stay at {location} was returned by your bank, so {amount} is still to pay. Nothing was taken.",
+          "Your stay is not affected. You can pay again from your reservations page, with a card or another method."
+        ],
+        "after": ["If you think this is a mistake, please contact us."]
+      },
+      "cancelled": {
+        "subject": "Your stay at {location} is cancelled",
+        "preview": "Your stay at {location} has been cancelled.",
+        "heading": "Your stay is cancelled",
+        "body": [
+          "Dear {name}, your stay at {location} has been cancelled, and the room it held has been released."
+        ],
+        "after": [
+          "If this was not you, or you would like to stay with us another time, please contact us."
+        ]
+      }
+    }
+  }
+}

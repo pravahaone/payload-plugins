@@ -42,11 +42,7 @@ type RecordsAccess = {
   write: Access
 }
 
-/**
- * The editorial records: `biographies`, `places`, `facilities`,
- * `timeline-entries` and `quotes`. What the plugin assumes of its site is an
- * option here with a default.
- */
+/** The editorial records: `biographies`, `places`, `facilities`, `timeline-entries` and `quotes`. What the plugin assumes of its site is an option here with a default. */
 export type EditorialRecordsOptions = {
   /** Who may read and write: the site's, reading defaulting to the published for anyone. */
   access: RecordsAccess

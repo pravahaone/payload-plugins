@@ -204,6 +204,24 @@ export const paymentReports = ({
       admin: { hidden: true },
     },
     {
+      // The key while the report holds its number (open or settled), else
+      // empty: unique, so two reports of one number cannot both hold it.
+      name: 'claimKey',
+      type: 'text',
+      unique: true,
+      admin: { hidden: true },
+      hooks: {
+        beforeChange: [
+          ({ data, originalDoc }) => {
+            const status = data?.status ?? originalDoc?.status
+            return status === 'open' || status === 'settled'
+              ? (data?.referenceKey ?? originalDoc?.referenceKey ?? null)
+              : null
+          },
+        ],
+      },
+    },
+    {
       name: 'check',
       type: 'group',
       admin: {

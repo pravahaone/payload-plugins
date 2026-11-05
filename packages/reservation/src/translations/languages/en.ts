@@ -1,0 +1,353 @@
+import type { PluginLanguage } from '../types'
+
+/**
+ * The panel's strings for the reservation module, under the `reservation`
+ * namespace: what a staff member reads on events,
+ * registrations, stays and their setup, the waiver, a booking's money and the
+ * desk's rows — labels, descriptions, the options of a select — and the words
+ * that stand in for the stays plugin's own ("Customer" is "Member" on this
+ * platform, because a booking belongs to a member; the plugin's "Guest" is the
+ * inline contact of a booking made without an account). Spanish, French, Hindi
+ * and Bengali have files of their own with every key of this one; a language
+ * the site enables without one takes this one, and a site's own value for a key
+ * wins.
+ */
+export const enTranslations = {
+  reservation: {
+    // The stays plugin's own strings, as this platform words them.
+    collectionCustomer: 'Member',
+    collectionCustomers: 'Members',
+    fieldCustomer: 'Member',
+    fieldCustomerSearch: 'Search members...',
+    fieldCustomerNoResults: 'No members found',
+    fieldCustomerCreateNew: 'Create new member',
+    calendarUnknownCustomer: 'Unknown member',
+    tooltipCustomer: 'Member:',
+    detailCustomer: 'Member',
+    fieldAllowGuestBookingDesc:
+      'Allow bookings without a member account. "Inherit" uses the plugin-level default.',
+    fieldGuestDesc:
+      'Contact details for a booking made without a member account. Leave empty when a member is set.',
+    errorGuestOrCustomerRequired:
+      'A reservation requires either a member or guest contact information.',
+    errorGuestAndCustomer:
+      'A reservation cannot have both a member and guest contact information.',
+    'attendance.anySessions': 'Any of its sessions',
+    'attendance.wholeEvent': 'The whole event',
+    'checkIns.byDescription': 'The staff member at the desk.',
+    'checkIns.groupDescription':
+      'Who was checked in at the desk, per session. Written by the desk only; the status above follows these rows.',
+    'checkIns.partyMemberDescription':
+      'The party row’s id; empty for the registrant themselves.',
+    'checkIns.sessionDescription': 'The session’s id on the event.',
+    'eventField.description':
+      'The event this is about, if any: a report of it, or a story ahead of it. It is listed on that event’s page.',
+    'eventField.label': 'Event',
+    'events.attendanceDescription':
+      'Whether a registration must cover every session, or may pick any of them.',
+    'events.cancelledDescription':
+      'The event is called off. Its page stays up and says so, calendars that subscribed are told, and no new registration is taken.',
+    'events.capacityDescription': 'People, the requester and party counted.',
+    'events.collectionDescription':
+      'Something people register for. One row per event, one session per day or slot it runs, each with its own capacity.',
+    'events.deleteRefused':
+      'This event has registrations ({{count}}), which cannot be kept without it. Call it off instead, which cancels them and tells each guest, or delete its registrations first.',
+    'events.locationDescription':
+      'Which site it is held at, whose clock its sessions keep. Optional: a venue in words does instead.',
+    'events.venueDescription':
+      'Where it is held, in words, as its page and its messages say it: a hall, an address. Beside the site, or instead of one.',
+    'events.heroImageDescription': 'Shown at the top of the event’s page.',
+    'events.linksDescription':
+      'Links the ticket and the confirmation carry: house rules, directions, a program.',
+    'events.lodgingDescription':
+      'A bed at the event’s location for guests who need one. A confirmed registration that asks for lodging gets a stay reservation, pending until a coordinator allocates a room; a registration on the waitlist gets its stay when it is confirmed.',
+    'events.lodgingPricingDescription':
+      'What the bed costs with this event, overriding the stay type’s own price; inherit to charge the stay type’s.',
+    'events.nightsDescription':
+      'The event’s nights run from the day of the first session attended to the day after the last. Extendable lets the guest arrive earlier or leave later.',
+    'events.pricingDescription':
+      'What a registration costs. Amounts are whole numbers in the smallest unit of the currency: 2500 is 25.00. Per person counts the requester and the party.',
+    'events.registrationOpenDescription':
+      'Whether members may register. Closed, the page stays up and no new registration is taken; existing ones stand.',
+    'events.checkInStaffDescription':
+      'Who works this event’s front desk, by name, among those whose Front desk role holds at its location. Empty: all of them. The location’s event coordinators and whoever looks after bookings work it whatever this says.',
+    'events.largestPartyDescription':
+      'The most people one registration may bring, the registrant included. Empty: the site’s own limit, if it sets one. A member is refused past it; the desk may go over it with a reason, which is recorded.',
+    'events.waiverDescription':
+      'The waiver its guests accept, where the event asks one; left empty, its location’s. Its wording is frozen the first time anyone accepts it, and cannot be changed after; new terms are a new event.',
+    'events.waiverNeeded':
+      'This event asks a waiver: name one here or on its location.',
+    'events.waiverRuleDescription':
+      'Whether its guests are asked to accept a waiver: Ask a waiver, or Ask none. Left empty, it follows its location, and asks one where a waiver is named here or there.',
+    'events.checkInOpensMinutesBefore': 'Check-in opens (minutes before)',
+    'events.checkInOpensMinutesBeforeDescription':
+      'How long before each session the desk may start checking people in. Empty: the site’s own window, an hour unless it sets another.',
+    'events.selfServiceDeadlineHoursDescription':
+      'Overrides the self-service edit/cancel deadline for this event’s registrations. Leave empty to inherit the location’s override, or the app-wide default if neither is set.',
+    'events.sessionPlaceDescription':
+      'Where this session happens when it is not where the rest of the event is: a hall, a room, another address. Shown with the session on the event’s page, in its messages and in calendars; empty means the event’s location.',
+    'events.sessionLabelDescription':
+      'Shown to members choosing sessions: "Friday evening", "Saturday, full day".',
+    'events.sessionsDescription':
+      'One row per day or slot the event runs. A single-day event has one. Each has its own capacity, counted in people. Times are on the location’s clock: a new row’s time keeps its clock time in the location’s zone, and a zone chosen on a saved row reads the time in that zone.',
+    'events.stayTypesDescription':
+      'The stay types a guest may book with this event. Leave empty to offer the first active stay type.',
+    'events.tabEvent': 'Event',
+    'events.tabLodging': 'Lodging',
+    'events.tabPricing': 'Pricing',
+    'events.tabSessions': 'Sessions',
+    'events.tabTerms': 'Terms',
+    group: 'Events',
+    'hostedGuest.addressDescription':
+      'Contact address, as the guest gave it. Entered here, looked up nowhere.',
+    'hostedGuest.bookedByDescription':
+      'Stamped when the booking is made; never edited.',
+    'hostedGuest.groupDescription':
+      'A guest staff host, with no account: set this or the member, never both. The guest gets one confirmation with the details and a calendar file, and no link; staff handle every change.',
+    'hostedGuest.honorificDescription':
+      'How the guest is addressed: Dr, Revd, Prof.',
+    'hostedGuest.localeDescription':
+      'The site language the guest’s confirmation is sent in; empty for the site’s default.',
+    'hostedGuest.notesDescription': 'Staff’s notes on hosting this guest.',
+    'lodgingNights.extendable': 'The guest may extend either side',
+    'lodgingNights.fixed': 'The event’s nights only',
+    'lodgingOffers.none': 'No lodging',
+    'lodgingOffers.optional': 'Optional: a guest may ask for a bed',
+    'lodgingOffers.required': 'Required: every guest stays',
+    /**
+     * The admin panel controls on a registration and an event, used by the
+     * client components.
+     */
+    'panel.addGuest': 'Add a guest',
+    'panel.adult': 'Adult',
+    'panel.approveOverCapacity': 'Approve over capacity',
+    'panel.attendedWhole': 'Attended as a whole; every session is included.',
+    'panel.bed': 'bed',
+    'panel.changeDescription':
+      'Capacity is checked and the price re-quoted; a change that goes over needs a reason, which is recorded on the registration.',
+    'panel.changeHeading': 'Change this registration',
+    'panel.couldNotLoad': 'Could not load the registration.',
+    'panel.couldNotReach': 'Could not reach the server. Try again.',
+    'panel.failed': 'Failed ({{status}}).',
+    'panel.minor': 'Minor',
+    'panel.party': 'Party ({{count}} including the registrant)',
+    'panel.reason': 'Reason',
+    'panel.reasonPlaceholder': 'Reason, when this goes over capacity',
+    'panel.remove': 'Remove',
+    'panel.reportTitle': 'Report: {{title}}',
+    'panel.saveChanges': 'Save changes',
+    'panel.saved':
+      'Saved. The registration is now {{status}}. Reload this page to see the record.',
+    'panel.sessions': 'Sessions',
+    'panel.writeReport': 'Write the report',
+    'party.adultFrom': 'Adult ({{age}}+)',
+    'party.ageGroupLabel': 'Age group',
+    'party.description':
+      'Everyone accompanying the requester on this booking - the requester themselves is tracked separately and should not be repeated here.',
+    'party.genderLabel': 'Gender',
+    'party.genders.female': 'Female',
+    'party.genders.male': 'Male',
+    'party.genders.other': 'Other',
+    'party.genders.preferNotToSay': 'Prefer not to say',
+    'party.minorUnder': 'Minor (under {{age}})',
+    'party.nameLabel': 'Full name',
+    'payment.amountAgreedDescription':
+      'What the guest agreed to pay, at booking or as staff changed it.',
+    'payment.amountPaidDescription':
+      'What has been paid: the sum of the payments below, derived on every save.',
+    'payment.declaredMethodDescription':
+      'Settled on arrival: how the guest said they will pay, if they said. It chooses which payment instructions they are shown and tells staff what to expect; it records no payment.',
+    'payment.discountReasonDescription':
+      'Why the agreed amount differs from the price: the audit trail of a staff discount.',
+    'payment.giftDescription':
+      'A gift the guest added beside the price, in the smallest currency unit: never part of the agreed amount. Charged with the first online payment and recorded as a donation, with its own receipt.',
+    'payment.giftGivenDescription':
+      'Set when the gift was paid and handed to the donation ledger; it is not charged again.',
+    'payment.entriesDescription':
+      'One row per payment: the processor writes its own, the desk and the payments inbox add theirs, and staff may add one by hand. The amount paid is their sum.',
+    'payment.groupDescription':
+      'The booking’s money. Amounts are whole numbers in the smallest unit of the currency. A discount is a change to the agreed amount with its reason.',
+    'payment.reminderSentAtDescription':
+      'When the payment reminder went, so it goes once.',
+    'payment.settlementDescription':
+      'Copied from the price when the booking was made.',
+    'payment.statusDescription': 'Derived on every save.',
+    'payment.reportDescription':
+      'The payment the member says they sent by Zelle or check, while it waits for the bank: the status reads Reported and no reminder goes. It is settled when the bank’s row is allocated or the check is recorded as received.',
+    'payment.statuses.due': 'Due',
+    'payment.statuses.none': 'Nothing to pay',
+    'payment.statuses.paid': 'Paid',
+    'payment.statuses.processing': 'Processing',
+    'payment.statuses.reported': 'Reported',
+    'payment.stripeLabel': 'Stripe',
+    'payment.stripeProcessingPaymentIntentIdDescription':
+      'The payment intent of a method that settles later (a bank debit), while it is in flight: the status reads Processing, and nothing asks for the money again until Stripe says it cleared or was returned.',
+    'pricing.amountDescription':
+      'The fixed amount, or the suggested one for a sliding scale or a donation.',
+    'pricing.currencyDescription': 'ISO 4217, lowercase, as Stripe spells it.',
+    'pricing.maximumDescription': 'The most a guest may choose on the scale.',
+    'pricing.minimumDescription':
+      'The least a guest may choose; empty allows zero.',
+    'pricing.modes.donation':
+      'Donation: a suggested amount, zero allowed unless a minimum is set',
+    'pricing.modes.fixed': 'Fixed amount',
+    'pricing.modes.free': 'Free',
+    'pricing.modes.inherit': 'Inherit the stay type’s price',
+    'pricing.modes.sliding':
+      'Sliding scale: the guest chooses between a minimum and a maximum',
+    'pricing.invitesGiftDescription':
+      'Paid now: the guest may add a gift beside the price, charged on the same Stripe page and recorded as a donation to the location, with its own receipt. The price itself stays the booking’s.',
+    'pricing.paymentReminderDaysDescription':
+      'Settled on arrival: how many days before the start a booking still owing is reminded, with how to pay. Empty sends no reminder. Nothing is ever cancelled for being unpaid.',
+    'pricing.requiresStaffConfirmationDescription':
+      'Settled on arrival: a registration that owes something waits, holding no place, until a member of staff confirms it or its payment arrives. For an event whose places are scarce. Off, a registration that fits is confirmed at once.',
+    'pricing.onlineNotConfigured':
+      'Online payment is not configured for this app; choose on arrival.',
+    'pricing.settlementDescription':
+      'When the money moves. Now needs Stripe configured for the app.',
+    'pricing.settlements.now': 'Now: paid on a Stripe-hosted page when booking',
+    'pricing.settlements.onArrival': 'On arrival: settled by staff at the desk',
+    'pricing.units.perParty': 'Per party',
+    'pricing.units.perPartyPerNight': 'Per party per night',
+    'pricing.units.perPartyPerSession': 'Per party per session',
+    'pricing.units.perPerson': 'Per person',
+    'pricing.units.perPersonPerNight': 'Per person per night',
+    'pricing.units.perPersonPerSession': 'Per person per session',
+    'purposes.eventAttendance': 'Event attendance',
+    'purposes.familyVisit': 'Family visit',
+    'purposes.other': 'Other',
+    'purposes.personalRetreat': 'Personal retreat',
+    'purposes.volunteerWork': 'Volunteering / work visit',
+    'registrations.chosenAmountDescription':
+      'The guest’s amount per unit for the bed on a sliding scale or a donation, in the smallest unit; empty for a fixed or free price.',
+    'registrations.collectionDescription':
+      'A member’s registration for an event. Its sessions and party change through the change action below, which checks capacity and the price and records a reason when staff go over; confirm one over capacity with the approve action there. A hand-edited status records nothing, and a hand-edited party or sessions is refused.',
+    'registrations.createOverCapacity':
+      'This registration does not fit: a session it asks for has no room for its party. Save it as waitlisted, then approve it over capacity with a reason.',
+    'registrations.customerDescription':
+      'The member registering; empty for a hosted guest.',
+    'registrations.customerLabel': 'Member',
+    'registrations.checkInCodeDescription':
+      'Six characters the desk types when the QR cannot be scanned; unique within the event.',
+    'registrations.endTimeDescription': 'The latest session attended; derived.',
+    'registrations.guestCountDescription':
+      'Derived from the party list above: this requester and everyone listed. Not edited by hand.',
+    'registrations.lodgingDescription':
+      'The bed asked for, when the event offers one. The nights are the event’s unless it lets the guest extend them. The linked stay is created when the registration is confirmed, under the event’s waiver.',
+    'registrations.needsBedDescription':
+      'Whether this guest stays at the event. Only read when the event offers lodging and the registration asks for it.',
+    'registrations.overrideDescription':
+      'Who recorded the reason, when, and how full each session asked for was at that moment: the seats already held against its capacity. Empty when the waitlist promoted it.',
+    'registrations.overrideReasonDescription':
+      'Set when staff confirmed this registration over capacity or let its party past the event’s limit, or the waitlist promoted it; empty for an ordinary registration.',
+    'registrations.publicIdDescription':
+      'The visible half of the ticket code, derived from the id once the row exists. Not guaranteed unique; the code’s tag disambiguates.',
+    'registrations.reminderSentAtDescription':
+      'When the reminder before the event went out.',
+    'registrations.reservationDescription':
+      'The stay this registration booked, when it asked for a bed and was confirmed. Its status is the bed’s; this registration’s is the seat’s.',
+    'registrations.sessionDescription': 'The session’s id on the event.',
+    'registrations.sessionsDescription':
+      'Which of the event’s sessions this registration attends. The times are copied from the event when the registration is made.',
+    'registrations.startTimeDescription':
+      'The earliest session attended; derived.',
+    'registrations.ticketCodeDescription':
+      'The ticket code, computed from the id on every read; what the QR encodes.',
+    'registrations.vouchDescription':
+      'Set when a registration that waited for staff confirmation was confirmed: by a person’s word, or by the payment that settled it.',
+    'statuses.attended': 'Attended',
+    'statuses.cancelled': 'Cancelled',
+    'statuses.confirmed': 'Confirmed',
+    'statuses.pending': 'Pending',
+    'statuses.waitlisted': 'Waitlisted',
+    'stays.coordinatorDescription':
+      'Staff member handling this reservation once approved. Assigned by staff; it grants nothing: whoever holds Stay coordinator at this location confirms a stay here.',
+    'stays.guestCountDescription':
+      'Derived from the party list below: this requester and everyone listed. Not edited by hand.',
+    'stays.guestDescription':
+      'A guest staff host, with no account: set this or the member, never both. The guest gets one confirmation with the details and a calendar file, and no link; staff handle every change.',
+    'stays.locationSelfServiceDeadlineHoursDescription':
+      'Overrides the app’s self-service edit and cancel deadline for reservations and registrations at this location. Leave empty for the app’s. An event’s own override takes precedence over this one when both are set.',
+    'stays.purposeDescription': 'Why the guest is staying.',
+    'stays.purposeOtherDescription':
+      'Free text, read only when the purpose is Other.',
+    'stays.referenceDescription':
+      'Someone who can be contacted to verify the guest: name and how to reach them (phone or email), in one field.',
+    'stays.referenceLabel': 'Reference person',
+    'stays.reservation': 'Reservation',
+    'stays.reservations': 'Reservations',
+    'stays.room': 'Room',
+    'stays.roomLocationDescription':
+      'Which site this room belongs to. Decides who may confirm a reservation here.',
+    'stays.rooms': 'Rooms',
+    'stays.registrationDescription':
+      'The event registration this stay was booked with, when it was. Its self-service deadline is then the event’s; cancelling the registration cancels this stay, cancelling this stay alone leaves the registration as attendance without a bed.',
+    'stays.stayLocationDescription':
+      'The location of the room assigned, kept on the stay so its guest can read where it is. Follows the room.',
+    'stays.staySchedule': 'Stay Schedule',
+    'stays.staySchedules': 'Stay Schedules',
+    'stays.stayType': 'Stay Type',
+    'stays.stayTypePricingDescription':
+      'The stay contribution toward costs a stay of this type asks: never a donation. What a guest gives beyond it is a gift, recorded as a donation with its own receipt. Amounts are whole numbers in the smallest unit of the currency. Per night multiplies by the nights booked; per person counts the requester and the party.',
+    'stays.nightValueDescription':
+      'The good-faith estimate of what a night of this stay is worth, counted as the price is (per person or per party), in the smallest unit of the price’s currency: 5000 is 50.00. Staff only. A gift paid with a stay says on its receipt what the stay is estimated to be worth. Ask your tax adviser how to set it.',
+    'stays.stayTypeWaiverDescription':
+      'The waiver a guest accepts for a stay of this type, where one is asked; left empty, its location’s. Its wording is frozen onto each stay when it is requested.',
+    'stays.stayTypeWaiverRuleDescription':
+      'Whether a stay of this type asks a waiver: Ask a waiver, or Ask none. A location’s own setting outranks it; left empty, a stay asks one where a waiver is named here or on its location.',
+    'stays.locationWaiverDescription':
+      'The waiver its events and stay types ask where they name none of their own.',
+    'stays.locationWaiverRuleDescription':
+      'Whether what is booked here asks a waiver: Ask a waiver, or Ask none. It outranks a stay type’s setting, and an event’s own outranks it; left empty, a waiver is asked where one is named.',
+    'stays.stayTypes': 'Stay Types',
+    'stays.travelNotesDescription':
+      'Free-form travel notes (flight details, arrival time, etc).',
+    'stays.waiverAcceptedAtDescription': 'Stamped when the waiver is accepted.',
+    'stays.guestContactDescription':
+      'Whom guests staying here are told to ask: a person or a shared mailbox. Given in every stay’s confirmation, unless the stay names its own coordinator, whose name, email and phone are given instead. Never shown on the site’s pages.',
+    'stays.freeStayDescription':
+      'This stay costs nothing: its guest stays without charge (the “Stays without charge” role), for the whole party. Set when the stay is requested.',
+    'stays.stayTypeDurationDescription':
+      'The shortest stay of this type, in minutes: 1440 is a night. A stay ends when its guest says, up to the longest stay the site allows.',
+    'stays.checkedInAtDescription':
+      'When the guest arrived, as the house desk recorded it.',
+    'stays.checkedInByDescription':
+      'Who checked the guest in at the house desk.',
+    'stays.checkedOutAtDescription':
+      'When the guest left: stamped by the house desk, or when the stay is marked completed.',
+    'stays.checkedOutByDescription':
+      'Who checked the guest out, or marked the stay completed.',
+    'stays.waiverAcceptedByDescription':
+      'Who turned the waiver on: the guest themselves, or for a hosted stay the staff member acknowledging the stay terms on their behalf.',
+    'stays.waiverAcceptedDescription':
+      'Required before a reservation that asks a waiver can be confirmed. A pending request exists before the waiver step, so this is not required at the field level.',
+    'waiver.acceptedByDescription':
+      'The guest, or for a hosted booking the staff member acknowledging the terms on their behalf.',
+    'waiver.groupDescription':
+      'The guest’s acceptance of the event’s waiver. Required to register where the event asks one; the stamps say what was accepted, when and by whom.',
+    'waiver.ruleAsk': 'Ask a waiver',
+    'waiver.ruleNone': 'Ask none',
+    'waiver.hashDescription':
+      'The hash of the event’s frozen waiver at acceptance.',
+    'waiver.localeDescription': 'The site language the waiver was read in.',
+    'waiver.snapshotDescription':
+      'The waiver as frozen when this booking was placed: what the guest accepted.',
+    'waiver.wordingDescription': 'The frozen wording the hash is over.',
+    'waiverSnapshots.collectionDescription':
+      'The wording of a waiver as frozen at the first booking against it. What registrants accepted; never edited.',
+    'waiverSnapshots.contentDescription':
+      'The title and body per locale, as frozen.',
+    'waiverSnapshots.documentDescription':
+      'The legal document this was frozen from. Always set when frozen; cleared if that document is ever deleted, since the wording here is the record and outlives it.',
+    'waiverSnapshots.eventDescription':
+      'The event this wording was frozen for, when it was one.',
+    'waiverSnapshots.hashDescription':
+      'SHA-256 over the frozen content; each acceptance records it.',
+  },
+}
+
+/** English as one of Payload's languages, for the map in `../index.ts`. */
+export const en: PluginLanguage = {
+  dateFNSKey: 'en-US',
+  translations: enTranslations,
+}

@@ -1,0 +1,93 @@
+import { APIError, isolateObjectProperty, type Endpoint } from 'payload'
+
+import { idOf } from '@pravahaone/shared'
+import { readJsonBody } from '@pravahaone/shared/payload'
+
+import {
+  manageBookings,
+  coordinateEventsAnywhere,
+  overridesAt,
+} from '../access/predicates'
+import { readAsCaller } from '../read-as-caller'
+import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
+
+// server-strings: staff — whoever looks after bookings, or the event's coordinator, approves a registration from the admin panel
+
+/**
+ * `POST /api/registrations/:id/approve`: whoever looks after bookings, or an
+ * event coordinator at the event's location, confirms a waitlisted or
+ * pending registration regardless of capacity, with a reason that is
+ * recorded on it. The one way a registration is confirmed over capacity; a status
+ * edited by hand records nothing. Answers with the registration as the
+ * caller may read it.
+ */
+const NOT_YOURS =
+  'Only whoever looks after bookings, or a coordinator of the event’s location, may approve a registration.'
+
+export const approveRegistrationEndpoint: Endpoint = {
+  method: 'post',
+  path: '/:id/approve',
+  handler: async (req) => {
+    // Anyone outside the staff who might is refused before anything is read.
+    if (!manageBookings(req) && !coordinateEventsAnywhere(req)) {
+      throw new APIError(NOT_YOURS, 403)
+    }
+    const id = req.routeParams?.id as string | undefined
+    if (!id) throw new APIError('Missing registration id.', 400)
+
+    const body = await readJsonBody<{ reason?: string }>(req)
+    const reason = body?.reason?.trim()
+    if (!reason) {
+      throw new APIError(
+        'A reason is required to confirm a registration over capacity; it is recorded on the registration.',
+        400,
+      )
+    }
+
+    const registration = await req.payload
+      .findByID({
+        collection: REGISTRATIONS_SLUG,
+        id: String(id),
+        depth: 0,
+        overrideAccess: true,
+      })
+      .catch(() => null)
+    if (!registration) throw new APIError('Registration not found.', 404)
+    if (!(await overridesAt(req, registration.event))) {
+      throw new APIError(NOT_YOURS, 403)
+    }
+    if (
+      registration.status !== 'waitlisted' &&
+      registration.status !== 'pending'
+    ) {
+      throw new APIError(
+        registration.status === 'cancelled'
+          ? 'This registration is cancelled; the guest registers again instead.'
+          : 'This registration is already confirmed.',
+        409,
+      )
+    }
+    const event = await req.payload
+      .findByID({
+        collection: EVENTS_SLUG,
+        id: idOf(registration.event),
+        depth: 0,
+        overrideAccess: true,
+      })
+      .catch(() => null)
+    if (!event) throw new APIError('The event no longer exists.', 404)
+
+    await req.payload.update({
+      collection: REGISTRATIONS_SLUG,
+      id: registration.id,
+      context: { skipRegistrationHooks: true },
+      data: { overrideReason: reason, status: 'confirmed' },
+      depth: 0,
+      overrideAccess: true,
+      req: isolateObjectProperty(req, 'context'),
+    })
+    return Response.json(
+      await readAsCaller(req, REGISTRATIONS_SLUG, registration.id),
+    )
+  },
+}

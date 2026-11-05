@@ -97,6 +97,7 @@ export {
   receiveReport,
   reportEndsWhenPaid,
   REPORTED_SOURCE,
+  SETTLE_PAID_REPORT_TASK,
   withdrawReport,
   type ReportInput,
 } from './reports/reports'

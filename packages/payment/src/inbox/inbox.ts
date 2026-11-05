@@ -1073,7 +1073,9 @@ const applyAllocation = async ({
         req,
       }
       const written = report
-        ? await allocateForReport(req, () => target.allocate(allocating))
+        ? await allocateForReport(req, (settling) =>
+            target.allocate({ ...allocating, req: settling }),
+          )
         : await target.allocate(allocating)
       if (report) {
         await settleReport({

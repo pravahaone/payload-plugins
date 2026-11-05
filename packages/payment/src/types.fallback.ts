@@ -141,6 +141,7 @@ export interface PaymentReportUntyped {
   payerName?: string | null
   restIsGift?: boolean | null
   referenceKey?: string | null
+  claimKey?: string | null
   check?: {
     number?: string | null
     routing?: string | null

@@ -1,8 +1,11 @@
-import type {
-  CollectionAfterChangeHook,
-  Payload,
-  PayloadRequest,
-  TypeWithID,
+import {
+  isolateObjectProperty,
+  ValidationError,
+  type CollectionAfterChangeHook,
+  type Payload,
+  type PayloadRequest,
+  type TaskConfig,
+  type TypeWithID,
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
@@ -141,6 +144,14 @@ export type ReportInput = {
   target?: unknown
 }
 
+/** Returns the refusal for a number another payment already holds. */
+const numberTaken = () =>
+  refuse(
+    409,
+    'payment.refusals.referenceTaken',
+    'That number is already recorded against another payment.',
+  )
+
 /** Returns the refusal for the part of a check that cannot be right. */
 const checkRefusal = (problem: CheckProblem) => {
   switch (problem) {
@@ -262,10 +273,9 @@ export const writeReport = async ({
       : null
 
   return withTransaction(req, async () => {
-    // The member's row is taken first, so two sends of one report at once
-    // meet one after the other and the second corrects the first.
-    // shortcut: two members sending one number at the same moment can still
-    // both be written; a unique index on the open reports' number would stop it.
+    // The member's account row is locked first, so two sends of one report
+    // at once run one after the other and the second corrects the first. Two
+    // members sending one number at once meet at `claimKey`'s unique index.
     await lockRow(req, {
       collection: paymentOptions(payload).slugs.users,
       id: user.id,
@@ -299,11 +309,7 @@ export const writeReport = async ({
         req,
       })
     ) {
-      throw refuse(
-        409,
-        'payment.refusals.referenceTaken',
-        'That number is already recorded against another payment.',
-      )
+      throw numberTaken()
     }
     const data = {
       amount,
@@ -328,23 +334,36 @@ export const writeReport = async ({
       target: target.key,
       title: `${method === 'zelle' ? `Zelle ${reference}` : `Check #${reference}`} · ${record.label}`,
     }
-    const report = (existing
-      ? await payload.update({
-          collection: PAYMENT_REPORTS_SLUG,
-          data,
-          depth: 0,
-          id: existing.id,
-          overrideAccess: true,
-          req,
-        })
-      : await payload.create({
-          collection: PAYMENT_REPORTS_SLUG,
-          data,
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })) as unknown as ReportedPayment
-    if (doc) {
+    // The record is marked first when the report exists, as
+    // `clearRecordReport` unmarks it first.
+    if (doc && existing) {
+      await target.reports.mark?.({ doc, payload, report: existing.id, req })
+    }
+    const report = (await (
+      existing
+        ? payload.update({
+            collection: PAYMENT_REPORTS_SLUG,
+            data,
+            depth: 0,
+            id: existing.id,
+            overrideAccess: true,
+            req,
+          })
+        : payload.create({
+            collection: PAYMENT_REPORTS_SLUG,
+            data,
+            depth: 0,
+            overrideAccess: true,
+            req,
+          })
+    ).catch((error: unknown) => {
+      // Another member's report of the number was written meanwhile.
+      throw error instanceof ValidationError &&
+        error.data.errors.some(({ path }) => path === 'claimKey')
+        ? numberTaken()
+        : error
+    })) as unknown as ReportedPayment
+    if (doc && !existing) {
       await target.reports.mark?.({ doc, payload, report: report.id, req })
     }
     return report
@@ -388,7 +407,12 @@ export const openReport = async ({
   return locked
 }
 
-/** The record no longer waits for the report's money. */
+/**
+ * The record no longer waits for the report's money. Called before the
+ * report's own write: that write locks the report's row against the
+ * record's foreign key, which a save of the record already holding its
+ * row checks.
+ */
 export const unmark = async (
   report: ReportedPayment,
   { payload, req }: Args,
@@ -416,6 +440,7 @@ export const withdrawReport = async ({
   const user = requireUser(req, 'payment.refusals.signInRequired')
   return withTransaction(req, async () => {
     const report = await openReport({ id, mine: user.id, req })
+    await unmark(report, { payload: req.payload, req })
     const updated = (await req.payload.update({
       collection: PAYMENT_REPORTS_SLUG,
       data: {
@@ -427,7 +452,6 @@ export const withdrawReport = async ({
       overrideAccess: true,
       req,
     })) as unknown as ReportedPayment
-    await unmark(report, { payload: req.payload, req })
     return updated
   })
 }
@@ -453,6 +477,7 @@ export const settleReport = async ({
   rule: null | string
   written: { doc: string; entry?: null | string }
 }): Promise<void> => {
+  await unmark(report, { payload, req })
   await payload.update({
     collection: PAYMENT_REPORTS_SLUG,
     data: {
@@ -468,25 +493,22 @@ export const settleReport = async ({
     overrideAccess: true,
     req,
   })
-  await unmark(report, { payload, req })
 }
 
 /**
  * Writes what a report's target writes for a payment (the payment entry, the
- * donation), with the request marked as settling the report, so the
- * record's own "paid in full" hook leaves the report alone.
+ * donation) with a request of its own marked as settling the report, so the
+ * record's own "paid in full" hook leaves the report alone. The mark stays
+ * on that request: `work` writes with the one it is given.
  */
 export const allocateForReport = async <T>(
   req: PayloadRequest,
-  work: () => Promise<T>,
+  work: (settling: PayloadRequest) => Promise<T>,
 ): Promise<T> => {
-  const before = req.context[SETTLING_REPORT]
-  req.context[SETTLING_REPORT] = true
-  try {
-    return await work()
-  } finally {
-    req.context[SETTLING_REPORT] = before
-  }
+  const settling = isolateObjectProperty(req, 'context')
+  // The proxy reads the outer context until one is set: set a copy.
+  settling.context = { ...req.context, [SETTLING_REPORT]: true }
+  return work(settling)
 }
 
 /**
@@ -533,7 +555,7 @@ export const receiveReport = async ({
       source: REPORTED_SOURCE,
       sourceKey: `${REPORTED_SOURCE}:${report.id}`,
     }
-    const written = await allocateForReport(req, () =>
+    const written = await allocateForReport(req, (settling) =>
       target.allocate({
         part: {
           amount: received,
@@ -545,7 +567,7 @@ export const receiveReport = async ({
         payload,
         payment,
         report,
-        req,
+        req: settling,
       }),
     )
     await settleReport({
@@ -577,6 +599,7 @@ export const closeReport = async ({
   const { payload } = req
   return withTransaction(req, async () => {
     const report = await openReport({ id, req })
+    await unmark(report, { payload, req })
     const updated = (await payload.update({
       collection: PAYMENT_REPORTS_SLUG,
       data: {
@@ -590,17 +613,62 @@ export const closeReport = async ({
       overrideAccess: true,
       req,
     })) as unknown as ReportedPayment
-    await unmark(report, { payload, req })
     return updated
   })
 }
 
 /**
- * A record's after-change hook: once it is paid in full while a report
- * toward it is still open (paid at a desk, typed in by a person, matched
- * through another row), the report needs nothing more and is settled as
- * such. A settlement through the report's own target names its money
- * itself and is left to do so.
+ * The slug of the task that settles a report whose record was paid in full
+ * another way.
+ */
+export const SETTLE_PAID_REPORT_TASK = 'paymentSettlePaidReport'
+
+/**
+ * The job that settles an open report as paid in full. It runs after the
+ * record's save commits, so the report's row is locked before the record's,
+ * as on every other path that ends a report.
+ */
+export const settlePaidReportTask: TaskConfig<{
+  input: { by?: null | string; doc: string; report: string }
+  output: object
+}> = {
+  slug: SETTLE_PAID_REPORT_TASK,
+  inputSchema: [
+    { name: 'report', type: 'text', required: true },
+    { name: 'doc', type: 'text', required: true },
+    { name: 'by', type: 'text' },
+  ],
+  retries: 3,
+  handler: async ({ input, req }) => {
+    await withTransaction(req, async () => {
+      const found = await readReport({
+        id: input.report,
+        payload: req.payload,
+        req,
+      })
+      if (found?.status !== 'open') return
+      const report = await openReport({ id: found.id, req })
+      await settleReport({
+        by: input.by ?? null,
+        incomingPayment: null,
+        payload: req.payload,
+        report,
+        req,
+        rule: 'paid-in-full',
+        written: { doc: input.doc },
+      })
+    })
+    return { output: {} }
+  },
+}
+
+/**
+ * Returns an `afterChange` hook for a record: once the record is paid in
+ * full while a report toward it is still open (paid at a front desk, typed
+ * in by a person, matched through another payment), the report needs
+ * nothing more and is settled as such, by a job queued with the save
+ * (`settlePaidReportTask`). A settlement through the report's own target
+ * names its money itself and is left to do so.
  */
 export const reportEndsWhenPaid =
   ({
@@ -615,16 +683,15 @@ export const reportEndsWhenPaid =
     if (id === undefined || !isPaid(doc) || req.context[SETTLING_REPORT]) {
       return doc
     }
-    const report = await readReport({ id, payload: req.payload, req })
-    if (report?.status !== 'open') return doc
-    await settleReport({
-      by: req.user?.id ?? null,
-      incomingPayment: null,
-      payload: req.payload,
-      report,
+    await req.payload.jobs.queue({
+      input: {
+        by: req.user ? String(req.user.id) : null,
+        doc: String(doc.id),
+        report: String(id),
+      },
+      overrideAccess: true,
       req,
-      rule: 'paid-in-full',
-      written: { doc: String(doc.id) },
-    })
+      task: SETTLE_PAID_REPORT_TASK,
+    } as never)
     return doc
   }

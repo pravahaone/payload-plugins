@@ -1,0 +1,402 @@
+import type {
+  CollectionConfig,
+  CollectionSlug,
+  Payload,
+  PayloadRequest,
+} from 'payload'
+
+import { defineOptionsStore } from '@pravahaone/shared/payload'
+
+/** What a site adds to every ticket and message: where to donate, as a locale-agnostic site path or an absolute URL. */
+export type RegistrationLinks = { donate?: string }
+
+/** A site's override, as Payload's ecommerce plugin takes one; the slug stays. */
+export type CollectionOverride = (args: {
+  defaultCollection: CollectionConfig
+}) => CollectionConfig | Promise<CollectionConfig>
+
+/** `defaultCollection` as the site's override returns it; a renamed one is refused. */
+export const withOverride = async (
+  defaultCollection: CollectionConfig,
+  override: CollectionOverride | undefined,
+): Promise<CollectionConfig> => {
+  const collection = override
+    ? await override({ defaultCollection })
+    : defaultCollection
+  if (collection.slug !== defaultCollection.slug) {
+    throw new Error(
+      `reservation: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
+    )
+  }
+  return collection
+}
+
+/** A permission the site gives, asked with the person and the config alone and answered at once, so a site passes the same function where Payload takes an `Access`. */
+export type Permission = (args: {
+  req: Pick<PayloadRequest, 'payload' | 'user'>
+}) => boolean
+
+/** A permission answered by location: `true` everywhere, `false` nowhere, else the locations' ids. */
+export type ScopedPermission = (args: {
+  req: Pick<PayloadRequest, 'payload' | 'user'>
+}) => boolean | readonly (number | string)[]
+
+/** Who manages the events and the stays: required, as ecommerce's staff access is. */
+export type ReservationAccess = {
+  /** Reads and changes any registration or stay, past the self-service windows and capacity. */
+  manageBookings: Permission
+  /** Confirms a stay at any location. */
+  confirmStays: Permission
+  /** Where the person coordinates events: checks guests in at them, confirms past capacity and approves or vouches for a registration there. */
+  coordinateEventsAt: ScopedPermission
+  /** Where the person coordinates stays: reads, rooms and confirms them, and checks guests in at the house desk. */
+  coordinateStaysAt: ScopedPermission
+  /** Creates and changes events: sessions, capacity, prices, waiver and links. */
+  manageEvents: Permission
+  /** Keeps the locations: reads, on a location, its guests' contact. */
+  manageLocations: Permission
+  /** Sets up stays: stay types, their prices and waivers, rooms and schedules. */
+  manageStaySetup: Permission
+  /** Stays without charge, a coordinator still confirming. */
+  stayWithoutCharge: Permission
+  /** Where the person works events' desks, narrowed by an event's `checkInStaff`: who is registered, check-ins, money taken there, walk-ins. */
+  checkInGuestsAt: ScopedPermission
+}
+
+/** The addresses told of something, read when it happens; asked with the location the booking is at, where it is at one. */
+export type Recipients = (args: {
+  location?: null | number | string
+  payload: Payload
+  req?: PayloadRequest
+}) => Promise<readonly string[]> | readonly string[]
+
+/** Nobody does the staff work: where the plugin has not run, and in a permission a site without stays left out. */
+const NOBODY: ReservationAccess = {
+  manageBookings: () => false,
+  confirmStays: () => false,
+  coordinateEventsAt: () => false,
+  coordinateStaysAt: () => false,
+  manageEvents: () => false,
+  manageLocations: () => false,
+  manageStaySetup: () => false,
+  stayWithoutCharge: () => false,
+  checkInGuestsAt: () => false,
+}
+
+/** Hours before a booking's start: until `selfServiceHours` a guest edits or cancels it themselves, at `reminderHoursBefore` the ticket is mailed; a location or an event may override the first (`resolveStayDeadlineHours`, `resolveRegistrationDeadlineHours`). */
+export type Deadlines = {
+  reminderHoursBefore: number
+  selfServiceHours: number
+}
+
+/**
+ * An app's Apple Wallet pass type, as its developer account issued it; its
+ * certificate and private key sign every pass.
+ */
+export type AppleWalletOptions = {
+  /** The pass type's certificate, PEM. */
+  certificate: string
+  /** The certificate's private key, PEM. */
+  key: string
+  /** The key's passphrase, when it has one. */
+  keyPassphrase?: string
+  /** The pass type identifier, such as `pass.org.example.ticket`. */
+  passTypeIdentifier: string
+  /** The developer account's team identifier. */
+  teamIdentifier: string
+  /**
+   * Apple's WWDR intermediate certificate, PEM, which a pass's signature
+   * carries.
+   * @default the G4 certificate the plugin ships (`APPLE_WWDR_G4`)
+   */
+  wwdr?: string
+}
+
+/**
+ * An app's Google Wallet issuer and the service account it granted, whose key
+ * signs the link a ticket is saved from.
+ */
+export type GoogleWalletOptions = {
+  /** The Google Wallet issuer's id. */
+  issuerId: string
+  /** The service account's address and private key (PEM), from its JSON key. */
+  serviceAccount: { clientEmail: string; privateKey: string }
+}
+
+/**
+ * The phone wallets a ticket may be added to; one without settings is not
+ * offered.
+ */
+export type WalletOptions = {
+  /** Apple Wallet's settings; without them it is not offered. */
+  apple?: AppleWalletOptions
+  /** Google Wallet's settings; without them it is not offered. */
+  google?: GoogleWalletOptions
+  /**
+   * A square SVG or PNG file on disk for the pass's icon and Google's logo.
+   * @default `logo`
+   */
+  icon?: string
+  /**
+   * The organization's logo for the face of the pass: an SVG or PNG file on
+   * disk.
+   */
+  logo?: string
+}
+
+/**
+ * The permissions only stays need: an app without stays may leave them out, and
+ * nobody holds them.
+ */
+export const STAYS_ONLY_PERMISSIONS = [
+  'confirmStays',
+  'coordinateStaysAt',
+  'manageStaySetup',
+  'stayWithoutCharge',
+] as const satisfies readonly (keyof ReservationAccess)[]
+
+type StaysOnlyPermission = (typeof STAYS_ONLY_PERMISSIONS)[number]
+
+/** Who is told, by address, asked with the booking's location: of a registration or a booking to look after, whom the desk names as able to confirm (`bookings`); of a stay to confirm or one cancelled (`stays`). An empty list tells nobody. */
+type Notify = { bookings: Recipients; stays: Recipients }
+
+/**
+ * Whether `payload-reserve`'s stays, the house desk and a bed booked with an
+ * event are offered (`stays`, default `false`), and who works and hears of
+ * them. With stays, every permission and both lists are the site's to give;
+ * without, the permissions only stays ask and `notify.stays` may be left out,
+ * and `manageLocations` where the site has no locations either. A guest
+ * keeps their own bookings whatever `access` says.
+ */
+type StaysChoice =
+  | { access: ReservationAccess; notify: Notify; stays: true }
+  | {
+      access: Omit<ReservationAccess, StaysOnlyPermission | 'manageLocations'> &
+        Partial<
+          Pick<ReservationAccess, StaysOnlyPermission | 'manageLocations'>
+        >
+      notify: Omit<Notify, 'stays'> & Partial<Pick<Notify, 'stays'>>
+      stays?: false
+    }
+
+/** The plugin's options, set by the site and never read from the environment; the processor and its webhook are `@pravahaone/payload-payment`'s, which it requires. */
+export type ReservationOptions = StaysChoice & {
+  captcha?: {
+    /**
+     * The site's captcha check on a visitor's registration and stay request:
+     * the token the page sent and the action it was minted for, which
+     * refuses with `ok: false`. None leaves the form unchecked.
+     */
+    verify?: (
+      token: null | string,
+      action: string,
+    ) => Promise<{ ok: boolean; reason?: string }>
+  }
+  /** Minutes before a session that the desk may check people in, where the event sets no `checkInOpensMinutesBefore` of its own. Default 60. */
+  checkInOpensMinutesBefore?: number
+  /**
+   * The site's currency, as a three-letter ISO 4217 code in either
+   * case: what a new price is in, and what a booking's money is shown in
+   * where its record names none. A site with a store passes the
+   * store's code. Default `usd`.
+   */
+  currency?: string
+  /** The two deployment-wide hours; each defaults as `Deadlines` says. */
+  deadlines?: Partial<Deadlines>
+  /**
+   * Whether a price paid now may invite a gift, charged with the booking and
+   * recorded by a module that reads the session's `giftAmount`; without one
+   * the gift is recorded nowhere. Default: whether `@pravahaone/payload-donation` is
+   * among the plugins.
+   */
+  gifts?: boolean
+  /** The links every ticket and registration message carries beyond the event's own. */
+  links?: RegistrationLinks
+  /**
+   * The most people one registration may bring, registrant included, where
+   * the event sets none; absent, no cap. The desk may exceed it with a reason.
+   */
+  largestParty?: null | number
+  /** The age below which a guest is a minor, as the site's member policy says it. Default 18. */
+  ageOfMajority?: number
+  /** The plugin's collections as the site would have them, slug aside, the stays plugin's four included. */
+  overrides?: {
+    events?: CollectionOverride
+    reservations?: CollectionOverride
+    registrations?: CollectionOverride
+    schedules?: CollectionOverride
+    stayRooms?: CollectionOverride
+    stayTypes?: CollectionOverride
+    waiverSnapshots?: CollectionOverride
+  }
+  /**
+   * The site's collections the plugin reads: the accounts guests, coordinators
+   * and the desk sign in as, the uploads an event's image comes from, the
+   * legal documents a waiver is (none, and no waiver is asked), and the
+   * posts and albums that may name an event: each by the content plugin's
+   * default slug unless the site names another.
+   */
+  slugs?: {
+    albums?: CollectionSlug
+    legalDocuments?: CollectionSlug
+    media?: CollectionSlug
+    posts?: CollectionSlug
+    users?: CollectionSlug
+  }
+  /** The phone wallets a ticket is offered to; none by default. */
+  wallet?: WalletOptions
+}
+
+/** Every option with its default applied. */
+export type ResolvedReservationOptions = {
+  access: ReservationAccess
+  captcha: { verify: NonNullable<ReservationOptions['captcha']>['verify'] }
+  /** Whether the site has the location plugin's `locations`, which a room and an event may name. */
+  places: boolean
+  /**
+   * Whether the app runs `@payloadcms/plugin-seo`, whose `meta` tab an event
+   * then has.
+   */
+  seo: boolean
+  /**
+   * Whether the app has the legal documents a waiver links to; without them
+   * no waiver is asked.
+   */
+  waivers: boolean
+  checkInOpensMinutesBefore: number
+  currency: string
+  deadlines: Deadlines
+  gifts: boolean
+  largestParty: null | number
+  links: RegistrationLinks
+  ageOfMajority: number
+  notify: Notify
+  overrides: NonNullable<ReservationOptions['overrides']>
+  slugs: {
+    albums: CollectionSlug
+    legalDocuments: CollectionSlug
+    media: CollectionSlug
+    posts: CollectionSlug
+    users: CollectionSlug
+  }
+  stays: boolean
+  wallet: WalletOptions
+}
+
+export const DEFAULT_DEADLINES: Deadlines = {
+  reminderHoursBefore: 48,
+  selfServiceHours: 48,
+}
+
+const DEFAULT_AGE_OF_MAJORITY = 18
+
+export const DEFAULT_CHECK_IN_OPENS_MINUTES_BEFORE = 60
+
+/** The currency where the site names none. */
+const DEFAULT_CURRENCY = 'usd'
+
+/** The longest stay a guest may request on their own, in nights; the stays plugin's ceiling for a flexible booking is set from it. */
+export const LONGEST_STAY_NIGHTS = 30
+
+/** A whole number of people above zero, or no cap; anything else stops the boot. */
+const largestPartyOf = (people: null | number | undefined): null | number => {
+  if (people === undefined || people === null) return null
+  if (!Number.isInteger(people) || people < 1) {
+    throw new Error(
+      `reservation: largestParty must be a whole number of people above zero, not ${String(people)}.`,
+    )
+  }
+  return people
+}
+
+/** A whole number of minutes, zero or more, or the default; anything else stops the boot. */
+const checkInOpensOf = (minutes: number | undefined): number => {
+  if (minutes === undefined) return DEFAULT_CHECK_IN_OPENS_MINUTES_BEFORE
+  if (!Number.isInteger(minutes) || minutes < 0) {
+    throw new Error(
+      `reservation: checkInOpensMinutesBefore must be a whole number of minutes, zero or more, not ${String(minutes)}.`,
+    )
+  }
+  return minutes
+}
+
+/** A three-letter currency code, lowercased, or the default; anything else stops the boot. */
+const currencyCodeOf = (code: string | undefined): string => {
+  if (code === undefined) return DEFAULT_CURRENCY
+  const lowered = code.trim().toLowerCase()
+  if (!/^[a-z]{3}$/.test(lowered)) {
+    throw new Error(
+      `reservation: currency must be a three-letter currency code such as usd, not ${code}.`,
+    )
+  }
+  return lowered
+}
+
+/** The options as the plugin uses them: each with its default. */
+export const resolveReservationOptions = (
+  options: Omit<ReservationOptions, 'access' | 'notify'> &
+    Partial<Pick<ReservationOptions, 'access' | 'notify'>> = {},
+): ResolvedReservationOptions => ({
+  // Only the plugin's own defaults go without them; a site passes its own,
+  // and a site without stays may leave out the permissions only stays ask.
+  access: Object.fromEntries(
+    Object.entries(NOBODY).map(([name, nobody]) => [
+      name,
+      options.access?.[name as keyof ReservationAccess] ?? nobody,
+    ]),
+  ) as ReservationAccess,
+  captcha: { verify: options.captcha?.verify },
+  checkInOpensMinutesBefore: checkInOpensOf(options.checkInOpensMinutesBefore),
+  currency: currencyCodeOf(options.currency),
+  deadlines: {
+    reminderHoursBefore:
+      options.deadlines?.reminderHoursBefore ??
+      DEFAULT_DEADLINES.reminderHoursBefore,
+    selfServiceHours:
+      options.deadlines?.selfServiceHours ?? DEFAULT_DEADLINES.selfServiceHours,
+  },
+  gifts: options.gifts ?? false,
+  largestParty: largestPartyOf(options.largestParty),
+  links: options.links ?? {},
+  ageOfMajority: options.ageOfMajority ?? DEFAULT_AGE_OF_MAJORITY,
+  notify: {
+    bookings: options.notify?.bookings ?? (() => []),
+    stays: options.notify?.stays ?? (() => []),
+  },
+  overrides: options.overrides ?? {},
+  // The plugin reads these three off the site's collections and plugins.
+  places: true,
+  seo: true,
+  slugs: {
+    albums: options.slugs?.albums ?? ('albums' as CollectionSlug),
+    legalDocuments:
+      options.slugs?.legalDocuments ?? ('legal-documents' as CollectionSlug),
+    media: options.slugs?.media ?? ('media' as CollectionSlug),
+    posts: options.slugs?.posts ?? ('posts' as CollectionSlug),
+    users: options.slugs?.users ?? 'users',
+  },
+  stays: options.stays ?? false,
+  waivers: true,
+  wallet: options.wallet ?? {},
+})
+
+const KEY = 'pravaha.reservation'
+
+/** The resolved options, kept on the config and never on a process global. */
+export const reservationOptionsStore =
+  defineOptionsStore<ResolvedReservationOptions>(KEY, () =>
+    resolveReservationOptions(),
+  )
+
+/** The plugin's options as it resolved them; the defaults where it has not run. */
+export const reservationOptions = reservationOptionsStore.read
+
+/**
+ * A price's or a booking's currency, or the plugin's where it names none:
+ * a booking made since the payment's currency took the plugin's as its
+ * default always names one.
+ */
+export const currencyOf = (
+  record: null | undefined | { currency?: null | string },
+  source: Parameters<typeof reservationOptions>[0],
+): string => record?.currency || reservationOptions(source).currency
