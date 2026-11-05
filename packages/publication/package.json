@@ -124,7 +124,7 @@
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "fast-xml-parser": "^5.11.2",
+    "fast-xml-parser": "^5.12.0",
     "payload": "catalog:payload",
     "rimraf": "catalog:",
     "typescript": "catalog:",

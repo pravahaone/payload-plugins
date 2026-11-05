@@ -35,6 +35,7 @@ export const AUTH_ERROR_CODES_NOT_WORDED: readonly string[] = [
   'METHOD_NOT_ALLOWED_DEFER_SESSION_REQUIRED',
   'MISSING_FIELD',
   'MISSING_OR_NULL_ORIGIN',
+  'ORIGIN_NOT_CONFIGURED',
   'OTP_NOT_CONFIGURED',
   'PROVIDER_NOT_FOUND',
   'RESOLVED_USER_INVALID',
@@ -46,7 +47,9 @@ export const AUTH_ERROR_CODES_NOT_WORDED: readonly string[] = [
 
   // Requests the pages never make: a phone number is set and changed
   // through `users.phones`, and no password is reset by phone.
+  'PHONE_NUMBER_CANNOT_BE_SET',
   'PHONE_NUMBER_CANNOT_BE_UPDATED',
+  'PHONE_NUMBER_PENDING_VERIFICATION',
 ]
 
 /** The `error` an auth client call hands back, as far as wording it goes. */

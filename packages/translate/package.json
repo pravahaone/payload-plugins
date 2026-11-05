@@ -78,7 +78,7 @@
   "dependencies": {
     "@google-cloud/translate": "^10.3.0",
     "@pravahaone/shared": "workspace:*",
-    "entities": "^8.1.0"
+    "entities": "^9.0.0"
   },
   "devDependencies": {
     "@payloadcms/db-postgres": "catalog:payload",

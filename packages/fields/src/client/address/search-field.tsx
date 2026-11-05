@@ -172,6 +172,7 @@ export function AddressSearchField({
       })
 
     return () => {
+      // oxlint-disable-next-line react/immutability -- a cleanup flag, reported by oxlint 1.91 only
       cancelled = true
     }
   }, [apiKey, path, dispatchFields])

@@ -42,10 +42,7 @@ import {
 import type { Page } from '../../types'
 
 /** Sets `publishedAt` to now on a save that left it empty, as the website template's pages do. */
-const populatePublishedAt: CollectionBeforeChangeHook<Page> = ({
-  data,
-  req,
-}) =>
+const populatePublishedAt: CollectionBeforeChangeHook<Page> = ({ data, req }) =>
   req.data && !req.data.publishedAt
     ? { ...data, publishedAt: new Date().toISOString() }
     : data

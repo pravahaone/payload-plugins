@@ -21,10 +21,7 @@ export class FormRefusal extends Error {
  * own words, `unreachable` for anything else (a request that got no
  * answer), and null while there is no error.
  */
-export const formError = (
-  error: unknown,
-  unreachable: string,
-): null | string =>
+export const formError = (error: unknown, unreachable: string): null | string =>
   error === null || error === undefined
     ? null
     : error instanceof FormRefusal
