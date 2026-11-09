@@ -1,4 +1,5 @@
 import type {
+  CollectionSlug,
   Description,
   Field,
   FieldAccess,
@@ -56,6 +57,7 @@ export const paymentEntriesField = ({
   description,
   internalRead,
   update,
+  users,
 }: {
   description?: Description
   /**
@@ -65,6 +67,11 @@ export const paymentEntriesField = ({
   internalRead: FieldAccess
   /** Who may add or change entries through the collection's own API. */
   update: FieldAccess
+  /**
+   * The slug of the app's users collection, by which a row records who
+   * entered it.
+   */
+  users: CollectionSlug
 }): Field => ({
   name: 'entries',
   type: 'array',
@@ -153,7 +160,7 @@ export const paymentEntriesField = ({
         {
           name: 'enteredBy',
           type: 'relationship',
-          relationTo: 'users',
+          relationTo: users,
           access: { read: internalRead },
           admin: { readOnly: true },
           // Who recorded the money, not who the record is about.

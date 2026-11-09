@@ -7,6 +7,7 @@ import {
   useConfig,
   useDocumentInfo,
   useFormFields,
+  toast,
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
@@ -17,7 +18,7 @@ import type {
   ProfileTranslations,
 } from '../translations'
 
-type SendState = 'idle' | 'sending' | 'sent' | 'already-verified' | 'error'
+type SendState = 'idle' | 'sending' | 'sent'
 
 /**
  * Staff button on a user's document that resends the verification email; it
@@ -61,14 +62,18 @@ export function ResendVerificationButton() {
         ok?: boolean
       }
 
-      if (!response.ok || !data.ok) {
-        setState('error')
+      if (!response.ok || !data.ok) throw new Error(response.statusText)
+
+      if (data.alreadyVerified) {
+        setState('idle')
+        toast.success(t('profile:panel.verification.alreadyVerified'))
         return
       }
-
-      setState(data.alreadyVerified ? 'already-verified' : 'sent')
+      setState('sent')
+      toast.success(t('profile:panel.verification.sentNote'))
     } catch {
-      setState('error')
+      setState('idle')
+      toast.error(t('profile:panel.verification.couldNotSend'))
     }
   }
 
@@ -90,36 +95,6 @@ export function ResendVerificationButton() {
       >
         {label}
       </Button>
-
-      <div aria-live="polite" role="status">
-        {state === 'sent' ? (
-          <div
-            style={{
-              color: 'var(--color-text-secondary)',
-              marginTop: '0.5rem',
-            }}
-          >
-            {t('profile:panel.verification.sentNote')}
-          </div>
-        ) : null}
-        {state === 'already-verified' ? (
-          <div
-            style={{
-              color: 'var(--color-text-secondary)',
-              marginTop: '0.5rem',
-            }}
-          >
-            {t('profile:panel.verification.alreadyVerified')}
-          </div>
-        ) : null}
-        {state === 'error' ? (
-          <div
-            style={{ color: 'var(--color-text-danger)', marginTop: '0.5rem' }}
-          >
-            {t('profile:panel.verification.couldNotSend')}
-          </div>
-        ) : null}
-      </div>
     </div>
   )
 }

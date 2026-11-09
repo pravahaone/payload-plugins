@@ -18,6 +18,7 @@ import {
 
 import {
   canPages,
+  canRecords,
   draftsOrPublished,
   hasAnyPermission,
   publishGated,
@@ -226,6 +227,10 @@ const pagesConfig = ({
       // is `publishContent`'s.
       ...publishGated(canPages),
       read: draftsOrPublished,
+      // Payload gives versions `read`'s rule when none is set, and an old
+      // published version keeps text since removed: they are for whoever
+      // reads drafts.
+      readVersions: canRecords,
     },
     // What a relationship to a page populates by default, typed by the slug
     // generic, `CollectionConfig<'pages'>`.

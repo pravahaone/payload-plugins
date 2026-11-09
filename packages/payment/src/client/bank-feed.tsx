@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from 'react'
+import { useEffect, useSyncExternalStore, useTransition } from 'react'
 // The file, not `pure`: the package maps no exports, and Node's ESM loader
 // imports no directory.
 import { loadStripe } from '@stripe/stripe-js/pure/index.mjs'
 
 import {
+  Banner,
   Button,
   Drawer,
   DrawerToggler,
@@ -15,6 +16,7 @@ import {
   useDrawerSlug,
   usePayloadAPI,
   useRouter,
+  toast,
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
@@ -167,23 +169,14 @@ export function BankFeedNotice() {
   }
   if (lines.length === 0) return null
   return (
-    <div
-      role="status"
-      style={{
-        background: 'var(--color-bg-warning-tertiary)',
-        border: '1px solid var(--color-border-warning)',
-        borderRadius: 'var(--radius-medium)',
-        display: 'grid',
-        gap: '0.25rem',
-        marginBottom: '1rem',
-        padding: '0.75rem 1rem',
-      }}
-    >
-      {lines.map((line) => (
-        <p key={line} style={{ margin: 0 }}>
-          {line}
-        </p>
-      ))}
+    <div role="status">
+      <Banner type="warning">
+        {lines.map((line) => (
+          <p key={line} style={{ margin: 0 }}>
+            {line}
+          </p>
+        ))}
+      </Banner>
     </div>
   )
 }
@@ -210,15 +203,12 @@ export function BankFeedMenu() {
 
   // Each action's pending state is React's transition, as Payload's own
   // plugins keep theirs: the menu asks the app for no query client. What
-  // the last action came to is said under the buttons.
+  // an action came to is a toast, as Payload's plugins report theirs.
   const [reading, startReading] = useTransition()
   const [linking, startLinking] = useTransition()
-  const [outcome, setOutcome] = useState<{
-    failure?: unknown
-    notice?: string
-  } | null>(null)
+  const failed = (failure: unknown) =>
+    toast.error(formError(failure, t('payment:bankFeed.loadFailed')))
   const read = () => {
-    setOutcome(null)
     startReading(async () => {
       try {
         await call<{ queued: boolean }>(
@@ -226,15 +216,14 @@ export function BankFeedMenu() {
           '/read',
           t('payment:bankFeed.loadFailed'),
         )
-        setOutcome({ notice: t('payment:bankFeed.readQueued') })
+        toast.success(t('payment:bankFeed.readQueued'))
         router.refresh()
       } catch (failure) {
-        setOutcome({ failure })
+        failed(failure)
       }
     })
   }
   const link = () => {
-    setOutcome(null)
     startLinking(async () => {
       try {
         const session = await call<BankFeedLink>(
@@ -250,14 +239,13 @@ export function BankFeedMenu() {
         if (result.error) throw new FormRefusal(result.error.message ?? '')
         const linked = result.financialConnectionsSession?.accounts.length ?? 0
         if (linked > 0) await call('post', '/read', '')
-        setOutcome({
-          notice:
-            linked > 0
-              ? t('payment:bankFeed.linked')
-              : t('payment:bankFeed.cancelled'),
-        })
+        toast.success(
+          linked > 0
+            ? t('payment:bankFeed.linked')
+            : t('payment:bankFeed.cancelled'),
+        )
       } catch (failure) {
-        setOutcome({ failure })
+        failed(failure)
       } finally {
         window.dispatchEvent(new Event(ACCOUNTS_CHANGED))
       }
@@ -266,10 +254,7 @@ export function BankFeedMenu() {
 
   const error = accounts.refused
     ? (refusalOf(accounts.refused) ?? t('payment:bankFeed.loadFailed'))
-    : outcome && 'failure' in outcome
-      ? formError(outcome.failure, t('payment:bankFeed.loadFailed'))
-      : null
-  const notice = outcome?.notice ?? null
+    : null
   const status = {
     active: t('payment:bankFeed.statusActive'),
     disconnected: t('payment:bankFeed.statusDisconnected'),
@@ -352,12 +337,7 @@ export function BankFeedMenu() {
               </p>
             ) : null}
             <div aria-live="polite" role="status">
-              {notice ? <p style={{ margin: 0 }}>{notice}</p> : null}
-              {error ? (
-                <p style={{ color: 'var(--color-text-danger)', margin: 0 }}>
-                  {error}
-                </p>
-              ) : null}
+              {error ? <Banner type="danger">{error}</Banner> : null}
             </div>
           </div>
         </Gutter>

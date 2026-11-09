@@ -12,6 +12,7 @@ import {
   useDocumentInfo,
   useField,
   usePayloadAPI,
+  toast,
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
@@ -221,14 +222,10 @@ const RegistrationEditor = ({
   const party = useField<PartyRow[]>({ path: 'party' })
   const reason = useField<string>({ path: 'reason' })
 
-  // The request's pending state is React's transition, as Payload's own
-  // plugins keep theirs: the panel asks its site for no query client.
+  // A React transition holds the pending state and a toast reports the
+  // result, as in Payload's own plugins, so the panel needs no query client.
   const [saving, startSaving] = useTransition()
-  const [saved, setSaved] = useState<null | string>(null)
-  const [error, setError] = useState<Error | null>(null)
   const save = (action: Action) => {
-    setSaved(null)
-    setError(null)
     startSaving(async () => {
       try {
         const [path, method, body] =
@@ -269,16 +266,16 @@ const RegistrationEditor = ({
               t('reservation:panel.failed', { status: response.status }),
           )
         }
-        setSaved(
+        toast.success(
           t('reservation:panel.saved', {
             status: data.status ?? state.status,
           }),
         )
       } catch (caught) {
-        setError(
+        toast.error(
           caught instanceof Error
-            ? caught
-            : new Error(t('reservation:panel.couldNotReach')),
+            ? caught.message
+            : t('reservation:panel.couldNotReach'),
         )
       }
     })
@@ -426,19 +423,6 @@ const RegistrationEditor = ({
           >
             {t('reservation:panel.approveOverCapacity')}
           </Button>
-        ) : null}
-      </div>
-      <div aria-live="polite" role="status">
-        {error || saved ? (
-          <div
-            style={{
-              ...muted,
-              marginTop: '0.5rem',
-              ...(error ? { color: 'var(--color-text-danger)' } : {}),
-            }}
-          >
-            {error ? error.message : saved}
-          </div>
         ) : null}
       </div>
     </div>

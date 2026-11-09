@@ -323,6 +323,9 @@ catalogs:
     '@payloadcms/email-nodemailer':
       specifier: 4.0.0-beta.7
       version: 4.0.0-beta.7
+    '@payloadcms/plugin-ecommerce':
+      specifier: 4.0.0-beta.7
+      version: 4.0.0-beta.7
     '@payloadcms/plugin-form-builder':
       specifier: 4.0.0-beta.7
       version: 4.0.0-beta.7
@@ -1159,6 +1162,106 @@ importers:
       payload:
         specifier: catalog:payload
         version: 4.0.0-beta.7(@typescript/typescript6@6.0.2)(graphql@16.14.2)(supports-color@7.2.0)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.4
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.4)
+
+  packages/store:
+    dependencies:
+      '@pravahaone/payload-fields':
+        specifier: workspace:*
+        version: link:../fields
+      '@pravahaone/payload-messaging':
+        specifier: workspace:*
+        version: link:../messaging
+      '@pravahaone/payload-payment':
+        specifier: workspace:*
+        version: link:../payment
+      '@pravahaone/shared':
+        specifier: workspace:*
+        version: link:../shared
+      jsbarcode:
+        specifier: ^3.12.3
+        version: 3.12.3
+      qrcode:
+        specifier: 'catalog:'
+        version: 1.5.4
+      stripe:
+        specifier: 'catalog:'
+        version: 23.1.0(@types/node@26.6.6)
+    devDependencies:
+      '@payloadcms/db-postgres':
+        specifier: catalog:payload
+        version: 4.0.0-beta.7(@libsql/client@0.14.0)(@opentelemetry/api@1.9.1)(kysely@0.29.7)(payload@4.0.0-beta.7)(supports-color@7.2.0)
+      '@payloadcms/plugin-ecommerce':
+        specifier: catalog:payload
+        version: 4.0.0-beta.7(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.7)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      '@payloadcms/plugin-seo':
+        specifier: catalog:payload
+        version: 4.0.0-beta.7(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.7)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      '@payloadcms/richtext-lexical':
+        specifier: catalog:payload
+        version: 4.0.0-beta.7(@faceless-ui/modal@3.0.2)(@faceless-ui/scroll-info@2.0.0)(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.7)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)(yjs@13.6.33)
+      '@payloadcms/translations':
+        specifier: catalog:payload
+        version: 4.0.0-beta.7
+      '@payloadcms/ui':
+        specifier: catalog:payload
+        version: 4.0.0-beta.7(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.7)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      '@pravahaone/oxlint-config':
+        specifier: workspace:*
+        version: link:../../tools/oxlint-config
+      '@pravahaone/payload-content':
+        specifier: workspace:*
+        version: link:../content
+      '@pravahaone/payload-location':
+        specifier: workspace:*
+        version: link:../location
+      '@pravahaone/payload-profile':
+        specifier: workspace:*
+        version: link:../profile
+      '@pravahaone/typescript-config':
+        specifier: workspace:*
+        version: link:../../tools/typescript-config
+      '@swc/cli':
+        specifier: 'catalog:'
+        version: 0.8.2(@swc/core@1.16.22)(chokidar@5.0.0)(supports-color@7.2.0)
+      '@swc/core':
+        specifier: 'catalog:'
+        version: 1.16.22(@swc/helpers@0.5.23)
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.106.1(@types/react@19.3.0)(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+      '@types/qrcode':
+        specifier: 'catalog:'
+        version: 1.5.6
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      payload:
+        specifier: catalog:payload
+        version: 4.0.0-beta.7(@typescript/typescript6@6.0.2)(graphql@16.14.2)(supports-color@7.2.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -3582,6 +3685,13 @@ packages:
       graphql: ^16.8.1
       next: '>=16.4.0 <17.0.0'
       payload: 4.0.0-beta.7
+
+  '@payloadcms/plugin-ecommerce@4.0.0-beta.7':
+    resolution: {integrity: sha512-RKKySmt6iO90wYI72NE79vX6PeXUS92S0Es4LYsEGGzvmnH9INoaVAkzX9cBwQ145j0GB5NgGxFQsiCkmPRHLg==}
+    peerDependencies:
+      payload: 4.0.0-beta.7
+      react: ^19.0.1 || ^19.1.2 || ^19.2.1
+      react-dom: ^19.0.1 || ^19.1.2 || ^19.2.1
 
   '@payloadcms/plugin-form-builder@4.0.0-beta.7':
     resolution: {integrity: sha512-QKkcz7tE0DRJuAbFMiIowAjeIs08pWkC3XWK1+6oeEGpWQia9Lr05G6FtUnXPS4V+iHxjuLdnwI+zy9m4IAYtw==}
@@ -6058,6 +6168,9 @@ packages:
   js-yaml@4.3.2:
     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
     hasBin: true
+
+  jsbarcode@3.12.3:
+    resolution: {integrity: sha512-CuHU9hC6dPsHF5oVFMo8NW76uQVjH4L22CsP4hW+dNnGywJHC/B0ThA1CTDVLnxKLrrpYdicBLnd2xsgTfRnvg==}
 
   jsesc@3.1.0:
     resolution: {integrity: sha512-/sM3dO2FOzXjKQhJuo0Q173wf2KOo8t4I8vHy6lF9poUp7bKT0/NHE8fPX23PwfhnykfqnC2xRxOnVw5XuGIaA==}
@@ -9746,6 +9859,21 @@ snapshots:
       - supports-color
       - typescript
 
+  '@payloadcms/plugin-ecommerce@4.0.0-beta.7(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.7)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)':
+    dependencies:
+      '@payloadcms/translations': 4.0.0-beta.7
+      '@payloadcms/ui': 4.0.0-beta.7(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.7)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      payload: 4.0.0-beta.7(@typescript/typescript6@6.0.2)(graphql@16.14.2)(supports-color@7.2.0)
+      qs-esm: 8.0.1
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
+      - date-fns-tz
+      - monaco-editor
+      - supports-color
+      - typescript
+
   '@payloadcms/plugin-form-builder@4.0.0-beta.7(@types/react@19.3.0)(@typescript/typescript6@6.0.2)(monaco-editor@0.57.0)(payload@4.0.0-beta.7)(react-dom@19.3.1)(react@19.3.1)(supports-color@7.2.0)':
     dependencies:
       '@payloadcms/translations': 4.0.0-beta.7
@@ -12425,6 +12553,8 @@ snapshots:
   js-yaml@4.3.2:
     dependencies:
       argparse: 2.0.1
+
+  jsbarcode@3.12.3: {}
 
   jsesc@3.1.0: {}
 

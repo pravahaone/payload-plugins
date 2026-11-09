@@ -56,6 +56,10 @@ export const suppressOnLifecycle: CollectionBeforeChangeHook<
         where: ofAccount,
       }),
     )
+    // For the erasure's log entry, which names only what was done.
+    ;((req.context.erasedAlso ??= []) as string[]).push(
+      'the address suppressed so no import adds it again, and its mailing-list rows deleted',
+    )
     return data
   }
 

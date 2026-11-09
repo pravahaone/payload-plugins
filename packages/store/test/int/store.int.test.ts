@@ -1,0 +1,493 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { getPayload, type Payload } from 'payload'
+import { fieldAffectsData } from 'payload/shared'
+
+import { stripeWebhooksOf } from '@pravahaone/payload-payment'
+
+import config from '../../dev/payload.config'
+
+/**
+ * The store against a real database: what the plugin installs and how
+ * the module shaped it, the registrations other modules read, the users
+ * join the checkout depends on, the pickup flag on locations, and the
+ * plugin's own stock decrement running against a collection that has no
+ * flat stock column.
+ */
+
+let payload: Payload
+const collections = () =>
+  payload.collections as unknown as Record<
+    string,
+    Payload['collections'][keyof Payload['collections']] | undefined
+  >
+const stamp = Date.now().toString(36)
+
+type User = { email: string; id: number | string }
+
+const createUser = async (roles: string[]): Promise<User> =>
+  (await payload.create({
+    collection: 'users',
+    data: {
+      email: `${roles[0] ?? 'member'}-${stamp}-${crypto.randomUUID()}@example.test`,
+      password: 'int-test-password-1',
+      grants: roles.includes('admin')
+        ? [{ note: 'test', role: 'superuser' }]
+        : [],
+    } as never,
+    overrideAccess: true,
+  })) as User
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+})
+
+afterAll(async () => {
+  await payload.db.destroy?.()
+})
+
+describe('the store', () => {
+  it('installs the plugin collections and its own, shaped as decided', () => {
+    for (const slug of [
+      'products',
+      'variants',
+      'variantTypes',
+      'variantOptions',
+      'carts',
+      'orders',
+      'transactions',
+      'addresses',
+      'categories',
+      'product-collections',
+    ]) {
+      expect(collections()[slug], slug).toBeDefined()
+    }
+    expect(payload.collections.products!.config.versions?.drafts).toBeTruthy()
+    for (const slug of ['orders', 'transactions', 'carts', 'addresses']) {
+      expect(collections()[slug]!.config.versions, slug).toBeFalsy()
+    }
+    const fieldNames = (slug: string) =>
+      collections()[slug]!.config.fields.flatMap((field) =>
+        fieldAffectsData(field) ? [field.name] : [],
+      )
+    expect(fieldNames('products')).not.toContain('inventory')
+    expect(fieldNames('products')).toContain('inventoryByLocation')
+    expect(fieldNames('variants')).not.toContain('inventory')
+    expect(fieldNames('variants')).toContain('inventoryByLocation')
+    expect(fieldNames('orders')).not.toContain('accessToken')
+    expect(fieldNames('orders')).toContain('pickupLocation')
+    expect(fieldNames('users')).toContain('cart')
+    expect(fieldNames('locations')).toContain('offersPickup')
+  })
+
+  it('registers with the platform webhook route', () => {
+    expect(
+      stripeWebhooksOf(payload.config).some(
+        (registration) => registration.owner === 'store',
+      ),
+    ).toBe(true)
+  })
+
+  it('mounts the plugin payment endpoints but not the adapter webhook route', () => {
+    const paths = (payload.config.endpoints ?? []).map(
+      (endpoint) => endpoint.path,
+    )
+    expect(paths).toContain('/payments/stripe/initiate')
+    expect(paths).toContain('/payments/stripe/confirm-order')
+    expect(paths).not.toContain('/payments/stripe/webhooks')
+    expect(paths).toContain('/payment/webhooks/stripe')
+  })
+
+  it('gives a visitor a cart held by its secret, and a member one of their own', async () => {
+    const member = await createUser(['member'])
+    const other = await createUser(['member'])
+    const guest = (await payload.create({
+      collection: 'carts',
+      data: { items: [] } as never,
+      overrideAccess: false,
+    })) as { customer?: unknown; id: string; secret?: string }
+    expect(guest.customer ?? null).toBeNull()
+    expect(guest.secret).toMatch(/^[0-9a-f]{40}$/)
+    // Held by its secret, and by nothing else.
+    const read = (cartSecret: string) =>
+      payload.find({
+        collection: 'carts',
+        context: { cartSecret },
+        overrideAccess: false,
+        where: { id: { equals: guest.id } },
+      })
+    expect((await read(guest.secret!)).totalDocs).toBe(1)
+    expect((await read('not-it')).totalDocs).toBe(0)
+
+    // A visitor cannot open a cart in a member's name: the name is set back.
+    const named = (await payload.create({
+      collection: 'carts',
+      data: { customer: member.id, items: [] } as never,
+      overrideAccess: false,
+    })) as { customer?: unknown }
+    expect(named.customer ?? null).toBeNull()
+    // Nor a member in another's.
+    const theirs = (await payload.create({
+      collection: 'carts',
+      data: { customer: other.id, items: [] } as never,
+      overrideAccess: false,
+      user: member as never,
+    })) as { customer?: unknown }
+    expect(theirs.customer ?? null).toBeNull()
+
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { customer: member.id, items: [] } as never,
+      overrideAccess: false,
+      user: member as never,
+    })
+    expect(cart.id).toBeDefined()
+    const user = await payload.findByID({
+      collection: 'users',
+      id: member.id,
+      depth: 1,
+      overrideAccess: true,
+    })
+    expect(
+      ((user as { cart?: { docs?: unknown[] } }).cart?.docs ?? []).length,
+    ).toBe(1)
+
+    // A member who signs in holding the visitor's secret takes the cart, as
+    // the plugin's `onLogin` asks; without the secret it is out of reach.
+    const actingAs = (who: User, cartSecret?: string) => ({
+      context: cartSecret ? { cartSecret } : {},
+      depth: 0,
+      overrideAccess: false,
+      user: who as never,
+    })
+    await expect(
+      payload.update({
+        collection: 'carts',
+        data: { customer: other.id } as never,
+        id: guest.id,
+        ...actingAs(other),
+      }),
+    ).rejects.toThrow()
+    const claimed = (await payload.update({
+      collection: 'carts',
+      data: { customer: other.id } as never,
+      id: guest.id,
+      ...actingAs(other, guest.secret),
+    })) as { customer?: unknown }
+    expect(claimed.customer).toBe(other.id)
+    // Theirs from then on, the secret no longer needed.
+    expect(
+      (
+        await payload.findByID({
+          collection: 'carts',
+          id: guest.id,
+          ...actingAs(other),
+        })
+      ).id,
+    ).toBe(guest.id)
+  })
+
+  it("deletes an erased account's saved addresses, and no one else's", async () => {
+    const [erased, kept] = [await createUser([]), await createUser([])]
+    for (const customer of [erased, kept]) {
+      await payload.create({
+        collection: 'addresses',
+        data: {
+          addressLine1: '1 Main St',
+          city: 'Anytown',
+          country: 'US',
+          customer: customer.id,
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    await payload.update({
+      collection: 'users',
+      data: { erasedAt: new Date().toISOString() } as never,
+      id: erased.id,
+      overrideAccess: true,
+    })
+    const left = async (customer: User) =>
+      (
+        await payload.count({
+          collection: 'addresses',
+          overrideAccess: true,
+          where: { customer: { equals: customer.id } },
+        })
+      ).totalDocs
+    expect(await left(erased)).toBe(0)
+    expect(await left(kept)).toBe(1)
+  })
+
+  it('survives the plugin decrementing a flat stock the product does not have', async () => {
+    // The plugin's confirm-order endpoint runs this exact write after every
+    // order; the flat `inventory` was replaced by per-location stock.
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        _status: 'published',
+        slug: `book-${stamp}`,
+        title: `Book ${stamp}`,
+        weight: 250,
+      } as never,
+      overrideAccess: true,
+    })
+    await expect(
+      payload.db.updateOne({
+        collection: 'products',
+        data: { inventory: { $inc: -1 } } as never,
+        id: product.id,
+      }),
+    ).resolves.toBeDefined()
+    const after = await payload.findByID({
+      collection: 'products',
+      id: product.id,
+      overrideAccess: true,
+    })
+    expect(after.title).toBe(`Book ${stamp}`)
+    expect(
+      (after as unknown as Record<string, unknown>).inventory,
+    ).toBeUndefined()
+  })
+
+  it('reads the catalog for the facet chosen, a category with all beneath it', async () => {
+    const { storeServer } = await import('../../src/server/catalog')
+    const { getCatalog } = storeServer(async () => payload)
+    const create = (collection: string, data: Record<string, unknown>) =>
+      payload.create({
+        collection: collection as 'products',
+        data: data as never,
+        overrideAccess: true,
+      })
+    const books = await create('categories', {
+      slug: `books-${stamp}`,
+      title: `Books ${stamp}`,
+    })
+    const reference = await create('categories', {
+      parent: books.id,
+      slug: `reference-${stamp}`,
+      title: `Reference ${stamp}`,
+    })
+    const apparel = await create('categories', {
+      slug: `apparel-${stamp}`,
+      title: `Apparel ${stamp}`,
+    })
+    const gifts = await create('product-collections', {
+      slug: `gifts-${stamp}`,
+      title: `Gifts ${stamp}`,
+    })
+    const product = (title: string, data: Record<string, unknown>) =>
+      create('products', {
+        _status: 'published',
+        slug: title.toLowerCase(),
+        title,
+        weight: 100,
+        ...data,
+      })
+    await product(`Daybook-${stamp}`, {
+      categories: [reference.id],
+      collections: [gifts.id],
+    })
+    await product(`Shawl-${stamp}`, { categories: [apparel.id] })
+    const titles = async (facet: { category?: string; collection?: string }) =>
+      (await getCatalog({ ...facet, locale: 'en' })).products
+        .map((item) => item.title)
+        .filter((title) => title.endsWith(`-${stamp}`))
+
+    expect(await titles({ category: `books-${stamp}` })).toEqual([
+      `Daybook-${stamp}`,
+    ])
+    expect(await titles({ category: `apparel-${stamp}` })).toEqual([
+      `Shawl-${stamp}`,
+    ])
+    expect(await titles({ collection: `gifts-${stamp}` })).toEqual([
+      `Daybook-${stamp}`,
+    ])
+    expect(await titles({ category: 'no-such-category' })).toEqual([
+      `Daybook-${stamp}`,
+      `Shawl-${stamp}`,
+    ])
+  })
+})
+
+describe('who reaches the store', () => {
+  it('keeps the saved versions of products and variants from a visitor', async () => {
+    for (const collection of ['products', 'variants'] as const) {
+      await expect(
+        payload.findVersions({ collection, overrideAccess: false }),
+        collection,
+      ).rejects.toThrow(/not allowed/)
+    }
+  })
+
+  const account = async (name: string, roles: string[] = []): Promise<User> =>
+    (await payload.create({
+      collection: 'users',
+      data: {
+        email: `${name}-${stamp}@example.test`,
+        grants: roles.map((role) => ({ note: 'test', role })),
+        name,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })) as User
+  const product = (title: string, more: Record<string, unknown> = {}) => ({
+    _status: 'draft',
+    priceInUSD: 1200,
+    priceInUSDEnabled: true,
+    slug: `${title}-${stamp}`.toLowerCase(),
+    title: `${title} ${stamp}`,
+    weight: 200,
+    ...more,
+  })
+  const actingAs = (user: unknown) => ({
+    overrideAccess: false as const,
+    user: user as never,
+  })
+
+  it('lets the merchandiser keep the catalog, and the inventory manager the counts and nothing else', async () => {
+    const merchandiser = await account('merch', ['store:merchandiser'])
+    const inventoryManager = await account('stock', ['store:inventory-manager'])
+    const author = await account('store-author', ['content:author'])
+    const shelf = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Shelf ${stamp}`,
+        offersPickup: true,
+        slug: `shelf-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+
+    const made = await payload.create({
+      collection: 'products',
+      data: product('Draft') as never,
+      draft: true,
+      ...actingAs(merchandiser),
+    })
+    // The product taxonomy is the catalog's too; a content author, who
+    // kept it while it sat in the content module, no longer does.
+    const category = await payload.create({
+      collection: 'categories',
+      data: { title: `Books ${stamp}` } as never,
+      ...actingAs(merchandiser),
+    })
+    expect(category.slug).toBeTruthy()
+    await expect(
+      payload.create({
+        collection: 'categories',
+        data: { title: `Refused ${stamp}` } as never,
+        ...actingAs(author),
+      }),
+    ).rejects.toThrow(/not allowed/)
+
+    for (const user of [inventoryManager, author]) {
+      await expect(
+        payload.create({
+          collection: 'products',
+          data: product(`Refused-${user.id}`) as never,
+          draft: true,
+          ...actingAs(user),
+        }),
+      ).rejects.toThrow(/not allowed/)
+    }
+
+    // The counts are the inventory manager's; the title, the price (in the
+    // plugin's unnamed prices group) and the status are not, and the save
+    // goes through without them.
+    await payload.update({
+      collection: 'products',
+      id: made.id,
+      data: {
+        _status: 'published',
+        inventoryByLocation: [{ location: shelf.id, quantity: 7 }],
+        priceInUSD: 1,
+        title: 'Renamed by the inventory manager',
+      } as never,
+      ...actingAs(inventoryManager),
+    })
+    const after = (await payload.findByID({
+      collection: 'products',
+      id: made.id,
+      depth: 0,
+      draft: true,
+      overrideAccess: true,
+    })) as unknown as {
+      _status: string
+      inventoryByLocation: { quantity: number }[]
+      priceInUSD: number
+      title: string
+    }
+    expect(after.inventoryByLocation?.[0]?.quantity).toBe(7)
+    expect(after.priceInUSD).toBe(1200)
+    expect(after.title).toBe(`Draft ${stamp}`)
+    expect(after._status).toBe('draft')
+
+    // A draft is read by whoever keeps the catalog or the counts, and by
+    // nobody whose job is elsewhere.
+    const drafts = (user: unknown) =>
+      payload.find({
+        collection: 'products',
+        draft: true,
+        where: { id: { equals: made.id } },
+        ...actingAs(user),
+      })
+    expect((await drafts(inventoryManager)).totalDocs).toBe(1)
+    expect((await drafts(author)).totalDocs).toBe(0)
+
+    await expect(
+      payload.update({
+        collection: 'products',
+        id: made.id,
+        data: { title: 'An author’s' } as never,
+        ...actingAs(author),
+      }),
+    ).rejects.toThrow(/not allowed/)
+
+    // A product collection was a content author's to make; it is the
+    // catalog's.
+    await expect(
+      payload.create({
+        collection: 'product-collections',
+        data: { slug: `authors-${stamp}`, title: 'An author’s' } as never,
+        ...actingAs(author),
+      }),
+    ).rejects.toThrow(/not allowed/)
+    await payload.create({
+      collection: 'product-collections',
+      data: { slug: `merch-${stamp}`, title: 'The merchandiser’s' } as never,
+      ...actingAs(merchandiser),
+    })
+  })
+
+  it('keeps coupons and the settings to the administrator, and orders from the merchandiser', async () => {
+    const administrator = await account('store-admin', ['store:administrator'])
+    const merchandiser = await account('merch-two', ['store:merchandiser'])
+    const fulfillment = await account('fulfill', ['store:fulfillment'])
+
+    for (const user of [merchandiser, fulfillment]) {
+      await expect(
+        payload.find({ collection: 'coupons', ...actingAs(user) }),
+      ).rejects.toThrow(/not allowed/)
+      await expect(
+        payload.findGlobal({ slug: 'store-settings', ...actingAs(user) }),
+      ).rejects.toThrow(/not allowed/)
+    }
+    await payload.find({ collection: 'coupons', ...actingAs(administrator) })
+    await payload.findGlobal({
+      slug: 'store-settings',
+      ...actingAs(administrator),
+    })
+
+    // Nobody's orders for the merchandiser; every order for fulfillment; a
+    // member, their own.
+    const orders = (user: unknown) =>
+      payload.find({ collection: 'orders', limit: 1, ...actingAs(user) })
+    expect(await orders(merchandiser)).toMatchObject({ totalDocs: 0 })
+    await orders(fulfillment)
+    await expect(
+      payload.find({ collection: 'transactions', ...actingAs(merchandiser) }),
+    ).rejects.toThrow(/not allowed/)
+    await payload.find({ collection: 'transactions', ...actingAs(fulfillment) })
+  })
+})

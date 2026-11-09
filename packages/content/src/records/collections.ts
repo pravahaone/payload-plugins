@@ -55,6 +55,10 @@ const record = (
     create: access.create,
     delete: access.write,
     read: access.read,
+    // A published version keeps what was since removed: whoever writes,
+    // drafts only included. A boolean, since a constraint on `_status`
+    // names no field of the versions.
+    readVersions: async (args) => Boolean(await access.write(args)),
     update: access.write,
   },
   admin: {

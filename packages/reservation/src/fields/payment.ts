@@ -1,4 +1,4 @@
-import type { Field } from 'payload'
+import type { CollectionSlug, Field } from 'payload'
 
 import { paymentEntriesField } from '@pravahaone/payload-payment'
 import { PAYMENT_REPORTS_SLUG } from '@pravahaone/payload-payment'
@@ -34,7 +34,14 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]['value']
  * save. A member reads their own; only staff change the amounts. A booking with
  * no price (one staff make in the admin panel) still names the currency.
  */
-export const paymentField = ({ currency }: { currency: string }): Field => ({
+export const paymentField = ({
+  currency,
+  users,
+}: {
+  currency: string
+  /** The app's users collection, which records who entered a payment entry. */
+  users: CollectionSlug
+}): Field => ({
   name: 'payment',
   type: 'group',
   admin: {
@@ -178,6 +185,7 @@ export const paymentField = ({ currency }: { currency: string }): Field => ({
       description: tr('reservation:payment.entriesDescription'),
       internalRead: readsBookingInternals,
       update: manageBookingsFieldLevel,
+      users,
     }),
     {
       type: 'collapsible',

@@ -1,0 +1,171 @@
+import type { Payload, PayloadRequest } from 'payload'
+
+import { refuse } from '@pravahaone/shared/payload'
+
+import type {
+  FulfillmentRequest,
+  ShippingAddressInput,
+} from '../lib/fulfillment'
+import type { Fulfillment } from '../lib/pricing'
+import { storeOptions } from '../options'
+import { ADDRESSES_SLUG, LOCATIONS_SLUG } from '../slugs'
+import type { Address, StoreLocation } from '../types'
+
+export {
+  isFulfillmentRequest,
+  type FulfillmentRequest,
+} from '../lib/fulfillment'
+
+/**
+ * A resolved fulfillment: what pricing needs, and the address or location
+ * the order records.
+ */
+export type ResolvedFulfillment = {
+  address?: Address | ShippingAddressInput
+  fulfillment: Fulfillment
+  location?: StoreLocation
+}
+
+/** A given address's parts, trimmed and bounded, or null where it lacks what a parcel needs. */
+const givenAddress = (value: unknown): null | ShippingAddressInput => {
+  const given = (value ?? {}) as Record<string, unknown>
+  const text = (key: keyof ShippingAddressInput) =>
+    typeof given[key] === 'string' ? given[key].trim().slice(0, 200) : ''
+  const address: ShippingAddressInput = {
+    addressLine1: text('addressLine1'),
+    addressLine2: text('addressLine2') || null,
+    city: text('city'),
+    company: text('company') || null,
+    country: text('country').toUpperCase(),
+    firstName: text('firstName'),
+    lastName: text('lastName') || null,
+    phone: text('phone') || null,
+    postalCode: text('postalCode') || null,
+    state: text('state') || null,
+    title: text('title') || null,
+  }
+  return address.firstName &&
+    address.addressLine1 &&
+    address.city &&
+    /^[A-Z]{2}$/.test(address.country)
+    ? address
+    : null
+}
+
+/**
+ * Resolves the checkout's choice against the database: a pickup location
+ * must be active and offer pickup, a saved address must be the customer's
+ * own, and an address given rather than saved must name who receives it,
+ * a street, a city and a country. The destination (country and region)
+ * is what the tax table is matched on and, for a shipment, what picks the
+ * shipping rate. `customerId` is null for a guest, who has no saved
+ * addresses.
+ */
+export const resolveFulfillment = async ({
+  customerId,
+  payload,
+  req,
+  request,
+}: {
+  customerId: null | string
+  payload: Payload
+  req?: PayloadRequest
+  request: FulfillmentRequest
+}): Promise<ResolvedFulfillment> => {
+  if (request.method === 'pickup') {
+    // An app without locations has nowhere to collect at.
+    if (!storeOptions(payload).places) {
+      throw refuse(
+        400,
+        'store.refusals.noPickupThere',
+        'That location does not offer pickup.',
+      )
+    }
+    if (!request.pickupLocationId) return { fulfillment: { method: 'pickup' } }
+    const location = (await payload
+      .findByID({
+        collection: LOCATIONS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: request.pickupLocationId,
+        req,
+        overrideAccess: true,
+      })
+      .catch(() => null)) as StoreLocation | null
+    if (!location || !location.active || !location.offersPickup) {
+      throw refuse(
+        400,
+        'store.refusals.noPickupThere',
+        'That location does not offer pickup.',
+      )
+    }
+    const at = location.address
+    return {
+      fulfillment: {
+        method: 'pickup',
+        country: at?.country ?? undefined,
+        region: at?.state ?? undefined,
+      },
+      location,
+    }
+  }
+
+  if ('address' in request) {
+    const address = givenAddress(request.address)
+    if (!address) {
+      throw refuse(
+        400,
+        'store.refusals.shipAddressNeeded',
+        'Choose the address to ship to.',
+      )
+    }
+    return {
+      address,
+      fulfillment: {
+        method: 'ship',
+        country: address.country,
+        region: address.state ?? undefined,
+      },
+    }
+  }
+
+  if ('addressId' in request) {
+    const address = (await payload
+      .findByID({
+        collection: ADDRESSES_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: request.addressId,
+        req,
+        overrideAccess: true,
+      })
+      .catch(() => null)) as Address | null
+    const owner =
+      typeof address?.customer === 'object'
+        ? address.customer?.id
+        : address?.customer
+    if (!address || !customerId || String(owner) !== customerId) {
+      throw refuse(
+        400,
+        'store.refusals.savedAddressNeeded',
+        'Choose one of your saved addresses.',
+      )
+    }
+    return {
+      address,
+      fulfillment: {
+        method: 'ship',
+        country: address.country,
+        region: address.state ?? undefined,
+      },
+    }
+  }
+
+  return {
+    fulfillment: {
+      method: 'ship',
+      country: request.country.toUpperCase(),
+      region: request.region ?? undefined,
+    },
+  }
+}

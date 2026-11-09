@@ -1,0 +1,844 @@
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { createPayloadRequest, getPayload, type Payload } from 'payload'
+
+import {
+  deliverQueuedMail,
+  messagingOptions,
+} from '@pravahaone/payload-messaging/server'
+
+import config from '../../dev/payload.config'
+import { quoteEndpoint } from '../../src/endpoints/quote'
+import { isPaymentMismatch, recordOrder } from '../../src/payments/confirm'
+import { resolveFulfillment } from '../../src/server/fulfillment'
+import { couponRefusal, quoteCart, resolveCoupon } from '../../src/server/quote'
+import type { Coupon, Order, Transaction } from '../../src/types'
+
+/**
+ * Pricing a cart against a real database: the rules from the settings
+ * global, the fulfillment resolved to a destination, the coupon entered or
+ * owned, the lines, the order a paid transaction becomes, and the mails.
+ */
+
+let payload: Payload
+const stamp = Date.now().toString(36)
+const sinkDir = mkdtempSync(join(tmpdir(), 'store-mail-'))
+
+type User = { email: string; id: string; preferredLocale?: string }
+
+const createUser = async (roles: string[]): Promise<User> =>
+  (await payload.create({
+    collection: 'users',
+    data: {
+      email: `${roles[0] ?? 'member'}-${stamp}-${crypto.randomUUID()}@example.test`,
+      name: 'Ada Customer',
+      password: 'int-test-password-1',
+      grants: roles.includes('admin')
+        ? [{ note: 'test', role: 'superuser' }]
+        : [],
+    } as never,
+    overrideAccess: true,
+  })) as User
+
+let product: { id: string }
+let heavy: { id: string }
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  // The suite reads the mail the flows send: the sink is named on the
+  // options the plugin holds on the config.
+  messagingOptions(payload).mail.sink = sinkDir
+  await payload.updateGlobal({
+    slug: 'store-settings',
+    data: {
+      volumeTiers: [{ threshold: 5000, percent: 10 }],
+      shippingRates: [
+        {
+          label: 'Domestic',
+          countries: ['US'],
+          bands: [
+            { upTo: 500, amount: 400 },
+            { upTo: 2000, amount: 900 },
+          ],
+          freeAbove: 20000,
+        },
+        {
+          label: 'Rest of world',
+          countries: [],
+          bands: [{ upTo: 1000, amount: 2500 }],
+        },
+      ],
+      taxRates: [{ country: 'US', region: 'IL', percent: 10 }],
+    } as never,
+    overrideAccess: true,
+  })
+  product = await payload.create({
+    collection: 'products',
+    data: {
+      _status: 'published',
+      priceInUSD: 2000,
+      priceInUSDEnabled: true,
+      slug: `book-${stamp}`,
+      title: `Book ${stamp}`,
+      weight: 300,
+    } as never,
+    overrideAccess: true,
+  })
+  heavy = await payload.create({
+    collection: 'products',
+    data: {
+      _status: 'published',
+      priceInUSD: 500,
+      priceInUSDEnabled: true,
+      slug: `atlas-${stamp}`,
+      title: `Atlas ${stamp}`,
+      weight: 1500,
+    } as never,
+    overrideAccess: true,
+  })
+})
+
+afterAll(async () => {
+  await payload.db.destroy?.()
+})
+
+const cartFor = async (
+  customer: User,
+  items: { product: string; quantity: number }[],
+) =>
+  payload.create({
+    collection: 'carts',
+    data: { customer: customer.id, items } as never,
+    overrideAccess: true,
+  })
+
+describe('a quoted cart', () => {
+  it('prices the lines from the settings: discount, shipping by weight, total', async () => {
+    const customer = await createUser(['member'])
+    const cart = await cartFor(customer, [{ product: product.id, quantity: 3 }])
+
+    const shipped = await quoteCart({
+      cartId: String(cart.id),
+      currencyCode: 'USD',
+      customerId: customer.id,
+      fulfillment: { method: 'ship', country: 'US' },
+      payload,
+    })
+    expect(shipped.quote.subtotal).toBe(6000)
+    expect(shipped.quote.weight).toBe(900)
+    expect(shipped.quote.discounts).toEqual([
+      { kind: 'volume', label: '10% off', amount: 600, percent: 10 },
+    ])
+    expect(shipped.quote.shipping).toMatchObject({
+      label: 'Domestic',
+      amount: 900,
+    })
+    expect(shipped.quote.total).toBe(6300)
+
+    const collected = await quoteCart({
+      cartId: String(cart.id),
+      currencyCode: 'USD',
+      customerId: customer.id,
+      fulfillment: { method: 'pickup' },
+      payload,
+    })
+    expect(collected.quote.shipping).toMatchObject({ amount: 0 })
+    expect(collected.quote.total).toBe(5400)
+  })
+
+  it('refuses to ship a cart heavier than the destination rate carries', async () => {
+    const customer = await createUser(['member'])
+    const cart = await cartFor(customer, [{ product: heavy.id, quantity: 1 }])
+    const abroad = await quoteCart({
+      cartId: String(cart.id),
+      currencyCode: 'USD',
+      customerId: customer.id,
+      fulfillment: { method: 'ship', country: 'FR' },
+      payload,
+    })
+    expect(abroad.quote.shipping).toEqual({
+      available: false,
+      reason: 'too-heavy',
+    })
+    expect(abroad.quote.total).toBeUndefined()
+  })
+})
+
+describe('a product the site does not sell now', () => {
+  it('has no price in a cart: one never published, and one taken off the site', async () => {
+    const customer = await createUser(['member'])
+    const priced = async (id: string) =>
+      (
+        await quoteCart({
+          cartId: String(
+            (await cartFor(customer, [{ product: id, quantity: 1 }])).id,
+          ),
+          currencyCode: 'USD',
+          customerId: customer.id,
+          fulfillment: { method: 'pickup' },
+          payload,
+        })
+      ).quote.total
+    const draft = await payload.create({
+      collection: 'products',
+      data: {
+        _status: 'draft',
+        priceInUSD: 100,
+        priceInUSDEnabled: true,
+        slug: `draft-${stamp}`,
+        weight: 100,
+        title: `Draft ${stamp}`,
+      } as never,
+      draft: true,
+      overrideAccess: true,
+    })
+    expect(await priced(String(draft.id))).toBeUndefined()
+
+    const withdrawn = await payload.create({
+      collection: 'products',
+      data: {
+        _status: 'published',
+        priceInUSD: 100,
+        priceInUSDEnabled: true,
+        slug: `withdrawn-${stamp}`,
+        weight: 100,
+        title: `Withdrawn ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    expect(await priced(String(withdrawn.id))).toBe(100)
+    await payload.update({
+      collection: 'products',
+      data: { _status: 'draft' } as never,
+      id: withdrawn.id,
+      overrideAccess: true,
+    })
+    expect(await priced(String(withdrawn.id))).toBeUndefined()
+  })
+})
+
+describe('the quote endpoint', () => {
+  const call = async (user: null | User, body: unknown) => {
+    const req = await createPayloadRequest({
+      user: (user ?? undefined) as never,
+      payload,
+    })
+    req.data = body as never
+    try {
+      const response = (await quoteEndpoint('USD').handler(req)) as Response
+      return { body: await response.json(), status: response.status }
+    } catch (error) {
+      return {
+        body: null,
+        status: (error as { status?: number }).status ?? 500,
+      }
+    }
+  }
+
+  it("prices the signed-in customer's cart, and a guest's by its secret", async () => {
+    expect(
+      (await call(null, { fulfillment: { method: 'pickup' } })).status,
+    ).toBe(404)
+    const guest = (await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: product.id, quantity: 1 }] } as never,
+      overrideAccess: true,
+    })) as { id: string; secret: string }
+    const shipTo = {
+      addressLine1: '1 State St',
+      city: 'Springfield',
+      country: 'us',
+      firstName: 'Gus',
+      state: 'IL',
+    }
+    expect(
+      (
+        await call(null, {
+          cartID: guest.id,
+          fulfillment: { address: shipTo, method: 'ship' },
+          secret: 'not-it',
+        })
+      ).status,
+    ).toBe(404)
+    const guestQuote = await call(null, {
+      cartID: guest.id,
+      fulfillment: { address: shipTo, method: 'ship' },
+      secret: guest.secret,
+    })
+    expect(guestQuote.status).toBe(200)
+    expect(guestQuote.body.quote.total).toBeGreaterThan(2000)
+    // A guest names a street to ship to, not a saved address.
+    expect(
+      (
+        await call(null, {
+          cartID: guest.id,
+          fulfillment: { address: { city: 'Springfield' }, method: 'ship' },
+          secret: guest.secret,
+        })
+      ).status,
+    ).toBe(400)
+
+    const customer = await createUser(['member'])
+    expect(
+      (await call(customer, { fulfillment: { method: 'pickup' } })).status,
+    ).toBe(404)
+    await cartFor(customer, [{ product: product.id, quantity: 1 }])
+    expect(
+      (await call(customer, { fulfillment: { method: 'ship' } })).status,
+    ).toBe(400)
+    // Two open carts, as an account merge leaves: the one the page shows
+    // is priced, not the one changed last.
+    const shown = await cartFor(customer, [
+      { product: product.id, quantity: 2 },
+    ])
+    await cartFor(customer, [{ product: product.id, quantity: 1 }])
+    const named = await call(customer, {
+      cartID: shown.id,
+      fulfillment: { method: 'pickup' },
+    })
+    expect(named.status).toBe(200)
+    expect(named.body.quote.subtotal).toBe(4000)
+    expect(
+      (
+        await call(await createUser(['member']), {
+          cartID: shown.id,
+          fulfillment: { method: 'pickup' },
+        })
+      ).status,
+    ).toBe(404)
+    const quoted = await call(customer, {
+      coupon: 'nope',
+      fulfillment: { method: 'ship', country: 'us' },
+    })
+    expect(quoted.status).toBe(200)
+    expect(quoted.body.quote.total).toBe(2400)
+    expect(quoted.body.coupon).toBeNull()
+    expect(quoted.body.couponRefusal).toBe('unknown')
+  })
+})
+
+describe('a coupon', () => {
+  it('is applied when entered, refused with a reason, and applies itself to its owner', async () => {
+    const owner = await createUser(['member'])
+    const other = await createUser(['member'])
+    const open = (await payload.create({
+      collection: 'coupons',
+      data: { code: ` welcome-${stamp} `, kind: 'percent', value: 25 } as never,
+      overrideAccess: true,
+    })) as Coupon
+    expect(open.code).toBe(`WELCOME-${stamp.toUpperCase()}`)
+    const standing = (await payload.create({
+      collection: 'coupons',
+      data: {
+        code: `mine-${stamp}`,
+        customer: owner.id,
+        kind: 'fixed',
+        value: 300,
+      } as never,
+      overrideAccess: true,
+    })) as Coupon
+    const spent = (await payload.create({
+      collection: 'coupons',
+      data: {
+        code: `spent-${stamp}`,
+        kind: 'fixed',
+        maxRedemptions: 1,
+        redemptions: 1,
+        value: 100,
+      } as never,
+      overrideAccess: true,
+    })) as Coupon
+
+    expect(couponRefusal(spent, other.id)).toBe('used-up')
+    expect(couponRefusal(standing, other.id)).toBe('someone-elses')
+    expect(couponRefusal(standing, owner.id)).toBeUndefined()
+    expect(couponRefusal({ ...open, active: false }, other.id)).toBe('inactive')
+    expect(
+      couponRefusal(
+        { ...open, validUntil: new Date(Date.now() - 1000).toISOString() },
+        other.id,
+      ),
+    ).toBe('expired')
+
+    const entered = await resolveCoupon({
+      code: open.code.toLowerCase(),
+      customerId: other.id,
+      payload,
+    })
+    expect(entered.coupon?.id).toBe(open.id)
+    const unknown = await resolveCoupon({
+      code: 'NOPE',
+      customerId: other.id,
+      payload,
+    })
+    expect(unknown.refusal).toBe('unknown')
+    const own = await resolveCoupon({ customerId: owner.id, payload })
+    expect(own.coupon?.id).toBe(standing.id)
+    const none = await resolveCoupon({ customerId: other.id, payload })
+    expect(none.coupon).toBeUndefined()
+
+    const cart = await cartFor(owner, [{ product: product.id, quantity: 1 }])
+    const quoted = await quoteCart({
+      cartId: String(cart.id),
+      currencyCode: 'USD',
+      customerId: owner.id,
+      fulfillment: { method: 'pickup' },
+      payload,
+    })
+    expect(quoted.quote.discounts).toEqual([
+      { kind: 'coupon', label: standing.code, amount: 300 },
+    ])
+    expect(quoted.quote.total).toBe(1700)
+  })
+
+  it('applies its owner’s standing coupon behind 10 newer ones used up', async () => {
+    const owner = await createUser(['member'])
+    const standing = (await payload.create({
+      collection: 'coupons',
+      data: {
+        code: `older-${stamp}`,
+        customer: owner.id,
+        kind: 'fixed',
+        value: 200,
+      } as never,
+      overrideAccess: true,
+    })) as Coupon
+    for (let index = 0; index < 10; index += 1) {
+      await payload.create({
+        collection: 'coupons',
+        data: {
+          code: `used-${index}-${stamp}`,
+          customer: owner.id,
+          kind: 'fixed',
+          maxRedemptions: 1,
+          redemptions: 1,
+          value: 100,
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    const own = await resolveCoupon({ customerId: owner.id, payload })
+    expect(own.coupon?.id).toBe(standing.id)
+  })
+})
+
+describe('an order', () => {
+  it('needs a phone to ship, stamps when fulfilled, and mails the customer when shipped', async () => {
+    const customer = await createUser(['member'])
+    const base = {
+      amount: 2000,
+      currency: 'USD',
+      customer: customer.id,
+      items: [{ product: product.id, quantity: 2 }],
+      lines: { subtotal: 4000, total: 4900 },
+      status: 'processing',
+    }
+    await expect(
+      payload.create({
+        collection: 'orders',
+        data: { ...base, fulfillmentMethod: 'ship' } as never,
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow(/contact phone/)
+
+    const order = (await payload.create({
+      collection: 'orders',
+      data: {
+        ...base,
+        contactPhone: '+13125550100',
+        fulfillmentMethod: 'ship',
+      } as never,
+      overrideAccess: true,
+    })) as Order
+    expect(order.fulfillment?.status).toBe('pending')
+    expect(order.fulfillment?.fulfilledAt).toBeFalsy()
+
+    await deliverQueuedMail(payload)
+    const before = readdirSync(sinkDir).length
+    const shipped = (await payload.update({
+      collection: 'orders',
+      id: order.id,
+      data: {
+        fulfillment: { status: 'shipped', trackingReference: 'RR123456789US' },
+      } as never,
+      overrideAccess: true,
+    })) as Order
+    expect(shipped.fulfillment?.fulfilledAt).toBeTruthy()
+
+    // Queued with the write, and sent by the run after the response.
+    expect(readdirSync(sinkDir).length).toBe(before)
+    await deliverQueuedMail(payload)
+    const files = readdirSync(sinkDir)
+    expect(files.length).toBe(before + 1)
+    const mail = JSON.parse(readFileSync(join(sinkDir, files.at(-1)!), 'utf8'))
+    expect(mail.to).toBe(customer.email)
+    expect(mail.subject).toMatch(/on its way/)
+    expect(mail.text).toContain(`Book ${stamp} × 2`)
+    expect(mail.text).toContain('RR123456789US')
+    expect(mail.text).toContain('$49.00')
+
+    // Saving again without a change of status mails nothing.
+    await payload.update({
+      collection: 'orders',
+      id: order.id,
+      data: {
+        fulfillment: { status: 'shipped', trackingReference: 'RR1' },
+      } as never,
+      overrideAccess: true,
+    })
+    await deliverQueuedMail(payload)
+    expect(readdirSync(sinkDir).length).toBe(before + 1)
+    // The account's address is taken onto the order it is linked to.
+    expect(order.customerEmail).toBe(customer.email)
+  })
+
+  it('carries its buyer, and mails the address on it where no account is linked', async () => {
+    await expect(
+      payload.create({
+        collection: 'orders',
+        data: {
+          amount: 2000,
+          currency: 'USD',
+          fulfillmentMethod: 'pickup',
+          items: [{ product: product.id, quantity: 1 }],
+          status: 'processing',
+        } as never,
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow(/Customer email/)
+
+    const order = (await payload.create({
+      collection: 'orders',
+      data: {
+        amount: 2000,
+        contactPhone: '+13125550100',
+        currency: 'USD',
+        customerEmail: `buyer-${stamp}@pravaha-int.org`,
+        customerName: 'Bea Buyer',
+        fulfillmentMethod: 'ship',
+        items: [{ product: product.id, quantity: 1 }],
+        lines: { subtotal: 2000, total: 2400 },
+        preferredLocale: 'es',
+        status: 'processing',
+      } as never,
+      overrideAccess: true,
+    })) as Order
+    await deliverQueuedMail(payload)
+    const before = readdirSync(sinkDir).length
+    await payload.update({
+      collection: 'orders',
+      id: order.id,
+      data: { fulfillment: { status: 'shipped' } } as never,
+      overrideAccess: true,
+    })
+    await deliverQueuedMail(payload)
+    const files = readdirSync(sinkDir)
+    expect(files.length).toBe(before + 1)
+    const mail = JSON.parse(readFileSync(join(sinkDir, files.at(-1)!), 'utf8'))
+    expect(mail.to).toBe(`buyer-${stamp}@pravaha-int.org`)
+    expect(mail.text).toContain('Bea Buyer')
+  })
+})
+
+describe('the fulfillment', () => {
+  it("resolves the customer's own address or a pickup location to a destination the tax table matches", async () => {
+    const customer = await createUser(['member'])
+    const other = await createUser(['member'])
+    const address = await payload.create({
+      collection: 'addresses',
+      data: {
+        addressLine1: '1 State St',
+        city: 'Springfield',
+        country: 'US',
+        customer: customer.id,
+        firstName: 'Ada',
+        lastName: 'Customer',
+        postalCode: '60601',
+        state: 'IL',
+      } as never,
+      overrideAccess: true,
+    })
+    const location = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        address: {
+          city: 'New York',
+          country: 'US',
+          postalCode: '10001',
+          state: 'NY',
+          streetAddress: '1 Pickup Lane',
+        },
+        name: `Pickup ${stamp}`,
+        offersPickup: true,
+      } as never,
+      overrideAccess: true,
+    })
+    const closed = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Closed ${stamp}`,
+        offersPickup: false,
+      } as never,
+      overrideAccess: true,
+    })
+
+    const shipped = await resolveFulfillment({
+      customerId: customer.id,
+      payload,
+      request: { method: 'ship', addressId: String(address.id) },
+    })
+    expect(shipped.fulfillment).toEqual({
+      method: 'ship',
+      country: 'US',
+      region: 'IL',
+    })
+    expect(shipped.address).toMatchObject({ id: address.id })
+    await expect(
+      resolveFulfillment({
+        customerId: other.id,
+        payload,
+        request: { method: 'ship', addressId: String(address.id) },
+      }),
+    ).rejects.toThrow(/saved addresses/)
+
+    const collected = await resolveFulfillment({
+      customerId: customer.id,
+      payload,
+      request: { method: 'pickup', pickupLocationId: String(location.id) },
+    })
+    expect(collected.fulfillment).toEqual({
+      method: 'pickup',
+      country: 'US',
+      region: 'NY',
+    })
+    await expect(
+      resolveFulfillment({
+        customerId: customer.id,
+        payload,
+        request: { method: 'pickup', pickupLocationId: String(closed.id) },
+      }),
+    ).rejects.toThrow(/pickup/)
+
+    // The endpoint prices to the address: Illinois is taxed, shipping applies.
+    await cartFor(customer, [{ product: product.id, quantity: 1 }])
+    const req = await createPayloadRequest({ user: customer as never, payload })
+    req.data = {
+      fulfillment: { method: 'ship', addressId: String(address.id) },
+    }
+    const response = (await quoteEndpoint('USD').handler(req)) as Response
+    const body = await response.json()
+    expect(body.quote.tax).toEqual({ rate: 10, amount: 200 })
+    expect(body.quote.total).toBe(2000 + 200 + 400)
+  })
+})
+
+describe('a paid transaction', () => {
+  it('becomes one order, once, with the cart closed, the coupon counted and the customer mailed', async () => {
+    const customer = await createUser(['member'])
+    const coupon = (await payload.create({
+      collection: 'coupons',
+      data: { code: `paid-${stamp}`, kind: 'fixed', value: 500 } as never,
+      overrideAccess: true,
+    })) as Coupon
+    const cart = await cartFor(customer, [{ product: product.id, quantity: 2 }])
+    const transaction = (await payload.create({
+      collection: 'transactions',
+      data: {
+        amount: 3900,
+        cart: cart.id,
+        contactPhone: '+13125550100',
+        currency: 'USD',
+        customer: customer.id,
+        fulfillmentMethod: 'ship',
+        items: [{ product: product.id, quantity: 2 }],
+        lines: {
+          subtotal: 4000,
+          total: 3900,
+          discounts: [
+            {
+              kind: 'coupon',
+              label: coupon.code,
+              amount: 500,
+              coupon: coupon.id,
+            },
+          ],
+          tax: { rate: 0, amount: 0 },
+          shipping: { label: 'Domestic', amount: 400, weight: 600 },
+        },
+        paymentMethod: 'stripe',
+        shippingAddress: {
+          addressLine1: '1 State St',
+          city: 'Springfield',
+          country: 'US',
+          firstName: 'Ada',
+          lastName: 'Customer',
+        },
+        status: 'pending',
+        stripe: { customerID: 'cus_test', paymentIntentID: `pi_${stamp}` },
+      } as never,
+      overrideAccess: true,
+    })) as Transaction
+    const paymentIntent = { amount: 3900, currency: 'usd', id: `pi_${stamp}` }
+
+    const mailsTo = (to: string, since: number) =>
+      readdirSync(sinkDir)
+        .sort()
+        .slice(since)
+        .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
+        .filter((mail) => mail.to === to)
+    const before = readdirSync(sinkDir).length
+    const req = await createPayloadRequest({ payload })
+    const order = await recordOrder({
+      payment: {
+        cardBrand: 'visa',
+        cardLast4: '4242',
+        method: 'card',
+        paidAt: '2026-09-18T12:00:00.000Z',
+        status: 'paid',
+      },
+      paymentIntent,
+      req,
+      transaction,
+    })
+    expect(order.status).toBe('processing')
+    expect(order.payment).toMatchObject({
+      cardBrand: 'visa',
+      cardLast4: '4242',
+      method: 'card',
+      status: 'paid',
+    })
+    expect(order.amount).toBe(3900)
+    expect(order.fulfillmentMethod).toBe('ship')
+    expect(order.contactPhone).toBe('+13125550100')
+    expect(order.shippingAddress?.city).toBe('Springfield')
+    expect(order.lines?.total).toBe(3900)
+    expect(order.items?.map((item) => item.quantity)).toEqual([2])
+
+    const closed = await payload.findByID({
+      collection: 'carts',
+      id: cart.id,
+      overrideAccess: true,
+    })
+    expect(closed.purchasedAt).toBeTruthy()
+    const paid = (await payload.findByID({
+      collection: 'transactions',
+      depth: 0,
+      id: transaction.id,
+      overrideAccess: true,
+    })) as Transaction
+    expect(paid.status).toBe('succeeded')
+    expect(String(paid.order)).toBe(String(order.id))
+    const redeemed = await payload.findByID({
+      collection: 'coupons',
+      id: coupon.id,
+      overrideAccess: true,
+    })
+    expect(redeemed.redemptions).toBe(1)
+
+    // The customer's confirmation; staff hear too, on the hold's own test.
+    const [mail, ...rest] = mailsTo(customer.email, before)
+    expect(rest).toEqual([])
+    expect(mail.subject).toMatch(/confirmed/)
+    expect(mail.text).toContain(`Book ${stamp} × 2`)
+    expect(mail.text).toContain('$39.00')
+    expect(mail.text).toContain('Springfield')
+
+    // Stripe's webhook arriving after the browser finds the order and adds nothing.
+    const again = await recordOrder({
+      paymentIntent,
+      req: await createPayloadRequest({ payload }),
+      transaction,
+    })
+    expect(String(again.id)).toBe(String(order.id))
+    expect(mailsTo(customer.email, before)).toHaveLength(1)
+    expect(
+      (
+        await payload.findByID({
+          collection: 'coupons',
+          id: coupon.id,
+          overrideAccess: true,
+        })
+      ).redemptions,
+    ).toBe(1)
+  })
+})
+
+describe('a card payment that does not match its transaction', () => {
+  it('records no order, fails the transaction, and tells staff once', async () => {
+    const staff = await createUser(['admin'])
+    const customer = await createUser(['member'])
+    const cart = await cartFor(customer, [{ product: product.id, quantity: 1 }])
+    const intentId = `pi_mismatch_${stamp}`
+    const transaction = (await payload.create({
+      collection: 'transactions',
+      data: {
+        amount: 2000,
+        cart: cart.id,
+        currency: 'USD',
+        customer: customer.id,
+        fulfillmentMethod: 'ship',
+        items: [{ product: product.id, quantity: 1 }],
+        paymentMethod: 'stripe',
+        status: 'pending',
+        stripe: { customerID: 'cus_test', paymentIntentID: intentId },
+      } as never,
+      overrideAccess: true,
+    })) as Transaction
+    // Changed at Stripe after checkout: more than the store opened it for.
+    const paymentIntent = { amount: 9900, currency: 'usd', id: intentId }
+
+    const staffMails = (since: number) =>
+      readdirSync(sinkDir)
+        .sort()
+        .slice(since)
+        .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
+        .filter(
+          (mail) =>
+            mail.to === staff.email && /did not match/.test(mail.subject),
+        )
+    const before = readdirSync(sinkDir).length
+
+    const attempt = async () =>
+      recordOrder({
+        paymentIntent,
+        req: await createPayloadRequest({ payload }),
+        transaction,
+      }).then(
+        () => null,
+        (error: unknown) => error,
+      )
+    const first = await attempt()
+    expect(isPaymentMismatch(first)).toBe(true)
+
+    const failed = (await payload.findByID({
+      collection: 'transactions',
+      depth: 0,
+      id: transaction.id,
+      overrideAccess: true,
+    })) as Transaction
+    expect(failed.status).toBe('failed')
+    expect(failed.order ?? null).toBeNull()
+    const orders = await payload.find({
+      collection: 'orders',
+      overrideAccess: true,
+      where: { transactions: { equals: transaction.id } },
+    })
+    expect(orders.totalDocs).toBe(0)
+
+    const [mail, ...rest] = staffMails(before)
+    expect(rest).toEqual([])
+    expect(mail.text).toContain(intentId)
+    expect(mail.text).toContain('$99.00')
+    expect(mail.text).toContain('$20.00')
+
+    // The webhook arriving after the browser is refused the same way, and
+    // staff are not told twice.
+    expect(isPaymentMismatch(await attempt())).toBe(true)
+    expect(staffMails(before)).toHaveLength(1)
+  })
+})

@@ -1,0 +1,190 @@
+import type Stripe from 'stripe'
+
+import type { PayloadRequest } from 'payload'
+
+import {
+  recordIncomingPayments,
+  type RefundRegistration,
+  type StripeWebhookHandlers,
+} from '@pravahaone/payload-payment'
+import { formatAmount } from '@pravahaone/payload-payment/lib'
+import { idOf } from '@pravahaone/shared'
+
+import { orderCurrencyOf } from '../options'
+import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
+import type { Transaction } from '../types'
+import {
+  isHeldOrPaid,
+  isPaymentMismatch,
+  paymentSummaryOf,
+  recordOrder,
+  transactionOfIntent,
+} from './confirm'
+import {
+  orderOfIntent,
+  paidOnStripe,
+  refundedOnStripe,
+  releasedOnStripe,
+} from './hold'
+import { orderNumberOf } from './lines'
+import { recordPayAgain } from './pay-again'
+
+/**
+ * Runs `recordOrder` for a Stripe event. A payment that does not match its
+ * transaction is answered as handled: staff have been told and nothing a
+ * retry could change will make it match, so Stripe is not asked to send it
+ * again.
+ */
+const recordFromWebhook = async (
+  args: Parameters<typeof recordOrder>[0],
+): Promise<void> => {
+  try {
+    await recordOrder(args)
+  } catch (error) {
+    if (!isPaymentMismatch(error)) throw error
+  }
+}
+
+/**
+ * Raises in the payments inbox, for a person to refund or record, a payment
+ * the order no longer waits for (it lapsed, or was cancelled); one its
+ * transaction already shows as taken changes nothing.
+ */
+const raiseUnrecorded = async (
+  req: PayloadRequest,
+  paymentIntent: Stripe.PaymentIntent,
+  {
+    orderId,
+    paidAt,
+    transactionId,
+  }: {
+    orderId: number | string
+    paidAt?: null | string
+    transactionId: number | string
+  },
+): Promise<void> => {
+  const current = (await req.payload.findByID({
+    collection: TRANSACTIONS_SLUG,
+    depth: 0,
+    id: transactionId,
+    overrideAccess: true,
+    req,
+  })) as Transaction
+  if (current.status === 'succeeded' || current.status === 'refunded') return
+  await recordIncomingPayments({
+    payload: req.payload,
+    req,
+    rows: [
+      {
+        amount: paymentIntent.amount_received || paymentIntent.amount,
+        currency: paymentIntent.currency,
+        key: `${paymentIntent.id}:unrecorded`,
+        memo: `Paid through Stripe for order ${orderNumberOf(orderId)}, which was no longer waiting for it: nothing was recorded on it. Refund it in Stripe, or record it by hand, and set this aside saying which.`,
+        method: 'other',
+        raw: { orderId: String(orderId) },
+        receivedAt: paidAt ?? new Date().toISOString(),
+        reference: paymentIntent.id,
+      },
+    ],
+    source: 'stripe',
+  })
+}
+
+/**
+ * The Stripe events the store handles on the site's one webhook
+ * route. `payment_intent.amount_capturable_updated`
+ * is a hold placed, and records the order for a browser that closed
+ * before `confirmOrder` ran; `payment_intent.succeeded` is a capture,
+ * recording the order the same way if it is not yet recorded, else
+ * marking it paid when the capture was made from the Stripe dashboard,
+ * or paid again when the customer paid after a decline, or else raised in
+ * the payments inbox; `payment_intent.canceled` is a hold released (from the dashboard, or
+ * by Stripe when its seven days ran out), cancelling the order. A refund
+ * is the payment module's to read (`storeRefunds`). An intent that no
+ * store transaction opened (a donation's, a booking's) is not the
+ * store's and is left alone; every handler changes nothing the order
+ * already knows.
+ */
+export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
+  'payment_intent.amount_capturable_updated': async ({
+    event,
+    req,
+    stripe,
+  }) => {
+    const paymentIntent = event.data.object as Stripe.PaymentIntent
+    if (!isHeldOrPaid(paymentIntent.status)) return
+    const transaction = await transactionOfIntent(req, paymentIntent.id)
+    if (!transaction) return
+    await recordFromWebhook({
+      payment: await paymentSummaryOf(stripe, paymentIntent),
+      paymentIntent,
+      req,
+      transaction,
+    })
+  },
+
+  'payment_intent.succeeded': async ({ event, req, stripe }) => {
+    const paymentIntent = event.data.object as Stripe.PaymentIntent
+    const transaction = await transactionOfIntent(req, paymentIntent.id)
+    if (!transaction) return
+    const orderId = idOf(transaction.order)
+    if (orderId) {
+      // A payment made again after a decline, or a capture of the hold:
+      // the order's state tells which, and each is recorded once.
+      const payment = await paymentSummaryOf(stripe, paymentIntent)
+      if (
+        (await recordPayAgain({ payment, req, transaction })) === 'skipped' &&
+        (await paidOnStripe(req, paymentIntent.id)) === 'skipped'
+      ) {
+        await raiseUnrecorded(req, paymentIntent, {
+          orderId,
+          paidAt: payment.paidAt,
+          transactionId: transaction.id,
+        })
+      }
+      return
+    }
+    await recordFromWebhook({
+      payment: await paymentSummaryOf(stripe, paymentIntent),
+      paymentIntent,
+      req,
+      transaction,
+    })
+  },
+
+  'payment_intent.canceled': async ({ event, req }) => {
+    const paymentIntent = event.data.object as Stripe.PaymentIntent
+    await releasedOnStripe(req, paymentIntent.id)
+  },
+}
+
+/**
+ * How orders meet refunds: an order is found by the
+ * payment intent its transaction opened, and a whole refund of it marks
+ * the order and its transaction refunded and tells the customer, as the
+ * Stripe dashboard's refund always has; a part of one refunded is raised
+ * in the payments inbox for a person. Once marked, a failed refund is a
+ * person's to undo: what the order was before (paid, shipped, collected)
+ * is not kept.
+ */
+export const storeRefunds: RefundRegistration = {
+  find: async ({ paymentIntent, req }) => {
+    const found = await orderOfIntent(req.payload, paymentIntent)
+    if (!found) return []
+    const { order, transaction } = found
+    const amount = transaction.amount ?? order.amount ?? 0
+    const currency = transaction.currency ?? orderCurrencyOf(order, req.payload)
+    return [
+      {
+        amount,
+        collection: ORDERS_SLUG,
+        doc: String(order.id),
+        label: `Order ${orderNumberOf(order.id)} (${formatAmount(amount, currency)})`,
+      },
+    ]
+  },
+  markRefunded: async ({ paymentIntent, req }) => {
+    await refundedOnStripe(req, paymentIntent)
+  },
+  owner: 'store',
+}

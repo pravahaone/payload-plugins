@@ -1,0 +1,124 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  cancelOrder,
+  markPaid,
+  ordersOf,
+  payAgain,
+  quoteCart,
+} from '../src/api'
+import { STORE_PAYMENT_METHODS } from '../src/client/react'
+
+type Call = { init?: RequestInit; url: string }
+
+const answer = (
+  status: number,
+  body: unknown,
+): ((url: string, init?: RequestInit) => Promise<Response>) => {
+  return async (url, init) => {
+    calls.push({ init, url })
+    return new Response(body === undefined ? null : JSON.stringify(body), {
+      headers: { 'Content-Type': 'application/json' },
+      status,
+    })
+  }
+}
+
+const calls: Call[] = []
+
+afterEach(() => {
+  calls.length = 0
+  vi.unstubAllGlobals()
+})
+
+describe('the requests', () => {
+  it('prices the cart as it would be ordered, and rejects with the reason where the server refused', async () => {
+    const priced = { coupon: null, couponRefusal: null, quote: { total: 12 } }
+    vi.stubGlobal('fetch', answer(200, priced))
+    const controller = new AbortController()
+    expect(
+      await quoteCart({
+        coupon: '',
+        fulfillment: { method: 'pickup', pickupLocationId: '3' },
+        locale: 'hi',
+        signal: controller.signal,
+      }),
+    ).toEqual(priced)
+    expect(calls[0]!.url).toMatch(/\/api\/carts\/quote\?locale=hi$/)
+    expect(calls[0]!.init).toMatchObject({
+      credentials: 'include',
+      method: 'POST',
+      signal: controller.signal,
+    })
+    // An empty code is no coupon.
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      coupon: null,
+      fulfillment: { method: 'pickup', pickupLocationId: '3' },
+    })
+
+    // A refusal rejects with the server's answer, for the page to word.
+    vi.stubGlobal('fetch', answer(400, { errors: [{ message: 'no' }] }))
+    await expect(
+      quoteCart({
+        fulfillment: { method: 'ship', addressId: '1' },
+        locale: 'en',
+      }),
+    ).rejects.toThrow('{"errors":[{"message":"no"}]}')
+  })
+
+  it('reads the customer’s orders newest first, and keeps nothing where the server did not answer well', async () => {
+    vi.stubGlobal(
+      'fetch',
+      answer(200, { docs: [{ id: 1, status: 'processing' }] }),
+    )
+    expect(await ordersOf(7)).toEqual([{ id: 1, status: 'processing' }])
+    expect(calls[0]!.url).toMatch(
+      /\/api\/orders\?where\[customer\]\[equals\]=7&depth=1&limit=0&sort=-createdAt$/,
+    )
+    expect(calls[0]!.init).toMatchObject({ credentials: 'include' })
+
+    vi.stubGlobal('fetch', answer(403, { errors: [{ message: 'no' }] }))
+    expect(await ordersOf(7)).toBeNull()
+  })
+
+  it('cancels, pays again and reports the payment on the order’s own routes, answering with the body or the refusal', async () => {
+    vi.stubGlobal('fetch', answer(200, { money: 'released' }))
+    expect(await cancelOrder(4)).toEqual({
+      ok: true,
+      result: { money: 'released' },
+    })
+    expect(calls[0]!.url).toMatch(/\/api\/orders\/4\/cancel$/)
+    expect(calls[0]!.init).toMatchObject({ method: 'POST' })
+
+    calls.length = 0
+    vi.stubGlobal(
+      'fetch',
+      answer(200, { clientSecret: 'cs', paymentIntentID: 'pi' }),
+    )
+    expect(await payAgain('4')).toEqual({
+      ok: true,
+      result: { clientSecret: 'cs', paymentIntentID: 'pi' },
+    })
+    expect(calls[0]!.url).toMatch(/\/api\/orders\/4\/pay-again$/)
+
+    calls.length = 0
+    const refusal = { errors: [{ message: 'Already paid.' }] }
+    vi.stubGlobal('fetch', answer(409, refusal))
+    expect(await markPaid(4, 'pi')).toEqual({ ok: false, refused: refusal })
+    expect(calls[0]!.url).toMatch(/\/api\/orders\/4\/paid$/)
+    expect(calls[0]!.init).toMatchObject({
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+    })
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      paymentIntentID: 'pi',
+    })
+  })
+
+  it('declares the two payment methods for the provider, the card first', () => {
+    expect(STORE_PAYMENT_METHODS.map((method) => method.name)).toEqual([
+      'stripe',
+      'pickup',
+    ])
+  })
+})

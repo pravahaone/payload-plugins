@@ -276,12 +276,18 @@ export const eraseEndpoint: Endpoint = {
           payload.create({
             collection: 'user-journal',
             data: {
-              detail:
-                'Erased under GDPR Article 17. Identity, contact details and ' +
-                'capabilities scrubbed; handle replaced; credentials, the ' +
-                'second factor, unconfirmed addresses and staff notes deleted; ' +
-                'earlier journal detail cleared. Address suppressed so it cannot ' +
-                'be re-added by import. Staff documents kept as records.',
+              // What this endpoint did, then what other modules' hooks on
+              // the scrub's write say they did; a rerun names only its own.
+              detail: [
+                'Erased under GDPR Article 17. Name, birthdate, email ' +
+                  'addresses, postal addresses, phones and relationships ' +
+                  'cleared; handle replaced; credentials, the second factor, ' +
+                  'unconfirmed addresses and staff notes deleted; earlier ' +
+                  'journal detail cleared. Staff documents kept as records.',
+                ...((req.context.erasedAlso as string[] | undefined) ?? []).map(
+                  (done) => `Also: ${done}.`,
+                ),
+              ].join(' '),
               event: 'erased',
               user: user.id,
             },

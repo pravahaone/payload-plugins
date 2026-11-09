@@ -1,0 +1,497 @@
+import type Stripe from 'stripe'
+
+import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
+import { APIError } from 'payload'
+import type { PayloadRequest } from 'payload'
+
+import {
+  stripePaidWith,
+  type StripePaidWith,
+} from '@pravahaone/payload-payment'
+import { idOf } from '@pravahaone/shared'
+import { lockRow } from '@pravahaone/shared/payload'
+import { refuse, withTransaction } from '@pravahaone/shared/payload'
+
+import { sendOrderConfirmationEmail } from '../email/order-confirmation'
+import { sendStaffPaymentMismatchEmail } from '../email/staff-order'
+import { captureBy } from '../lib/hold'
+import { orderCurrencyOf } from '../options'
+import { resolveBuyer } from '../server/buyer'
+import { holdsCart } from '../server/cart'
+import { orderLinkKey } from '../server/order-link'
+import {
+  CARTS_SLUG,
+  COUPONS_SLUG,
+  LOCATIONS_SLUG,
+  ORDERS_SLUG,
+  TRANSACTIONS_SLUG,
+} from '../slugs'
+import type { Order, Transaction } from '../types'
+import { scheduleHold, staffFor, storeStripe, tellStaff } from './hold'
+import { mailLinesOf, orderNumberOf } from './lines'
+
+/**
+ * Serializes the confirmation of one payment: the transaction's row is
+ * taken for the request's transaction, so the browser's `confirmOrder` and
+ * Stripe's `payment_intent.succeeded`, arriving together, write one order
+ * between them (`lockRow`).
+ */
+export const lockTransaction = (
+  req: PayloadRequest,
+  transactionId: number | string,
+): Promise<void> =>
+  lockRow(req, { collection: TRANSACTIONS_SLUG, id: transactionId })
+
+/**
+ * A redeemed coupon counts once per order, in the same transaction as the
+ * order: an atomic increment through the adapter, so two orders redeeming
+ * the coupon together both count. The field defaults to `0` and is
+ * read-only in the panel, so the column is never null.
+ */
+const countRedemption = async (
+  req: PayloadRequest,
+  couponId: number | string,
+) => {
+  await req.payload.db.updateOne({
+    collection: COUPONS_SLUG,
+    data: { redemptions: { $inc: 1 } },
+    options: { atomic: true },
+    req,
+    where: { id: { equals: couponId } },
+  })
+}
+
+/** How an order is paid, as the order records it for the customer. */
+export type PaymentSummary = NonNullable<Order['payment']>
+
+/** Returns whether a PaymentIntent is a hold the order can record, or paid. */
+export const isHeldOrPaid = (
+  status: Stripe.PaymentIntent.Status,
+): status is 'requires_capture' | 'succeeded' =>
+  status === 'requires_capture' || status === 'succeeded'
+
+/**
+ * The payment as a statement shows it, from the charge behind an intent:
+ * held or paid, the method's name, and for a card its brand and last
+ * four. Nothing Stripe holds beyond that leaves it. A hold carries the
+ * day the job charges it. A charge that cannot be read gives the times
+ * alone; the order is still recorded.
+ */
+export const paymentSummaryOf = async (
+  stripe: Stripe,
+  paymentIntent: Pick<Stripe.PaymentIntent, 'latest_charge' | 'status'>,
+): Promise<PaymentSummary> => {
+  // The guest is waiting on this answer, so a charge Stripe cannot show
+  // right now is not a reason to refuse the order.
+  const paid = await stripePaidWith(stripe, paymentIntent).catch(
+    (): StripePaidWith => ({
+      method: 'other',
+      paidAt: new Date().toISOString(),
+    }),
+  )
+  const held = paymentIntent.status === 'requires_capture'
+  return {
+    authorizedAt: paid.paidAt,
+    captureBy: held
+      ? captureBy(new Date(paid.paidAt)).toISOString()
+      : undefined,
+    cardBrand: paid.cardBrand,
+    cardLast4: paid.cardLast4,
+    // The payment plugin's method, as every module records it; Stripe's own
+    // name for the instrument sits beside it.
+    method: paid.method,
+    paidAt: held ? undefined : paid.paidAt,
+    processorMethod: paid.processorMethod,
+    status: held ? 'authorized' : 'paid',
+  }
+}
+
+/** The refusal key for a payment that does not match its transaction. */
+const PAYMENT_MISMATCH = 'store.refusals.paymentMismatch'
+
+/**
+ * Why a Stripe payment cannot settle the transaction that opened it, or
+ * `null` when it can: its amount or its currency differs from what the
+ * store opened it for. The store makes the intent from the transaction,
+ * so a difference means the intent was changed at Stripe after checkout;
+ * the order is not recorded from it.
+ */
+export const settlementMismatch = (
+  paymentIntent: Pick<Stripe.PaymentIntent, 'amount' | 'currency'>,
+  transaction: Pick<Transaction, 'amount' | 'currency'>,
+): 'amount' | 'currency' | null => {
+  if (paymentIntent.amount !== transaction.amount) return 'amount'
+  if (
+    paymentIntent.currency.toUpperCase() !==
+    String(transaction.currency ?? '').toUpperCase()
+  ) {
+    return 'currency'
+  }
+  return null
+}
+
+/** Whether an error is the refusal of a payment that does not match its transaction. */
+export const isPaymentMismatch = (error: unknown): boolean =>
+  error instanceof APIError &&
+  (error.data as null | { refusal?: { key?: string } })?.refusal?.key ===
+    PAYMENT_MISMATCH
+
+/** The transaction that opened a PaymentIntent, or nothing when the intent is not the store's. */
+export const transactionOfIntent = async (
+  req: PayloadRequest,
+  paymentIntentId: string,
+): Promise<Transaction | undefined> => {
+  const found = await req.payload.find({
+    collection: TRANSACTIONS_SLUG,
+    depth: 0,
+    limit: 1,
+    pagination: false,
+    req,
+    where: { 'stripe.paymentIntentID': { equals: paymentIntentId } },
+    overrideAccess: true,
+  })
+  return found.docs[0] as Transaction | undefined
+}
+
+/**
+ * Turns a held or paid transaction into the order it was opened for, once:
+ * the items, lines, delivery and contact it recorded become the order; the
+ * cart is marked purchased; the transaction is linked and marked (pending
+ * while the hold stands or the order is to be paid at pickup, succeeded once
+ * paid); each coupon redeemed is counted; the hold's capture and reminders
+ * are queued; the customer and staff are emailed. Called from the browser's
+ * `confirmOrder` and from Stripe's webhook alike, and idempotent, so
+ * whichever comes second finds the order and returns it.
+ *
+ * A Stripe payment that does not match the transaction
+ * (`settlementMismatch`) records no order: the transaction is marked
+ * failed, staff are told once, by whichever caller found it first, and
+ * every caller is refused (`isPaymentMismatch` tells the refusal apart).
+ */
+export const recordOrder = async ({
+  payment,
+  paymentIntent,
+  req,
+  transaction,
+}: {
+  /** How it is paid, for the order's record; a hold from now when unknown. */
+  payment?: PaymentSummary
+  /**
+   * What is charged, or owed: the PaymentIntent's amount, or the
+   * transaction's for an order paid at pickup.
+   */
+  paymentIntent: Pick<Stripe.PaymentIntent, 'amount' | 'currency'> & {
+    id?: string
+  }
+  req: PayloadRequest
+  transaction: Transaction
+}): Promise<Order> => {
+  let order: Order | undefined
+  let created = false
+  let mismatchFound = false
+  let mismatched = false
+  await withTransaction(req, async () => {
+    await lockTransaction(req, transaction.id)
+    const current = (await req.payload.findByID({
+      collection: TRANSACTIONS_SLUG,
+      depth: 0,
+      id: transaction.id,
+      req,
+      overrideAccess: true,
+    })) as Transaction
+    const existing = idOf(current.order)
+    if (
+      !existing &&
+      paymentIntent.id &&
+      settlementMismatch(paymentIntent, current)
+    ) {
+      mismatched = true
+      if (current.status !== 'failed') {
+        await req.payload.update({
+          collection: TRANSACTIONS_SLUG,
+          data: { status: 'failed' },
+          depth: 0,
+          id: current.id,
+          req,
+          overrideAccess: true,
+        })
+        mismatchFound = true
+      }
+    } else if (existing) {
+      order = (await req.payload.findByID({
+        collection: ORDERS_SLUG,
+        depth: 0,
+        id: existing,
+        req,
+        overrideAccess: true,
+      })) as Order
+    } else {
+      order = (await req.payload.create({
+        collection: ORDERS_SLUG,
+        data: {
+          amount: paymentIntent.amount,
+          contactPhone: current.contactPhone,
+          currency: paymentIntent.currency.toUpperCase(),
+          customer: idOf(current.customer),
+          customerEmail: current.customerEmail,
+          customerName: current.customerName,
+          deviceTimezone: current.deviceTimezone,
+          preferredLocale: current.preferredLocale,
+          fulfillment: { status: 'pending' },
+          fulfillmentMethod: current.fulfillmentMethod ?? 'ship',
+          items: (current.items ?? []).map((item) => ({
+            product: idOf(item.product),
+            quantity: item.quantity,
+            variant: idOf(item.variant),
+          })),
+          lines: current.lines,
+          payment: payment ?? {
+            authorizedAt: new Date().toISOString(),
+            captureBy: captureBy(new Date()).toISOString(),
+            status: 'authorized',
+          },
+          pickupLocation: idOf(current.pickupLocation),
+          shippingAddress: current.shippingAddress,
+          status: 'processing',
+          transactions: [current.id],
+        } as never,
+        req,
+        overrideAccess: true,
+      })) as Order
+      created = true
+      // Queued with the order, so a hold is never left without its capture.
+      if (order.payment?.status === 'authorized') {
+        await scheduleHold(req.payload, order, req)
+      }
+      const cartId = idOf(current.cart)
+      if (cartId) {
+        await req.payload.update({
+          collection: CARTS_SLUG,
+          data: { purchasedAt: new Date().toISOString() },
+          depth: 0,
+          id: cartId,
+          req,
+          overrideAccess: true,
+        })
+      }
+      await req.payload.update({
+        collection: TRANSACTIONS_SLUG,
+        data: {
+          order: order.id,
+          status: order.payment?.status === 'paid' ? 'succeeded' : 'pending',
+        },
+        depth: 0,
+        id: current.id,
+        req,
+        overrideAccess: true,
+      })
+      for (const discount of current.lines?.discounts ?? []) {
+        const couponId = idOf(discount.coupon)
+        if (couponId) await countRedemption(req, couponId)
+      }
+    }
+  })
+
+  if (mismatched || !order) {
+    req.payload.logger.error({
+      intentAmount: paymentIntent.amount,
+      intentCurrency: paymentIntent.currency,
+      msg: 'store: a card payment does not match its transaction; no order recorded',
+      paymentIntentId: paymentIntent.id,
+      transactionAmount: transaction.amount,
+      transactionId: String(transaction.id),
+    })
+    if (mismatchFound) {
+      try {
+        await sendStaffPaymentMismatchEmail({
+          expected: {
+            amount: transaction.amount ?? 0,
+            currency: String(transaction.currency ?? ''),
+          },
+          payload: req.payload,
+          paymentIntentId: paymentIntent.id ?? '',
+          received: {
+            amount: paymentIntent.amount,
+            currency: paymentIntent.currency.toUpperCase(),
+          },
+          recipients: await staffFor(req.payload),
+          transactionId: transaction.id,
+        })
+      } catch (error) {
+        req.payload.logger.error({
+          err: error,
+          msg: 'store: the payment mismatch mail failed',
+          transactionId: String(transaction.id),
+        })
+      }
+    }
+    throw refuse(
+      409,
+      'store.refusals.paymentMismatch',
+      'This payment does not match the order, so the order was not placed.',
+    )
+  }
+
+  // The mails follow the commit: one that cannot be sent is logged, and
+  // never undoes an order that was paid for.
+  if (created) {
+    try {
+      await mailConfirmation(req, order)
+    } catch (error) {
+      req.payload.logger.error({
+        err: error,
+        msg: 'store: order confirmation mail failed',
+        orderId: String(order.id),
+      })
+    }
+    await tellStaff(
+      req.payload,
+      order,
+      order.payment?.status === 'due'
+        ? { kind: 'placedUnpaid' }
+        : {
+            captureBy: new Date(
+              order.payment?.captureBy ?? captureBy(new Date()),
+            ),
+            kind: 'placed',
+          },
+    )
+  }
+  return order
+}
+
+const mailConfirmation = async (req: PayloadRequest, order: Order) => {
+  const buyer = await resolveBuyer(req.payload, order, req)
+  if (!buyer) return
+  const productIds = (order.items ?? [])
+    .map((item) => idOf(item.product))
+    .filter((id): id is string => Boolean(id))
+  const products = productIds.length
+    ? await req.payload.find({
+        collection: 'products',
+        depth: 0,
+        limit: productIds.length,
+        pagination: false,
+        req,
+        where: { id: { in: productIds } },
+        overrideAccess: true,
+      })
+    : { docs: [] }
+  const titles = new Map(
+    products.docs.map((product) => [String(product.id), product.title]),
+  )
+  const locationId = idOf(order.pickupLocation)
+  const location = locationId
+    ? await req.payload
+        .findByID({
+          collection: LOCATIONS_SLUG,
+          depth: 0,
+          disableErrors: true,
+          id: locationId,
+          req,
+          overrideAccess: true,
+        })
+        .catch(() => null)
+    : null
+  const to = order.shippingAddress
+  const delivery =
+    order.fulfillmentMethod === 'pickup'
+      ? `Collect at ${location?.name ?? 'the location you chose'}`
+      : `Ship to ${[to?.addressLine1, to?.city, to?.country]
+          .filter(Boolean)
+          .join(', ')}`
+
+  await sendOrderConfirmationEmail({
+    currency: orderCurrencyOf(order, req.payload),
+    customerEmail: buyer.email,
+    customerLocale: buyer.locale,
+    customerName: buyer.name,
+    delivery,
+    items: (order.items ?? []).map((item) => ({
+      quantity: item.quantity,
+      title: titles.get(String(idOf(item.product))) ?? 'Item',
+    })),
+    lines: mailLinesOf(order.lines ?? {}),
+    orderNumber: orderNumberOf(order.id),
+    orderUrl: buyer.orderUrl,
+    payAtPickup: order.payment?.status === 'due',
+    payload: req.payload,
+    total: order.lines?.total ?? order.amount ?? 0,
+  })
+}
+
+/**
+ * Whether the request may place the order its transaction opened: the
+ * signed-in customer whose transaction it is, or a guest holding the
+ * secret of the cart it was opened for (`data.secret`, as the plugin's
+ * client sends it).
+ */
+export const placesOrder = async (
+  req: PayloadRequest,
+  transaction: Transaction,
+  data: unknown,
+): Promise<boolean> =>
+  req.user
+    ? String(idOf(transaction.customer)) === String(req.user.id)
+    : !transaction.customer &&
+      (await holdsCart(
+        req,
+        idOf(transaction.cart),
+        (data as null | { secret?: unknown })?.secret,
+      ))
+
+/** A guest's order comes back with the key its page opens by; an account's is on the account. */
+export const orderKeyFor = (
+  req: PayloadRequest,
+  order: Order,
+): { orderKey?: string } =>
+  order.customer ? {} : { orderKey: orderLinkKey(req.payload.secret, order.id) }
+
+/**
+ * The module's `confirmOrder`: the browser reports
+ * the PaymentIntent it confirmed; the server asks Stripe, never the
+ * browser, whether the hold stands, and records the order from the
+ * transaction that opened it. The transaction must be the signed-in
+ * customer's own, or a guest's whose cart's secret the request holds.
+ */
+export const confirmStoreOrder: PaymentAdapter['confirmOrder'] = async ({
+  data,
+  req,
+}) => {
+  const paymentIntentId = data.paymentIntentID
+  if (typeof paymentIntentId !== 'string' || !paymentIntentId) {
+    // server-string: a request no page sends
+    throw new APIError('A PaymentIntent is required.', 400)
+  }
+  const transaction = await transactionOfIntent(req, paymentIntentId)
+  if (!transaction || !(await placesOrder(req, transaction, data))) {
+    throw refuse(
+      404,
+      'store.refusals.noPaymentStarted',
+      'No payment was started for this cart.',
+    )
+  }
+  const stripe = storeStripe.client(req.payload)
+  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
+    expand: ['latest_charge'],
+  })
+  if (!isHeldOrPaid(paymentIntent.status)) {
+    throw refuse(
+      402,
+      'store.refusals.paymentIncomplete',
+      'The payment has not completed.',
+    )
+  }
+  const order = await recordOrder({
+    payment: await paymentSummaryOf(stripe, paymentIntent),
+    paymentIntent,
+    req,
+    transaction,
+  })
+  return {
+    message: 'Order confirmed',
+    orderID: order.id,
+    ...orderKeyFor(req, order),
+    transactionID: transaction.id,
+  }
+}

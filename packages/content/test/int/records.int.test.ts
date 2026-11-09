@@ -103,6 +103,39 @@ describe('the editorial records', () => {
     )
   })
 
+  it('keep every saved version, published ones included, from a visitor', async () => {
+    await payload.create({
+      collection: 'biographies',
+      data: {
+        name: `A former trustee ${stamp}`,
+        slug: `trustee-${stamp}`,
+        _status: 'published',
+      },
+      overrideAccess: true,
+    })
+    for (const collection of [
+      'biographies',
+      'places',
+      'facilities',
+      'pages',
+      'posts',
+      'albums',
+      'legal-documents',
+    ] as const) {
+      await expect(
+        payload.findVersions({ collection, overrideAccess: false }),
+        collection,
+      ).rejects.toThrow(/not allowed/)
+    }
+    const versions = await payload.findVersions({
+      collection: 'biographies',
+      overrideAccess: false,
+      user: author as never,
+      where: { 'version.slug': { equals: `trustee-${stamp}` } },
+    })
+    expect(versions.totalDocs).toBeGreaterThan(0)
+  })
+
   it('let an author draft a record and refuse a visitor', async () => {
     const written = await payload.create({
       collection: 'facilities',

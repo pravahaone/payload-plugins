@@ -10,6 +10,7 @@ import {
   SelectInput,
   useConfig,
   useDrawerSlug,
+  toast,
   useRouter,
   useTranslation,
 } from '@payloadcms/ui'
@@ -52,18 +53,13 @@ export function ReadBankExport({
   const [file, setFile] = useState<File | null>(null)
   // A file input keeps its file until it is drawn again.
   const [inputKey, setInputKey] = useState(0)
-  // The file's text posted to the inbox's import; what it recorded is
-  // said, and the list is read again. The pending state is React's
+  // The file's text posted to the inbox's import; what it recorded is a
+  // toast, as Payload's plugins report theirs, and the list is read again. The pending state is React's
   // transition, as Payload's own plugins keep theirs: the panel asks its
   // site for no query client.
   const [reading, startReading] = useTransition()
-  const [result, setResult] = useState<null | string>(null)
-  const [failure, setFailure] = useState<unknown>(null)
-  const error = formError(failure, t('payment:inbox.readFailed'))
   const read = () => {
     if (!file || !profile || reading) return
-    setResult(null)
-    setFailure(null)
     startReading(async () => {
       try {
         const response = await requests.post(
@@ -97,7 +93,7 @@ export function ReadBankExport({
           unrecognized: data.unrecognized ?? 0,
         })
         const applied = data.applied?.length ?? 0
-        setResult(
+        toast.success(
           applied > 0
             ? `${recorded} ${t('payment:inbox.readApplied', { applied })}`
             : recorded,
@@ -106,7 +102,7 @@ export function ReadBankExport({
         setInputKey((key) => key + 1)
         router.refresh()
       } catch (caught) {
-        setFailure(caught)
+        toast.error(formError(caught, t('payment:inbox.readFailed')))
       }
     })
   }
@@ -164,8 +160,6 @@ export function ReadBankExport({
                 key={inputKey}
                 onChange={(event) => {
                   setFile(event.target.files?.[0] ?? null)
-                  setResult(null)
-                  setFailure(null)
                 }}
                 type="file"
               />
@@ -174,14 +168,6 @@ export function ReadBankExport({
               <Button disabled={!file || !profile || reading} onClick={read}>
                 {reading ? t('payment:inbox.reading') : t('payment:inbox.read')}
               </Button>
-            </div>
-            <div aria-live="polite" role="status">
-              {result ? <p style={{ margin: 0 }}>{result}</p> : null}
-              {error ? (
-                <p style={{ color: 'var(--color-text-danger)', margin: 0 }}>
-                  {error}
-                </p>
-              ) : null}
             </div>
           </div>
         </Gutter>

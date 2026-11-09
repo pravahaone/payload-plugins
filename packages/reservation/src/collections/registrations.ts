@@ -326,7 +326,7 @@ export const registrations = ({
       },
     },
     ...(stays ? LODGING_FIELDS : []),
-    paymentField({ currency }),
+    paymentField({ currency, users: slugs.users }),
     ...(waivers ? [waiverAcceptanceField(slugs.users)] : []),
     checkInsField(slugs.users),
     {

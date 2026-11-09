@@ -15,7 +15,7 @@ const flat = (fields: Field[]): Field[] =>
   )
 
 describe('a booking’s payment', () => {
-  const payment = paymentField({ currency: 'usd' })
+  const payment = paymentField({ currency: 'usd', users: 'users' })
   const subFields = flat(fieldHasSubFields(payment) ? payment.fields : [])
 
   it.each(['settlement', 'currency'])(

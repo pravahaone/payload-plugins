@@ -1,0 +1,127 @@
+import { APIError } from 'payload'
+import type { Endpoint, PayloadRequest } from 'payload'
+
+import { idOf } from '@pravahaone/shared'
+import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+
+import { cancelOrder } from '../payments/hold'
+import { confirmPayAgain, openPayAgain } from '../payments/pay-again'
+import { verifyOrderLinkKey } from '../server/order-link'
+import { ORDERS_SLUG } from '../slugs'
+import type { Order } from '../types'
+
+/** The link key a guest's request carries: the query's (`?key=`), else the body's. */
+const readOrderKey = async (req: PayloadRequest): Promise<unknown> =>
+  req.query?.key ??
+  (req.method === 'GET'
+    ? undefined
+    : (await readJsonBody<{ key?: unknown }>(req).catch(() => null))?.key)
+
+/**
+ * The order in the route, which must be the signed-in customer's, or one
+ * opened by the key its guest's mail carried, which
+ * still opens it once an account has claimed it: the key proves the mail
+ * was received, before a claim and after. Staff act on orders from the
+ * admin, under the collection's own access. Anything else is not found,
+ * which tells nothing.
+ */
+const ownOrder = async (req: PayloadRequest): Promise<Order> => {
+  const id = req.routeParams?.id as string | undefined
+  // server-string: a request no page sends
+  if (typeof id !== 'string' || !id) throw new APIError('Which order?', 400)
+  const order = (await req.payload.findByID({
+    collection: ORDERS_SLUG,
+    depth: 0,
+    disableErrors: true,
+    id,
+    overrideAccess: true,
+    req,
+  })) as null | Order
+  const owner =
+    Boolean(order) &&
+    ((req.user && String(idOf(order?.customer)) === String(req.user.id)) ||
+      verifyOrderLinkKey(
+        req.payload.secret,
+        String(order?.id),
+        await readOrderKey(req),
+      ))
+  if (!order || !owner) {
+    throw refuse(404, 'store.refusals.orderNotFound', 'Order not found.')
+  }
+  return order
+}
+
+/**
+ * `GET /api/orders/:id/view?key=`: a guest's order as its page shows it,
+ * opened by the link's key; the transactions, which are staff's, stay out.
+ */
+export const viewOrderEndpoint: Endpoint = {
+  method: 'get',
+  path: '/:id/view',
+  handler: async (req) => {
+    const { id } = await ownOrder(req)
+    // As the owner's list reads it: the items' titles, the location's name.
+    const order = (await req.payload.findByID({
+      collection: ORDERS_SLUG,
+      depth: 1,
+      id,
+      overrideAccess: true,
+      req,
+    })) as Order
+    // answer: the order as its owner reads it, without its transactions
+    return Response.json({ ...order, transactions: undefined })
+  },
+}
+
+/**
+ * `POST /api/orders/:id/cancel`: the customer cancels an order of theirs
+ * that is still pending. The hold is released, or
+ * the money refunded once it was charged, and both sides are mailed.
+ * Answers which of the two happened, or 409 once the order has moved on.
+ */
+export const cancelOrderEndpoint: Endpoint = {
+  method: 'post',
+  path: '/:id/cancel',
+  handler: async (req) => {
+    const order = await ownOrder(req)
+    const money = await cancelOrder({ order, payload: req.payload, req })
+    // answer: whether the hold was released or the money refunded
+    return Response.json({ money })
+  },
+}
+
+/**
+ * `POST /api/orders/:id/pay-again`: opens the payment a customer makes
+ * again after their hold declined, and answers with what the Payment
+ * Element needs.
+ */
+export const payAgainEndpoint: Endpoint = {
+  method: 'post',
+  path: '/:id/pay-again',
+  handler: async (req) => {
+    const order = await ownOrder(req)
+    // answer: what the Payment Element needs, the intent's id and secret, for the order's own customer
+    return Response.json(await openPayAgain({ order, req }))
+  },
+}
+
+/**
+ * `POST /api/orders/:id/paid`: the browser reports the payment it made
+ * again; the server checks it with Stripe and records it, once.
+ */
+export const paidAgainEndpoint: Endpoint = {
+  method: 'post',
+  path: '/:id/paid',
+  handler: async (req) => {
+    const order = await ownOrder(req)
+    const body = await readJsonBody<{ paymentIntentID?: unknown }>(req)
+    const paymentIntentId = body?.paymentIntentID
+    if (typeof paymentIntentId !== 'string' || !paymentIntentId) {
+      // server-string: a request no page sends
+      throw new APIError('A PaymentIntent is required.', 400)
+    }
+    const outcome = await confirmPayAgain({ order, paymentIntentId, req })
+    // answer: whether the payment was recorded
+    return Response.json({ outcome })
+  },
+}

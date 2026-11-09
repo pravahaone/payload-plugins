@@ -90,6 +90,7 @@ catalogs:
   # `canary` and takes up again at the first release candidate.
   peers:
     '@date-fns/tz': ^1.5.0
+    '@payloadcms/plugin-ecommerce': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@payloadcms/plugin-form-builder': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@payloadcms/plugin-redirects': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@payloadcms/plugin-search': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
@@ -115,6 +116,7 @@ catalogs:
     '@payloadcms/db-postgres': 4.0.0-beta.7
     '@payloadcms/email-nodemailer': 4.0.0-beta.7
     '@payloadcms/next': 4.0.0-beta.7
+    '@payloadcms/plugin-ecommerce': 4.0.0-beta.7
     '@payloadcms/plugin-form-builder': 4.0.0-beta.7
     '@payloadcms/plugin-redirects': 4.0.0-beta.7
     '@payloadcms/plugin-search': 4.0.0-beta.7

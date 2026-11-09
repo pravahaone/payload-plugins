@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  Banner,
   useConfig,
   useFormFields,
   useLocale,
@@ -54,19 +55,8 @@ export function NeedsReviewBadge() {
   }
 
   return (
-    <div
-      style={{
-        background: 'var(--color-bg-warning-tertiary, #fef3c7)',
-        border: '1px solid var(--color-border-warning, #fcd34d)',
-        borderRadius: 4,
-        color: 'var(--color-text-warning, #78350f)',
-        fontSize: 13,
-        lineHeight: 1.4,
-        marginBottom: '1rem',
-        padding: '0.75rem',
-      }}
-    >
+    <Banner type="warning">
       {t('translate:needsReview', { source: sourceLabel })}
-    </div>
+    </Banner>
   )
 }

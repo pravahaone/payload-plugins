@@ -19,6 +19,7 @@ import {
   canAlbums,
   readsAlbums,
   accessField,
+  manageAlbumsOrAddPhotos,
   manageAlbumsOrAddPhotosFieldLevel,
 } from './access'
 import { propagateAlbumAccess, refuseRemovingFullAlbum } from './hooks'
@@ -161,6 +162,9 @@ export const albums = (slugs: ContentSlugs): CollectionConfig => ({
     // `publishContent`'s.
     ...publishGated(canAlbums),
     read: readsAlbums,
+    // A version from before the album was walled is still public under
+    // `read`'s rule: past versions are for whoever works on the albums.
+    readVersions: ({ req }) => manageAlbumsOrAddPhotos(req),
   },
   admin: {
     defaultColumns: ['title', 'date', 'access', '_status', 'updatedAt'],

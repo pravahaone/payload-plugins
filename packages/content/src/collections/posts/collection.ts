@@ -22,6 +22,7 @@ import { revalidateAddressed } from '@pravahaone/shared/payload'
 
 import {
   canFieldLevel,
+  canRecords,
   draftsOrPublished,
   ownPostsOrAll,
   publishGated,
@@ -110,6 +111,9 @@ const postsConfig = ({
       // published one, is `content.publishContent`'s.
       ...publishGated(ownPostsOrAll),
       read: draftsOrPublished,
+      // Old published versions keep text since removed: for whoever reads
+      // drafts only.
+      readVersions: canRecords,
     },
     // What a relationship to a post populates by default, typed by the slug
     // generic, `CollectionConfig<'posts'>`.

@@ -448,6 +448,12 @@ afterAll(async () => {
 })
 
 describe('events', () => {
+  it('keep their saved versions, published ones included, from a visitor', async () => {
+    await expect(
+      payload.findVersions({ collection: 'events', overrideAccess: false }),
+    ).rejects.toThrow(/not allowed/)
+  })
+
   it('are installed with drafts', () => {
     expect(payload.collections.events).toBeDefined()
     expect(payload.collections.registrations).toBeDefined()

@@ -3,11 +3,13 @@
 import { useState } from 'react'
 
 import {
+  Banner,
   Button,
   TextInput,
   useConfig,
   useDocumentInfo,
   useFormFields,
+  toast,
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
@@ -18,29 +20,23 @@ import type {
   ProfileTranslations,
 } from '../translations'
 
-type ExecuteState = 'error' | 'idle' | 'running' | 'succeeded'
-type CancelState = 'cancelled' | 'cancelling' | 'error' | 'idle'
+type ExecuteState = 'idle' | 'running' | 'succeeded'
+type CancelState = 'cancelled' | 'cancelling' | 'idle'
 
 /**
- * Staff-side second half of the merge flow, rendered on the merge request's
- * own document; `StartMergeButton` (on `Users`) is the first step. Offers
- * "execute" and "cancel" for a pending or confirmed request.
+ * The admin panel's controls on a merge request that carry it out or cancel
+ * it: the second step after `StartMergeButton` on the user's document.
+ * Carrying out is offered only at `status === 'confirmed'`, as the endpoint
+ * requires, once both sides have confirmed by email.
  *
- * Execute is offered only at `status === 'confirmed'`, mirroring the
- * endpoint's own refusal, so the two email inputs do not appear as if there
- * were anything to submit before both sides have confirmed by email.
+ * The two email inputs start blank, not filled from `survivorEmailSnapshot`
+ * and `loserEmailSnapshot`: the endpoint confirms the accounts' current
+ * addresses, and a snapshot would hide an address changed since the request.
  *
- * The two email inputs are deliberately blank, not prefilled from
- * `survivorEmailSnapshot`/`loserEmailSnapshot`. The execute endpoint exists
- * to confirm the accounts' current addresses, not the snapshot taken at
- * request time; prefilling from the snapshot would defeat that check in the
- * one case it exists to catch (an address changed since the request was
- * opened).
- *
- * Cancel does not go through an endpoint: `status` allows `profile.mergeUsers`
- * one write by hand, to `cancelled` before the merge completes. Neither action re-fetches or patches the surrounding Payload form
- * state afterward; both report the result and tell staff to reload, the
- * same shape every other admin action button uses.
+ * Cancelling writes `status: 'cancelled'` directly, which the field allows
+ * `profile.mergeUsers` before the merge completes. Neither action reloads
+ * the form; what a merge moved stays on screen, and any other result is a
+ * toast, as Payload's plugins report an outcome.
  */
 export function ExecuteMergePanel() {
   const { i18n, t } = useTranslation<
@@ -68,7 +64,6 @@ export function ExecuteMergePanel() {
   const [executeMessage, setExecuteMessage] = useState<null | string>(null)
 
   const [cancelState, setCancelState] = useState<CancelState>('idle')
-  const [cancelMessage, setCancelMessage] = useState<null | string>(null)
 
   if (status !== 'pending' && status !== 'confirmed') return null
 
@@ -80,7 +75,6 @@ export function ExecuteMergePanel() {
     if (!confirmSurvivorEmail.trim() || !confirmLoserEmail.trim()) return
 
     setExecuteState('running')
-    setExecuteMessage(null)
 
     try {
       const response = await requests.post(url('/execute'), {
@@ -98,8 +92,8 @@ export function ExecuteMergePanel() {
       }
 
       if (!response.ok || !data.ok) {
-        setExecuteState('error')
-        setExecuteMessage(data.message ?? t('profile:panel.merge.failed'))
+        setExecuteState('idle')
+        toast.error(data.message ?? t('profile:panel.merge.failed'))
         return
       }
 
@@ -120,8 +114,8 @@ export function ExecuteMergePanel() {
       ].filter((line): line is string => Boolean(line))
       setExecuteMessage(lines.join(' '))
     } catch {
-      setExecuteState('error')
-      setExecuteMessage(t('profile:panel.merge.failed'))
+      setExecuteState('idle')
+      toast.error(t('profile:panel.merge.failed'))
     }
   }
 
@@ -130,7 +124,6 @@ export function ExecuteMergePanel() {
       return
 
     setCancelState('cancelling')
-    setCancelMessage(null)
 
     try {
       const response = await requests.patch(url(''), {
@@ -141,17 +134,13 @@ export function ExecuteMergePanel() {
         headers,
       })
 
-      if (!response.ok) {
-        setCancelState('error')
-        setCancelMessage(t('profile:panel.merge.couldNotCancel'))
-        return
-      }
+      if (!response.ok) throw new Error(response.statusText)
 
       setCancelState('cancelled')
-      setCancelMessage(t('profile:panel.merge.cancelled'))
+      toast.success(t('profile:panel.merge.cancelled'))
     } catch {
-      setCancelState('error')
-      setCancelMessage(t('profile:panel.merge.couldNotCancel'))
+      setCancelState('idle')
+      toast.error(t('profile:panel.merge.couldNotCancel'))
     }
   }
 
@@ -210,17 +199,7 @@ export function ExecuteMergePanel() {
           </Button>
           <div aria-live="polite" role="status">
             {executeMessage ? (
-              <div
-                style={{
-                  color:
-                    executeState === 'error'
-                      ? 'var(--color-text-danger)'
-                      : 'var(--color-text-secondary)',
-                  marginTop: '0.5rem',
-                }}
-              >
-                {executeMessage}
-              </div>
+              <Banner type="success">{executeMessage}</Banner>
             ) : null}
           </div>
         </div>
@@ -238,21 +217,6 @@ export function ExecuteMergePanel() {
             ? t('profile:panel.merge.cancelling')
             : t('profile:panel.merge.cancel')}
         </Button>
-        <div aria-live="polite" role="status">
-          {cancelMessage ? (
-            <div
-              style={{
-                color:
-                  cancelState === 'error'
-                    ? 'var(--color-text-danger)'
-                    : 'var(--color-text-secondary)',
-                marginTop: '0.5rem',
-              }}
-            >
-              {cancelMessage}
-            </div>
-          ) : null}
-        </div>
       </div>
     </div>
   )

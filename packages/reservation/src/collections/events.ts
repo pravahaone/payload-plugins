@@ -203,6 +203,8 @@ export const events = ({
     create: can('manageEvents'),
     delete: can('manageEvents'),
     read: eventReadAccess,
+    // Old published versions keep what was since changed: staff only.
+    readVersions: can('manageEvents', 'manageBookings', 'checkInGuestsAt'),
     update: can('manageEvents'),
   },
   // The calendar files, public as the pages are: the site's or a location's

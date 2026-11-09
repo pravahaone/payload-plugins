@@ -1,0 +1,126 @@
+import type { PaymentReportView } from '@pravahaone/payload-payment/api'
+import { docsOf, read, send, type Outcome } from '@pravahaone/shared'
+
+import type { FulfillmentMethod, FulfillmentStatus } from '../lib/fulfillment'
+import type { PaymentStatus } from '../lib/hold'
+import { ORDERS_SLUG } from '../slugs'
+
+/**
+ * An order as the customer's list reads it, at depth 1: with the items'
+ * titles and the pickup location's name.
+ */
+export type OrderRow = {
+  amount?: null | number
+  contactPhone?: null | string
+  createdAt: string
+  currency?: null | string
+  fulfillment?: null | {
+    status?: FulfillmentStatus | null
+    trackingReference?: null | string
+  }
+  fulfillmentMethod?: FulfillmentMethod | null
+  id: number | string
+  items?:
+    | null
+    | {
+        product?: null | string | { title?: null | string }
+        quantity: number
+        variant?: null | string | { title?: null | string }
+      }[]
+  lines?: null | {
+    discounts?:
+      | null
+      | {
+          amount: number
+          kind: string
+          label: string
+          percent?: null | number
+        }[]
+    shipping?: null | { amount?: null | number; label?: null | string }
+    subtotal?: null | number
+    tax?: null | { amount?: null | number; rate?: null | number }
+    total?: null | number
+  }
+  payment?: null | {
+    authorizedAt?: null | string
+    captureBy?: null | string
+    cardBrand?: null | string
+    cardLast4?: null | string
+    /** What was paid outside the processor, toward an order paid at pickup. */
+    entries?: null | { amount: number }[]
+    method?: null | string
+    paidAt?: null | string
+    payAgainBy?: null | string
+    /** The payment the customer says they sent ahead, while it waits for the bank. */
+    report?: null | number | PaymentReportView | string
+    status?: null | PaymentStatus
+  }
+  pickupLocation?: null | string | { name?: null | string }
+  shippingAddress?: null | {
+    addressLine1?: null | string
+    addressLine2?: null | string
+    city?: null | string
+    country?: null | string
+    firstName?: null | string
+    lastName?: null | string
+    postalCode?: null | string
+    state?: null | string
+  }
+  status?: 'cancelled' | 'completed' | 'processing' | 'refunded' | null
+}
+
+/** What a cancellation did with the money: nothing yet taken, a hold released, or a charge refunded. */
+export type CancelledMoney = 'none' | 'refunded' | 'released'
+
+/** The customer's orders, newest first, or nothing where the server did not answer well. */
+export const ordersOf = (userId: number | string): Promise<null | OrderRow[]> =>
+  docsOf<OrderRow>(
+    `/${ORDERS_SLUG}?where[customer][equals]=${encodeURIComponent(String(userId))}&depth=1&limit=0&sort=-createdAt`,
+  )
+
+/**
+ * A guest's order, opened by its link's key, as the list reads an order;
+ * nothing where the server did not answer well.
+ */
+export const guestOrderOf = (
+  orderId: number | string,
+  key: string,
+): Promise<null | OrderRow> =>
+  read<OrderRow>(
+    `/${ORDERS_SLUG}/${encodeURIComponent(String(orderId))}/view?key=${encodeURIComponent(key)}`,
+  )
+
+/**
+ * Cancel an order of the customer's that is still pending, a guest's by
+ * its link's `key`; the answer says what became of the money.
+ */
+export const cancelOrder = (
+  orderId: number | string,
+  key?: string,
+): Promise<Outcome<{ money: CancelledMoney }>> =>
+  send(`/${ORDERS_SLUG}/${orderId}/cancel`, 'POST', key ? { key } : undefined)
+
+/**
+ * Open the payment a customer makes again after their hold declined, a
+ * guest by its link's `key`; the answer is what the card form needs.
+ */
+export const payAgain = (
+  orderId: number | string,
+  key?: string,
+): Promise<Outcome<{ clientSecret?: string; paymentIntentID?: string }>> =>
+  send(
+    `/${ORDERS_SLUG}/${orderId}/pay-again`,
+    'POST',
+    key ? { key } : undefined,
+  )
+
+/**
+ * Report the payment made again, by the intent the card form confirmed;
+ * the server checks it with the processor and records it once.
+ */
+export const markPaid = (
+  orderId: number | string,
+  paymentIntentID: string,
+  key?: string,
+): Promise<Outcome<{ outcome: string }>> =>
+  send(`/${ORDERS_SLUG}/${orderId}/paid`, 'POST', { key, paymentIntentID })

@@ -1075,6 +1075,8 @@ describe('an erasure', () => {
     })
     expect(record.docs).toHaveLength(1)
     expect(String(record.docs[0]!.detail)).toMatch(/Erased under GDPR/)
+    // No mailing module here, so it claims no suppression.
+    expect(String(record.docs[0]!.detail)).not.toMatch(/suppress/i)
 
     // The organization's records stay, and refuse a delete for good.
     const kept = await payload.findByID({

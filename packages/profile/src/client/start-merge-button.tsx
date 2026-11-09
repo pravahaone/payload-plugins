@@ -8,6 +8,7 @@ import {
   TextInput,
   useConfig,
   useDocumentInfo,
+  toast,
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
@@ -18,7 +19,7 @@ import type {
   ProfileTranslations,
 } from '../translations'
 
-type StartState = 'conflict' | 'error' | 'idle' | 'sending' | 'sent'
+type StartState = 'idle' | 'sending' | 'sent'
 
 /**
  * Staff button on the surviving user's document that starts a merge: it
@@ -36,7 +37,6 @@ export function StartMergeButton() {
   const [loserEmail, setLoserEmail] = useState('')
   const [note, setNote] = useState('')
   const [state, setState] = useState<StartState>('idle')
-  const [message, setMessage] = useState<null | string>(null)
 
   const disabled = state === 'sending' || state === 'sent'
 
@@ -44,7 +44,6 @@ export function StartMergeButton() {
     if (!id || disabled || !loserEmail.trim()) return
 
     setState('sending')
-    setMessage(null)
 
     try {
       const response = await requests.post(
@@ -70,28 +69,30 @@ export function StartMergeButton() {
       }
 
       if (response.status === 409) {
-        setState('conflict')
-        setMessage(data.message ?? t('profile:panel.merge.inProgress'))
+        setState('idle')
+        toast.error(data.message ?? t('profile:panel.merge.inProgress'))
         return
       }
 
       if (!response.ok || !data.ok) {
-        setState('error')
-        setMessage(data.message ?? t('profile:panel.merge.couldNotStart'))
+        setState('idle')
+        toast.error(data.message ?? t('profile:panel.merge.couldNotStart'))
         return
       }
 
       setState('sent')
-      setMessage(
-        data.failedSides && data.failedSides.length > 0
-          ? t('profile:panel.merge.emailsFailed', {
-              sides: data.failedSides.join(', '),
-            })
-          : t('profile:panel.merge.emailsSent'),
-      )
+      if (data.failedSides && data.failedSides.length > 0) {
+        toast.warning(
+          t('profile:panel.merge.emailsFailed', {
+            sides: data.failedSides.join(', '),
+          }),
+        )
+      } else {
+        toast.success(t('profile:panel.merge.emailsSent'))
+      }
     } catch {
-      setState('error')
-      setMessage(t('profile:panel.merge.couldNotStart'))
+      setState('idle')
+      toast.error(t('profile:panel.merge.couldNotStart'))
     }
   }
 
@@ -139,22 +140,6 @@ export function StartMergeButton() {
           ? t('profile:panel.merge.starting')
           : t('profile:panel.merge.start')}
       </Button>
-
-      <div aria-live="polite" role="status">
-        {message ? (
-          <div
-            style={{
-              color:
-                state === 'error' || state === 'conflict'
-                  ? 'var(--color-text-danger)'
-                  : 'var(--color-text-secondary)',
-              marginTop: '0.5rem',
-            }}
-          >
-            {message}
-          </div>
-        ) : null}
-      </div>
     </div>
   )
 }

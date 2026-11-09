@@ -488,7 +488,7 @@ const stays = (
               description: tr('reservation:stays.coordinatorDescription'),
             },
           },
-          paymentField({ currency }),
+          paymentField({ currency, users: slugs.users }),
           freeStayField(),
           ...stayCheckInStampFields(slugs.users),
           ...(waivers ? [waiverSnapshotLinkField()] : []),

@@ -1,0 +1,300 @@
+import type { Payload, PayloadRequest, TypedLocale } from 'payload'
+
+import { idOf } from '@pravahaone/shared'
+
+import { priceOf } from '../lib/price'
+import {
+  quote,
+  type Coupon,
+  type CouponRefusal,
+  type Fulfillment,
+  type Quote,
+  type QuoteItem,
+  type StoreRules,
+} from '../lib/pricing'
+import {
+  CARTS_SLUG,
+  COUPONS_SLUG,
+  STORE_SETTINGS_SLUG,
+  TRANSACTIONS_SLUG,
+} from '../slugs'
+import type { Cart, Coupon as CouponDocument, StoreSettings } from '../types'
+
+/** The store's rules as the pure pricing reads them, from the settings global. */
+const rulesOf = (settings: null | StoreSettings | undefined): StoreRules => ({
+  volumeTiers: (settings?.volumeTiers ?? []).map((tier) => ({
+    threshold: tier.threshold,
+    percent: tier.percent,
+  })),
+  shippingRates: (settings?.shippingRates ?? []).map((rate) => ({
+    label: rate.label,
+    countries: rate.countries ?? [],
+    bands: (rate.bands ?? []).map((band) => ({
+      upTo: band.upTo,
+      amount: band.amount,
+    })),
+    freeAbove: rate.freeAbove,
+  })),
+  taxRates: (settings?.taxRates ?? []).map((rate) => ({
+    country: rate.country,
+    region: rate.region,
+    percent: rate.percent,
+  })),
+})
+
+/**
+ * The settings global, read as the server, never as the customer, in the
+ * language asked for: a shipping rate's label is the editor's, per language.
+ */
+export const readStoreRules = async (
+  payload: Payload,
+  req?: PayloadRequest,
+  locale?: null | string,
+): Promise<StoreRules> =>
+  rulesOf(
+    (await payload.findGlobal({
+      depth: 0,
+      ...(locale ? { locale: locale as TypedLocale } : {}),
+      req,
+      slug: STORE_SETTINGS_SLUG,
+      overrideAccess: true,
+    })) as StoreSettings,
+  )
+
+const published = (doc: null | { _status?: null | string }) =>
+  doc?._status === 'published'
+
+/**
+ * The items of a cart as the pricing reads them: each line's unit price
+ * in the store's currency and its weight, a variant's own when it has
+ * one. The cart is read at depth one, so a line's product and variant
+ * are documents. A line the site does not sell now, a product or variant
+ * not published, has no price, so it cannot be paid for.
+ */
+const quoteItemsOf = (cart: Cart, currencyCode: string): QuoteItem[] =>
+  (cart.items ?? []).map((item) => {
+    const product = typeof item.product === 'object' ? item.product : null
+    const variant = typeof item.variant === 'object' ? item.variant : null
+    const sold = published(product) && (!variant || published(variant))
+    return {
+      quantity: item.quantity,
+      unitPrice: !sold
+        ? undefined
+        : variant
+          ? priceOf(variant, currencyCode)
+          : priceOf(product, currencyCode),
+      weight: variant?.weight ?? product?.weight ?? 0,
+    }
+  })
+
+/** How long a checkout holds a use of a coupon with a limit, from its last change. */
+export const COUPON_HOLD_MS = 60 * 60 * 1000
+
+/**
+ * The uses of a limited coupon held by checkouts still open: a pending
+ * transaction carrying it, with no order yet, changed within `COUPON_HOLD_MS`, besides
+ * `exceptCart`'s own. A checkout left longer gives its use back; one paid
+ * after still counts when its order is recorded.
+ */
+export const heldUses = async ({
+  couponId,
+  exceptCart,
+  payload,
+  req,
+}: {
+  couponId: number | string
+  exceptCart?: string
+  payload: Payload
+  req?: PayloadRequest
+}): Promise<number> =>
+  (
+    await payload.count({
+      collection: TRANSACTIONS_SLUG,
+      overrideAccess: true,
+      req,
+      where: {
+        and: [
+          { status: { equals: 'pending' } },
+          // An order's transaction counts in `redemptions` instead.
+          { order: { exists: false } },
+          { 'lines.discounts.coupon': { equals: couponId } },
+          {
+            updatedAt: {
+              greater_than: new Date(Date.now() - COUPON_HOLD_MS).toISOString(),
+            },
+          },
+          ...(exceptCart ? [{ cart: { not_equals: exceptCart } }] : []),
+        ],
+      },
+    })
+  ).totalDocs
+
+/** Why a coupon cannot be applied now, for this customer (null: a guest), or nothing when it can; `held` uses count as spent. */
+export const couponRefusal = (
+  coupon: CouponDocument,
+  customerId: null | string,
+  now = new Date(),
+  held = 0,
+): CouponRefusal | undefined => {
+  if (!coupon.active) return 'inactive'
+  if (coupon.validFrom && new Date(coupon.validFrom) > now)
+    return 'not-yet-valid'
+  if (coupon.validUntil && new Date(coupon.validUntil) < now) return 'expired'
+  if (
+    typeof coupon.maxRedemptions === 'number' &&
+    (coupon.redemptions ?? 0) + held >= coupon.maxRedemptions
+  ) {
+    return 'used-up'
+  }
+  const owner = idOf(coupon.customer)
+  if (owner && String(owner) !== customerId) return 'someone-elses'
+  return undefined
+}
+
+const asCoupon = (coupon: CouponDocument): Coupon => ({
+  code: coupon.code,
+  kind: coupon.kind,
+  value: coupon.value,
+})
+
+/**
+ * Returns the coupon a checkout uses: the code the customer entered, when it
+ * is valid for them, else the standing coupon that belongs to their account,
+ * if one is. A code that cannot be applied is answered with the reason,
+ * never silently dropped. A limited coupon's uses held by other carts'
+ * checkouts count as spent. Read with `overrideAccess`: only staff read
+ * coupons.
+ */
+export const resolveCoupon = async ({
+  cartId,
+  code,
+  customerId,
+  payload,
+  req,
+}: {
+  /** The cart checking out, whose own hold leaves the use to it. */
+  cartId?: string
+  code?: null | string
+  customerId: null | string
+  payload: Payload
+  req?: PayloadRequest
+}): Promise<
+  | { coupon: CouponDocument; refusal?: undefined }
+  | { coupon?: undefined; refusal?: CouponRefusal }
+> => {
+  const entered = code?.trim().toUpperCase()
+  if (entered) {
+    const found = await payload.find({
+      collection: COUPONS_SLUG,
+      depth: 0,
+      limit: 1,
+      pagination: false,
+      req,
+      where: { code: { equals: entered } },
+      overrideAccess: true,
+    })
+    const coupon = found.docs[0] as CouponDocument | undefined
+    if (!coupon) return { refusal: 'unknown' }
+    const refusal = couponRefusal(
+      coupon,
+      customerId,
+      new Date(),
+      await heldBesides(coupon, cartId, payload, req),
+    )
+    return refusal ? { refusal } : { coupon }
+  }
+
+  // A guest has no standing coupon.
+  if (!customerId) return {}
+  // Every one is read: a used-up or lapsed coupon is only known after the
+  // read, and a cap would hide an older one that still applies.
+  const own = await payload.find({
+    collection: COUPONS_SLUG,
+    depth: 0,
+    limit: 0,
+    pagination: false,
+    req,
+    sort: '-createdAt',
+    where: {
+      and: [{ customer: { equals: customerId } }, { active: { equals: true } }],
+    },
+    overrideAccess: true,
+  })
+  for (const coupon of own.docs as CouponDocument[]) {
+    const held = await heldBesides(coupon, cartId, payload, req)
+    if (!couponRefusal(coupon, customerId, new Date(), held)) return { coupon }
+  }
+  return {}
+}
+
+/** Returns the uses other carts hold, counted only for a limited coupon. */
+const heldBesides = (
+  coupon: CouponDocument,
+  cartId: string | undefined,
+  payload: Payload,
+  req: PayloadRequest | undefined,
+): Promise<number> =>
+  typeof coupon.maxRedemptions === 'number'
+    ? heldUses({ couponId: coupon.id, exceptCart: cartId, payload, req })
+    : Promise.resolve(0)
+
+export type CartQuote = {
+  /** The cart as it was priced: what a payment records, so the two agree. */
+  cart: Cart
+  quote: Quote
+  coupon?: CouponDocument
+  couponRefusal?: CouponRefusal
+}
+
+/**
+ * Prices a customer's cart for a fulfillment: the cart's lines at the
+ * store's prices and weights, the rules from the settings, the coupon
+ * entered or owned, tax at the rate the settings name for the destination. One
+ * computation, run for the estimate the checkout shows and again when
+ * the payment is initiated, so the two cannot disagree.
+ */
+export const quoteCart = async ({
+  cartId,
+  couponCode,
+  currencyCode,
+  customerId,
+  fulfillment,
+  locale,
+  payload,
+  req,
+}: {
+  cartId: string
+  couponCode?: null | string
+  currencyCode: string
+  /** The cart's account, or null for a guest's. */
+  customerId: null | string
+  fulfillment: Fulfillment
+  /** The language the customer reads the rate in; the default where none. */
+  locale?: null | string
+  payload: Payload
+  req?: PayloadRequest
+}): Promise<CartQuote> => {
+  const cart = (await payload.findByID({
+    collection: CARTS_SLUG,
+    depth: 1,
+    id: cartId,
+    req,
+    overrideAccess: true,
+  })) as Cart
+  const [rules, resolved] = await Promise.all([
+    readStoreRules(payload, req, locale),
+    resolveCoupon({ cartId, code: couponCode, customerId, payload, req }),
+  ])
+  const result = quote({
+    coupon: resolved.coupon ? asCoupon(resolved.coupon) : null,
+    fulfillment,
+    items: quoteItemsOf(cart, currencyCode),
+    rules,
+  })
+  return {
+    cart,
+    quote: result,
+    coupon: resolved.coupon,
+    couponRefusal: resolved.refusal,
+  }
+}

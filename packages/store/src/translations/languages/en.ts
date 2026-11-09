@@ -1,0 +1,176 @@
+import type { PluginLanguage } from '../types'
+
+/**
+ * The panel's strings for the store module, under the `store` namespace: what a staff member reads on the products and their
+ * variants, the merchandising collections, the coupons, the store's rules, an
+ * order's fulfillment, money and lines, and the fields the module adds to
+ * accounts and locations — labels, descriptions, the options of a select. The
+ * ecommerce plugin's own collections keep its strings; these are the module's
+ * additions to them. Spanish, French, Hindi and Bengali have files of their own
+ * with every key of this one; a language the site enables without one takes
+ * this one, and a site's own value for a key wins.
+ */
+export const enTranslations = {
+  store: {
+    // The ecommerce plugin's own group, one string in every language, so the
+    // store's collections sit beside its products and orders.
+    group: 'Ecommerce',
+    'weightUnits.g': 'grams',
+    'weightUnits.oz': 'ounces',
+    'weight.description':
+      'In {{unit}}. Shipping is priced by the weight of the cart, so a pamphlet and a set of volumes pay differently.',
+    'weight.overridesDescription':
+      "In {{unit}}. Overrides the product's weight for this variant; leave empty to use the product's.",
+    'products.categoriesDescription':
+      'The nested taxonomy this product belongs to.',
+    'products.collectionsDescription':
+      'Flat merchandising groupings for landing pages (e.g. "Gift Ideas") - distinct from the nested categories above.',
+    'products.isBundle': 'This product is a bundle',
+    'products.isBundleDescription':
+      'Enable to assemble this product from other products (e.g. "Field Guides - Full Set" from its 10 volumes, or "New Year Bundle" from unrelated items). Component products stay independently listed and purchasable; buying the bundle does not change their stock.',
+    'products.bundleItem': 'Bundle item',
+    'products.bundleItems': 'Bundle items',
+    'products.bundleItemsDescription':
+      'The products included in this bundle, and how many of each.',
+    'variants.detailDescription':
+      'Optional detail specific to this variant (e.g. "Large, with a gift box") - not shown if left blank.',
+    'images.onePrimary': 'Only one image can be marked primary',
+    'images.image': 'Image',
+    'images.images': 'Images',
+    'images.description':
+      'Mark at most one image as primary - the storefront uses the first image if none is marked.',
+    'images.primary': 'Primary',
+    'identifiers.identifier': 'Identifier',
+    'identifiers.identifiers': 'Identifiers',
+    'identifiers.description':
+      'External identifiers for this item (ISBN, UPC, ASIN, etc). Add as many as apply.',
+    'identifiers.labelDescription': 'Shown only when Type is "Other".',
+    'identifiers.types.isbn': 'ISBN',
+    'identifiers.types.upc': 'UPC',
+    'identifiers.types.ean': 'EAN',
+    'identifiers.types.asin': 'ASIN',
+    'identifiers.types.gtin': 'GTIN',
+    'identifiers.types.mpn': 'MPN',
+    'identifiers.types.other': 'Other',
+    'scanCode.valueDescription':
+      'What a barcode/QR scanner reads for this item - typically one of the identifiers above, or an internal code. Leave blank if this item is not meant to be scanned.',
+    'scanCode.formats.qr': 'QR code',
+    'scanCode.formats.code128': 'Barcode (Code 128)',
+    'scanCode.formats.ean13': 'Barcode (EAN-13)',
+    'scanCode.formats.upcA': 'Barcode (UPC-A)',
+    'stock.locationStock': 'Location stock',
+    'stock.stockByLocation': 'Stock by location',
+    'stock.description':
+      'Stock on hand at each pickup-enabled location. A location left out of this list is not tracked here at all - treat that as unavailable for pickup there, not as zero stock.',
+    'productCollections.descriptionDescription':
+      "Short blurb for this collection's landing page - not the product's own description.",
+    'productCollections.heroImageDescription':
+      "Optional banner image for this collection's landing page.",
+    'coupons.codeDescription':
+      'What the customer types; letters are stored upper-case.',
+    'coupons.activeDescription':
+      'Untick to stop the code without deleting its history.',
+    'coupons.kinds.percent': 'Percentage off',
+    'coupons.kinds.fixed': 'Fixed amount off',
+    'coupons.valueDescription':
+      'A percentage, or an amount in the smallest unit of the currency.',
+    'coupons.maxRedemptionsDescription':
+      'How many orders may use this code: 1 for once, a number, or empty for no limit.',
+    'coupons.redemptionsDescription': 'Counted when an order is confirmed.',
+    'coupons.validFromDescription': 'Empty: valid at once.',
+    'coupons.validUntilDescription': 'Empty: never expires.',
+    'coupons.customerDescription':
+      "A standing discount for one account: applies itself at that account's checkout and cannot be entered by anyone else. Leave empty for a code anyone may enter.",
+    'storeSettings.tier': 'Volume discount tier',
+    'storeSettings.tiers': 'Volume discount tiers',
+    'storeSettings.tiersDescription':
+      "A storewide discount by order size: the highest tier a cart's subtotal reaches applies to the whole order, once. Amounts in the smallest unit of the currency.",
+    'storeSettings.thresholdDescription':
+      'Subtotal from which this tier applies.',
+    'storeSettings.rate': 'Shipping rate',
+    'storeSettings.rates': 'Shipping rates',
+    'storeSettings.ratesDescription':
+      "One rate per destination group. A rate that names no countries covers everywhere else. The cart's weight picks the band; a cart heavier than the last band cannot be shipped there.",
+    'storeSettings.rateLabelDescription':
+      'Shown to the customer as the shipping line, e.g. "Standard post".',
+    'storeSettings.countriesDescription':
+      'The countries this rate covers. Leave empty for the rate that covers every other country.',
+    'storeSettings.freeAboveDescription':
+      'Ships free when the discounted subtotal reaches this amount. Leave empty for no free shipping.',
+    'storeSettings.band': 'Weight band',
+    'storeSettings.bands': 'Weight bands',
+    'storeSettings.bandsDescription':
+      'Each band is an upper weight bound in {{unit}} and a flat amount.',
+    'storeSettings.bandUpToDescription': 'Up to this many {{unit}}.',
+    'storeSettings.taxRate': 'Tax rate',
+    'storeSettings.taxRates': 'Tax rates',
+    'storeSettings.taxRatesDescription':
+      "A rate by the order's destination: the pickup location's country and region, or the shipping address's. Unmatched destinations are taxed at 0%.",
+    'storeSettings.regionDescription':
+      'A state or province, where the country needs one; leave empty for the whole country.',
+    'fulfillment.methods.ship': 'Ship to address',
+    'fulfillment.methods.pickup': 'Pick up in person',
+    'fulfillment.methodDescription':
+      'How this order reaches the customer, chosen at checkout: shipped to the address on the order, or collected at a location.',
+    'fulfillment.pickupLocationDescription':
+      'Where the customer will collect this order. Only locations with `offersPickup` enabled are selectable.',
+    'fulfillment.contactPhoneDescription':
+      'How to reach the customer about this order. Required for a shipment; optional for a pickup.',
+    'fulfillment.groupDescription':
+      'Recorded by staff when the order is handed over or posted. Marking it shipped mails the customer.',
+    'fulfillment.statuses.pending': 'Pending',
+    'fulfillment.statuses.shipped': 'Shipped',
+    'fulfillment.statuses.collected': 'Collected',
+    'fulfillment.trackingReferenceDescription':
+      "The carrier's reference, if there is one; it goes in the mail.",
+    'fulfillment.statusAtDescription':
+      'Stamped when the status leaves pending.',
+    'orders.customerEmailDescription':
+      'Where the order’s mail goes, unless it is linked to an account, whose own address is used.',
+    'orders.customerNameDescription':
+      'The buyer’s name, as the order’s mail greets them.',
+    'orders.deviceTimezoneDescription':
+      "The zone of the browser the order was placed from, which its mail's times are read on where the buyer's account names none.",
+    'orders.preferredLocaleDescription':
+      'The language the order was placed in, which its mail is in where the buyer’s account says none.',
+    'orders.shippingAddress': 'Shipping address',
+    'lines.description':
+      'What was charged, line by line, as priced at confirmation.',
+    'lines.couponDescription': 'The coupon a coupon line redeemed.',
+    'lines.taxRateDescription': 'Percent.',
+    'lines.weightDescription': '{{unit}}, as shipped.',
+    'payment.statuses.due': 'Due: to be paid when collected',
+    'payment.statuses.authorized': 'Authorized: held, not yet charged',
+    'payment.statuses.paid': 'Paid',
+    'payment.statuses.failed': 'Failed: the hold declined at capture',
+    'payment.statuses.released': 'Released: the hold was cancelled',
+    'payment.statuses.refunded': 'Refunded',
+    'payment.description':
+      'The hold on the card and how the order was paid, as the customer sees it. The transaction holds the rest. Capture happens when the order is marked shipped or collected, or by the job on the sixth day.',
+    'payment.methodDescription':
+      'From the payment plugin’s one list of payment methods: a card (or a wallet over one), a bank debit, PayPal, cash, a check, Zelle, or other. The method is the instrument, never the processor.',
+    'payment.processorMethodDescription':
+      'How Stripe names the instrument (card, link, us_bank_account, cashapp), for an order Stripe took.',
+    'payment.captureByDescription':
+      'When the job charges the hold if nobody has.',
+    'payment.payAgainByDescription':
+      'After a decline: the order lapses if not paid by then.',
+    'payment.entriesDescription':
+      'Payments taken outside the card processor, for an order paid when it is collected: one row per payment. Once they cover the total the order is paid and can be marked collected.',
+    'payment.reportDescription':
+      'The payment the customer says they sent ahead by Zelle or check, while it waits for the bank. It is not money: the order is paid once the bank’s row is allocated or the payment is recorded as received.',
+    'pickup.label': 'Pay when collected',
+    'pickup.description':
+      'Paid when the order is collected: the payments are on the order.',
+    'users.cartDescription':
+      "This user's ecommerce cart(s), via the plugin's own `customer` relationship. Read-only - carts are managed through the storefront, never edited here.",
+    'locations.offersPickupDescription':
+      'Customers can choose to pick up store orders from this location instead of having them shipped. Enables it as a choice in per-product stock tracking and at checkout.',
+  },
+}
+
+/** English as one of Payload's languages, for the map in `../index.ts`. */
+export const en: PluginLanguage = {
+  dateFNSKey: 'en-US',
+  translations: enTranslations,
+}

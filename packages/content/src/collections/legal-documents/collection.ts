@@ -19,6 +19,7 @@ import { revalidateAddressed } from '@pravahaone/shared/payload'
 import {
   canUpdateLegalDocuments,
   canManageLegalDocuments,
+  hasAnyPermission,
   legalOrPublished,
   publishGated,
 } from '../../access'
@@ -150,6 +151,9 @@ export const legalDocuments = (
       create,
       delete: remove,
       read: legalOrPublished,
+      // Old published versions keep text since replaced.
+      readVersions: ({ req }) =>
+        hasAnyPermission(req, 'updateLegalDocuments', 'manageLegalDocuments'),
       update: publishGated(canUpdateLegalDocuments).update,
     },
     admin: {

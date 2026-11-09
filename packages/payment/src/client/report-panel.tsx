@@ -10,6 +10,7 @@ import {
   useDocumentInfo,
   useFormFields,
   useRouter,
+  toast,
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
@@ -54,8 +55,6 @@ export function ReportPanel() {
   // The request's pending state is React's transition, as Payload's own
   // plugins keep theirs: the panel asks the app for no query client.
   const [busy, startSending] = useTransition()
-  const [sent, setSent] = useState<null | string>(null)
-  const [failure, setFailure] = useState<unknown>(null)
   const send = ({
     body,
     done,
@@ -65,7 +64,6 @@ export function ReportPanel() {
     done: string
     path: `/${string}`
   }) => {
-    setFailure(null)
     startSending(async () => {
       try {
         const response = await requests.post(
@@ -89,17 +87,15 @@ export function ReportPanel() {
           )
         }
         setReason('')
-        setSent(done)
+        toast.success(done)
         router.refresh()
       } catch (error) {
-        setFailure(error)
+        toast.error(formError(error, t('payment:paymentReports.failed')))
       }
     })
   }
 
-  if (!id || (status !== 'open' && sent === null)) return null
-  const notice = sent
-  const error = formError(failure, t('payment:paymentReports.failed'))
+  if (!id || status !== 'open') return null
   const shown = amount ?? typedOf(reported, currency)
   const received = minorOf(shown, currency) ?? 0
   const muted: React.CSSProperties = {
@@ -114,15 +110,6 @@ export function ReportPanel() {
     marginBottom: '1.5rem',
     padding: '1rem',
   }
-  const status_ = (
-    <div aria-live="polite" role="status">
-      {notice ? <p style={{ margin: 0 }}>{notice}</p> : null}
-      {error ? (
-        <p style={{ color: 'var(--color-text-danger)', margin: 0 }}>{error}</p>
-      ) : null}
-    </div>
-  )
-  if (sent !== null) return <div style={box}>{status_}</div>
 
   return (
     <div style={box}>
@@ -183,7 +170,6 @@ export function ReportPanel() {
           {t('payment:paymentReports.close')}
         </Button>
       </div>
-      {status_}
     </div>
   )
 }

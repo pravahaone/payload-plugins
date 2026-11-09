@@ -95,7 +95,11 @@ export function DataURLInput({
         path={path}
         required={field.required}
       />
-      <FieldError message={errorMessage} path={path} showError={showError} />
+      <FieldError
+        message={refusal ?? errorMessage}
+        path={path}
+        showError={Boolean(refusal) || showError}
+      />
       {value ? (
         // eslint-disable-next-line @next/next/no-img-element -- a data URL in the panel; nothing for next/image to resize
         <img
@@ -117,12 +121,6 @@ export function DataURLInput({
         title={t('payload-fields:dataURLChoose')}
         type="file"
       />
-      {/* Said beside the picker, not in the error's tooltip, which shows on hover alone. */}
-      {refusal ? (
-        <p role="alert" style={{ color: 'var(--color-text-danger)' }}>
-          {refusal}
-        </p>
-      ) : null}
       {value && !disabled ? (
         <Button
           buttonStyle="secondary"

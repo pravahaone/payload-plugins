@@ -13,6 +13,7 @@ import {
   useListDrawer,
   usePayloadAPI,
   useRouter,
+  toast,
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
@@ -167,15 +168,12 @@ export function AllocatePanel() {
     collectionSlugs: [usersSlug as CollectionSlug],
   })
 
-  // An action posted to the inbox row; what it came to replaces the panel,
-  // and the row is read again. One of the panel's actions at a time:
+  // An action posted to the inbox row; what it came to is a toast, as
+  // Payload's plugins report theirs, and the row is read again. One of the panel's actions at a time:
   // reopen, set aside, allocate. The pending state is React's transition,
   // as Payload's own plugins keep theirs: the panel asks its site for no
   // query client.
   const [busy, startSending] = useTransition()
-  const [notice, setNotice] = useState<null | string>(null)
-  const [failure, setFailure] = useState<unknown>(null)
-  const error = formError(failure, t('payment:inbox.failed'))
 
   if (!id) return null
 
@@ -186,8 +184,6 @@ export function AllocatePanel() {
     done: string,
   ) => {
     if (busy) return
-    setNotice(null)
-    setFailure(null)
     startSending(async () => {
       try {
         const response = await requests.post(api(path), {
@@ -198,25 +194,17 @@ export function AllocatePanel() {
           const data: unknown = await response.json().catch(() => null)
           throw new FormRefusal(refusalOf(data) ?? t('payment:inbox.failed'))
         }
-        setNotice(done)
+        toast.success(done)
         setOutcome(next)
         setPicked({})
         setReason('')
         router.refresh()
       } catch (caught) {
-        setFailure(caught)
+        toast.error(formError(caught, t('payment:inbox.failed')))
       }
     })
   }
 
-  const status_ = (
-    <div aria-live="polite" role="status">
-      {notice ? <p style={{ margin: 0 }}>{notice}</p> : null}
-      {error ? (
-        <p style={{ color: 'var(--color-text-danger)', margin: 0 }}>{error}</p>
-      ) : null}
-    </div>
-  )
   const box: React.CSSProperties = {
     border: '1px solid var(--color-border)',
     borderRadius: 'var(--radius-medium)',
@@ -230,9 +218,7 @@ export function AllocatePanel() {
     margin: 0,
   }
 
-  if (state === 'allocated') {
-    return notice ? <div style={box}>{status_}</div> : null
-  }
+  if (state === 'allocated') return null
 
   if (state === 'ignored') {
     return (
@@ -242,7 +228,6 @@ export function AllocatePanel() {
             {t('payment:inbox.ignoredBecause', { reason: ignoredReason })}
           </p>
         ) : null}
-        {status_}
         <div>
           <Button
             buttonStyle="secondary"
@@ -301,12 +286,7 @@ export function AllocatePanel() {
   )
 
   if (refund) {
-    return (
-      <div style={box}>
-        {setAside}
-        {status_}
-      </div>
-    )
+    return <div style={box}>{setAside}</div>
   }
 
   const candidates = suggestions?.candidates ?? []
@@ -527,7 +507,6 @@ export function AllocatePanel() {
         </div>
       ) : null}
       {setAside}
-      {status_}
     </div>
   )
 }
