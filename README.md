@@ -84,6 +84,9 @@ PostgreSQL server; `pnpm test:int` runs them.
 a release is cut. `AI_POLICY.md` is the policy on AI tools, and
 `SECURITY.md` says how to report a vulnerability.
 
+`AGENTS.md` is the guide for coding agents: the layout, the commands and the
+rules a plugin follows.
+
 ## License
 
 MIT; see `LICENSE`.
