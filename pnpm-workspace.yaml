@@ -13,16 +13,16 @@ catalog:
   '@types/node': ^26.6.6
   '@types/react': 19.3.0
   '@types/react-dom': 19.3.0
-  next: 16.4.5
-  '@playwright/test': ^1.64.1
+  next: 16.4.6
+  '@playwright/test': ^1.65.1
   react: 19.3.1
   react-dom: 19.3.1
   # Email components and the preview CLI ship together in this one package.
-  react-email: 6.11.6
+  react-email: 6.11.16
   '@swc/cli': ^0.8.2
   '@swc/core': ^1.16.22
   '@tanstack/react-pacer': ^0.24.1
-  '@tanstack/react-query': ^5.106.1
+  '@tanstack/react-query': ^5.108.0
   bowser: ^2.15.0
   # Reading a job's cron schedule (payment's bank feed). Exact, Payload's
   # own, as a library a workspace shares with Payload enters.
@@ -39,16 +39,16 @@ catalog:
   fflate: ^0.8.3
   # The DOM a unit test renders into, where one renders a page.
   happy-dom: ^21.0.4
-  intl-messageformat: ^12.1.4
+  intl-messageformat: ^12.2.0
   # Google Wallet's save link (the reservation module's tickets) signs its JWT
   # with it; Better Auth already brings it, so the two share one copy.
-  jose: ^6.2.15
+  jose: ^6.2.17
   # Google's address metadata (libaddressinput's data) for the address forms.
   # Exact: a 0.x package with one maintainer, so a bump is read, not taken.
   lib-address: 0.7.0
-  libphonenumber-js: ^1.13.15
-  lucide-react: ^1.69.0
-  next-intl: ^4.14.9
+  libphonenumber-js: ^1.13.16
+  lucide-react: ^1.75.0
+  next-intl: ^4.15.1
   # The one QR library (the tickets', the letters' and the labels' codes); jsqr reads one and jsbarcode draws a barcode, other jobs.
   qrcode: 1.5.4
   '@types/qrcode': 1.5.6
@@ -56,31 +56,31 @@ catalog:
   sharp: ^0.35.5
   stripe: ^23.1.0
   # Stripe.js: the store's card form and the bank feed's account link.
-  '@stripe/stripe-js': ^10.2.1
-  tailwindcss: ^4.3.4
+  '@stripe/stripe-js': ^10.3.0
+  tailwindcss: ^4.3.5
   # A calendar file's VTIMEZONE, from the current zone rules: Outlook reads
   # no IANA name without one.
-  timezones-ical-library: ^2.4.0
-  vitest: ^5.1.0
+  timezones-ical-library: ^3.0.0
+  vitest: ^5.1.1
   zod: ^4.6.7
   # Exact: a prerelease on its `next` tag, the line for Payload 4.
-  payload-reserve: 4.4.2
+  payload-reserve: 5.0.0-next.0
   # Exact: its peer range still names Payload 3 and is overridden to the
   # catalog below; a patch, when one is needed, is keyed to this version.
   '@elghaied/payload-plugin-sms': 0.5.0
-  knip: 6.44.1
+  knip: 6.46.0
   # Exact: a 0.x formatter whose output a bump can change across the tree.
-  oxfmt: 0.76.0
-  eslint-plugin-boundaries: 7.4.2
+  oxfmt: 0.79.0
+  eslint-plugin-boundaries: 7.4.4
   # A class string against the stylesheet (`tools/oxlint-config`): a class
   # Tailwind does not know, two that contradict, one twice, a v3 name, and
   # the canonical form Tailwind's own `canonicalizeCandidates` gives. Exact,
   # as a 4.x library whose rules read Tailwind's internals.
-  eslint-plugin-better-tailwindcss: 4.10.0
+  eslint-plugin-better-tailwindcss: 4.11.0
   # Exact, as the formatter: a linter's or its type checker's bump can
   # change what the tree is held to.
-  oxlint: 1.91.0
-  oxlint-tsgolint: 7.0.2006
+  oxlint: 1.94.0
+  oxlint-tsgolint: 7.0.2007
 
 catalogs:
   # What a module asks of its site, each range written once so every module
@@ -90,56 +90,56 @@ catalogs:
   # `canary` and takes up again at the first release candidate.
   peers:
     '@date-fns/tz': ^1.5.0
-    '@payloadcms/plugin-ecommerce': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-form-builder': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-redirects': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-search': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-seo': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/richtext-lexical': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/transformer-sharp': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/translations': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/ui': '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-ecommerce': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-form-builder': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-redirects': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-search': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-seo': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/richtext-lexical': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/transformer-sharp': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/translations': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/ui': '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@tanstack/react-query': ^5.104.1
     lib-address: ^0.7.0
     libphonenumber-js: ^1.13.14
     # Payload's admin asks 16.4.5 or later.
     next: ^16.4.5
     next-intl: ^4.14.9
-    payload: '>=4.0.0-beta.7 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    payload: '>=4.0.0-beta.10 <4.0.0-canary || >=4.0.0-rc.0 <5'
     react: ^19
     react-dom: ^19
   # Payload is pinned to one prerelease build across every package that
   # consumes it: a beta, or a per-commit `internal` build of `main` when one
   # carries changes Pravaha needs before the next beta.
   payload:
-    payload: 4.0.0-beta.7
-    '@payloadcms/db-postgres': 4.0.0-beta.7
-    '@payloadcms/email-nodemailer': 4.0.0-beta.7
-    '@payloadcms/next': 4.0.0-beta.7
-    '@payloadcms/plugin-ecommerce': 4.0.0-beta.7
-    '@payloadcms/plugin-form-builder': 4.0.0-beta.7
-    '@payloadcms/plugin-redirects': 4.0.0-beta.7
-    '@payloadcms/plugin-search': 4.0.0-beta.7
-    '@payloadcms/plugin-seo': 4.0.0-beta.7
-    '@payloadcms/richtext-lexical': 4.0.0-beta.7
-    '@payloadcms/transformer-sharp': 4.0.0-beta.7
-    '@payloadcms/translations': 4.0.0-beta.7
-    '@payloadcms/ui': 4.0.0-beta.7
+    payload: 4.0.0-beta.10
+    '@payloadcms/db-postgres': 4.0.0-beta.10
+    '@payloadcms/email-nodemailer': 4.0.0-beta.10
+    '@payloadcms/next': 4.0.0-beta.10
+    '@payloadcms/plugin-ecommerce': 4.0.0-beta.10
+    '@payloadcms/plugin-form-builder': 4.0.0-beta.10
+    '@payloadcms/plugin-redirects': 4.0.0-beta.10
+    '@payloadcms/plugin-search': 4.0.0-beta.10
+    '@payloadcms/plugin-seo': 4.0.0-beta.10
+    '@payloadcms/richtext-lexical': 4.0.0-beta.10
+    '@payloadcms/transformer-sharp': 4.0.0-beta.10
+    '@payloadcms/translations': 4.0.0-beta.10
+    '@payloadcms/ui': 4.0.0-beta.10
   # Better Auth and the Payload adapter over it move together, pinned
   # exactly: the adapter peers a Better Auth range. The adapter's Payload 4
   # line is a prerelease on its `next` tag, from its `payload-4` branch.
   auth:
-    better-auth: 1.7.18
-    '@better-auth/passkey': 1.7.18
+    better-auth: 1.7.26
+    '@better-auth/passkey': 1.7.26
     # The adapter's API-key peer, at Better Auth's own version.
-    '@better-auth/api-key': 1.7.18
+    '@better-auth/api-key': 1.7.26
     # The server's error messages in the request's language.
-    '@better-auth/i18n': 1.7.18
-    '@delmaredigital/payload-better-auth': 0.40.0-next.1
+    '@better-auth/i18n': 1.7.26
+    '@delmaredigital/payload-better-auth': 0.40.0-next.2
     # The sign-in and security screens' library: its registry items (under
     # the binding's `src/profile/better-auth-ui/`) are generated against this
     # version, its latest.
-    '@better-auth-ui/core': 1.7.33
+    '@better-auth-ui/core': 1.7.34
 
 # Dependencies permitted to run install scripts (pnpm >= 10 blocks the rest).
 allowBuilds:

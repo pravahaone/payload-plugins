@@ -243,6 +243,10 @@ const stays = (
     // on its own `allowGuestBooking`.
     allowGuestBooking: true,
     cancellationNoticePeriod: 0,
+    // A stay may be placed in a room that does not list its type when none
+    // that does is free; the coordinator settles room and type on
+    // confirming (`placeStay`).
+    enforceServiceMatch: false,
     // A stay keeps the departure its guest asked for (every stay type is
     // flexible, below), up to the longest stay.
     maxFlexibleDuration: LONGEST_STAY_NIGHTS * MINUTES_A_NIGHT,

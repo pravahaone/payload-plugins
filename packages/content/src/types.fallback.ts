@@ -73,6 +73,8 @@ export interface MediaUntyped {
   filesize?: number | null
   width?: number | null
   height?: number | null
+  _stored?: boolean | null
+  _transforms?: Record<string, unknown> | null
   original?: {
     filename?: string | null
     url?: string | null
@@ -82,6 +84,7 @@ export interface MediaUntyped {
     height?: number | null
     prefix?: string | null
     _objectKey?: string | null
+    _stored?: boolean | null
   }
   focalX?: number | null
   focalY?: number | null
@@ -95,6 +98,7 @@ export interface MediaUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     square?: {
       url?: string | null
@@ -105,6 +109,7 @@ export interface MediaUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     small?: {
       url?: string | null
@@ -115,6 +120,7 @@ export interface MediaUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     medium?: {
       url?: string | null
@@ -125,6 +131,7 @@ export interface MediaUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     large?: {
       url?: string | null
@@ -135,6 +142,7 @@ export interface MediaUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     xlarge?: {
       url?: string | null
@@ -145,6 +153,7 @@ export interface MediaUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     og?: {
       url?: string | null
@@ -155,6 +164,7 @@ export interface MediaUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
   }
 }
@@ -223,6 +233,8 @@ export interface AlbumPhotoUntyped {
   filesize?: number | null
   width?: number | null
   height?: number | null
+  _stored?: boolean | null
+  _transforms?: Record<string, unknown> | null
   original?: {
     filename?: string | null
     url?: string | null
@@ -232,6 +244,7 @@ export interface AlbumPhotoUntyped {
     height?: number | null
     prefix?: string | null
     _objectKey?: string | null
+    _stored?: boolean | null
   }
   focalX?: number | null
   focalY?: number | null
@@ -245,6 +258,7 @@ export interface AlbumPhotoUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     square?: {
       url?: string | null
@@ -255,6 +269,7 @@ export interface AlbumPhotoUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     small?: {
       url?: string | null
@@ -265,6 +280,7 @@ export interface AlbumPhotoUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     medium?: {
       url?: string | null
@@ -275,6 +291,7 @@ export interface AlbumPhotoUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     large?: {
       url?: string | null
@@ -285,6 +302,7 @@ export interface AlbumPhotoUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
     xlarge?: {
       url?: string | null
@@ -295,6 +313,7 @@ export interface AlbumPhotoUntyped {
       filename?: string | null
       prefix?: string | null
       _objectKey?: string | null
+      _stored?: boolean | null
     }
   }
 }

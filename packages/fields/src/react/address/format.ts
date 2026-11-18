@@ -209,7 +209,6 @@ export const useAddressFormatsLoaded = (countries: readonly string[]) => {
       if (live) setLoaded(wanted)
     })
     return () => {
-      // oxlint-disable-next-line react/immutability -- a cleanup flag, reported by oxlint 1.91 only
       live = false
     }
   }, [wanted])

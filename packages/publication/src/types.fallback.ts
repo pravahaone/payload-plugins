@@ -136,6 +136,8 @@ export interface PublicationFileUntyped {
   filesize?: number | null
   width?: number | null
   height?: number | null
+  _stored?: boolean | null
+  _transforms?: Record<string, unknown> | null
   original?: {
     filename?: string | null
     url?: string | null
@@ -145,6 +147,7 @@ export interface PublicationFileUntyped {
     height?: number | null
     prefix?: string | null
     _objectKey?: string | null
+    _stored?: boolean | null
   }
   focalX?: number | null
   focalY?: number | null

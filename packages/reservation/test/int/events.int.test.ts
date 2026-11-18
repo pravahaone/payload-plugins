@@ -56,6 +56,11 @@ import { approveRegistrationEndpoint } from '../../src/endpoints/registration-ap
 import { changeRegistrationEndpoint } from '../../src/endpoints/registration-change'
 import { requestRegistrationEndpoint } from '../../src/endpoints/registration-request'
 import { vouchRegistrationEndpoint } from '../../src/endpoints/registration-vouch'
+import { requestReservationEndpoint } from '../../src/endpoints/request'
+import {
+  stayHousesEndpoint,
+  stayPricingEndpoint,
+} from '../../src/endpoints/stay-pricing'
 import { ticketQrEndpoint } from '../../src/endpoints/ticket-qr'
 import {
   appleWalletEndpoint,
@@ -63,6 +68,10 @@ import {
   walletBadgeEndpoint,
   walletIconEndpoint,
 } from '../../src/endpoints/ticket-wallet'
+import {
+  cancelVisitorStayEndpoint,
+  viewVisitorStayEndpoint,
+} from '../../src/endpoints/visitor-stay'
 import { walkInEndpoint } from '../../src/endpoints/walk-in'
 import {
   CANCEL_WITH_EVENT_TASK,
@@ -84,7 +93,11 @@ import { RESERVATION_STRIPE_WEBHOOKS } from '../../src/server/checkout'
 import { checkInOf, checkInEventsOf } from '../../src/server/event-check-in'
 import { eventServer } from '../../src/server/events'
 import { REGISTRATIONS_TARGET } from '../../src/server/inbox-target'
-import { bookLinkedStay, LINKED_STAY_TASK } from '../../src/server/lodging'
+import {
+  bookLinkedStay,
+  LINKED_STAY_TASK,
+  syncLinkedStayParty,
+} from '../../src/server/lodging'
 import {
   paymentReminderAt,
   remindPayment,
@@ -99,12 +112,14 @@ import {
   registrationOpen,
 } from '../../src/server/registration-placement'
 import { remindRegistration } from '../../src/server/reminder'
+import { placeStay } from '../../src/server/stay-placement'
 import {
   computeTicketCode,
   resolveTicketCode,
   ticketLinkKey,
 } from '../../src/server/ticket-code'
 import { lockRegistrationToSettle } from '../../src/server/vouch'
+import { freezeWaiver } from '../../src/server/waiver'
 import { GOOGLE_SAVE_URL } from '../../src/server/wallet/google'
 import { testWalletOptions } from '../../src/testing'
 import type { Event, Registration } from '../../src/types'
@@ -1721,6 +1736,468 @@ describe('lodging', () => {
     })
   })
 
+  it('answers a stay request with the stay as the member may read it, its departure as asked', async () => {
+    const member = await createUser([])
+    const start = new Date(Date.now() + 2400 * 3_600_000)
+    const departure = new Date(start.getTime() + 2 * 86_400_000).toISOString()
+    const answer = await call(requestReservationEndpoint, {
+      body: {
+        endTime: departure,
+        locationId,
+        party: [],
+        startTime: start.toISOString(),
+        waiverAccepted: true,
+      },
+      user: member,
+    })
+    expect(answer.status).toBe(201)
+    expectNoAccount(answer.body)
+    expect(answer.body.customer).toBe(member.id)
+    // Two nights stay two nights: every stay type keeps the guest's dates.
+    expect(answer.body.endTime).toBe(departure)
+
+    const tooLong = await call(requestReservationEndpoint, {
+      body: {
+        endTime: new Date(start.getTime() + 31 * 86_400_000).toISOString(),
+        locationId,
+        party: [],
+        startTime: start.toISOString(),
+        waiverAccepted: true,
+      },
+      user: member,
+    })
+    expect(tooLong).toMatchObject({
+      message: 'A stay can be booked for up to 30 nights.',
+      status: 400,
+    })
+  })
+
+  it('takes a stay request from a visitor as the guest they name, and one paid online only from an account', async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-visitor-stay-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    const address = `staying-visitor-${stamp}@example.test`
+    const start = new Date(Date.now() + 2450 * 3_600_000)
+    const ask = (locationOf: number | string) =>
+      call(requestReservationEndpoint, {
+        body: {
+          endTime: new Date(start.getTime() + 2 * 86_400_000).toISOString(),
+          guest: { email: address, name: 'Sol Stayer' },
+          locale: 'es',
+          locationId: locationOf,
+          party: [],
+          startTime: start.toISOString(),
+          waiverAccepted: true,
+        },
+        user: null,
+      })
+    try {
+      const answer = await ask(locationId)
+      expect(answer.status).toBe(201)
+      const stay = await payload.findByID({
+        collection: 'reservations',
+        depth: 0,
+        id: answer.body.id,
+        overrideAccess: true,
+      })
+      expect(stay).toMatchObject({
+        guest: { email: address, locale: 'es', name: 'Sol Stayer' },
+        status: 'pending',
+      })
+      expect(stay.customer ?? null).toBeNull()
+      // Told in their language, and pointed at no account page.
+      const [received] = await mailTo(sinkDir, address)
+      expect(received?.text).not.toMatch(/account\/reservations/)
+
+      // The mail opens the stay by its link: its key
+      // reads and cancels it; the id alone, or another key, finds nothing.
+      const link = /\/es\/stays\/([^?\s]+)\?key=([\w-]+)/.exec(
+        received?.text ?? '',
+      )
+      expect(link?.[1]).toBe(String(stay.id))
+      const byLink = (
+        endpoint: typeof viewVisitorStayEndpoint,
+        id: number | string,
+        key?: string,
+      ) =>
+        call(endpoint as never, {
+          body: null,
+          query: key ? { key } : {},
+          routeParams: { id: String(id) },
+          user: null,
+        })
+      const key = link![2]!
+      expect((await byLink(viewVisitorStayEndpoint, stay.id)).status).toBe(404)
+      expect(
+        (await byLink(viewVisitorStayEndpoint, stay.id, `${key}A`)).status,
+      ).toBe(404)
+      const shown = await byLink(viewVisitorStayEndpoint, stay.id, key)
+      expect(shown.body).toMatchObject({ guestCount: 1, status: 'pending' })
+      // The guest's own details stay out of what the link shows.
+      expect(shown.body.guest).toBeUndefined()
+      // An account that claims the stay at its address leaves the key
+      // opening it: the key proves the mail was received.
+      await payload.db.updateOne({
+        collection: 'reservations',
+        data: { customer: (await createUser([])).id },
+        id: stay.id,
+      })
+      expect((await byLink(viewVisitorStayEndpoint, stay.id, key)).status).toBe(
+        200,
+      )
+      const cancelled = await byLink(cancelVisitorStayEndpoint, stay.id, key)
+      expect(cancelled).toMatchObject({ body: { status: 'cancelled' } })
+      // The write after a claim drops the guest the account replaced.
+      const after = await payload.findByID({
+        collection: 'reservations',
+        depth: 0,
+        id: stay.id,
+        overrideAccess: true,
+      })
+      expect(after.guest?.email ?? null).toBeNull()
+
+      // A stay already begun is past the window for the link as for a
+      // member, where a job's cancel is not.
+      const late = await ask(locationId)
+      expect(late.status).toBe(201)
+      await payload.db.updateOne({
+        collection: 'reservations',
+        data: { startTime: new Date(Date.now() - 3_600_000).toISOString() },
+        id: late.body.id,
+      })
+      const lateKey = (await mailTo(sinkDir, address))
+        .map(
+          (sent) =>
+            new RegExp(
+              `/es/stays/${String(late.body.id)}\\?key=([\\w-]+)`,
+            ).exec(sent.text)?.[1],
+        )
+        .find(Boolean)
+      expect(lateKey).toBeTruthy()
+      const refused = await byLink(
+        cancelVisitorStayEndpoint,
+        late.body.id,
+        lateKey,
+      )
+      expect(refused.refusal?.key).toBe('reservation.refusals.tooLateToCancel')
+      // Moved to now, it would hold the room the suites after it book.
+      await payload.db.updateOne({
+        collection: 'reservations',
+        data: { status: 'cancelled' },
+        id: late.body.id,
+      })
+    } finally {
+      mail.sink = previousSink
+    }
+
+    const paidNow = await payload.create({
+      collection: 'stay-types',
+      data: {
+        active: true,
+        duration: 60,
+        name: `Paid now ${stamp}`,
+        pricing: {
+          amount: 5000,
+          currency: 'usd',
+          mode: 'fixed',
+          settlement: 'now',
+          unit: 'per-party-per-night',
+        },
+        waiver: waiverId,
+      } as never,
+      overrideAccess: true,
+    })
+    const online = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Paid-online house ${stamp}`,
+        slug: `paid-online-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'stay-rooms',
+      data: {
+        active: true,
+        location: online.id,
+        name: `Paid room ${stamp}`,
+        quantity: 1,
+        services: [paidNow.id],
+      } as never,
+      overrideAccess: true,
+    })
+    const refused = await ask(online.id)
+    expect(refused.status).toBe(400)
+    expect(refused.refusal?.key).toBe('reservation.refusals.signInToPayOnline')
+  })
+
+  it('quotes a guest who stays without charge nothing, for the whole party, and marks the stay so', async () => {
+    const priced = await payload.create({
+      collection: 'stay-types',
+      data: {
+        active: true,
+        duration: 60,
+        name: `Priced ${stamp}`,
+        pricing: {
+          amount: 5000,
+          currency: 'usd',
+          mode: 'fixed',
+          settlement: 'on-arrival',
+          unit: 'per-person-per-night',
+        },
+        waiver: waiverId,
+      } as never,
+      overrideAccess: true,
+    })
+    try {
+      const volunteer = await createUser(['reservation:free-stay'])
+      const member = await createUser([])
+      const priceFor = async (user: User) =>
+        (
+          await call(stayPricingEndpoint as never, {
+            body: null,
+            query: { stayType: String(priced.id) },
+            user,
+          })
+        ).body?.pricing
+      expect(await priceFor(member)).toMatchObject({ amount: 5000 })
+      expect(await priceFor(volunteer)).toBeNull()
+
+      const start = new Date(Date.now() + 2600 * 3_600_000)
+      const answer = await call(requestReservationEndpoint, {
+        body: {
+          endTime: new Date(start.getTime() + 3 * 86_400_000).toISOString(),
+          locationId,
+          party: [{ ageGroup: 'adult', gender: 'female', name: 'Companion' }],
+          startTime: start.toISOString(),
+          waiverAccepted: true,
+        },
+        user: volunteer,
+      })
+      expect(answer.status).toBe(201)
+      expect(answer.body).toMatchObject({
+        freeStay: true,
+        payment: { amountAgreed: 0, status: 'none' },
+        status: 'pending',
+      })
+    } finally {
+      await payload.update({
+        collection: 'stay-types',
+        data: { active: false } as never,
+        id: priced.id,
+        overrideAccess: true,
+      })
+    }
+  })
+
+  it("lists the houses that take stays, quotes the chosen house's price, and follows the type its coordinator settles", async () => {
+    const member = await createUser([])
+    const typeAt = (name: string, amount: number) =>
+      payload.create({
+        collection: 'stay-types',
+        data: {
+          active: true,
+          duration: 60,
+          name: `${name} ${stamp}`,
+          pricing: {
+            amount,
+            currency: 'usd',
+            mode: 'fixed',
+            settlement: 'on-arrival',
+            unit: 'per-party-per-night',
+          },
+          waiver: waiverId,
+        } as never,
+        overrideAccess: true,
+      })
+    const guestRoom = await typeAt('Guest room', 5000)
+    const suite = await typeAt('Suite', 8000)
+    const house = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Two-type house ${stamp}`,
+        slug: `two-type-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const roomless = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Roomless ${stamp}`,
+        slug: `roomless-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    for (const type of [guestRoom, suite]) {
+      await payload.create({
+        collection: 'stay-rooms',
+        data: {
+          active: true,
+          location: house.id,
+          name: `${type.name} room`,
+          quantity: 1,
+          services: [type.id],
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    try {
+      const listed = (
+        await call(stayHousesEndpoint as never, { body: null, user: member })
+      ).body as {
+        docs: {
+          id: number | string
+          stayTypes: { name: string; pricing: { amount?: number } | null }[]
+        }[]
+      }
+      const houseOf = (id: number | string) =>
+        listed.docs.find((row) => String(row.id) === String(id))
+      // A house with no room is not offered.
+      expect(houseOf(roomless.id)).toBeUndefined()
+      expect(houseOf(locationId)?.stayTypes.map((type) => type.name)).toEqual([
+        `Bunk ${stamp}`,
+      ])
+      // Each type names its waiver's page, for the form to link.
+      const { slug: waiverSlug } = await payload.findByID({
+        collection: 'legal-documents',
+        id: waiverId,
+        depth: 0,
+        overrideAccess: true,
+      })
+      expect(houseOf(house.id)?.stayTypes).toMatchObject([
+        { name: `Guest room ${stamp}`, pricing: { amount: 5000 }, waiverSlug },
+        { name: `Suite ${stamp}`, pricing: { amount: 8000 }, waiverSlug },
+      ])
+
+      // The request takes the first by name, at its price for the nights.
+      const start = new Date(Date.now() + 2800 * 3_600_000)
+      const answer = await call(requestReservationEndpoint, {
+        body: {
+          endTime: new Date(start.getTime() + 2 * 86_400_000).toISOString(),
+          locationId: house.id,
+          party: [],
+          startTime: start.toISOString(),
+          waiverAccepted: true,
+        },
+        user: member,
+      })
+      expect(answer.status).toBe(201)
+      const id = answer.body.id as number | string
+      const requested = await payload.findByID({
+        collection: 'reservations',
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })
+      expect(String(requested.service)).toBe(String(guestRoom.id))
+      expect(requested.payment?.amountAgreed).toBe(10000)
+
+      // Its coordinator settles the suite, and the price follows.
+      const settled = await payload.update({
+        collection: 'reservations',
+        data: { service: suite.id } as never,
+        id,
+        overrideAccess: true,
+      })
+      expect(settled.payment?.amountAgreed).toBe(16000)
+    } finally {
+      for (const type of [guestRoom, suite]) {
+        await payload.update({
+          collection: 'stay-types',
+          data: { active: false } as never,
+          id: type.id,
+          overrideAccess: true,
+        })
+      }
+    }
+  })
+
+  it('quotes a stay at a house of several types at the least its type allows, never at nothing', async () => {
+    const member = await createUser([])
+    const typeAt = (name: string, pricing: Record<string, unknown>) =>
+      payload.create({
+        collection: 'stay-types',
+        data: {
+          active: true,
+          duration: 60,
+          name: `${name} ${stamp}`,
+          pricing: {
+            currency: 'usd',
+            settlement: 'on-arrival',
+            unit: 'per-party-per-night',
+            ...pricing,
+          },
+          waiver: waiverId,
+        } as never,
+        overrideAccess: true,
+      })
+    // First by name: the type a request takes.
+    const cabin = await typeAt('A cabin', {
+      maximum: 9000,
+      minimum: 3000,
+      mode: 'sliding',
+    })
+    const tent = await typeAt('B tent', { amount: 1000, mode: 'fixed' })
+    const house = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Scale house ${stamp}`,
+        slug: `scale-house-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    for (const type of [cabin, tent]) {
+      await payload.create({
+        collection: 'stay-rooms',
+        data: {
+          active: true,
+          location: house.id,
+          name: `${type.name} room`,
+          quantity: 1,
+          services: [type.id],
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    try {
+      const start = new Date(Date.now() + 2900 * 3_600_000)
+      const answer = await call(requestReservationEndpoint, {
+        body: {
+          endTime: new Date(start.getTime() + 2 * 86_400_000).toISOString(),
+          locationId: house.id,
+          party: [],
+          startTime: start.toISOString(),
+          waiverAccepted: true,
+        },
+        user: member,
+      })
+      expect(answer.status).toBe(201)
+      const stored = await payload.findByID({
+        collection: 'reservations',
+        depth: 0,
+        id: answer.body.id,
+        overrideAccess: true,
+      })
+      expect(String(stored.service)).toBe(String(cabin.id))
+      // Two nights at the scale's least.
+      expect(stored.payment?.amountAgreed).toBe(6000)
+    } finally {
+      for (const type of [cabin, tent]) {
+        await payload.update({
+          collection: 'stay-types',
+          data: { active: false } as never,
+          id: type.id,
+          overrideAccess: true,
+        })
+      }
+    }
+  })
+
   /** One event per test, each on its own dates: the location has one room. */
   const withLodging = async (
     offer: 'optional' | 'required',
@@ -2157,6 +2634,173 @@ describe('lodging', () => {
     } finally {
       mail.sink = previousSink
     }
+  })
+
+  it('lets a stay on its own and a stay with a registration take the last unit one at a time', async () => {
+    const member = await createUser([])
+    const req = () => createPayloadRequest({ user: member as never, payload })
+    const snapshot = await freezeWaiver(await req(), waiverId)
+    const start = new Date(Date.now() + 3000 * HOUR)
+    const night = (offset: number) =>
+      new Date(start.getTime() + offset * 24 * HOUR).toISOString()
+    const stay = async (context?: { skipReservationHooks: true }) =>
+      placeStay({
+        ...(context ? { context } : {}),
+        data: {
+          customer: member.id,
+          party: [],
+          payment: { amountAgreed: 0, currency: 'usd' },
+          purpose: 'family-visit',
+          waiverAccepted: true,
+        },
+        endTime: night(2),
+        locationId,
+        req: await req(),
+        startTime: night(0),
+        stayTypeId,
+        waiverSnapshotId: snapshot.id,
+      })
+    // Booked with a registration, the stay passes the plugin's checks by;
+    // the room lock is what keeps the two from both taking the room.
+    const outcomes = await Promise.allSettled([
+      stay(),
+      stay({ skipReservationHooks: true }),
+    ])
+    expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1)
+    const refused = outcomes.find((o) => o.status === 'rejected') as
+      | PromiseRejectedResult
+      | undefined
+    expect(String(refused?.reason?.message)).toMatch(/No room is available/)
+  })
+
+  it('counts a shared room by the busiest night, so stays that never meet leave its bed free', async () => {
+    const member = await createUser([])
+    const req = () => createPayloadRequest({ user: member as never, payload })
+    const snapshot = await freezeWaiver(await req(), waiverId)
+    const dorm = await payload.create({
+      collection: 'locations',
+      data: { name: `Dorm ${stamp}`, slug: `dorm-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'stay-rooms',
+      data: {
+        active: true,
+        location: dorm.id,
+        name: `Dorm room ${stamp}`,
+        quantity: 2,
+        services: [stayTypeId],
+      } as never,
+      overrideAccess: true,
+    })
+    const start = new Date(Date.now() + 3200 * HOUR)
+    const night = (offset: number) =>
+      new Date(start.getTime() + offset * 24 * HOUR).toISOString()
+    // Requested on its own, so the plugin's own check runs as well.
+    const stay = async (from: number, to: number) =>
+      placeStay({
+        data: {
+          customer: member.id,
+          party: [],
+          payment: { amountAgreed: 0, currency: 'usd' },
+          purpose: 'family-visit',
+          waiverAccepted: true,
+        },
+        endTime: night(to),
+        locationId: dorm.id,
+        req: await req(),
+        startTime: night(from),
+        stayTypeId,
+        waiverSnapshotId: snapshot.id,
+      })
+
+    await stay(0, 2)
+    await stay(2, 4)
+    await expect(stay(0, 4)).resolves.toBeTruthy()
+    await expect(stay(1, 3)).rejects.toThrow(/No room is available/)
+  })
+  it('counts the people in a room shared by the bed, on every path that places or grows a stay', async () => {
+    const member = await createUser([])
+    const req = () => createPayloadRequest({ user: member as never, payload })
+    const snapshot = await freezeWaiver(await req(), waiverId)
+    const house = await payload.create({
+      collection: 'locations',
+      data: { name: `Bunkhouse ${stamp}`, slug: `bunkhouse-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    for (const name of ['East', 'West']) {
+      await payload.create({
+        collection: 'stay-rooms',
+        data: {
+          active: true,
+          capacityMode: 'per-guest',
+          location: house.id,
+          name: `${name} bunks ${stamp}`,
+          quantity: 4,
+          services: [stayTypeId],
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    const start = new Date(Date.now() + 3400 * HOUR).toISOString()
+    const end = new Date(Date.now() + 3448 * HOUR).toISOString()
+    const stay = async (guests: number, context?: Record<string, unknown>) =>
+      placeStay({
+        ...(context ? { context } : {}),
+        data: {
+          customer: member.id,
+          party: party(guests - 1),
+          payment: { amountAgreed: 0, currency: 'usd' },
+          purpose: 'family-visit',
+          waiverAccepted: true,
+        },
+        endTime: end,
+        locationId: house.id,
+        req: await req(),
+        startTime: start,
+        stayTypeId,
+        waiverSnapshotId: snapshot.id,
+      })
+
+    const three = await stay(3)
+    // Two more do not fit beside three in four beds: the other room is free.
+    const two = await stay(2)
+    expect(idOf(two.resource)).not.toBe(idOf(three.resource))
+    // A stay booked with an event passes the plugin's check by; three more
+    // fit neither room.
+    await expect(stay(3, { skipReservationHooks: true })).rejects.toThrow(
+      /No room is available/,
+    )
+    // A registration's party that grows is held to the beds left.
+    const grow = async (guests: number) => {
+      const write = await req()
+      await initTransaction(write)
+      try {
+        await syncLinkedStayParty({
+          req: write,
+          registration: {
+            party: party(guests - 1).map((row) => ({ ...row, needsBed: true })),
+            reservation: two.id,
+          } as never,
+        })
+        await commitTransaction(write)
+      } catch (error) {
+        await killTransaction(write)
+        throw error
+      }
+    }
+    await grow(4)
+    await expect(grow(5)).rejects.toThrow(/No room is available/)
+    expect(
+      (
+        await payload.findByID({
+          collection: 'reservations',
+          depth: 0,
+          id: two.id,
+          overrideAccess: true,
+        })
+      ).guestCount,
+    ).toBe(4)
   })
 })
 

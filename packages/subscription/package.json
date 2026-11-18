@@ -131,7 +131,7 @@
     "@pravahaone/payload-messaging": "workspace:*",
     "@pravahaone/shared": "workspace:*",
     "react-email": "catalog:",
-    "svix": "^2.9.1"
+    "svix": "^2.10.0"
   },
   "devDependencies": {
     "@payloadcms/db-postgres": "catalog:payload",
