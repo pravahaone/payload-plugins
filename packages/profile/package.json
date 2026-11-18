@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-profile",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "The account model for Payload: Better Auth on the users collection, the profile fields, and the account lifecycle from verification to erasure.",
   "keywords": [

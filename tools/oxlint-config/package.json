@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/oxlint-config",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Shared oxlint configurations for this workspace.",
   "license": "MIT",

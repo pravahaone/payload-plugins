@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-translate",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Machine translation for a Payload site's localized content: the sync of every locale against the default one tracked on each document, a job that fills empty locales from the default through a vendor a host passes as an adapter, and a stale badge in the admin.",
   "keywords": [

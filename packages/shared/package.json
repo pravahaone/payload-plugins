@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/shared",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Not a plugin: the support package the @pravahaone Payload plugins share. A refusal and the request client that reads it, a form's refusal, an id and a moment in a zone, browser-safe at its main entry; the server's half beside Payload at ./payload; zone arithmetic at ./zones.",
   "keywords": [
     "payload",
