@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-payment",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Payments for Payload: the card processor as an adapter a host configures, the account's one processor customer, the webhook route every module's handlers register on, the payments inbox for money that arrives outside the processor, and the ways to pay a site publishes, worded in every language.",
   "keywords": [

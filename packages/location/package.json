@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-location",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The places an organization operates from: a public locations collection with an address, phone numbers and a landing page each, a relationship field other modules attach to their content, and the footer listing.",
   "keywords": [

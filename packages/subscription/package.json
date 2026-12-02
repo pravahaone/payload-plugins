@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-subscription",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Subscriptions for Payload: subscribers with per-tag double opt-in consent, linked to an account where there is one, the do-not-mail list, issues that record every send and the job that delivers them in bulk, the provider webhook, and the subscriber pages for a Next.js host.",
   "keywords": [

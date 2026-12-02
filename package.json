@@ -1,6 +1,6 @@
 {
   "name": "payload-plugins",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Payload plugins for sites that take members, gifts, bookings and orders.",
   "homepage": "https://github.com/pravahaone/payload-plugins",
