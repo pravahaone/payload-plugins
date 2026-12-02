@@ -86,6 +86,7 @@ import {
   resolveReservationOptions,
   STAYS_ONLY_PERMISSIONS,
   withOverride,
+  type Permission,
   type ReservationOptions,
   type ResolvedReservationOptions,
 } from './options'
@@ -225,13 +226,14 @@ const flexibleStayField = (field: Field): Field => {
 
 const stays = (
   {
+    access,
     currency,
     gifts,
     ageOfMajority,
     slugs,
     waivers,
   }: ResolvedReservationOptions,
-  _payloadConfig: Config,
+  payloadConfig: Config,
 ): Plugin =>
   payloadReserve({
     // Typed a string, but only ever set as each collection's `admin.group`,
@@ -255,6 +257,30 @@ const stays = (
       schedules: STAY_SCHEDULES_SLUG,
       services: STAY_TYPES_SLUG,
       reservations: RESERVATIONS_SLUG,
+    },
+    // Who the plugin treats as staff, where staff and customers share the
+    // users collection. The site's users carry no role field, so the
+    // plugin is given the site's permissions: whoever looks after bookings or
+    // coordinates stays. The plugin then lets them move a stay's
+    // status, and `enforceApproval` and the collection's access decide
+    // which stays and which moves.
+    // shortcut: payload-reserve asks of a user alone, so a permission gets
+    // the config the plugin was given and no Payload; upgrade when it
+    // hands the request.
+    staff: {
+      isStaff: (user) => {
+        const req = {
+          payload: { config: payloadConfig },
+          user,
+        } as unknown as Parameters<Permission>[0]['req']
+        // A stay coordinator anywhere: which stays is the collection's access.
+        const coordinates = access.coordinateStaysAt({ req })
+        return (
+          access.manageBookings({ req }) === true ||
+          coordinates === true ||
+          (Array.isArray(coordinates) && coordinates.length > 0)
+        )
+      },
     },
     userCollection: slugs.users,
     access: {

@@ -88,6 +88,7 @@ import {
   checkInAnswer,
   checkInRegistration,
   checkInRows,
+  stayCheckInOf,
 } from '../../src/server/check-in-answer'
 import { RESERVATION_STRIPE_WEBHOOKS } from '../../src/server/checkout'
 import { checkInOf, checkInEventsOf } from '../../src/server/event-check-in'
@@ -1710,6 +1711,7 @@ describe('what an endpoint answers with', () => {
 
 describe('lodging', () => {
   let stayTypeId: number | string
+  let roomId: number | string
 
   beforeAll(async () => {
     const stayType = await payload.create({
@@ -1723,7 +1725,7 @@ describe('lodging', () => {
       overrideAccess: true,
     })
     stayTypeId = stayType.id
-    await payload.create({
+    const room = await payload.create({
       collection: 'stay-rooms',
       data: {
         active: true,
@@ -1734,6 +1736,7 @@ describe('lodging', () => {
       } as never,
       overrideAccess: true,
     })
+    roomId = room.id
   })
 
   it('answers a stay request with the stay as the member may read it, its departure as asked', async () => {
@@ -2234,6 +2237,78 @@ describe('lodging', () => {
         })
       : null
   }
+
+  it("books a pending stay for the event's nights with a confirmed registration, the staying party copied", async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-linked-stay-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    const event = await withLodging('optional')
+    const member = await createUser([])
+    const registration = await placeRegistration({
+      customerId: member.id,
+      event,
+      lodging: { requested: true },
+      party: [
+        { ageGroup: 'adult', name: 'Stays', needsBed: true },
+        { ageGroup: 'adult', name: 'Commutes', needsBed: false },
+      ] as never,
+      req: await createPayloadRequest({ user: member as never, payload }),
+      sessionIds: sessionIds(event),
+      waiverAccepted: true,
+    })
+    expect(registration.status).toBe('confirmed')
+    expect(registration.reservation).toBeTruthy()
+    // The bed is acknowledged with the registration, read in the
+    // transaction that is still placing both.
+    expect(
+      (await mailTo(sinkDir, member.email)).map((message) => message.subject),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^We received your stay request/),
+      ]),
+    )
+    mail.sink = previousSink
+
+    const stay = await linkedStay(registration.id)
+    expect(stay?.status).toBe('pending')
+    expect(stay?.purpose).toBe('event-attendance')
+    expect(stay?.registration).toBe(registration.id)
+    expect(stay?.resource).toBe(roomId)
+    expect(stay?.waiverAccepted).toBe(true)
+    expect(stay?.party?.map((row) => row.name)).toEqual(['Stays'])
+    expect(stay?.guestCount).toBe(2)
+    const firstDay = event.sessions![0]!.startTime.slice(0, 10)
+    expect(stay?.startTime.slice(0, 10)).toBe(firstDay)
+    expect(
+      (new Date(stay!.endTime!).getTime() -
+        new Date(stay!.startTime).getTime()) /
+        HOUR,
+    ).toBe(48)
+
+    // The desk shows the bed: the house while its coordinator has not
+    // confirmed it, and the room once they have.
+    const stored = await payload.findByID({
+      collection: 'registrations',
+      depth: 0,
+      id: registration.id,
+      overrideAccess: true,
+    })
+    expect(await stayCheckInOf(payload, stored)).toMatchObject({
+      requested: true,
+      stay: { house: `Hall ${stamp}`, room: null, status: 'pending' },
+    })
+    await payload.update({
+      collection: 'reservations',
+      data: { status: 'confirmed' } as never,
+      id: stay!.id,
+      overrideAccess: true,
+      user: admin as never,
+    })
+    expect(await stayCheckInOf(payload, stored)).toMatchObject({
+      stay: { room: `Dorm ${stamp}`, status: 'confirmed' },
+    })
+  })
 
   it("books a visitor's bed with their party as their own stay, and one paid online only from an account", async () => {
     const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-visitor-bed-'))
