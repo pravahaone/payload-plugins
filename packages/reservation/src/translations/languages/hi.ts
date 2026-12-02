@@ -243,6 +243,8 @@ export const hiTranslations: PluginDefaultTranslationsObject = {
     'statuses.confirmed': 'पक्का',
     'statuses.pending': 'लंबित',
     'statuses.waitlisted': 'प्रतीक्षा-सूची में',
+    'stays.accountDeleteRefused':
+      'इस खाते के प्रवास ({{count}}) अभी भी आने वाली रातों के लिए एक कमरा घेरे हुए हैं। पहले उन्हें रद्द करें, ताकि कमरे खाली हों और उनके अतिथियों को सूचना मिले।',
     'stays.coordinatorDescription':
       'स्वीकृति के बाद इस आरक्षण को सँभालने वाला स्टाफ़ सदस्य। स्टाफ़ तय करता है; इससे कोई अधिकार नहीं मिलता: यहाँ प्रवास की पुष्टि वही करता है जिसके पास इस केंद्र पर प्रवास समन्वयक की भूमिका है।',
     'stays.guestCountDescription':

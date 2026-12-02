@@ -60,6 +60,7 @@ import { enforceApproval } from './hooks/enforce-approval'
 import { enforceCancellationWindow } from './hooks/enforce-cancellation-window'
 import { enforceEditWindow } from './hooks/enforce-edit-window'
 import { expireCheckoutOnCancel } from './hooks/expire-checkout-on-cancel'
+import { followRoomLocation } from './hooks/follow-room-location'
 import { followZoneOnCorrection } from './hooks/follow-zone-on-correction'
 import {
   enforceOccupant,
@@ -67,9 +68,11 @@ import {
   stampWaiverAcceptedBy,
 } from './hooks/hosted-guest'
 import { notifyStayCancelled } from './hooks/notify-stay-cancelled'
+import { notifyStayChanged } from './hooks/notify-stay-changed'
 import { notifyStayConfirmed } from './hooks/notify-stay-confirmed'
+import { refuseWhileStaying } from './hooks/refuse-while-staying'
 import { settleReportWhenPaid } from './hooks/report-ends-when-paid'
-import { requoteOnStayType } from './hooks/requote-on-stay-type'
+import { requoteStay } from './hooks/requote-stay'
 import { resolveStayDeadlineHours } from './hooks/resolve-deadline'
 import { stampCheckOut } from './hooks/stamp-check-out'
 import { stampStayLocation } from './hooks/stamp-stay-location'
@@ -245,6 +248,10 @@ const stays = (
     // on its own `allowGuestBooking`.
     allowGuestBooking: true,
     cancellationNoticePeriod: 0,
+    // A schedule holds every stay to one day's hours, which a stay of
+    // nights never fits, and only a member's own request was held to it:
+    // a room's schedule has no say over stays.
+    enforceSchedule: false,
     // A stay may be placed in a room that does not list its type when none
     // that does is free; the coordinator settles room and type on
     // confirming (`placeStay`).
@@ -282,6 +289,9 @@ const stays = (
         )
       },
     },
+    // The plugin keeps one zone for its admin calendar's days: the site's.
+    // A stay's own nights are its house's (`placeStay`, the request form).
+    timezone: payloadConfig.admin?.timezones?.defaultTimezone ?? 'UTC',
     userCollection: slugs.users,
     access: {
       // A stay is read and changed by its owner, by whoever looks after
@@ -304,6 +314,7 @@ const stays = (
     collectionOverrides: {
       resources: {
         authorship: true,
+        hooks: { afterChange: [followRoomLocation] },
         fields: ({ defaultFields }) => [
           ...defaultFields,
           // Each physical room is its own resource row; allocating a room
@@ -561,7 +572,7 @@ const stays = (
             enforceCancellationWindow({
               resolveDeadlineHours: resolveStayDeadlineHours,
             }),
-            requoteOnStayType,
+            requoteStay,
             derivePaymentStatus,
             stampCheckOut,
           ],
@@ -574,6 +585,7 @@ const stays = (
           afterChange: [
             expireCheckoutOnCancel as never,
             notifyStayConfirmed as never,
+            notifyStayChanged as never,
             notifyStayCancelled as never,
             settleReportWhenPaid as never,
           ],
@@ -744,13 +756,73 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     if (content) addEventField(payloadConfig, resolved)
     fitWriteReport(payloadConfig, resolved, content)
     if (!resolved.stays) return payloadConfig
-    return withoutReserveWrites(
-      await withStayOverrides(
-        await stays(resolved, payloadConfig)(payloadConfig),
-        resolved.overrides,
+    // An account is the site's; that it is not deleted from under a stay
+    // still holding a room is this module's to guard.
+    payloadConfig.collections = payloadConfig.collections.map((collection) =>
+      collection.slug === resolved.slugs.users
+        ? {
+            ...collection,
+            hooks: {
+              ...collection.hooks,
+              beforeDelete: [
+                ...(collection.hooks?.beforeDelete ?? []),
+                refuseWhileStaying,
+              ],
+            },
+          }
+        : collection,
+    )
+    const usersHad = topLevelNames(payloadConfig, resolved.slugs.users)
+    return withoutReserveFields(
+      withoutReserveWrites(
+        await withStayOverrides(
+          await stays(resolved, payloadConfig)(payloadConfig),
+          resolved.overrides,
+        ),
       ),
+      { users: resolved.slugs.users, usersHad },
     )
   },
+})
+
+/** The names of a collection's top-level fields that hold data. */
+const topLevelNames = (config: Config, slug: string): Set<string> =>
+  new Set(
+    (
+      config.collections?.find((collection) => collection.slug === slug)
+        ?.fields ?? []
+    )
+      .filter(fieldAffectsData)
+      .map((field) => field.name),
+  )
+
+/**
+ * Removes fields `payload-reserve` adds that nothing here reads: a free-text
+ * `phone` and `notes` on every account (where the account had neither), which
+ * erasure and the phones list do not reach, and the reservations'
+ * `cancellationToken`, which no mounted route redeems.
+ */
+const withoutReserveFields = (
+  config: Config,
+  { users, usersHad }: { users: string; usersHad: Set<string> },
+): Config => ({
+  ...config,
+  collections: (config.collections ?? []).map((collection) => {
+    const strip =
+      collection.slug === users
+        ? ['phone', 'notes'].filter((name) => !usersHad.has(name))
+        : collection.slug === RESERVATIONS_SLUG
+          ? ['cancellationToken']
+          : []
+    return strip.length === 0
+      ? collection
+      : {
+          ...collection,
+          fields: collection.fields.filter(
+            (field) => !fieldAffectsData(field) || !strip.includes(field.name),
+          ),
+        }
+  }),
 })
 
 /** The site's override of each collection the stays plugin builds, by its slug. */

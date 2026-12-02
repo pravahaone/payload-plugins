@@ -254,6 +254,8 @@ export const frTranslations: PluginDefaultTranslationsObject = {
     'statuses.confirmed': 'Confirmée',
     'statuses.pending': 'En attente',
     'statuses.waitlisted': 'En liste d’attente',
+    'stays.accountDeleteRefused':
+      'Ce compte a des séjours ({{count}}) qui occupent encore une chambre pour des nuits à venir. Annulez-les d’abord, pour libérer les chambres et prévenir leurs hôtes.',
     'stays.coordinatorDescription':
       'Membre du personnel qui s’occupe de cette réservation une fois approuvée. Désigné par le personnel, il ne donne aucun droit : confirme un séjour ici quiconque a le rôle « Coordinateur des séjours » pour ce lieu.',
     'stays.guestCountDescription':

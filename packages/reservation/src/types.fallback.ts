@@ -180,7 +180,6 @@ export interface ReservationUntyped {
     locale?: string | null
     notes?: string | null
   }
-  cancellationToken?: string | null
   startTime: string
   endTime?: string | null
   status?:

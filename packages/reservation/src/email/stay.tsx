@@ -356,9 +356,10 @@ export const sendStayEmail = async ({
       }
     />,
   )
-  // A confirmed stay carries its nights as a calendar file.
+  // A confirmed stay carries its nights as a calendar file, and so does
+  // one whose nights have changed.
   const attachments =
-    kind === 'confirmed'
+    kind === 'confirmed' || kind === 'changed'
       ? [
           {
             content: icsEvent({

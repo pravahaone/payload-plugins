@@ -2201,6 +2201,283 @@ describe('lodging', () => {
     }
   })
 
+  it("takes a member's request for nights in a room that has a schedule", async () => {
+    const member = await createUser([])
+    const house = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Hours house ${stamp}`,
+        slug: `hours-house-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const room = await payload.create({
+      collection: 'stay-rooms',
+      data: {
+        active: true,
+        location: house.id,
+        name: `Hours room ${stamp}`,
+        quantity: 1,
+        services: [stayTypeId],
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'schedules',
+      data: {
+        name: `Office hours ${stamp}`,
+        recurringSlots: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(
+          (day) => ({ day, endTime: '17:00', startTime: '09:00' }),
+        ),
+        resource: room.id,
+        scheduleType: 'recurring',
+      } as never,
+      overrideAccess: true,
+    })
+    const start = new Date(Date.now() + 3600 * 3_600_000)
+    start.setUTCHours(10, 0, 0, 0)
+    const answer = await call(requestReservationEndpoint, {
+      body: {
+        endTime: new Date(start.getTime() + 3 * 86_400_000).toISOString(),
+        locationId: house.id,
+        party: [],
+        startTime: start.toISOString(),
+        waiverAccepted: true,
+      },
+      user: member,
+    })
+    expect(answer.status).toBe(201)
+    expect(
+      (payload.config.admin.custom as { reservationTimezone?: string })
+        ?.reservationTimezone,
+    ).toBe(payload.config.admin.timezones?.defaultTimezone)
+  })
+
+  it('quotes a confirmed stay its guest changes again, and tells staff and the guest', async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-stay-changed-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const member = await createUser([])
+      const req = await createPayloadRequest({ user: member as never, payload })
+      const snapshot = await freezeWaiver(req, waiverId)
+      const nightly = await payload.create({
+        collection: 'stay-types',
+        data: {
+          active: true,
+          duration: 60,
+          name: `Nightly ${stamp}`,
+          pricing: {
+            amount: 4000,
+            currency: 'usd',
+            mode: 'fixed',
+            settlement: 'on-arrival',
+            unit: 'per-party-per-night',
+          },
+          waiver: waiverId,
+        } as never,
+        overrideAccess: true,
+      })
+      const house = await payload.create({
+        collection: 'locations',
+        data: {
+          name: `Lake house ${stamp}`,
+          slug: `lake-house-${stamp}`,
+        } as never,
+        overrideAccess: true,
+      })
+      await payload.create({
+        collection: 'stay-rooms',
+        data: {
+          active: true,
+          location: house.id,
+          name: `Lake room ${stamp}`,
+          quantity: 1,
+          services: [nightly.id],
+        } as never,
+        overrideAccess: true,
+      })
+      const start = new Date(Date.now() + 3800 * HOUR)
+      const night = (n: number) =>
+        new Date(start.getTime() + n * 24 * HOUR).toISOString()
+      const placed = await placeStay({
+        data: {
+          customer: member.id,
+          party: [],
+          payment: { amountAgreed: 8000, currency: 'usd' },
+          purpose: 'family-visit',
+          waiverAccepted: true,
+        },
+        endTime: night(2),
+        locationId: house.id,
+        req,
+        startTime: night(0),
+        stayTypeId: nightly.id,
+        waiverSnapshotId: snapshot.id,
+      })
+      await payload.update({
+        collection: 'reservations',
+        data: { status: 'confirmed' } as never,
+        id: placed.id,
+        overrideAccess: true,
+        user: admin as never,
+      })
+      await deliverQueuedMail(payload)
+      const sent = readdirSync(sinkDir).length
+
+      // The guest stays two nights more.
+      const changed = await payload.update({
+        collection: 'reservations',
+        data: { endTime: night(4) } as never,
+        id: placed.id,
+        overrideAccess: false,
+        user: member as never,
+      })
+      expect(changed.status).toBe('confirmed')
+      expect(changed.payment?.amountAgreed).toBe(16000)
+      await deliverQueuedMail(payload)
+      const after = readdirSync(sinkDir)
+        .sort()
+        .slice(sent)
+        .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
+      const toGuest = after.filter((m: { to: string }) => m.to === member.email)
+      expect(toGuest.map((m: { subject: string }) => m.subject)).toEqual([
+        `Your stay at Lake house ${stamp} has changed`,
+      ])
+      const toStaff = after.filter((m: { subject: string }) =>
+        m.subject.startsWith('Stay changed'),
+      )
+      expect(toStaff.length).toBeGreaterThan(0)
+      expect(toStaff[0].text).toContain('(was')
+    } finally {
+      mail.sink = previousSink
+      // Inactive again, so no other request takes it as its house's type.
+      await payload.update({
+        collection: 'stay-types',
+        data: { active: false } as never,
+        overrideAccess: true,
+        where: { name: { equals: `Nightly ${stamp}` } },
+      })
+    }
+  })
+
+  it('keeps an account, a room and a stay type while a stay still needs them', async () => {
+    const member = await createUser([])
+    const req = await createPayloadRequest({ user: member as never, payload })
+    const snapshot = await freezeWaiver(req, waiverId)
+    const start = new Date(Date.now() + 3900 * HOUR)
+    const stay = await placeStay({
+      data: {
+        customer: member.id,
+        party: [],
+        payment: { amountAgreed: 0, currency: 'usd' },
+        purpose: 'family-visit',
+        waiverAccepted: true,
+      },
+      endTime: new Date(start.getTime() + 24 * HOUR).toISOString(),
+      locationId,
+      req,
+      startTime: start.toISOString(),
+      stayTypeId,
+      waiverSnapshotId: snapshot.id,
+    })
+    await expect(
+      payload.delete({
+        collection: 'users',
+        id: member.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/stays \(1\)/),
+      status: 409,
+    })
+    await expect(
+      payload.delete({
+        collection: 'stay-rooms',
+        id: roomId,
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow()
+    await expect(
+      payload.delete({
+        collection: 'stay-types',
+        id: stayTypeId,
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow()
+    await payload.update({
+      collection: 'reservations',
+      data: { status: 'cancelled' } as never,
+      id: stay.id,
+      overrideAccess: true,
+    })
+    await payload.delete({
+      collection: 'users',
+      id: member.id,
+      overrideAccess: true,
+    })
+  })
+
+  it('moves the stays of a room moved to another location with it', async () => {
+    const member = await createUser([])
+    const req = await createPayloadRequest({ user: member as never, payload })
+    const snapshot = await freezeWaiver(req, waiverId)
+    const [north, south] = await Promise.all(
+      ['North', 'South'].map((name) =>
+        payload.create({
+          collection: 'locations',
+          data: {
+            name: `${name} house ${stamp}`,
+            slug: `${name.toLowerCase()}-house-${stamp}`,
+          } as never,
+          overrideAccess: true,
+        }),
+      ),
+    )
+    const room = await payload.create({
+      collection: 'stay-rooms',
+      data: {
+        active: true,
+        location: north!.id,
+        name: `Moving room ${stamp}`,
+        quantity: 1,
+        services: [stayTypeId],
+      } as never,
+      overrideAccess: true,
+    })
+    const start = new Date(Date.now() + 4000 * HOUR)
+    const stay = await placeStay({
+      data: {
+        customer: member.id,
+        party: [],
+        payment: { amountAgreed: 0, currency: 'usd' },
+        purpose: 'family-visit',
+        waiverAccepted: true,
+      },
+      endTime: new Date(start.getTime() + 24 * HOUR).toISOString(),
+      locationId: north!.id,
+      req,
+      startTime: start.toISOString(),
+      stayTypeId,
+      waiverSnapshotId: snapshot.id,
+    })
+    expect(idOf(stay.location)).toBe(north!.id)
+    await payload.update({
+      collection: 'stay-rooms',
+      data: { location: south!.id } as never,
+      id: room.id,
+      overrideAccess: true,
+    })
+    const moved = await payload.findByID({
+      collection: 'reservations',
+      depth: 0,
+      id: stay.id,
+      overrideAccess: true,
+    })
+    expect(idOf(moved.location)).toBe(south!.id)
+  })
+
   /** One event per test, each on its own dates: the location has one room. */
   const withLodging = async (
     offer: 'optional' | 'required',

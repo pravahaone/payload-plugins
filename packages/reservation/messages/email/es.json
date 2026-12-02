@@ -204,6 +204,15 @@
         ],
         "after": ["Esperamos darle la bienvenida."]
       },
+      "changed": {
+        "subject": "Su estancia en {location} ha cambiado",
+        "preview": "Su estancia en {location} ha cambiado, y también lo que cuesta.",
+        "heading": "Su estancia ha cambiado",
+        "body": [
+          "Estimado/a {name}, su estancia en {location} ha cambiado, y lo que cuesta ha cambiado con ella. Abajo tiene la estancia tal como queda ahora."
+        ],
+        "after": ["Si no es lo que quería, contáctenos."]
+      },
       "paymentDue": {
         "subject": "Recordatorio: {amount} por pagar de su estancia en {location}",
         "preview": "Quedan {amount} por pagar de su estancia en {location}. Dentro encontrará cómo pagar.",

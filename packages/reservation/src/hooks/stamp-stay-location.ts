@@ -13,14 +13,15 @@ import type { Reservation } from '../types'
  */
 export const stampStayLocation: CollectionBeforeChangeHook<
   Reservation
-> = async ({ data, operation, originalDoc, req }) => {
+> = async ({ context, data, operation, originalDoc, req }) => {
   if (!data) return data
   const room = idOf(data.resource ?? originalDoc?.resource)
   const unchanged =
     operation === 'update' &&
     room === idOf(originalDoc?.resource) &&
     idOf(originalDoc?.location) !== undefined
-  if (unchanged) {
+  // A room that moved sets its stays' location itself (`followRoomLocation`).
+  if (unchanged && !context?.skipReservationHooks) {
     return { ...data, location: idOf(originalDoc?.location) }
   }
   if (room === undefined) return { ...data, location: null }

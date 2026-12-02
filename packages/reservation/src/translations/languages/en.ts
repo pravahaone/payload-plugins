@@ -70,7 +70,7 @@ export const enTranslations = {
     'events.registrationOpenDescription':
       'Whether members may register. Closed, the page stays up and no new registration is taken; existing ones stand.',
     'events.checkInStaffDescription':
-      'Who works this event’s front desk, by name, among those whose Front desk role holds at its location. Empty: all of them. The location’s event coordinators and whoever looks after bookings work it whatever this says.',
+      'Who checks people in at this event, by name, among those who have the Front desk role at its location. Empty: all of them. The location’s event coordinators and staff who manage bookings check people in whatever this list says.',
     'events.largestPartyDescription':
       'The most people one registration may bring, the registrant included. Empty: the site’s own limit, if it sets one. A member is refused past it; the desk may go over it with a reason, which is recorded.',
     'events.waiverDescription':
@@ -260,6 +260,8 @@ export const enTranslations = {
     'statuses.confirmed': 'Confirmed',
     'statuses.pending': 'Pending',
     'statuses.waitlisted': 'Waitlisted',
+    'stays.accountDeleteRefused':
+      'This account has stays ({{count}}) that still hold a room for nights to come. Cancel them first, so the rooms are freed and their guests are told.',
     'stays.coordinatorDescription':
       'Staff member handling this reservation once approved. Assigned by staff; it grants nothing: whoever holds Stay coordinator at this location confirms a stay here.',
     'stays.guestCountDescription':

@@ -204,6 +204,17 @@
         ],
         "after": ["Nous nous réjouissons de vous accueillir."]
       },
+      "changed": {
+        "subject": "Votre séjour à {location} a changé",
+        "preview": "Votre séjour à {location} a changé, ainsi que son coût.",
+        "heading": "Votre séjour a changé",
+        "body": [
+          "Cher/Chère {name}, votre séjour à {location} a changé, et son coût a changé avec lui. Le séjour tel qu’il est maintenant figure ci-dessous."
+        ],
+        "after": [
+          "Si ce n’est pas ce que vous vouliez, merci de nous contacter."
+        ]
+      },
       "paymentDue": {
         "subject": "Rappel : {amount} à régler pour votre séjour à {location}",
         "preview": "Il reste {amount} à régler pour votre séjour à {location}. Les modalités de paiement sont à l’intérieur.",

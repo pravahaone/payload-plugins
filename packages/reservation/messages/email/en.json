@@ -202,6 +202,15 @@
         ],
         "after": ["We look forward to welcoming you."]
       },
+      "changed": {
+        "subject": "Your stay at {location} has changed",
+        "preview": "Your stay at {location} has changed, and so has what it costs.",
+        "heading": "Your stay has changed",
+        "body": [
+          "Dear {name}, your stay at {location} has changed, and what it costs has changed with it. The stay as it is now is below."
+        ],
+        "after": ["If this is not what you meant, please contact us."]
+      },
       "paymentDue": {
         "subject": "A reminder: {amount} to pay for your stay at {location}",
         "preview": "{amount} is still to pay for your stay at {location}. How to pay is inside.",

@@ -60,7 +60,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'events.registrationOpenDescription':
       'Si los miembros pueden inscribirse. Cerrado, la página sigue publicada y no se aceptan inscripciones nuevas; las existentes se mantienen.',
     'events.checkInStaffDescription':
-      'Quién atiende la recepción de este evento, por nombre, entre quienes tienen el rol de recepción en su sede. Vacío: todos ellos. Los coordinadores de eventos de la sede y quien gestiona las reservas la atienden diga lo que diga esta lista.',
+      'Quién registra la llegada de las personas a este evento, por nombre, entre quienes tienen el rol de recepción en su sede. Vacío: todos ellos. Los coordinadores de eventos de la sede y el personal que gestiona las reservas registran llegadas diga lo que diga esta lista.',
     'events.largestPartyDescription':
       'El máximo de personas que puede llevar una inscripción, incluido el titular. Vacío: el límite propio del sitio, si lo fija. A un miembro se le rechaza por encima de él; la recepción puede superarlo indicando un motivo, que queda registrado.',
     'events.waiverDescription':
@@ -256,6 +256,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'statuses.confirmed': 'Confirmada',
     'statuses.pending': 'Pendiente',
     'statuses.waitlisted': 'En lista de espera',
+    'stays.accountDeleteRefused':
+      'Esta cuenta tiene estancias ({{count}}) que aún ocupan una habitación para noches futuras. Cancélelas antes, para liberar las habitaciones y avisar a sus huéspedes.',
     'stays.coordinatorDescription':
       'Miembro del personal que se ocupa de esta reserva una vez aprobada. Lo asigna el personal y no concede nada: confirma una estancia aquí quien tiene el rol de coordinador de estancias en esta sede.',
     'stays.guestCountDescription':

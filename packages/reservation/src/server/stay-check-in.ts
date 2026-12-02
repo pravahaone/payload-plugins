@@ -72,7 +72,7 @@ const requireHouseStaff = (req: PayloadRequest): User => {
     throw refuse(
       403,
       'reservation.refusals.house.staffOnly',
-      'Only a house’s coordinators work its desk.',
+      'Only a location’s coordinators may check guests in there.',
     )
   }
   return req.user as User
@@ -147,7 +147,7 @@ const requireHouse = async (
     throw refuse(
       404,
       'reservation.refusals.house.notYourHouse',
-      'That stay is not at a house whose desk you work.',
+      'That stay is not at a location where you may check guests in.',
     )
   }
   return house
@@ -157,7 +157,7 @@ const stayNotFound = () =>
   refuse(
     404,
     'reservation.refusals.house.notYourHouse',
-    'That stay is not at a house whose desk you work.',
+    'That stay is not at a location where you may check guests in.',
   )
 
 const readStay = async (
@@ -561,7 +561,7 @@ export const recordStayPayment = async ({
       throw refuse(
         409,
         'reservation.refusals.house.noMoneyHere',
-        'Nothing is taken at the desk for a stay that was cancelled or missed.',
+        'No payment can be recorded for a stay that was cancelled or missed.',
       )
     }
     if (!Number.isInteger(amount) || amount <= 0) {

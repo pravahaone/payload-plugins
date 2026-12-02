@@ -32,7 +32,7 @@ export const walkInEndpoint: Endpoint = {
       throw refuse(
         403,
         'reservation.refusals.checkIn.staffOnly',
-        'Only staff work the desk.',
+        'Only staff may check people in.',
       )
     }
     const body = await readJsonBody<{

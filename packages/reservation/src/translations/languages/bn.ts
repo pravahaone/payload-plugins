@@ -242,6 +242,8 @@ export const bnTranslations: PluginDefaultTranslationsObject = {
     'statuses.confirmed': 'নিশ্চিত',
     'statuses.pending': 'নিশ্চিতকরণের অপেক্ষায়',
     'statuses.waitlisted': 'অপেক্ষমাণ তালিকায়',
+    'stays.accountDeleteRefused':
+      'এই অ্যাকাউন্টের থাকা ({{count}}) এখনও আসন্ন রাতগুলোর জন্য একটি ঘর ধরে রেখেছে। আগে সেগুলো বাতিল করুন, যাতে ঘর খালি হয় আর অতিথিদের জানানো হয়।',
     'stays.coordinatorDescription':
       'অনুমোদনের পর এই সংরক্ষণটি যে কর্মী দেখাশোনা করেন। কর্মীরা ঠিক করেন; এতে কোনো অধিকার মেলে না: এখানে থাকা নিশ্চিত করেন তাঁরা, যাঁদের এই কেন্দ্রে “থাকার সমন্বয়ক” ভূমিকা আছে।',
     'stays.guestCountDescription':

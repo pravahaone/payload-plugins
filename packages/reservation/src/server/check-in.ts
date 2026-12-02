@@ -100,7 +100,7 @@ export const requireStaff = (req: PayloadRequest): User => {
     throw refuse(
       403,
       'reservation.refusals.checkIn.staffOnly',
-      'Only staff work the desk.',
+      'Only staff may check people in.',
     )
   }
   return req.user as User
@@ -129,7 +129,7 @@ export const notYourEvent = () =>
   refuse(
     403,
     'reservation.refusals.checkIn.notYourEvent',
-    'You do not work this event’s desk.',
+    'You may not check people in at this event.',
   )
 
 const notFound = () =>
@@ -346,7 +346,7 @@ export const recordCheckInPayment = async ({
         throw refuse(
           409,
           'reservation.refusals.checkIn.noMoneyHere',
-          'Nothing is taken at the desk for a registration that is cancelled or waitlisted.',
+          'No payment can be recorded for a registration that is cancelled or waitlisted.',
         )
       }
       const agreed = registration.payment?.amountAgreed ?? 0

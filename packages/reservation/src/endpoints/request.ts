@@ -134,11 +134,9 @@ export const requestReservationEndpoint: Endpoint = {
       ({ ageGroup, gender, name }) => ({ ageGroup, gender, name }),
     )
 
-    // The stay is the house's type: with one, that one; with several, the
-    // first by name, until its coordinator settles which when confirming,
-    // and the price follows (`requoteOnStayType`). With several, the guest
-    // chooses no amount, so a price the guest would choose is quoted at the
-    // least it allows: the stay is never stored as free where it is not.
+    // With several stay types, the stay takes the first until its coordinator
+    // chooses when confirming (`requoteStay`), and a price the guest would
+    // choose is quoted at its minimum, so the stay is never stored as free.
     const [house] = await housesTakingStays(req.payload, { locationId, req })
     if (!house) {
       throw refuse(
