@@ -143,7 +143,7 @@
     "@pravahaone/shared": "workspace:*",
     "ical-generator": "^11.1.4",
     "jose": "catalog:",
-    "node-forge": "^1.4.3",
+    "node-forge": "^1.4.4",
     "passkit-generator": "3.7.0",
     "payload-reserve": "catalog:",
     "qrcode": "catalog:",

@@ -5,7 +5,9 @@ import {
   convertMarkdownToLexical,
   editorConfigFactory,
 } from '@payloadcms/richtext-lexical'
+import { schedulePublishHandler } from '@payloadcms/ui/utilities/schedulePublishHandler'
 import {
+  createPayloadRequest,
   getPayload,
   type CollectionSlug,
   type Payload,
@@ -293,6 +295,39 @@ describe('who reaches the content module’s records', () => {
           ...as(writer),
         }),
       ).rejects.toThrow(/not allowed/)
+
+      // Nor on a day to come: the panel's own handler refuses the writer a
+      // schedule, and a job queued in their name runs as them and is refused.
+      if (collection === 'posts' || collection === 'pages') {
+        const doc = { relationTo: collection, value: String(own.id) }
+        await expect(
+          schedulePublishHandler({
+            type: 'publish',
+            date: new Date(Date.now() + 60_000),
+            doc,
+            req: await createPayloadRequest({
+              payload,
+              user: { ...writer, collection: 'users' } as never,
+            }),
+          } as never),
+        ).rejects.toThrow(/not allowed/)
+        const job = await payload.jobs.queue({
+          input: {
+            type: 'publish',
+            doc,
+            user: { relationTo: 'users', value: writer.id },
+          },
+          overrideAccess: true,
+          task: 'schedulePublish',
+        })
+        const ran = await payload.jobs.runByID({
+          id: job.id,
+          overrideAccess: true,
+          silent: true,
+        })
+        expect(ran.jobStatus?.[job.id]?.status).toMatch(/^error/)
+        expect(await stored()).toBe('draft')
+      }
 
       // `content.publishContent` publishes it, and keeps it once published. An
       // album's publisher confirms the consent of the people in its photos.
