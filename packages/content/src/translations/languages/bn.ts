@@ -3,6 +3,8 @@ import type { PluginDefaultTranslationsObject, PluginLanguage } from '../types'
 /** The content module's panel strings in Bengali, key for key with `en.ts`. */
 export const bnTranslations: PluginDefaultTranslationsObject = {
   content: {
+    address: 'ঠিকানা',
+    addressDescription: 'এটি কোথায় অবস্থিত, যতটা জানা আছে: রাস্তা, শহর, বা দুটোই।',
     biographies: 'জীবনী',
     biography: 'জীবনী',
     biographyDescription:

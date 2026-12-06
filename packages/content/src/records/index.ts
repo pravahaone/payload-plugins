@@ -8,7 +8,8 @@
  */
 export { dateWithPrecisionField } from './dates'
 export { facilityField } from './facility-field'
-export type { EditorialRecordsOptions } from './options'
+export { FACILITY_KINDS, PLACE_KINDS } from './kinds'
+export type { EditorialRecordsOptions, RecordKind } from './options'
 export {
   EDITORIAL_RECORDS_SLUG,
   editorialRecords,

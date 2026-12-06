@@ -32,7 +32,6 @@ export { redirects } from './plugins/redirects'
 export { seo } from './plugins/seo'
 export { LEGAL_DOCUMENT_TYPES } from './collections/legal-documents/collection'
 export { publishedTermsVersion } from './collections/legal-documents/terms-version'
-export { checkLegalDocuments } from './legal/check'
 export type { LegalPolicy } from './legal/policy'
 export { legalBodyFromStarter } from './legal/starter'
 export { link } from './fields/link'
@@ -42,10 +41,8 @@ export { social } from './fields/social'
 export { metaGroup, metaTab } from '@pravahaone/payload-fields/seo'
 export { hero } from './heros/config'
 export {
-  EDITORIAL_RECORDS_SLUG,
   editorialRecords,
   facilityField,
-  RECORD_SLUGS,
   type EditorialRecordsOptions,
 } from './records'
 export { generatePreviewPath } from './lib/preview-path'

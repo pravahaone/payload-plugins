@@ -77,6 +77,8 @@ export type ListableFilter =
       field?: string
       label: PanelLabel
       name: string
+      /** Whether descendants of the chosen one match too: a tree's parent. */
+      nested?: boolean
       relationTo: string
       type: 'relationship'
     }
@@ -89,23 +91,23 @@ export type ListableFilter =
     }
 
 /**
- * What a module says about a collection the listing block may show. `label`
- * is a next-intl key in the owning module's namespace, a group's heading.
+ * A plugin's registration of a collection the listing block may show;
+ * `label`, a group's heading, is a message key in the plugin's namespace.
  */
 export type ListableEntry = {
-  /** The field a document's address is read from for `href`: `slug` unless said, a tree's stored path. */
+  /** The field `href` reads a document's path from: `slug` by default. */
   addressField?: string
   collection: string
   fields: ListableFields
   filters?: readonly ListableFilter[]
-  /** The site path of a document; a collection without one is listed and not linked. */
+  /** Returns a document's path; without it, items are listed, not linked. */
   href?: (
     locales: readonly string[],
     address: string,
     locale: string,
   ) => string | undefined
   label: string
-  /** The locale-prefixed calendar subscription for the editor's `filters`, offered beneath the calendar view. */
+  /** Returns the calendar subscription link for the editor's `filters`. */
   calendarHref?: (
     locales: readonly string[],
     locale: string,
@@ -113,20 +115,20 @@ export type ListableEntry = {
   ) => string
   /**
    * For a collection with a feed of its newest documents: the feed's segment
-   * under `/feeds`, and the site path of the section the feed follows.
+   * under `/feeds`, and the path of the section the feed follows.
    */
   feed?: { page: string; segment: string }
   /**
-   * Pictures are drawn from Payload's generated sizes, never the image
-   * optimizer, which fetches a walled picture without the reader's session.
+   * Whether pictures use Payload's generated sizes, not the image optimizer,
+   * which fetches a picture without the reader's session.
    */
   imagesFromSizes?: true
-  /** For a collection whose documents recur: the instants one falls on in the window, each an item. */
+  /** Returns the times a recurring document falls on in the window. */
   occurrences?: (
     document: Record<string, unknown>,
     window: { from: Date; until: Date },
   ) => readonly ListableOccurrence[]
-  /** The kinds `fields.kind` holds, each with the Lucide icon it is shown with. */
+  /** The kinds `fields.kind` holds, each with its Lucide icon. */
   kinds?: readonly { icon: string; value: string }[]
   /** Payload sort where the editor picks none: `-publishedAt`, `startTime`. */
   sort?: string
@@ -134,14 +136,14 @@ export type ListableEntry = {
   where?: Where
 }
 
-/** A look of a view, and the item counts it lays out well; none means any. */
+/** A variant of a view, and the item counts it lays out well (none: any). */
 export type ListingVariant = {
   counts?: readonly number[]
   label: PanelLabel
   name: string
 }
 
-/** Declare collections the listing block may show; a later registration for a collection replaces the earlier. */
+/** Registers listable collections; registering one again replaces it. */
 export const registerListable = (
   config: Config,
   entries: readonly ListableEntry[],

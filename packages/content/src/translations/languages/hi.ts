@@ -5,6 +5,8 @@ import type { PluginDefaultTranslationsObject } from '../types'
 /** The content module's panel strings in Hindi, key for key with `en.ts`. */
 export const hiTranslations: PluginDefaultTranslationsObject = {
   content: {
+    address: 'पता',
+    addressDescription: 'यह कहाँ स्थित है, जितना ज्ञात है: सड़क, शहर, या दोनों।',
     biographies: 'जीवनियाँ',
     biography: 'जीवनी',
     biographyDescription:

@@ -4,7 +4,6 @@ import { albumPath } from './lib/album-path'
 import { localizeHref } from './lib/localize-href'
 import { pagePath } from './lib/page-path'
 import { postPath } from './lib/post-path'
-import { FACILITY_KINDS, PLACE_KINDS } from './records/kinds'
 import type { EditorialRecordsConfig } from './records/options'
 import type { ContentSlugs } from './slugs'
 import { tr } from './translations/labels'
@@ -91,6 +90,7 @@ export const postsListable = (
  * where a reader goes.
  */
 export const recordsListable = ({
+  kinds,
   slugs,
 }: EditorialRecordsConfig): readonly ListableEntry[] => [
   {
@@ -110,16 +110,17 @@ export const recordsListable = ({
       coordinates: 'coordinates',
       image: 'picture',
       kind: 'kind',
+      location: 'address',
       readerLink: 'link',
       summary: 'description',
       title: 'name',
     },
-    kinds: PLACE_KINDS,
+    kinds: kinds.places,
     filters: [
       {
         label: tr('content:kind'),
         name: 'kind',
-        options: PLACE_KINDS.map(({ label, value }) => ({
+        options: kinds.places.map(({ label, value }) => ({
           label: label.startsWith('content:') ? tr(label as never) : label,
           value,
         })),
@@ -129,6 +130,7 @@ export const recordsListable = ({
         hasMany: false,
         label: tr('content:listing.filters.inside'),
         name: 'parent',
+        nested: true,
         relationTo: slugs.places,
         type: 'relationship',
       },
@@ -146,12 +148,12 @@ export const recordsListable = ({
       summary: 'description',
       title: 'name',
     },
-    kinds: FACILITY_KINDS,
+    kinds: kinds.facilities,
     filters: [
       {
         label: tr('content:kind'),
         name: 'kind',
-        options: FACILITY_KINDS.map(({ label, value }) => ({
+        options: kinds.facilities.map(({ label, value }) => ({
           label: label.startsWith('content:') ? tr(label as never) : label,
           value,
         })),
@@ -161,6 +163,7 @@ export const recordsListable = ({
         hasMany: false,
         label: tr('content:listing.filters.inside'),
         name: 'parent',
+        nested: true,
         relationTo: slugs.facilities,
         type: 'relationship',
       },
@@ -174,6 +177,7 @@ export const recordsListable = ({
       date: 'when.date',
       dated: 'when',
       image: 'picture',
+      location: 'place.name',
       readerLink: 'link',
       summary: 'summary',
       title: 'title',

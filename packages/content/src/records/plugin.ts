@@ -14,6 +14,7 @@ import {
   quotes,
   timelineEntries,
 } from './collections'
+import { FACILITY_KINDS, PLACE_KINDS } from './kinds'
 import {
   withOverride,
   type EditorialRecordsConfig,
@@ -72,6 +73,10 @@ export const sanitizeOptions = (
       create: options.access.create ?? options.access.write,
       read: options.access.read ?? readPublishedOrSignedIn,
       write: options.access.write,
+    },
+    kinds: {
+      facilities: options.kinds?.facilities ?? FACILITY_KINDS,
+      places: options.kinds?.places ?? PLACE_KINDS,
     },
     overrides: options.overrides ?? {},
     slugs: { ...recordSlugsOf(slugs), ...options.slugs },

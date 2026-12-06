@@ -10,6 +10,7 @@ import { hoursField } from '@pravahaone/payload-fields/hours'
 import { tr } from '../translations/labels'
 import { dateWithPrecisionField } from './dates'
 import {
+  addressField,
   coordinatesField,
   descriptionField,
   kindField,
@@ -18,7 +19,6 @@ import {
   pictureField,
   readerLinkField,
 } from './fields'
-import { FACILITY_KINDS, PLACE_KINDS } from './kinds'
 import { MARKED_LANGUAGE_OPTIONS } from './languages'
 import type { EditorialRecordsConfig } from './options'
 
@@ -157,7 +157,8 @@ export const places = (config: EditorialRecordsConfig): CollectionConfig =>
         ...nameFields(),
         pictureField('picture', config.slugs.media),
         descriptionField('description'),
-        kindField(PLACE_KINDS),
+        kindField(config.kinds.places),
+        addressField(),
         coordinatesField(),
         readerLinkField(config.slugs.pages),
       ],
@@ -183,7 +184,7 @@ export const facilities = (config: EditorialRecordsConfig): CollectionConfig =>
         ...nameFields(),
         pictureField('picture', config.slugs.media),
         descriptionField('description'),
-        kindField(FACILITY_KINDS),
+        kindField(config.kinds.facilities),
         coordinatesField(),
         hoursField({ description: tr('content:hoursDescription') }),
         readerLinkField(config.slugs.pages),

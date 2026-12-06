@@ -46,6 +46,15 @@ type RecordsAccess = {
 export type EditorialRecordsOptions = {
   /** Who may read and write: the site's, reading defaulting to the published for anyone. */
   access: RecordsAccess
+  /**
+   * The kinds the panel offers, in place of the plugin's own: spread
+   * `PLACE_KINDS` or `FACILITY_KINDS` to add to them. A stored value no
+   * longer listed has to be migrated first.
+   */
+  kinds?: {
+    facilities?: readonly RecordKind[]
+    places?: readonly RecordKind[]
+  }
   overrides?: {
     biographies?: RecordCollectionOverride
     facilities?: RecordCollectionOverride
@@ -73,6 +82,7 @@ export type EditorialRecordsOptions = {
 /** The options with every default applied, as the collections read them. */
 export type EditorialRecordsConfig = {
   access: Required<RecordsAccess>
+  kinds: Required<NonNullable<EditorialRecordsOptions['kinds']>>
   overrides: NonNullable<EditorialRecordsOptions['overrides']>
   slugs: Required<NonNullable<EditorialRecordsOptions['slugs']>>
 }

@@ -9,7 +9,4 @@ export {
   listingContext,
   listingItems,
   listingItemsOf,
-  sortOf,
-  toListingItem,
-  whereOf,
 } from '../blocks/listing/items'

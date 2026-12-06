@@ -383,6 +383,7 @@ export interface PlaceUntyped {
   picture?: (number | string | null) | MediaUntyped
   description?: string | null
   kind?: ('building' | 'campus' | 'town' | 'city') | null
+  address?: string | null
   coordinates?: {
     latitude?: number | null
     longitude?: number | null

@@ -10,6 +10,12 @@ import type {
 
 import { fieldOf } from '../src/blocks/listing/config'
 import {
+  listingContext,
+  sortOf,
+  toListingItem,
+  whereOf,
+} from '../src/blocks/listing/items'
+import {
   completeListing,
   filterGroupName,
   installListing,
@@ -18,6 +24,7 @@ import {
 import {
   registerListable,
   registerListingVariants,
+  type ListableEntry,
 } from '../src/blocks/listing/registry'
 import { POST_KINDS } from '../src/collections/posts/kinds'
 import { pagesListable, postsListable } from '../src/listable'
@@ -26,12 +33,6 @@ import {
   resolveContentOptions,
   type ContentOptions,
 } from '../src/options'
-import {
-  listingContext,
-  sortOf,
-  toListingItem,
-  whereOf,
-} from '../src/server/listing'
 import { CONTENT_SLUGS } from '../src/slugs'
 
 const build = () => {
@@ -206,6 +207,34 @@ describe('what a listing asks the database', () => {
     })
     expect(whereOf(pages, { filters: { pages: { parent: 'p' } } })).toEqual({
       and: [{ parent: { in: ['p'] } }],
+    })
+  })
+
+  it("reaches what is inside the chosen one's children where a filter is nested", () => {
+    const places: ListableEntry = {
+      collection: 'places',
+      fields: { title: 'name' },
+      filters: [
+        {
+          label: 'Inside',
+          name: 'parent',
+          nested: true,
+          relationTo: 'places',
+          type: 'relationship',
+        },
+      ],
+      label: 'content.listing.groups.places',
+    }
+    expect(whereOf(places, { filters: { places: { parent: 'c' } } })).toEqual({
+      and: [
+        {
+          or: [
+            { parent: { in: ['c'] } },
+            { 'parent.parent': { in: ['c'] } },
+            { 'parent.parent.parent': { in: ['c'] } },
+          ],
+        },
+      ],
     })
   })
 })

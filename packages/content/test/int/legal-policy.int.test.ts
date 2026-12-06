@@ -3,7 +3,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { checkLegalDocuments, legalBodyFromStarter } from '../../src'
+import { legalBodyFromStarter } from '../../src'
+import { checkLegalDocuments } from '../../src/legal/check'
 import { legalNudges } from '../../src/legal/nudges'
 import { refreshLegalDocuments } from '../../src/legal/refresh'
 import {

@@ -10,6 +10,9 @@ import type { PluginLanguage } from '../types'
  */
 export const enTranslations = {
   content: {
+    address: 'Address',
+    addressDescription:
+      'Where it is, as far as it is known: a street, a town, or both.',
     biographies: 'Biographies',
     biography: 'Biography',
     biographyDescription:
@@ -42,9 +45,9 @@ export const enTranslations = {
     facilities: 'Facilities',
     facility: 'Facility',
     facilityDescription:
-      'Something that stands on the organization’s own ground — a hall, a building, a course, a ride — that other documents name. Not a location: no address of its own, nothing is booked at it, and it is not in the footer.',
+      'Something on the organization’s own ground (a hall, a building, a course, a ride) that other documents name. Not a location: no address of its own, nothing is booked at it, and it is not in the footer.',
     hoursDescription:
-      'When it is open, where that differs from the location it stands in.',
+      'When it is open, where that differs from the location it is in.',
     coordinatesBoth: 'Give both coordinates or neither.',
     kind: 'Kind',
     kindDescription: 'Which kind, for the icon it is shown with.',
@@ -268,7 +271,7 @@ export const enTranslations = {
     'blocks.video': 'Video',
     'blocks.videoPoster': 'Poster',
     'blocks.videoPosterDescription':
-      'What stands in for the video until the visitor plays it. Without one, a plain control.',
+      'What is shown in place of the video until the visitor plays it. Without one, a plain control.',
     'blocks.videoTitle': 'Title',
     'blocks.videoTitleDescription':
       'What the control says the video is; read aloud to a screen reader.',

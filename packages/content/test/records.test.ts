@@ -1,6 +1,10 @@
 import { dynamicIconImports } from 'lucide-react/dynamic'
 import { describe, expect, it } from 'vitest'
 
+import type { LabelFunction, OptionObject, SelectField } from 'payload'
+import { fieldAffectsData } from 'payload/shared'
+
+import { places } from '../src/records/collections'
 import { FACILITY_KINDS, iconOfKind, PLACE_KINDS } from '../src/records/kinds'
 import { sanitizeOptions } from '../src/records/plugin'
 import { enTranslations } from '../src/translations/languages/en'
@@ -42,6 +46,55 @@ describe('the options', () => {
     expect(own.slugs.places).toBe('sites')
     expect(own.slugs.media).toBe('uploads')
     expect(own.slugs.biographies).toBe('biographies')
+  })
+
+  it('offer the plugin’s kinds, or the app’s in their place', () => {
+    const write = () => false
+    expect(sanitizeOptions({ access: { write } }).kinds).toEqual({
+      facilities: FACILITY_KINDS,
+      places: PLACE_KINDS,
+    })
+    const museum = { icon: 'landmark', label: 'Museum', value: 'museum' }
+    const own = sanitizeOptions({
+      access: { write },
+      kinds: { places: [...PLACE_KINDS, museum] },
+    })
+    expect(own.kinds.places).toContain(museum)
+    expect(own.kinds.facilities).toBe(FACILITY_KINDS)
+    const kind = places(own).fields.find(
+      (field) => fieldAffectsData(field) && field.name === 'kind',
+    )
+    expect(kind).toMatchObject({
+      options: expect.arrayContaining([{ label: 'Museum', value: 'museum' }]),
+    })
+  })
+
+  it('label an app’s kind by a plain string, or by a key the app words', () => {
+    const { fields } = places(
+      sanitizeOptions({
+        access: { write: () => false },
+        kinds: {
+          places: [
+            { icon: 'landmark', label: 'Museum', value: 'museum' },
+            { icon: 'trees', label: 'content:kinds.park', value: 'park' },
+          ],
+        },
+      }),
+    )
+    const kind = fields.find(
+      (field) => fieldAffectsData(field) && field.name === 'kind',
+    ) as SelectField
+    const [museum, park] = (kind.options as OptionObject[]).map(
+      ({ label }) => label,
+    )
+    expect(museum).toBe('Museum')
+    // Read through the panel's `t`, where the site's `i18n.translations` win.
+    expect(
+      (park as LabelFunction)({
+        i18n: {} as never,
+        t: ((key: string) => `worded ${key}`) as never,
+      }),
+    ).toBe('worded content:kinds.park')
   })
 
   it('refuses options without the rule for who writes', () => {

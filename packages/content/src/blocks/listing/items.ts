@@ -1,6 +1,7 @@
 import type { Payload, Sort, TypedLocale, Where } from 'payload'
 
 import { idOf, siteZoneOf } from '@pravahaone/shared'
+import { dayInZone, instantInZone } from '@pravahaone/shared/zones'
 
 import { CONTENT_REGISTRY_KEY, type ContentRegistry } from '../../registry'
 import { keptSlugsOf } from '../../slugs'
@@ -366,10 +367,60 @@ export type ListingQuery = {
 /** The views of what is coming, whose window starts today by default. */
 const AHEAD_VIEWS = new Set(['calendar', 'schedule'])
 
-/** The `where` an editor's filters and window make, for one registration. */
+/**
+ * The paths of a tree's parent, its parent and the one above: how far a
+ * `nested` filter reaches.
+ */
+const NESTED = [1, 2, 3].map(
+  (levels) => (field: string) => Array(levels).fill(field).join('.'),
+)
+
+/** Returns whether a stored date is a picked day, kept at 12:00 UTC. */
+const isPickedDay = (value: string): boolean =>
+  /T12:00:00(\.000)?Z$/.test(value)
+
+/**
+ * Returns a window an editor picked as days, from the start of its first
+ * day to the end of its last in `timeZone`, the app's: compared as stored,
+ * an event on the evening of the last day would fall outside. A side given
+ * as an exact time is kept.
+ */
+export const dayWindow = <
+  W extends { from?: null | string; until?: null | string },
+>(
+  window: W,
+  timeZone: string,
+): W => {
+  const shaped = { ...window }
+  if (window.from && isPickedDay(window.from)) {
+    shaped.from = instantInZone(
+      dayInZone(window.from, 'UTC'),
+      '00:00',
+      timeZone,
+    ).toISOString()
+  }
+  if (window.until && isPickedDay(window.until)) {
+    const next = new Date(`${dayInZone(window.until, 'UTC')}T00:00:00.000Z`)
+    next.setUTCDate(next.getUTCDate() + 1)
+    shaped.until = new Date(
+      instantInZone(
+        next.toISOString().slice(0, 10),
+        '00:00',
+        timeZone,
+      ).getTime() - 1,
+    ).toISOString()
+  }
+  return shaped
+}
+
+/**
+ * Returns the `where` an editor's filters and window make, for one
+ * registration; "this month" is the month on `timeZone`'s clock.
+ */
 export const whereOf = (
   entry: ListableEntry,
   { filters, window }: Pick<ListingQuery, 'filters' | 'window'>,
+  timeZone = 'UTC',
 ): Where | undefined => {
   const conditions: Where[] = []
   const own = filters?.[filterGroupName(entry.collection)] as
@@ -383,7 +434,14 @@ export const whereOf = (
         const id = idOf(v)?.toString()
         return id ? [id] : []
       })
-      if (ids.length > 0) conditions.push({ [field]: { in: ids } })
+      // A nested filter matches three levels of a tree (`NESTED`); a document
+      // deeper under the chosen one is not matched.
+      if (ids.length > 0)
+        conditions.push(
+          filter.nested
+            ? { or: NESTED.map((up) => ({ [up(field)]: { in: ids } })) }
+            : { [field]: { in: ids } },
+        )
     } else {
       const values = (Array.isArray(value) ? value : [value]).filter(
         (v): v is string => typeof v === 'string',
@@ -392,12 +450,12 @@ export const whereOf = (
     }
   }
   const date = entry.fields.date ?? entry.fields.schedule?.start
-  // Anniversaries: the month kept beside a date known to the month, in
-  // any year, this month as UTC counts it, as the listing prints dates.
+  // Anniversaries: the month stored beside a date known to the month, in
+  // any year, this month in the app's time zone.
   if (window?.thisMonth && entry.fields.dated)
     conditions.push({
       [`${entry.fields.dated}.month`]: {
-        equals: new Date().getUTCMonth() + 1,
+        equals: Number(dayInZone(new Date(), timeZone).slice(5, 7)),
       },
     })
   if (date && window?.from)
@@ -466,10 +524,13 @@ export const listingItems = async (
     : undefined
   if (!entry) return []
   const ahead = Boolean(query.view && AHEAD_VIEWS.has(query.view))
+  const picked = query.window
+    ? dayWindow(query.window, siteZoneOf(payload))
+    : undefined
   const window =
-    ahead && !query.window?.from
-      ? { ...query.window, from: new Date().toISOString() }
-      : query.window
+    ahead && !picked?.from
+      ? { ...picked, from: new Date().toISOString() }
+      : picked
   return listingItemsOf(payload, entry, {
     limit,
     locale,
@@ -478,7 +539,11 @@ export const listingItems = async (
       ahead && (!query.sort || query.sort === 'default')
         ? 'oldest'
         : query.sort,
-    where: whereOf(entry, { filters: query.filters, window }),
+    where: whereOf(
+      entry,
+      { filters: query.filters, window },
+      siteZoneOf(payload),
+    ),
     // What recurs is laid out from the window's start, or from now.
     window: { ...window, from: window?.from ?? new Date().toISOString() },
   })

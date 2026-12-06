@@ -3,6 +3,9 @@ import type { PluginDefaultTranslationsObject, PluginLanguage } from '../types'
 /** The plugin's admin panel strings in Spanish, key for key with `en.ts`. */
 export const esTranslations: PluginDefaultTranslationsObject = {
   content: {
+    address: 'Dirección',
+    addressDescription:
+      'Dónde se encuentra, hasta donde se sabe: una calle, una localidad o ambas.',
     biographies: 'Biografías',
     biography: 'Biografía',
     biographyDescription:
@@ -262,7 +265,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'blocks.video': 'Vídeo',
     'blocks.videoPoster': 'Imagen de portada',
     'blocks.videoPosterDescription':
-      'Lo que ocupa el lugar del vídeo hasta que el visitante lo reproduce. Sin ella, un control simple.',
+      'Lo que se muestra en lugar del vídeo hasta que el visitante lo reproduce. Sin ella, un control simple.',
     'blocks.videoTitle': 'Título',
     'blocks.videoTitleDescription':
       'Lo que el control dice que es el vídeo; lo lee en voz alta un lector de pantalla.',

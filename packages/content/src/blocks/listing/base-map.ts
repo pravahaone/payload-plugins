@@ -1,10 +1,25 @@
 import { CONTENT_OPTIONS_KEY } from '../../slugs'
 
 /** The listing map's base map as a site gives it: a MapLibre style's address, and the one for a dark scheme. */
-export type BaseMapOption = { darkStyle?: null | string; style?: string }
+export type BaseMapOption = {
+  /**
+   * Whether a visitor is asked before the map loads, as they are unless
+   * the host says otherwise: a third party's map learns the visitor's
+   * address. A site that serves its own tiles, or accepts that request,
+   * sets it false, and the map loads as it nears the screen.
+   */
+  ask?: boolean
+  darkStyle?: null | string
+  style?: string
+}
 
 /** The base map as the map view draws it: a style, and a dark one where there is one. */
-export type BaseMap = { darkStyle?: string; style: string }
+export type BaseMap = {
+  /** False where the map loads unasked. */
+  ask?: false
+  darkStyle?: string
+  style: string
+}
 
 /** OpenFreeMap's Positron and its dark style: free, with no key, on OpenStreetMap's data, with no service guarantee. */
 const OPENFREEMAP = {
@@ -22,6 +37,7 @@ export const resolveBaseMap = (option: BaseMapOption = {}): BaseMap => {
       ? OPENFREEMAP.darkStyle
       : option.darkStyle
   return {
+    ...(option.ask === false ? { ask: false as const } : {}),
     ...(darkStyle ? { darkStyle } : {}),
     style: option.style ?? OPENFREEMAP.style,
   }

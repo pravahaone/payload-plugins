@@ -66,6 +66,15 @@ export const kindField = (kinds: readonly RecordKind[]): SelectField => ({
   admin: { description: tr('content:kindDescription') },
 })
 
+/** Builds the address field: a street, a town, or both, as far as known. */
+export const addressField = (): Field => ({
+  name: 'address',
+  type: 'text',
+  label: tr('content:address'),
+  localized: true,
+  admin: { description: tr('content:addressDescription') },
+})
+
 /** A pin: decimal degrees, both or neither. */
 export const coordinatesField = (): GroupField => ({
   name: 'coordinates',

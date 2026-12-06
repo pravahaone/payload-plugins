@@ -40,7 +40,7 @@ export type ListingContext = {
    * For the map view: the base map's styles, the light one and the dark
    * where there is one, and where MapLibre's worker is served.
    */
-  map?: { darkStyle?: string; style: string; workerUrl: string }
+  map?: { ask?: false; darkStyle?: string; style: string; workerUrl: string }
   /** Where the listed collection's calendar is subscribed to, where it has one. */
   subscribe?: string
 }

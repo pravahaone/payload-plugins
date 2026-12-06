@@ -3,6 +3,9 @@ import type { PluginDefaultTranslationsObject, PluginLanguage } from '../types'
 /** The content module's panel strings in French, key for key with `en.ts`. */
 export const frTranslations: PluginDefaultTranslationsObject = {
   content: {
+    address: 'Adresse',
+    addressDescription:
+      'Où il se trouve, pour autant qu’on le sache : une rue, une ville, ou les deux.',
     biographies: 'Biographies',
     biography: 'Biographie',
     biographyDescription:
