@@ -1,9 +1,10 @@
-import { definePlugin, type Config } from 'payload'
+import { definePlugin } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import {
   mergeTranslations,
   PLUGIN_ORDER,
+  requireCollections,
   requirePermissions,
   warnWithoutTransactions,
 } from '@pravahaone/shared/payload'
@@ -21,7 +22,6 @@ import {
   resolvePaymentOptions,
   withOverride,
   type PaymentOptions,
-  type ResolvedPaymentOptions,
 } from './options'
 import { REFUND_STRIPE_WEBHOOKS } from './refunds/webhooks'
 import { deleteMemberReports } from './reports/delete-with-member'
@@ -44,23 +44,6 @@ export const PAYMENT_PLUGIN_SLUG = '@pravahaone/payload-payment'
 declare module 'payload' {
   interface RegisteredPlugins {
     [PAYMENT_PLUGIN_SLUG]: PaymentOptions
-  }
-}
-
-/**
- * The site's collections the plugin points at must be in the config when it
- * runs: the site lists its own before it, or names them in `slugs`.
- */
-const requireAppCollections = (
-  payloadConfig: Config,
-  { slugs }: ResolvedPaymentOptions,
-) => {
-  const present = new Set((payloadConfig.collections ?? []).map((c) => c.slug))
-  for (const [role, slug] of Object.entries(slugs)) {
-    if (present.has(slug)) continue
-    throw new Error(
-      `payment: the ${role} collection "${slug}" is not in the config. List the plugin after the one that adds it, or name the app's collection in the "slugs.${role}" option.`,
-    )
   }
 }
 
@@ -90,7 +73,7 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
     const resolved = resolvePaymentOptions(options)
     paymentOptionsStore.remember(payloadConfig, resolved)
     mergeTranslations(payloadConfig, translations)
-    requireAppCollections(payloadConfig, resolved)
+    requireCollections('payment', payloadConfig, resolved.slugs)
 
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),

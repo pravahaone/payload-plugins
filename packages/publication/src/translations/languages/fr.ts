@@ -12,6 +12,10 @@ export const frTranslations: PluginDefaultTranslationsObject = {
     'access.public': 'Tout le monde',
     'access.restricted':
       'Restreint : quiconque détient publication.readRestrictedPublications',
+    printedByline: 'Noms sans biographie',
+    printedBylineDescription:
+      'Pour un auteur sans biographie : le nom tel qu’il est imprimé, après les biographies ci-dessus.',
+    printedBylineName: 'Nom',
     kindUnknown: 'Aucun type « {{kind}} » n’est proposé.',
     'kinds.periodical': 'Périodique',
     'publications.authorsDescription':

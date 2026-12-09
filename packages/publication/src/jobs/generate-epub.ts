@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 import type { Payload, TaskConfig } from 'payload'
 
+import { bylineNames, formatByline } from '@pravahaone/payload-content/lib'
 import { publishedWhere } from '@pravahaone/shared/payload'
 
 import { buildEpub, type EpubChapter, type EpubImage } from '../epub/build'
@@ -120,30 +121,13 @@ const chaptersOf = (
       body: richTextToXhtml(node.entry.body, {
         image: (upload) => images.resolve(upload),
       }),
-      byline: bylineOf(node.entry.byline, locale),
+      byline: formatByline(node.entry, locale) || undefined,
       depth,
       id: String(node.entry.id),
       title: node.entry.title,
     },
     ...chaptersOf(node.children, depth + 1, images, locale),
   ])
-
-const nameOf = (record: unknown): string | undefined =>
-  record &&
-  typeof record === 'object' &&
-  typeof (record as { name?: unknown }).name === 'string'
-    ? (record as { name: string }).name
-    : undefined
-
-/** The names a byline's biographies carry, as one phrase in the book's language. */
-const bylineOf = (byline: unknown, locale: string): string | undefined => {
-  const names = (Array.isArray(byline) ? byline : [])
-    .map(nameOf)
-    .filter((name): name is string => Boolean(name))
-  return names.length > 0
-    ? new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
-    : undefined
-}
 
 /**
  * Generates one language's ePub of a publication from its published
@@ -260,9 +244,7 @@ export const generateEpubTask: TaskConfig<{
 
     const bytes = buildEpub({
       // The creators are the publication's byline, never its editors' accounts.
-      authors: (publication.byline ?? [])
-        .map(nameOf)
-        .filter((name): name is string => Boolean(name)),
+      authors: bylineNames(publication),
       chapters,
       cover:
         cover && coverBytes

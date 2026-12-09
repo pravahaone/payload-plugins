@@ -1047,6 +1047,12 @@ export interface PostUntyped {
   publishedAt?: string | null
   authors?: (number | string | UntypedDocument)[] | null
   byline?: (number | string | BiographyUntyped)[] | null
+  printedByline?:
+    | {
+        name: string
+        id?: string | null
+      }[]
+    | null
   slug: string
   path?: string | null
   createdBy?: {

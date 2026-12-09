@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
+import type { Config } from 'payload'
+
 import { PUBLICATION_KINDS } from '../src/collections/kinds'
-import { resolvePublicationOptions } from '../src/options'
+import {
+  resolvePublicationOptions,
+  type PublicationOptions,
+} from '../src/options'
+import { publicationPlugin } from '../src/plugin'
 
 const access = {
   managePublicationFiles: () => false,
@@ -47,5 +53,68 @@ describe('the kinds a publication may be', () => {
     expect(() =>
       resolvePublicationOptions({ access, epub: { book: false } }),
     ).toThrow(/`epub` names "book"/)
+  })
+})
+
+describe('the byline', () => {
+  /** The plugin run on a site with media and users, and no biographies. */
+  const withoutBiographies = (byline: PublicationOptions['byline']) =>
+    publicationPlugin({ access, byline })({
+      collections: [
+        { slug: 'media', fields: [] },
+        { slug: 'users', fields: [] },
+      ],
+    } as unknown as Config)
+
+  /** Every field name a collection has, through its tabs and rows. */
+  const namesOf = (fields: readonly unknown[]): string[] =>
+    fields.flatMap((field) => {
+      const {
+        fields: inner,
+        name,
+        tabs,
+      } = field as {
+        fields?: unknown[]
+        name?: string
+        tabs?: { fields: unknown[] }[]
+      }
+      return [
+        ...(name ? [name] : []),
+        ...(tabs ? tabs.flatMap((tab) => namesOf(tab.fields)) : []),
+        ...(inner && !name ? namesOf(inner) : []),
+      ]
+    })
+
+  it('links biographies on both collections where the app says nothing', () => {
+    expect(resolvePublicationOptions({ access }).byline).toEqual({
+      entries: 'linked',
+      publications: 'linked',
+    })
+    expect(() =>
+      resolvePublicationOptions({
+        access,
+        byline: { entries: 'both' as never },
+      }),
+    ).toThrow(/"both" is not one of/)
+  })
+
+  it('asks for no biographies where every byline is printed', async () => {
+    const config = await withoutBiographies({
+      entries: 'printed',
+      publications: 'printed',
+    })
+    for (const slug of ['publications', 'publication-entries']) {
+      const names = namesOf(
+        config.collections!.find((each) => each.slug === slug)!.fields,
+      )
+      expect(names, slug).toContain('printedByline')
+      expect(names, slug).not.toContain('byline')
+    }
+  })
+
+  it('still asks for them where one collection links', async () => {
+    await expect(
+      withoutBiographies({ entries: 'mixed', publications: 'printed' }),
+    ).rejects.toThrow(/no "biographies" collection for slugs.biographies/)
   })
 })

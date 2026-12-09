@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { strFromU8, unzipSync } from 'fflate'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { getPayload, type Payload } from 'payload'
@@ -476,6 +479,7 @@ describe('the ePub', () => {
         _status: 'draft',
         access: 'public',
         kind: 'periodical',
+        printedByline: [{ name: 'Editorial Board' }],
         slug: `issue-${stamp}`,
         title: 'Issue',
       } as never,
@@ -486,6 +490,7 @@ describe('the ePub', () => {
       data: {
         _status: 'published',
         body: body(heading('h2', 'Lead'), paragraph(text('The lead article.'))),
+        printedByline: [{ name: 'Guest Writer' }],
         publication: publication.id,
         slug: 'lead',
         title: 'Lead',
@@ -513,6 +518,24 @@ describe('the ePub', () => {
     expect(files.docs.map((file) => file.locale).sort()).toEqual(['en', 'es'])
     expect(files.docs[0]!.mimeType).toBe('application/epub+zip')
     expect(files.docs[0]!.access).toBe('public')
+    // The printed names are the book's creator and the chapter's byline.
+    const book = unzipSync(
+      readFileSync(
+        path.join(
+          (
+            payload.collections['publication-files']!.config.upload as {
+              staticDir: string
+            }
+          ).staticDir,
+          files.docs[0]!.filename!,
+        ),
+      ),
+    )
+    const xml = Object.values(book)
+      .map((bytes) => strFromU8(bytes))
+      .join('')
+    expect(xml).toContain('>Editorial Board</dc:creator>')
+    expect(xml).toContain('<p class="byline">Guest Writer</p>')
 
     const generated = await payload.findByID({
       collection: 'publications',

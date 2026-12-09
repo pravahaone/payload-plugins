@@ -13,6 +13,7 @@ import {
 import type {
   BlockSlug,
   CollectionBeforeChangeHook,
+  CollectionSlug,
   CollectionConfig,
   TextFieldSingleValidation,
 } from 'payload'
@@ -32,6 +33,8 @@ import {
   REGISTRY_SELECT,
   type RegistrySelectProps,
 } from '../../blocks/listing/select'
+import { bylineFields } from '../../fields/byline'
+import type { BylineMode } from '../../lib/format-byline'
 import { postPath } from '../../lib/post-path'
 import { generatePreviewPath } from '../../lib/preview-path'
 import { SITEMAP_TAG } from '../../lib/sitemap-tag'
@@ -48,6 +51,8 @@ import { postKindOf, postStoredPath, type PostKind } from './kinds'
  */
 export type PostsOptions = {
   blocks: BlockSlug[]
+  /** Which of the byline's fields the post has. */
+  byline: BylineMode
   kinds: readonly PostKind[]
   slugs: ContentSlugs
 }
@@ -89,6 +94,7 @@ const previewAddress = (data: unknown): string =>
 
 const postsConfig = ({
   blocks,
+  byline,
   kinds,
   slugs,
 }: PostsOptions): CollectionConfig<'posts'> => {
@@ -292,17 +298,20 @@ const postsConfig = ({
         hasMany: true,
         relationTo: slugOf(slugs, 'users'),
       },
-      // The names a reader sees, from the public records of the people.
-      {
-        name: 'byline',
-        type: 'relationship',
-        admin: {
-          description: tr('content:posts.bylineDescription'),
-          position: 'sidebar',
+      // The names a reader sees, as the `byline` option sets them.
+      ...bylineFields({
+        descriptions: {
+          byline: tr('content:posts.bylineDescription'),
+          printedByline: tr('content:posts.printedBylineDescription'),
         },
-        hasMany: true,
-        relationTo: slugOf(slugs, 'biographies'),
-      },
+        labels: {
+          name: tr('content:name'),
+          printedByline: tr('content:posts.printedByline'),
+        },
+        mode: byline,
+        position: 'sidebar',
+        relationTo: slugOf(slugs, 'biographies') as CollectionSlug,
+      }),
       { name: 'slug', type: 'slug', useAsSlug: 'title' },
       {
         name: 'path',

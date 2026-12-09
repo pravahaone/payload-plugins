@@ -173,7 +173,15 @@ nests: `deriveSlug`, `storePath`, `repathChildren` and
 ## Write posts
 
 A post has a hero image, a rich-text body, related posts, `tags`, a byline
-of biographies and `authors`, which says who may edit and is never shown.
+and `authors`, which says who may edit and is never shown. The byline names
+biographies (`byline`), names printed as written with no record behind
+them (`printedByline`), or both, the printed after the linked, as the
+`byline.posts` option says: `linked` (the default), `printed` for a site
+that keeps no biographies, or `mixed`. Neither field is required. Read the
+names with `bylineNames(post)` or `formatByline(post, locale)` from
+`./lib`; the post's page, its structured data, the search index and a
+newsletter issue read them so. Changing the mode adds or drops a field,
+so it takes a migration.
 Whoever passes `managePosts` changes any post; whoever passes `authorPosts`
 creates posts and changes or removes the ones they started or are listed
 on. Either does so while a post is a draft; publishing one, and changing or

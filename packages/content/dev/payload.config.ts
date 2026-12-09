@@ -186,6 +186,8 @@ export default buildConfig({
           audience === VOLUNTEERS.key && rolesOf(req.user).includes(VOLUNTEER),
       },
       albums: { staticDir: path.resolve(dirname, 'album-photos') },
+      // Both kinds of name, so the types carry both fields.
+      byline: { posts: 'mixed' },
       legal: { policy: () => POLICY },
       notify: {
         legal: async ({ payload }) => {

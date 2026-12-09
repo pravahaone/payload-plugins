@@ -10,6 +10,10 @@ export const bnTranslations: PluginDefaultTranslationsObject = {
     'access.member': 'সাইন ইন করা যে-কেউ',
     'access.public': 'সবাই',
     'access.restricted': 'সীমিত: যাঁর publication.readRestrictedPublications আছে',
+    printedByline: 'জীবনী ছাড়া নাম',
+    printedBylineDescription:
+      'যে লেখকের কোনো জীবনী নেই, তাঁর নাম যেমন ছাপা হবে; ওপরের জীবনীগুলির পরে।',
+    printedBylineName: 'নাম',
     kindUnknown: '“{{kind}}” নামে কোনো ধরন দেওয়া হয় না।',
     'kinds.periodical': 'সাময়িকী',
     'publications.authorsDescription':

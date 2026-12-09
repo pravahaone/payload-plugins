@@ -13,6 +13,10 @@ export const hiTranslations: PluginDefaultTranslationsObject = {
     'access.public': 'सभी',
     'access.restricted':
       'प्रतिबंधित: जिसके पास publication.readRestrictedPublications है',
+    printedByline: 'बिना जीवनी के नाम',
+    printedBylineDescription:
+      'जिस लेखक की कोई जीवनी नहीं है, उसका नाम जैसा छपे; ऊपर दी गई जीवनियों के बाद।',
+    printedBylineName: 'नाम',
     kindUnknown: '“{{kind}}” नाम का कोई प्रकार उपलब्ध नहीं है।',
     'kinds.periodical': 'पत्रिका',
     'publications.authorsDescription':

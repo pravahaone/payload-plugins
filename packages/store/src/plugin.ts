@@ -1,5 +1,5 @@
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
-import { definePlugin, type Config } from 'payload'
+import { definePlugin } from 'payload'
 
 import {
   PAYMENT_PLUGIN_SLUG,
@@ -10,6 +10,7 @@ import {
 import {
   mergeTranslations,
   PLUGIN_ORDER,
+  requireCollections,
   requirePermissions,
   requireRecipients,
   warnWithoutTransactions,
@@ -50,7 +51,6 @@ import {
   storeOptionsStore,
   withGlobalOverride,
   withOverride,
-  type ResolvedStoreOptions,
   type StoreOptions,
 } from './options'
 import { guardPaymentEndpoints } from './payments/endpoints'
@@ -124,7 +124,7 @@ export const storePlugin = definePlugin<StoreOptions>({
     const seo = Boolean(plugins[SEO_PLUGIN_SLUG])
     const resolved = { ...resolveStoreOptions(options), places, seo }
     storeOptionsStore.remember(payloadConfig, resolved)
-    requireAppCollections(payloadConfig, resolved)
+    requireCollections('store', payloadConfig, resolved.slugs)
     mergeTranslations(payloadConfig, translations)
     const { currency, payAtPickup, slugs, weightUnit } = resolved
 
@@ -235,21 +235,3 @@ export const storePlugin = definePlugin<StoreOptions>({
       : guardPaymentEndpoints(paymentMethods)(configured)
   },
 })
-
-/**
- * The site's collections the plugin points at must be in the config when it
- * runs: under Pravaha `pravaha()` adds them before it; another site lists
- * its own, or names them in `slugs`.
- */
-const requireAppCollections = (
-  payloadConfig: Config,
-  { slugs }: ResolvedStoreOptions,
-) => {
-  const present = new Set((payloadConfig.collections ?? []).map((c) => c.slug))
-  for (const [role, slug] of Object.entries(slugs)) {
-    if (present.has(slug)) continue
-    throw new Error(
-      `store: the ${role} collection "${slug}" is not in the config. List the plugin after the one that adds it, or name the app's collection in the "slugs.${role}" option.`,
-    )
-  }
-}

@@ -531,6 +531,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'posts.authorsDescription':
       'Quién puede editar esta entrada. No es la firma: el lector ve las biografías de abajo.',
     'posts.bylineDescription': 'Bajo qué nombres se muestra la entrada.',
+    'posts.printedByline': 'Nombres sin biografía',
+    'posts.printedBylineDescription':
+      'Para un autor sin biografía: el nombre tal como se muestra, después de las biografías de arriba.',
     'redirects.byHand': 'Creada a mano',
     'redirects.byMove': 'Dejada por una página movida',
     'redirects.fromDescription':

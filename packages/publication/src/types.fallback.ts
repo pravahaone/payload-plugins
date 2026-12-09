@@ -42,6 +42,12 @@ export interface PublicationUntyped {
   edition?: string | null
   publishedOn?: string | null
   byline?: (number | string | BiographyUntyped)[] | null
+  printedByline?:
+    | {
+        name: string
+        id?: string | null
+      }[]
+    | null
   authors?: (number | string | UntypedDocument)[] | null
   provenance: 'authored' | 'digitized'
   original?: (number | string | null) | PublicationFileUntyped
@@ -76,6 +82,12 @@ export interface PublicationEntryUntyped {
   standfirst?: string | null
   body?: RichText | null
   byline?: (number | string | BiographyUntyped)[] | null
+  printedByline?:
+    | {
+        name: string
+        id?: string | null
+      }[]
+    | null
   authors?: (number | string | UntypedDocument)[] | null
   series?: (number | string | null) | SeriesUntyped
   part?: number | null

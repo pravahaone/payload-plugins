@@ -1,6 +1,6 @@
 import type { CollectionConfig, TextFieldSingleValidation } from 'payload'
 
-import { metaTab } from '@pravahaone/payload-content'
+import { bylineFields, metaTab } from '@pravahaone/payload-content'
 import {
   REGISTRY_SELECT,
   type RegistrySelectProps,
@@ -41,6 +41,7 @@ const kindOffered =
  * the publication is marked stale and the download is not offered.
  */
 export const publications = ({
+  byline,
   kinds,
   slugs,
 }: ResolvedPublicationOptions): CollectionConfig => ({
@@ -152,17 +153,21 @@ export const publications = ({
                 },
               ],
             },
-            // The names the whole publication is printed under (the
-            // ePub's creators) from the public records of the people; `authors` says who may edit it.
-            {
-              name: 'byline',
-              type: 'relationship',
-              relationTo: slugs.biographies,
-              hasMany: true,
-              admin: {
-                description: tr('publication:publications.bylineDescription'),
+            // The names the whole publication is printed under, and the
+            // ePub's creators, as `byline.publications` offers them;
+            // `authors` says who may edit it.
+            ...bylineFields({
+              descriptions: {
+                byline: tr('publication:publications.bylineDescription'),
+                printedByline: tr('publication:printedBylineDescription'),
               },
-            },
+              labels: {
+                name: tr('publication:printedBylineName'),
+                printedByline: tr('publication:printedByline'),
+              },
+              mode: byline.publications,
+              relationTo: slugs.biographies,
+            }),
             {
               name: 'authors',
               type: 'relationship',

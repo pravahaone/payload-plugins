@@ -13,7 +13,14 @@ export { socialTypeLabels, type SocialTypes } from './social'
 export type { ListingContext, ListingItem } from '../blocks/listing/item'
 export { embedOf } from '../blocks/video-embed/embed'
 export { groupHits, type QuickSearchHit, type SearchView } from './search'
-export { formatByline } from './format-byline'
+export {
+  bylineMode,
+  bylineNames,
+  formatByline,
+  type Bylined,
+  type BylineEntry,
+  type BylineMode,
+} from './format-byline'
 export { headingAnchors } from './heading-anchors'
 export {
   articleJsonLd,

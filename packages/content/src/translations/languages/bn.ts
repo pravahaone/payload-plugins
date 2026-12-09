@@ -505,6 +505,9 @@ export const bnTranslations: PluginDefaultTranslationsObject = {
     'posts.authorsDescription':
       'কে এই পোস্ট সম্পাদনা করতে পারবেন। এটি লেখকের নাম নয়: পাঠক নিচের জীবনীগুলি দেখেন।',
     'posts.bylineDescription': 'পোস্টটি যাঁদের নামে দেখানো হয়।',
+    'posts.printedByline': 'জীবনী ছাড়া নাম',
+    'posts.printedBylineDescription':
+      'যে লেখকের কোনো জীবনী নেই, তাঁর নাম যেমন দেখানো হবে; ওপরের জীবনীগুলির পরে।',
     'redirects.byHand': 'হাতে তৈরি',
     'redirects.byMove': 'সরানো পৃষ্ঠার রেখে যাওয়া',
     'redirects.fromDescription':

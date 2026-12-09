@@ -44,8 +44,12 @@ const conventionalIssue = (
   // An email-only document has no page to view in the browser.
   const onWeb = newsletter?.visibility !== 'email'
   // The credited names as one phrase in the issue's language: the content
-  // module's byline, populated by the read, else the template's authors.
-  const credited = Array.isArray(doc.byline) ? doc.byline : doc.populatedAuthors
+  // plugin's byline, populated by the read, and its printed names after
+  // it, else the template's authors.
+  const own = [doc.byline, doc.printedByline].flatMap((list) =>
+    Array.isArray(list) ? list : [],
+  )
+  const credited = own.length > 0 ? own : doc.populatedAuthors
   const names = Array.isArray(credited)
     ? (credited as { name?: unknown }[])
         .map((entry) => text(entry?.name))

@@ -18,6 +18,10 @@ export const enTranslations = {
     'access.public': 'Everyone',
     'access.restricted':
       'Restricted: whoever holds publication.readRestrictedPublications',
+    printedByline: 'Names without a biography',
+    printedBylineDescription:
+      'For an author who has no biography: the name as it is printed, after any biographies above.',
+    printedBylineName: 'Name',
     kindUnknown: 'No kind called “{{kind}}” is offered.',
     'kinds.periodical': 'Periodical',
     'publications.authorsDescription':

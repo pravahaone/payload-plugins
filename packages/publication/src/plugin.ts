@@ -8,6 +8,7 @@ import {
 import {
   mergeTranslations,
   PLUGIN_ORDER,
+  requireCollections,
   requirePermissions,
 } from '@pravahaone/shared/payload'
 
@@ -59,7 +60,13 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
     requirePermissions('publication', PUBLICATION_PERMISSIONS, options.access)
     const resolved = resolvePublicationOptions(options)
     publicationOptionsStore.remember(payloadConfig, resolved)
-    requireAppCollections(payloadConfig, resolved)
+    // Printed names alone point at no biography.
+    const linked = Object.values(resolved.byline).some((m) => m !== 'printed')
+    const { biographies, ...needed } = resolved.slugs
+    requireCollections('publication', payloadConfig, {
+      ...needed,
+      ...(linked ? { biographies } : {}),
+    })
     // The admin panel's strings, under the `publication` namespace; the
     // app's own values win over them.
     mergeTranslations(payloadConfig, translations)
@@ -83,24 +90,6 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
     return payloadConfig
   },
 })
-
-/**
- * The collections the plugin's fields point at must already be in the
- * config: a missing one would fail deep in Payload's sanitizing with a
- * message that names no cause, so it is said here, at boot, by name.
- */
-const requireAppCollections = (
-  payloadConfig: Config,
-  { slugs }: ResolvedPublicationOptions,
-) => {
-  const present = new Set((payloadConfig.collections ?? []).map((c) => c.slug))
-  for (const [role, slug] of Object.entries(slugs)) {
-    if (present.has(slug)) continue
-    throw new Error(
-      `publication: the ${role} collection "${slug}" is not in the config. List the plugin after the one that adds it, or name the app's collection in the "slugs.${role}" option.`,
-    )
-  }
-}
 
 /** What the plugin writes to the content module's registries, which content completes where it is installed. */
 const registerWithContent = (

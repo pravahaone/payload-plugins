@@ -192,6 +192,7 @@ export const contentPlugin = definePlugin<ContentOptions>({
       }),
       posts({
         blocks: blocksOf(payloadConfig, 'post', under, blocks),
+        byline: resolved.byline.posts,
         kinds: POST_KINDS,
         slugs,
       }),

@@ -507,6 +507,9 @@ export const hiTranslations: PluginDefaultTranslationsObject = {
     'posts.authorsDescription':
       'यह पोस्ट कौन संपादित कर सकता है। यह बायलाइन नहीं है: पाठक नीचे की जीवनियाँ देखते हैं।',
     'posts.bylineDescription': 'पोस्ट किनके नाम के साथ दिखती है।',
+    'posts.printedByline': 'बिना जीवनी के नाम',
+    'posts.printedBylineDescription':
+      'जिस लेखक की कोई जीवनी नहीं है, उसका नाम जैसा दिखाया जाए; ऊपर दी गई जीवनियों के बाद।',
     'redirects.byHand': 'हाथ से बनाया गया',
     'redirects.byMove': 'पृष्ठ की जगह बदलने से बना',
     'redirects.fromDescription':

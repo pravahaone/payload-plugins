@@ -16,6 +16,7 @@ import {
 
 import config from '../../dev/payload.config'
 import { publishedTermsVersion } from '../../src'
+import { formatByline } from '../../src/lib/format-byline'
 
 /**
  * The module with its integrations, against a real database: what
@@ -908,6 +909,57 @@ describe('a post’s blocks in Markdown', () => {
     expect(JSON.stringify(fields[0]?.content)).toContain('"text":"Closed"')
     expect(convertLexicalToMarkdown({ data: state, editorConfig })).toBe(
       markdown,
+    )
+  })
+})
+
+describe('a post’s byline', () => {
+  it('names its biographies, then its printed names, on the page and in the index', async () => {
+    const stamp = Date.now()
+    const person = await payload.create({
+      collection: 'biographies',
+      data: { _status: 'published', name: `Ana ${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        _status: 'published',
+        byline: [person.id],
+        content: {
+          root: {
+            children: [
+              {
+                children: [{ text: 'A story.', type: 'text', version: 1 }],
+                type: 'paragraph',
+                version: 1,
+              },
+            ],
+            type: 'root',
+            version: 1,
+          },
+        },
+        printedByline: [{ name: `Guest ${stamp}` }],
+        slug: `bylined-${stamp}`,
+        title: `Bylined ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const read = await payload.findByID({
+      collection: 'posts',
+      depth: 1,
+      id: post.id,
+      overrideAccess: true,
+    })
+    expect(formatByline(read, 'en')).toBe(`Ana ${stamp} and Guest ${stamp}`)
+    const { docs } = await payload.find({
+      collection: 'search' as never,
+      depth: 0,
+      overrideAccess: true,
+      where: { 'doc.value': { equals: post.id } },
+    })
+    expect((docs[0] as unknown as { authorNames?: string }).authorNames).toBe(
+      `Ana ${stamp}, Guest ${stamp}`,
     )
   })
 })

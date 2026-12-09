@@ -529,6 +529,9 @@ export const enTranslations = {
     'posts.authorsDescription':
       'Who may edit this post. Not the byline: a reader sees the biographies below.',
     'posts.bylineDescription': 'Whose names the post is shown under.',
+    'posts.printedByline': 'Names without a biography',
+    'posts.printedBylineDescription':
+      'For an author who has no biography: the name as it is shown, after any biographies above.',
     'redirects.byHand': 'Made by hand',
     'redirects.byMove': 'Left by a moved page',
     'redirects.fromDescription':

@@ -22,6 +22,7 @@ export {
   requireUser,
   signInRequired,
 } from './refusals'
+export { requireCollections } from './require-collections'
 export { requirePermissions, requireRecipients } from './require-permissions'
 export {
   revalidateAddressed,

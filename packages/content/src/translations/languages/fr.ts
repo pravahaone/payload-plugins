@@ -530,6 +530,9 @@ export const frTranslations: PluginDefaultTranslationsObject = {
     'posts.authorsDescription':
       'Qui peut modifier cet article. Ce n’est pas la signature : un lecteur voit les biographies ci-dessous.',
     'posts.bylineDescription': 'Les noms sous lesquels l’article est affiché.',
+    'posts.printedByline': 'Noms sans biographie',
+    'posts.printedBylineDescription':
+      'Pour un auteur sans biographie : le nom tel qu’il s’affiche, après les biographies ci-dessus.',
     'redirects.byHand': 'Créée à la main',
     'redirects.byMove': 'Laissée par une page déplacée',
     'redirects.fromDescription':

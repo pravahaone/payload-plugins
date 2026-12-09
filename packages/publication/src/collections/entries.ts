@@ -10,6 +10,7 @@ import {
 import type { CollectionConfig } from 'payload'
 
 import {
+  bylineFields,
   deriveSlug,
   refuseWhileItHasChildren,
   repathChildren,
@@ -48,6 +49,7 @@ export const PROVENANCE = [
  * publication's, copied on every save, so an entry is read by its own.
  */
 export const entries = ({
+  byline,
   slugs,
 }: ResolvedPublicationOptions): CollectionConfig => ({
   slug: ENTRIES_SLUG,
@@ -162,18 +164,20 @@ export const entries = ({
         {
           label: tr('publication:entries.tabAttribution'),
           fields: [
-            // The names a reader sees, from the public records of the
-            // people; `authors` says who may edit and
-            // is never shown.
-            {
-              name: 'byline',
-              type: 'relationship',
-              relationTo: slugs.biographies,
-              hasMany: true,
-              admin: {
-                description: tr('publication:entries.bylineDescription'),
+            // The names a reader sees, as `byline.entries` offers them;
+            // `authors` says who may edit and is never shown.
+            ...bylineFields({
+              descriptions: {
+                byline: tr('publication:entries.bylineDescription'),
+                printedByline: tr('publication:printedBylineDescription'),
               },
-            },
+              labels: {
+                name: tr('publication:printedBylineName'),
+                printedByline: tr('publication:printedByline'),
+              },
+              mode: byline.entries,
+              relationTo: slugs.biographies,
+            }),
             {
               name: 'authors',
               type: 'relationship',

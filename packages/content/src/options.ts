@@ -18,6 +18,7 @@ import {
   type BaseMapOption,
 } from './blocks/listing/base-map'
 import type { LegalPolicy } from './legal/policy'
+import { bylineMode, type BylineMode } from './lib/format-byline'
 import type { EditorialRecordsOptions } from './records/options'
 import {
   CONTENT_OPTIONS_KEY,
@@ -115,6 +116,13 @@ export type ContentOptions = {
     /** Whether the module's Sharp transformer re-encodes the photos (stripping a phone's GPS) and makes their variants. */
     transformer?: boolean
   }
+  /**
+   * How each collection with a byline credits its authors: `linked`, each a
+   * biography (the default); `printed`, names typed as they are shown, with
+   * no record behind them, for a site that keeps no biographies; `mixed`,
+   * both, the printed names after the linked ones.
+   */
+  byline?: { posts?: BylineMode }
   captcha?: {
     /**
      * The site's captcha check on a signed-out visitor's form submission:
@@ -171,6 +179,7 @@ export type ContentOptions = {
 export type ResolvedContentOptions = {
   access: Required<ContentOptions['access']>
   albums: { staticDir?: string; transformer: boolean }
+  byline: { posts: BylineMode }
   captcha: { verify: NonNullable<ContentOptions['captcha']>['verify'] }
   legal: { policy: LegalPolicy | undefined }
   map: BaseMap
@@ -198,6 +207,7 @@ export const resolveContentOptions = (
     staticDir: options.albums?.staticDir,
     transformer: options.albums?.transformer ?? true,
   },
+  byline: { posts: bylineMode(options.byline?.posts) },
   captcha: { verify: options.captcha?.verify },
   legal: { policy: options.legal?.policy },
   map: resolveBaseMap(options.map),

@@ -5,7 +5,11 @@ import type {
   PayloadRequest,
 } from 'payload'
 
-import { CONTENT_SLUGS } from '@pravahaone/payload-content/lib'
+import {
+  bylineMode,
+  CONTENT_SLUGS,
+  type BylineMode,
+} from '@pravahaone/payload-content/lib'
 import { defineOptionsStore } from '@pravahaone/shared/payload'
 
 import {
@@ -73,6 +77,13 @@ export type PublicationOptions = {
   /** The path the module's reader pages mount under and reserve. Default `/publications`. */
   basePath?: string
   /**
+   * How a publication and an entry credit their authors: `linked`, each a
+   * biography (the default); `printed`, names typed as they are shown, with
+   * no record behind them; `mixed`, both, the printed after the linked.
+   * Where both are `printed` the site needs no biographies collection.
+   */
+  byline?: { entries?: BylineMode; publications?: BylineMode }
+  /**
    * Which kinds get a generated ePub, in which languages, by a kind's
    * `value`; default every kind in every site language. A key that names
    * no kind is refused. A digitized edition generates none.
@@ -123,6 +134,7 @@ export type PublicationOptions = {
 export type ResolvedPublicationOptions = {
   access: PublicationAccess
   basePath: string
+  byline: { entries: BylineMode; publications: BylineMode }
   /**
    * By a kind's value: `false`, or the locales (`undefined` for every locale
    * of the app).
@@ -172,6 +184,10 @@ export const resolvePublicationOptions = (
   return {
     access: options.access,
     basePath: (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/+$/, ''),
+    byline: {
+      entries: bylineMode(options.byline?.entries),
+      publications: bylineMode(options.byline?.publications),
+    },
     epub: Object.fromEntries(
       kinds.map(({ value }) => [value, resolveEpub(options.epub?.[value])]),
     ),

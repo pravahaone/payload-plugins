@@ -128,6 +128,8 @@ export default buildConfig({
         readRestrictedPublications: decides('readRestrictedPublications'),
         deletePublicationFiles: decides('deletePublicationFiles'),
       },
+      // Both kinds of name, so the types carry both fields.
+      byline: { entries: 'mixed', publications: 'mixed' },
       files: { staticDir: path.resolve(dirname, 'files') },
     }),
     searchIndex,

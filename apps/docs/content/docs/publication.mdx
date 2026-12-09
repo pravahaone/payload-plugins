@@ -102,6 +102,14 @@ published by the move. An entry carries a `standfirst`, a body with headings
 to `h4`, a byline, a `series` and `part`, a `provenance` and a `pageRange`.
 A `series` is a title, a slug and a description, read by anyone.
 
+A byline names biographies (`byline`), names printed as written with no
+record behind them (`printedByline`), or both, the printed after the
+linked. The `byline` option says which, per collection: `linked` (the
+default), `printed` or `mixed`, as `byline: { entries: 'mixed' }`. Where
+both `entries` and `publications` are `printed` your app needs no
+biographies collection. The page, the ePub's creators and a chapter's
+byline read both fields.
+
 ## Name the kinds of publication
 
 The plugin ships one kind, `periodical` (`PUBLICATION_KINDS`). Pass `kinds`

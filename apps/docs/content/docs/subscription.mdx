@@ -137,7 +137,7 @@ issues point at is refused.
 
 `collections` names the collections whose documents mail. A bare slug reads
 the conventional fields (`title`, `content`, `heroImage`,
-`meta.description`, the byline, `slug`) and finds the document's tags in
+`meta.description`, the byline's linked and printed names, `slug`) and finds the document's tags in
 its `tags` field. `{ slug, toIssue, tagsField }` reads any other shape:
 `toIssue(doc, locale)` returns the issue's content and `tagsField` names
 the relationship to the tags.
