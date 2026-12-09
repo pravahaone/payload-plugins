@@ -180,15 +180,8 @@ plugins: [
 The SMS plugin declares no `order`, so list it before any plugin that asks
 `smsConfigured` while the config is built.
 
-<Callout type="warn">
-The SMS plugin (0.5.0) still declares `payload ^3.0.0` as its peer. Until a
-release names Payload 4, override that peer to your own Payload, or npm
-refuses the install (`ERESOLVE`) and pnpm warns of an unmet peer. With pnpm,
-in `pnpm-workspace.yaml` (pnpm 10 and later):
-`overrides: { '@elghaied/payload-plugin-sms>payload': <your payload version> }`.
-With npm, in `package.json`:
-`"overrides": { "@elghaied/payload-plugin-sms": { "payload": "$payload" } }`.
-</Callout>
+Use version 0.6.0 or later of the SMS plugin: it is the first whose peer
+range names Payload 4.
 
 Every segment is billed. `smsSegments(text)` says what a body costs: wholly
 in the GSM-7 alphabet, 160 characters fit one segment (153 a segment once

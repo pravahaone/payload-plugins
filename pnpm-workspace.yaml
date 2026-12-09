@@ -10,30 +10,30 @@ catalog:
   # https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0
   '@typescript/native': npm:typescript@7.0.2
   typescript: npm:@typescript/typescript6@6.0.2
-  '@types/node': ^26.6.6
-  '@types/react': 19.3.0
+  '@types/node': ^26.6.11
+  '@types/react': 19.3.3
   '@types/react-dom': 19.3.0
-  next: 16.4.6
-  '@playwright/test': ^1.65.1
+  next: 16.5.1
+  '@playwright/test': ^1.65.2
   react: 19.3.1
   react-dom: 19.3.1
   # Email components and the preview CLI ship together in this one package.
-  react-email: 6.11.16
+  react-email: 6.11.19
   # A site's writes to a bucket outside the adapter's own (a direct
   # upload's original, cleaned). Exact, storage-s3's own, as a library a
   # workspace shares with Payload enters.
-  '@aws-sdk/client-s3': 3.1175.0
+  '@aws-sdk/client-s3': 3.1187.0
   # Libraries more than one workspace declares, so a bump is one edit and no
   # two packages drift apart (next-intl, eslint and prettier had).
   '@base-ui/react': ^1.9.0
   '@icons-pack/react-simple-icons': ^13.16.0
-  '@marsidev/react-turnstile': ^1.6.3
+  '@marsidev/react-turnstile': ^1.7.0
   '@swc/cli': ^0.8.2
-  '@swc/core': ^1.16.22
+  '@swc/core': ^1.16.30
   '@tailwindcss/postcss': ^4.3.5
-  '@tanstack/react-form': ^1.33.5
+  '@tanstack/react-form': ^1.33.6
   '@tanstack/react-pacer': ^0.24.1
-  '@tanstack/react-query': ^5.108.4
+  '@tanstack/react-query': ^5.108.7
   '@vis.gl/react-maplibre': ^8.1.3
   # The React Compiler, which Next runs over apps/starter (`reactCompiler`).
   # Exact: what it compiles changes with it, so a bump is read, not taken.
@@ -52,9 +52,9 @@ catalog:
   '@date-fns/tz': 1.5.0
   # SHA-256 in a render (profile's Gravatar). Exact, as a library two
   # workspaces share enters; better-auth brings the same.
-  '@noble/hashes': 2.4.0
+  '@noble/hashes': 2.5.0
   embla-carousel-react: ^8.6.0
-  fflate: ^0.8.3
+  fflate: ^0.8.4
   graphql: ^16.14.2
   # The DOM a unit test renders into, where one renders a page.
   happy-dom: ^21.0.4
@@ -62,15 +62,15 @@ catalog:
   intl-messageformat: ^12.2.1
   # Google Wallet's save link (the reservation module's tickets) signs its JWT
   # with it; Better Auth already brings it, so the two share one copy.
-  jose: ^6.2.18
+  jose: ^6.3.1
   # Google's address metadata (libaddressinput's data) for the address forms.
   # Exact: a 0.x package with one maintainer, so a bump is read, not taken.
   lib-address: 0.7.0
-  libphonenumber-js: ^1.13.17
-  lucide-react: ^1.78.0
-  maplibre-gl: ^6.19.0
-  next-intl: ^4.16.0
-  postcss: ^8.5.33
+  libphonenumber-js: ^1.13.18
+  lucide-react: ^1.88.0
+  maplibre-gl: ^6.21.0
+  next-intl: ^4.17.1
+  postcss: ^8.5.34
   prism-react-renderer: ^2.4.1
   # The one QR library (the tickets', the letters' and the labels' codes); jsqr reads one and jsbarcode draws a barcode, other jobs.
   qrcode: 1.5.4
@@ -78,48 +78,41 @@ catalog:
   # The calendar (ui's), and its locales with the labels a screen reader
   # hears (next's birthdate). Exact, as a library two workspaces share enters.
   react-day-picker: 10.0.2
-  react-hook-form: ^7.92.0
+  react-hook-form: ^7.93.0
   rimraf: ^6.1.4
-  sharp: ^0.35.5
+  sharp: ^0.35.6
   sonner: ^2.0.8
-  stripe: ^23.2.0
+  stripe: ^23.3.0
   # Stripe.js: the store's card form and the bank feed's account link.
-  '@stripe/stripe-js': ^10.3.0
-  # The SMS plugin's Twilio adapter loads it; the plugin still names the 5
-  # line as its optional peer, which pnpm warns of.
-  twilio: ^6.3.1
+  '@stripe/stripe-js': ^10.5.0
+  # The SMS plugin's Twilio adapter loads it.
+  twilio: ^6.4.0
   tailwindcss: ^4.3.5
   # A calendar file's VTIMEZONE, from the current zone rules: Outlook reads
   # no IANA name without one.
-  timezones-ical-library: ^3.0.0
+  timezones-ical-library: ^3.1.0
   tsx: ^4.23.15
-  vitest: ^5.1.1
+  vitest: ^5.1.2
   # The album page's lightbox: keyboard, swipe, a srcset per slide.
   yet-another-react-lightbox: ^3.33.1
   zod: ^4.6.7
   # Exact: a prerelease on its `next` tag, the line for Payload 4.
   payload-reserve: 5.0.0-next.1
-  # Exact: its peer range still names Payload 3 and is overridden to the
-  # catalog below; a patch, when one is needed, is keyed to this version.
-  '@elghaied/payload-plugin-sms': 0.5.0
-  # The media library's alt text: a localized, required field with generation
-  # from a vision model. Exact: a 0.x package whose peer range
-  # still names Payload 3 and is overridden to the catalog below; patched for
-  # Payload's request-creation rename, and the patch is keyed to this version.
-  '@jhb.software/payload-alt-text-plugin': 0.14.0
-  knip: 6.48.0
+  # Exact: a 0.x package.
+  '@elghaied/payload-plugin-sms': 0.6.0
+  knip: 6.54.0
   # Exact: a 0.x formatter whose output a bump can change across the tree.
-  oxfmt: 0.80.0
-  eslint-plugin-boundaries: 7.4.4
+  oxfmt: 0.82.0
+  eslint-plugin-boundaries: 7.4.5
   # A class string against the stylesheet (`tools/oxlint-config`): a class
   # Tailwind does not know, two that contradict, one twice, a v3 name, and
   # the canonical form Tailwind's own `canonicalizeCandidates` gives. Exact,
   # as a 4.x library whose rules read Tailwind's internals.
-  eslint-plugin-better-tailwindcss: 4.11.0
+  eslint-plugin-better-tailwindcss: 4.12.0
   # Exact, as the formatter: a linter's or its type checker's bump can
   # change what the tree is held to.
-  oxlint: 1.95.0
-  oxlint-tsgolint: 7.0.2008
+  oxlint: 1.97.0
+  oxlint-tsgolint: 7.0.2009
 
 catalogs:
   # What a module asks of its site, each range written once so every module
@@ -133,16 +126,16 @@ catalogs:
     # `payload` refuses to boot when they differ, so a module takes the
     # site's copy rather than pinning a second one. Its translations are
     # types only, a plugin's languages being Payload's `Language`.
-    '@payloadcms/live-preview-react': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-ecommerce': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-form-builder': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-redirects': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-search': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-seo': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/richtext-lexical': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/transformer-sharp': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/translations': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/ui': '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/live-preview-react': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-ecommerce': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-form-builder': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-redirects': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-search': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-seo': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/richtext-lexical': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/transformer-sharp': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/translations': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/ui': '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@tanstack/react-query': ^5.104.1
     lib-address: ^0.7.0
     libphonenumber-js: ^1.13.14
@@ -152,7 +145,7 @@ catalogs:
     # Payload's admin asks 16.4.5 or later.
     next: ^16.4.5
     next-intl: ^4.14.9
-    payload: '>=4.0.0-beta.12 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    payload: '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
     react: ^19
     react-dom: ^19
     tailwindcss: ^4.3.3
@@ -160,46 +153,42 @@ catalogs:
   # consumes it: a beta, or a per-commit `internal` build of `main` when one
   # carries changes Pravaha needs before the next beta.
   payload:
-    payload: 4.0.0-beta.12
-    '@payloadcms/db-postgres': 4.0.0-beta.12
-    '@payloadcms/email-nodemailer': 4.0.0-beta.12
-    '@payloadcms/email-resend': 4.0.0-beta.12
-    '@payloadcms/live-preview-react': 4.0.0-beta.12
-    '@payloadcms/next': 4.0.0-beta.12
-    '@payloadcms/plugin-cloud-storage': 4.0.0-beta.12
-    '@payloadcms/plugin-ecommerce': 4.0.0-beta.12
-    '@payloadcms/plugin-form-builder': 4.0.0-beta.12
-    '@payloadcms/plugin-redirects': 4.0.0-beta.12
-    '@payloadcms/plugin-search': 4.0.0-beta.12
-    '@payloadcms/plugin-seo': 4.0.0-beta.12
-    '@payloadcms/richtext-lexical': 4.0.0-beta.12
-    '@payloadcms/storage-s3': 4.0.0-beta.12
-    '@payloadcms/storage-vercel-blob': 4.0.0-beta.12
-    '@payloadcms/transformer-sharp': 4.0.0-beta.12
-    '@payloadcms/translations': 4.0.0-beta.12
-    '@payloadcms/ui': 4.0.0-beta.12
+    payload: 4.0.0-beta.13
+    '@payloadcms/db-postgres': 4.0.0-beta.13
+    '@payloadcms/email-nodemailer': 4.0.0-beta.13
+    '@payloadcms/email-resend': 4.0.0-beta.13
+    '@payloadcms/live-preview-react': 4.0.0-beta.13
+    '@payloadcms/next': 4.0.0-beta.13
+    '@payloadcms/plugin-cloud-storage': 4.0.0-beta.13
+    '@payloadcms/plugin-ecommerce': 4.0.0-beta.13
+    '@payloadcms/plugin-form-builder': 4.0.0-beta.13
+    '@payloadcms/plugin-redirects': 4.0.0-beta.13
+    '@payloadcms/plugin-search': 4.0.0-beta.13
+    '@payloadcms/plugin-seo': 4.0.0-beta.13
+    '@payloadcms/richtext-lexical': 4.0.0-beta.13
+    '@payloadcms/storage-s3': 4.0.0-beta.13
+    '@payloadcms/storage-vercel-blob': 4.0.0-beta.13
+    '@payloadcms/transformer-sharp': 4.0.0-beta.13
+    '@payloadcms/translations': 4.0.0-beta.13
+    '@payloadcms/ui': 4.0.0-beta.13
   # Better Auth and the Payload adapter over it move together, pinned
   # exactly: the adapter peers a Better Auth range. The adapter's Payload 4
   # line is a prerelease on its `next` tag, from its `payload-4` branch.
   auth:
-    better-auth: 1.7.29
-    '@better-auth/passkey': 1.7.29
-    # The adapter's API-key peer, at Better Auth's own version.
-    '@better-auth/api-key': 1.7.29
+    better-auth: 1.7.30
+    '@better-auth/passkey': 1.7.30
     # The server's error messages in the request's language.
-    '@better-auth/i18n': 1.7.29
+    '@better-auth/i18n': 1.7.30
     '@delmaredigital/payload-better-auth': 0.40.0-next.3
     # The sign-in and security screens' library: its registry items (under
     # the binding's `src/profile/better-auth-ui/`) are generated against this
     # version, its latest.
-    '@better-auth-ui/core': 1.7.34
-    '@better-auth-ui/react': 1.7.34
+    '@better-auth-ui/core': 1.7.35
+    '@better-auth-ui/react': 1.7.35
 
 # Dependencies permitted to run install scripts (pnpm >= 10 blocks the rest).
 allowBuilds:
-  sharp: true
   esbuild: true
-  unrs-resolver: true
   protobufjs: false # its postinstall only prints a version-range warning
   '@parcel/watcher': true
   '@swc/core': true
@@ -233,111 +222,28 @@ minimumReleaseAgeExclude:
   - typescript@7.0.2
   - '@typescript/typescript6@6.0.2'
   - '@formatjs/fast-memoize@3.1.8'
-  - '@oxfmt/binding-android-arm-eabi@0.80.0'
-  - '@oxfmt/binding-android-arm64@0.80.0'
-  - '@oxfmt/binding-darwin-arm64@0.80.0'
-  - '@oxfmt/binding-darwin-x64@0.80.0'
-  - '@oxfmt/binding-freebsd-x64@0.80.0'
-  - '@oxfmt/binding-linux-arm-gnueabihf@0.80.0'
-  - '@oxfmt/binding-linux-arm-musleabihf@0.80.0'
-  - '@oxfmt/binding-linux-arm64-gnu@0.80.0'
-  - '@oxfmt/binding-linux-arm64-musl@0.80.0'
-  - '@oxfmt/binding-linux-ppc64-gnu@0.80.0'
-  - '@oxfmt/binding-linux-riscv64-gnu@0.80.0'
-  - '@oxfmt/binding-linux-riscv64-musl@0.80.0'
-  - '@oxfmt/binding-linux-s390x-gnu@0.80.0'
-  - '@oxfmt/binding-linux-x64-gnu@0.80.0'
-  - '@oxfmt/binding-linux-x64-musl@0.80.0'
-  - '@oxfmt/binding-openharmony-arm64@0.80.0'
-  - '@oxfmt/binding-win32-arm64-msvc@0.80.0'
-  - '@oxfmt/binding-win32-ia32-msvc@0.80.0'
-  - '@oxfmt/binding-win32-x64-msvc@0.80.0'
-  - '@oxlint/binding-android-arm-eabi@1.95.0'
-  - '@oxlint/binding-android-arm64@1.95.0'
-  - '@oxlint/binding-darwin-arm64@1.95.0'
-  - '@oxlint/binding-darwin-x64@1.95.0'
-  - '@oxlint/binding-freebsd-x64@1.95.0'
-  - '@oxlint/binding-linux-arm-gnueabihf@1.95.0'
-  - '@oxlint/binding-linux-arm-musleabihf@1.95.0'
-  - '@oxlint/binding-linux-arm64-gnu@1.95.0'
-  - '@oxlint/binding-linux-arm64-musl@1.95.0'
-  - '@oxlint/binding-linux-ppc64-gnu@1.95.0'
-  - '@oxlint/binding-linux-riscv64-gnu@1.95.0'
-  - '@oxlint/binding-linux-riscv64-musl@1.95.0'
-  - '@oxlint/binding-linux-s390x-gnu@1.95.0'
-  - '@oxlint/binding-linux-x64-gnu@1.95.0'
-  - '@oxlint/binding-linux-x64-musl@1.95.0'
-  - '@oxlint/binding-openharmony-arm64@1.95.0'
-  - '@oxlint/binding-win32-arm64-msvc@1.95.0'
-  - '@oxlint/binding-win32-ia32-msvc@1.95.0'
-  - '@oxlint/binding-win32-x64-msvc@1.95.0'
-  - '@pnpm/exe.android-arm64@12.23.0'
-  - '@pnpm/exe.android-x64@12.23.0'
-  - '@pnpm/exe.darwin-arm64@12.23.0'
-  - '@pnpm/exe.darwin-x64@12.23.0'
-  - '@pnpm/exe.freebsd-x64@12.23.0'
-  - '@pnpm/exe.linux-arm64-musl@12.23.0'
-  - '@pnpm/exe.linux-arm64@12.23.0'
-  - '@pnpm/exe.linux-loong64@12.23.0'
-  - '@pnpm/exe.linux-ppc64@12.23.0'
-  - '@pnpm/exe.linux-riscv64@12.23.0'
-  - '@pnpm/exe.linux-s390x@12.23.0'
-  - '@pnpm/exe.linux-x64-musl@12.23.0'
-  - '@pnpm/exe.linux-x64@12.23.0'
-  - '@pnpm/exe.netbsd-x64@12.23.0'
-  - '@pnpm/exe.win32-arm64@12.23.0'
-  - '@pnpm/exe.win32-x64@12.23.0'
-  - '@tanstack/query-core@5.108.4'
-  - '@tanstack/react-query@5.108.4'
-  - 'icu-minify@4.15.3'
   - 'intl-messageformat@12.2.1'
-  - 'knip@6.48.0'
-  - 'lucide-react@1.78.0'
-  - 'next-intl@4.16.0'
   - 'node-forge@1.4.4'
-  - 'oxfmt@0.80.0'
-  - 'oxlint@1.95.0'
-  - 'pnpm@12.23.0'
+  - '@eloqnt/extractor@0.1.2'
+  - '@eloqnt/icu-minify@4.16.1'
+  - '@eloqnt/swc-plugin-extractor@4.15.3'
+  - '@tanstack/query-core@5.108.7'
+  - '@tanstack/react-query@5.108.7'
+  - 'eslint-plugin-better-tailwindcss@4.12.0'
+  - 'jose@6.3.1'
+  - 'knip@6.54.0'
+  - 'next-intl@4.17.1'
+  - 'passkit-generator@3.7.1'
+  - 'stripe@23.3.0'
+  - 'use-intl@4.16.1'
+  - 'fumadocs-core@16.20.1'
+  - '@fumadocs/base-ui@16.20.1'
+  - 'fumadocs-mdx@16.0.1'
 
-# The alt-text plugin and the SMS plugin still *declare*
-# Payload 3 peers, and pnpm fills a missing peer at the highest version its range
-# allows: without these a whole second Payload (`@payloadcms/next`,
-# `@payloadcms/ui`, `@payloadcms/graphql` at 3.x) was installed beside the
-# real one for nobody.
-# A peer overridden to the catalog stays a peer and resolves to what the
-# workspace already has.
 overrides:
-  '@elghaied/payload-plugin-sms>payload': catalog:payload
-  '@jhb.software/payload-alt-text-plugin>payload': catalog:payload
-  '@jhb.software/payload-alt-text-plugin>@payloadcms/ui': catalog:payload
-  '@jhb.software/payload-alt-text-plugin>@payloadcms/translations': catalog:payload
-  # It peers React at one exact version, the one it was built against.
-  '@jhb.software/payload-alt-text-plugin>react': 'catalog:'
-  '@jhb.software/payload-alt-text-plugin>react-dom': 'catalog:'
-  # The Better Auth adapter peers `@payloadcms/next` and `next`, which no
-  # workspace that installs it declares, so pnpm fills them and keeps the
-  # versions it first locked: across a Payload bump that was the previous
-  # build's admin, still so with the peers optional. Better Auth's own Next
-  # peer stays the same way.
-  '@delmaredigital/payload-better-auth>@payloadcms/next': catalog:payload
-  '@delmaredigital/payload-better-auth>next': 'catalog:'
-  'better-auth>next': 'catalog:'
-  # The API-key plugin is an optional peer of the adapter and of the auth UI,
-  # filled at the version first locked; it moves with Better Auth.
-  '@better-auth/api-key': catalog:auth
-  # The auth UI peers react-email, filled at the version first locked: the
-  # catalog's is the one copy the site's mail and the UI both use.
-  '@better-auth-ui/react>react-email': 'catalog:'
   # Payload's Sharp transformer pins its own Sharp; the workspace's is the one
   # copy, as the native binary it loads is the largest install there is.
   '@payloadcms/transformer-sharp>sharp': 'catalog:'
-  # Next peers Playwright, optionally; pnpm fills the peer in every
-  # workspace that installs Next and keeps the version it first locked, so a
-  # bump left the modules on another copy of Next than the app's.
-  'next>@playwright/test': 'catalog:'
-  # Vitest peers happy-dom, optionally, and pnpm kept 20 for it across the
-  # catalog's move to 21, as with Next and Playwright above.
-  'vitest>happy-dom': 'catalog:'
 
 # A dependency the catalog names is added from the catalog, or `pnpm add`
 # refuses: a version is written once (an app once carried its own

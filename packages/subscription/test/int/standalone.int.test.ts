@@ -145,7 +145,9 @@ describe('subscriptionPlugin() without pravaha()', () => {
     const options = subscriptionOptions(payload)
     expect(options.collections.map(({ slug }) => slug)).toEqual(['posts'])
     expect(options.replyTo).toBe('replies@standalone.test')
-    expect(options.webhook.secret).toBe('whsec_standalone')
+    expect(options.webhook.secret).toBe(
+      'whsec_cml2ZXJzaWRlIHN0YW5kYWxvbmUga2V5',
+    )
     expect(options.cancelWindowMinutes).toBe(15)
     expect(options.tags).toBe('categories')
     expect(options.collections[0]?.tagsField).toBe('categories')

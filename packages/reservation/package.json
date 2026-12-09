@@ -144,7 +144,7 @@
     "ical-generator": "^11.1.4",
     "jose": "catalog:",
     "node-forge": "^1.4.4",
-    "passkit-generator": "3.7.0",
+    "passkit-generator": "3.7.1",
     "payload-reserve": "catalog:",
     "qrcode": "catalog:",
     "sharp": "catalog:",

@@ -7,8 +7,9 @@
 // added at the version the workspace builds against, and that entry must
 // load too, and a package that says what it does with them (`smoke`) does
 // it. Last, a file that imports every entry type-checks against the
-// declarations shipped, every import they make resolved, and no
-// declaration has an inferred type that names a fallback. A workspace
+// declarations shipped, every import they make resolved, under TypeScript
+// 7 and under 6.0, and no declaration has an inferred type that names a
+// fallback. A workspace
 // package it depends on that is not published yet is packed and installed
 // beside it.
 //
@@ -335,10 +336,7 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
     // An entry of types alone is held to the type check, having nothing to load.
     const typed = [...Object.keys(entries), ...types]
 
-    npm(
-      `typescript@${builtAgainst(dir, 'typescript')}`,
-      `@types/node@${builtAgainst(dir, '@types/node')}`,
-    )
+    npm(`@types/node@${builtAgainst(dir, '@types/node')}`)
     // Payload's own declarations do not pass a strict check, so declaration
     // files are skipped, and an import a skipped file cannot resolve turns
     // its export into `any` without a word. So the type check also traces
@@ -369,11 +367,6 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
         files: ['consumer.ts'],
       }),
     )
-    const trace = run(
-      join(project, 'node_modules/.bin/tsc'),
-      ['-p', 'tsconfig.json', '--traceResolution'],
-      host,
-    )
     const own = join(project, 'node_modules', name)
     // A build has no generated types, so a type left to inference is
     // written resolved: Payload's untyped document or the package's own
@@ -391,25 +384,38 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
         `declarations infer a fallback type where an app has its own; write the return type: ${collapsed.join(', ')}`,
       )
     }
-    const unresolved = []
-    let from = ''
-    for (const line of trace.split('\n')) {
-      const resolving =
-        /^======== Resolving module '(.+)' from '(.+)'\. ========$/.exec(line)
-      if (resolving) from = resolving[2]
-      const missed =
-        /^======== Module name '(.+)' was not resolved\. ========$/.exec(line)
-      // Its own files only: a dependency nested under it answers for its own.
-      const mine =
-        from.startsWith(own) &&
-        !from.slice(own.length).includes('/node_modules/')
-      if (missed && mine)
-        unresolved.push(`${missed[1]} (${from.slice(own.length + 1)})`)
-    }
-    if (unresolved.length > 0) {
-      throw new Error(
-        `declarations import what does not resolve: ${unresolved.join(', ')}`,
+    // A site may run either TypeScript the workspace has: 7, its `tsc`, or
+    // 6.0, whose API editors and tools still load, at the newest 6.0 release.
+    for (const typescript of [
+      `typescript@${builtAgainst(dir, '@typescript/native')}`,
+      `typescript@~${builtAgainst(dir, 'typescript')}`,
+    ]) {
+      npm(typescript)
+      const trace = run(
+        join(project, 'node_modules/.bin/tsc'),
+        ['-p', 'tsconfig.json', '--traceResolution'],
+        project,
       )
+      const unresolved = []
+      let from = ''
+      for (const line of trace.split('\n')) {
+        const resolving =
+          /^======== Resolving module '(.+)' from '(.+)'\. ========$/.exec(line)
+        if (resolving) from = resolving[2]
+        const missed =
+          /^======== Module name '(.+)' was not resolved\. ========$/.exec(line)
+        // Its own files only: a dependency nested under it answers for its own.
+        const mine =
+          from.startsWith(own) &&
+          !from.slice(own.length).includes('/node_modules/')
+        if (missed && mine)
+          unresolved.push(`${missed[1]} (${from.slice(own.length + 1)})`)
+      }
+      if (unresolved.length > 0) {
+        throw new Error(
+          `declarations import what does not resolve under ${typescript}: ${unresolved.join(', ')}`,
+        )
+      }
     }
     const last = recorded[name]
     console.log(

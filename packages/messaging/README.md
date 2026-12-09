@@ -41,26 +41,8 @@ every one-time code sent. List it before `content`, whose legal check asks
 `smsConfigured` once at boot: a plugin listed after has not yet set
 `payload.sendSMS` then.
 
-> **The SMS plugin still declares `payload ^3.0.0` as its peer** (0.5.0).
-> Until a release names Payload 4, a Payload 4 host overrides that peer to
-> its own Payload, or npm refuses the install (`ERESOLVE`) and pnpm warns of
-> an unmet peer. With pnpm, in `pnpm-workspace.yaml` (pnpm 10 and later;
-> `pnpm.overrides` in `package.json` before that), pinning the plugin
-> exactly, as this workspace does:
->
-> ```yaml
-> overrides:
->   '@elghaied/payload-plugin-sms>payload': <the host's payload version>
-> ```
->
-> With npm, in `package.json`, where `payload` is a direct dependency:
->
-> ```json
-> "overrides": { "@elghaied/payload-plugin-sms": { "payload": "$payload" } }
-> ```
->
-> The Payload 4 range is asked for upstream:
-> [elghaied/payload-plugin-sms](https://github.com/elghaied/payload-plugin-sms/issues).
+Version 0.6.0 or later of the SMS plugin is needed: it is the first
+whose peer range names Payload 4.
 
 ## Use
 

@@ -7,6 +7,8 @@ import { defineDocs } from 'fumadocs-mdx/macro'
 const docs = defineDocs({
   dir: 'content/docs',
   docs: {
+    // Compiled with the entry, so a page reads its table of contents directly.
+    async: false,
     schema: pageSchema,
     postprocess: { includeProcessedMarkdown: true },
   },
