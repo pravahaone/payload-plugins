@@ -1,0 +1,75 @@
+---
+title: "Shared"
+description: "The support package the plugins build on: refusals, a small request client, ids and time zones. Not a plugin."
+---
+
+`@pravahaone/shared` is not a plugin and adds nothing to a Payload config. It
+holds the helpers the plugins of the family have in common, so each can be
+installed without the others. It comes with every package but
+[fields](/docs/fields) as a dependency, and most apps never import it. The one thing an app may need from it is the
+request client's setup, below. The exports are listed in the
+[API reference](/docs/reference/api/shared).
+
+## Set it up
+
+There is nothing to install by hand: a plugin that needs it brings it. To
+import it yourself:
+
+```sh
+pnpm add @pravahaone/shared
+```
+
+`payload` (Payload 4) and `@date-fns/tz` are optional peers, needed only by
+the entries that load them.
+
+## Point the request client at your API
+
+The browser-side requests of the plugins (for example
+[profile](/docs/profile)'s `./api` and its hooks) go through this package's
+`send` and `read`. They call `/api` and send the browser's own language
+unless the page says otherwise. Call `configureRequests` once on the client,
+before the first request, when your config sets a different `routes.api`, or
+to have Payload and Better Auth word their answers in the page's language:
+
+```ts
+'use client'
+
+import { configureRequests } from '@pravahaone/shared'
+
+configureRequests({ apiRoute: '/api', language: 'es' })
+```
+
+`language` is the Payload language code of the page's locale; it is sent as
+`Accept-Language`, and `requestLanguage()` reads it back for another client
+to send the same. Profile's Better Auth client does.
+
+## Read a refusal
+
+`send(path, method, body?)` answers an `Outcome`: `{ ok: true, result }`, or
+`{ ok: false, refused }` with the body the server refused with. A network
+failure throws. A plugin's endpoint refuses with a message key rather than a
+sentence; `refusalMessage({ body, fallback, t })` words it with the page's
+translator, or gives the fallback, and `refusalOf(body)` reads the refusal
+itself. `FormRefusal` and `formError` show a form's refusal.
+
+## Entry points
+
+| Import | Needs | Holds |
+| --- | --- | --- |
+| `@pravahaone/shared` | nothing | The request client (`send`, `read`, `configureRequests`, `requestLanguage`, `Outcome`), refusals, `idOf`, `formatDateTime`, `formatDateTimeRange`, reader and site zones |
+| `./payload` | `payload` | The server's half: `refuse`, `refusalResponse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `mergeTranslations`, `PLUGIN_ORDER`, `requirePermissions`, tokens, `createStampPublicIdHook` and more |
+| `./zones` | `@date-fns/tz` | A day and a clock time in a zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`) |
+
+The main entry imports nothing from `payload`, `node:*` or `@date-fns/tz`, so
+a browser, a headless client and a server can all load it.
+
+`PLUGIN_ORDER` is the table of Payload `order` values the plugins declare, so
+a plugin of your own can place itself relative to them: delivery
+(messaging) at -60, accounts (profile) at -55, and the plugins that cover
+every other at 100 (translate).
+
+## Limits
+
+- It is not a plugin and registers nothing.
+- `configureRequests` sets one setting for the whole page, not one per
+  request.

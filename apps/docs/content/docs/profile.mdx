@@ -1,0 +1,390 @@
+---
+title: "Profile"
+description: "Accounts for a Payload site: Better Auth on the users collection, the profile a member keeps, and the account lifecycle from verification to erasure."
+---
+
+Payload's own auth signs people in, but a site whose members sign up,
+verify addresses, add a passkey and one day close their account needs more
+than a password field. `@pravahaone/payload-profile` puts Better Auth on the
+`users` collection and adds what a person keeps about themselves: names,
+verified email addresses, phones, postal addresses, a birthdate. It also
+carries the account through its life, from verification to closure, erasure,
+memorialization and the merging of duplicate accounts, with a journal of each
+step. The exports are listed in the
+[API reference](/docs/reference/api/profile).
+
+## Set it up
+
+```sh
+pnpm add @pravahaone/payload-profile @pravahaone/payload-fields
+```
+
+[Fields](/docs/fields) is a peer, installed at the plugin's version, since
+your app's import map resolves its panel components. `payload`,
+`@payloadcms/translations` and `@payloadcms/ui` are peers too.
+[Messaging](/docs/messaging) and [shared](/docs/shared) come with the plugin.
+Add `messagingPlugin` to the config as well, so account mail carries the
+site's sender and mail written inside a save waits for its commit; to verify
+phones, install the SMS plugin with a gateway, as messaging's page says. The
+order in `plugins` does not matter: each plugin declares Payload's `order`,
+so messaging runs before profile, and profile before every plugin that adds
+to `users`.
+
+```ts
+import { buildConfig } from 'payload'
+
+import { messagingPlugin } from '@pravahaone/payload-messaging'
+import { profilePlugin } from '@pravahaone/payload-profile'
+
+const hasRole =
+  (...roles: string[]) =>
+  ({ req }: { req: { user: { roles?: string[] } | null } }) =>
+    Boolean(req.user?.roles?.some((role) => roles.includes(role)))
+const isAdmin = hasRole('admin')
+const isStaff = hasRole('admin', 'staff')
+
+export default buildConfig({
+  serverURL: 'https://example.org',
+  csrf: ['https://example.org'],
+  // ...
+  plugins: [
+    messagingPlugin({ site: { name: 'Example Organization' } }),
+    profilePlugin({
+      access: {
+        manageCredentials: isAdmin,
+        updateUsers: isStaff,
+        eraseUsers: isAdmin,
+        writeUserRecords: isStaff,
+        manageUserRecords: isAdmin,
+        memorializeUsers: isAdmin,
+        mergeUsers: isAdmin,
+        readUsers: isStaff,
+        reassignUserRecords: isAdmin,
+      },
+      auth: {
+        baseUrl: 'https://example.org',
+        secret: process.env.BETTER_AUTH_SECRET,
+      },
+    }),
+  ],
+})
+```
+
+The plugin reads no environment variable; the config reads what it needs
+inline and passes it. At init it warns through `payload.logger` of options a
+member would otherwise meet first: no `auth.baseUrl` (mail would carry
+relative links), or birthdates collected with no encryption key.
+
+The database must make text ids. Better Auth is told the database makes
+every id and reads each as text, and Payload's PostgreSQL and SQLite
+adapters make numbers unless told otherwise, so set `idType: 'uuidv7'` (or
+`'uuid'`) on the adapter. On numeric ids the plugin refuses to boot, since
+a sign-up would fail when its account is linked.
+
+Then generate types and a migration, as for any schema change:
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+No migration ships in the package.
+
+## Read this before installing: what happens to `users`
+
+The plugin works on the collection with the slug `users`; the slug is fixed.
+Where your app declares none, the plugin adds a minimal one (a display name,
+`publicId`, and the preferences `preferredLocale`, `timezone` and
+`deviceTimezone`). Where your app declares one, the plugin changes it as
+follows:
+
+- **Auth.** Your app's `auth` settings are kept, with
+  `disableLocalStrategy: true`: Payload's own password sign-in is off. Better
+  Auth's session strategy is put ahead of any strategies your app lists.
+- **Origins.** A request whose `Origin` header is not in the config's `csrf`
+  list reads as signed out. A request with no `Origin` passes. An empty
+  `csrf` list checks nothing, so set it to the site's origins.
+- **Fields.** The plugin's own `email`, `emailVerified`, `name` and `image`
+  replace your app's fields of the same name, in the same position. Every other
+  plugin field is added after your app's: the name parts, `emails`,
+  `phones` (with `phoneNumber` and `phoneNumberVerified`), `addresses`, the
+  birthdate fields, `relationships`, the terms acceptance, the lifecycle dates
+  (`memorializedAt`, `deathDate`, `erasedAt`, `deletionRequestedAt`), and
+  hidden fields for the closure token and the step-up lock.
+- **Trash.** `trash` is set to `true`, whatever your app said. Closing an
+  account is a soft delete.
+- **Hooks and endpoints.** The plugin's hooks run after your app's. One
+  `beforeDelete` hook refuses to delete an account that staff keep documents
+  for; another deletes its Better Auth rows first. About twenty endpoints
+  are added under `/api/users` (see [What it installs](#what-it-installs)).
+- **The admin login.** The panel's login view is replaced by the views of
+  `@delmaredigital/payload-better-auth`, the Better Auth adapter. Sign-up is
+  off there, and the adapter's first-user role is off too: who opens the panel
+  stays the `users` collection's `access.admin`, which is your app's.
+
+The collection's own `read`, `create` and `update` access also stay your
+app's. The `access` permissions you pass answer the plugin's fields and
+actions on it.
+
+## Decide who does the staff work
+
+`access` is required: nine permissions, each `({ req }) => boolean`. A member
+reads and changes their own record whatever the permissions say.
+
+| Permission | Who it lets |
+| --- | --- |
+| `readUsers` | Read a person's whole record. |
+| `updateUsers` | Correct another person's name, addresses and phones, not what proves who they are. |
+| `manageCredentials` | Change what proves who a person is and how they sign in; read and revoke Better Auth's rows. |
+| `writeUserRecords` | Write and read notes and documents about people, and resend a verification. |
+| `manageUserRecords` | Delete a note or a document, change a colleague's note, clear out merge requests. |
+| `mergeUsers` | Start, carry out and cancel a merge of two accounts that are one person. |
+| `eraseUsers` | Erase an account for good. |
+| `memorializeUsers` | Memorialize the account of someone who has died. |
+| `reassignUserRecords` | Move one person's records to another account. |
+
+A permission left out refuses the boot.
+
+### Beside other access plugins
+
+The plugin's rules are its collections' and fields' own `access`. A plugin
+that replaces a collection's `access` wholesale, as `@shefing/authorization`
+does, wipes them on an app that installs both, and silently: the site still
+boots, and anyone reads what was private. One that composes with the access
+already there by `and`, as `@shefing/abac` and
+`@payloadcms/plugin-multi-tenant` do, leaves them standing.
+
+## Let members sign in
+
+| Method | Notes |
+| --- | --- |
+| Email and password | Verification is required: an unverified password account cannot sign in. |
+| Google | Signs up and signs in, given `social.google` (`clientId`, `clientSecret`). |
+| Apple | Signs in and links only, never creates an account, given `social.apple`. |
+| Passkey | A first factor once registered. |
+| Magic link, emailed code | Sign-in only; an unknown address gets the same answer as a known one. |
+
+Signing up with an address that already has an account answers as a new
+sign-up would, and mails the owner instead. A changed password is mailed to
+the owner, and a reset signs the account out everywhere. A sign-in from a
+browser the account has not used before is mailed to its owner, except for
+an account under ten minutes old and a sign-in by magic link, emailed code or
+verification link, which prove the mailbox already. Phone sign-in is not
+offered: Better Auth's phone routes are closed.
+
+Second factors are TOTP, a one-time code (by email, or by text to a
+verified primary phone where the member chooses `twoFactorOtpChannel: 'sms'`
+and a gateway is installed) and backup codes. An authenticator app and a
+passkey prompt name the site by messaging's `site.name`, else by the host
+of Payload's `serverURL`. Enrolling one, or a passkey,
+needs a verified email and a first factor that is not mailbox possession;
+otherwise the server answers 403 with `ENROLLMENT_EMAIL_UNVERIFIED` or
+`ENROLLMENT_NO_FIRST_FACTOR`. A change to how an account is reached or
+recovered takes the account's password where it has one, else a sign-in
+made in the last ten minutes. Better Auth's rate limits are counted in the
+database, so every instance shares one allowance.
+
+### Require two factors for some accounts
+
+`auth.requireTwoFactor` is a permission like the others. For an account it
+answers `true` for, a magic link, an emailed code and a social provider open
+no session; once the person has proven the mailbox or provider they are told
+to sign in with a password and a code, or a passkey. Nothing is refused
+before that proof, so the sign-in screen never reveals which addresses it
+applies to.
+
+### Protect sign-up with a captcha
+
+`captcha` takes Better Auth's captcha options (the provider and its secret).
+It covers `/sign-up/email` unless `endpoints` says otherwise, since the
+admin login sends no token. Without it, sign-up is unprotected.
+
+## Provide the pages the mail links to
+
+Account mail links to pages on the site, built on Payload's `serverURL` and
+the recipient's locale. The plugin ships none of them; your app's frontend
+answers each:
+
+| Page | What it does |
+| --- | --- |
+| `/<locale>/auth/verify-email` | Confirms an address: a button that posts the link's token to `/api/auth/verify-email`. |
+| `/<locale>/account/add-email` | Confirms a secondary address. |
+| `/<locale>/account/revert-email` | Undoes a change of primary address. |
+| `/<locale>/account/merge/confirm` | Confirms one side of a merge. |
+| `/<locale>/account/delete-account/confirm` | Confirms closing the account. |
+| `/<locale>/login/forgot-password`, `/<locale>/login/reset-password` | Better Auth's password reset. |
+
+Where `auth.baseUrl` is set, Better Auth sends its own errors to
+`<baseUrl>/auth/error`.
+
+## Keep a member's addresses
+
+One person is one `users` row. Everything a person can have several of is a
+list on it with its own uniqueness rule: `emails`, `phones` and `addresses`
+are arrays on the document; social accounts and passkeys are Better Auth's
+tables.
+
+Every row in `emails` is verified. Exactly one is primary, mirrored onto
+`users.email`, and only the primary signs in by password, magic link or
+emailed code. Changing the primary to a new address verifies the new one and
+mails the old one a revert link. Addresses are unique across accounts, so a
+sign-up or social link that would claim another account's address is
+refused. Removing an address also removes the Google or Apple sign-in that
+came through it, unless that is the account's only way in.
+
+Phones follow the same model: up to three rows, stored as E.164, a
+verified primary mirrored onto `phoneNumber` and
+`phoneNumberVerified`. A six-digit code is texted through messaging's
+`sendSms`; without an SMS gateway, verification is unavailable. A number
+is unique only once verified: several accounts may hold it unverified, one
+another account has verified gets no code and is refused at verification
+(`profile.refusals.phoneVerifiedElsewhere`), and the unverified copies stay
+as typed.
+
+Postal addresses are up to three labeled rows of the [fields](/docs/fields)
+address, at most one primary, starting in `site.defaultCountry` (`US` unless
+said). `address.google` takes your app's browser key (`apiKey`) and adds
+Google's place search and Address Validation; `uspsCass: true` adds the
+United States Postal Service's check for addresses there. Without a key
+neither shows.
+
+### Collect a birthdate
+
+Off unless `memberPolicy.collectBirthdate` is true, which needs
+`crypto.encryptionKeys`: the birthdate is one column encrypted with Payload's
+`encrypt` under those keys, so it cannot be searched or sorted. Without keys,
+saving a birthdate throws rather than store plaintext. Under
+`memberPolicy.minimumAgeYears` (18 unless said), and while
+`restrictMinorAccounts` is true, the account gets `minorRestrictedAt` and a
+journal entry.
+
+`relationships` (spouse, parent, sibling and the like) is staff-only
+description with inverse edges kept automatically. It grants nothing.
+
+## Link the records a person holds by address
+
+A gift, a registration or an order often carries the address it was made
+with, and an account is an optional link on it. `records` names those
+collections: `{ collection, email, link, where? }`, where `email` is the
+field holding the address and `link` the relationship to `users`.
+
+An address an account verifies, at sign-up, later or through a merge, links
+the rows at it that no account holds yet, by the `profileClaimRecords` job.
+The `profileClaimNewRecords` job runs every quarter hour and links rows
+written since at an address an account already holds. A collection your app
+lacks is passed over. Both tasks are installed only where `records` names
+something, and run only when your app runs its job queue
+(`GET /api/payload-jobs/run` on a schedule, with `jobs.access.run` for the
+cron's secret).
+
+`recordLabels` words each record for the member; `incidentalRecords` names
+rows kept about a person that are moved on a merge but never counted as
+theirs (the journal, notes and second factors already are).
+
+## Close, erase, memorialize and merge
+
+| Operation | Who | What happens |
+| --- | --- | --- |
+| Closure | The member | Step-up, then a mailed link to confirm within 24 hours. A soft delete; the data stays and can be restored. |
+| Erasure | `eraseUsers`, `POST /api/users/:id/erase` | Personal fields scrubbed, `email` replaced by a tombstone, credentials and notes deleted, journal detail cleared, `erasedAt` set. A module that reacts to `erasedAt` in the same write (the store's address book, subscription's suppression) pushes a line to `req.context.erasedAlso`, which the journal entry names. |
+| Memorialization | `memorializeUsers`, `POST /api/users/:id/memorialize` | `memorializedAt` set, sessions deleted, sign-in blocked. History kept. |
+| Reassign records | `reassignUserRecords`, `POST /api/users/:id/reassign-records` | Records move to another live account; neither account is otherwise touched. |
+| Merge | `mergeUsers`, from the user document | Both mailboxes confirm by mailed link; the other account is deleted once its records move. |
+
+A closed account keeps its address for `recovery.windowDays` (30 unless
+said). An erased account releases it at once.
+
+## Build the account screens
+
+The plugin ships no site pages. An app draws its own account and sign-in
+screens with three entries and TanStack Query:
+
+- `./client/react`, inside your app's TanStack Query client:
+  `useCurrentUser()` is the signed-in member's document from
+  `/api/users/me`, or `null`; `useSession()` and `signOut()` are Better
+  Auth's; `useEmails`, `useDocuments`, `useDeletionImpact`,
+  `useSignInMethods`, `useEmailChange`, `useEmailLink`, `useAddEmailPreview`
+  and `useEnrollmentEligibility` are the reads a page keeps on screen; and
+  `useSignInAgain` says when a change was refused for want of a recent
+  sign-in.
+- `./api`, the requests as plain functions. A change answers an `Outcome`
+  from [shared](/docs/shared): `{ ok: true, result }`, or
+  `{ ok: false, refused }` with a message key in the `profile` namespace. A
+  network failure throws, and so does a change that needs a recent sign-in
+  (`SignInAgain`).
+- `./types`, the documents (`User`, `UserDocument`, `PendingEmailLink`).
+
+Signing in, signing up, passwords, two-step verification and passkeys go
+through Better Auth's client, `authClient` from `./auth/client`, under
+`/api/auth`. The rest is the plugin's, under `/api`:
+
+Each function is named for its endpoint: `saveAccount` is
+`PATCH /users/:id`, `documentsOf` is `GET /user-documents`, `confirmMerge`
+is `POST /user-merge-requests/:id/confirm`, and the address, phone, terms
+and closing requests are `POST /users/<action>` (`request-add-email`,
+`verify-phone`, `request-account-deletion` and the rest). The package
+README lists every request with its answer. A refusal answers with its status and the refusal's key, as Payload's error
+(`errors[0].data.refusal`) or in the body (`{ message, refusal }`).
+
+The screens' strings are `profileMessages(locale)` from `./messages`, under
+the `profile` namespace, also shipped as JSON in `messages/`. Better Auth's
+refusals are worded from their `code`: `authErrorMessage` in `./lib` returns
+the message under `profile.authErrors.codes`, or the caller's fallback for a
+code that has none. `currentTermsVersion`, a function of the Payload
+instance, says which terms a member must have accepted; it stamps an
+account the email sign-up form made (an account a provider made is asked
+by the terms prompt), and `acceptTerms()` records a newer acceptance.
+
+## What it installs
+
+| Installed | Detail |
+| --- | --- |
+| `users` changes | As described [above](#read-this-before-installing-what-happens-to-users). |
+| Better Auth collections | `sessions`, `accounts`, `verifications`, `passkeys`, `twoFactors`, `rateLimits`. Only the adapter writes; reading and deleting take `manageCredentials`. Never versioned. |
+| `pending-email-links` | Tokens for adding a secondary address. |
+| `user-documents` | Private files staff upload for one member: PDF, `.docx`, JPEG, PNG, WebP. Kept in `documents.staticDir`, or your app's storage adapter; keep them out of a public bucket. |
+| `user-journal` | Append-only account-lifecycle trail: nobody edits or deletes an entry. |
+| `user-notes` | Staff notes about a person, visible to the subject unless flagged otherwise. |
+| `user-merge-requests` | The two-sided confirmation for merging accounts. |
+| Staff endpoints | `POST /api/users/:id/erase`, `/:id/memorialize`, `/:id/reassign-records`, `/:id/merge-requests`, `/:id/resend-verification`, `/request-email-change`; `POST /api/user-merge-requests/:id/confirm`, `/:id/execute`. |
+| Jobs | `profileClaimRecords` and `profileClaimNewRecords`, with `records` only. |
+| Panel strings | Under the `profile` namespace, each overridable from `i18n.translations`. |
+
+`overrides.<name>` (`pendingEmailLinks`, `userDocuments`, `userJournal`,
+`userMergeRequests`, `userNotes`) is `({ defaultCollection }) =>
+CollectionConfig`, as in Payload's ecommerce plugin; renaming a slug is
+refused.
+
+### Entry points
+
+| Import | Runs in | Holds |
+| --- | --- | --- |
+| `@pravahaone/payload-profile` | server | `profilePlugin`, `profileOptions`, `memberPolicyDefaults`, the option types |
+| `./account` | server | The account lifecycle: verification, merge, erasure, records |
+| `./auth` | server | The Better Auth instance and its helpers |
+| `./auth/client` | browser | `authClient`, Better Auth's React client |
+| `./api` | browser | The requests, as plain functions |
+| `./client/react` | browser | The hooks over `./api` and Better Auth |
+| `./client` | panel | The panel's components |
+| `./lib` | either | Helpers with no Payload in them (`authErrorMessage`, `avatarImageSrc`, `gravatarUrl`) |
+| `./messages` | either | `profileMessages(locale)` |
+| `./options` | server | The resolved options and `COOKIE_DAYS` |
+| `./roles` | either | `PROFILE_PERMISSIONS`, a capability name for each permission |
+| `./types` | either | The document types |
+| `./translations/languages/all`, `./translations/languages/*` | either | The panel's strings by Payload language code |
+
+## Limits
+
+- It ships no site pages: sign-in, sign-up, the account screens and the
+  pages the mail links to are your app's to build.
+- The `users` slug is fixed.
+- It makes nobody an administrator; panel access stays your app's
+  `access.admin`.
+- Phone numbers are verified, never used to sign in.
+- Without `auth.baseUrl`, mail links are relative; without `captcha`,
+  sign-up is unprotected; without an SMS gateway, phones cannot be verified.
+- The name an authenticator app shows is messaging's `site.name` or the
+  server's host; profile has no option of its own for it.
+- The jobs run only when your app runs Payload's job queue.
+
+The full options table is in the [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/profile#options).

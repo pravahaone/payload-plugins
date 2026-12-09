@@ -164,6 +164,15 @@ the source tree is that app: a collection with one of every shape the
 derivation reads, a global, a collection kept in sync only, and a vendor
 that upper-cases; its suite is what the shape is held to.
 
+## Documentation
+
+The guide to this plugin is [apps/docs/content/docs/translate.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/translate.mdx).
+
+## Tested on
+
+The Payload beta the repository builds and tests against, the lowest
+the range in `peerDependencies` accepts.
+
 ## Development
 
 The package is built with `swc` for JavaScript and `tsc` for declarations
@@ -173,3 +182,7 @@ subpath resolves to `src/`. `pnpm build`, `pnpm check`, `pnpm test:unit`
 Postgres; see `vitest.int.config.ts`). `pnpm generate:types` writes
 `dev/payload-types.ts`, which is not committed. The `dev/` Payload apps and
 the suites are not published.
+
+## License
+
+MIT; see the repository's `LICENSE`.

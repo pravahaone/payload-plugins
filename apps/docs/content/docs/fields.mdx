@@ -1,0 +1,208 @@
+---
+title: "Fields"
+description: "Reusable Payload field definitions for names, phone numbers, postal addresses, opening hours, SEO, encrypted text and small inline images."
+---
+
+Most Payload sites end up writing the same fields by hand: a person's name in
+parts, a phone number that must parse, a postal address that follows its
+country, opening hours. `@pravahaone/payload-fields` is those fields, each a
+function that returns plain Payload field config, at its own subpath, with
+the library a subpath needs as that subpath's optional peer. It also carries
+the fields' admin strings in several languages. The other plugins of the
+family build on it, and any Payload project can use it alone. The exports are
+listed in the [API reference](/docs/reference/api/fields).
+
+## Set it up
+
+```sh
+pnpm add @pravahaone/payload-fields
+```
+
+`payload` and `@payloadcms/translations` are peers. Install the others only
+for the subpaths you load:
+
+| Subpath | Needs |
+| --- | --- |
+| `./phone` | `libphonenumber-js` |
+| `./address` | `lib-address` |
+| `./seo` | `@payloadcms/plugin-seo` |
+| `./address/client`, `./data-url/client`, `./phone/client` | `@payloadcms/ui` and `react` |
+| `./address/react` | `react` (and `lib-address`) |
+
+Add `payloadFields()` to `plugins`, so the fields' labels and errors appear in
+the panel's languages:
+
+```ts
+import { buildConfig } from 'payload'
+
+import { payloadFields } from '@pravahaone/payload-fields'
+import { hoursField } from '@pravahaone/payload-fields/hours'
+
+export default buildConfig({
+  collections: [{ slug: 'branches', fields: [hoursField()] }],
+  plugins: [payloadFields()],
+})
+```
+
+A plugin of the family that builds collections on these fields installs
+`payloadFields()` itself; installing it twice changes nothing. As with any
+schema change, generate types and a migration after adding a field:
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+## Store a person's name
+
+`nameFields({ honorifics? })` from `./name` gives schema.org/Person's five
+name parts as sibling fields in two rows, none required: `givenName`,
+`familyName`, `honorificPrefix`, `additionalName` and `honorificSuffix`.
+Prefixes are Mr, Mrs, Ms, Dr, Rev and Prof, then your own `honorifics`
+(`{ value, label }`); suffixes are Jr, Sr and PhD.
+
+`composeName(parts, prefixes?)` writes the full name the parts make.
+`honorificPrefixOptions`, `HONORIFIC_SUFFIX_OPTIONS` and `honorificLabel`
+are the lists a form shares. The subpath imports nothing at run time, so a
+browser can load it.
+
+## Store a phone number
+
+`phoneNumberField({ defaultCountry, name?, required?, unique? })` from
+`./phone` is a text field that stores E.164 (`+442079460958`) on every write.
+A number without a `+` is read in `defaultCountry()`, a function asked on each
+write; one that does not parse is refused with `INVALID_PHONE_NUMBER`.
+`unique` makes the number a claim, indexed. The field is named `number`
+unless you say otherwise.
+
+`phoneFields({ defaultCountry, placeholder?, required?, unique? })` is that
+number with its parts beside it, set on every write: a read-only `country`,
+`ext`, and a hidden `nationalNumber`. `normalizePhoneNumber(value, country)`
+is the same parse for a hook, and `formatPhoneDisplay` the international form
+for reading. `PhoneRowLabel` from `./phone/client` labels a collapsed array row by
+its `label`, else its number.
+
+## Store a postal address
+
+`addressFields({ defaultCountry })` from `./address` gives a postal address as
+sibling fields named as schema.org/PostalAddress names them:
+`streetAddress`, `extendedAddress`, `city`, `state`, `postalCode`, `country`.
+Use it in an array row or a named group. The postal code is held to the
+country's pattern (Google's address metadata, through `lib-address`) and
+refused with `INVALID_POSTAL_CODE`; the country select names each country in
+the panel's language. `placeIdFields()` and `coordinatesField()` add what a
+map link reads.
+
+Beside them: `addressRules` and `isPostalCodeValid`; the country list
+(`COUNTRY_CODES`, `countryLabel`, `countryOptions`, also alone at
+`./countries` with none of the address's libraries); and a printed address
+with its map links (`addressLines`, `formatAddressLine`, `appleMapsUrl`,
+`googleMapsUrl`).
+
+`addressLines` writes a listed state by its name in the country's data
+(`West Bengal` for `WB`, `東京都` for `13`), except in Australia, Brazil,
+Canada, Hong Kong, Italy and the United States, whose post writes it as it
+is stored (`IL`).
+
+### Validate addresses with Google
+
+`googleAddressValidation({ apiKey, uspsCass? })` returns three pieces to
+place around the address fields: `search` (Google's place search) above
+them, `columns` (the verdict and when it was reached, hidden) beside them,
+and `check`, a "Validate address" action, below them. The browser key is
+handed to the admin components as `clientProps`. Without a key, both
+components render nothing, and nothing ever gates a save.
+
+`./address/react` holds what a site's own form shares with them: a country's
+format as a hook (`useAddressFormat`, `subdivisionKey` and the like),
+`loadGoogleMapsScript`, and `validateAddress(input, { apiKey, uspsCass })`.
+
+## Store opening hours
+
+`hoursField({ description? })` from `./hours` is an `hours` array: each row
+has `days` (schema.org's day names, `DAYS`), `opens` and `closes` as `HH:MM`
+on a 24-hour clock, and a localized `note`. `HoursRow` is a row's type.
+
+## Add SEO fields
+
+`metaTab({ image?, media? })` and `metaGroup(…)` from `./seo` place
+`@payloadcms/plugin-seo`'s fields under `meta`, as a tab or a named group,
+where the collection wants them: the overview, title, image (from `media`,
+`media` unless said; `image: false` leaves it out), description and preview.
+The SEO plugin finds them and generates for them.
+
+## Encrypt a field
+
+`encryptedField(field, { keys })` from `./encrypted` wraps a `text` or
+`textarea` field so its value is stored as Payload's `v1:` envelope
+(AES-256-GCM, from `payload.encrypt`) under your keys, never
+`PAYLOAD_SECRET`, so the two rotate apart.
+
+- `keys` is `(payload) => readonly string[]`, read on each call. The first
+  key writes and every key reads, so rotate by putting the new key first.
+- A write with no key, or a first key shorter than
+  `SHORTEST_ENCRYPTION_KEY` (32) characters, throws rather than store
+  plaintext.
+- A value no key opens reads as `null`, and a save that does not send it
+  keeps it as stored, so a key put back reads it again.
+- The wrapped field's own `validate` and hooks see plaintext.
+- `index`, `unique`, `hasMany` and `localized` are refused, and the panel
+  offers no column, filter or group-by on the field.
+
+`encryptValue`, `decryptValue` and `isEncrypted` do the same in a hook. The
+encryption protects the value from whoever reads a backup or the database,
+not from whoever can write to the database: an envelope is not bound to its
+row.
+
+## Keep a small image in a field
+
+`dataURLField({ name, label?, required?, mimeTypes?, maxBytes?, normalize? })`
+from `./data-url` keeps one small file in a `text` field as a data URL, with
+no file storage. Every write is checked on the server: the shape, canonical
+base64, the decoded size against `maxBytes` (128 KiB unless said), and the
+type read from the file's first bytes, which must match the declared one and
+be among `mimeTypes` (PNG, JPEG and WebP; SVG is never accepted). A value a
+save leaves unchanged is not checked again.
+
+`normalize(bytes, mimeType)` is your own processing of a new file (metadata
+stripped, resized), and its result is checked again; the package depends on
+no image library. `bytesOf(value)` returns `{ bytes, mimeType }` for a server
+reading the file. The panel shows `DataURLInput` from `./data-url/client`.
+Wrapped in `encryptedField`, the plaintext is checked and then encrypted, at
+about 2.7 times the file's size.
+
+## Reword the panel strings
+
+The fields' strings are the `payload-fields:*` keys, merged by
+`payloadFields()` into every language your app enables, under your app's own
+values: reword any of them in `i18n.translations`. They ship in English,
+Spanish, French and Bengali (`bn-BD` and `bn-IN`); other languages take
+English. Hindi's table ships and is merged once Payload's panel speaks Hindi.
+`./translations/languages/all` exports the strings with their types
+(`FieldsTranslations`, `FieldsTranslationKeys`), and
+`./translations/languages/*` each language's table.
+
+## Entry points
+
+| Import | Holds |
+| --- | --- |
+| `@pravahaone/payload-fields` | `payloadFields` |
+| `./name` | `nameFields`, `composeName`, the honorific lists |
+| `./phone`, `./phone/client` | `phoneNumberField`, `phoneFields`, `normalizePhoneNumber`, `formatPhoneDisplay`; `PhoneRowLabel` |
+| `./address`, `./address/client`, `./address/react` | `addressFields`, `googleAddressValidation` and helpers; the panel components; the site form's hooks |
+| `./countries` | `COUNTRY_CODES`, `countryLabel`, `countryOptions` |
+| `./hours` | `hoursField`, `DAYS` |
+| `./seo` | `metaTab`, `metaGroup` |
+| `./encrypted` | `encryptedField`, `encryptValue`, `decryptValue`, `isEncrypted` |
+| `./data-url`, `./data-url/client` | `dataURLField`, `bytesOf`; `DataURLInput` |
+| `./translations/languages/all`, `./translations/languages/*` | The panel's strings |
+
+## Limits
+
+- These are field definitions; apart from `payloadFields()`, nothing is
+  installed into a config for you.
+- An encrypted field cannot be indexed, made unique, searched, sorted or
+  localized.
+- A data URL field recognizes PNG, JPEG and WebP only, and processes images
+  only through your app's `normalize`.
+- Google's address search and validation need your app's browser key.

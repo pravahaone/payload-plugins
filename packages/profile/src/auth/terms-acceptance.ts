@@ -9,8 +9,9 @@ export type TermsVersionSource = (
 ) => Promise<string | null>
 
 /**
- * Better Auth's user `create.before` hook body, on every signup path: the
- * terms version and the time, both the server's and never the client's.
+ * Better Auth's user `create.before` hook body, for the email sign-up form,
+ * whose tick is the acceptance: the terms version and the time, both the
+ * server's and never the client's.
  * Fails open: with no published version, or a lookup that throws, the signup
  * goes on unstamped, the gap is logged, and the re-consent prompt collects it.
  */

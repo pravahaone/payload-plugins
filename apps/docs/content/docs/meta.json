@@ -1,0 +1,26 @@
+{
+  "title": "Payload plugins",
+  "pages": [
+    "index",
+    "getting-started",
+    "conventions",
+    "---Foundations---",
+    "shared",
+    "fields",
+    "messaging",
+    "translate",
+    "---Publishing---",
+    "content",
+    "location",
+    "publication",
+    "---People and money---",
+    "profile",
+    "payment",
+    "subscription",
+    "donation",
+    "reservation",
+    "store",
+    "---Reference---",
+    "reference"
+  ]
+}

@@ -1,0 +1,213 @@
+---
+title: "Translate"
+description: "Machine translation for a Payload site's localized content: sync tracking on each document and a job that fills empty locales from the default one."
+---
+
+A localized Payload site has two problems once content is written in the
+default language: the other locales start empty, and once filled they fall
+behind without anyone noticing. `@pravahaone/payload-translate` tracks, on
+each document you name, when the default locale was last saved and when
+each other locale was last written, and shows a badge in the admin when a
+locale may be stale. Where you give it a translation vendor, a job fills
+empty locales from the default one, never overwriting what a person or an
+earlier run wrote. The exports are listed in the
+[API reference](/docs/reference/api/translate).
+
+## Set it up
+
+```sh
+pnpm add @pravahaone/payload-translate
+```
+
+`payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are
+peers. The Google adapter's `@google-cloud/translate` is a dependency of the
+package. It needs no other plugin of the family.
+
+```ts
+import { buildConfig } from 'payload'
+
+import {
+  googleCloudTranslate,
+  translatePlugin,
+} from '@pravahaone/payload-translate'
+
+export default buildConfig({
+  // ...
+  localization: { defaultLocale: 'en', locales: ['en', 'es'] },
+  plugins: [
+    translatePlugin({
+      collections: {
+        pages: { requiresPublished: true },
+        posts: { requiresPublished: true },
+        'legal-documents': { translate: false },
+      },
+      globals: { header: {} },
+      provider: googleCloudTranslate({ projectId, credentials }),
+    }),
+  ],
+})
+```
+
+The plugin reads no environment variable; the config passes what it holds.
+It declares `order: 100`, so it runs after every plugin without a higher
+order whatever its place in `plugins`, and sees the collections they add. A
+slug it is given that no collection or global has refuses the boot.
+
+Then generate types and a migration, as for any schema change:
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+Nothing is translated until your app runs Payload's job queue:
+`GET /api/payload-jobs/run` on a schedule. Payload's run endpoint admits only
+the panel's users by default, so a cron needs `jobs.access.run`.
+
+## Choose what is kept in sync
+
+Only what you list is tracked, as `plugin-search` indexes only the
+collections it is given. Each entry takes two optional settings:
+
+- `{}` tracks the locales and, with a provider, translates every localized
+  text the document has.
+- `translate: false` tracks the locales and shows the badge, but translates
+  nothing. Use it for text a machine must not reword, such as legal
+  documents, whose mistranslation could misstate an obligation.
+- `requiresPublished: true` (collections only) queues the job on a publish
+  rather than on every default-locale save. Use it on collections with
+  drafts and autosave, where each save would otherwise be a billed call.
+  Globals queue on every default-locale save.
+
+## What it adds to a document
+
+For every collection and global named, four fields in the sidebar:
+
+| Field | Meaning |
+| --- | --- |
+| `sourceUpdatedAt` | When the document was last saved in the default locale. Not localized. |
+| `localeSyncedAt` | When this locale was last written, by a person or by the job. Localized. |
+| `needsReviewNotice` | A UI field: a badge comparing the two for the locale on screen. |
+| `refreshTranslation` | A UI field: "Re-translate from …", shown only where there is a provider and the entry translates. |
+
+One `beforeChange` hook writes the stamps: a save in the default locale
+moves `sourceUpdatedAt`, a save in any other locale moves that locale's
+`localeSyncedAt`. Staleness is derived from the two rather than stored, so it
+cannot drift from the data.
+
+With a provider, and unless the entry says `translate: false`, an
+`afterChange` hook queues the `translateContent` job after a default-locale
+save (after a publish, with `requiresPublished`). A save in another locale is
+a person writing that locale and is never translated over. A write carrying
+`disableAutoTranslate` in its request context queues nothing; the job's own
+writes carry it, and so can a seed script.
+
+## What is translated
+
+What to translate is read from the field config as Payload sanitized it,
+each time the job runs, the way Payload's copy-to-locale decides what
+belongs to a locale. Nothing is declared by hand.
+
+- A `text`, `textarea` or `richText` field is translated where it says
+  `localized: true` itself, wherever it sits.
+- Beneath a localized group or array, or inside a block that a localized rich
+  text embeds, Payload stores the whole value once per locale; the flag on a
+  leaf there marks text that differs by locale, as opposed to an identifier
+  or a code.
+- Rich text is one leaf, translated whole, its embedded blocks' fields read
+  from the Lexical adapter's `getSubFields`.
+- Rows, collapsibles and unnamed tabs are flattened; a named tab is a group.
+- A group, array or blocks field stored per locale is filled whole where the
+  target locale has none, its rows given fresh ids. One shared across locales
+  has only its localized leaves filled, row by row.
+
+A localized field a machine must not fill, such as a proper noun an editor
+renders by hand, is marked `custom: { translate: false }`. It falls back to
+the default locale until a person types a value. `deriveSchema(fields,
+config)` shows what the job would walk.
+
+### Rich text, a run at a time
+
+A sentence with a bold word is three text nodes; sent one by one, the
+provider cannot move a word across them. So the text nodes of one paragraph,
+heading or list item that follow one another go as one text, with a marker
+before each piece: `⟦0⟧Visit our ⟦1⟧donation page⟦2⟧ today`. Each piece takes
+back the words its marker came back with, keeping its own format and spacing.
+A translation that lost, doubled or misplaced a marker is not used; the
+pieces are then asked for one by one.
+
+## The job
+
+`translateContent` runs on the `default` queue with two retries. For each
+locale other than the default it reads the source in the default locale and
+the target with `fallbackLocale: false`, so "never translated" is not
+mistaken for "reads back the default". It asks the provider for every text
+that locale needs in one batch, each text once.
+
+A value already in the target locale is never overwritten: only empty leaves
+are filled, so running the job again changes nothing that is there. A changed
+field is written back whole, cloned from the existing value with the new
+leaves filled in, so a sparse patch cannot drop an array's shared data. The
+job reads and writes the latest version: where a draft is newer than the
+published document, the fill goes into the draft and publishes nothing.
+
+### Re-translate on request
+
+After a substantial edit in the default language, an editor viewing another
+locale can press "Re-translate from …". That calls
+`POST /api/translate/refresh` with `{ kind, slug, id?, locale }`, allowed to
+whoever may update the document. It queues the job for that locale alone with
+`mode: 'refresh'`, which translates every leaf the source has, over what is
+there. Where the document keeps drafts the result is written as a draft, to
+compare under Versions and publish; where it has none, the write is live.
+The endpoint exists only where there is a provider.
+
+## Use another vendor
+
+Everything above talks to one interface:
+
+```ts
+export type TranslationProvider = {
+  name: string
+  translate(
+    texts: readonly string[],
+    from: string,
+    to: string,
+  ): Promise<string[]>
+}
+```
+
+A batch comes back in the same order, one translation per text; a vendor with
+a request limit splits the batch itself. A text may carry run markers, which
+must come back once each, beside the words they went with. A vendor that
+cannot keep them costs a second request, never wrong text.
+
+`googleCloudTranslate({ projectId, credentials? })` is Cloud Translation
+Advanced (v3) on the global endpoint. `credentials` is the service-account
+key as an object or as one line of JSON text; text that is not JSON is
+refused when the adapter is built, without echoing it. Without credentials it
+falls back to Application Default Credentials. Its client is built on first
+use. It sends a batch in as few requests as the API allows (1,024 texts and
+30,000 code points a request), marked texts as HTML with each marker in
+`<span translate="no">`.
+
+## Entry points
+
+| Import | Runs in | Holds |
+| --- | --- | --- |
+| `@pravahaone/payload-translate` | server | `translatePlugin`, `translateOptions`, `TRANSLATE_PLUGIN_SLUG`, `googleCloudTranslate`, `deriveSchema`, the `TranslationProvider` and option types |
+| `./client` | panel | `NeedsReviewBadge`, `RefreshTranslationButton` |
+| `./translations/languages/all`, `./translations/languages/*` | either | The panel's strings by Payload language code |
+
+`translateOptions(payload)` is the resolved options.
+
+## Limits
+
+- It needs Payload's `localization`; without it the job does nothing.
+- It translates `text`, `textarea` and `richText` leaves only.
+- It never overwrites a value unless an editor asks for a refresh.
+- Without a provider, it tracks sync and translates nothing.
+- Google Cloud Translation is the only vendor it ships.
+- The job runs only when your app runs Payload's job queue.
+
+The full options table is in the [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/translate#options).

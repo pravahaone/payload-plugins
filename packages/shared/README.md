@@ -78,3 +78,16 @@ throw refuse(
 The platform's `@pravahaone/core` re-exports some of these from its own
 entries (`./lib`, `./api`, `./react`, `./access`, `./db`, `./plugin`,
 `./refusals`, `./tokens`); a plugin imports this package, never core.
+
+## Documentation
+
+The guide to this package is [apps/docs/content/docs/shared.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/shared.mdx).
+
+## Tested on
+
+The Payload beta the repository builds and tests against, the lowest
+the range in `peerDependencies` accepts.
+
+## License
+
+MIT; see the repository's `LICENSE`.

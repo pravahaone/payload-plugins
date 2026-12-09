@@ -244,6 +244,15 @@ profile, reservation, store, subscription) send through this one. Listed
 without it, they still send, at once rather than after the write commits
 and without the site's sender, and the first send says so in the log.
 
+## Documentation
+
+The guide to this plugin is [apps/docs/content/docs/messaging.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/messaging.mdx).
+
+## Tested on
+
+The Payload beta the repository builds and tests against, the lowest
+the range in `peerDependencies` accepts.
+
 ## Development
 
 The package is built with `swc` for JavaScript and `tsc` for declarations
@@ -254,3 +263,7 @@ Nodemailer adapter against an SMTP server the suite runs),
 `pnpm test:int` (needs Postgres; see `vitest.int.config.ts`). `pnpm dev`
 starts the `react-email` preview server over `emails/`. The `dev/` Payload
 apps and the suites are not published.
+
+## License
+
+MIT; see the repository's `LICENSE`.

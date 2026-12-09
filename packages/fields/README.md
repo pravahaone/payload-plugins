@@ -148,3 +148,16 @@ project outside the workspace with `payload` and `@payloadcms/translations`
 alone, where every entry but
 the phone's, the address's, `./seo` and `./data-url/client` loads, and each of those once its
 libraries are added.
+
+## Documentation
+
+The guide to this package is [apps/docs/content/docs/fields.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/fields.mdx).
+
+## Tested on
+
+The Payload beta the repository builds and tests against, the lowest
+the range in `peerDependencies` accepts.
+
+## License
+
+MIT; see the repository's `LICENSE`.

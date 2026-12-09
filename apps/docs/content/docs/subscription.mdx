@@ -1,0 +1,314 @@
+---
+title: "Subscription"
+description: "Mailing lists for a Payload site: per-tag double opt-in, a document mailed once when it first publishes, digests, a do-not-mail list and resumable bulk delivery."
+---
+
+A site that publishes posts usually wants to mail them to the people who
+asked, and mailing lists carry obligations: consent per tag that can be
+proved, an unsubscribe that always works, bounces and complaints that stop
+further mail, and a send that survives a timeout halfway through. The
+subscription plugin keeps all of that in Payload. People subscribe to tags
+with double opt-in, without needing an account. A document under a
+subscribable tag is mailed once, when it first publishes, after a window
+in which staff can cancel it, or collected into a daily or weekly digest.
+Every send is an issue that records what went out and how far it got, and
+the provider is used for delivery only.
+
+## Set it up
+
+```sh
+pnpm add @pravahaone/payload-subscription
+```
+
+`payload`, `@payloadcms/richtext-lexical`, `@payloadcms/translations`,
+`@payloadcms/ui` and `react` are peers, your app's own copies on Payload 4.
+`@tanstack/react-query` is needed only for the `client/react` hooks.
+
+The plugin extends three collections your app brings and refuses to boot
+without them: the auth collection (`slugs.users`, default `users`), a
+tags collection (`tags`, default `tags`) and each collection listed
+in `collections`. [Content](/docs/content) provides tags and posts; any
+collections of the same shape will do. Mail is rendered and delivered by
+[messaging](/docs/messaging): give it a bulk mailer and a sender. Where
+[profile](/docs/profile) is installed, the plugin reads the account
+lifecycle fields it adds; without them, that part does nothing. The plugin
+runs after the plugins whose collections it extends, whatever the order of
+the `plugins` list.
+
+```ts
+import { buildConfig } from 'payload'
+
+import { messagingPlugin, resendBulk } from '@pravahaone/payload-messaging'
+import { subscriptionPlugin } from '@pravahaone/payload-subscription'
+
+const hasRole =
+  (...roles: string[]) =>
+  ({ req }: { req: { user: { roles?: string[] } | null } }) =>
+    Boolean(req.user?.roles?.some((role) => roles.includes(role)))
+const isAdmin = hasRole('admin')
+const isEditor = hasRole('admin', 'editor')
+
+export default buildConfig({
+  // ...
+  plugins: [
+    messagingPlugin({
+      mail: {
+        bulk: resendBulk({ apiKey: process.env.RESEND_API_KEY! }),
+        sender: {
+          address: 'news@example.com',
+          name: 'Example Organization',
+        },
+      },
+    }),
+    subscriptionPlugin({
+      access: {
+        manageIssueRecords: isAdmin,
+        manageSubscribers: isEditor,
+        removeSuppressions: isAdmin,
+        readIssues: isEditor,
+        resendIssues: isEditor,
+      },
+      collections: ['posts'],
+      replyTo: 'office@example.com',
+      webhook: { secret: process.env.RESEND_WEBHOOK_SECRET },
+    }),
+  ],
+})
+```
+
+The five `access` permissions are required:
+
+| Permission | Who |
+| --- | --- |
+| `readIssues` | Reads what was sent and to whom, previews a send, withdraws a scheduled issue |
+| `resendIssues` | Sends a document again, resumes a failed send |
+| `manageIssueRecords` | Writes an issue's record by hand, reads a subscriber's tokens |
+| `manageSubscribers` | Manages the subscriber and do-not-mail lists |
+| `removeSuppressions` | Removes an address from the do-not-mail list |
+
+A member keeps their own subscriptions whatever these say. The plugin reads
+nothing from the environment.
+
+The plugin's mails link to pages your app mounts, under the site's
+`serverURL`: `/<locale>/newsletter/confirm?token=…` and
+`/<locale>/newsletter/unsubscribe?token=…` (`SUBSCRIPTION_PATHS`), and the
+preference center at `/<locale>` plus `accountPath` (default
+`/account/notifications`).
+
+Then generate types and create a migration. No migration ships in the
+package.
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+## Connect Resend's delivery events
+
+The plugin mounts `POST /api/subscription/webhooks/resend`
+(`RESEND_WEBHOOK_PATH` is the part after `/api`). Point a Resend webhook at
+it, subscribed to `email.bounced`, `email.complained` and
+`email.delivery_delayed`, and pass its signing secret as `webhook.secret`.
+The handler verifies the raw body with `svix`. An unverified payload gets a
+400; with no secret configured it answers 500, so Resend's retries become a
+grace period. Other event types are ignored.
+
+## Run the job queue
+
+Issues wait in Payload's job queue, so nothing sends until the queue runs.
+Call `GET /api/payload-jobs/run` on a schedule (with `allQueues=true` where
+messaging's `mail` queue is in use), with a secret checked in
+`jobs.access.run`. A scheduler that runs once a day makes the cancel window
+a day.
+
+| Task | When |
+| --- | --- |
+| `subscriptionSendIssue` | Queued when an issue is made or resumed, and again by itself batch by batch |
+| `subscriptionCollectDigests` | Hourly, on the hour |
+
+## Make a tag subscribable
+
+Each tag gains a `newsletter` group: `subscribable`, a `description`
+subscribers read, and a `frequency` of `immediate`, `daily` or `weekly`.
+Consent is recorded per tag, so deleting a tag that subscribers or
+issues point at is refused.
+
+## Choose what mails
+
+`collections` names the collections whose documents mail. A bare slug reads
+the conventional fields (`title`, `content`, `heroImage`,
+`meta.description`, the byline, `slug`) and finds the document's tags in
+its `tags` field. `{ slug, toIssue, tagsField }` reads any other shape:
+`toIssue(doc, locale)` returns the issue's content and `tagsField` names
+the relationship to the tags.
+
+Payload's website template keeps its taxonomy in `categories`:
+
+```ts
+subscriptionPlugin({
+  access,
+  collections: [{ slug: 'posts', tagsField: 'categories' }],
+  tags: 'categories',
+})
+```
+
+Each listed collection gains a `newsletter` group: `sendOnPublish` (on by
+default), a `visibility` of `both`, `web` or `email`, the read-only
+`firstPublishedAt`, and a sidebar panel showing the document's issues.
+`web` mails nobody. `email` makes an announcement with no page: its search
+row is removed after each save, and readers who do not work on the
+collection cannot list or open it.
+
+A body holding a block with no renderer in `blocks` is refused rather than
+sent with a gap, and the issue names the block.
+
+## Let people subscribe
+
+Subscribing is double opt-in. `POST /api/subscribers/subscribe` takes
+`{ email, tags, name?, locale? }`, writes a `pending` row per tag and
+mails a confirmation request. For a visitor, your app's
+`captcha.verify(token, 'subscribe')` checks the `x-captcha-response`
+header; without it nothing is enforced. Every outcome but a failed captcha
+answers the same 200 (already subscribed, unknown, suppressed, invalid
+tag), so the endpoint never reveals whether an address is on a list. A
+repeat inside five minutes writes nothing and sends no second mail.
+
+The confirmation page posts the token to
+`POST /api/subscribers/confirm-subscription`. Opening the link confirms
+nothing by itself, because mail scanners fetch every link.
+
+The unsubscribe page acts as soon as it opens:
+`POST /api/subscribers/unsubscribe` with `{ token, tag? }` always
+succeeds from the caller's side and never rotates the token, so an old
+link keeps working. With no tag it unsubscribes from everything and adds
+a suppression, which is what a mailbox's one-click request means.
+`GET` on the same path only redirects to the page, so a scanner following
+the link unsubscribes nobody.
+
+Each subscriber is mailed in one language: their `preferredLocale`, else
+their linked account's, else the site default.
+
+## Let members manage their subscriptions
+
+`GET` and `POST /api/subscribers/preferences` are for a signed-in member.
+The request is the full set of tag slugs wanted. Removing is immediate;
+adding goes through the same `pending` row and confirmation mail as the
+public form. The member's row is the one linked to their account, else the
+one at their address once the account has verified it, which is then
+linked.
+
+## Cancel or resume a send
+
+When a listed document first publishes, the plugin stamps
+`firstPublishedAt`, creates an issue for its `immediate` tags and queues
+the send for `sendAt`, `cancelWindowMinutes` (default 15) from now. Later
+edits change the page and nothing in any inbox.
+
+During the window the document's sidebar offers to cancel:
+`POST /api/issues/:id/cancel` moves the issue to the trash and the queued
+job exits. Once the job has started it answers 409. The content is taken
+when the job first runs, so a correction made inside the window is what
+people receive.
+
+A send that fails (the provider refusing thirty times in a row, no sender,
+an error) leaves the issue `failed` with `lastError`. Resume, in
+the sidebar and on the issue's own page, calls
+`POST /api/issues/:id/resume`, which carries on from where it stopped and
+mails nobody twice.
+
+## Send a document again
+
+`POST /api/issues/preview` returns the recipient count for a confirmation,
+or an upper bound marked `estimated` for a list too long to count within
+ten seconds. `POST /api/issues/resend` takes `{ collection, id, reason }`,
+requires the reason and records it on the new issue, and refuses anything
+unpublished or under no subscribable tag.
+
+## Send digests
+
+A `daily` or `weekly` tag mails nothing as documents publish. The hourly
+`subscriptionCollectDigests` job collects what published under it since
+its last digest into one issue at `digest.hour` (UTC) and, for weekly
+tags, `digest.weekday`; the default is 06:00 on Mondays.
+
+## Keep the do-not-mail list
+
+`suppressions` is keyed on the address, not the person, so it outlives a
+subscriber and an account. A suppression's reason drives behavior:
+`unsubscribed` is lifted by a fresh opt-in; `bounced`, `complained`,
+`erased` and `manual` are not (`HARD_SUPPRESSION_REASONS`). Removing a row
+needs `removeSuppressions`.
+
+Resend's bounces and complaints become suppressions, except a bounce Resend
+calls transient (a full mailbox). `email.delivery_delayed` is logged and
+suppresses nothing.
+
+A `beforeChange` hook on the auth collection follows the account's life:
+erasing an account deletes its subscriber rows and suppresses the address;
+memorializing one unsubscribes its rows and suppresses the address; a
+changed address takes the account's row with it.
+
+## How delivery works
+
+An issue goes to subscribers confirmed for any of its tags when it was
+made, minus suppressed addresses and addresses whose account is
+memorialized, restricted as a minor's or closed. `recipientCount` is
+counted once before the first mail.
+
+The `subscriptionSendIssue` job sends through messaging's bulk mailer, at
+most 100 messages per batch with `resendBulk`, one recipient per message.
+Every message carries `List-Unsubscribe` (an https and a `mailto:` URI),
+`List-Unsubscribe-Post` for one-click unsubscribe, `List-Id` and
+`Precedence: bulk`. The job walks recipients in id order with a cursor
+(`lastRecipientId`), works to a sixty-second budget per run, pauses between
+batches, and keys each batch on its first recipient so a retry sends
+nothing twice. It has no automatic retries: a failure lands on `failed` for
+a person to resume. With no bulk transport, or no sender (messaging's
+`mail.sender`, else the site identity), the job refuses to start.
+
+## What it installs
+
+| Installed | Detail |
+| --- | --- |
+| `issues` | One row per send; trash enabled. |
+| `subscribers` | One row per address: `email`, `name`, `preferredLocale`, optional `account`, `subscriptions`, tokens. |
+| `suppressions` | The do-not-mail list. |
+| Tags | The `newsletter` group, and a delete guard. |
+| Listed collections | The `newsletter` group and the sidebar panel. |
+| Auth collection | The lifecycle hook; no fields. |
+| Endpoints | `/api/subscribers/{subscribe,confirm-subscription,unsubscribe,preferences}`, `/api/issues/{preview,resend}`, `/api/issues/:id/{cancel,resume}` |
+| Webhook | `POST /api/subscription/webhooks/resend` |
+| Jobs | `subscriptionSendIssue`, `subscriptionCollectDigests` |
+| Translations | The `subscription` namespace, each string overridable from `config.i18n.translations`. |
+
+## Entry points
+
+| Import | Runs in | Holds |
+| --- | --- | --- |
+| `@pravahaone/payload-subscription` | server | `subscriptionPlugin`, `subscriptionOptions`, `SUBSCRIPTION_PATHS`, `RESEND_WEBHOOK_PATH`, the slugs and vocabularies (`ISSUE_KINDS`, `ISSUE_STATUSES`, `SUPPRESSION_REASONS`, `TAG_FREQUENCIES`, `VISIBILITIES`) |
+| `/rsc` | admin | `NewsletterStatusField`, `ResumeIssueField` |
+| `/server` | server | `subscribableTags(payload)` |
+| `/api` | browser | `subscribe`, `confirmSubscription`, `unsubscribe`, `subscribableTags`, `heldSubscriptions`, `savePreferences` |
+| `/client/react` | browser | `useSubscribableTags`, `useHeldSubscriptions` |
+| `/lib` | server | `createToken`, `confirmationExpiry` |
+| `/types` | either | `Issue`, `Subscriber`, `Suppression`, `Tag`, `User`, `Subscription` |
+| `/messages` | either | `subscriptionMessages(locale)` for next-intl |
+| `/options`, `/roles` | server | The resolved options; `SUBSCRIPTION_PERMISSIONS` |
+| `/translations/languages/all`, `/translations/languages/*` | either | The admin strings by language |
+
+Exports are listed in the [API reference](/docs/reference/api/subscription).
+
+## Limits
+
+- Delivery events are read from Resend only; the plugin tracks no opens or
+  clicks.
+- A document mails once, on first publish. Edits are not re-sent; a second
+  send is a staff action with a reason.
+- A failed send is not retried automatically.
+- The plugin's rules are its collections' own `access`. A plugin that
+  replaces a collection's `access` wholesale, such as
+  `@shefing/authorization`, removes them without an error; one that
+  composes with `and`, such as `@payloadcms/plugin-multi-tenant`, leaves
+  them standing.
+
+The full options table is in the [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/subscription#options).

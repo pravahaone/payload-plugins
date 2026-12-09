@@ -1,0 +1,39 @@
+{
+  "name": "@pravahaone/payload-plugins-docs",
+  "version": "0.2.0",
+  "private": true,
+  "description": "The plugins' documentation site: a guide to each plugin and the generated API reference.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm run generate && next build",
+    "check:types": "rm -rf .next/types .next/dev/types && next typegen && tsc --noEmit",
+    "clean": "rm -rf .next .source .typedoc content/docs/reference/api",
+    "dev": "pnpm run generate && next dev --port 3200",
+    "generate": "node scripts/generate-api-reference.mjs",
+    "start": "next start --port 3200"
+  },
+  "dependencies": {
+    "fumadocs-core": "16.19.7",
+    "fumadocs-mdx": "15.6.4",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.7",
+    "lucide-react": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@pravahaone/typescript-config": "workspace:*",
+    "@tailwindcss/postcss": "catalog:",
+    "@types/mdx": "^2.0.14",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@typescript/native": "catalog:",
+    "postcss": "catalog:",
+    "tailwindcss": "catalog:",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typescript": "catalog:"
+  }
+}

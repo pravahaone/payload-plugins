@@ -227,6 +227,15 @@ boots, and anyone reads what was private. One that composes with the access
 already there by `and`, as `@shefing/abac` and
 `@payloadcms/plugin-multi-tenant` do, leaves them standing.
 
+## Documentation
+
+The guide to this plugin is [apps/docs/content/docs/reservation.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/reservation.mdx).
+
+## Tested on
+
+The Payload beta the repository builds and tests against, the lowest
+the range in `peerDependencies` accepts.
+
 ## Development
 
 The package is built with `swc` for JavaScript and `tsc` for declarations
@@ -245,3 +254,7 @@ the purposes, the window, the calendar, the headless tier, the options),
 committed; `pnpm generate:fallback` derives `src/types.fallback.ts` from
 it after the module's collections change. The `dev/` Payload apps, the
 scripts and the suites are not published.
+
+## License
+
+MIT; see the repository's `LICENSE`.

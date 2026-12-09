@@ -137,11 +137,9 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
       since: sameDay ? last.since : now,
     })
 
-    // Claim precheck. Under DB-enforced uniqueness another profile cannot
-    // hold this number at all, so this only ever finds the caller; under a
-    // "verified only" uniqueness variant it is the load-bearing gate, and it
-    // costs one indexed query. Generic response either way: not an oracle
-    // for "does someone else have this number".
+    // Claim precheck: a number is unique only once verified, so one another
+    // profile has verified gets no code. Generic response: not an oracle for
+    // "does someone else have this number".
     const claim = await findPhoneOwner({ number, payload, req })
 
     if (

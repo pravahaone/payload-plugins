@@ -160,6 +160,15 @@ private. One that composes with the access already there by `and`, as
 `@shefing/abac` and `@payloadcms/plugin-multi-tenant` do, leaves them
 standing.
 
+## Documentation
+
+The guide to this plugin is [apps/docs/content/docs/location.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/location.mdx).
+
+## Tested on
+
+The Payload beta the repository builds and tests against, the lowest
+the range in `peerDependencies` accepts.
+
 ## Development
 
 The package is built with `swc` for JavaScript and `tsc` for
@@ -168,3 +177,7 @@ declarations into `dist/`, which is what the tarball carries beside
 build`, `pnpm check`, `pnpm test:unit`, `pnpm test:int` (needs Postgres;
 see `vitest.int.config.ts`). The `dev/` Payload apps and the suites are
 not published.
+
+## License
+
+MIT; see the repository's `LICENSE`.

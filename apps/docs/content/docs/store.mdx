@@ -1,0 +1,396 @@
+---
+title: "Store"
+description: "A shop for a Payload site: Payload's ecommerce plugin with stock per location, shipping, tax and coupons priced on the server, a card hold captured on fulfillment, and pickup."
+---
+
+Payload's ecommerce plugin gives a site products, carts, orders and a Stripe
+adapter, but leaves a good deal to your app: what shipping and tax cost,
+where stock is kept, when a card is charged, and what a customer may do with
+an order afterwards. This plugin wraps the ecommerce plugin once and answers
+those questions. It keeps stock per location, prices a cart on the server
+(volume discounts, a coupon, shipping by weight and country, tax by
+destination) before a card is asked for, holds the card and charges it when
+the order ships or is collected, and lets an order be collected at a
+location and, if you allow it, paid there. A customer is an account where
+there is one and a guest otherwise.
+
+## Set it up
+
+```sh
+pnpm add @pravahaone/payload-store
+```
+
+`@payloadcms/plugin-ecommerce` is a peer: install your app's copy at the same
+version as `payload`. The plugin needs [payment](/docs/payment)
+(`paymentPlugin`) among the plugins, listed before it: the card processor,
+the account's Stripe customer, the webhook route and the payments inbox are
+its, and the plugin refuses to boot without it. Your app's auth collection
+(`users`) and upload collection (`media`) must be in the config before it,
+or be named in `slugs`; the auth collection becomes the ecommerce plugin's
+customers.
+
+Optional, and read by slug, never imported:
+
+- [location](/docs/location): with it, stock is kept per location and an
+  order may be collected at one. Without it, every order ships and no stock
+  is counted. List it before this plugin.
+- `@payloadcms/plugin-seo`: with it, a product carries the `meta` group.
+- [messaging](/docs/messaging): with it, mail is queued with the write and
+  sent once the write commits.
+
+```ts
+import { buildConfig } from 'payload'
+
+import { paymentPlugin, stripeAdapter } from '@pravahaone/payload-payment'
+import { storePlugin } from '@pravahaone/payload-store'
+
+const staff = ({ req }) => Boolean(req.user?.roles?.includes('staff'))
+
+export default buildConfig({
+  // ...collections including `users` and `media`
+  plugins: [
+    paymentPlugin({
+      access: { managePaymentInstructions: staff, reconcilePayments: staff },
+      stripe: stripeAdapter({
+        publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
+        secretKey: process.env.STRIPE_SECRET_KEY,
+        webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+      }),
+    }),
+    storePlugin({
+      access: {
+        manageProducts: staff,
+        manageInventory: staff,
+        manageStoreSettings: staff,
+        manageOrders: staff,
+      },
+      notify: { orders: () => ['orders@example.org'] },
+      currency: 'EUR',
+      weightUnit: 'g',
+    }),
+  ],
+})
+```
+
+Do not also list `ecommercePlugin`: the store installs it. The plugin reads
+nothing from the environment; the Stripe keys are the payment plugin's.
+Then generate the types and a migration; no migration ships in the package:
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+A card hold is charged by a Payload job, which runs only when your app runs
+its job queue: `GET /api/payload-jobs/run` on a schedule, with
+`allQueues=true` where messaging's `mail` queue is in use. The run endpoint
+admits only panel users by default, so a cron that calls it needs
+`jobs.access.run`. Without a scheduler, no hold is charged on the sixth day
+and no reminder is sent.
+
+## Decide who does what
+
+`access` is your app's staff permissions, each `({ req }) => boolean`, asked by
+the store's rules and by the ecommerce plugin's `access` alike. A customer
+keeps their own carts, addresses and orders whatever they answer.
+
+| Permission         | Who holds it                                                 |
+| ---------------- | ------------------------------------------------------------ |
+| `manageProducts` | Products, variants, categories, collections; reads drafts    |
+| `manageInventory`     | The stock counts and nothing else of a product; reads drafts |
+| `manageOrders`    | Reads, fulfills and settles orders                            |
+| `manageStoreSettings`   | Settings, coupons, and anyone's carts and addresses          |
+
+`notify.orders` names who is told, as addresses, of an order to fulfill, a
+hold to charge and a card payment that did not match its order. `() => []`
+tells nobody.
+
+A product is read by the public once published. With `manageInventory`, a save
+changes only the stock counts and keeps the product's status.
+
+## Build the catalog
+
+A product has a title, slug, description, an `images` gallery with one
+marked `isPrimary`, `categories` (a nested tree) and `collections` (flat
+merchandising groups), `identifiers` (ISBN, UPC, ASIN and others), a
+`scanCode` with its format and an admin preview, a `weight`, and, as a
+bundle (`isBundle`), the `bundleItems` it includes. Prices and variants are
+the ecommerce plugin's. A variant may carry its own description, images,
+identifiers, scan code and weight. Products and variants have drafts.
+
+`categories` and `product-collections` are the store's own collections.
+`buildCategoryTree` in `/lib` builds the tree from the flat rows.
+
+The fields are exported for another collection to compose:
+`productImagesField`, `productIdentifiersField`, `scanCodeFields` and
+`inventoryByLocationField`.
+
+## Keep stock at your locations
+
+The ecommerce plugin's flat `inventory` is replaced by
+`inventoryByLocation`: a quantity per location that offers pickup, on the
+product while it has no variants, else on each variant. A location left out
+of the list is not tracked there at all. Each location gains
+`offersPickup`, which says it can hand out orders.
+
+Stock is a record staff keep. Nothing checks the count when an item is added
+to a cart, and nothing decrements it when an order is confirmed.
+
+## Set shipping, tax and discounts
+
+The `store-settings` global holds the rules, for `manageStoreSettings` alone:
+
+- `volumeTiers`: a subtotal `threshold` and a `percent`; the highest tier
+  reached applies to the whole order.
+- `shippingRates`: a `label` in each language, the `countries` covered (a
+  rate naming none covers everywhere else), weight `bands` of an `upTo` and
+  an `amount`, and an optional `freeAbove` subtotal.
+- `taxRates`: `country`, optional `region`, `percent`.
+
+Weights and bands are whole numbers in `weightUnit` (`g` by default, or
+`oz`), and nothing is ever converted. Amounts are whole numbers in the
+smallest unit of `currency` (`USD` by default), the one currency the store
+sells in.
+
+A cart is priced in this order:
+
+1. The weight is the sum of the lines' weights by quantity.
+2. The volume discount is taken from the subtotal, then the coupon from what
+   remains, each its own line. A fixed coupon never exceeds what is left.
+3. Shipping is the band the weight falls in, under the rate whose countries
+   include the destination. It is free at or above `freeAbove`, measured on
+   the discounted subtotal. A cart heavier than the last band cannot ship
+   there. A pickup ships nothing.
+4. Tax is the destination's rate on the discounted goods; a region's rate
+   wins over its country's, and nothing applies where neither matches.
+5. The total is the discounted goods, plus tax, plus shipping.
+
+`quote` in `/lib` is the arithmetic. On the server, `quoteCart` runs it on a
+real cart, `readStoreRules` reads the settings, `resolveCoupon` finds a
+code, and `resolveFulfillment` turns the customer's choice into a
+destination: a saved address that must be theirs, or a location that must
+offer pickup.
+
+### Offer a coupon
+
+A `coupons` row is a `code` worth a percentage or a fixed amount (`kind`,
+`value`), `active`, with an optional `maxRedemptions` and a
+`validFrom`/`validUntil` window; `redemptions` is counted when an order is
+confirmed. A coupon with a `customer` belongs to that account: it applies
+itself at their checkout, and nobody else may enter it.
+
+## Take an order
+
+The checkout runs on the ecommerce plugin's client
+(`@payloadcms/plugin-ecommerce/client/react`), given
+`STORE_PAYMENT_METHODS` from `/client/react`.
+
+1. The customer, or a guest, fills a cart. A guest's cart is held by the
+   secret the ecommerce plugin hands back, and follows them into an account
+   when they sign in.
+2. They choose a fulfillment: `ship` to a saved address (or, for a guest, an
+   address given for the order) with a `contactPhone`, or `pickup` at a
+   location that `offersPickup`.
+3. `POST /api/carts/quote` prices it before any card is asked for, with the
+   `fulfillment` and an optional `coupon` code. It answers the lines, or why
+   a code was refused, and reads a rate's label in `?locale=`'s language.
+4. `POST /api/payments/stripe/initiate` prices the cart again and opens a
+   Stripe PaymentIntent for the order's total as a hold
+   (`capture_method: 'manual'`) on the account's Stripe customer. A cart
+   that cannot be completed as chosen is refused with a 400 and its reason.
+   An order whose total is nothing cannot be placed.
+5. The browser confirms the intent in Stripe's Payment Element, so the card
+   never reaches the site.
+6. `POST /api/payments/stripe/confirm-order` asks Stripe whether the hold
+   stands and records the order (`recordOrder` in `/server`): payment
+   `authorized`, the cart closed, each coupon redeemed, the confirmation
+   mailed, the hold's jobs queued and `notify.orders` told.
+
+A guest's payment is checked by your app's `captcha.verify`, with the action
+`checkout` and the token in the `x-captcha-response` header or the body's
+`captchaToken`. A signed-in customer is not asked. Without `captcha.verify`,
+nothing is checked.
+
+The browser and the `payment_intent.amount_capturable_updated` webhook may
+arrive together; the order is written under a lock on the transaction, so
+there is one. A payment whose amount or currency differs from the
+transaction's records no order: the transaction is marked failed, staff are
+mailed once, and the customer is refused.
+
+The store's webhook handlers register on the payment plugin's route; the
+ecommerce adapter's own webhook route is not mounted.
+
+## Charge the hold
+
+The hold is charged once, by whichever comes first:
+
+- staff marking the order `shipped` or `collected` (the capture is made
+  before the status is saved, so an order is never fulfilled unpaid), or
+- the `storeCaptureHold` job on the sixth day after authorization, inside
+  the seven days a card brand holds one.
+
+`storeRemindStaff` mails staff on the third and fifth days while the order
+is still pending.
+
+A hold that declines at capture leaves the order `failed` and unshippable.
+The customer is mailed a three-day deadline to pay again, which
+`POST /api/orders/:id/pay-again` opens as a new PaymentIntent charged at
+once, recorded as a second transaction. `storeCancelLapsedOrder` cancels the order
+at the deadline if nobody pays.
+
+The webhooks keep the order right whichever side acted:
+`payment_intent.succeeded` records a capture made in the Stripe dashboard or
+a payment the browser did not report, and `payment_intent.canceled` cancels
+the order when the hold is released or expires at Stripe. A whole refund of
+an order's charge, which the payment plugin reads, marks the order and its
+transaction refunded and tells the customer; a part refund is raised in the
+payments inbox for a person, and so is a dispute, which changes no order.
+
+## Let a customer cancel or pay again
+
+The customer's routes on their own orders:
+
+- `POST /api/orders/:id/cancel` while the order is pending. It answers
+  whether the hold was `released` or the money `refunded`, and both sides
+  are mailed.
+- `POST /api/orders/:id/pay-again` after a decline. It answers the
+  `clientSecret` for the Payment Element.
+- `POST /api/orders/:id/paid` with the `paymentIntentID` paid.
+
+A change of quantity or address is a cancel and a new order.
+
+A guest's order has no customer. It is opened by its link's key:
+`GET /api/orders/:id/view?key=`, and the same key on `cancel`, `pay-again`
+and `paid`. `guestOrderPath` in `/lib` builds the link, and the customer's
+mails carry it.
+
+## Fulfil an order
+
+An order carries the customer's choice (`fulfillmentMethod`,
+`pickupLocation`, `contactPhone`, `shippingAddress`), the buyer
+(`customerEmail`, `customerName`, `preferredLocale`, `deviceTimezone`), and
+`lines` frozen when the payment was opened: subtotal, discounts, tax,
+shipping with the rate's label and the weight, and total.
+
+Its `payment` group says where the money stands (`status`: `due`,
+`authorized`, `paid`, `failed`, `released`, `refunded`), when the hold was
+placed and when it will be charged, when it was paid, the method, and a
+card's brand and last four. Its `fulfillment` group (`status` `pending`,
+`shipped` or `collected`, `trackingReference`, `fulfilledAt`) is recorded by
+staff. Marking it shipped or collected charges the hold and mails the
+customer. The transaction holds the Stripe ids and is for staff.
+
+## Take payment at pickup
+
+With `payAtPickup: true`, an order collected in person may be paid when it
+is collected, by any means. Shipping stays card only. It needs the location
+plugin and refuses the boot without it.
+
+It is a second payment method on the ecommerce plugin's adapter seam,
+`pickup` (`PICKUP_PAYMENT_METHOD`). Its `initiate` records a pending
+transaction with no PaymentIntent and refuses anything but a pickup; its
+`confirm-order` writes the order with payment `due`. The quote says whether
+it is offered. No hold means none of the hold's jobs.
+
+The customer is mailed the ways to pay from the payment plugin's
+`payment-instructions` global, and staff that the order is unpaid. The order
+is paid by its ledger, `payment.entries`, which `manageOrders` fills in at the
+counter and the payments inbox fills in for money sent ahead (the store
+registers `store.orders` as an allocation target). Once the entries cover
+the total the order is `paid`; until then it cannot be marked collected. The
+customer may cancel while nothing has been paid; after that, cancelling is
+for staff.
+
+## Show the store on the site
+
+`storeServer(getPayload)` in `/server` binds the catalog readers:
+`getPublishedProducts`, `getProductCategories`, `getProductCollections`,
+`getCatalog`, `getProductBySlug` and `getPickupLocations`. Each reads as an
+anonymous visitor, so the collection's access decides what is published.
+
+`STORE_PATHS` (`/store` and `/account/orders`) name what an app mounts, each
+with everything beneath it; `storePath`, `productPath`, `checkoutPath` and
+`ordersPath` build the links. `isStorePath` tells whether a pathname is
+inside the store.
+
+`revalidate` takes your app's `{ path, tag }` purge functions; the store
+works out a product's pages in every locale and calls them. The checkout is
+purged in every locale when a location starts or stops offering pickup,
+opens or closes, or is renamed while it offers pickup. Without
+`revalidate`, nothing is purged.
+
+## What it installs
+
+| Collection or global  | Whose                                          |
+| --------------------- | ---------------------------------------------- |
+| `products`            | Ecommerce plugin, shaped by the store          |
+| `variants`            | Ecommerce plugin, shaped by the store          |
+| `variantTypes`        | Ecommerce plugin                               |
+| `variantOptions`      | Ecommerce plugin                               |
+| `carts`               | Ecommerce plugin; guest carts allowed          |
+| `addresses`           | Ecommerce plugin; a customer's own; deleted when the account is erased (profile's `erasedAt`) |
+| `orders`              | Ecommerce plugin, with fulfillment and payment  |
+| `transactions`        | Ecommerce plugin; staff only                   |
+| `categories`          | The store                                      |
+| `product-collections` | The store                                      |
+| `coupons`             | The store                                      |
+| `store-settings`      | The store (global)                             |
+
+The auth collection gains the `cart` join the ecommerce checkout reads, and
+each location gains `offersPickup`. Jobs, on the `default` queue:
+`storeCaptureHold`, `storeRemindStaff` and `storeCancelLapsedOrder`. The panel's
+strings are merged under the `store` translation namespace; an app
+overrides any of them from `config.i18n.translations`.
+
+`overrides.categories`, `overrides.productCollections` and
+`overrides.coupons` each take `({ defaultCollection }) => CollectionConfig`,
+and `overrides.storeSettings` takes `({ defaultGlobal }) => GlobalConfig`;
+a renamed slug is refused. The ecommerce plugin's own collections are not
+re-exposed.
+
+## Entry points
+
+| Import                      | Runs in | Holds                                          |
+| --------------------------- | ------- | ---------------------------------------------- |
+| `.`                         | server  | `storePlugin`, slugs, routes, fields           |
+| `/types`                    | either  | The document types, or fallbacks              |
+| `/lib`                      | either  | `quote`, routes, category tree, `priceOf`      |
+| `/server`                   | server  | `storeServer`, `quoteCart`, `recordOrder`      |
+| `/api`                      | browser | `quoteCart`, `ordersOf`, `cancelOrder`, ...    |
+| `/client/react`             | browser | `useCartQuote`, `useOrders`, `useGuestOrder`   |
+| `/client`                   | panel   | `ScanCodePreview`                              |
+| `/messages`                 | either  | `storeMessages(locale)` for next-intl          |
+| `/options`                  | server  | `storeOptions(payload)`, resolved              |
+| `/roles`                    | either  | `STORE_PERMISSIONS`                              |
+| `/translations/languages/*` | either  | The panel's strings by language                |
+
+Each import is under `@pravahaone/payload-store`. `/api` is `quoteCart`,
+`ordersOf`, `cancelOrder`, `payAgain` and `markPaid`, plain functions with
+no React. The cart, the addresses and the payment itself are the ecommerce
+plugin's client. Every export is listed in the
+[API reference](/docs/reference/api/store).
+
+## Beside other access plugins
+
+The plugin's rules are its collections' and fields' own `access`. A plugin
+that replaces a collection's `access` wholesale wipes them without a word,
+and anyone then reads what was private. One that composes with the access
+already there by `and`, as `@payloadcms/plugin-multi-tenant` does, leaves
+them standing.
+
+## Limits
+
+- One currency per store.
+- Stock is not enforced: nothing is reserved or decremented, and overselling
+  is a correction staff make.
+- Weights are never converted between units.
+- An order whose total is nothing cannot be placed.
+- An order cannot be edited; a change is a cancel and a new order.
+- Payment at pickup needs the location plugin, and shipping is always paid
+  by card.
+- A failed refund is for a person to undo, since what the order was before
+  is not kept.
+- Without a job runner, holds are not charged and staff are not reminded.
+- No migration ships; your app generates its own.
+
+The full options table is in the [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/store#options).

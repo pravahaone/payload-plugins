@@ -1,0 +1,255 @@
+---
+title: "Location"
+description: "The places an organization operates from, the legal entities they belong to and a location relationship for any collection, for a Payload site."
+---
+
+For an organization with more than one address, a place is more than a line
+of text: it has phones, opening hours, a time zone, a legal entity that
+signs its receipts and a page of its own. This plugin keeps all of that in
+a public `locations` collection, with the `legal-entities` the places belong
+to and the `activities` that recur at each. It adds a `location` relationship to the collections you name, so a
+page, an event or an album can say which place it is about.
+
+## Set it up
+
+```sh
+pnpm add @pravahaone/payload-location @pravahaone/payload-fields
+```
+
+`@pravahaone/payload-fields` (the address, phone, hours and signature
+fields) is a peer at the plugin's version, as are `payload`,
+`@payloadcms/richtext-lexical` and `@payloadcms/translations`. `next` is an
+optional peer, for the `./server` entry.
+
+```ts
+import { buildConfig } from 'payload'
+
+import { locationPlugin } from '@pravahaone/payload-location'
+
+type Args = { req: { user: { roles?: string[] } | null } }
+const isAdmin = ({ req }: Args) => Boolean(req.user?.roles?.includes('admin'))
+const isEditor = ({ req }: Args) =>
+  Boolean(req.user?.roles?.some((role) => role === 'admin' || role === 'editor'))
+
+export default buildConfig({
+  // ...
+  admin: { timezones: { defaultTimezone: 'Europe/Dublin' } },
+  plugins: [
+    locationPlugin({
+      access: {
+        updateTimeZones: isAdmin,
+        manageActivities: isEditor,
+        manageLegalEntities: isAdmin,
+        manageLocations: isEditor,
+      },
+      collections: ['pages'],
+    }),
+  ],
+})
+```
+
+The four `access` permissions are required; anyone may read what the plugin
+installs. The plugin works alone, but is built to sit beside
+[Content](/docs/content): where the content plugin is installed, it takes
+content's slugs for `media`, `pages`, `forms` and `biographies`, offers its
+header block to the page builder and registers what it lists and indexes.
+It declares its own order and runs after content wherever you list it.
+Without content, name your upload collection with `slugs.media` if it is
+not `media`.
+
+Then generate types and a migration, as for any schema change:
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+## Say which place a document is about
+
+Each slug in `collections` gets an optional `location` relationship in the
+sidebar. The collection must already be in the config when the plugin runs,
+or the boot stops and names it. For a collection you compose yourself, use
+the field directly; `required: true` makes a place compulsory:
+
+```ts
+import { locationField } from '@pravahaone/payload-location'
+
+const rooms = {
+  slug: 'rooms',
+  fields: [{ name: 'name', type: 'text' }, locationField({ required: true })],
+}
+```
+
+Where the forms carry the content plugin's `routes`, a route's recipients
+may name a location as well as an address; mail then goes to the location's
+own `email`, which is never published.
+
+## Keep the main location and the legal entities
+
+Exactly one location is the main one: the first created, until another is
+marked. Marking another moves the mark; it is never simply taken off, and the
+main location cannot be deleted while others exist.
+
+A legal entity is who, in law, receives the money: its `legalName`,
+`mailingAddress`, the signatory's name, title and signature, what it says
+of its tax status and, for one in the United States, its `taxId` (the
+employer identification number). A location names the legal entity it belongs to; one that
+names none belongs to the main location's. A legal entity a location still
+names cannot be deleted.
+
+`taxStatus` is `us-501c3`, for a 501(c)(3) organization of the United
+States, or `other`. With `us-501c3`, the `acknowledgment` (what a receipt
+says of goods or services given in return) defaults to the sentence United
+States receipts carry, worded for religious benefits when
+`religiousBenefitsOnly` is set. With `other`, nothing is printed unless the
+entity writes its own. `taxStatement` is the entity's own sentence, per
+language. The wording is a legal claim, for the organization's counsel to
+approve.
+
+The signature is a PNG, JPEG or WebP of at most 128 KiB, kept in the row as
+an encrypted data URL. Only whoever keeps the legal entities reads it, and no
+location or receipt that populates the entity carries it. It is encrypted
+under `crypto.encryptionKeys`, never `PAYLOAD_SECRET`: random secrets of at
+least 32 characters (`openssl rand -base64 32`), the first writing and every
+one reading. Without a key, saving a signature throws, and the plugin warns
+at boot. `signatures.normalize`, `(bytes, mimeType) => Promise<{ bytes,
+mimeType }>`, processes a new image first (to strip its metadata, say); its
+result is checked again.
+
+Readers on the main entry answer these rules for other plugins:
+`mainLocationOf(payload)`, `legalEntityOf(payload, location)`,
+`legalEntitiesByLocation(payload)`, `revenueLocationSlug(payload, location)`,
+`taxStatementOf(entity, locale)`, `acknowledgmentOf(entity)` and
+`signatureImage(payload, entity)`. `organizationIdentity(payload, req?)` is
+the main location's legal entity's name and mailing address, which you pass
+to the payment plugin as its `payee`.
+
+## Keep each location's time zone
+
+A location's `timeZone` is the zone its events and hours are written in,
+chosen from Payload's own `admin.timezones` list. A new location starts in
+`admin.timezones.defaultTimezone`, a save that would clear it is refused, and
+a row stored without one reads as that default, so set a default zone or
+name one on every create. Once saved, only whoever passes `updateTimeZones`
+changes it, since that moves the clock of everything held there.
+`timeZoneOf(location)` from `./lib` reads it; it is undefined only for a
+location that is not populated (a bare id).
+
+## Fill in addresses
+
+The address starts in `address.defaultCountry` (`'US'` unless set), whose
+postal code pattern applies where an address names no country. With
+`address.google: { apiKey }`, a browser key, the panel offers Google's place
+search and Address Validation on the address and fills the place id and
+coordinates from the place chosen; `uspsCass: true` also puts a US address
+to USPS's CASS check. Without a key, neither shows.
+
+## List what recurs at each location
+
+`activities` holds what recurs with no end date: a class every weekday
+morning, a Sunday market, a program on the second Saturday. An activity
+repeats on days of the week or on one weekday of the month, at `HH:MM` times
+on the place's clock, each row of times holding in the months it names. Where your
+app has the editorial records, an activity's `leaders` are biographies.
+Where the content plugin is installed, its listing block offers activities,
+laid out in each location's zone, and narrows any collection in
+`collections` by location.
+
+## Choose who renders a location's page
+
+A location's page lives at `/locations/<slug>`. The `pages` option says who
+renders it:
+
+- `'module'` (the default): the page is built from the record. Locations
+  are indexed for search (active ones only, by name and description), and
+  where the content plugin's `pages` collection exists the panel previews a
+  location on its page. The plugin's paths are `LOCATION_PATHS`
+  (`/locations/*`); `/locations` itself stays an editorial page.
+- `'tree'`: the pages beneath `/locations` are ordinary pages in the content
+  tree, so an editor can write a history or a visiting page beneath each.
+  The plugin keeps only the contact card beneath each page,
+  `LOCATION_TREE_PATHS` (`/locations/*/vcard`). Where `pages` is in
+  `collections`, a page directly beneath the hub that names a location must
+  carry the location's slug.
+
+`locationPagesMode(payload)` says which mode is in force.
+
+The `locationHeader` block, in the content plugin's `page` set, carries what
+comes from the record: the address with directions, phones, hours, "Save to
+Contacts" and the schema.org `Place` data. The package defines the block;
+your front end renders it.
+
+## Read locations on a Next.js site
+
+`locationServer(getPayload)` from `@pravahaone/payload-location/server` binds
+the readers to your Payload instance. Every reader sees active locations
+only.
+
+- `getCachedLocations(locale)`: the footer's list, in the order editors drag
+  in the admin list, with each location's town, cached under the `locations`
+  tag that every write busts.
+- `getActiveLocationSlugs()`: for static generation.
+- `getLocationBySlug({ locale, slug })`: one active location.
+- `getRelatedDocuments(location, locale)`: the published documents that name
+  it, one group per listable collection that can be narrowed by location.
+- `vCardResponse({ locale, pageUrl, slug })`: the "Save to Contacts"
+  download, or a 404.
+
+The vCard is version 3.0, which every phone's contacts app imports: an
+organization card with one `TEL` per number (`PREF` on the primary), one
+work `ADR` and the page's URL, its lines folded at 75 octets of UTF-8.
+`buildVCard` and `placeJsonLd` in `./lib` are the pure builders.
+
+To refresh cached pages when a location changes, pass `revalidate: { path,
+tag }`. The plugin works out the paths, in every locale, and the tags, and
+calls these; without it nothing is purged.
+
+## What it installs
+
+| Installed | Slug |
+| --- | --- |
+| Locations, orderable by drag and drop | `locations` |
+| Legal entities | `legal-entities` |
+| What recurs at each location | `activities` |
+| Relationship on each listed collection | `location` |
+| Header block, where content's pages exist | `locationHeader` |
+| Panel strings | `location` namespace |
+
+A location carries a name, `active`, a hero image, a localized description,
+one address, up to five `phones`, an `email`, a slug, `alternateName`,
+`containedInPlace`, `hours`, `timeZone`, `main` and `legalEntity`. Panel
+strings can be overridden from `config.i18n.translations`. Nothing is read
+from the environment, and no migration ships in the package. To change a
+collection, `overrides.locations`, `.legalEntities` and `.activities` each
+take `({ defaultCollection }) => CollectionConfig`; the slug stays.
+
+## Entry points
+
+| Import | Runs in | Holds |
+| --- | --- | --- |
+| `@pravahaone/payload-location` | server | The plugin, the options, the readers, the field |
+| `./lib` | either | `addressOf`, JSON-LD, vCard, site paths, `timeZoneOf` |
+| `./messages` | either | `locationMessages(locale)`, the site's strings |
+| `./options` | either | `locationOptions`, the resolved options |
+| `./roles` | either | `LOCATION_PERMISSIONS`, a capability name per permission |
+| `./types` | either | `Location`, `LegalEntity` |
+| `./server` | server | `locationServer(getPayload)` (needs `next`) |
+| `./translations/languages/all` | either | The panel's strings, every language |
+| `./translations/languages/*` | either | One language's table |
+
+Every export is listed in the [API reference](/docs/reference/api/location).
+
+## Limits
+
+- The package draws nothing: the location page, the header and the block
+  need renderers from your front end.
+- A location holds one street address. What a particular plugin needs of a
+  place (who approves bookings there, whether orders are collected there)
+  is that plugin's field, added to `locations` where it is installed.
+- An inactive location has no page, footer entry, card or search row.
+- The plugin's rules are its collections' and fields' own `access`. A plugin
+  that replaces a collection's `access` wholesale removes them without
+  warning; one that composes with `and`, as
+  `@payloadcms/plugin-multi-tenant` does, leaves them standing.
+
+The full options table is in the [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/location#options).

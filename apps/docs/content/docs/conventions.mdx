@@ -1,0 +1,133 @@
+---
+title: "Conventions"
+description: "What every plugin has in common: its options, access permissions, collection overrides, plugin order, entry points, strings and refusals."
+---
+
+Every plugin follows the same rules, so learning one teaches most of the
+others. They follow the shape of Payload's first-party plugins wherever
+Payload has one.
+
+## Options
+
+A plugin is a function that takes one options object and returns a Payload
+plugin. It throws at config time when an option cannot be used, and warns
+through `payload.logger` when the app starts. It reads no environment
+variable: a key, a secret or a provider is an option, so the app decides
+where it comes from.
+
+The options that recur:
+
+| Option      | What it is                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `access`    | Functions that answer the plugin's staff permissions. Required where the plugin has any.                       |
+| `notify`    | Functions that say who on staff is told of an event, such as a new booking. Required where present.          |
+| `slugs`     | The slugs of your collections the plugin points at, such as your auth collection or your uploads.            |
+| `overrides` | Changes to the collections the plugin adds, as `({ defaultCollection }) => CollectionConfig`, slug kept.     |
+
+Each plugin's README has the full table, with what is required and each
+default.
+
+## Access permissions
+
+A plugin does not know your roles. It names each thing a member of staff
+may do as a permission, such as `manageDonations` in donation or
+`manageLocations` in location, and asks you for a function that answers it:
+
+```ts
+access: {
+  manageLocations: ({ req }) => Boolean(req.user?.roles?.includes('staff')),
+}
+```
+
+A permission gets the request and answers `true` or `false` at once. A
+missing permission, or one written as an `async` function, stops the app at
+boot with the permission's name. What a member may do with their own
+records (their donations, their bookings) is the plugin's rule and does not
+go through `access`.
+
+The `./roles` entry of a plugin exports a map from each permission to a
+capability name, such as `LOCATION_PERMISSIONS`, for an app that grants
+capabilities by role and answers every permission from one table.
+
+## Changing a collection
+
+To add a field, change admin options or add a hook to a collection a plugin
+installs, pass an override:
+
+```ts
+donationPlugin({
+  // ...
+  overrides: {
+    donations: ({ defaultCollection }) => ({
+      ...defaultCollection,
+      admin: { ...defaultCollection.admin, group: 'Giving' },
+    }),
+  },
+})
+```
+
+Keep the slug: other plugins and the plugin's own endpoints find the
+collection by it.
+
+## Order
+
+Plugins that extend each other run in a fixed order whatever their place
+in your `plugins` array: each declares Payload's `order` from
+`PLUGIN_ORDER` in [shared](/docs/shared). Delivery runs before accounts,
+accounts before payments, payments before the plugins that charge, and
+plugins that cover every collection (search, translation) run last. Your
+own plugins without an `order` keep their place in the list.
+
+## Entry points
+
+Each package splits its exports by what they import, so an app loads only
+what a given file needs:
+
+| Entry                 | Holds                                                                     |
+| --------------------- | ------------------------------------------------------------------------- |
+| `.`                   | The plugin, its options and types                                         |
+| `./types`             | Document types, read through Payload's `GeneratedTypes`                   |
+| `./roles`             | The permission-to-capability map                                            |
+| `./lib`               | Pure helpers, with no Payload instance and no React                       |
+| `./server`            | What server code of the app may call itself, such as sending a receipt    |
+| `./api`               | The requests a page makes to the plugin's endpoints, as plain functions   |
+| `./client/react`      | React hooks over `./api`, built on TanStack Query                         |
+| `./client`            | Admin panel components, referenced from field configs by import-map path |
+| `./messages`          | The strings pages show, per language                                      |
+| `./translations/...`  | The admin panel's strings, per language                                   |
+
+Not every plugin has every entry. The [API reference](/docs/reference/api)
+lists each package's.
+
+## Types
+
+A plugin's document types come from your app's generated
+`payload-types.ts` through Payload's `GeneratedTypes`, so they describe the
+collections as your app has them, with your overrides. Regenerate your
+types after adding a plugin or changing an override.
+
+## Strings and languages
+
+The admin panel's strings are merged by each plugin into your config, for
+the languages your config enables. The strings a page shows are in the
+`./messages` entry, one file per language under the plugin's namespace;
+your app merges them into its own messages. A language a plugin does not
+ship falls back to English.
+
+An endpoint never returns an English sentence for a refusal. It returns a
+message key, and the page words it in the reader's language; the
+[shared](/docs/shared) client reads those refusals for you.
+
+The Spanish messages were translated by the project and have not been
+reviewed by a native speaker. Spanish also differs from one region to
+another, so some wording may not read naturally where you are. Corrections
+are welcome. Your app can put its own words in place of any of them, as the start of
+[Strings and languages](#strings-and-languages) shows.
+
+## Dependencies
+
+`payload`, React and every `@payloadcms/*` package a plugin imports are peer
+dependencies, at the versions your app installs. A choice of
+implementation (storage, a mail or text provider, a captcha) is yours: a
+plugin uses Payload's own slot where one exists, and otherwise takes a
+function as an option.
