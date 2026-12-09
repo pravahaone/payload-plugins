@@ -69,6 +69,17 @@ donationPlugin({
 Keep the slug: other plugins and the plugin's own endpoints find the
 collection by it.
 
+## Writes with no side effects
+
+A seed, an import or a script that writes content passes
+`context: { disableSideEffects: true }` to the Local API. Every plugin's
+hook that acts beyond the write leaves it alone: no cached page is purged,
+and no machine translation, newsletter issue or ePub is queued. A plugin
+reads it with `sideEffectsDisabled(req.context)` from
+`@pravahaone/shared/payload`. The older keys each plugin read
+(`disableRevalidate`, `disableAutoTranslate`, `newsletterSkip`,
+`publicationSkip`) still work, each for its own hooks.
+
 ## Order
 
 Plugins that extend each other run in a fixed order whatever their place

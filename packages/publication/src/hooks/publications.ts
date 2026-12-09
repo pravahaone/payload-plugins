@@ -4,6 +4,8 @@ import {
   type CollectionBeforeDeleteHook,
 } from 'payload'
 
+import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+
 import { queueEpubForPublication } from '../jobs/queue'
 import { ENTRIES_SLUG, FILES_SLUG } from '../slugs'
 import type { Publication } from '../types'
@@ -80,7 +82,7 @@ export const propagateAccess: CollectionAfterChangeHook<Publication> = async ({
 export const queueEpubOnPublish: CollectionAfterChangeHook<
   Publication
 > = async ({ doc, req }) => {
-  if (req.context.publicationSkip) return doc
+  if (sideEffectsDisabled(req.context, 'publicationSkip')) return doc
   await queueEpubForPublication(req.payload, doc, req)
   return doc
 }

@@ -1,6 +1,7 @@
 import { isolateObjectProperty, type CollectionAfterChangeHook } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
+import { sideEffectsDisabled } from '@pravahaone/shared/payload'
 
 import { queueEpubForPublication } from '../jobs/queue'
 import { PUBLICATIONS_SLUG } from '../slugs'
@@ -15,7 +16,7 @@ import type { Publication, PublicationEntry } from '../types'
 export const markPublicationStale: CollectionAfterChangeHook<
   PublicationEntry
 > = async ({ doc, previousDoc, req }) => {
-  if (req.context.publicationSkip) return doc
+  if (sideEffectsDisabled(req.context, 'publicationSkip')) return doc
   const publicationId = idOf(doc.publication)
   if (!publicationId) return doc
   const published =

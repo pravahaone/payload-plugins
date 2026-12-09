@@ -8,7 +8,10 @@ import type {
   Where,
 } from 'payload'
 
-import { throwOnBulkErrors } from '@pravahaone/shared/payload'
+import {
+  sideEffectsDisabled,
+  throwOnBulkErrors,
+} from '@pravahaone/shared/payload'
 
 import {
   createIssue,
@@ -128,7 +131,7 @@ const issueOnFirstPublish =
   async ({ doc, previousDoc, req }) => {
     const stamped = newsletterOf(doc).firstPublishedAt
     if (!stamped || newsletterOf(previousDoc).firstPublishedAt) return doc
-    if (req.context.newsletterSkip) return doc
+    if (sideEffectsDisabled(req.context, 'newsletterSkip')) return doc
 
     const field =
       options.collections.find((entry) => entry.slug === collection)

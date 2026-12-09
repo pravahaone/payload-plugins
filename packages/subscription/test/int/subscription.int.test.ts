@@ -220,6 +220,28 @@ describe('publishing as the send', () => {
     expect((await issuesFor()).totalDocs).toBe(1)
   })
 
+  it('records no issue, so mails nothing, for a publish that asks for no side effects', async () => {
+    const post = await payload.create({
+      collection: 'posts',
+      context: { disableSideEffects: true },
+      data: {
+        title: `int-${stamp} quiet`,
+        slug: `int-${stamp}-quiet`,
+        content: body('Loaded, not sent.'),
+        tags: [tagId],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issues = await payload.find({
+      collection: 'issues',
+      where: { 'source.value': { equals: post.id } },
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(issues.totalDocs).toBe(0)
+  })
+
   it('does not record an issue for a document that publishes to the site only', async () => {
     const post = await payload.create({
       collection: 'posts',

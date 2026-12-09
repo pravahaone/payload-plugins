@@ -77,6 +77,16 @@ describe('revalidateAddressed', () => {
     expect(purged.paths).toEqual(['/en/notes/a', '/es/notes/a'])
   })
 
+  it('purges nothing under disableSideEffects, the key every plugin honors', () => {
+    change(
+      { _status: 'published', id: '1', slug: 'a' },
+      { _status: 'published', id: '1', slug: 'a' },
+      { disableSideEffects: true },
+    )
+    expect(purged.paths).toEqual([])
+    expect(purged.tags).toEqual([])
+  })
+
   it('purges nothing for a draft never shown, a create, or under disableRevalidate', () => {
     change(
       { _status: 'draft', id: '1', slug: 'a' },

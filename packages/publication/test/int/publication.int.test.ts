@@ -599,6 +599,53 @@ describe('the ePub', () => {
   })
 })
 
+describe('a write that asks for no side effects', () => {
+  it('queues no ePub and marks nothing stale', async () => {
+    const quiet = { disableSideEffects: true }
+    const queued = async () =>
+      (
+        await payload.find({
+          collection: 'payload-jobs',
+          depth: 0,
+          limit: 0,
+          overrideAccess: true,
+          where: { taskSlug: { equals: 'publicationGenerateEpub' } },
+        })
+      ).totalDocs
+    const before = await queued()
+    const publication = await payload.create({
+      collection: 'publications',
+      context: quiet,
+      data: {
+        _status: 'published',
+        access: 'public',
+        kind: 'periodical',
+        slug: `quiet-${stamp}`,
+        title: 'Quiet issue',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'publication-entries',
+      context: quiet,
+      data: {
+        _status: 'published',
+        publication: publication.id,
+        slug: 'loaded',
+        title: 'Loaded',
+      } as never,
+      overrideAccess: true,
+    })
+    expect(await queued()).toBe(before)
+    const read = await payload.findByID({
+      collection: 'publications',
+      id: publication.id,
+      overrideAccess: true,
+    })
+    expect(read.epubStale).not.toBe(true)
+  })
+})
+
 describe('who reaches publications', () => {
   const account = (name: string, roles: string[] = []) =>
     payload.create({

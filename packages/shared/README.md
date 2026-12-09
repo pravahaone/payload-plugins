@@ -30,13 +30,25 @@ library of the entry it loads.
   (`createLinkKey`, `verifyLinkKey`), a constant-time compare for a
   presented secret (`safeEqual`), where each plugin runs (`PLUGIN_ORDER`),
   the cache an app refreshes when a page changes (`revalidateAddressed`,
-  `revalidateEveryLocale`, the `Revalidate` type),
+  `revalidateEveryLocale`, the `Revalidate` type), whether a write asked
+  for no side effects (`sideEffectsDisabled`, below),
   and the boot checks that an app answered each of a plugin's access
   permissions and named who it tells (`requirePermissions`, `requireRecipients`). A plugin's panel strings are its own,
   merged in the plugin as Payload's plugins merge theirs.
 - `./zones` imports `@date-fns/tz`, its optional peer. A day and a clock
   time in a zone, and the same clock in another (`dayInZone`,
   `instantInZone`, `onZoneClock`, `sameClockIn`).
+
+A write that should happen and nothing beside it, as a seed's or an
+import's, passes `context: { disableSideEffects: true }` to the Local API.
+Every plugin's hook that acts beyond the write honors it: no cache is
+purged, no machine translation, newsletter issue or ePub is queued. The
+hooks read it through `sideEffectsDisabled(req.context, own)`, where `own`
+is the hook's older key, which still works on its own: `disableRevalidate`,
+`disableAutoTranslate`, `newsletterSkip`, `publicationSkip`. The name
+follows the `disableRevalidate` of Payload's `website` template. A write
+that must still mail someone, such as a registration's confirmation, is not
+silenced by it.
 
 The main entry is what a browser, a headless client and a server import
 alike: it imports nothing from `payload`, `node:*` or `@date-fns/tz`. An

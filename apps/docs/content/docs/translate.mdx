@@ -99,6 +99,7 @@ With a provider, and unless the entry says `translate: false`, an
 `afterChange` hook queues the `translateContent` job after a default-locale
 save (after a publish, with `requiresPublished`). A save in another locale is
 a person writing that locale and is never translated over. A write carrying
+`disableSideEffects` (see [conventions](/docs/conventions)) or
 `disableAutoTranslate` in its request context queues nothing; the job's own
 writes carry it, and so can a seed script.
 

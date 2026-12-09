@@ -8,6 +8,8 @@ import type {
   TypeWithID,
 } from 'payload'
 
+import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+
 /** A translatable document, as far as the sync stamps read it. */
 type Translatable = TypeWithID & {
   _status?: unknown
@@ -80,7 +82,10 @@ export const queueAutoTranslate = ({
 }): CollectionAfterChangeHook<Translatable> => {
   return async ({ doc, req }) => {
     const { payload, context, locale } = req
-    if (context.disableAutoTranslate || locale !== defaultLocaleOf(req)) {
+    if (
+      sideEffectsDisabled(context, 'disableAutoTranslate') ||
+      locale !== defaultLocaleOf(req)
+    ) {
       return doc
     }
     if (requiresPublished && doc._status !== 'published') {
@@ -110,7 +115,10 @@ export const queueAutoTranslateGlobal = ({
 }): GlobalAfterChangeHook => {
   return async ({ req }) => {
     const { payload, context, locale } = req
-    if (context.disableAutoTranslate || locale !== defaultLocaleOf(req)) {
+    if (
+      sideEffectsDisabled(context, 'disableAutoTranslate') ||
+      locale !== defaultLocaleOf(req)
+    ) {
       return
     }
 

@@ -5,6 +5,8 @@ import type {
   Payload,
 } from 'payload'
 
+import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+
 import { checkoutPath } from '../lib/routes'
 import { localeCodesOf } from '../locales'
 import { storeOptions } from '../options'
@@ -35,14 +37,18 @@ const revalidateCheckout = (payload: Payload) => {
  * built ahead of time; a location that starts or stops offering pickup,
  * opens or closes, or is renamed while it offers it, rebuilds the
  * checkout in every language rather than waiting out its revalidation.
- * Skipped under `context.disableRevalidate`, as every revalidation is.
+ * Skipped under `context.disableSideEffects` or `context.disableRevalidate`,
+ * as every revalidation is.
  */
 const revalidatePickupAfterChange: CollectionAfterChangeHook<StoreLocation> = ({
   doc,
   previousDoc,
   req: { context, payload },
 }) => {
-  if (!context.disableRevalidate && picked(doc) !== picked(previousDoc)) {
+  if (
+    !sideEffectsDisabled(context, 'disableRevalidate') &&
+    picked(doc) !== picked(previousDoc)
+  ) {
     revalidateCheckout(payload)
   }
   return doc
@@ -52,7 +58,10 @@ const revalidatePickupAfterDelete: CollectionAfterDeleteHook<StoreLocation> = ({
   doc,
   req: { context, payload },
 }) => {
-  if (!context.disableRevalidate && picked(doc) !== null) {
+  if (
+    !sideEffectsDisabled(context, 'disableRevalidate') &&
+    picked(doc) !== null
+  ) {
     revalidateCheckout(payload)
   }
   return doc

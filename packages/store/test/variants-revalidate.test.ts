@@ -82,6 +82,11 @@ describe('a variant purges its product page', () => {
       previousDoc: {},
       req: req({ disableRevalidate: true }),
     })
+    await afterChange({
+      doc: { id: 6, product: 7 },
+      previousDoc: {},
+      req: req({ disableSideEffects: true }),
+    })
     expect(find).not.toHaveBeenCalled()
     expect(purged).toEqual([])
   })

@@ -15,6 +15,7 @@ import {
   revalidateAddressed,
   revalidateEveryLocale,
 } from '@pravahaone/shared/payload'
+import { sideEffectsDisabled } from '@pravahaone/shared/payload'
 
 import {
   canPages,
@@ -66,7 +67,8 @@ const revalidateMovedPage = (
   req: PayloadRequest,
 ): void => {
   const { revalidate } = contentOptions(req.payload)
-  if (req.context.disableRevalidate || !revalidate) return
+  if (sideEffectsDisabled(req.context, 'disableRevalidate') || !revalidate)
+    return
   if (previousPath)
     revalidateEveryLocale(revalidate, req, pagePath({ path: previousPath }))
   revalidateEveryLocale(revalidate, req, pagePath({ path }))

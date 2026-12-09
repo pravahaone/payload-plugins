@@ -7,6 +7,7 @@ import type {
 import { extractID, fieldAffectsData } from 'payload/shared'
 
 import { revalidateEveryLocale } from '@pravahaone/shared/payload'
+import { sideEffectsDisabled } from '@pravahaone/shared/payload'
 
 import { inventoryByLocationField } from '../fields/inventory-by-location'
 import { productIdentifiersField } from '../fields/product-identifiers'
@@ -28,17 +29,18 @@ const shown = (variant: null | undefined | Variant): variant is Variant =>
   (variant?._status === undefined || variant._status === 'published')
 
 /**
- * A product's page shows its variants' prices, so a change to a variant
- * that is or was published purges its product's page in every language.
- * The product's slug is read whatever the editor may see, for the purge
- * alone; nothing runs under `context.disableRevalidate`.
+ * Revalidates, in every language, the page of each product whose variant is
+ * or was published, since a product's page shows its variants' prices. The
+ * product's slug is read with `overrideAccess`, for this alone; nothing runs
+ * under `context.disableSideEffects` or `context.disableRevalidate`.
  */
 const purgeProducts = async (
   req: PayloadRequest,
   variants: (null | undefined | Variant)[],
 ): Promise<void> => {
   const { revalidate } = storeOptions(req.payload)
-  if (req.context.disableRevalidate || !revalidate) return
+  if (sideEffectsDisabled(req.context, 'disableRevalidate') || !revalidate)
+    return
   const ids = [
     ...new Set(
       variants

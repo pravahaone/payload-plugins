@@ -5,6 +5,8 @@ import type {
   TypeWithID,
 } from 'payload'
 
+import { sideEffectsDisabled } from './side-effects'
+
 /**
  * How a site refreshes what it cached of its pages, by path and by tag:
  * Next's `revalidatePath` and `revalidateTag`, or its framework's own. A
@@ -47,8 +49,9 @@ const shows = (doc: unknown): boolean => {
  * stale page into the 404 it should be. After a delete, the same for the
  * address it had. `pathOf` gives the path without the locale prefix, `''`
  * for the locale root, or `undefined` for a document with no address yet.
- * Nothing runs under `context.disableRevalidate`, which a seed or a CLI
- * write sets outside a request, or where the site passed no `revalidate`.
+ * Nothing runs under `context.disableSideEffects` or
+ * `context.disableRevalidate`, which a seed or a CLI write sets outside a
+ * request, or where the site passed no `revalidate`.
  * Runs in `afterChange` on the hook's own request and opens no transaction.
  */
 export const revalidateAddressed = <T extends TypeWithID>({
@@ -76,7 +79,7 @@ export const revalidateAddressed = <T extends TypeWithID>({
 
   return {
     afterChange: ({ doc, previousDoc, req }) => {
-      if (req.context.disableRevalidate) return doc
+      if (sideEffectsDisabled(req.context, 'disableRevalidate')) return doc
       purge(req, [
         shows(doc) ? pathOf(doc) : undefined,
         // A create's previous document is empty, and has no path.
@@ -85,7 +88,7 @@ export const revalidateAddressed = <T extends TypeWithID>({
       return doc
     },
     afterDelete: ({ doc, req }) => {
-      if (req.context.disableRevalidate) return doc
+      if (sideEffectsDisabled(req.context, 'disableRevalidate')) return doc
       purge(req, [doc ? pathOf(doc) : undefined])
       return doc
     },
