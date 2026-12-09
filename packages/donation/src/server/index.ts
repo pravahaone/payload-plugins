@@ -1,6 +1,10 @@
-// Server-side pieces of the donation module a site may call itself:
-// the receipt mail and the letter verification codes.
+/**
+ * Server functions of the donation plugin that an app may call: the receipt
+ * email, the letter verification codes and a checkout's state.
+ * @packageDocumentation
+ */
 export { sendDonationReceiptEmail } from '../email/receipt'
+export { checkoutStateOf } from './checkout-state'
 export {
   computeAnnualLetterVerificationCode,
   computeDonationVerificationCode,

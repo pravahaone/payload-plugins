@@ -7,9 +7,12 @@
       "donate": "Donner",
       "thanksTitle": "Merci",
       "thanksBody": "Merci — votre don est en cours de traitement. Votre reçu vous parviendra bientôt par e-mail.",
-      "toAccount": "Aller à votre compte",
+      "toAccount": "Voir vos dons",
       "verifyTitle": "Vérifier une lettre de don",
-      "loading": "Chargement…"
+      "loading": "Chargement…",
+      "thanksProcessing": "Merci — votre paiement bancaire est lancé. Un prélèvement bancaire met quelques jours ouvrés à aboutir ; votre reçu vous parviendra par e-mail ensuite.",
+      "thanksUnknown": "Merci — votre don est en cours de traitement. Votre reçu vous parviendra par e-mail une fois le paiement abouti : en quelques minutes par carte, en quelques jours ouvrés par prélèvement bancaire.",
+      "toSite": "Retour au site"
     },
     "donate": {
       "loading": "Chargement…",

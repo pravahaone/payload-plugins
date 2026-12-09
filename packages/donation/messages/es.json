@@ -7,9 +7,12 @@
       "donate": "Donar",
       "thanksTitle": "Gracias",
       "thanksBody": "Gracias: tu donación está en camino. Recibirás el recibo por correo electrónico en breve.",
-      "toAccount": "Ir a tu cuenta",
+      "toAccount": "Ver tus donaciones",
       "verifyTitle": "Verificar una carta de donación",
-      "loading": "Cargando…"
+      "loading": "Cargando…",
+      "thanksProcessing": "Gracias: tu pago bancario está en marcha. Un débito bancario tarda unos días hábiles en completarse; recibirás el recibo por correo electrónico cuando se complete.",
+      "thanksUnknown": "Gracias: tu donación está en camino. Recibirás el recibo por correo electrónico cuando se complete el pago: en minutos con tarjeta, en unos días hábiles con débito bancario.",
+      "toSite": "Volver al sitio"
     },
     "donate": {
       "loading": "Cargando…",

@@ -6,10 +6,13 @@
     "pages": {
       "donate": "Donate",
       "thanksTitle": "Thank you",
-      "thanksBody": "Thank you — your donation is on its way through. Your receipt will come by email shortly.",
-      "toAccount": "Go to your account",
+      "thanksBody": "Thank you. Your donation is on its way through. Your receipt will come by email shortly.",
+      "toAccount": "See your donations",
       "verifyTitle": "Verify a donation letter",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "thanksProcessing": "Thank you. Your bank payment has started. A bank debit takes a few business days to clear, and your receipt will come by email once it has.",
+      "thanksUnknown": "Thank you. Your donation is on its way through. Your receipt will come by email once the payment clears: within minutes for a card, a few business days for a bank debit.",
+      "toSite": "Back to the site"
     },
     "donate": {
       "loading": "Loading…",

@@ -96,7 +96,10 @@ subscribe the endpoint to them as well.
 
 Checkout sends the donor back to `/<locale>/donation/give/success` (with
 `session_id`) or `/<locale>/donation/give?canceled=1`, under the site's
-`serverURL`, so the host mounts pages there. `DONATION_PATHS` lists the
+`serverURL`, so your app mounts pages there. `checkoutStateOf` (from
+`@pravahaone/payload-donation/server`) reads that session's state for the
+success page: `paid` for a card, `processing` while a bank debit clears, so
+the page promises a receipt only as soon as one will come. `DONATION_PATHS` lists the
 paths the plugin expects: `/donation/give`, `/donation/verify/*` and
 `/account/donations`.
 
