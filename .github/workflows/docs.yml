@@ -1,0 +1,64 @@
+# The documentation site (apps/docs), built as static files at a tag and
+# published to GitHub Pages. The `release` workflow calls it once a release
+# is made, so the site describes the version a site can install; it can
+# also be run by hand on a tag to publish that version's guides again.
+
+name: docs
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing tag, such as v0.3.0
+        required: true
+        type: string
+
+# One deployment at a time, and none is cancelled half way.
+concurrency:
+  group: pages
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          cache: pnpm
+          node-version-file: .node-version
+      # Where Pages serves the site: under the repository's name until the
+      # site has a domain of its own, then at its root.
+      - id: pages
+        uses: actions/configure-pages@v6
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pravahaone/payload-plugins-docs build
+        env:
+          DOCS_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/docs/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      # The deployment, and the identity Pages verifies it came from.
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

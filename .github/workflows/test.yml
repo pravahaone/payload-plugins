@@ -1,13 +1,14 @@
 # CI for the plugins, in tiers, cheapest first, so a typo fails in seconds:
 #
-#   1. checks:   types, lint and formatting over every package.
+#   1. checks:   types, lint and formatting over every package, the
+#                READMEs' options tables against the types, and the docs
+#                site's build.
 #      commits:  every commit message against `commitlint.config.ts`.
 #   2. unit:     vitest over pure-logic modules. No database by design.
 #      install:  `pnpm check:install`: a published package packed and
 #                installed into a bare project outside the workspace.
-#
-# The integration suites need Postgres and are not run here; `pnpm test:int`
-# runs them where a server is at hand.
+#   3. integration:  `pnpm test:int`: each package's suite boots Payload
+#                against a database of its own on a Postgres service.
 
 name: test
 
@@ -37,6 +38,8 @@ jobs:
       - run: pnpm check:types
       - run: pnpm lint
       - run: pnpm format:check
+      - run: pnpm check:options
+      - run: pnpm --filter @pravahaone/payload-plugins-docs build
 
   # Conventional Commits, a header of at most 72 characters, and the lists of
   # types and scopes: a pull request's commits, or the one a push ends on.
@@ -81,3 +84,43 @@ jobs:
           node-version-file: .node-version
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:install
+
+  # Each suite boots Payload on its package's dev config, which reads
+  # `pravaha_<package>` on localhost: a database per package, made here so
+  # every run starts from an empty one.
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        # The healthcheck makes the first step that connects wait for the
+        # server.
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-retries 5
+          --health-timeout 5s
+        ports:
+          - 5432:5432
+    env:
+      # What `createdb` and the suites connect with: their URLs name no user.
+      PGHOST: localhost
+      PGPASSWORD: postgres
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          cache: pnpm
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          for config in packages/*/vitest.int.config.ts; do
+            createdb "pravaha_$(basename "$(dirname "$config")")"
+          done
+      # Three suites at a time: each boots Payload and pushes its schema.
+      - run: pnpm test:int --concurrency=3

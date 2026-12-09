@@ -1,6 +1,8 @@
 # A release, run by hand on a tag that `pnpm release` made and a maintainer
 # pushed (CONTRIBUTING.md, "Releasing"). It checks the tag out, runs the
-# checks, builds, and creates the GitHub release with generated notes.
+# checks, builds, packs every package and creates the GitHub release with
+# generated notes, the tarballs and their checksums attached, then
+# publishes the documentation site as it stands at that tag.
 # Nothing goes to npm unless `publish` is ticked; then every package that
 # is not `private` is published at the repository's version.
 
@@ -50,8 +52,16 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm test:unit
-      - run: pnpm build
-      - run: gh release create "$TAG" --verify-tag --generate-notes
+      # Only what is released is built and packed: the packages, and no app
+      # the workspace may hold beside them.
+      - run: pnpm build --filter='./packages/*'
+      # What a site installs from: each package as `pnpm pack` names it,
+      # `pravahaone-payload-content-0.3.0.tgz` for the content plugin at
+      # 0.3.0, and the checksums of them all.
+      - run: pnpm --filter='./packages/*' pack --pack-destination "$PWD/release"
+      - run: sha256sum *.tgz > SHA256SUMS
+        working-directory: release
+      - run: gh release create "$TAG" --verify-tag --generate-notes release/*
         env:
           GH_TOKEN: ${{ github.token }}
       - if: inputs.publish
@@ -59,3 +69,14 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
+
+  # The guides for the version just released (docs.yml).
+  docs:
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      tag: ${{ inputs.tag }}

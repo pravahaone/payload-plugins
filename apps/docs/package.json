@@ -10,8 +10,7 @@
     "check:types": "rm -rf .next/types .next/dev/types && next typegen && tsc --noEmit",
     "clean": "rm -rf .next .source .typedoc content/docs/reference/api",
     "dev": "pnpm run generate && next dev --port 3200",
-    "generate": "node scripts/generate-api-reference.mjs",
-    "start": "next start --port 3200"
+    "generate": "node scripts/generate-api-reference.mjs"
   },
   "dependencies": {
     "fumadocs-core": "16.20.1",

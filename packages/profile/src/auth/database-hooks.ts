@@ -93,7 +93,7 @@ export const authDatabaseHooks = ({
     },
     user: {
       create: {
-        before: async (user: unknown) => {
+        before: async (user: unknown, route?: null | { path?: string }) => {
           const data = (user ?? {}) as SignupData
           // A closed account still holds its address in the unique index;
           // one past its recovery window gives it up. Never blocks a signup.
@@ -108,10 +108,12 @@ export const authDatabaseHooks = ({
             // The insert reports the conflict itself.
           }
 
-          const terms = await stampTermsAcceptance(
-            getPayload(),
-            currentTermsVersion,
-          )
+          // Only the email sign-up form asks for the tick; an account a
+          // provider made accepts nothing, and the terms prompt asks it.
+          const terms =
+            route?.path === '/sign-up/email'
+              ? await stampTermsAcceptance(getPayload(), currentTermsVersion)
+              : undefined
           const timezone = data.timezone
             ? undefined
             : defaultTimezoneForSignup(options)
