@@ -325,11 +325,11 @@ describe('a recurring donation the donor cancels', () => {
   /** What the row is given when Stripe says the subscription changed. */
   const written = async (canceled_at: null | number) => {
     const update = vi.fn(async (_: { data: unknown }) => ({ errors: [] }))
+    const subscription = { canceled_at, id: 'sub_1', status: 'active' }
     await donationStripeWebhooks['customer.subscription.updated']!({
-      event: {
-        data: { object: { canceled_at, id: 'sub_1', status: 'active' } },
-      },
-      req: { payload: { update } },
+      event: { data: { object: subscription } },
+      req: { payload: { findOne: async () => ({ id: 1 }), update } },
+      stripe: { subscriptions: { retrieve: async () => subscription } },
     } as never)
     return update.mock.calls[0]?.[0].data
   }

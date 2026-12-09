@@ -40,6 +40,13 @@ const stamp = Date.now().toString(36)
  * named for it.
  */
 const stripeThatPaidWith = (type: string) => ({
+  subscriptions: {
+    retrieve: async (id: string) => ({
+      canceled_at: null,
+      id,
+      status: 'active',
+    }),
+  },
   invoicePayments: {
     list: async ({ invoice }: { invoice: string }) => ({
       data: [{ payment: { payment_intent: `pi_for_${invoice}` } }],
@@ -570,7 +577,15 @@ describe('the ledger', () => {
           type,
         } as never,
         req: await createPayloadRequest({ payload }),
-        stripe: {} as never,
+        stripe: {
+          subscriptions: {
+            retrieve: async () => ({
+              canceled_at: 1_790_000_000,
+              id: subscription,
+              status: 'canceled',
+            }),
+          },
+        } as never,
       })
     }
     const { docs } = await payload.find({
@@ -580,6 +595,103 @@ describe('the ledger', () => {
       where: { processorReference: { equals: subscription } },
     })
     expect(docs[0]?.status).toBe('canceled')
+  })
+})
+
+describe('a monthly gift as Stripe holds it', () => {
+  const handlers = () =>
+    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+      .handlers
+  /** Stripe, holding the subscription as `now`. */
+  const holding = (now: Record<string, unknown>) =>
+    ({
+      ...stripeThatPaidWith('card'),
+      subscriptions: { retrieve: async () => now },
+    }) as never
+  const pointer = async (subscription: string) =>
+    (
+      await payload.find({
+        collection: 'recurring-donations',
+        depth: 0,
+        overrideAccess: true,
+        where: { processorReference: { equals: subscription } },
+      })
+    ).docs[0]
+
+  it('writes what Stripe holds now, whatever order the events arrive in', async () => {
+    const subscription = `sub_order_${stamp}`
+    // An update came before the checkout: the row starts as Stripe holds it.
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 2500,
+            currency: 'usd',
+            customer: `cus_order_${stamp}`,
+            customer_details: {
+              email: `order-${stamp}@example.test`,
+              name: 'Ola Order',
+            },
+            metadata: { paymentType: 'donation' },
+            mode: 'subscription',
+            subscription,
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: holding({
+        canceled_at: null,
+        id: subscription,
+        status: 'past_due',
+      }),
+    })
+    expect(await pointer(subscription)).toMatchObject({ status: 'past_due' })
+
+    // The donor asked to cancel, then changed their mind; the ask arrives last.
+    await handlers()['customer.subscription.updated']!({
+      event: {
+        data: {
+          object: {
+            canceled_at: 1_790_000_000,
+            id: subscription,
+            status: 'active',
+          },
+        },
+        type: 'customer.subscription.updated',
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: holding({
+        canceled_at: null,
+        id: subscription,
+        status: 'active',
+      }),
+    })
+    expect(await pointer(subscription)).toMatchObject({
+      canceledAt: null,
+      status: 'active',
+    })
+
+    // Ended: the day it was canceled, however often the event comes.
+    const ended = {
+      canceled_at: 1_790_000_000,
+      ended_at: 1_790_100_000,
+      id: subscription,
+      status: 'canceled',
+    }
+    for (let delivery = 0; delivery < 2; delivery += 1) {
+      await handlers()['customer.subscription.deleted']!({
+        event: {
+          data: { object: ended },
+          type: 'customer.subscription.deleted',
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: holding(ended),
+      })
+    }
+    expect(await pointer(subscription)).toMatchObject({
+      canceledAt: new Date(1_790_000_000 * 1000).toISOString(),
+      status: 'canceled',
+    })
   })
 })
 
@@ -1702,7 +1814,7 @@ describe('a donor may cover the processor’s fee', () => {
         },
       } as never,
       req: await createPayloadRequest({ payload }),
-      stripe: {} as never,
+      stripe: stripeThatPaidWith('card') as never,
     })
     expect(
       (
@@ -1761,7 +1873,7 @@ describe('a donor may cover the processor’s fee', () => {
         },
       } as never,
       req: await createPayloadRequest({ payload }),
-      stripe: {} as never,
+      stripe: stripeThatPaidWith('card') as never,
     })
     const invoice = (id: string, amount: number) => ({
       data: {
@@ -1988,7 +2100,7 @@ describe('a guest gives with no account', () => {
         },
       } as never,
       req: await createPayloadRequest({ payload }),
-      stripe: {} as never,
+      stripe: stripeThatPaidWith('card') as never,
     })
     const [recurring] = (
       await payload.find({
@@ -2217,7 +2329,7 @@ describe('a gift’s day is the day where it was given', () => {
         },
       } as never,
       req: await createPayloadRequest({ payload }),
-      stripe: {} as never,
+      stripe: stripeThatPaidWith('card') as never,
     })
     await handlers()['invoice.paid']!({
       event: {

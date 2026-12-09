@@ -456,6 +456,9 @@ const handleCheckoutSessionCompleted: StripeWebhookHandler = async ({
 
     if (existing.docs.length > 0) return
 
+    // An update may have come before this event, so the recurring donation
+    // starts as Stripe holds the subscription now.
+    const current = await stripe.subscriptions.retrieve(subscriptionId)
     const amount = session.amount_total ?? 0
     const currency = await takenCurrencyOf(session.currency, req, {
       amount,
@@ -476,7 +479,12 @@ const handleCheckoutSessionCompleted: StripeWebhookHandler = async ({
         location: await donationLocationOrMain(req, donationLocation),
         processor: STRIPE_PROCESSOR,
         startedAt: new Date().toISOString(),
-        status: 'active',
+        status: isRecurringDonationStatus(current.status)
+          ? current.status
+          : 'active',
+        ...(current.canceled_at
+          ? { canceledAt: new Date(current.canceled_at * 1000).toISOString() }
+          : {}),
         processorReference: subscriptionId,
         ...(isZoneName(session.metadata?.timeZone)
           ? { timeZone: session.metadata.timeZone }
@@ -837,6 +845,28 @@ const handleInvoicePaymentFailed: StripeWebhookHandler = async ({
 }
 
 /**
+ * The subscription as Stripe holds it now, where a recurring donation is
+ * its: events arrive late and out of order, so what one carries may be
+ * older than what the row already says. Another module's is not read.
+ */
+const heldNow = async (
+  event: Stripe.Event,
+  req: PayloadRequest,
+  stripe: Stripe,
+): Promise<null | Stripe.Subscription> => {
+  const { id } = event.data.object as Stripe.Subscription
+  const row = await req.payload.findOne({
+    collection: 'recurring-donations',
+    depth: 0,
+    overrideAccess: true,
+    req,
+    select: {},
+    where: { processorReference: { equals: id } },
+  })
+  return row ? stripe.subscriptions.retrieve(id) : null
+}
+
+/**
  * Keeps the cached `status` on the pointer row current, until it is
  * canceled, and the day its cancelling was asked: Stripe leaves the status
  * as it is until the period paid for runs out.
@@ -844,8 +874,10 @@ const handleInvoicePaymentFailed: StripeWebhookHandler = async ({
 const handleSubscriptionUpdated: StripeWebhookHandler = async ({
   event,
   req,
+  stripe,
 }) => {
-  const subscription = event.data.object as Stripe.Subscription
+  const subscription = await heldNow(event, req, stripe)
+  if (!subscription) return
 
   // Stripe's own `Subscription.Status` type is these same 8 values plus an
   // open-ended escape hatch for a status it might add later, if that ever
@@ -886,17 +918,29 @@ const handleSubscriptionUpdated: StripeWebhookHandler = async ({
   )
 }
 
-/** Stripe's own terminal event for a subscription's lifecycle. */
+/**
+ * Handles `customer.subscription.deleted`, Stripe's last event for a
+ * subscription: marks the recurring donation canceled, dated when it was
+ * canceled, however often the event is delivered.
+ */
 const handleSubscriptionDeleted: StripeWebhookHandler = async ({
   event,
   req,
+  stripe,
 }) => {
-  const subscription = event.data.object as Stripe.Subscription
+  const subscription = await heldNow(event, req, stripe)
+  if (!subscription) return
+  const ended = subscription.canceled_at ?? subscription.ended_at
 
   throwOnBulkErrors(
     await req.payload.update({
       collection: 'recurring-donations',
-      data: { canceledAt: new Date().toISOString(), status: 'canceled' },
+      data: {
+        canceledAt: ended
+          ? new Date(ended * 1000).toISOString()
+          : new Date().toISOString(),
+        status: 'canceled',
+      },
       depth: 0,
       overrideAccess: true,
       req,
