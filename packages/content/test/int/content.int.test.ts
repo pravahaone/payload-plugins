@@ -677,22 +677,30 @@ describe('who reaches the content module’s records', () => {
     const lone = await page('lone', 'draft')
     const pending = await page('pending', 'draft', lone.id)
     await change(lone.id, { slug: `alone-${stamp}` }, keeper)
-    expect(await stored(pending.id)).toBe(`alone-${stamp}/pending-${stamp}`)
+    // A draft moves nothing the site serves.
+    expect(await stored(pending.id)).toBe(`lone-${stamp}/pending-${stamp}`)
 
-    // Whoever publishes renames it, and the published page beneath follows.
+    // Whoever publishes renames it, and the published page beneath follows
+    // once the rename is published.
     const renamed = await change(
       above.id,
       { slug: `renamed-${stamp}` },
       administrator,
     )
     expect(renamed.path).toBe(`renamed-${stamp}`)
+    expect(await stored(beneath.id)).toBe(address)
+    await payload.update({
+      collection: 'pages',
+      id: above.id,
+      data: { _status: 'published' } as never,
+      ...as(administrator),
+    })
     expect(await stored(beneath.id)).toBe(`renamed-${stamp}/live-${stamp}`)
     // A write with access overridden is not asked.
     await payload.update({
       collection: 'pages',
       id: above.id,
       data: { slug: `upper-${stamp}` } as never,
-      draft: true,
       overrideAccess: true,
     })
     expect(await stored(beneath.id)).toBe(address)

@@ -235,7 +235,8 @@ const readdressSearchRow = async (
 }
 
 /**
- * A moved or renamed document carries its subtree with it. Each descendant's
+ * A moved or renamed document carries its subtree with it once the move
+ * is saved, not while it is a draft. Each descendant's
  * stored path is rewritten where it is kept, the document and its latest
  * version, and nothing else of the descendant is touched.
  *
@@ -329,17 +330,21 @@ export const repathChildren = ({
     }
   }
 
-  return async ({ doc, operation, previousDoc, req }) => {
-    if (operation !== 'update' || doc.path === previousDoc?.path) return doc
+  // A draft is written to the versions alone, and its subtree stays where
+  // it is served. Any other save compares each child's stored path
+  // with the one it should have: the previous document is the latest
+  // version, a draft perhaps, and may already hold the new path.
+  return async ({ doc, draft, operation, req }) => {
+    if (operation !== 'update' || draft) return doc
     await carry(doc.id, doc.path ?? null, req)
     return doc
   }
 }
 
 /**
- * A document with others beneath it is not deleted: the database would set
- * each child's parent to nothing and leave it answering at an address that
- * names a page that is gone. Move or delete what is beneath it first.
+ * Builds the hook that refuses to delete a document with others beneath
+ * it, since the database would set each child's parent to nothing and leave
+ * its path naming a page that is gone.
  */
 export const refuseWhileItHasChildren =
   (collection: CollectionSlug): CollectionBeforeDeleteHook =>

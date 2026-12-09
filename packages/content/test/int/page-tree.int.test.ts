@@ -129,6 +129,28 @@ describe('pages are a tree with a stored path', () => {
     expect((await read(c.id)).path).toBe('elsewhere/beta/gamma')
   })
 
+  it('leaves the live subtree where it is while a rename is only a draft, and carries it on publish', async () => {
+    const about = await page({ slug: 'about-draft-rename', title: 'About' })
+    const team = await page({ parent: about.id, title: 'Team' })
+    await payload.update({
+      collection: 'pages',
+      id: about.id,
+      data: { slug: 'who-we-are-draft' } as never,
+      draft: true,
+      overrideAccess: true,
+    })
+    expect((await read(team.id)).path).toBe('about-draft-rename/team')
+
+    await payload.update({
+      collection: 'pages',
+      id: about.id,
+      data: { _status: 'published' } as never,
+      overrideAccess: true,
+    })
+    expect((await read(about.id)).path).toBe('who-we-are-draft')
+    expect((await read(team.id)).path).toBe('who-we-are-draft/team')
+  })
+
   it('does not delete a page that has pages beneath it', async () => {
     const hub = await page({ title: 'Hub to keep' })
     const leaf = await page({ parent: hub.id, title: 'Leaf' })
