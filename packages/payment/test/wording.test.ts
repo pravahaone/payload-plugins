@@ -48,16 +48,16 @@ describe('a way to pay, worded by the platform', () => {
     const row = {
       handle: 'give@example.test',
       method: 'zelle',
-      note: 'Aucun frais.',
+      note: 'Sin comisiones.',
       recipientName: 'Example Organization',
     } as const
-    const french = wordPaymentInstruction(row, 'fr')!
-    expect(french.lines).toEqual([
-      'Envoyez par Zelle à give@example.test.',
-      'Votre banque affichera le destinataire sous le nom Example Organization.',
+    const spanish = wordPaymentInstruction(row, 'es')!
+    expect(spanish.lines).toEqual([
+      'Envíe por Zelle a give@example.test.',
+      'Su banco mostrará al destinatario como Example Organization.',
     ])
-    expect(french.note).toBe('Aucun frais.')
-    expect(french.instructions.endsWith('Aucun frais.')).toBe(true)
+    expect(spanish.note).toBe('Sin comisiones.')
+    expect(spanish.instructions.endsWith('Sin comisiones.')).toBe(true)
     // A locale the platform does not ship reads English.
     expect(wordPaymentInstruction(row, 'de')!.lines[0]).toBe(
       'Send by Zelle to give@example.test.',

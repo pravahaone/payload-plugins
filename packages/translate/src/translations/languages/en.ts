@@ -1,10 +1,10 @@
 import type { PluginLanguage } from '../types'
 
 /**
- * The panel's strings for the translate module, under the `translate` namespace: the two sync stamps every kept document shows in its
- * sidebar, and the stale badge's sentence. Spanish, French, Hindi and Bengali
- * have files of their own with every key of this one; a language the site
- * enables without one takes this one, and a site's own value for a key wins.
+ * The plugin's admin panel strings in English, under the `translate`
+ * namespace: the descriptions of the two sync stamps, the stale badge and
+ * the "Re-translate" button. A language the app enables without a file of
+ * its own takes these, and the app's own value for a key wins.
  */
 export const enTranslations = {
   translate: {

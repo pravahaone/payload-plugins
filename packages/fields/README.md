@@ -137,10 +137,8 @@ export default buildConfig({
 - `payloadFields()`: merges the fields' panel strings, the
   `payload-fields:*` keys, into every language your app enables, under your
   app's own values, so an app rewords any of them in `i18n.translations`.
-  They are in English, Spanish, French and Bengali (both of Payload's
-  codes, `bn-BD` and `bn-IN`), the built-in titles, suffixes and days
-  among them; another language takes English. Hindi's table ships and is
-  merged once Payload's panel speaks Hindi. A plugin that builds
+  They are in English and Spanish, the built-in titles, suffixes and days
+  among them; another language takes English. A plugin that builds
   collections on these fields installs it; installing it twice changes
   nothing. `@pravahaone/payload-fields/translations/languages/all` exports
   the strings by Payload's language code with their types

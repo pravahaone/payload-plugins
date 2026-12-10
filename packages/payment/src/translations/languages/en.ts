@@ -1,11 +1,11 @@
 import type { PluginLanguage } from '../types'
 
 /**
- * The panel's strings for the payment module, under the `payment` namespace: what a staff member reads on the payments inbox, on
- * what it remembers of a payer, and on the ways to pay — labels, descriptions,
- * the options of a select. Spanish, French, Hindi and Bengali have files of
- * their own with every key of this one; a language the site enables without one
- * takes this one, and a site's own value for a key wins.
+ * The plugin's admin panel strings in English, under the `payment`
+ * namespace: what a staff member reads on the payments inbox, the payer
+ * pairings and the payment reports, as labels, descriptions and select
+ * options. A language the app enables without a file of its own takes
+ * these, and the app's own value for a key wins.
  */
 export const enTranslations = {
   payment: {

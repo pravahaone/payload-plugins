@@ -27,7 +27,7 @@ describe('payloadFields', () => {
   it('fills every enabled language, its own table or English, under the app’s own values', () => {
     const config = payloadFields()({
       i18n: {
-        supportedLanguages: { 'bn-IN': {}, de: {}, en: {}, fr: {} },
+        supportedLanguages: { de: {}, en: {}, es: {}, fr: {} },
         translations: { fr: { 'payload-fields': { hours: 'Heures' } } },
       },
     } as unknown as Config)
@@ -38,7 +38,7 @@ describe('payloadFields', () => {
     expect(merged.en?.['payload-fields'].hours).toBe('Hours')
     expect(merged.fr?.['payload-fields'].hours).toBe('Heures')
     expect(merged.fr?.['payload-fields'].hoursNote).toBe('Note')
-    expect(merged['bn-IN']?.['payload-fields'].hours).toBe('সময়সূচি')
+    expect(merged.es?.['payload-fields'].hours).toBe('Horario')
     expect(merged.de?.['payload-fields'].hoursDays).toBe('Days')
   })
 

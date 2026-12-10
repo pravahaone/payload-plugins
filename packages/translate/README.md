@@ -153,12 +153,12 @@ the slug other plugins find it by; `deriveSchema`.
 
 ## Subpaths
 
-| Import                                                     | Runs in | Holds                                                                                                                                                                                                                                 |
-| ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-translate`                            | server  | `translatePlugin`, the options and their reader, `googleCloudTranslate`, `deriveSchema`, the `TranslationProvider` type                                                                                                               |
-| `@pravahaone/payload-translate/client`                     | panel   | `NeedsReviewBadge` and `RefreshTranslationButton`, the sidebar notice and action the sync fields name by import path                                                                                                                  |
-| `@pravahaone/payload-translate/translations/languages/all` | either  | The panel's strings by Payload's language code (`translations`), each a Payload `Language`, and their types for an app's `useTranslation`, `TranslateTranslations` and `TranslateTranslationKeys`                                     |
-| `@pravahaone/payload-translate/translations/languages/*`   | either  | One language's table (`enTranslations`, `esTranslations`, …) and its `Language` (`en`, `es`, …), to extend or reword as Payload's i18n documentation does its own; Hindi's table has no `Language` until Payload's panel speaks Hindi |
+| Import                                                     | Runs in | Holds                                                                                                                                                                                             |
+| ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/payload-translate`                            | server  | `translatePlugin`, the options and their reader, `googleCloudTranslate`, `deriveSchema`, the `TranslationProvider` type                                                                           |
+| `@pravahaone/payload-translate/client`                     | panel   | `NeedsReviewBadge` and `RefreshTranslationButton`, the sidebar notice and action the sync fields name by import path                                                                              |
+| `@pravahaone/payload-translate/translations/languages/all` | either  | The panel's strings by Payload's language code (`translations`), each a Payload `Language`, and their types for an app's `useTranslation`, `TranslateTranslations` and `TranslateTranslationKeys` |
+| `@pravahaone/payload-translate/translations/languages/*`   | either  | One language's table (`enTranslations`, `esTranslations`, …) and its `Language` (`en`, `es`, …), to extend or reword as Payload's i18n documentation does its own                                 |
 
 ## In an app that is not Pravaha
 

@@ -10,7 +10,7 @@ import {
 
 import { NewsletterIssue } from '../src/email/newsletter-issue'
 
-const LOCALES = ['en', 'es', 'fr', 'hi', 'bn', 'ta', 'te']
+const LOCALES = ['en', 'es']
 
 /** A body with a heading and a paragraph, enough to see the template lay it out. */
 const BODY = {

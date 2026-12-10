@@ -1,14 +1,11 @@
 import type { PluginLanguage } from '../types'
 
 /**
- * The panel's strings for the store module, under the `store` namespace: what a staff member reads on the products and their
- * variants, the merchandising collections, the coupons, the store's rules, an
- * order's fulfillment, money and lines, and the fields the module adds to
- * accounts and locations — labels, descriptions, the options of a select. The
- * ecommerce plugin's own collections keep its strings; these are the module's
- * additions to them. Spanish, French, Hindi and Bengali have files of their own
- * with every key of this one; a language the site enables without one takes
- * this one, and a site's own value for a key wins.
+ * The plugin's admin panel strings in English, under the `store` namespace:
+ * the labels, descriptions and select options of its collections and of the
+ * fields it adds to the ecommerce plugin's collections, accounts and
+ * locations. A language the app enables without a file of its own takes
+ * these, and the app's own value for a key wins.
  */
 export const enTranslations = {
   store: {

@@ -8,7 +8,7 @@ import {
 
 import { ConfirmSubscriptionEmail } from '../src/email/confirm-subscription'
 
-const LOCALES = ['en', 'es', 'fr', 'hi', 'bn', 'ta', 'te']
+const LOCALES = ['en', 'es']
 const context = (locale: string): EmailContext => ({
   site: {
     locale,

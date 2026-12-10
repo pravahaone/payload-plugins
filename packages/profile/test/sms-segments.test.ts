@@ -19,8 +19,8 @@ const LOCALES = readdirSync(new URL('../messages/sms', import.meta.url)).map(
 )
 
 describe('code messages', () => {
-  it('ships its texts in every site language', () => {
-    expect(LOCALES.sort()).toEqual(['bn', 'en', 'es', 'fr', 'hi', 'ta', 'te'])
+  it('ships its texts in English and Spanish', () => {
+    expect(LOCALES.sort()).toEqual(['en', 'es'])
   })
 
   for (const locale of LOCALES) {

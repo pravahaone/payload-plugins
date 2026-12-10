@@ -3,24 +3,18 @@ import type {
   SupportedLanguages,
 } from '@payloadcms/translations'
 
-import { bnBd, bnIn } from './languages/bn'
 import { en } from './languages/en'
 import { es } from './languages/es'
-import { fr } from './languages/fr'
 import type { PluginDefaultTranslationsObject } from './types'
 
 /**
- * The `store` namespace by Payload's language code, as
- * Payload's plugins keep theirs: Bengali under both of its codes, Hindi outside
- * until Payload's panel has it (`languages/hi.ts`). The plugin merges it for
- * the languages the site enabled.
+ * The `store` namespace by Payload's language code, as Payload's plugins
+ * keep theirs. The plugin merges it for the languages the config enables.
+ * Another language is its file in `languages/` and its line here.
  */
 export const translations = {
-  'bn-BD': bnBd,
-  'bn-IN': bnIn,
   en,
   es,
-  fr,
 } satisfies SupportedLanguages<PluginDefaultTranslationsObject>
 
 /** The namespace's strings, for an admin component's `useTranslation`. */

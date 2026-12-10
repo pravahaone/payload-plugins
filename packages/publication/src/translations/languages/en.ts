@@ -1,12 +1,10 @@
 import type { PluginLanguage } from '../types'
 
 /**
- * The panel's strings for the publication module, under the `publication`
- * namespace: what a staff member reads on a publication,
- * its entries, a series and the files — labels, descriptions, the options of a
- * select, the wall's values. Spanish, French, Hindi and Bengali have files of
- * their own with every key of this one; a language the site enables without one
- * takes this one, and a site's own value for a key wins.
+ * The plugin's admin panel strings in English, under the `publication`
+ * namespace: the labels, descriptions and select options of its collections.
+ * A language the app enables without a file of its own takes these, and the
+ * app's own value for a key wins.
  */
 export const enTranslations = {
   publication: {

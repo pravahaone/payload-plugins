@@ -1,12 +1,11 @@
 import type { PluginLanguage } from '../types'
 
 /**
- * The panel's strings for the content module, under the `content` namespace: what a staff member reads on the pages, posts, tags,
- * legal documents, the editorial records, the header and footer, the blocks,
- * the link fields and the search index — labels, descriptions, the options of a
- * select. Spanish, French, Hindi and Bengali have files of their own with every
- * key of this one; a language the site enables without one takes this one, and
- * a site's own value for a key wins.
+ * The plugin's admin panel strings in English, under the `content`
+ * namespace: the labels, descriptions and select options of the pages,
+ * posts, tags, legal documents, editorial records, header and footer,
+ * blocks, link fields and search index. A language the app enables without
+ * a file of its own takes these, and the app's own value for a key wins.
  */
 export const enTranslations = {
   content: {

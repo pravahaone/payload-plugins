@@ -1,11 +1,12 @@
 import type { PluginLanguage } from '../types'
 
 /**
- * The panel's strings for the account model, under the `profile` namespace: what a staff member reads on the users collection and
- * the collections the plugin owns — labels, descriptions, the options of a
- * select. Spanish, French, Hindi and Bengali have files of their own with every
- * key of this one; a language the site enables without one takes this one, and
- * a site's own value for a key wins.
+ * The admin panel's strings for the account model, under the `profile`
+ * namespace: what a staff member reads on the users collection and the
+ * collections the plugin owns — labels, descriptions, the options of a
+ * select. Spanish has a file of its own with every key of this one; a
+ * language the app enables without one takes this one, and the app's own
+ * value for a key wins.
  */
 export const enTranslations = {
   profile: {

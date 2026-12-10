@@ -1,12 +1,7 @@
 import { formatMessage } from '@pravahaone/payload-messaging/server'
 
-import bn from '../../messages/bn.json' with { type: 'json' }
 import en from '../../messages/en.json' with { type: 'json' }
 import es from '../../messages/es.json' with { type: 'json' }
-import fr from '../../messages/fr.json' with { type: 'json' }
-import hi from '../../messages/hi.json' with { type: 'json' }
-import ta from '../../messages/ta.json' with { type: 'json' }
-import te from '../../messages/te.json' with { type: 'json' }
 import type {
   PaymentInstruction,
   PaymentMethod,
@@ -17,13 +12,8 @@ import type { Payee } from '../options'
 type Words = (typeof en)['payment']
 
 const WORDS: Record<string, Words> = {
-  bn: bn.payment,
   en: en.payment,
   es: es.payment,
-  fr: fr.payment,
-  hi: hi.payment,
-  ta: ta.payment,
-  te: te.payment,
 }
 
 /**

@@ -76,13 +76,7 @@ describe('reservationPlugin()', () => {
     ).toEqual(['pending', 'confirmed', 'waitlisted', 'cancelled', 'attended'])
     // The group is a per-language record, the one label Payload takes as one,
     // in the languages Payload's panel has.
-    expect(registrations.admin.group).toEqual({
-      'bn-BD': 'অনুষ্ঠান',
-      'bn-IN': 'অনুষ্ঠান',
-      en: 'Events',
-      es: 'Eventos',
-      fr: 'Événements',
-    })
+    expect(registrations.admin.group).toEqual({ en: 'Events', es: 'Eventos' })
   })
 
   it('refuses to boot without the payment plugin, naming the card processor as the reason', async () => {

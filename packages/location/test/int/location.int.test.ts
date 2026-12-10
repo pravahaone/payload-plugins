@@ -610,8 +610,8 @@ describe('what a legal entity says of itself', () => {
     expect(await taxStatementOf(charity as never, 'en')).toBe(
       `Sayer ${stamp} is a 501(c)(3) tax-exempt organization (EIN 36-0000009). Contributions are tax-deductible to the extent allowed by law.`,
     )
-    expect(await taxStatementOf(charity as never, 'fr')).toContain(
-      'article 501(c)(3) (EIN 36-0000009)',
+    expect(await taxStatementOf(charity as never, 'es')).toContain(
+      'sección 501(c)(3) (EIN 36-0000009)',
     )
     const noEin = await entity({ taxStatus: 'us-501c3' })
     expect(await taxStatementOf(noEin as never, 'en')).not.toContain('EIN')

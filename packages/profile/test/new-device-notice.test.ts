@@ -8,8 +8,7 @@ const CHROME_WINDOWS =
 describe('describeDevice', () => {
   it('names the browser and system in the reader’s language', () => {
     expect(describeDevice('en', CHROME_WINDOWS)).toBe('Chrome on Windows')
-    expect(describeDevice('fr', CHROME_WINDOWS)).toBe('Chrome sur Windows')
-    expect(describeDevice('hi', CHROME_WINDOWS)).toBe('Windows पर Chrome')
+    expect(describeDevice('es', CHROME_WINDOWS)).toBe('Chrome en Windows')
   })
 
   it('says it does not know when there is nothing to read', () => {

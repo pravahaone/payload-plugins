@@ -47,7 +47,7 @@ describe('the locale a message is written in', () => {
   })
 })
 
-const LOCALES = ['en', 'es', 'fr', 'hi', 'bn', 'ta', 'te']
+const LOCALES = ['en', 'es']
 const KINDS = Object.keys(
   profileEmailMessages('en').messages,
 ) as AuthEmailKind[]

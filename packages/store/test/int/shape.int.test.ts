@@ -71,10 +71,7 @@ describe('storePlugin()', () => {
     // in the languages Payload's panel has.
     expect(payload.collections.coupons.config.admin.group).toEqual(
       Object.fromEntries(
-        ['bn-BD', 'bn-IN', 'en', 'es', 'fr'].map((language) => [
-          language,
-          'Ecommerce',
-        ]),
+        ['en', 'es'].map((language) => [language, 'Ecommerce']),
       ),
     )
   })

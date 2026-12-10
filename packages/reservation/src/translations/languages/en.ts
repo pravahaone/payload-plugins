@@ -1,20 +1,19 @@
 import type { PluginLanguage } from '../types'
 
 /**
- * The panel's strings for the reservation module, under the `reservation`
- * namespace: what a staff member reads on events,
+ * The plugin's admin panel strings in English, under the `reservation`
+ * namespace: the labels, descriptions and select options staff read on events,
  * registrations, stays and their setup, the waiver, a booking's money and the
- * desk's rows — labels, descriptions, the options of a select — and the words
- * that stand in for the stays plugin's own ("Customer" is "Member" on this
- * platform, because a booking belongs to a member; the plugin's "Guest" is the
- * inline contact of a booking made without an account). Spanish, French, Hindi
- * and Bengali have files of their own with every key of this one; a language
- * the site enables without one takes this one, and a site's own value for a key
- * wins.
+ * check-in lists. It also replaces strings of `payload-reserve`: "Customer"
+ * reads "Member", since a booking belongs to a member, and its "Guest" is the
+ * contact of a booking made without an account.
+ *
+ * Spanish has a file with every key of this one; a language the app enables
+ * without a file uses this one, and the app's own value for a key wins.
  */
 export const enTranslations = {
   reservation: {
-    // The stays plugin's own strings, as this platform words them.
+    // The strings of `payload-reserve`, as this plugin words them.
     collectionCustomer: 'Member',
     collectionCustomers: 'Members',
     fieldCustomer: 'Member',

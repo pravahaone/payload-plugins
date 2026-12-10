@@ -1221,7 +1221,7 @@ describe('a donation is for a location, and its letters are its legal entity’s
     expect(String(moved.location)).toBe(String(sideHall.id))
   })
 
-  it('records the location the donor chose on the give form, from the session’s metadata', async () => {
+  it('records the location the donor chose on the donate form, from the session’s metadata', async () => {
     const donor = await account('chooser')
     const fresh = await payload.findByID({
       collection: 'users',
@@ -1505,8 +1505,8 @@ describe('a donation is for a location, and its letters are its legal entity’s
   })
 })
 
-describe('the give page, generated for a visitor', () => {
-  it('words the ways to give for the location chosen, and says what its legal entity is', async () => {
+describe('the donate page, generated for a visitor', () => {
+  it('words the ways to donate for the location chosen, and says what its legal entity is', async () => {
     const trust = await payload.create({
       collection: 'legal-entities',
       data: {
@@ -1605,7 +1605,7 @@ describe('the give page, generated for a visitor', () => {
     // A location with a PayPal button of its own gets it, and the
     // statement is still its entity's: the outlet names none, so the
     // Organization's.
-    const forOutlet = await waysToDonate(payload, 'fr', outlet.slug)
+    const forOutlet = await waysToDonate(payload, 'es', outlet.slug)
     expect(forOutlet.ways.find((way) => way.kind === 'paypal')!.link).toBe(
       'https://paypal.example/outlet',
     )
@@ -1620,8 +1620,8 @@ describe('the give page, generated for a visitor', () => {
       message: expect.stringMatching(/PayPal links by location \(1\)/),
       status: 409,
     })
-    expect(forOutlet.statement).toContain('article 501(c)(3)')
-    expect(forOutlet.ways[0]!.lines[0]).toContain('à l’ordre de')
+    expect(forOutlet.statement).toContain('sección 501(c)(3)')
+    expect(forOutlet.ways[0]!.lines[0]).toContain('a nombre de')
   })
 })
 
@@ -1935,7 +1935,7 @@ describe('a donor may cover the processor’s fee', () => {
   const monthlyFeeOf = () => coveredFeeOf(5000, rates, 'monthly')
 })
 
-describe('a guest gives with no account', () => {
+describe('a guest donates with no account', () => {
   const sinkDir = mkdtempSync(join(tmpdir(), 'donation-guest-'))
   const mailsTo = (to: string) =>
     readdirSync(sinkDir)

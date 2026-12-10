@@ -1,12 +1,10 @@
 import type { PluginLanguage } from '../types'
 
 /**
- * The panel's strings for the donation module, under the `donation` namespace: what a staff member reads on the ledger, on a
- * recurring donation's pointer, on who receipts a donation, and on the ways to
- * give added to the payment instructions — labels, descriptions, the options of
- * a select. Spanish, French, Hindi and Bengali have files of their own with
- * every key of this one; a language the site enables without one takes this
- * one, and a site's own value for a key wins.
+ * The plugin's admin panel strings in English, under the `donation`
+ * namespace: the labels, descriptions and select options of its collections.
+ * A language the app enables without a file of its own takes these, and the
+ * app's own value for a key wins.
  */
 export const enTranslations = {
   donation: {
@@ -27,7 +25,7 @@ export const enTranslations = {
     'donations.donatedAtDescription':
       'The date the donation was made, not the date it was entered. The annual letter counts by this date.',
     'donations.donorDescription':
-      'The account the donation is linked to, where the donor has one. A guest gives with none; the email and name are the record either way.',
+      'The account the donation is linked to, where the donor has one. A guest donates with none; the email and name are the record either way.',
     'donations.emailDescription':
       'Where the donor’s receipts are sent. Taken from the account when one is chosen and this is left empty.',
     'donations.enteredByDescription':
@@ -48,7 +46,7 @@ export const enTranslations = {
     'donations.nameDescription':
       'The donor’s name, as their receipts greet them. Taken from the account when one is chosen and this is left empty.',
     'donations.preferredLocaleDescription':
-      'The language the donor gave in, which their mail is in where their account says none.',
+      'The language the donor donated in, which their mail is in where their account says none.',
     'donations.publicIdDescription':
       'The reference a donation is known by outside the system, derived once the row exists. Not unique on its own, and never edited.',
     'donations.receiptSentDescription':
@@ -62,7 +60,7 @@ export const enTranslations = {
     'donations.statusFailed': 'Failed',
     'donations.statusRefunded': 'Refunded',
     'donations.timeZoneDescription':
-      'Where the donation was given, as a time zone (Europe/Madrid): the receipt and the annual letter date it by the day there. The donor’s own when they gave online; the location’s for one taken in person or entered here, when left empty.',
+      'Where the donation was made, as a time zone (Europe/Madrid): the receipt and the annual letter date it by the day there. The donor’s own when they donated online; the location’s for one taken in person or entered here, when left empty.',
     'giving.linkHttps': 'A link starts with https://',
     'giving.platformNeedsLink': 'A giving platform needs its link.',
     'giving.contactDescription': 'Whom to ask: an email address or a phone.',
@@ -115,7 +113,7 @@ export const enTranslations = {
     'recurringDonations.coveredFeeDescription':
       'Of the amount per charge, what the donor added to cover the processor’s fee.',
     'recurringDonations.donorDescription':
-      'The account giving recurringly, where the donor has one.',
+      'The account donating recurringly, where the donor has one.',
     'recurringDonations.intervalMonthly': 'Monthly',
     'recurringDonations.intervalYearly': 'Yearly',
     'recurringDonations.processorDescription':
@@ -134,7 +132,7 @@ export const enTranslations = {
     'recurringDonations.processorReferenceDescription':
       'The processor’s own subscription id.',
     'recurringDonations.timeZoneDescription':
-      'The time zone the donor gave from, which each charge’s receipt is dated in.',
+      'The time zone the donor donated from, which each charge’s receipt is dated in.',
   },
 }
 
