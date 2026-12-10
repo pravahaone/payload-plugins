@@ -1609,6 +1609,17 @@ describe('the give page, generated for a visitor', () => {
     expect(forOutlet.ways.find((way) => way.kind === 'paypal')!.link).toBe(
       'https://paypal.example/outlet',
     )
+    // The outlet is not deleted while its link names it.
+    await expect(
+      payload.delete({
+        collection: 'locations',
+        id: outlet.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/PayPal links by location \(1\)/),
+      status: 409,
+    })
     expect(forOutlet.statement).toContain('article 501(c)(3)')
     expect(forOutlet.ways[0]!.lines[0]).toContain('à l’ordre de')
   })
