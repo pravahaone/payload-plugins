@@ -9,10 +9,12 @@ import type {
   CollectionConfig,
   CollectionSlug,
   Field,
+  NumberFieldSingleValidation,
   RelationshipFieldSingleValidation,
   SelectField,
   Tab,
 } from 'payload'
+import { number } from 'payload/shared'
 
 import { metaTab } from '@pravahaone/payload-fields/seo'
 import { idOf } from '@pravahaone/shared'
@@ -35,7 +37,12 @@ import { storeSpan } from '../hooks/store-span'
 import { askedWaiver } from '../lib/waiver'
 import type { ResolvedReservationOptions } from '../options'
 import { eventAskedWaiverOnRead, locationWaiverSetting } from '../server/waiver'
-import { EVENTS_SLUG, LOCATIONS_SLUG, STAY_TYPES_SLUG } from '../slugs'
+import {
+  EVENTS_SLUG,
+  LOCATIONS_SLUG,
+  REGISTRATIONS_SLUG,
+  STAY_TYPES_SLUG,
+} from '../slugs'
 import { groupLabel, tr } from '../translations/labels'
 import type { Event } from '../types'
 
@@ -171,13 +178,53 @@ const lodgingTab = (currency: string): Tab => ({
 })
 
 /**
+ * Requires a session's capacity while the event takes registrations, naming the
+ * session without one; an event closed to registration needs none. Refuses to
+ * clear a capacity while a registration holds or waits for a place at the
+ * session.
+ */
+const capacityWhileOpen: NumberFieldSingleValidation = async (value, args) => {
+  if (value !== null && value !== undefined) return number(value, args)
+  const { data, id, req, siblingData } = args
+  const session = siblingData as { id?: string; label?: null | string }
+  const name = session.label || String(session.id ?? '')
+  if (
+    (data as { registrationOpen?: boolean | null })?.registrationOpen !== false
+  ) {
+    return req.t(
+      'reservation:events.capacityNeeded' as never,
+      { session: name } as never,
+    )
+  }
+  if (id === undefined || !session.id) return true
+  const { totalDocs } = await req.payload.count({
+    collection: REGISTRATIONS_SLUG,
+    overrideAccess: true,
+    req,
+    where: {
+      and: [
+        { event: { equals: id } },
+        { 'sessions.session': { equals: session.id } },
+        { status: { in: ['attended', 'confirmed', 'pending', 'waitlisted'] } },
+      ],
+    },
+  })
+  return totalDocs === 0
+    ? true
+    : req.t(
+        'reservation:events.capacityHeld' as never,
+        { count: totalDocs, session: name } as never,
+      )
+}
+
+/**
  * An event people register for: one row however many days or slots it
  * runs, each a session with its own capacity, at one location. Content
  * for the public site (a page, search, the location's page) with drafts,
- * and the thing an registration points at. Registration is open while the event is
- * published and `registrationOpen`; the sessions' capacities are what the registration
- * request counts against. `lodging` is the event's offer of a bed at its
- * location: a confirmed registration that asked for one gets a linked
+ * and the thing a registration points at. Registration is open while the
+ * event is published and `registrationOpen`; the sessions' capacities are
+ * what the registration request counts against. `lodging` is the event's
+ * offer of a bed at its location: a confirmed registration that asked for one gets a linked
  * stay reservation, pending until a coordinator allocates a room. `pricing` is what a registration costs
  * and how it is settled; the lodging group's own price overrides the
  * stay type's for a bed booked with the event. A published
@@ -233,7 +280,8 @@ export const events = ({
     { name: 'slug', type: 'slug', useAsSlug: 'title' },
     // Where it is held: one of the site's locations where it has the
     // location plugin, which then keeps its clock, and in any site a venue
-    // in words, beside it or instead.
+    // in words. With both, it is held at the venue and organized by the
+    // location (`eventPlace`).
     ...(places
       ? [
           {
@@ -401,8 +449,8 @@ export const events = ({
                     {
                       name: 'capacity',
                       type: 'number',
-                      required: true,
                       min: 1,
+                      validate: capacityWhileOpen,
                       admin: {
                         description: tr(
                           'reservation:events.capacityDescription',

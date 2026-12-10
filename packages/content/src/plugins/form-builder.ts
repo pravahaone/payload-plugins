@@ -46,6 +46,7 @@ const refuseWhileSubmitted =
       where: { form: { equals: id } },
     })
     if (totalDocs > 0) {
+      // server-string: staff deleting a form in the panel, worded there by req.t
       throw new APIError(
         req.t(
           'content:formRoutes.deleteRefused' as never,

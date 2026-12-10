@@ -3,7 +3,7 @@ import type { Endpoint, PayloadRequest } from 'payload'
 
 import { refuse } from '@pravahaone/shared/payload'
 
-import { BY_STAY_LINK } from '../hooks/enforce-cancellation-window'
+import { BY_BOOKING_LINK } from '../hooks/enforce-cancellation-window'
 import { verifyStayLinkKey } from '../server/stay-link'
 import { RESERVATIONS_SLUG } from '../slugs'
 import type { Reservation } from '../types'
@@ -106,7 +106,7 @@ export const viewVisitorStayEndpoint: Endpoint = {
 
 /**
  * `POST /api/reservations/:id/cancel?key=`: a visitor cancels their stay
- * from its link, held to the window a member is (`BY_STAY_LINK`); the
+ * from its link, held to the window a member is (`BY_BOOKING_LINK`); the
  * guest and the coordinators are told as for any cancelled stay. Answers
  * the stay as its page shows it.
  */
@@ -117,7 +117,7 @@ export const cancelVisitorStayEndpoint: Endpoint = {
     const { id } = await resolveVisitorStay(req)
     await req.payload.update({
       collection: RESERVATIONS_SLUG,
-      context: { [BY_STAY_LINK]: true },
+      context: { [BY_BOOKING_LINK]: true },
       data: { status: 'cancelled' },
       depth: 0,
       id,

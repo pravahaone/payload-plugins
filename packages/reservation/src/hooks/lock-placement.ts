@@ -141,6 +141,7 @@ export const holdCreateToPlacement: CollectionBeforeValidateHook<
       guestCount,
     )
   ) {
+    // server-string: only staff reach this; a member's request is waitlisted
     throw new APIError(
       req.t('reservation:registrations.createOverCapacity' as never),
       409,

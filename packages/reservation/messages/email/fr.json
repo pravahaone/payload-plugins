@@ -2,6 +2,7 @@
   "labels": {
     "event": "Événement",
     "where": "Où",
+    "organizer": "Organisé par",
     "when": "Quand",
     "sessions": "Séances",
     "before": "Avant le changement",
@@ -10,7 +11,7 @@
     "ticket": "Code du billet",
     "checkInCode": "Code d'accueil",
     "stay": "Séjour",
-    "manage": "Vous pouvez consulter ou modifier ceci à tout moment depuis {link}.",
+    "manage": "Vous pouvez consulter ceci depuis {link}, et le modifier ou l’annuler là jusqu’au délai qui précède l’événement.",
     "manageLink": "vos inscriptions",
     "showTicket": "Présentez ce code à l'accueil à votre arrivée, sur votre téléphone ou imprimé ; s'il ne peut pas être scanné, donnez le code d'accueil.",
     "ticketLink": "Ouvrir votre billet",
@@ -20,7 +21,7 @@
     "waiver": "Vous avez accepté {title} lors de votre inscription ; relisez-le sur {link}.",
     "waiverLink": "la décharge",
     "hosted": "Cette inscription a été faite pour vous par notre équipe ; pour tout changement, répondez à ce message ou contactez-nous.",
-    "visitor": "Pour tout changement, répondez à ce message ou contactez-nous. {link} montre votre inscription et permet de la payer lorsque le paiement se fait en ligne.",
+    "visitor": "{link} montre votre inscription : vous pouvez la payer là lorsque le paiement se fait en ligne, ou l’annuler. Pour tout autre changement, répondez à ce message ou contactez-nous.",
     "visitorLink": "Votre inscription",
     "links": "Avant de venir",
     "donate": "Si vous souhaitez soutenir cette œuvre, vous pouvez {link}.",
@@ -58,7 +59,7 @@
       "heading": "Vous êtes sur la liste d'attente",
       "body": [
         "Cher/Chère {name}, {event} n'a plus de place pour ce que vous avez demandé ; votre inscription est donc sur la liste d'attente.",
-        "Si une place se libère, les inscriptions sont confirmées dans l'ordre d'arrivée et nous vous préviendrons par courriel. Rien n'est débité d'ici là."
+        "Si une place se libère et que votre groupe y tient, votre inscription est confirmée et nous vous préviendrons par courriel. Rien n'est débité d'ici là."
       ],
       "after": ["Vous n'avez rien à faire pour l'instant."]
     },
@@ -74,7 +75,9 @@
         "Vous pouvez annuler à tout moment depuis la page de vos inscriptions."
       ],
       "visitor": {
-        "after": ["Pour annuler, répondez à ce message ou contactez-nous."]
+        "after": [
+          "Vous pouvez l’annuler depuis le lien vers votre inscription ci-dessous."
+        ]
       }
     },
     "promoted": {

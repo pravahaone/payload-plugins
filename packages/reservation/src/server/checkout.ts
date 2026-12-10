@@ -406,13 +406,13 @@ const recordPaidSession = async (
   if (session.payment_status !== 'paid') return
   const paymentIntentId = intentOf(session)
   if (!paymentIntentId) return
-  const seen = await req.payload.findByID({
+  const seen = (await req.payload.findByID({
     collection: booking.collection,
     id: booking.id,
     depth: 0,
     overrideAccess: true,
     req,
-  })
+  })) as Reservation | Registration
   if (recorded(seen.payment as StoredPayment, paymentIntentId)) return
   // Asked of Stripe before the lock is taken, so no booking waits on it.
   const paid = await stripePaidWith(stripe, paymentIntentId)
@@ -592,13 +592,13 @@ const handleCompleted: StripeWebhookHandlers[string] = async ({
   const booking = bookingOf(session)
   if (!booking || session.mode !== 'payment') return
 
-  const doc = await req.payload.findByID({
+  const doc = (await req.payload.findByID({
     collection: booking.collection,
     id: booking.id,
     depth: 0,
     overrideAccess: true,
     req,
-  })
+  })) as Reservation | Registration
   if (session.payment_status === 'paid') {
     await recordPaidSession(session, booking, req, stripe)
   } else {
@@ -718,13 +718,13 @@ const handleAsyncPaymentFailed: StripeWebhookHandlers[string] = async ({
   ) {
     return
   }
-  const doc = await req.payload.findByID({
+  const doc = (await req.payload.findByID({
     collection: booking.collection,
     id: booking.id,
     depth: 1,
     overrideAccess: true,
     req,
-  })
+  })) as Reservation | Registration
   if (doc.status === 'cancelled' || doc.payment?.status !== 'due') return
   if (booking.collection === REGISTRATIONS_SLUG) {
     await sendRegistrationEmail({

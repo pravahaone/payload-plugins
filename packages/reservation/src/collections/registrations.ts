@@ -20,6 +20,7 @@ import {
   walletBadgeEndpoint,
   walletIconEndpoint,
 } from '../endpoints/ticket-wallet'
+import { cancelVisitorRegistrationEndpoint } from '../endpoints/visitor-registration'
 import { walkInEndpoint } from '../endpoints/walk-in'
 import { checkInsField } from '../fields/check-ins'
 import { guestPartyField } from '../fields/guest-party'
@@ -109,7 +110,8 @@ const LODGING_FIELDS: Field[] = [
  * is reopened by the next request. Seats are counted per session across
  * the registrations that hold them; the request endpoint decides
  * `confirmed` or `waitlisted` under a lock on the event, and a
- * cancellation promotes the waitlist in order of arrival. A member may
+ * cancellation promotes the waitlist, oldest first where the party fits
+ * (a reopened registration keeps its first date). A member may
  * change their party and cancel, outside the self-service deadline;
  * everything else is staff's, and confirming over capacity needs a
  * reason. A registration that asked for a bed at an event offering one
@@ -146,6 +148,7 @@ export const registrations = ({
     approveRegistrationEndpoint,
     vouchRegistrationEndpoint,
     changeRegistrationEndpoint,
+    cancelVisitorRegistrationEndpoint,
     registrationCheckoutEndpoint,
     ticketQrEndpoint,
     appleWalletEndpoint,

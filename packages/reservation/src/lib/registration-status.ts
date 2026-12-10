@@ -1,10 +1,9 @@
 /**
- * A registration's states. `pending` is a registration that waits on something
- * other than capacity (settlement, once pricing lands); `confirmed` holds
- * its seats; `waitlisted` holds none and is promoted when a cancellation
- * opens capacity, in order of arrival; `cancelled` is final for the guest
- * and reopens on a new request; `attended` follows the desk's check-in
- * rows, never a hand edit.
+ * A registration's statuses. `pending` waits on something other than capacity
+ * (a vouch or its payment); `confirmed` holds its seats; `waitlisted` holds
+ * none and is promoted when a cancellation frees capacity, oldest first where
+ * its party fits; `cancelled` is final for the guest and reopens on a new
+ * request; `attended` follows the check-ins, never a manual edit.
  */
 export const REGISTRATION_STATUSES = [
   'pending',

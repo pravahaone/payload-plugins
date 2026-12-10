@@ -25,6 +25,7 @@ export {
 } from './stays'
 export {
   cancelRegistration,
+  cancelVisitorRegistration,
   changeRegistration,
   checkIn,
   checkInRegistrationByCode,

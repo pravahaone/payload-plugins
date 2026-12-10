@@ -47,15 +47,20 @@ export const enTranslations = {
       'Whether a registration must cover every session, or may pick any of them.',
     'events.cancelledDescription':
       'The event is called off. Its page stays up and says so, calendars that subscribed are told, and no new registration is taken.',
-    'events.capacityDescription': 'People, the requester and party counted.',
+    'events.capacityNeeded':
+      'Give the session “{{session}}” a capacity: the event takes registrations.',
+    'events.capacityHeld':
+      'The session “{{session}}” keeps its capacity while registrations ({{count}}) hold or wait for a place at it.',
+    'events.capacityDescription':
+      'People, the requester and party counted. Needed while the event takes registrations.',
     'events.collectionDescription':
       'Something people register for. One row per event, one session per day or slot it runs, each with its own capacity.',
     'events.deleteRefused':
       'This event has registrations ({{count}}), which cannot be kept without it. Call it off instead, which cancels them and tells each guest, or delete its registrations first.',
     'events.locationDescription':
-      'Which site it is held at, whose clock its sessions keep. Optional: a venue in words does instead.',
+      'Which site organizes it, whose clock its sessions keep. It is held there unless a venue below says where.',
     'events.venueDescription':
-      'Where it is held, in words, as its page and its messages say it: a hall, an address. Beside the site, or instead of one.',
+      'Where it is held, in words, as its page and its messages say it: a hall, an address. With a site above, the event is held here and the site is named as its organizer; without one, this alone says where.',
     'events.heroImageDescription': 'Shown at the top of the event’s page.',
     'events.linksDescription':
       'Links the ticket and the confirmation carry: house rules, directions, a program.',
@@ -221,7 +226,7 @@ export const enTranslations = {
     'registrations.chosenAmountDescription':
       'The guest’s amount per unit for the bed on a sliding scale or a donation, in the smallest unit; empty for a fixed or free price.',
     'registrations.collectionDescription':
-      'A member’s registration for an event. Its sessions and party change through the change action below, which checks capacity and the price and records a reason when staff go over; confirm one over capacity with the approve action there. A hand-edited status records nothing, and a hand-edited party or sessions is refused.',
+      'A member’s registration for an event. Its sessions and party change through the change action below, which checks capacity and the price and records a reason when staff go over; confirm one over capacity with the approve action there. A hand-edited status records nothing, and a hand-edited party or sessions is refused. Cancel a registration rather than delete it: a deletion tells nobody and lets nobody in from the waitlist.',
     'registrations.createOverCapacity':
       'This registration does not fit: a session it asks for has no room for its party. Save it as waitlisted, then approve it over capacity with a reason.',
     'registrations.customerDescription':

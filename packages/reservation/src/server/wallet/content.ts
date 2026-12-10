@@ -8,6 +8,7 @@ import {
   reservationEmailMessages,
   type ReservationEmailMessages,
 } from '../../email/messages'
+import { eventPlace } from '../../lib/event-place'
 import { scanPath, ticketLinkPath } from '../../lib/routes'
 import { defaultLocaleOf } from '../../locales'
 import { EVENTS_SLUG, LOCATIONS_SLUG } from '../../slugs'
@@ -91,6 +92,11 @@ export const ticketPass = async ({
         .catch(() => null)
     : null
   const timeZone = placeZone(payload, location)
+  // The venue before the location, as the page names it.
+  const { heldAt } = eventPlace({
+    location: location as null | { name: string },
+    venue: event.venue,
+  })
   const { site, theme } = await siteEmailContext(payload, locale)
   const member =
     typeof registration.customer === 'object' && registration.customer
@@ -134,11 +140,6 @@ export const ticketPass = async ({
     sessions,
     ticketUrl: `${payload.config.serverURL}${ticketLinkPath(locale, code, ticketLinkKey(payload.secret, code))}`,
     timeZone,
-    venue:
-      typeof location?.name === 'string' && location.name
-        ? { name: location.name }
-        : event.venue
-          ? { name: event.venue }
-          : null,
+    venue: heldAt ? { name: heldAt } : null,
   }
 }

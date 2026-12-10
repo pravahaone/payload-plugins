@@ -74,6 +74,7 @@ export const refuseWhileRequired: CollectionBeforeDeleteHook = async ({
     }
   }
   if (inTheWay.length > 0) {
+    // server-string: staff deleting a location in the panel, worded there by req.t
     throw new APIError(
       req.t(
         'location:deleteRefused' as never,

@@ -4,12 +4,15 @@ import {
   type TaskConfig,
 } from 'payload'
 
+import { idOf } from '@pravahaone/shared'
 import { sameClockIn } from '@pravahaone/shared/zones'
 
 import { sendRegistrationEmail } from '../email/registration'
 import { reservationOptions } from '../options'
 import { keepingContext } from '../server/keeping-context'
+import { syncLinkedStayNights } from '../server/lodging'
 import { queueReminder } from '../server/reminder'
+import { notifyBedNeeded } from '../server/stay-notifications'
 import { eventTimeZone } from '../server/time-zone'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
@@ -78,7 +81,8 @@ const tellMoved = async (
  * those hooks queue it only on a change of status. With `tell`, the guest
  * of each one moved that holds or waits for a place is mailed the new and
  * the old times; a second run finds nothing moved and mails no one. A
- * session no longer on the event keeps the times it was copied with.
+ * session no longer on the event keeps the times it was copied with. A
+ * linked stay's nights follow (`syncLinkedStayNights`).
  */
 export const followEvent = async (
   event: Event,
@@ -128,6 +132,24 @@ export const followEvent = async (
     )) as Registration
     if (moved.status === 'confirmed') {
       await queueReminder({ payload: req.payload, req, registration: moved })
+    }
+    // The bed follows the sessions. A room not free for the new nights
+    // leaves the stay where it was, and its coordinators are told: the
+    // event has already moved.
+    try {
+      await keepingContext(req, () =>
+        syncLinkedStayNights({ event, req, registration: moved }),
+      )
+    } catch (error) {
+      if ((error as { status?: number }).status !== 409) throw error
+      await notifyBedNeeded({
+        eventTitle: event.title,
+        guestName: moved.guest?.name ?? 'A guest',
+        locationId: idOf(event.location)!,
+        payload: req.payload,
+        req,
+        registrationId: moved.id,
+      })
     }
     if (tell && TOLD_OF_A_MOVE.has(moved.status)) {
       await tellMoved(
@@ -226,13 +248,13 @@ const followZone = async ({
               // Its registrations follow below, and nobody is emailed a
               // correction of the zone (`followSessionTimes`).
               context: { followingZone: true },
-              data: { sessions },
+              data: { sessions } as never,
               depth: 0,
               id: event.id,
               overrideAccess: true,
               req: isolateObjectProperty(req, 'context'),
             }),
-          )) as Event)
+          )) as unknown as Event)
         : event
       if (off) moved += 1
       await followEvent(current, req)

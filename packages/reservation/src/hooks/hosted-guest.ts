@@ -15,7 +15,7 @@ import {
   checkInGuestsAt,
 } from '../access/predicates'
 import { STAY_ROOMS_SLUG } from '../slugs'
-import type { Reservation, Registration } from '../types'
+import type { Reservation, Registration, StayRoom } from '../types'
 
 // server-strings: staff — only staff book a hosted guest; a member's booking
 // always names the member
@@ -89,7 +89,7 @@ const mayHostGuest = async (
       req,
     })
     .catch(() => null)
-  return coordinateStaysAt(req, room?.location)
+  return coordinateStaysAt(req, (room as null | StayRoom)?.location)
 }
 
 /**

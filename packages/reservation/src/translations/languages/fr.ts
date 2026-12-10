@@ -36,16 +36,20 @@ export const frTranslations: PluginDefaultTranslationsObject = {
       'Si une inscription doit couvrir toutes les séances, ou peut en choisir certaines.',
     'events.cancelledDescription':
       'L’événement est annulé. Sa page reste en ligne et l’indique, les calendriers abonnés en sont informés, et aucune nouvelle inscription n’est acceptée.',
+    'events.capacityNeeded':
+      'Indiquez une capacité pour la séance « {{session}} » : l’événement accepte des inscriptions.',
+    'events.capacityHeld':
+      'La séance « {{session}} » garde sa capacité tant que des inscriptions ({{count}}) y occupent ou attendent une place.',
     'events.capacityDescription':
-      'En personnes, le demandeur et son groupe compris.',
+      'En personnes, le demandeur et son groupe compris. Nécessaire tant que l’événement accepte des inscriptions.',
     'events.collectionDescription':
       'Ce à quoi on s’inscrit. Une ligne par événement, une séance par jour ou créneau, chacune avec sa propre capacité.',
     'events.deleteRefused':
       'Cet événement a des inscriptions ({{count}}), qui ne peuvent être conservées sans lui. Annulez-le plutôt, ce qui les annule et prévient chaque personne, ou supprimez d’abord ses inscriptions.',
     'events.locationDescription':
-      'Le site où il se tient, dont ses séances suivent l’heure. Facultatif : un lieu écrit en toutes lettres suffit.',
+      'Le site qui l’organize, dont ses séances suivent l’heure. Il s’y tient, sauf si un lieu ci-dessous dit où.',
     'events.venueDescription':
-      'Où il se tient, en toutes lettres, comme le disent sa page et ses messages : une salle, une adresse. À côté du site, ou à sa place.',
+      'Où il se tient, en toutes lettres, comme le disent sa page et ses messages : une salle, une adresse. Avec un site ci-dessus, il se tient ici et le site est nommé comme organizateur ; sans site, ceci seul dit où.',
     'events.heroImageDescription':
       'Affichée en haut de la page de l’événement.',
     'events.linksDescription':
@@ -215,7 +219,7 @@ export const frTranslations: PluginDefaultTranslationsObject = {
     'registrations.chosenAmountDescription':
       'Le montant choisi par l’invité par unité pour le lit, sur un tarif modulable ou un don, dans la plus petite unité ; vide pour un prix fixe ou gratuit.',
     'registrations.collectionDescription':
-      'L’inscription d’un membre à un événement. Ses séances et son groupe changent par l’action de modification ci-dessous, qui vérifie la capacité et le prix et enregistre un motif quand le personnel dépasse la capacité ; confirmez-en une au-delà de la capacité avec l’action d’acceptation au même endroit. Un statut modifié à la main n’enregistre rien, et un groupe ou des séances modifiés à la main sont refusés.',
+      'L’inscription d’un membre à un événement. Ses séances et son groupe changent par l’action de modification ci-dessous, qui vérifie la capacité et le prix et enregistre un motif quand le personnel dépasse la capacité ; confirmez-en une au-delà de la capacité avec l’action d’acceptation au même endroit. Un statut modifié à la main n’enregistre rien, et un groupe ou des séances modifiés à la main sont refusés. Annulez une inscription plutôt que de la supprimer : une suppression ne prévient personne et ne fait entrer personne de la liste d’attente.',
     'registrations.createOverCapacity':
       'Cette inscription ne tient pas : une séance demandée n’a pas de place pour son groupe. Enregistrez-la en liste d’attente, puis acceptez-la au-delà de la capacité avec un motif.',
     'registrations.customerDescription':

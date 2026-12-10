@@ -10,6 +10,7 @@ import {
   type RegistrationLinks,
 } from '../email/registration'
 import { sendVouchNeededEmails } from '../email/vouch-needed'
+import { eventPlace } from '../lib/event-place'
 import { bookerOf } from '../server/booker'
 import { queuePaymentReminder } from '../server/payment-reminder'
 import { queueReminder } from '../server/reminder'
@@ -194,10 +195,7 @@ export const notifyStaffOfCancellation: CollectionAfterChangeHook<
     // In English, as the admin panel is, and in the location's time zone.
     const when = (iso: string) =>
       formatDateTime(iso, 'en-US', placeZone(req.payload, event.location))
-    const location =
-      typeof event.location === 'object' && event.location
-        ? event.location
-        : null
+    const { heldAt, organizer } = eventPlace(event)
     const member =
       typeof registration.customer === 'object' && registration.customer
         ? registration.customer
@@ -224,7 +222,8 @@ export const notifyStaffOfCancellation: CollectionAfterChangeHook<
       ...(email ? [{ label: 'Email', value: email }] : []),
       ...(phone ? [{ label: 'Phone', value: phone }] : []),
       { label: 'Event', value: event.title },
-      ...(location ? [{ label: 'Where', value: location.name }] : []),
+      ...(heldAt ? [{ label: 'Where', value: heldAt }] : []),
+      ...(organizer ? [{ label: 'Organized by', value: organizer.name }] : []),
       {
         label: 'Sessions',
         value: (registration.sessions ?? []).map((session) =>
@@ -236,7 +235,7 @@ export const notifyStaffOfCancellation: CollectionAfterChangeHook<
       { label: 'Places', value: String(registration.guestCount ?? 1) },
       {
         label: 'Cancelled by',
-        value: cancelledBy(req, idOf(registration.customer)),
+        value: cancelledBy(req, idOf(registration.customer), context),
       },
     ]
     const notes = [

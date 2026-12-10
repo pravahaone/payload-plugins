@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  // Every tier against the generated types of a site with stays off
+  // (`dev/without-stays`), where no stays collection is a `CollectionSlug`.
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "dev/without-stays/payload-types.ts"
+  ],
+  "exclude": []
+}

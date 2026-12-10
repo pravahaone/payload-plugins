@@ -1,5 +1,6 @@
-import type { PayloadRequest } from 'payload'
+import type { PayloadRequest, RequestContext } from 'payload'
 
+import { BY_BOOKING_LINK } from '../hooks/enforce-cancellation-window'
 import { reservationOptions } from '../options'
 
 /**
@@ -29,14 +30,18 @@ export const staffToTell = async ({
 }
 
 /**
- * Who cancelled a booking, as a notice to staff names it: its guest, a
- * named member of staff, or the site itself (an expired checkout, a
- * job) when the write had no user.
+ * Who cancelled a booking, as a notice to staff names it: its guest,
+ * signed in or by the link their mail carries (`BY_BOOKING_LINK`), a named
+ * member of staff, a request that lapsed unanswered, or the site itself
+ * (an expired checkout, a job) when the write had no user.
  */
 export const cancelledBy = (
   req: PayloadRequest,
   customerId: null | number | string | undefined,
+  context?: RequestContext,
 ): string => {
+  if (context?.[BY_BOOKING_LINK]) return 'The guest, by the link in their mail'
+  if (context?.lapsedRequest) return 'No one: the request lapsed unanswered'
   const user = req.user as
     | null
     | undefined

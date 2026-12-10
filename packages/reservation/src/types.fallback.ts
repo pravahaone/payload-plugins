@@ -301,7 +301,7 @@ export interface EventUntyped {
     startTime_tz: string
     endTime: string
     endTime_tz: string
-    capacity: number
+    capacity?: number | null
     id?: string | null
   }[]
   selfServiceDeadlineHours?: number | null

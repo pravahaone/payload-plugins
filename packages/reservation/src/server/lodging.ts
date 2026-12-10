@@ -22,7 +22,8 @@ import type {
 } from '../types'
 import { pricingRefusal } from './pricing-refusal'
 import { notifyBedNeeded, notifyStayRequested } from './stay-notifications'
-import { holdGrownParty, placeStay, resolveStayType } from './stay-placement'
+import { holdStayInRoom, placeStay, resolveStayType } from './stay-placement'
+import { eventTimeZone } from './time-zone'
 import { ensureEventWaiverFrozen } from './waiver'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -349,7 +350,7 @@ export const ensureLinkedStay = async ({
     collection: REGISTRATIONS_SLUG,
     id: registration.id,
     context: { skipLinkedStay: true, skipRegistrationHooks: true },
-    data: { reservation: stay.id },
+    data: { reservation: stay.id } as never,
     depth: 0,
     overrideAccess: true,
     req: isolateObjectProperty(req, 'context'),
@@ -543,13 +544,13 @@ export const cancelLinkedStay = async ({
     typeof registration.reservation === 'object'
       ? registration.reservation.id
       : registration.reservation
-  const stay = await req.payload.findByID({
+  const stay = (await req.payload.findByID({
     collection: RESERVATIONS_SLUG,
     id: stayId,
     depth: 0,
     overrideAccess: true,
     req,
-  })
+  })) as null | Reservation
   if (!stay || stay.status === 'cancelled' || stay.status === 'completed') {
     return
   }
@@ -567,7 +568,7 @@ export const cancelLinkedStay = async ({
 
 /**
  * Keep the linked stay's party in step with the registration's; a party
- * that no longer fits the room's beds refuses the change (`holdGrownParty`).
+ * that no longer fits the room's beds refuses the change (`holdStayInRoom`).
  */
 export const syncLinkedStayParty = async ({
   req,
@@ -591,7 +592,7 @@ export const syncLinkedStayParty = async ({
   })) as Reservation
   // A party that grows is held to the room's beds, as a member's own is.
   if (party.length + 1 > (stay.guestCount ?? 1)) {
-    await holdGrownParty({ guestCount: party.length + 1, req, stay })
+    await holdStayInRoom({ guestCount: party.length + 1, req, stay })
   }
   await req.payload.update({
     collection: RESERVATIONS_SLUG,
@@ -602,4 +603,111 @@ export const syncLinkedStayParty = async ({
     overrideAccess: true,
     req: isolateObjectProperty(req, 'context'),
   })
+}
+
+/**
+ * Move a registration's nights, and its linked stay's, to the sessions it
+ * now attends: the nights are worked out again from them
+ * (`lodgingNights`), a guest's own wider dates kept where they still
+ * enclose them; the stay is held to its room's beds for the new nights,
+ * and quoted again where nothing has been paid for it. Nothing is written
+ * when the nights have not moved. Refuses with 409 when the room is not
+ * free for them, for the caller to undo or to tell the coordinators.
+ * Answers whether the nights moved.
+ */
+export const syncLinkedStayNights = async ({
+  event,
+  req,
+  registration,
+}: {
+  event: Event
+  req: PayloadRequest
+  registration: Pick<
+    Registration,
+    'id' | 'lodging' | 'party' | 'reservation' | 'sessions'
+  >
+}): Promise<boolean> => {
+  const lodging = registration.lodging
+  if (!lodging?.requested || !lodging.checkIn || !lodging.checkOut) return false
+  const zone = await eventTimeZone(req.payload, event, req)
+  const sessions = registration.sessions ?? []
+  if (sessions.length === 0) return false
+  let nights: { checkIn: string; checkOut: string }
+  try {
+    nights = lodgingNights(
+      event,
+      sessions,
+      {
+        checkIn: dayOf(lodging.checkIn, zone),
+        checkOut: dayOf(lodging.checkOut, zone),
+      },
+      zone,
+    )
+  } catch {
+    // The guest's own dates no longer include the sessions, so use theirs.
+    nights = lodgingNights(event, sessions, {}, zone)
+  }
+  if (
+    Date.parse(nights.checkIn) === Date.parse(lodging.checkIn) &&
+    Date.parse(nights.checkOut) === Date.parse(lodging.checkOut)
+  )
+    return false
+
+  const stayId = idOf(registration.reservation)
+  if (stayId !== undefined) {
+    const stay = (await req.payload.findByID({
+      collection: RESERVATIONS_SLUG,
+      depth: 0,
+      id: stayId,
+      overrideAccess: true,
+      req,
+    })) as Reservation
+    const moved = {
+      ...stay,
+      endTime: nights.checkOut,
+      startTime: nights.checkIn,
+    }
+    await holdStayInRoom({ guestCount: stay.guestCount ?? 1, req, stay: moved })
+    const paid =
+      (stay.payment?.amountPaid ?? 0) > 0 ||
+      Boolean(stay.payment?.stripeProcessingPaymentIntentId) ||
+      Boolean(stay.freeStay)
+    // A price that cannot be quoted again (its chosen amount since changed)
+    // keeps the amount agreed, for staff to revisit.
+    let amountAgreed: null | number = null
+    if (!paid) {
+      const stayType = await resolveStayType(req, [idOf(stay.service)!])
+      try {
+        amountAgreed = quoteLinkedStay(event, stayType, {
+          lodging: { ...lodging, ...nights },
+          party: registration.party,
+        }).amountAgreed
+      } catch {
+        amountAgreed = null
+      }
+    }
+    await req.payload.update({
+      collection: RESERVATIONS_SLUG,
+      id: stayId,
+      context: { skipReservationHooks: true },
+      data: {
+        endTime: nights.checkOut,
+        startTime: nights.checkIn,
+        ...(amountAgreed === null ? {} : { payment: { amountAgreed } }),
+      },
+      depth: 0,
+      overrideAccess: true,
+      req: isolateObjectProperty(req, 'context'),
+    })
+  }
+  await req.payload.update({
+    collection: REGISTRATIONS_SLUG,
+    id: registration.id,
+    context: { skipLinkedStay: true, skipRegistrationHooks: true },
+    data: { lodging: { ...lodging, ...nights } } as never,
+    depth: 0,
+    overrideAccess: true,
+    req: isolateObjectProperty(req, 'context'),
+  })
+  return true
 }

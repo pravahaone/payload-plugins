@@ -24,6 +24,7 @@ import { withinSelfServiceWindow } from '../lib/window'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
 import { REGISTRANT } from './check-in'
+import { syncLinkedStayNights } from './lodging'
 import { reasonPastLargestParty, type PartyInput } from './party'
 import { promoteWaitlistFor, PROMOTION_REASONS } from './promotion'
 import {
@@ -134,8 +135,8 @@ export const changeRegistration = async ({
         if (!withinSelfServiceWindow(registration.startTime ?? '', hours)) {
           throw refuse(
             400,
-            'reservation.refusals.tooLateToReschedule',
-            `Changes to this booking's schedule require at least ${hours} hours notice before check-in.`,
+            'reservation.refusals.tooLateToChangeRegistration',
+            `Changes to this registration require at least ${hours} hours notice before the event starts.`,
             { hours },
           )
         }
@@ -290,6 +291,11 @@ export const changeRegistration = async ({
         JSON.stringify(
           (registration.sessions ?? []).map((session) => session.session),
         )
+      // The bed follows the sessions; no room for the new nights refuses
+      // the change.
+      if (sessionsChanged) {
+        await syncLinkedStayNights({ event, req, registration: changed })
+      }
       const freed =
         (registration.status === 'confirmed' ||
           registration.status === 'attended') &&

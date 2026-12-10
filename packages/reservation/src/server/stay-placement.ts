@@ -9,7 +9,7 @@ import { lockRow } from '@pravahaone/shared/payload'
 import { refuse, withTransaction } from '@pravahaone/shared/payload'
 
 import { RESERVATIONS_SLUG, STAY_ROOMS_SLUG, STAY_TYPES_SLUG } from '../slugs'
-import type { Reservation, StayType } from '../types'
+import type { Reservation, StayRoom, StayType } from '../types'
 import { blockingStatusesOf } from './blocking-statuses'
 
 /** The stay's own fields; room, stay type, dates and status are the placement's. */
@@ -91,7 +91,7 @@ const occupancy = async (
     },
   })
   const steps = new Map<string, [number, number][]>()
-  for (const stay of overlapping.docs) {
+  for (const stay of overlapping.docs as Reservation[]) {
     const roomId = String(idOf(stay.resource))
     const units = unitsIn(byId.get(roomId)!, stay.guestCount)
     steps.set(roomId, [
@@ -113,13 +113,14 @@ const occupancy = async (
 }
 
 /**
- * Refuse a stay's party that has grown past what its room holds for its
- * dates, under the room's lock: the check the plugin makes on a member's
- * own change, for a write that passes it by (a stay booked with a
- * registration follows the registration's party). A stay that holds no
- * room, or whose room is not shared by the bed, is not held.
+ * Refuse a stay changed past what its room holds, under the room's lock: a
+ * party that has grown, or nights that have moved, measured against the
+ * other stays in the room, as the plugin checks a member's own change. For
+ * a write that passes the plugin's check by (a stay booked with a
+ * registration follows the registration). A stay that holds no room is
+ * not held.
  */
-export const holdGrownParty = async ({
+export const holdStayInRoom = async ({
   guestCount,
   req,
   stay,
@@ -222,29 +223,30 @@ export const placeStay = async ({
     }
     // In the plugin's order (ids as strings, by code point), whoever asks,
     // so two placements never wait on each other.
-    const byId = [...rooms.docs].sort((a, b) =>
+    const found = rooms.docs as StayRoom[]
+    const byId = [...found].sort((a, b) =>
       String(a.id) < String(b.id) ? -1 : 1,
     )
     for (const room of byId) {
       await lockRow(req, { collection: STAY_ROOMS_SLUG, id: room.id })
     }
 
-    const held = await occupancy(req, rooms.docs as Room[], startTime, endTime)
+    const held = await occupancy(req, found as Room[], startTime, endTime)
     // The party the stay brings, the guest counted.
     const guestCount = (Array.isArray(data.party) ? data.party.length : 0) + 1
     // A room that offers the stay's type first, else any room free: the
     // coordinator settles the room, and the type, when confirming.
-    const free = (candidate: (typeof rooms.docs)[number]) =>
+    const free = (candidate: StayRoom) =>
       (held.get(String(candidate.id)) ?? 0) +
         unitsIn(candidate as Room, guestCount) <=
       (candidate.quantity ?? 1)
-    const offers = (candidate: (typeof rooms.docs)[number]) =>
+    const offers = (candidate: StayRoom) =>
       ((candidate.services ?? []) as unknown[]).some(
         (service) => String(idOf(service)) === String(stayTypeId),
       )
     const room =
-      rooms.docs.find((candidate) => offers(candidate) && free(candidate)) ??
-      rooms.docs.find(free)
+      found.find((candidate) => offers(candidate) && free(candidate)) ??
+      found.find(free)
     if (!room) {
       throw refuse(
         409,

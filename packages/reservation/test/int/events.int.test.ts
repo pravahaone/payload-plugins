@@ -68,6 +68,7 @@ import {
   walletBadgeEndpoint,
   walletIconEndpoint,
 } from '../../src/endpoints/ticket-wallet'
+import { cancelVisitorRegistrationEndpoint } from '../../src/endpoints/visitor-registration'
 import {
   cancelVisitorStayEndpoint,
   viewVisitorStayEndpoint,
@@ -631,6 +632,91 @@ describe('events', () => {
   })
 })
 
+describe('a session with no capacity', () => {
+  const session = (label: string, capacity?: number) => ({
+    ...(capacity === undefined ? {} : { capacity }),
+    endTime: new Date(Date.now() + 5002 * HOUR).toISOString(),
+    label,
+    startTime: new Date(Date.now() + 5000 * HOUR).toISOString(),
+  })
+  const talk = (registrationOpen: boolean, sessions: unknown[]) =>
+    payload.create({
+      collection: 'events',
+      data: {
+        _status: 'published',
+        attendance: 'any-sessions',
+        location: locationId,
+        registrationOpen,
+        sessions,
+        slug: `talk-${stamp}-${crypto.randomUUID()}`,
+        title: `Talk ${stamp}`,
+        waiver: waiverId,
+      } as never,
+      overrideAccess: true,
+    }) as Promise<Event>
+
+  /** What a refused save says of its fields. */
+  const refusal = async (save: Promise<unknown>) => {
+    try {
+      await save
+    } catch (error) {
+      return (
+        (error as { data?: { errors?: { message: string }[] } }).data?.errors ??
+        []
+      )
+        .map((row) => row.message)
+        .join(' ')
+    }
+    return 'saved'
+  }
+
+  it('is saved while the event takes no registrations', async () => {
+    const saved = await talk(false, [session('Evening talk')])
+    expect(saved.sessions![0]!.capacity ?? null).toBeNull()
+  })
+
+  it('is refused while the event takes registrations, naming the session', async () => {
+    expect(await refusal(talk(true, [session('Evening talk')]))).toMatch(
+      /Give the session “Evening talk” a capacity/,
+    )
+  })
+
+  it('refuses opening registration, naming the session without one', async () => {
+    const closed = await talk(false, [
+      session('Morning', 20),
+      session('Afternoon'),
+    ])
+    expect(
+      await refusal(
+        payload.update({
+          collection: 'events',
+          data: { registrationOpen: true } as never,
+          id: closed.id,
+          overrideAccess: true,
+        }),
+      ),
+    ).toMatch(/Give the session “Afternoon” a capacity/)
+  })
+
+  it('keeps its capacity while a registration holds a place at it', async () => {
+    const open = await talk(true, [session('Morning', 20)])
+    await register(await createUser([]), open)
+    expect(
+      await refusal(
+        payload.update({
+          collection: 'events',
+          data: {
+            registrationOpen: false,
+            sessions: open.sessions!.map((row) => ({ ...row, capacity: null })),
+          } as never,
+          id: open.id,
+          overrideAccess: true,
+        }),
+      ),
+    ).toMatch(/keeps its capacity while registrations \(1\)/)
+  })
+})
+
 describe('a registration', () => {
   it('is confirmed while the party fits every session, waitlisted after, and one per member', async () => {
     const event = await createEvent({ capacity: 3 })
@@ -932,7 +1018,9 @@ describe('a registration', () => {
       user: member,
     })
     expect(late.status).toBe(400)
-    expect(late.refusal?.key).toBe('reservation.refusals.tooLateToReschedule')
+    expect(late.refusal?.key).toBe(
+      'reservation.refusals.tooLateToChangeRegistration',
+    )
     expect(late.message).toMatch(/6 hours/)
     const dropped = await call(changeRegistrationEndpoint, {
       body: { sessionIds: [sessionIds(event)[0]] },
@@ -1193,6 +1281,80 @@ describe('the endpoints', () => {
     } finally {
       mail.sink = previousSink
     }
+  })
+
+  it("let a visitor cancel by their ticket's link key, within the deadline, and nobody without it", async () => {
+    const visit = async (event: Event, email: string) => {
+      const placed = await call(requestRegistrationEndpoint, {
+        body: {
+          eventId: event.id,
+          guest: { email, name: 'Vee Visitor' },
+          sessionIds: sessionIds(event),
+          waiverAccepted: true,
+        },
+        user: null,
+      })
+      expect(placed.status).toBe(201)
+      const code = computeTicketCode(payload.secret, placed.body.id)
+      return {
+        id: String(placed.body.id),
+        key: ticketLinkKey(payload.secret, code),
+      }
+    }
+    const cancel = (id: string, key: string) =>
+      call(cancelVisitorRegistrationEndpoint, {
+        body: null,
+        query: { key },
+        routeParams: { id },
+        user: null,
+      })
+
+    const far = await visit(
+      await createEvent({ capacity: 5 }),
+      `far-${stamp}@example.test`,
+    )
+    expect((await cancel(far.id, 'not-the-key')).status).toBe(404)
+    // Another registration's key opens nothing.
+    const other = await visit(
+      await createEvent({ capacity: 5 }),
+      `other-${stamp}@example.test`,
+    )
+    expect((await cancel(far.id, other.key)).status).toBe(404)
+    expect(((await storedRegistration(far.id)) as Registration).status).toBe(
+      'confirmed',
+    )
+
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-visitor-cancel-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    await deliverQueuedMail(payload)
+    mail.sink = sinkDir
+    const cancelled = await cancel(far.id, far.key).finally(async () => {
+      await deliverQueuedMail(payload)
+      mail.sink = previousSink
+    })
+    expect(cancelled.status).toBe(200)
+    // Staff are told it was the guest, by their link.
+    const notice = (await mailTo(sinkDir, admin.email)).find((told) =>
+      told.subject.startsWith('Registration cancelled'),
+    )
+    expect(notice?.text).toContain('The guest, by the link in their mail')
+    expect(String(cancelled.body.id)).toBe(far.id)
+    expect(cancelled.body.status).toBe('cancelled')
+    expect(((await storedRegistration(far.id)) as Registration).status).toBe(
+      'cancelled',
+    )
+
+    // Inside the location's six hours, as a member is held.
+    const soon = await visit(
+      await createEvent({ capacity: 5, startInHours: 4 }),
+      `soon-${stamp}@example.test`,
+    )
+    const late = await cancel(soon.id, soon.key)
+    expect(late.status).toBe(400)
+    expect(late.refusal?.key).toBe(
+      'reservation.refusals.tooLateToCancelRegistration',
+    )
   })
 
   it('gives the seat back when Stripe makes no payment page, so the retry is placed', async () => {
@@ -2061,6 +2223,18 @@ describe('lodging', () => {
         listed.docs.find((row) => String(row.id) === String(id))
       // A house with no room is not offered.
       expect(houseOf(roomless.id)).toBeUndefined()
+      // Each names the zone a stay's dates there are on.
+      expect(
+        (houseOf(house.id) as undefined | { timeZone?: string })?.timeZone,
+      ).toBe(
+        (
+          await payload.findByID({
+            collection: 'locations',
+            id: house.id,
+            overrideAccess: true,
+          })
+        ).timeZone,
+      )
       expect(houseOf(locationId)?.stayTypes.map((type) => type.name)).toEqual([
         `Bunk ${stamp}`,
       ])
@@ -2478,6 +2652,179 @@ describe('lodging', () => {
     expect(idOf(moved.location)).toBe(south!.id)
   })
 
+  it('lets a stay lapse as it stands under its lock, never over a confirmation made meanwhile', async () => {
+    const deadlines = reservationOptions(payload).deadlines
+    deadlines.pendingStayHours = 72
+    const member = await createUser([])
+    const req = await createPayloadRequest({ user: member as never, payload })
+    const start = new Date(Date.now() + 4300 * HOUR)
+    const stay = await placeStay({
+      data: {
+        customer: member.id,
+        party: [],
+        payment: { amountAgreed: 0, currency: 'usd' },
+        purpose: 'family-visit',
+        waiverAccepted: true,
+      },
+      endTime: new Date(start.getTime() + 24 * HOUR).toISOString(),
+      locationId,
+      req,
+      startTime: start.toISOString(),
+      stayTypeId,
+      waiverSnapshotId: (await freezeWaiver(req, waiverId)).id,
+    }).finally(() => {
+      deadlines.pendingStayHours = null
+    })
+    const {
+      docs: [job],
+    } = await payload.find({
+      collection: 'payload-jobs',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { taskSlug: { equals: 'reservationCancelLapsedStay' } },
+          { 'input.id': { equals: String(stay.id) } },
+        ],
+      },
+    })
+    await payload.update({
+      collection: 'payload-jobs',
+      data: { waitUntil: new Date(Date.now() - 1000).toISOString() },
+      id: job!.id,
+      overrideAccess: true,
+    })
+    // A coordinator confirms the stay just after the job has read it.
+    let confirming: Promise<unknown> | undefined
+    let raced = false
+    const read = payload.findByID.bind(payload)
+    const spy = vi.spyOn(payload, 'findByID').mockImplementation((async (
+      args: Parameters<typeof read>[0],
+    ) => {
+      const found = await read(args)
+      if (
+        !confirming &&
+        args.collection === 'reservations' &&
+        String(args.id) === String(stay.id)
+      ) {
+        confirming = payload.update({
+          collection: 'reservations',
+          data: { status: 'confirmed' } as never,
+          id: stay.id,
+          overrideAccess: true,
+          user: admin as never,
+        })
+        raced = await settlesWithin(confirming, 1500)
+      }
+      return found
+    }) as never)
+    try {
+      await payload.jobs.runByID({ id: job!.id, overrideAccess: true })
+    } finally {
+      spy.mockRestore()
+    }
+    await confirming?.catch(() => undefined)
+    const final = (
+      await payload.findByID({
+        collection: 'reservations',
+        depth: 0,
+        id: stay.id,
+        overrideAccess: true,
+      })
+    ).status
+    // The confirmation either waited for the lapse, or the lapse saw it.
+    expect(raced && final === 'cancelled').toBe(false)
+    if (final !== 'cancelled') {
+      await payload.update({
+        collection: 'reservations',
+        data: { status: 'cancelled' } as never,
+        id: stay.id,
+        overrideAccess: true,
+      })
+    }
+  })
+
+  it('lets a stay request nobody confirmed lapse, where the app sets the hours', async () => {
+    const deadlines = reservationOptions(payload).deadlines
+    deadlines.pendingStayHours = 72
+    try {
+      const member = await createUser([])
+      const req = await createPayloadRequest({ user: member as never, payload })
+      const snapshot = await freezeWaiver(req, waiverId)
+      const start = new Date(Date.now() + 4100 * HOUR)
+      const ask = (offset: number) =>
+        placeStay({
+          data: {
+            customer: member.id,
+            party: [],
+            payment: { amountAgreed: 0, currency: 'usd' },
+            purpose: 'family-visit',
+            waiverAccepted: true,
+          },
+          endTime: new Date(
+            start.getTime() + (offset + 1) * 24 * HOUR,
+          ).toISOString(),
+          locationId,
+          req,
+          startTime: new Date(
+            start.getTime() + offset * 24 * HOUR,
+          ).toISOString(),
+          stayTypeId,
+          waiverSnapshotId: snapshot.id,
+        })
+      const unanswered = await ask(0)
+      const answered = await ask(2)
+      await payload.update({
+        collection: 'reservations',
+        data: { status: 'confirmed' } as never,
+        id: answered.id,
+        overrideAccess: true,
+        user: admin as never,
+      })
+      for (const stay of [unanswered, answered]) {
+        const { docs } = await payload.find({
+          collection: 'payload-jobs',
+          depth: 0,
+          overrideAccess: true,
+          where: {
+            and: [
+              { taskSlug: { equals: 'reservationCancelLapsedStay' } },
+              { 'input.id': { equals: String(stay.id) } },
+            ],
+          },
+        })
+        expect(docs).toHaveLength(1)
+        // Its time is up.
+        await payload.update({
+          collection: 'payload-jobs',
+          data: { waitUntil: new Date(Date.now() - 1000).toISOString() },
+          id: docs[0]!.id,
+          overrideAccess: true,
+        })
+        await payload.jobs.runByID({ id: docs[0]!.id, overrideAccess: true })
+      }
+      const statusOf = async (id: number | string) =>
+        (
+          await payload.findByID({
+            collection: 'reservations',
+            depth: 0,
+            id,
+            overrideAccess: true,
+          })
+        ).status
+      expect(await statusOf(unanswered.id)).toBe('cancelled')
+      expect(await statusOf(answered.id)).toBe('confirmed')
+      await payload.update({
+        collection: 'reservations',
+        data: { status: 'cancelled' } as never,
+        id: answered.id,
+        overrideAccess: true,
+      })
+    } finally {
+      deadlines.pendingStayHours = null
+    }
+  })
+
   /** One event per test, each on its own dates: the location has one room. */
   const withLodging = async (
     offer: 'optional' | 'required',
@@ -2514,6 +2861,64 @@ describe('lodging', () => {
         })
       : null
   }
+
+  it("moves the bed with the sessions a registration attends, and with a session's time", async () => {
+    const event = await withLodging('optional', 'fixed', 5, 3700)
+    const member = await createUser([])
+    const registration = await placeRegistration({
+      customerId: member.id,
+      event,
+      lodging: { requested: true },
+      party: [],
+      req: await createPayloadRequest({ user: member as never, payload }),
+      sessionIds: sessionIds(event),
+      waiverAccepted: true,
+    })
+    const day = (iso?: null | string) => iso?.slice(0, 10)
+    const [first, second] = event.sessions!
+    const before = (await linkedStay(registration.id))!
+    expect(day(before.endTime)).toBe(
+      day(new Date(Date.parse(second!.startTime) + 86_400_000).toISOString()),
+    )
+
+    // Dropping the second day gives back its night.
+    const dropped = await call(changeRegistrationEndpoint, {
+      body: { sessionIds: [first!.id] },
+      routeParams: { id: String(registration.id) },
+      user: member,
+    })
+    expect(dropped.status).toBe(200)
+    const after = (await linkedStay(registration.id))!
+    expect(day(after.startTime)).toBe(day(first!.startTime))
+    expect(day(after.endTime)).toBe(
+      day(new Date(Date.parse(first!.startTime) + 86_400_000).toISOString()),
+    )
+    expect(
+      day((await storedRegistration(registration.id)).lodging?.checkOut),
+    ).toBe(day(after.endTime))
+
+    // Staff move the first day two days later, and the bed goes with it.
+    const later = (iso: string) =>
+      new Date(Date.parse(iso) + 2 * 86_400_000).toISOString()
+    await payload.update({
+      collection: 'events',
+      data: {
+        sessions: event.sessions!.map((session, index) =>
+          index === 0
+            ? {
+                ...session,
+                endTime: later(session.endTime),
+                startTime: later(session.startTime),
+              }
+            : session,
+        ),
+      } as never,
+      id: event.id,
+      overrideAccess: true,
+    })
+    const moved = (await linkedStay(registration.id))!
+    expect(day(moved.startTime)).toBe(day(later(first!.startTime)))
+  })
 
   it("books a pending stay for the event's nights with a confirmed registration, the staying party copied", async () => {
     const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-linked-stay-'))
@@ -5409,6 +5814,16 @@ describe('an event called off', () => {
  * the mail the writes queued has been sent, as the run after each
  * response sends it.
  */
+/** Whether `work` settles within `ms`: a write waiting on a row lock does not. */
+const settlesWithin = (work: Promise<unknown>, ms: number) =>
+  Promise.race([
+    work.then(
+      () => true,
+      () => true,
+    ),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
+  ])
+
 const mailTo = async (dir: string, to: string) => {
   await deliverQueuedMail(payload)
   return readdirSync(dir)

@@ -1,5 +1,6 @@
 import type { Payload, TypedLocale, Where } from 'payload'
 
+import { eventPlace } from '../lib/event-place'
 import type { CalendarEntry } from '../lib/ics'
 import { defaultLocaleOf } from '../locales'
 import { EVENTS_SLUG } from '../slugs'
@@ -96,12 +97,7 @@ export const eventServer = (getPayload: () => Promise<Payload>) => {
       where: { and: conditions },
     })
     return (result.docs as Event[]).flatMap((doc) => {
-      const where =
-        (doc.location && typeof doc.location === 'object'
-          ? doc.location.name
-          : undefined) ??
-        doc.venue ??
-        undefined
+      const where = eventPlace(doc).heldAt
       return (doc.sessions ?? []).map((session) => ({
         cancelled: Boolean(doc.cancelled),
         end: session.endTime,

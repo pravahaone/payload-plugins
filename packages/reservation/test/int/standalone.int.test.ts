@@ -56,6 +56,7 @@ describe('reservationPlugin() without pravaha()', () => {
   it('holds the app’s options, and the app’s permissions answer', () => {
     const options = reservationOptions(payload)
     expect(options.deadlines).toEqual({
+      pendingStayHours: null,
       reminderHoursBefore: 48,
       selfServiceHours: 6,
     })

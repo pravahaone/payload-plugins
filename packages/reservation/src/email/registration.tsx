@@ -19,8 +19,9 @@ import {
   formatAmount,
   instructionsToShow,
 } from '@pravahaone/payload-payment/lib'
-import { formatDateTime, idOf } from '@pravahaone/shared'
+import { formatDateTime, formatDateTimeRange, idOf } from '@pravahaone/shared'
 
+import { eventPlace } from '../lib/event-place'
 import { icsEvent } from '../lib/ics'
 import {
   REGISTRATIONS_PATH,
@@ -339,11 +340,9 @@ export const sendRegistrationEmail = async ({
     overrideAccess: true,
     req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
   })) as Event
-  // Where it is held: its location, else the venue in words.
-  const locationName =
-    (typeof event.location === 'object' ? event.location?.name : undefined) ??
-    event.venue ??
-    undefined
+  // Where it is held, and the location that organizes it where that is
+  // elsewhere.
+  const { heldAt: locationName, organizer } = eventPlace(event)
   const timeZone = placeZone(payload, event.location)
   const when = (iso: string) => formatDateTime(iso, locale, timeZone)
   const guestName = member
@@ -383,6 +382,7 @@ export const sendRegistrationEmail = async ({
   const facts: Fact[] = [
     { label: labels.event, value: event.title },
     ...(locationName ? [{ label: labels.where, value: locationName }] : []),
+    ...(organizer ? [{ label: labels.organizer, value: organizer.name }] : []),
     {
       label: sessionLabels.length > 1 ? labels.sessions : labels.when,
       value: sessionLabels,
@@ -407,9 +407,21 @@ export const sendRegistrationEmail = async ({
             label: labels.stay,
             value: CANCELLED.includes(kind)
               ? labels.stayCancelled
-              : registration.reservation || kind !== 'confirmed'
-                ? labels.stayPending
-                : labels.stayNone,
+              : // A moved session's email names the nights the bed now holds.
+                kind === 'moved' &&
+                  registration.reservation &&
+                  registration.lodging?.checkIn &&
+                  registration.lodging.checkOut
+                ? formatDateTimeRange(
+                    registration.lodging.checkIn,
+                    registration.lodging.checkOut,
+                    locale,
+                    timeZone,
+                    { dateStyle: 'medium' },
+                  )
+                : registration.reservation || kind !== 'confirmed'
+                  ? labels.stayPending
+                  : labels.stayNone,
           },
         ]
       : []),

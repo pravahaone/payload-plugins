@@ -4,11 +4,14 @@ import { idOf } from '@pravahaone/shared'
 
 import { LOCATIONS_SLUG, STAY_ROOMS_SLUG, STAY_TYPES_SLUG } from '../slugs'
 import type { StayRoom, StayType } from '../types'
+import { placeZone } from './time-zone'
 
 /** A house that takes stays, with the stay types its rooms offer and its waiver rule and document. */
 export type StayHouse = {
   id: number | string
   name: string
+  /** The zone the house keeps, whose calendar a stay's nights are on. */
+  timeZone: string
   stayTypes: StayType[]
   waiver?: unknown
   waiverRule?: null | string
@@ -91,6 +94,7 @@ export const housesTakingStays = async (
     .map((location) => ({
       id: location.id,
       name: location.name,
+      timeZone: placeZone(payload, location),
       waiver: location.waiver,
       waiverRule: location.waiverRule,
       stayTypes: (types.docs as StayType[]).filter((type) =>

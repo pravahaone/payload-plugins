@@ -112,12 +112,16 @@ export const fits = (
   guestCount: number,
 ): boolean =>
   partyFits(
-    sessionIds.map((sessionId) => ({
-      capacity:
-        (event.sessions ?? []).find((session) => session.id === sessionId)
-          ?.capacity ?? 0,
-      held: held.get(sessionId) ?? 0,
-    })),
+    sessionIds.map((sessionId) => {
+      const session = (event.sessions ?? []).find(
+        (candidate) => candidate.id === sessionId,
+      )
+      return {
+        // A session gone holds no one; one with no capacity sets no limit.
+        capacity: session ? (session.capacity ?? null) : 0,
+        held: held.get(sessionId) ?? 0,
+      }
+    }),
     guestCount,
   )
 

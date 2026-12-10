@@ -251,7 +251,7 @@ export const checkInAttendees = async ({
       id: registration.id,
       data: {
         checkIns: [...bareRows(registration.checkIns), ...added],
-      },
+      } as never,
       depth: 1,
       // The desk's own write, made after `requireStaff`: the rules that hold a
       // booking's owner to a cancellation and to the self-service windows are
@@ -259,7 +259,7 @@ export const checkInAttendees = async ({
       context: { checkInWrite: true },
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
-    })) as Registration
+    })) as unknown as Registration
   })
 }
 
@@ -287,7 +287,7 @@ export const undoCheckIn = async ({
     return (await req.payload.update({
       collection: REGISTRATIONS_SLUG,
       id: registration.id,
-      data: { checkIns: kept },
+      data: { checkIns: kept } as never,
       depth: 1,
       // The desk's own write, made after `requireStaff`: the rules that hold a
       // booking's owner to a cancellation and to the self-service windows are
@@ -295,7 +295,7 @@ export const undoCheckIn = async ({
       context: { checkInWrite: true },
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
-    })) as Registration
+    })) as unknown as Registration
   })
 }
 
@@ -413,7 +413,7 @@ export const recordCheckInPayment = async ({
         context: { checkInWrite: true },
         overrideAccess: true,
         req: isolateObjectProperty(req, 'context'),
-      })) as Registration
+      })) as unknown as Registration
       if (registration.status !== 'pending' || amount < owing) return written
       return confirmWaitingRegistration({
         id: registration.id,

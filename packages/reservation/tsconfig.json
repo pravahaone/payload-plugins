@@ -11,5 +11,6 @@
     "test/**/*.tsx",
     "vitest.config.ts",
     "vitest.int.config.ts"
-  ]
+  ],
+  "exclude": ["dev/without-stays/**"]
 }

@@ -8,7 +8,8 @@ import type { BookingPayment, PartyMember, PartyMemberInput } from './stays'
 
 /** A session of an event, as a registration chooses it. */
 type EventSession = {
-  capacity: number
+  /** None where the event takes no registrations. */
+  capacity: null | number
   endTime: string
   id: string
   label?: string
@@ -158,6 +159,16 @@ export const cancelRegistration = (
   id: number | string,
 ): Promise<Outcome<RegistrationRow>> =>
   send(`${base}/${id}`, 'PATCH', { status: 'cancelled' })
+
+/** Cancel a visitor's registration by its ticket link's key, within the self-service window. */
+export const cancelVisitorRegistration = (
+  id: number | string,
+  key: string,
+): Promise<Outcome<{ id: number | string; status: string }>> =>
+  send(
+    `${base}/${encodeURIComponent(String(id))}/cancel?${new URLSearchParams({ key })}`,
+    'POST',
+  )
 
 /**
  * Change a registration's party or sessions, by the member within the

@@ -10,11 +10,11 @@ import type { Reservation, Registration } from '../types'
 import type { DeadlineResolver } from './resolve-deadline'
 
 /**
- * The write's context flag a visitor's own act through their stay's link
- * carries: no account signs it, and the window holds them as it holds a
+ * The write's context flag a visitor's own act through their booking's
+ * link carries (a stay's, or a registration's ticket): no account signs it, and the window holds them as it holds a
  * signed-in customer.
  */
-export const BY_STAY_LINK = 'byStayLink'
+export const BY_BOOKING_LINK = 'byBookingLink'
 
 /**
  * A guest may cancel, or change the schedule of, their own booking only
@@ -24,8 +24,8 @@ export const BY_STAY_LINK = 'byStayLink'
  * neutralized with `cancellationNoticePeriod: 0` (its other integrity
  * hooks stay active) and this one resolves the deadline per booking. The
  * two branches and the actor split are the plugin's: a customer is held
- * inside the window, as is a visitor acting through their stay's link
- * (`BY_STAY_LINK`); any other request with no user (the local API, a job)
+ * inside the window, as is a visitor acting through their booking's link
+ * (`BY_BOOKING_LINK`); any other request with no user (the local API, a job)
  * is held only before the start; staff are exempt, since this is a customer
  * policy, not a data rule. A registration waitlisted or pending holds no
  * seat and is always withdrawn. The booking's skip flag bypasses it
@@ -57,7 +57,8 @@ export const enforceCancellationWindow = ({
     const cancelling =
       data.status === cancelStatus && originalDoc?.status !== cancelStatus
 
-    const customerActor = req.user != null || Boolean(context?.[BY_STAY_LINK])
+    const customerActor =
+      req.user != null || Boolean(context?.[BY_BOOKING_LINK])
 
     const storedStart = originalDoc?.startTime as string | undefined
     if (!storedStart) return data
@@ -67,22 +68,31 @@ export const enforceCancellationWindow = ({
     const period = await resolveDeadlineHours({ data, originalDoc, req })
     const insideWindow = hours < period && (customerActor || hours > 0)
 
+    // A registration's refusals name the event, a stay's the arrival.
+    const registration = collection.slug === REGISTRATIONS_SLUG
     // A registration waiting for a place, or for staff's word, holds no
     // seat, so its guest may always withdraw it.
     const holdsNoPlace =
-      collection.slug === REGISTRATIONS_SLUG &&
+      registration &&
       (originalDoc?.status === 'waitlisted' ||
         originalDoc?.status === 'pending')
 
     if (cancelling && insideWindow && !holdsNoPlace) {
       const left = Math.max(0, Math.round(hours))
 
-      throw refuse(
-        400,
-        'reservation.refusals.tooLateToCancel',
-        `This booking cannot be cancelled without at least ${period} hours notice before check-in (${left} hours remain). Contact a coordinator if this needs to change.`,
-        { hours: period, left },
-      )
+      throw registration
+        ? refuse(
+            400,
+            'reservation.refusals.tooLateToCancelRegistration',
+            `This registration cannot be cancelled without at least ${period} hours notice before the event starts (${left} hours remain). Contact us if this needs to change.`,
+            { hours: period, left },
+          )
+        : refuse(
+            400,
+            'reservation.refusals.tooLateToCancel',
+            `This booking cannot be cancelled without at least ${period} hours notice before check-in (${left} hours remain). Contact a coordinator if this needs to change.`,
+            { hours: period, left },
+          )
     }
 
     if (
@@ -91,12 +101,19 @@ export const enforceCancellationWindow = ({
       hours < period &&
       schedulingFieldsChanged(data, originalDoc)
     ) {
-      throw refuse(
-        400,
-        'reservation.refusals.tooLateToReschedule',
-        `Changes to this booking's schedule require at least ${period} hours notice before check-in.`,
-        { hours: period },
-      )
+      throw registration
+        ? refuse(
+            400,
+            'reservation.refusals.tooLateToChangeRegistration',
+            `Changes to this registration require at least ${period} hours notice before the event starts.`,
+            { hours: period },
+          )
+        : refuse(
+            400,
+            'reservation.refusals.tooLateToReschedule',
+            `Changes to this booking's schedule require at least ${period} hours notice before check-in.`,
+            { hours: period },
+          )
     }
 
     return data

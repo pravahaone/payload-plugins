@@ -18,6 +18,7 @@ export const refuseWhileRegistered: CollectionBeforeDeleteHook = async ({
     where: { event: { equals: id } },
   })
   if (totalDocs > 0) {
+    // server-string: staff deleting an event in the admin, worded by req.t
     throw new APIError(
       req.t(
         'reservation:events.deleteRefused' as never,

@@ -13,6 +13,7 @@ import type {
   CheckInRegistration,
   CheckInRow,
 } from '../lib/check-in'
+import { eventPlace } from '../lib/event-place'
 import { parseTicketCode } from '../lib/ticket'
 import { defaultLocaleOf } from '../locales'
 import { reservationOptions } from '../options'
@@ -237,15 +238,21 @@ export const checkInOf = async (
           })
           .catch(() => null)
 
-  // Held at a venue in words alone: its name, on the site's clock.
-  const venue =
-    typeof registration.event === 'object' && registration.event?.venue
-      ? { name: registration.event.venue }
-      : null
+  // Named where it is held, the venue in words before the location, on the
+  // location's clock, else the site's.
+  const { heldAt } = eventPlace({
+    location: location as null | { name: string },
+    venue:
+      typeof registration.event === 'object' ? registration.event?.venue : null,
+  })
   return {
     kind: 'ticket',
-    location:
-      (location as null | { name: string; timeZone?: null | string }) ?? venue,
+    location: heldAt
+      ? {
+          name: heldAt,
+          timeZone: (location as null | { timeZone?: null | string })?.timeZone,
+        }
+      : null,
     owner,
     registration,
     waiver: wording

@@ -10,7 +10,7 @@ import { createBookingCheckout } from '../server/checkout'
 import { valueOfStay } from '../server/stay-value'
 import { computeTicketCode, verifyTicketLinkKey } from '../server/ticket-code'
 import { EVENTS_SLUG, RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
-import type { Reservation, User } from '../types'
+import type { Reservation, Registration, User } from '../types'
 
 /**
  * Returns the `POST /api/{registrations,reservations}/:id/checkout` endpoint,
@@ -39,14 +39,14 @@ const checkoutEndpoint = (
       requireUser(req, 'reservation.refusals.signInRequired')
     }
 
-    const booking = await req.payload
+    const booking = (await req.payload
       .findByID({
         collection,
         id: String(id),
         depth: 0,
         overrideAccess: true,
       })
-      .catch(() => null)
+      .catch(() => null)) as null | Reservation | Registration
     if (!booking)
       throw refuse(
         404,

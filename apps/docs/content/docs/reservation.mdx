@@ -33,7 +33,11 @@ Everything else is optional and read by slug, never imported:
   location and times are on that location's clock. Stays need it, and
   `stays: true` is refused without it. Without it, an event is held at a
   `venue` in words on the site's clock (`admin.timezones.defaultTimezone`).
-  List it before this plugin.
+  An event with both a location and a venue is held at the venue, on the
+  location's clock, and names the location as its organizer: on its page,
+  as the `organizer` of its structured data, in calendars and in mail.
+  `eventPlace(event)` from `./lib` answers both. List it before this
+  plugin.
 - [content](/docs/content): with it, posts and albums gain an `event` field,
   and its legal documents are what a waiver is. Another app names its own
   legal documents collection in `slugs.legalDocuments`; without one, no

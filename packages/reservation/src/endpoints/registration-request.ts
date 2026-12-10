@@ -31,9 +31,8 @@ import type { Event, User } from '../types'
  * Answers 201 with the registration as the member may read it, whose
  * status says whether it is
  * confirmed or waitlisted, and whose `reservation` is the linked stay when
- * one was booked; a confirmed registration paid now, or from a card on
- * file, also carries `checkoutUrl`, the Stripe page to pay or save the
- * card on.
+ * one was booked; a confirmed registration paid now also carries
+ * `checkoutUrl`, the Stripe page to pay on.
  */
 export const requestRegistrationEndpoint: Endpoint = {
   method: 'post',

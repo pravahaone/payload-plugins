@@ -85,6 +85,8 @@ const NOBODY: ReservationAccess = {
 
 /** Hours before a booking's start: until `selfServiceHours` a guest edits or cancels it themselves, at `reminderHoursBefore` the ticket is mailed; a location or an event may override the first (`resolveStayDeadlineHours`, `resolveRegistrationDeadlineHours`). */
 export type Deadlines = {
+  /** Hours after which a stay request nobody has confirmed lapses; `null`, the default, never. */
+  pendingStayHours: null | number
   reminderHoursBefore: number
   selfServiceHours: number
 }
@@ -201,7 +203,7 @@ export type ReservationOptions = StaysChoice & {
    * store's code. Default `usd`.
    */
   currency?: string
-  /** The two deployment-wide hours; each defaults as `Deadlines` says. */
+  /** The site-wide hours; each defaults as `Deadlines` says. */
   deadlines?: Partial<Deadlines>
   /**
    * Whether a price paid now may invite a gift, charged with the booking and
@@ -284,6 +286,7 @@ export type ResolvedReservationOptions = {
 }
 
 export const DEFAULT_DEADLINES: Deadlines = {
+  pendingStayHours: null,
   reminderHoursBefore: 48,
   selfServiceHours: 48,
 }
@@ -349,6 +352,8 @@ export const resolveReservationOptions = (
   checkInOpensMinutesBefore: checkInOpensOf(options.checkInOpensMinutesBefore),
   currency: currencyCodeOf(options.currency),
   deadlines: {
+    pendingStayHours:
+      options.deadlines?.pendingStayHours ?? DEFAULT_DEADLINES.pendingStayHours,
     reminderHoursBefore:
       options.deadlines?.reminderHoursBefore ??
       DEFAULT_DEADLINES.reminderHoursBefore,

@@ -26,6 +26,7 @@ export const refuseWhileStaying: CollectionBeforeDeleteHook = async ({
     },
   })
   if (totalDocs > 0) {
+    // server-string: staff deleting an account in the admin, worded by req.t
     throw new APIError(
       req.t(
         'reservation:stays.accountDeleteRefused' as never,

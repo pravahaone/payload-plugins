@@ -372,6 +372,7 @@
       "typeSettled": "Son coordinateur fixe lequel, avec votre chambre, et le prix suit.",
       "checkIn": "Arrivée",
       "checkOut": "Départ",
+      "houseClock": "Les dates et heures sont celles de {location} ({zone}).",
       "referenceHint": "Une personne que l’on peut contacter pour vérifier votre identité, si besoin — facultatif.",
       "waiver": "J’accepte la <link>décharge de responsabilité</link> pour cette réservation.",
       "submit": "Demander la réservation",
@@ -484,6 +485,7 @@
       "bedOptional": "Un lit à {venue} peut être demandé avec votre inscription.",
       "stayRequired": "L’événement comprend un séjour à {venue}.",
       "venue": "l’endroit prévu",
+      "organizedBy": "Organisé par <link>{name}</link>",
       "register": "S’inscrire",
       "closed": "Les inscriptions sont closes.",
       "list": {
@@ -566,8 +568,10 @@
       "stayTooLong": "Un séjour peut être réservé pour {nights, plural, one {# nuit} other {# nuits}} au plus.",
       "stayPaidOnceConfirmed": "Un séjour se règle une fois qu’un coordinateur l’a confirmé.",
       "tooLateToCancel": "Cette réservation peut être annulée jusqu’à {hours, plural, one {# heure} other {# heures}} avant l’arrivée, et il reste {left, plural, one {# heure} other {# heures}}. Contactez un coordinateur si elle doit être modifiée.",
+      "tooLateToCancelRegistration": "Cette inscription peut être annulée jusqu’à {hours, plural, one {# heure} other {# heures}} avant le début de l’événement, et il reste {left, plural, one {# heure} other {# heures}}. Contactez-nous si elle doit être modifiée.",
       "tooLateToEdit": "Ces informations peuvent être modifiées jusqu’à {hours, plural, one {# heure} other {# heures}} avant l’arrivée ; il est donc trop tard pour les modifier vous-même. Contactez un coordinateur si elles doivent changer.",
       "tooLateToReschedule": "Les dates de cette réservation peuvent être modifiées jusqu’à {hours, plural, one {# heure} other {# heures}} avant l’arrivée.",
+      "tooLateToChangeRegistration": "Cette inscription peut être modifiée jusqu’à {hours, plural, one {# heure} other {# heures}} avant le début de l’événement. Contactez-nous si elle doit être modifiée.",
       "waiverNeeded": "Acceptez la décharge pour vous inscrire à cet événement.",
       "wholeEventOnly": "Cet événement se suit en entier : toutes les séances doivent être choisies.",
       "house": {

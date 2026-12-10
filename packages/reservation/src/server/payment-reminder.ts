@@ -157,12 +157,12 @@ export const remindPayment = async ({
   links: RegistrationLinks
   payload: Payload
 }): Promise<'sent' | 'skipped'> => {
-  const booking = await payload.findByID({
+  const booking = (await payload.findByID({
     collection,
     id,
     depth: 1,
     overrideAccess: true,
-  })
+  })) as Reservation | Registration
   const waiting =
     collection === REGISTRATIONS_SLUG
       ? booking.status === 'confirmed' || booking.status === 'pending'

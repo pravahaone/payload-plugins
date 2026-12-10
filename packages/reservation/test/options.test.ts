@@ -11,6 +11,7 @@ describe('the two hours', () => {
   it('default to 48 and 48', () => {
     const { deadlines } = resolveReservationOptions()
     expect(deadlines).toEqual({
+      pendingStayHours: null,
       reminderHoursBefore: 48,
       selfServiceHours: 48,
     })
@@ -22,6 +23,7 @@ describe('the two hours', () => {
     }
     const { deadlines } = resolveReservationOptions(options)
     expect(deadlines).toEqual({
+      pendingStayHours: null,
       reminderHoursBefore: 72,
       selfServiceHours: 6,
     })

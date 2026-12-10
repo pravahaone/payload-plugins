@@ -2,6 +2,7 @@
   "labels": {
     "event": "Event",
     "where": "Where",
+    "organizer": "Organized by",
     "when": "When",
     "sessions": "Sessions",
     "before": "Before the change",
@@ -10,7 +11,7 @@
     "ticket": "Ticket code",
     "checkInCode": "Desk code",
     "stay": "Stay",
-    "manage": "You can review or change this any time from {link}.",
+    "manage": "You can review this from {link}, and change or cancel it there until the deadline before the event.",
     "manageLink": "your registrations",
     "showTicket": "Show this code at the desk when you arrive, on your phone or printed; if it cannot be scanned, give the desk code.",
     "ticketLink": "Open your ticket",
@@ -20,7 +21,7 @@
     "waiver": "You accepted the {title} when you registered; read it again at {link}.",
     "waiverLink": "the waiver",
     "hosted": "This registration was made for you by our staff; for any change, please reply to this message or contact us.",
-    "visitor": "For any change, please reply to this message or contact us. {link} shows your registration, and pays for it when payment is due online.",
+    "visitor": "{link} shows your registration: you can pay for it there when payment is due online, or cancel it. For any other change, please reply to this message or contact us.",
     "visitorLink": "Your registration",
     "links": "Before you come",
     "donate": "If you would like to support this work, you can {link}.",
@@ -58,7 +59,7 @@
       "heading": "You are on the waitlist",
       "body": [
         "Dear {name}, {event} has no places left for what you asked, so your registration is on the waitlist.",
-        "If a place opens, registrations are confirmed in the order they came, and we will tell you by email. Nothing is charged until then."
+        "If a place opens and your party fits it, your registration is confirmed, and we will tell you by email. Nothing is charged until then."
       ],
       "after": ["You need do nothing now."]
     },
@@ -72,7 +73,7 @@
       ],
       "after": ["You can cancel from your registrations page at any time."],
       "visitor": {
-        "after": ["To cancel, please reply to this message or contact us."]
+        "after": ["You can cancel from the link to your registration below."]
       }
     },
     "promoted": {

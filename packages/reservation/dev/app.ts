@@ -204,8 +204,13 @@ const PROFILE_PERMISSIONS: readonly (keyof ProfileAccess)[] = [
   'reassignUserRecords',
 ]
 
-/** The site's plugin entries in the order it lists them, each factory's own plugins kept together. */
-export const appPlugins = (): Plugin[][] => [
+/**
+ * The site's plugin entries in the order it lists them, each factory's own
+ * plugins kept together; with stays unless `stays` is false.
+ */
+export const appPlugins = ({
+  stays = true,
+}: { stays?: boolean } = {}): Plugin[][] => [
   // Delivery, with nothing to deliver through: a suite that reads mail
   // names the sink on the options it finds on the config.
   [messagingPlugin({ site: { name: 'Example Organization' } })],
@@ -280,7 +285,7 @@ export const appPlugins = (): Plugin[][] => [
         stays: holdersOf('confirmStays', 'coordinateStaysAt'),
       },
       gifts: true,
-      stays: true,
+      stays,
     }),
   ],
   [searchIndex],
@@ -297,7 +302,10 @@ export const appPlugins = (): Plugin[][] => [
  * package-specific database, so a fresh one needs nothing but to exist.
  * `plugins` are `appPlugins()` in whatever order a caller lists them.
  */
-export const appConfig = (plugins: Plugin[]): Config => ({
+export const appConfig = (
+  plugins: Plugin[],
+  { typesFile = path.resolve(dirname, 'payload-types.ts') } = {},
+): Config => ({
   // The site keeps UTC, which Payload's own list of zones does not offer.
   admin: {
     timezones: {
@@ -343,6 +351,6 @@ export const appConfig = (plugins: Plugin[]): Config => ({
     // `src/types.ts` resolves document types inside this package. Nothing
     // under `src/` imports the file, so an app never compiles it and keeps
     // its own augmentation.
-    outputFile: path.resolve(dirname, 'payload-types.ts'),
+    outputFile: typesFile,
   },
 })

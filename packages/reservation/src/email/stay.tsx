@@ -27,7 +27,7 @@ import { bookerOf, type Booker } from '../server/booker'
 import { stayLinkKey } from '../server/stay-link'
 import { placeZone } from '../server/time-zone'
 import { LOCATIONS_SLUG, STAY_ROOMS_SLUG } from '../slugs'
-import type { Reservation } from '../types'
+import type { Reservation, StayRoom } from '../types'
 import {
   reservationEmailMessages,
   timingOf,
@@ -243,7 +243,7 @@ export const sendStayEmail = async ({
         })
         .catch(() => null)
     : null
-  const locationId = idOf(room?.location)
+  const locationId = idOf((room as null | StayRoom)?.location)
   const location = locationId
     ? await payload
         .findByID({

@@ -15,6 +15,8 @@ import { RESERVATIONS_SLUG } from '../slugs'
 export type StayLocation = {
   id: number | string
   name: string
+  /** The zone the house keeps: the dates and times a guest asks for are on its clock. */
+  timeZone: string
   stayTypes: {
     /** Whether a stay of the type here asks a waiver. */
     asksWaiver: boolean

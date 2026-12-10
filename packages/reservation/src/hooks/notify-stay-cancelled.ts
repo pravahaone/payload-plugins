@@ -8,7 +8,7 @@ import { sendStayEmail } from '../email/stay'
 import { cancelledBy, staffToTell } from '../server/staff-to-tell'
 import { placeZone } from '../server/time-zone'
 import { RESERVATIONS_SLUG, STAY_ROOMS_SLUG } from '../slugs'
-import type { Reservation } from '../types'
+import type { Reservation, StayRoom } from '../types'
 
 /**
  * A stay that is cancelled tells its guest, the member or the hosted guest,
@@ -49,7 +49,7 @@ export const notifyStayCancelled: CollectionAfterChangeHook<
     const member =
       typeof stay.customer === 'object' && stay.customer ? stay.customer : null
     const roomId = idOf(stay.resource)
-    const room =
+    const room = (
       typeof stay.resource === 'object' && stay.resource
         ? stay.resource
         : roomId
@@ -63,6 +63,7 @@ export const notifyStayCancelled: CollectionAfterChangeHook<
               })
               .catch(() => null)
           : null
+    ) as null | StayRoom
     const location =
       typeof stay.location === 'object' && stay.location ? stay.location : null
     const locationId = idOf(stay.location)
@@ -101,7 +102,7 @@ export const notifyStayCancelled: CollectionAfterChangeHook<
         : []),
       {
         label: 'Cancelled by',
-        value: cancelledBy(req, idOf(stay.customer)),
+        value: cancelledBy(req, idOf(stay.customer), context),
       },
     ]
     const where = location?.name ?? 'its location'

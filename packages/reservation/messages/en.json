@@ -372,6 +372,7 @@
       "typeSettled": "Its coordinator settles which, with your room, and the price follows.",
       "checkIn": "Check-in",
       "checkOut": "Check-out",
+      "houseClock": "Dates and times are on {location}'s clock ({zone}).",
       "referenceHint": "Someone who can be contacted to verify you, if needed. Optional.",
       "waiver": "I accept the <link>liability waiver</link> for this reservation.",
       "submit": "Request reservation",
@@ -484,6 +485,7 @@
       "bedOptional": "A bed at {venue} can be requested with your registration.",
       "stayRequired": "The event includes a stay at {venue}.",
       "venue": "the venue",
+      "organizedBy": "Organized by <link>{name}</link>",
       "register": "Register",
       "closed": "Registration is closed.",
       "list": {
@@ -566,8 +568,10 @@
       "stayTooLong": "A stay can be booked for up to {nights, plural, one {# night} other {# nights}}.",
       "stayPaidOnceConfirmed": "A stay is paid for once a coordinator has confirmed it.",
       "tooLateToCancel": "This booking can be cancelled up to {hours, plural, one {# hour} other {# hours}} before arrival, and {left, plural, one {# hour remains} other {# hours remain}}. Get in touch with a coordinator if it needs to change.",
+      "tooLateToCancelRegistration": "This registration can be cancelled up to {hours, plural, one {# hour} other {# hours}} before the event starts, and {left, plural, one {# hour remains} other {# hours remain}}. Please contact us if it needs to change.",
       "tooLateToEdit": "These details can be changed up to {hours, plural, one {# hour} other {# hours}} before arrival, so it is too late to edit this one yourself. Get in touch with a coordinator if it needs to change.",
       "tooLateToReschedule": "The dates of this booking can be changed up to {hours, plural, one {# hour} other {# hours}} before arrival.",
+      "tooLateToChangeRegistration": "This registration can be changed up to {hours, plural, one {# hour} other {# hours}} before the event starts. Please contact us if it needs to change.",
       "waiverNeeded": "Accept the waiver to register for this event.",
       "wholeEventOnly": "This event is attended as a whole: every session must be chosen.",
       "house": {

@@ -2,6 +2,7 @@
   "labels": {
     "event": "Evento",
     "where": "Dónde",
+    "organizer": "Organizado por",
     "when": "Cuándo",
     "sessions": "Sesiones",
     "before": "Antes del cambio",
@@ -10,7 +11,7 @@
     "ticket": "Código de entrada",
     "checkInCode": "Código de mostrador",
     "stay": "Estancia",
-    "manage": "Puede revisar o cambiar esto en cualquier momento desde {link}.",
+    "manage": "Puede revisar esto desde {link}, y cambiarlo o cancelarlo allí hasta el plazo previo al evento.",
     "manageLink": "sus inscripciones",
     "showTicket": "Muestre este código en el mostrador al llegar, en su teléfono o impreso; si no se puede escanear, indique el código de mostrador.",
     "ticketLink": "Abrir su entrada",
@@ -20,7 +21,7 @@
     "waiver": "Aceptó {title} al inscribirse; puede volver a leerlo en {link}.",
     "waiverLink": "la exención",
     "hosted": "Nuestro personal hizo esta inscripción por usted; para cualquier cambio, responda a este mensaje o contáctenos.",
-    "visitor": "Para cualquier cambio, responda a este mensaje o contáctenos. {link} muestra su inscripción y permite pagarla cuando el pago se hace en línea.",
+    "visitor": "{link} muestra su inscripción: allí puede pagarla cuando el pago se hace en línea, o cancelarla. Para cualquier otro cambio, responda a este mensaje o contáctenos.",
     "visitorLink": "Su inscripción",
     "links": "Antes de venir",
     "donate": "Si desea apoyar esta labor, puede {link}.",
@@ -58,7 +59,7 @@
       "heading": "Está en la lista de espera",
       "body": [
         "Estimado/a {name}, {event} no tiene plazas para lo que pidió, así que su inscripción está en la lista de espera.",
-        "Si se libera una plaza, las inscripciones se confirman por orden de llegada y se lo comunicaremos por correo. No se cobra nada hasta entonces."
+        "Si se libera una plaza y su grupo cabe en ella, su inscripción se confirma y se lo comunicaremos por correo. No se cobra nada hasta entonces."
       ],
       "after": ["No tiene que hacer nada ahora."]
     },
@@ -74,7 +75,9 @@
         "Puede cancelar en cualquier momento desde la página de sus inscripciones."
       ],
       "visitor": {
-        "after": ["Para cancelar, responda a este mensaje o contáctenos."]
+        "after": [
+          "Puede cancelarla desde el enlace a su inscripción que aparece abajo."
+        ]
       }
     },
     "promoted": {

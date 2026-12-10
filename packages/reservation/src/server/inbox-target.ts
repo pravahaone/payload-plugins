@@ -419,13 +419,13 @@ const bookingTarget = ({
       overrideAccess: true,
       req,
     })
-    const doc = await payload.findByID({
+    const doc = (await payload.findByID({
       collection,
       depth: 1,
       id: booking.id,
       overrideAccess: true,
       req,
-    })
+    })) as Reservation | Registration
     if (doc.status === 'cancelled') return { told: false }
     if (collection === REGISTRATIONS_SLUG) {
       await sendRegistrationEmail({

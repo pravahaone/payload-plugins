@@ -80,6 +80,7 @@ import { stampWaiverAcceptedAt } from './hooks/stamp-waiver'
 import { cancelWithEventTask } from './jobs/cancel-with-event'
 import { expireCheckoutTask } from './jobs/expire-checkout'
 import { followZoneTask } from './jobs/follow-zone'
+import { lapseStayTask, queueStayLapse } from './jobs/lapse-stay'
 import { linkedStayTask } from './jobs/linked-stay'
 import { remindTask } from './jobs/remind'
 import { remindPaymentTask } from './jobs/remind-payment'
@@ -584,6 +585,7 @@ const stays = (
           ],
           afterChange: [
             expireCheckoutOnCancel as never,
+            queueStayLapse as never,
             notifyStayConfirmed as never,
             notifyStayChanged as never,
             notifyStayCancelled as never,
@@ -746,6 +748,7 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
         linkedStayTask as never,
         remindTask(resolved.links) as never,
         remindPaymentTask(resolved.links) as never,
+        ...(resolved.stays ? [lapseStayTask as never] : []),
       ],
     }
     mergeTranslations(payloadConfig, translations)
@@ -826,15 +829,15 @@ const withoutReserveFields = (
 })
 
 /** The site's override of each collection the stays plugin builds, by its slug. */
-const STAY_OVERRIDES = {
-  [RESERVATIONS_SLUG]: 'reservations',
-  [STAY_ROOMS_SLUG]: 'stayRooms',
-  [STAY_SCHEDULES_SLUG]: 'schedules',
-  [STAY_TYPES_SLUG]: 'stayTypes',
-} as const satisfies Record<
+const STAY_OVERRIDES: Record<
   string,
   keyof ResolvedReservationOptions['overrides']
->
+> = {
+  [RESERVATIONS_SLUG as string]: 'reservations',
+  [STAY_ROOMS_SLUG as string]: 'stayRooms',
+  [STAY_SCHEDULES_SLUG as string]: 'schedules',
+  [STAY_TYPES_SLUG as string]: 'stayTypes',
+}
 
 /** The stays plugin's collections as the site's overrides return them. */
 const withStayOverrides = async (
@@ -847,9 +850,7 @@ const withStayOverrides = async (
       withOverride(
         collection,
         collection.slug in STAY_OVERRIDES
-          ? overrides[
-              STAY_OVERRIDES[collection.slug as keyof typeof STAY_OVERRIDES]
-            ]
+          ? overrides[STAY_OVERRIDES[collection.slug]!]
           : undefined,
       ),
     ),

@@ -6,7 +6,7 @@ import { idOf } from '@pravahaone/shared'
 import { confirmStays, coordinateStaysAt } from '../access/predicates'
 import { stayAskedWaiver } from '../server/waiver'
 import { STAY_ROOMS_SLUG } from '../slugs'
-import type { Reservation } from '../types'
+import type { Reservation, StayRoom } from '../types'
 
 // server-strings: staff — a coordinator or an administrator confirms a stay from the admin panel
 
@@ -48,7 +48,7 @@ export const enforceApproval: CollectionBeforeValidateHook<
         req,
       })
     : null
-  const locationId = idOf(room?.location)
+  const locationId = idOf((room as null | StayRoom)?.location)
 
   // A stay asks the waiver frozen for it; one placed in the panel, which
   // froze none, asks what its type and location say, and one booked with

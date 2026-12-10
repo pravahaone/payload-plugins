@@ -35,16 +35,20 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Si una inscripción debe abarcar todas las sesiones o puede elegir cualquiera de ellas.',
     'events.cancelledDescription':
       'El evento se suspende. Su página sigue publicada y lo indica, se avisa a los calendarios suscritos y no se aceptan inscripciones nuevas.',
+    'events.capacityNeeded':
+      'Indique un aforo para la sesión «{{session}}»: el evento admite inscripciones.',
+    'events.capacityHeld':
+      'La sesión «{{session}}» conserva su aforo mientras haya inscripciones ({{count}}) que ocupen o esperen una plaza en ella.',
     'events.capacityDescription':
-      'Personas, contando al solicitante y su grupo.',
+      'Personas, contando al solicitante y su grupo. Necesario mientras el evento admite inscripciones.',
     'events.collectionDescription':
       'Algo a lo que la gente se inscribe. Una fila por evento, una sesión por cada día o franja en que se celebra, cada una con su propio aforo.',
     'events.deleteRefused':
       'Este evento tiene inscripciones ({{count}}), que no pueden conservarse sin él. Cancélelo en su lugar, lo que las cancela y avisa a cada persona, o elimine antes sus inscripciones.',
     'events.locationDescription':
-      'En qué sede se celebra, cuya hora siguen sus sesiones. Opcional: basta con indicar el lugar con palabras.',
+      'Qué sede lo organiza, cuya hora siguen sus sesiones. Se celebra allí salvo que un lugar más abajo diga dónde.',
     'events.venueDescription':
-      'Dónde se celebra, con palabras, como lo dicen su página y sus mensajes: una sala, una dirección. Junto a la sede o en su lugar.',
+      'Dónde se celebra, con palabras, como lo dicen su página y sus mensajes: una sala, una dirección. Con una sede arriba, se celebra aquí y la sede figura como organizadora; sin ella, esto solo dice dónde.',
     'events.heroImageDescription':
       'Se muestra en la parte superior de la página del evento.',
     'events.linksDescription':
@@ -216,7 +220,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'registrations.chosenAmountDescription':
       'El importe por unidad que elige el invitado para la cama con escala variable o donativo, en la unidad más pequeña; vacío para un precio fijo o gratuito.',
     'registrations.collectionDescription':
-      'La inscripción de un miembro a un evento. Sus sesiones y su grupo cambian con la acción de cambio de abajo, que comprueba el aforo y el precio y registra un motivo cuando el personal lo supera; confirme una por encima del aforo con la acción de aprobar que está allí. Un estado editado a mano no registra nada, y un grupo o unas sesiones editados a mano se rechazan.',
+      'La inscripción de un miembro a un evento. Sus sesiones y su grupo cambian con la acción de cambio de abajo, que comprueba el aforo y el precio y registra un motivo cuando el personal lo supera; confirme una por encima del aforo con la acción de aprobar que está allí. Un estado editado a mano no registra nada, y un grupo o unas sesiones editados a mano se rechazan. Cancele una inscripción en lugar de eliminarla: eliminarla no avisa a nadie ni deja pasar a nadie de la lista de espera.',
     'registrations.createOverCapacity':
       'Esta inscripción no cabe: una sesión que pide no tiene sitio para su grupo. Guárdela en lista de espera y luego apruébela por encima del aforo con un motivo.',
     'registrations.customerDescription':

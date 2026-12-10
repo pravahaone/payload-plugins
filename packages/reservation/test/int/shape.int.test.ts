@@ -37,6 +37,7 @@ describe('reservationPlugin()', () => {
     expect(options.access.checkInGuestsAt(asking(superuser))).toBe(true)
     expect(options.access.stayWithoutCharge(asking({ grants: [] }))).toBe(false)
     expect(options.deadlines).toEqual({
+      pendingStayHours: null,
       reminderHoursBefore: 48,
       selfServiceHours: 48,
     })

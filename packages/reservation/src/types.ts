@@ -29,9 +29,26 @@ export type StayRoom = ResolveDocument<'stay-rooms', StayRoomUntyped>
 export type StayType = ResolveDocument<'stay-types', StayTypeUntyped>
 /** The site's auth collection, as the module reads a member: the name, the email, the language, the addresses, the processor's customer, the public id. */
 export type User = ResolveDocument<'users', UserUntyped>
-export type Event = ResolveDocument<'events', EventUntyped>
+/**
+ * A document the site generated without the stays parts the module adds
+ * where stays are on (`marker`), read as the module's fallback, which has
+ * them: a site with stays off still builds the stays code.
+ */
+type WithStays<Doc, Marker extends string, Fallback> = Marker extends keyof Doc
+  ? Doc
+  : Fallback
+
+export type Event = WithStays<
+  ResolveDocument<'events', EventUntyped>,
+  'lodging',
+  EventUntyped
+>
 export type EventSession = NonNullable<Event['sessions']>[number]
-export type Registration = ResolveDocument<'registrations', RegistrationUntyped>
+export type Registration = WithStays<
+  ResolveDocument<'registrations', RegistrationUntyped>,
+  'lodging',
+  RegistrationUntyped
+>
 export type WaiverSnapshot = ResolveDocument<
   'waiver-snapshots',
   WaiverSnapshotUntyped

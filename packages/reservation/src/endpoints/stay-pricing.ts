@@ -102,6 +102,7 @@ export const stayHousesEndpoint: Endpoint = {
       docs: houses.map((house) => ({
         id: house.id,
         name: house.name,
+        timeZone: house.timeZone,
         stayTypes: house.stayTypes.map((type) => {
           const asked = askedAt(house, type)
           return {

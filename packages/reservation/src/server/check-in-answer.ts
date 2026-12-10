@@ -40,8 +40,10 @@ import { computeTicketCode, resolveTicketCode } from './ticket-code'
 import { eventTimeZone } from './time-zone'
 import { waiverTextFor } from './waiver'
 
-const userName = (user: null | number | string | undefined | User): string =>
-  typeof user === 'object' && user ? user.name || user.email || '' : ''
+const userName = (user: unknown): string =>
+  typeof user === 'object' && user
+    ? (user as User).name || (user as User).email || ''
+    : ''
 
 const sessionsOf = (
   sessions: null | Registration['sessions'] | undefined,
