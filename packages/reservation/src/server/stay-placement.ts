@@ -1,3 +1,5 @@
+import { checkAvailability } from 'payload-reserve'
+
 import {
   isolateObjectProperty,
   type PayloadRequest,
@@ -46,70 +48,58 @@ export const resolveStayType = async (
   return service
 }
 
-/** What the plugin counts against a room's `quantity`: guests where it is shared by the bed, else one per stay. */
-type Room = {
-  capacityMode?: null | string
-  id: number | string
-  quantity?: null | number
-}
-
-const unitsIn = (room: Room, guestCount: null | number | undefined): number =>
-  room.capacityMode === 'per-guest' ? (guestCount ?? 1) : 1
-
 /**
- * The most units any one moment of the dates holds, by room id, counted as
- * the plugin's own check counts them: a guest each in a room shared by the
- * bed (`per-guest`), a stay each otherwise, and a stay leaving the moment
- * another arrives frees its units first. Every stay found overlaps the
- * dates, so the busiest moment of all of them falls within the dates. A
- * stay being changed (`except`) is left out of its own count.
+ * Whether a room has units free for a stay over the dates, as
+ * payload-reserve's own check decides (`checkAvailability`): the stay
+ * type's buffer times widen the dates, every stay that holds the room
+ * counts with its own buffers and `items`, a guest each in a room shared
+ * by the bed (`per-guest`) and a stay each otherwise. A stay being changed
+ * (`except`) is left out of its own count.
  */
-const occupancy = async (
+const roomFits = async (
   req: PayloadRequest,
-  rooms: readonly Room[],
-  startTime: string,
-  endTime: string,
-  except?: number | string,
-): Promise<Map<string, number>> => {
-  const held = new Map<string, number>()
-  const byId = new Map(rooms.map((room) => [String(room.id), room]))
-  const overlapping = await req.payload.find({
-    collection: RESERVATIONS_SLUG,
+  stay: {
+    endTime: string
+    except?: number | string
+    guestCount: number
+    roomId: number | string
+    startTime: string
+    stayType: null | StayType
+  },
+): Promise<boolean> =>
+  (
+    await checkAvailability({
+      blockingStatuses: blockingStatusesOf(req.payload),
+      bufferAfter: stay.stayType?.bufferTimeAfter ?? 0,
+      bufferBefore: stay.stayType?.bufferTimeBefore ?? 0,
+      endTime: new Date(stay.endTime),
+      excludeReservationId: stay.except,
+      guestCount: stay.guestCount,
+      payload: req.payload,
+      req,
+      reservationSlug: RESERVATIONS_SLUG,
+      resourceId: stay.roomId,
+      resourceSlug: STAY_ROOMS_SLUG,
+      servicesSlug: STAY_TYPES_SLUG,
+      startTime: new Date(stay.startTime),
+    })
+  ).available
+
+/** A stay type as the buffer times are read from it; `null` when it is gone. */
+const stayTypeOf = async (
+  req: PayloadRequest,
+  stayType: unknown,
+): Promise<null | StayType> => {
+  const id = idOf(stayType)
+  if (id === undefined) return null
+  return (await req.payload.findByID({
+    collection: STAY_TYPES_SLUG,
     depth: 0,
-    limit: 0,
+    disableErrors: true,
+    id,
     overrideAccess: true,
-    pagination: false,
     req,
-    where: {
-      and: [
-        { resource: { in: [...byId.keys()] } },
-        { status: { in: blockingStatusesOf(req.payload) } },
-        { startTime: { less_than: endTime } },
-        { endTime: { greater_than: startTime } },
-        ...(except === undefined ? [] : [{ id: { not_equals: except } }]),
-      ],
-    },
-  })
-  const steps = new Map<string, [number, number][]>()
-  for (const stay of overlapping.docs as Reservation[]) {
-    const roomId = String(idOf(stay.resource))
-    const units = unitsIn(byId.get(roomId)!, stay.guestCount)
-    steps.set(roomId, [
-      ...(steps.get(roomId) ?? []),
-      [Date.parse(stay.startTime), units],
-      [Date.parse(String(stay.endTime)), -units],
-    ])
-  }
-  for (const [roomId, roomSteps] of steps) {
-    // A departure sorts before an arrival at the same moment.
-    roomSteps.sort((a, b) => a[0] - b[0] || a[1] - b[1])
-    let now = 0
-    for (const [, step] of roomSteps) {
-      now += step
-      held.set(roomId, Math.max(held.get(roomId) ?? 0, now))
-    }
-  }
-  return held
+  })) as null | StayType
 }
 
 /**
@@ -129,7 +119,7 @@ export const holdStayInRoom = async ({
   req: PayloadRequest
   stay: Pick<
     Reservation,
-    'endTime' | 'id' | 'resource' | 'startTime' | 'status'
+    'endTime' | 'id' | 'resource' | 'service' | 'startTime' | 'status'
   >
 }): Promise<void> => {
   const roomId = idOf(stay.resource)
@@ -140,23 +130,15 @@ export const holdStayInRoom = async ({
   )
     return
   await lockRow(req, { collection: STAY_ROOMS_SLUG, id: roomId })
-  const room = (await req.payload.findByID({
-    collection: STAY_ROOMS_SLUG,
-    depth: 0,
-    id: roomId,
-    overrideAccess: true,
-    req,
-  })) as Room
-  const held = await occupancy(
-    req,
-    [room],
-    stay.startTime,
-    stay.endTime,
-    stay.id,
-  )
   if (
-    (held.get(String(roomId)) ?? 0) + unitsIn(room, guestCount) >
-    (room.quantity ?? 1)
+    !(await roomFits(req, {
+      endTime: stay.endTime,
+      except: stay.id,
+      guestCount,
+      roomId,
+      startTime: stay.startTime,
+      stayType: await stayTypeOf(req, stay.service),
+    }))
   ) {
     throw refuse(
       409,
@@ -168,9 +150,7 @@ export const holdStayInRoom = async ({
 
 /**
  * A pending stay on the first active room of the location with room for
- * its party for the dates, counted against the stays that hold rooms
- * (`occupancy`). Every
- * room at the location is taken for the transaction, in id order, before
+ * its party for the dates (`roomFits`). Every room at the location is taken for the transaction, in id order, before
  * any is counted (`lockRow`): the plugin's booking lock writes the same
  * rows, so a stay requested on its own and a stay booked with a
  * registration wait for each other rather than both taking the last unit.
@@ -231,22 +211,32 @@ export const placeStay = async ({
       await lockRow(req, { collection: STAY_ROOMS_SLUG, id: room.id })
     }
 
-    const held = await occupancy(req, found as Room[], startTime, endTime)
     // The party the stay brings, the guest counted.
     const guestCount = (Array.isArray(data.party) ? data.party.length : 0) + 1
+    const stayType = await stayTypeOf(req, stayTypeId)
     // A room that offers the stay's type first, else any room free: the
     // coordinator settles the room, and the type, when confirming.
-    const free = (candidate: StayRoom) =>
-      (held.get(String(candidate.id)) ?? 0) +
-        unitsIn(candidate as Room, guestCount) <=
-      (candidate.quantity ?? 1)
     const offers = (candidate: StayRoom) =>
       ((candidate.services ?? []) as unknown[]).some(
         (service) => String(idOf(service)) === String(stayTypeId),
       )
-    const room =
-      found.find((candidate) => offers(candidate) && free(candidate)) ??
-      found.find(free)
+    let room: StayRoom | undefined
+    for (const candidate of [
+      ...found.filter(offers),
+      ...found.filter((each) => !offers(each)),
+    ]) {
+      const fits = await roomFits(req, {
+        endTime,
+        guestCount,
+        roomId: candidate.id,
+        startTime,
+        stayType,
+      })
+      if (fits) {
+        room = candidate
+        break
+      }
+    }
     if (!room) {
       throw refuse(
         409,

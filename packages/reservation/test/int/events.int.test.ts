@@ -3476,6 +3476,71 @@ describe('lodging', () => {
     await expect(stay(0, 4)).resolves.toBeTruthy()
     await expect(stay(1, 3)).rejects.toThrow(/No room is available/)
   })
+
+  it('keeps a stay type’s buffer times free around a stay, as the plugin’s own check does', async () => {
+    const member = await createUser([])
+    const req = () => createPayloadRequest({ user: member as never, payload })
+    const snapshot = await freezeWaiver(await req(), waiverId)
+    const tidied = await payload.create({
+      collection: 'stay-types',
+      data: {
+        active: true,
+        bufferTimeAfter: 60,
+        duration: 60,
+        name: `Tidied ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    try {
+      const cottage = await payload.create({
+        collection: 'locations',
+        data: { name: `Cottage ${stamp}`, slug: `cottage-${stamp}` } as never,
+        overrideAccess: true,
+      })
+      await payload.create({
+        collection: 'stay-rooms',
+        data: {
+          active: true,
+          location: cottage.id,
+          name: `Cottage room ${stamp}`,
+          quantity: 1,
+          services: [tidied.id],
+        } as never,
+        overrideAccess: true,
+      })
+      const start = new Date(Date.now() + 3300 * HOUR).getTime()
+      // Booked with a registration, so only the count under the lock decides.
+      const stay = async (from: number, to: number) =>
+        placeStay({
+          context: { skipReservationHooks: true },
+          data: {
+            customer: member.id,
+            party: [],
+            payment: { amountAgreed: 0, currency: 'usd' },
+            purpose: 'family-visit',
+            waiverAccepted: true,
+          },
+          endTime: new Date(start + to * HOUR).toISOString(),
+          locationId: cottage.id,
+          req: await req(),
+          startTime: new Date(start + from * HOUR).toISOString(),
+          stayTypeId: tidied.id,
+          waiverSnapshotId: snapshot.id,
+        })
+
+      await stay(0, 48)
+      // The hour after the first stay is kept for the room to be made ready.
+      await expect(stay(48, 96)).rejects.toThrow(/No room is available/)
+      await expect(stay(49, 96)).resolves.toBeTruthy()
+    } finally {
+      await payload.update({
+        collection: 'stay-types',
+        data: { active: false } as never,
+        id: tidied.id,
+        overrideAccess: true,
+      })
+    }
+  })
   it('counts the people in a room shared by the bed, on every path that places or grows a stay', async () => {
     const member = await createUser([])
     const req = () => createPayloadRequest({ user: member as never, payload })
