@@ -11,6 +11,7 @@ import { fieldAffectsData } from 'payload/shared'
 import config from '../../dev/standalone.config'
 import { deleteExpiredSubmissions } from '../../src/forms/routing'
 import { contentOptions } from '../../src/options'
+import { withOverride } from '../../src/records/options'
 import { CONTENT_REGISTRY_KEY } from '../../src/registry'
 import { CONTENT_SLUGS } from '../../src/slugs'
 
@@ -277,6 +278,39 @@ describe('the module’s reads, under the app’s slugs', () => {
     expect(
       read.byline?.map((each) => (each as { name?: string }).name),
     ).toEqual([`Person ${stamp}`])
+  })
+
+  it('takes the app’s field and hook on the posts beside its own', async () => {
+    const names = (
+      collection(slugs().posts) as unknown as {
+        flattenedFields: { name: string }[]
+      }
+    ).flattenedFields.map((field) => field.name)
+    expect(names).toEqual(
+      expect.arrayContaining(['reviewedBy', 'title', 'kind', 'path', 'byline']),
+    )
+    const story = await payload.create({
+      collection: slugs().posts as 'posts',
+      data: {
+        content: text('Reviewed.'),
+        reviewedBy: '  Editorial board ',
+        slug: `reviewed-${stamp}`,
+        title: `Reviewed ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    // The site's hook trimmed it, and the plugin's still stored the path.
+    expect((story as { reviewedBy?: string }).reviewedBy).toBe(
+      'Editorial board',
+    )
+    expect(story.path).toBe(`articles/reviewed-${stamp}`)
+    // The slug is the `slugs` option's, never an override's.
+    await expect(
+      withOverride({ slug: 'tags', fields: [] }, ({ defaultCollection }) => ({
+        ...defaultCollection,
+        slug: 'labels',
+      })),
+    ).rejects.toThrow(/renames it "labels"/)
   })
 
   it('routes and expires a submission by the form it reads from the app’s forms', async () => {

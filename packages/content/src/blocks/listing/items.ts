@@ -84,7 +84,7 @@ const selectOf = (entry: ListableEntry): Record<string, true> | undefined => {
     entry.fields.schedule?.end,
     entry.fields.coordinates,
     entry.fields.kind,
-    entry.fields.location,
+    ...[entry.fields.location ?? []].flat(),
     entry.fields.readerLink,
     entry.fields.timeZone,
   ]
@@ -200,9 +200,10 @@ export const toListingItem = (
         : undefined,
     ...(entry.imagesFromSizes ? { imageFromSizes: true as const } : {}),
     kind: kindOf(entry, document),
-    location: entry.fields.location
-      ? text(at(document, entry.fields.location))
-      : undefined,
+    location: [entry.fields.location ?? []]
+      .flat()
+      .map((path) => text(at(document, path)))
+      .find(Boolean),
     schedule: start
       ? {
           end: entry.fields.schedule?.end

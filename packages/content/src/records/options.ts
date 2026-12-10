@@ -27,7 +27,7 @@ export const withOverride = async (
     : defaultCollection
   if (collection.slug !== defaultCollection.slug) {
     throw new Error(
-      `editorial records: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
+      `content: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
     )
   }
   return collection

@@ -112,6 +112,26 @@ export default buildConfig({
         reindexSearch: signedIn,
       },
       notify: { legal: () => [] },
+      // The app's own field and hook on the posts, beside the plugin's.
+      overrides: {
+        posts: ({ defaultCollection }) => ({
+          ...defaultCollection,
+          fields: [
+            ...defaultCollection.fields,
+            { name: 'reviewedBy', type: 'text' },
+          ],
+          hooks: {
+            ...defaultCollection.hooks,
+            beforeChange: [
+              ...(defaultCollection.hooks?.beforeChange ?? []),
+              ({ data }) => ({
+                ...data,
+                reviewedBy: data.reviewedBy?.trim() || null,
+              }),
+            ],
+          },
+        }),
+      },
       albums: { staticDir: path.resolve(dirname, 'album-photos') },
       preview: { secret: 'standalone-preview' },
       records,

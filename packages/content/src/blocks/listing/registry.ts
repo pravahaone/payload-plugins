@@ -52,8 +52,11 @@ type ListableFields = {
   coordinates?: string
   /** The item's kind as a stored value, which a map pins with its icon from `kinds`. */
   kind?: string
-  /** Where the item is: a path to a related document's name, read at depth one (`location.name`). */
-  location?: string
+  /**
+   * Where the item is: a path to a related document's name, read at depth
+   * one (`location.name`), or several, the first that names something.
+   */
+  location?: string | readonly string[]
   /** Where a reader goes from a collection without an address, as `readerLinkField` makes it. */
   readerLink?: string
   /**

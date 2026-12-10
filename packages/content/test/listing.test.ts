@@ -335,6 +335,23 @@ describe('what a listing hands a map', () => {
     ).toBeUndefined()
   })
 
+  it('names where an item is by the first of its paths that says', () => {
+    const events = {
+      collection: 'events',
+      fields: { location: ['venue', 'location.name'], title: 'title' },
+      label: 'x',
+    }
+    const at = (event: Record<string, unknown>) =>
+      toListingItem(payload, events, { id: 1, title: 'Fair', ...event }, 'en')
+        ?.location
+    expect(
+      at({ location: { name: 'Community Center' }, venue: 'Side Hall' }),
+    ).toBe('Side Hall')
+    expect(at({ location: { name: 'Community Center' }, venue: '' })).toBe(
+      'Community Center',
+    )
+  })
+
   it('hands the map view the base map’s style and the worker, and no other view', () => {
     expect(listingContext(payload, { view: 'map' }, 'en')).toEqual({
       map: {

@@ -114,6 +114,35 @@ global the plugin installs, and the two it reaches for (`media`, `users`),
 can be renamed, and everything the plugin reads goes through that map;
 `editorialRecords` takes its slugs from it.
 
+## Add to the plugin's collections
+
+`overrides` takes a function per collection the plugin installs (`pages`,
+`posts`, `tags`, `legalDocuments`, `albums`, `albumPhotos`), in the shape
+Payload's ecommerce plugin takes: the plugin's own collection in, the
+collection as you want it out. Spread what the plugin set, so its fields,
+hooks and access keep doing their work:
+
+```ts
+content({
+  // …
+  overrides: {
+    posts: ({ defaultCollection }) => ({
+      ...defaultCollection,
+      fields: [
+        ...defaultCollection.fields,
+        { name: 'reviewedBy', type: 'text' },
+      ],
+    }),
+  },
+})
+```
+
+What the function returns is the collection, so one that drops a field or
+a hook the plugin set loses what it did. The slug is `slugs`', and an
+override that renames a collection is refused at boot. A field you add is
+a schema change of your own and needs its migration. The editorial
+records take `records.overrides`; the header and footer take none.
+
 ## Decide who publishes
 
 Pages, posts, albums, legal documents and the editorial records `content()`

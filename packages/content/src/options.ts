@@ -19,7 +19,10 @@ import {
 } from './blocks/listing/base-map'
 import type { LegalPolicy } from './legal/policy'
 import { bylineMode, type BylineMode } from './lib/format-byline'
-import type { EditorialRecordsOptions } from './records/options'
+import type {
+  EditorialRecordsOptions,
+  RecordCollectionOverride,
+} from './records/options'
 import {
   CONTENT_OPTIONS_KEY,
   resolveContentSlugs,
@@ -151,6 +154,19 @@ export type ContentOptions = {
   /** Who is told, by address, that a published legal document no longer says what is so (`legal`). */
   notify: { legal: Recipients }
   /**
+   * The plugin's collections as the site would have them, slug aside:
+   * `({ defaultCollection }) => CollectionConfig`, as Payload's ecommerce
+   * plugin takes. The editorial records' are `records.overrides`.
+   */
+  overrides?: {
+    albumPhotos?: RecordCollectionOverride
+    albums?: RecordCollectionOverride
+    legalDocuments?: RecordCollectionOverride
+    pages?: RecordCollectionOverride
+    posts?: RecordCollectionOverride
+    tags?: RecordCollectionOverride
+  }
+  /**
    * The module serving a site path the site keeps for it, by the module's
    * name (core's `reservedPathOwner` under Pravaha); a page or a redirect
    * cannot take it. None keeps the module's own paths alone.
@@ -184,6 +200,7 @@ export type ResolvedContentOptions = {
   legal: { policy: LegalPolicy | undefined }
   map: BaseMap
   notify: ContentOptions['notify']
+  overrides: NonNullable<ContentOptions['overrides']>
   preview: { secret: string }
   records: NonNullable<ContentOptions['records']>
   reservedPathOwner: ContentOptions['reservedPathOwner']
@@ -212,6 +229,7 @@ export const resolveContentOptions = (
   legal: { policy: options.legal?.policy },
   map: resolveBaseMap(options.map),
   notify: options.notify ?? { legal: () => [] },
+  overrides: options.overrides ?? {},
   preview: { secret: options.preview?.secret ?? '' },
   records: options.records ?? {},
   reservedPathOwner: options.reservedPathOwner,

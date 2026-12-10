@@ -70,7 +70,7 @@ import {
 import { formBuilder } from './plugins/form-builder'
 import { redirects } from './plugins/redirects'
 import { seo } from './plugins/seo'
-import type { EditorialRecordsConfig } from './records/options'
+import { withOverride, type EditorialRecordsConfig } from './records/options'
 import { editorialRecords, sanitizeOptions } from './records/plugin'
 import { contentRegistry, registerAfterPlugins } from './registry'
 import { CONTENT_PERMISSIONS } from './roles'
@@ -164,7 +164,7 @@ const blocksOf = (
 export const contentPlugin = definePlugin<ContentOptions>({
   slug: CONTENT_PLUGIN_SLUG,
   order: PLUGIN_ORDER.content,
-  plugin: ({ config: payloadConfig, options, plugins }) => {
+  plugin: async ({ config: payloadConfig, options, plugins }) => {
     requirePermissions('content', CONTENT_PERMISSIONS, options.access)
     requireRecipients('content', ['legal'], options.notify)
     const resolved = resolveContentOptions(options)
@@ -184,22 +184,35 @@ export const contentPlugin = definePlugin<ContentOptions>({
       installListing(payloadConfig)
       widenAddressedAfterPlugins(payloadConfig)
     }
+    const { overrides } = resolved
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      pages({
-        blocks: blocksOf(payloadConfig, 'page', under, blocks),
-        slugs,
-      }),
-      posts({
-        blocks: blocksOf(payloadConfig, 'post', under, blocks),
-        byline: resolved.byline.posts,
-        kinds: POST_KINDS,
-        slugs,
-      }),
-      tags(slugs),
-      legalDocuments(slugs, { policy: Boolean(resolved.legal.policy) }),
-      albums(slugs),
-      albumPhotos({ slugs, staticDir: resolved.albums.staticDir }),
+      await withOverride(
+        pages({
+          blocks: blocksOf(payloadConfig, 'page', under, blocks),
+          slugs,
+        }),
+        overrides.pages,
+      ),
+      await withOverride(
+        posts({
+          blocks: blocksOf(payloadConfig, 'post', under, blocks),
+          byline: resolved.byline.posts,
+          kinds: POST_KINDS,
+          slugs,
+        }),
+        overrides.posts,
+      ),
+      await withOverride(tags(slugs), overrides.tags),
+      await withOverride(
+        legalDocuments(slugs, { policy: Boolean(resolved.legal.policy) }),
+        overrides.legalDocuments,
+      ),
+      await withOverride(albums(slugs), overrides.albums),
+      await withOverride(
+        albumPhotos({ slugs, staticDir: resolved.albums.staticDir }),
+        overrides.albumPhotos,
+      ),
     ]
     // The `access` selects offer every audience, which the app finishes
     // declaring only once every plugin has run.
