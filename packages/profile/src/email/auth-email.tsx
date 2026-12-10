@@ -69,7 +69,7 @@ export const AuthEmail = ({
     Link,
     Paragraph,
   } = emailKit(context)
-  const strings = profileEmailMessages(context.site.locale)
+  const strings = profileEmailMessages(context.site.locale, context.messages)
   const copy = strings.messages[kind]
   const all = { ...values, site: context.site.name }
   const text = (template: string) =>
@@ -138,7 +138,9 @@ export const renderAuthEmail = async (
   const { html, text } = await renderEmail(
     <AuthEmail context={context} {...props} />,
   )
-  const copy = profileEmailMessages(locale).messages[props.kind]
+  const copy = profileEmailMessages(locale, context.messages).messages[
+    props.kind
+  ]
   return {
     html,
     subject: formatMessage(locale, copy.subject, {

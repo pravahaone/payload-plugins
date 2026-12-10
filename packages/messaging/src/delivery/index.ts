@@ -17,7 +17,7 @@ export { emailSender } from './sender'
 export { sendSms, smsConfigured } from './sms'
 export { smsSegments } from '../sms/segments'
 export type { BatchMessage } from './bulk/types'
-export { messagingOptions } from '../options'
+export { messagingOptions, type AppMessages } from '../options'
 // The ICU formatter the email kit words its messages with, for a module
 // that words a sentence on the server and does not depend on the kit.
-export { formatMessage } from '../email/messages'
+export { formatMessage, withAppMessages } from '../email/messages'

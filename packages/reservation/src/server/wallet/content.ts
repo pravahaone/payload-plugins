@@ -97,7 +97,7 @@ export const ticketPass = async ({
     location: location as null | { name: string },
     venue: event.venue,
   })
-  const { site, theme } = await siteEmailContext(payload, locale)
+  const { messages, site, theme } = await siteEmailContext(payload, locale)
   const member =
     typeof registration.customer === 'object' && registration.customer
       ? registration.customer
@@ -133,7 +133,7 @@ export const ticketPass = async ({
     event: { id: String(event.id), title: event.title },
     guests: 1 + (registration.party ?? []).length,
     holder,
-    labels: reservationEmailMessages(locale).labels,
+    labels: reservationEmailMessages(locale, messages).labels,
     locale,
     organization: site.name,
     scanUrl: `${payload.config.serverURL}${scanPath(code)}`,

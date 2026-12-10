@@ -6,7 +6,8 @@
  */
 export { emailTheme, type MailTheme } from './theme'
 export type { EmailContext } from './context'
-export { emailMessages, formatMessage } from './messages'
+export type { AppMessages } from '../options'
+export { emailMessages, formatMessage, withAppMessages } from './messages'
 export { renderEmail } from './render'
 export { CONTENT_WIDTH, NewsletterFooter } from './components/layout'
 export { Heading, Link, Paragraph } from './components/typography'

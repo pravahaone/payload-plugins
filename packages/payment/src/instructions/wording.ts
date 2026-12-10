@@ -1,26 +1,21 @@
 import { formatMessage } from '@pravahaone/payload-messaging/server'
 
-import en from '../../messages/en.json' with { type: 'json' }
-import es from '../../messages/es.json' with { type: 'json' }
 import type {
   PaymentInstruction,
   PaymentMethod,
   PaymentPurpose,
 } from '../lib/payment-methods'
+import { paymentMessagesIn, type PaymentMessages } from '../messages'
 import type { Payee } from '../options'
 
-type Words = (typeof en)['payment']
-
-const WORDS: Record<string, Words> = {
-  en: en.payment,
-  es: es.payment,
-}
+type Words = PaymentMessages['payment']
 
 /**
  * Returns the plugin's strings for ways to pay in a locale; English where it
  * ships none.
  */
-const paymentWords = (locale: string): Words => WORDS[locale] ?? en.payment
+const paymentWords = (locale: string): Words =>
+  paymentMessagesIn(locale).payment
 
 /**
  * A row of the `payment-instructions` global as it is stored: the method, and the fields that are true of it. Few are

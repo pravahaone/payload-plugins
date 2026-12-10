@@ -47,7 +47,7 @@ export const ConfirmSubscriptionEmail = ({
   const { AccountFooter, ActionButton, Heading, Layout, Link, Paragraph } =
     emailKit(context)
   const { locale } = context.site
-  const strings = newsletterEmailMessages(locale)
+  const strings = newsletterEmailMessages(locale, context.messages)
   const copy = strings.confirm
   const values = {
     email,
@@ -100,7 +100,7 @@ export const sendConfirmSubscriptionEmail = async (
     html,
     subject: formatMessage(
       locale,
-      newsletterEmailMessages(locale).confirm.subject,
+      newsletterEmailMessages(locale, context.messages).confirm.subject,
       {
         site: context.site.name,
       },

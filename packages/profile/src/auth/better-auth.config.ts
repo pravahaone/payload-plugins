@@ -161,6 +161,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
               emailLocaleFor(payload, { preferred: preferredOf(user) }),
               'secondFactorCode',
               { code: otp },
+              messagingOptions(payload).messages,
             ),
             to: phoneNumber,
           })
@@ -193,6 +194,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
           }),
           'verifyPhone',
           { code },
+          messagingOptions(payload).messages,
         ),
         to,
       })

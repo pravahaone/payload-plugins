@@ -2,6 +2,7 @@ import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest, TaskConfig, TypedLocale } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
+import { messagingOptions } from '@pravahaone/payload-messaging/server'
 import { publishedWhere } from '@pravahaone/shared/payload'
 
 import { digestContent, excerptOf, type DigestItem } from '../digests/compose'
@@ -182,7 +183,10 @@ export const collectDigestsTask = (
         }
         if (items.length === 0) continue
 
-        const strings = newsletterEmailMessages(locale).digest
+        const strings = newsletterEmailMessages(
+          locale,
+          messagingOptions(payload).messages,
+        ).digest
         const values = {
           count: items.length,
           since,

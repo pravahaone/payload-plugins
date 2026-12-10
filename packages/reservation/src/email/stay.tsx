@@ -226,7 +226,7 @@ export const sendStayEmail = async ({
     ? wanted
     : defaultLocaleOf(payload)
   const context = await siteEmailContext(payload, locale)
-  const messages = reservationEmailMessages(locale)
+  const messages = reservationEmailMessages(locale, context.messages)
   const strings = messages.stays.labels
   const shared = messages.labels
   const copy = messages.stays.messages[kind]

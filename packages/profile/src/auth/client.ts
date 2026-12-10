@@ -17,10 +17,12 @@ import { requestLanguage } from '@pravahaone/shared'
 
 import { USER_ADDITIONAL_FIELDS } from '../lib/additional-fields'
 
-// The server words its errors in the page's language.
+// The server words its errors in the page's language, `Content-Language`.
 const sendLanguage = (headers: Headers) => {
   const language = requestLanguage()
-  if (language) headers.set('Accept-Language', language)
+  if (!language) return
+  headers.set('Accept-Language', language)
+  headers.set('Content-Language', language)
 }
 
 /**

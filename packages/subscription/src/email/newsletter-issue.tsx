@@ -56,8 +56,8 @@ export const NewsletterIssue = ({
   unsubscribeUrl,
 }: NewsletterIssueProps) => {
   const { Layout } = emailKit(context)
-  const { site, theme } = context
-  const strings = emailMessages(site.locale).newsletter
+  const { messages, site, theme } = context
+  const strings = emailMessages(site.locale, messages).newsletter
   const small = {
     color: theme.colors['ink-muted'],
     fontFamily: theme.fonts.body,
@@ -73,6 +73,7 @@ export const NewsletterIssue = ({
         email && unsubscribeUrl ? (
           <NewsletterFooter
             email={email}
+            messages={messages}
             preferencesUrl={preferencesUrl}
             site={site}
             theme={theme}

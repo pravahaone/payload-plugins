@@ -5,7 +5,11 @@ import Bowser from 'bowser'
 
 import type { BasePayload } from 'payload'
 
-import { formatMessage } from '@pravahaone/payload-messaging/email'
+import {
+  formatMessage,
+  type AppMessages,
+} from '@pravahaone/payload-messaging/email'
+import { messagingOptions } from '@pravahaone/payload-messaging/server'
 import { formatDateTime, readerZoneOf } from '@pravahaone/shared'
 
 import { emailLocaleFor } from '../email/context'
@@ -120,8 +124,9 @@ export const newDeviceNoticePlugin = ({
 export const describeDevice = (
   locale: string,
   userAgent: string | undefined,
+  app?: AppMessages,
 ): string => {
-  const strings = profileEmailMessages(locale).device
+  const strings = profileEmailMessages(locale, app).device
   if (!userAgent) return strings.unknown
   const parsed = Bowser.parse(userAgent)
   const browser = parsed.browser.name
@@ -181,7 +186,11 @@ const sendNewDeviceNotice = async (
     url: `${payload.config.serverURL}/${locale}/login/forgot-password`,
     values: {
       ...(ipAddress ? { address: ipAddress } : {}),
-      device: describeDevice(locale, userAgent),
+      device: describeDevice(
+        locale,
+        userAgent,
+        messagingOptions(payload).messages,
+      ),
       when,
     },
   })

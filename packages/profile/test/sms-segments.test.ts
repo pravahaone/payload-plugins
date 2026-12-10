@@ -33,3 +33,17 @@ describe('code messages', () => {
     }
   }
 })
+
+describe("an app's own code messages", () => {
+  it('word a language the plugin does not ship, English where a key is missing', () => {
+    const app = {
+      sms: { de: { profile: { verifyPhone: 'Ihr Code lautet {code}.' } } },
+    }
+    expect(smsBody('de', 'verifyPhone', { code: '123456' }, app)).toBe(
+      'Ihr Code lautet 123456.',
+    )
+    expect(smsBody('de', 'secondFactorCode', { code: '123456' }, app)).toBe(
+      smsBody('en', 'secondFactorCode', { code: '123456' }),
+    )
+  })
+})

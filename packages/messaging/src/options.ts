@@ -12,6 +12,18 @@ export type SiteIdentity = (
 ) => Promise<{ address?: null | string; name?: null | string }>
 
 /**
+ * An app's own strings for mail and text messages, by kind, then locale,
+ * then the plugin that sends them (`messaging` for the mail's header and
+ * footer): a language the plugins do not ship, or a string reworded. Each
+ * is in the shape of that plugin's English file, and a key it leaves out
+ * reads the plugin's own, else English.
+ */
+export type AppMessages = {
+  email?: Record<string, Record<string, object>>
+  sms?: Record<string, Record<string, object>>
+}
+
+/**
  * What the plugin is told, once, by whoever installs it; every provider
  * arrives as an adapter with its own credentials, and the transactional one
  * is Payload's own `config.email`.
@@ -28,6 +40,8 @@ export type MessagingOptions = {
     /** A directory every message is also written to as JSON, for tests; it holds live credentials, so development only. */
     sink?: string
   }
+  /** Strings over the plugins' own for mail and text messages, as `AppMessages` describes; Payload's `i18n.translations` stays the admin panel's. */
+  messages?: AppMessages
   /** The site as a message names it and the look mail wears. */
   site?: {
     /** Read at send time, so an editor's rename reaches the next message: the name where `name` gives none, and the sender's name and address where `mail.sender` gives none. */
@@ -47,6 +61,7 @@ export type ResolvedMessagingOptions = {
     sender: { address: string | undefined; name: string | undefined }
     sink: string | undefined
   }
+  messages: AppMessages
   site: {
     identity: SiteIdentity | undefined
     /** The look mail wears at a moment. */
@@ -68,6 +83,7 @@ export const resolveMessagingOptions = (
     },
     sink: options.mail?.sink?.trim() || undefined,
   },
+  messages: options.messages ?? {},
   site: {
     identity: options.site?.identity,
     look: lookOf(options.site?.theme),

@@ -52,13 +52,22 @@ type EmailKit = {
  * for the tree being rendered to a string, and there is no reconciliation
  * to keep them stable across.
  */
-export const emailKit = ({ site, theme }: EmailContext): EmailKit => ({
+export const emailKit = ({
+  messages,
+  site,
+  theme,
+}: EmailContext): EmailKit => ({
   Layout: (props) => <EmailLayout {...props} site={site} theme={theme} />,
   AccountFooter: (props) => (
-    <AccountFooter {...props} site={site} theme={theme} />
+    <AccountFooter {...props} messages={messages} site={site} theme={theme} />
   ),
   NewsletterFooter: (props) => (
-    <NewsletterFooter {...props} site={site} theme={theme} />
+    <NewsletterFooter
+      {...props}
+      messages={messages}
+      site={site}
+      theme={theme}
+    />
   ),
   RichText: (props) => <RichText {...props} site={site} theme={theme} />,
   Heading: (props) => <Heading {...props} theme={theme} />,

@@ -6,6 +6,7 @@ import type {
 } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
+import { messagingOptions } from '@pravahaone/payload-messaging/server'
 import { formatDateTime, idOf, readerZoneOf } from '@pravahaone/shared'
 
 import { emailLocaleFor } from '../email/context'
@@ -80,7 +81,10 @@ export const sendSignInAddedNotice = async (
     )
     // An added address signs in only once it is made the sign-in address,
     // so its mail does not call it a way in.
-    const names = profileEmailMessages(locale).signInMethod
+    const names = profileEmailMessages(
+      locale,
+      messagingOptions(payload).messages,
+    ).signInMethod
     const message: Pick<AuthMessage, 'kind' | 'url' | 'values'> =
       added.kind === 'address'
         ? {

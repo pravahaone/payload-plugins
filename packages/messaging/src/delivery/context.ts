@@ -14,7 +14,7 @@ export const siteEmailContext = async (
   payload: BasePayload,
   locale: string,
 ): Promise<EmailContext> => {
-  const { site } = messagingOptions(payload)
+  const { messages, site } = messagingOptions(payload)
   const url = payload.config.serverURL
   let name = site.name ?? (url ? new URL(url).host : '')
   if (site.identity && !site.name) {
@@ -28,6 +28,7 @@ export const siteEmailContext = async (
     }
   }
   return {
+    messages,
     site: { locale, name, url },
     theme: emailTheme(site.look(new Date())),
   }

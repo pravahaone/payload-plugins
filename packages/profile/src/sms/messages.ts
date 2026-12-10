@@ -1,4 +1,8 @@
-import { formatMessage } from '@pravahaone/payload-messaging/server'
+import {
+  formatMessage,
+  withAppMessages,
+  type AppMessages,
+} from '@pravahaone/payload-messaging/server'
 
 // The attribute is what Node's own loader asks of a JSON module, so the
 // built package loads without a bundler.
@@ -13,9 +17,18 @@ const MESSAGES: Record<string, ProfileSmsMessages> = {
   es,
 }
 
-/** A text message's body in the recipient's locale, English when unknown. */
+/**
+ * Returns a text message's body in the recipient's locale, under the app's own
+ * wording, English when unknown.
+ */
 export const smsBody = (
   locale: string,
   kind: SmsKind,
   values: { code: string },
-): string => formatMessage(locale, (MESSAGES[locale] ?? en)[kind], values)
+  app?: AppMessages,
+): string =>
+  formatMessage(
+    locale,
+    withAppMessages(MESSAGES, locale, app?.sms?.[locale]?.profile)[kind],
+    values,
+  )

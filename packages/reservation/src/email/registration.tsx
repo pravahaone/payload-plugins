@@ -321,7 +321,7 @@ export const sendRegistrationEmail = async ({
   if (!to) return
   const locale = guestLocale(payload, registration)
   const context = await siteEmailContext(payload, locale)
-  const strings = reservationEmailMessages(locale)
+  const strings = reservationEmailMessages(locale, context.messages)
   const labels = strings.labels
   // A visitor has no account pages, so where a moment's words send a
   // member to them, the visitor's own are read.

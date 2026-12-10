@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { authDictionaries } from '../src/auth/error-language'
+import type { SanitizedConfig } from 'payload'
+
+import { authDictionaries, errorLanguage } from '../src/auth/error-language'
 
 describe("Better Auth's error dictionaries", () => {
-  it("are Better Auth's own, under Payload's codes too", () => {
+  it("are Better Auth's own", () => {
     const dictionaries = authDictionaries({})
     expect(dictionaries.es?.INVALID_EMAIL_OR_PASSWORD).toBeTruthy()
-    expect(dictionaries['bn-IN']).toBe(dictionaries.bn)
-    expect(dictionaries['bn-BD']).toBe(dictionaries.bn)
+    expect(dictionaries.de?.INVALID_EMAIL_OR_PASSWORD).toBeTruthy()
     expect(dictionaries.ta).toBeUndefined()
   })
 
@@ -21,5 +22,38 @@ describe("Better Auth's error dictionaries", () => {
     expect(dictionaries.ta).toEqual({
       INVALID_EMAIL_OR_PASSWORD: 'தவறான விவரங்கள்',
     })
+  })
+})
+
+describe('the language a refusal is worded in', () => {
+  // An admin panel in English and Spanish.
+  const config = {
+    cookiePrefix: 'payload',
+    i18n: { fallbackLanguage: 'en', supportedLanguages: { en: {}, es: {} } },
+  } as unknown as SanitizedConfig
+  const dictionaries = authDictionaries({ ta: { USER_NOT_FOUND: 'இல்லை' } })
+  const languageOf = (headers: Record<string, string>) =>
+    errorLanguage(config, new Headers(headers), dictionaries)
+
+  it('is the page’s, over the admin panel’s cookie', () => {
+    expect(
+      languageOf({ 'content-language': 'es', cookie: 'payload-lng=en' }),
+    ).toBe('es')
+  })
+
+  it('is the page’s in a language the admin panel does not offer', () => {
+    expect(
+      languageOf({ 'accept-language': 'de', 'content-language': 'de' }),
+    ).toBe('de')
+    expect(languageOf({ 'content-language': 'de-AT' })).toBe('de')
+    expect(languageOf({ 'content-language': 'ta' })).toBe('ta')
+  })
+
+  it('is Payload’s where the request names no page, or one no dictionary has', () => {
+    expect(languageOf({ cookie: 'payload-lng=es' })).toBe('es')
+    expect(languageOf({ 'accept-language': 'de' })).toBe('en')
+    expect(
+      languageOf({ 'content-language': 'xx', cookie: 'payload-lng=es' }),
+    ).toBe('es')
   })
 })

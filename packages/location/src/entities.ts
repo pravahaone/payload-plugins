@@ -6,6 +6,7 @@ import { isEncrypted } from '@pravahaone/payload-fields/encrypted'
 import { formatMessage } from '@pravahaone/payload-messaging/server'
 import { idOf } from '@pravahaone/shared'
 
+import { locationMessages, type LocationMessages } from './messages'
 import { LEGAL_ENTITIES_SLUG, LOCATIONS_SLUG } from './slugs'
 import type { LegalEntity, Location } from './types'
 
@@ -165,19 +166,10 @@ export const organizationIdentity = async (
   }
 }
 
-type TaxWords = (typeof import('../messages/en.json'))['location']['taxStatus']
-
-const TAX_WORDS: Record<string, () => Promise<{ default: unknown }>> = {
-  en: () => import('../messages/en.json', { with: { type: 'json' } }),
-  es: () => import('../messages/es.json', { with: { type: 'json' } }),
-}
-
-const taxWords = async (locale: string): Promise<TaxWords> =>
-  (
-    (await (TAX_WORDS[locale] ?? TAX_WORDS.en!)()).default as {
-      location: { taxStatus: TaxWords }
-    }
-  ).location.taxStatus
+const taxWords = async (
+  locale: string,
+): Promise<LocationMessages['location']['taxStatus']> =>
+  ((await locationMessages(locale)) as LocationMessages).location.taxStatus
 
 /**
  * What a legal entity says of its tax status to a reader: its own sentence where it wrote one, else the plugin's wording of a

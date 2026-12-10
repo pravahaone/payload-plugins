@@ -1,3 +1,8 @@
+import {
+  withAppMessages,
+  type AppMessages,
+} from '@pravahaone/payload-messaging/server'
+
 import en from '../../messages/email/en.json' with { type: 'json' }
 import es from '../../messages/email/es.json' with { type: 'json' }
 import { paymentTimingOf } from '../lib/payment-timing'
@@ -10,13 +15,16 @@ const MESSAGES: Record<string, ReservationEmailMessages> = {
 }
 
 /**
- * The strings the module's registration messages are written in, by
- * locale, falling back to English. Kept apart from the UI strings in
- * `../messages.ts`, which the browser bundle carries.
+ * Returns the plugin's email strings in `locale`, under the app's own (the
+ * messaging plugin's `messages` option), falling back to English. They are kept
+ * apart from the UI strings in `../messages.ts`, which the browser bundle
+ * carries.
  */
 export const reservationEmailMessages = (
   locale: string,
-): ReservationEmailMessages => MESSAGES[locale] ?? en
+  app?: AppMessages,
+): ReservationEmailMessages =>
+  withAppMessages(MESSAGES, locale, app?.email?.[locale]?.reservation)
 
 /**
  * Returns, in the reader's words, when the money a booking was paid with moves,

@@ -9,6 +9,7 @@ import {
   deliverEmail,
   formatMessage,
   siteEmailContext,
+  withAppMessages,
 } from '@pravahaone/payload-messaging/server'
 
 import en from '../../messages/email/en.json' with { type: 'json' }
@@ -21,7 +22,7 @@ type Words = (typeof en)['reportNotFound']
 
 // The email strings, kept apart from the page strings the browser bundle
 // carries.
-const WORDS: Record<string, { reportNotFound: Words }> = {
+const WORDS: Record<string, typeof en> = {
   en,
   es,
 }
@@ -96,8 +97,12 @@ export const sendReportNotFoundEmail = async ({
   const locale = isSiteLocale(payload, preferred)
     ? preferred
     : defaultLocaleOf(payload)
-  const words = (WORDS[locale] ?? en).reportNotFound
   const context = await siteEmailContext(payload, locale)
+  const words = withAppMessages(
+    WORDS,
+    locale,
+    context.messages?.email?.[locale]?.payment,
+  ).reportNotFound
   const { html, text } = await renderEmail(
     <ReportNotFound
       accountUrl={`${payload.config.serverURL}/${locale}/account`}

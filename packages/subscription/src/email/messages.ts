@@ -1,3 +1,8 @@
+import {
+  withAppMessages,
+  type AppMessages,
+} from '@pravahaone/payload-messaging/server'
+
 import en from '../../messages/email/en.json' with { type: 'json' }
 import es from '../../messages/email/es.json' with { type: 'json' }
 
@@ -9,10 +14,13 @@ const MESSAGES: Record<string, NewsletterEmailMessages> = {
 }
 
 /**
- * The strings the module's transactional messages are written in, by
- * locale, falling back to English. Kept apart from the UI strings in
- * `../messages.ts`, which are merged into the browser's next-intl bundle.
+ * Returns the strings of the plugin's emails in `locale`, under the app's own
+ * (the messaging plugin's `messages` option), falling back to English. Kept
+ * apart from the page strings in `../messages.ts`, which are merged into the
+ * browser's next-intl messages.
  */
 export const newsletterEmailMessages = (
   locale: string,
-): NewsletterEmailMessages => MESSAGES[locale] ?? en
+  app?: AppMessages,
+): NewsletterEmailMessages =>
+  withAppMessages(MESSAGES, locale, app?.email?.[locale]?.subscription)

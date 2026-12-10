@@ -125,6 +125,49 @@ the languages your config enables. The strings a page shows are in the
 your app merges them into its own messages. A language a plugin does not
 ship falls back to English.
 
+The plugins ship their strings in English and Spanish. Your app adds a
+language, or rewords a string, in its own files, and a key it leaves out
+reads the plugin's string, else English:
+
+- **Admin panel:** Payload's `i18n.translations` in your config, under the
+  plugin's namespace. Your value for a key wins over the plugin's.
+- **Pages:** one message file of your own per language, merged last over
+  the plugins' messages in next-intl's request config.
+- **Mail and text messages:** the messaging plugin's `messages` option, by
+  kind, locale and plugin. Each plugin's part has the shape of its
+  `messages/email/en.json` or `messages/sms/en.json`; the mail's header and
+  footer are `messaging`, in the shape of its `messages/en.json`.
+- **Better Auth's error messages:** the profile plugin's `auth.translations`,
+  for a language Better Auth has no dictionary for.
+
+```ts
+// src/i18n/request.ts
+import { getRequestConfig } from 'next-intl/server'
+import { deepMergeWithSourceArrays } from 'payload/shared'
+
+import { profileMessages } from '@pravahaone/payload-profile/messages'
+
+const OWN: Record<string, () => Promise<{ default: object }>> = {
+  de: () => import('../../messages/de.json'),
+}
+
+export default getRequestConfig(async ({ requestLocale }) => {
+  const locale = (await requestLocale) ?? 'en'
+  const own = (await OWN[locale]?.())?.default ?? {}
+  const messages = deepMergeWithSourceArrays(await profileMessages(locale), own)
+  return { locale, messages }
+})
+```
+
+```ts
+// payload.config.ts
+import deEmail from './messages/email/de.json' with { type: 'json' }
+
+messagingPlugin({ messages: { email: { de: deEmail } } })
+```
+
+Here `messages/email/de.json` holds `{ "profile": { … }, "messaging": { … } }`.
+
 An endpoint never returns an English sentence for a refusal. It returns a
 message key, and the page words it in the reader's language; the
 [shared](/docs/shared) client reads those refusals for you.

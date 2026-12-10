@@ -9,7 +9,19 @@ const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
   es: () => import('../messages/es.json', { with: { type: 'json' } }),
 }
 
-export const profileMessages = async (locale: string): Promise<object> =>
-  (await (MESSAGES[locale] ?? MESSAGES.en!)()).default
-
 export type ProfileMessages = typeof import('../messages/en.json')
+
+/**
+ * Returns the plugin's page strings for `locale`. In a language the plugin
+ * does not ship, the English fallback leaves out `authUI`, which holds only
+ * the account screens' strings the plugin words differently from their
+ * library, so the library's own translation shows instead.
+ */
+export const profileMessages = async (locale: string): Promise<object> => {
+  const shipped = MESSAGES[locale]
+  if (shipped) return (await shipped()).default
+  const { default: en } = (await MESSAGES.en!()) as { default: ProfileMessages }
+  if (locale.split('-')[0] === 'en') return en
+  const { authUI: _, ...rest } = en.profile
+  return { profile: rest }
+}

@@ -125,6 +125,7 @@ export const EmailLayout = ({
 export const AccountFooter = ({
   email,
   ignorable = true,
+  messages,
   site,
   theme,
 }: EmailContext & {
@@ -132,7 +133,7 @@ export const AccountFooter = ({
   /** Whether "you can ignore this" is true of the message. */
   ignorable?: boolean
 }) => {
-  const strings = emailMessages(site.locale).footer
+  const strings = emailMessages(site.locale, messages).footer
   const style = {
     color: theme.colors['ink-muted'],
     fontFamily: theme.fonts.body,
@@ -162,6 +163,7 @@ export const AccountFooter = ({
  */
 export const NewsletterFooter = ({
   email,
+  messages,
   preferencesUrl,
   site,
   theme,
@@ -172,7 +174,7 @@ export const NewsletterFooter = ({
   preferencesUrl?: string
   unsubscribeUrl: string
 }) => {
-  const strings = emailMessages(site.locale).newsletter
+  const strings = emailMessages(site.locale, messages).newsletter
   const style = {
     color: theme.colors['ink-muted'],
     fontFamily: theme.fonts.body,

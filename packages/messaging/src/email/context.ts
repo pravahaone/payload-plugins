@@ -1,3 +1,4 @@
+import type { AppMessages } from '../options'
 import type { EmailTheme } from './theme'
 
 /** What every email carries about the app it comes from. */
@@ -16,4 +17,12 @@ export type EmailSite = {
  * without `createContext`, and the same tree must render under plain React
  * in tests and the preview server.
  */
-export type EmailContext = { site: EmailSite; theme: EmailTheme }
+export type EmailContext = {
+  /**
+   * The app's own strings over the plugins', the `messages` option; none in a
+   * test or the preview server.
+   */
+  messages?: AppMessages
+  site: EmailSite
+  theme: EmailTheme
+}
