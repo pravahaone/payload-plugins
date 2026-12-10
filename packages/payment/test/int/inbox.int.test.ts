@@ -657,3 +657,17 @@ describe('an erased member', () => {
     expect(pairings.totalDocs).toBe(0)
   })
 })
+
+describe('a bank export’s other columns', () => {
+  it('are not kept: only the cells the profile names', async () => {
+    const { created } = await importRows(
+      row('09/12/2026', 'Kept Columns', '30761847299', '12.00'),
+    )
+    const [payment] = await find({ id: { equals: created[0] } })
+    const fields = (payment as unknown as { raw: { fields: object } }).raw
+      .fields
+    expect(Object.keys(fields).sort()).toEqual(
+      Object.keys(EXAMPLE_BANK.columns).sort(),
+    )
+  })
+})

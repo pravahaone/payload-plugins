@@ -1,6 +1,10 @@
 import type { Description, Field, SelectFieldValidation } from 'payload'
 
-import { stripeConfigured } from '@pravahaone/payload-payment'
+import {
+  currencyOptions,
+  stripeConfigured,
+  wholeAmount,
+} from '@pravahaone/payload-payment'
 
 import { tr } from '../translations/labels'
 import {
@@ -75,16 +79,13 @@ export const pricingField = ({
         fields: [
           {
             name: 'currency',
-            type: 'text',
+            type: 'select',
             defaultValue: currency,
+            options: currencyOptions(),
             admin: {
               description: tr('reservation:pricing.currencyDescription'),
               width: '25%',
             },
-            validate: (value: null | string | undefined) =>
-              !value || /^[a-z]{3}$/.test(value)
-                ? true
-                : 'A three-letter, lowercase currency code.',
           },
           {
             name: 'unit',
@@ -102,6 +103,7 @@ export const pricingField = ({
           {
             name: 'amount',
             type: 'number',
+            validate: wholeAmount,
             min: 0,
             admin: {
               description: tr('reservation:pricing.amountDescription'),

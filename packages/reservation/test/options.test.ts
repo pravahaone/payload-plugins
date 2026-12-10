@@ -67,7 +67,7 @@ describe('the currency', () => {
   it('is usd unless the app says, a three-letter code in either case, kept lowercase', () => {
     expect(resolveReservationOptions().currency).toBe('usd')
     expect(resolveReservationOptions({ currency: 'EUR' }).currency).toBe('eur')
-    for (const currency of ['', 'us', 'dollars', 'U$D']) {
+    for (const currency of ['', 'us', 'dollars', 'U$D', 'xyz']) {
       expect(() => resolveReservationOptions({ currency })).toThrow(/currency/)
     }
   })

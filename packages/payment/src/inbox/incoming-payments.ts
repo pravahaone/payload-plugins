@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { bankFeedEndpoints } from '../feed/endpoints'
+import { currencyOptions, wholeAmount } from '../fields/money'
 import { PAYMENT_METHOD_OPTIONS } from '../lib/payment-methods'
 import type { ResolvedPaymentOptions } from '../options'
 import { INCOMING_PAYMENTS_SLUG } from '../slugs'
@@ -145,6 +146,7 @@ export const incomingPayments = ({
         {
           name: 'amount',
           type: 'number',
+          validate: wholeAmount,
           required: true,
           min: 1,
           admin: {
@@ -158,6 +160,7 @@ export const incomingPayments = ({
         {
           name: 'fee',
           type: 'number',
+          validate: wholeAmount,
           min: 0,
           admin: {
             components: {
@@ -169,9 +172,10 @@ export const incomingPayments = ({
         },
         {
           name: 'currency',
-          type: 'text',
+          type: 'select',
           required: true,
           defaultValue: currency,
+          options: currencyOptions(),
           admin: { readOnly: true },
         },
       ],
@@ -258,7 +262,13 @@ export const incomingPayments = ({
           type: 'row',
           fields: [
             { name: 'label', type: 'text', required: true },
-            { name: 'amount', type: 'number', required: true, min: 0 },
+            {
+              name: 'amount',
+              type: 'number',
+              validate: wholeAmount,
+              required: true,
+              min: 0,
+            },
           ],
         },
         {
@@ -301,7 +311,13 @@ export const incomingPayments = ({
                 },
               ],
             },
-            { name: 'amount', type: 'number', required: true, min: 1 },
+            {
+              name: 'amount',
+              type: 'number',
+              validate: wholeAmount,
+              required: true,
+              min: 1,
+            },
           ],
         },
         {

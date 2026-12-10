@@ -1,5 +1,7 @@
 import type { CollectionConfig, Field } from 'payload'
 
+import { wholeAmount } from '@pravahaone/payload-payment'
+
 import { readsBookingInternals, registrationAccess } from '../access/predicates'
 import {
   checkInEndpoint,
@@ -82,6 +84,7 @@ const LODGING_FIELDS: Field[] = [
           {
             name: 'chosenAmount',
             type: 'number',
+            validate: wholeAmount,
             min: 0,
             admin: {
               description: tr(

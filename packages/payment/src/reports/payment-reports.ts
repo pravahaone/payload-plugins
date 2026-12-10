@@ -1,5 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
+import { currencyOptions, wholeAmount } from '../fields/money'
 import type { ResolvedPaymentOptions } from '../options'
 import { INCOMING_PAYMENTS_SLUG, PAYMENT_REPORTS_SLUG } from '../slugs'
 import { groupLabel, tr } from '../translations/labels'
@@ -142,6 +143,7 @@ export const paymentReports = ({
         {
           name: 'amount',
           type: 'number',
+          validate: wholeAmount,
           required: true,
           min: 1,
           admin: {
@@ -154,9 +156,10 @@ export const paymentReports = ({
         },
         {
           name: 'currency',
-          type: 'text',
+          type: 'select',
           required: true,
           defaultValue: currency,
+          options: currencyOptions(),
           admin: { readOnly: true },
         },
       ],

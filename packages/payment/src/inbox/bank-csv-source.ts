@@ -45,7 +45,17 @@ export const importBankCsv = async ({
       memo: null,
       method: row.method,
       payer: { name: row.payerName },
-      raw: { description: row.description, fields: row.raw },
+      // The cells the profile names, by name: a balance or an account
+      // number in the export's other columns is not kept.
+      raw: {
+        description: row.description,
+        fields: Object.fromEntries(
+          Object.entries(profile.columns).map(([name, column]) => [
+            name,
+            row.raw[column],
+          ]),
+        ),
+      },
       receivedAt: row.postedAt,
       reference: row.reference,
     })),

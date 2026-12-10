@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { CURRENCY_CODES } from '../src/lib/currencies'
 import {
+  chargeStepOf,
   formatAmount,
   minorOf,
   minorUnitsOf,
@@ -17,6 +19,22 @@ describe('formatAmount', () => {
   it("divides by the currency's own minor units", () => {
     expect(formatAmount(2500, 'jpy', 'en')).toBe('¥2,500')
     expect(formatAmount(2500, 'usd', 'en')).toBe('$25.00')
+  })
+
+  it('keeps the cents of a Lebanese pound amount, which Stripe charges', () => {
+    expect(formatAmount(150050, 'lbp', 'en')).toMatch(/^LBP\s1,500\.50$/)
+    expect(formatAmount(135450, 'lbp', 'en')).toMatch(/^LBP\s1,354\.50$/)
+  })
+
+  it('shows as many digits as Stripe charges, in every currency', () => {
+    // In English the fraction follows a point: "$0.01", "¥1", "KWD 0.001".
+    const digitsOf = (code: string) =>
+      /\.(\d+)/.exec(formatAmount(1, code, 'en'))?.[1]?.length ?? 0
+    const charged = (code: string) =>
+      Math.round(Math.log10(minorUnitsOf(code) / chargeStepOf(code)))
+    expect(
+      CURRENCY_CODES.filter((code) => digitsOf(code) !== charged(code)),
+    ).toEqual([])
   })
 
   it('drops the fraction from a whole amount when asked, and only then', () => {
@@ -49,6 +67,16 @@ describe('minorUnitsOf', () => {
       expect(minorUnitsOf(code), code).toBe(1000)
     }
     expect(formatAmount(500, 'isk', 'en')).toMatch(/^ISK\s5$/)
+  })
+
+  it('charges ISK and UGX only in whole units, and every other currency in its smallest one', () => {
+    expect(chargeStepOf('isk')).toBe(100)
+    expect(chargeStepOf('UGX')).toBe(100)
+    for (const code of ['usd', 'jpy', 'kwd', 'lbp', 'huf']) {
+      expect(chargeStepOf(code), code).toBe(1)
+    }
+    expect(formatAmount(211600, 'isk', 'en')).toMatch(/^ISK\s2,116$/)
+    expect(formatAmount(1234, 'kwd', 'en')).toMatch(/^KWD\s1\.234$/)
   })
 })
 

@@ -231,6 +231,10 @@ export const enTranslations = {
     'payerPairings.labelDescription': 'The payer as the source wrote them.',
     'payerPairings.plural': 'Payer pairings',
     'payerPairings.singular': 'Payer pairing',
+    wholeAmount:
+      'The amount must be a whole number in the smallest unit of the currency, such as cents.',
+    wholeCharge:
+      'Stripe charges {{currency}} only in whole units, so the amount must be a multiple of {{step}} in its smallest unit.',
     stripeCustomerDescription:
       'Stripe’s Customer id for this account, created when a module first needs one. Not card data; never edited by hand.',
     'entries.amountDescription': 'In the smallest unit of the currency.',

@@ -2674,6 +2674,32 @@ describe('a donation that was paid or receipted', () => {
   })
 })
 
+describe('a fee the donor covered', () => {
+  it('is refused where it is not less than the amount', async () => {
+    const donor = await account('covered-fee-donor')
+    const recorder = await account('covered-fee-recorder', [
+      'donation:recorder',
+    ])
+    const entered = (coveredFee: number) =>
+      payload.create({
+        collection: 'donations',
+        data: {
+          amount: 2500,
+          coveredFee,
+          currency: 'usd',
+          donatedAt: new Date().toISOString(),
+          donor: donor.id,
+          method: 'check',
+        } as never,
+        overrideAccess: false,
+        user: recorder as never,
+      })
+    await expect(entered(2500)).rejects.toThrow(/coveredFee|fee/i)
+    await expect(entered(3000)).rejects.toThrow(/coveredFee|fee/i)
+    expect(await entered(90)).toMatchObject({ coveredFee: 90 })
+  })
+})
+
 describe('a donation moved to another account', () => {
   it('is no longer read by the account it was moved from, in any version', async () => {
     const was = await account('moved-from')

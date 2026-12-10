@@ -1,3 +1,4 @@
+export { chargeableAmount, currencyOptions, wholeAmount } from './fields/money'
 export { paymentEntriesField } from './fields/payment-entries'
 export { PAYMENT_PLUGIN_SLUG, paymentPlugin } from './plugin'
 export {

@@ -6,6 +6,7 @@ import type {
   TypeWithID,
 } from 'payload'
 
+import { wholeAmount } from '@pravahaone/payload-payment'
 import { refuse } from '@pravahaone/shared/payload'
 
 import { donationsAccess } from '../access/predicates'
@@ -19,6 +20,7 @@ import {
   donationLocationField,
 } from './donation-location'
 import { donationPartyFields, partyFromDonor } from './donation-party'
+import { coveredFeeWithinAmount } from './donations'
 
 /**
  * The `recurring-donations` collection: a recurring donation's state
@@ -91,6 +93,7 @@ export const recurringDonations = ({
     {
       name: 'amount',
       type: 'number',
+      validate: wholeAmount,
       required: true,
       min: 1,
       admin: {
@@ -101,6 +104,7 @@ export const recurringDonations = ({
     {
       name: 'coveredFee',
       type: 'number',
+      validate: coveredFeeWithinAmount,
       min: 0,
       admin: {
         description: tr('donation:recurringDonations.coveredFeeDescription'),

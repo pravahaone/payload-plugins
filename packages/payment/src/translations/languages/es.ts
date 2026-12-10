@@ -232,6 +232,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'El pagador tal como lo escribió el origen.',
     'payerPairings.plural': 'Asociaciones de pagadores',
     'payerPairings.singular': 'Asociación de pagador',
+    wholeAmount:
+      'El importe debe ser un número entero en la unidad más pequeña de la moneda, como los céntimos.',
+    wholeCharge:
+      'Stripe cobra {{currency}} solo en unidades enteras, así que el importe debe ser un múltiplo de {{step}} en su unidad más pequeña.',
     stripeCustomerDescription:
       'El id de Customer de Stripe para esta cuenta, creado cuando un módulo lo necesita por primera vez. No son datos de tarjeta; nunca se edita a mano.',
     'entries.amountDescription': 'En la unidad más pequeña de la moneda.',

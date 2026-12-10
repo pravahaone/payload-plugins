@@ -20,6 +20,8 @@ export const enTranslations = {
       'One row per donation, never a rolled-up total. A card donation arrives from the processor; every other one (a check, cash, a transfer) is entered here by staff, one at a time.',
     'donations.coveredFeeDescription':
       'Of the amount, what the donor added to cover the processor’s fee, in the same unit. Part of the donation and of its receipt; kept apart only for reporting.',
+    'donations.coveredFeeNotBelowAmount':
+      'The covered fee must be less than the amount.',
     'donations.currencyDescription':
       'ISO 4217, lowercase, as the processor writes it.',
     'donations.deleteRefused':

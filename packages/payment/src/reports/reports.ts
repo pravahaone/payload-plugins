@@ -24,6 +24,7 @@ import {
   type ReportHooks,
 } from '../inbox/registry'
 import { methodsOfferedFor } from '../instructions/read'
+import type { CurrencyCode } from '../lib/currencies'
 import {
   checkDetailsOf,
   checkKeyOf,
@@ -315,7 +316,7 @@ export const writeReport = async ({
       amount,
       // A group is left out rather than nulled: there is no check to describe.
       ...(check ? { check } : {}),
-      currency: record.currency.toLowerCase(),
+      currency: record.currency.toLowerCase() as CurrencyCode,
       details: record.details ?? null,
       doc,
       label: record.label,

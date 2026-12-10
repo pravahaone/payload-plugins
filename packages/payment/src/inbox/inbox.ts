@@ -11,6 +11,7 @@ import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
 import { payerIdentity } from '../lib/bank-csv'
+import type { CurrencyCode } from '../lib/currencies'
 import { formatAmount } from '../lib/format-amount'
 import type { PaymentMethod } from '../lib/payment-methods'
 import { isReportMethod, referenceKeyOf } from '../lib/reported'
@@ -493,7 +494,8 @@ export const recordIncomingPayments = async ({
       collection: INCOMING_PAYMENTS_SLUG,
       data: {
         amount: row.amount,
-        currency: row.currency,
+        // A select of lower-case codes, whatever case the source wrote.
+        currency: row.currency.toLowerCase() as CurrencyCode,
         fee: row.fee ?? null,
         kind: 'payment',
         memo: row.memo ?? null,
@@ -727,7 +729,7 @@ export const recordRefund = async ({
     collection: INCOMING_PAYMENTS_SLUG,
     data: {
       amount: refund.amount,
-      currency: refund.currency,
+      currency: refund.currency.toLowerCase() as CurrencyCode,
       kind: 'refund',
       memo: refund.memo,
       method: refund.method,

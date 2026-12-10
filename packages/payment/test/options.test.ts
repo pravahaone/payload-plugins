@@ -18,6 +18,9 @@ describe('the currency', () => {
     expect(() => resolvePaymentOptions({ access, currency: 'euro' })).toThrow(
       /currency/,
     )
+    expect(() => resolvePaymentOptions({ access, currency: 'xyz' })).toThrow(
+      /currency/,
+    )
   })
 })
 

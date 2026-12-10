@@ -1,5 +1,7 @@
 import type { Field } from 'payload'
 
+import { wholeAmount } from '@pravahaone/payload-payment'
+
 import type { WeightUnit } from '../options'
 import { COUPONS_SLUG } from '../slugs'
 import { tr, trWith, weightUnitKey } from '../translations/labels'
@@ -33,11 +35,13 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
           {
             name: 'subtotal',
             type: 'number',
+            validate: wholeAmount,
             admin: { width: '50%', readOnly: true },
           },
           {
             name: 'total',
             type: 'number',
+            validate: wholeAmount,
             admin: { width: '50%', readOnly: true },
           },
         ],
@@ -66,6 +70,7 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
               {
                 name: 'amount',
                 type: 'number',
+                validate: wholeAmount,
                 required: true,
                 admin: { width: '20%' },
               },
@@ -101,7 +106,12 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
                   description: tr('store:lines.taxRateDescription'),
                 },
               },
-              { name: 'amount', type: 'number', admin: { width: '50%' } },
+              {
+                name: 'amount',
+                type: 'number',
+                validate: wholeAmount,
+                admin: { width: '50%' },
+              },
             ],
           },
         ],
@@ -115,7 +125,12 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
             type: 'row',
             fields: [
               { name: 'label', type: 'text', admin: { width: '40%' } },
-              { name: 'amount', type: 'number', admin: { width: '30%' } },
+              {
+                name: 'amount',
+                type: 'number',
+                validate: wholeAmount,
+                admin: { width: '30%' },
+              },
               {
                 name: 'weight',
                 type: 'number',

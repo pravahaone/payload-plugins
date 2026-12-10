@@ -14,6 +14,7 @@ import {
   type PaymentEntry,
 } from '../lib/payment-methods'
 import { tr } from '../translations/labels'
+import { wholeAmount } from './money'
 
 /**
  * A row a person adds carries who added it and when: the entry is stamped
@@ -92,6 +93,7 @@ export const paymentEntriesField = ({
         {
           name: 'amount',
           type: 'number',
+          validate: wholeAmount,
           required: true,
           min: 1,
           admin: {

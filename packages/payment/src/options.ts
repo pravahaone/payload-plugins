@@ -11,6 +11,7 @@ import { defineOptionsStore } from '@pravahaone/shared/payload'
 
 import type { BankFeed } from './feed/types'
 import type { BankProfile } from './lib/bank-csv'
+import { CURRENCY_CODES } from './lib/currencies'
 import type { StripeAdapter } from './stripe/adapter'
 
 /** A site's override, as Payload's ecommerce plugin takes one; the slug stays. */
@@ -124,9 +125,9 @@ export type ResolvedPaymentOptions = {
 const currencyCodeOf = (code: string | undefined): string => {
   if (code === undefined) return 'usd'
   const lowered = code.trim().toLowerCase()
-  if (!/^[a-z]{3}$/.test(lowered)) {
+  if (!(CURRENCY_CODES as readonly string[]).includes(lowered)) {
     throw new Error(
-      `payment: currency must be a three-letter currency code such as usd, not ${code}.`,
+      `payment: currency must be an ISO 4217 currency code such as usd, not ${code}.`,
     )
   }
   return lowered

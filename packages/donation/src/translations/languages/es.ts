@@ -15,6 +15,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Una fila por donación, nunca un total acumulado. Una donación con tarjeta llega del procesador de pagos; cualquier otra (un cheque, efectivo, una transferencia) la introduce aquí el personal, una a una.',
     'donations.coveredFeeDescription':
       'Parte del importe que el donante añadió para cubrir la comisión del procesador de pagos, en la misma unidad. Forma parte de la donación y de su recibo; se separa solo para los informes.',
+    'donations.coveredFeeNotBelowAmount':
+      'La comisión cubierta debe ser menor que el importe.',
     'donations.currencyDescription':
       'ISO 4217, en minúsculas, como la escribe el procesador de pagos.',
     'donations.deleteRefused':

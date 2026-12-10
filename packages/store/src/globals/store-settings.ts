@@ -1,6 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
 import { countryOptions } from '@pravahaone/payload-fields/countries'
+import { wholeAmount } from '@pravahaone/payload-payment'
 
 import { canManage } from '../access/predicates'
 import type { WeightUnit } from '../options'
@@ -136,6 +137,7 @@ export const storeSettings = (weightUnit: WeightUnit): GlobalConfig => ({
                 {
                   name: 'amount',
                   type: 'number',
+                  validate: wholeAmount,
                   required: true,
                   min: 0,
                   admin: { width: '50%' },

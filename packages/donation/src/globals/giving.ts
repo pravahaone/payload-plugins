@@ -1,5 +1,7 @@
 import type { Field, TextFieldSingleValidation } from 'payload'
 
+import { wholeAmount } from '@pravahaone/payload-payment'
+
 import { DEFAULT_PROCESSING_FEE_RATES } from '../lib/processing-fee'
 import { LOCATIONS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
@@ -77,6 +79,7 @@ export const givingFields = (places: boolean): Field[] => [
           {
             name: 'fixed',
             type: 'number',
+            validate: wholeAmount,
             defaultValue: DEFAULT_PROCESSING_FEE_RATES.fixed,
             min: 0,
             label: tr('donation:giving.processingFeeFixed'),

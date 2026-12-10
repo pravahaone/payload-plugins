@@ -3,8 +3,10 @@ import {
   createCreatedByField,
   type CollectionBeforeDeleteHook,
   type CollectionConfig,
+  type NumberFieldSingleValidation,
 } from 'payload'
 
+import { wholeAmount } from '@pravahaone/payload-payment'
 import { PAYMENT_METHOD_OPTIONS } from '@pravahaone/payload-payment/lib'
 import { createStampPublicIdHook } from '@pravahaone/shared/payload'
 
@@ -28,6 +30,22 @@ import {
   keepReceiptCoherent,
   stampReceiptingEntity,
 } from './donation-receipt'
+
+/**
+ * Validates the fee a donor added to cover the processor's: a whole amount,
+ * less than the amount it is part of.
+ */
+export const coveredFeeWithinAmount: NumberFieldSingleValidation = (
+  value,
+  args,
+) => {
+  const whole = wholeAmount(value, args)
+  if (whole !== true) return whole
+  const amount = (args.siblingData as { amount?: unknown }).amount
+  return value == null || typeof amount !== 'number' || value < amount
+    ? true
+    : args.req.t('donation:donations.coveredFeeNotBelowAmount' as never)
+}
 
 const stampDonationPublicId = createStampPublicIdHook<Donation>({
   collection: 'donations',
@@ -145,6 +163,7 @@ export const donations = ({
     {
       name: 'amount',
       type: 'number',
+      validate: wholeAmount,
       required: true,
       min: 1,
       admin: {
@@ -155,6 +174,7 @@ export const donations = ({
     {
       name: 'coveredFee',
       type: 'number',
+      validate: coveredFeeWithinAmount,
       min: 0,
       admin: {
         description: tr('donation:donations.coveredFeeDescription'),
@@ -200,6 +220,7 @@ export const donations = ({
       // and what stands is the difference (`standingAmountOf`).
       name: 'refundedAmount',
       type: 'number',
+      validate: wholeAmount,
       min: 0,
       admin: {
         description: tr('donation:donations.refundedAmountDescription'),

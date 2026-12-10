@@ -1,6 +1,8 @@
 import type { CollectionSlug, Field } from 'payload'
 
 import {
+  currencyOptions,
+  wholeAmount,
   paymentEntriesField,
   PAYMENT_REPORTS_SLUG,
 } from '@pravahaone/payload-payment'
@@ -75,8 +77,9 @@ export const paymentField = ({
         },
         {
           name: 'currency',
-          type: 'text',
+          type: 'select',
           defaultValue: currency,
+          options: currencyOptions(),
           access: { update: manageBookingsFieldLevel },
           admin: { readOnly: true },
         },
@@ -88,6 +91,7 @@ export const paymentField = ({
         {
           name: 'amountAgreed',
           type: 'number',
+          validate: wholeAmount,
           min: 0,
           defaultValue: 0,
           access: { update: manageBookingsFieldLevel },
@@ -98,6 +102,7 @@ export const paymentField = ({
         {
           name: 'amountPaid',
           type: 'number',
+          validate: wholeAmount,
           min: 0,
           defaultValue: 0,
           access: { update: manageBookingsFieldLevel },
@@ -155,6 +160,7 @@ export const paymentField = ({
         {
           name: 'gift',
           type: 'number',
+          validate: wholeAmount,
           min: 0,
           defaultValue: 0,
           access: { update: manageBookingsFieldLevel },

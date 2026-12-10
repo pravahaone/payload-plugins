@@ -4,6 +4,7 @@ import { definePlugin, type Config, type Field, type Plugin } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import {
+  wholeAmount,
   PAYMENT_PLUGIN_SLUG,
   registerAllocationTargets,
   registerRefunds,
@@ -353,6 +354,7 @@ const stays = (
           {
             name: 'nightValue',
             type: 'number',
+            validate: wholeAmount,
             min: 0,
             admin: {
               description: tr('reservation:stays.nightValueDescription'),
