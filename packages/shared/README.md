@@ -61,11 +61,6 @@ has Payload already; one that loads `./zones` adds `@date-fns/tz`.
 pnpm add @pravahaone/shared
 ```
 
-Each release on GitHub also carries the package's tarball and the
-checksums, the other way to install it, as the repository's README says
-under
-[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
-
 `payload` (in the range `peerDependencies` names) and `@date-fns/tz`
 are optional peers, installed by your app that loads the entry asking for
 each. `pnpm check:install` packs the package and installs it into a bare

@@ -33,11 +33,6 @@ migrations.
 pnpm add @pravahaone/payload-donation
 ```
 
-Each release on GitHub also carries the package's tarball and the
-checksums, the other way to install it, as the repository's README says
-under
-[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
-
 The plugin needs `paymentPlugin` (`@pravahaone/payload-payment`) before it
 among your app's plugins: the card processor's adapter, the account's one
 customer, the one webhook route, the payments inbox a donation is confirmed

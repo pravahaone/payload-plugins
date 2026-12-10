@@ -20,11 +20,6 @@ migrations.
 pnpm add @pravahaone/payload-subscription
 ```
 
-Each release on GitHub also carries the package's tarball and the
-checksums, the other way to install it, as the repository's README says
-under
-[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
-
 The plugin depends on `@pravahaone/shared` for its helpers and on
 `@pravahaone/payload-messaging` for the mail kit the issues are rendered
 with; both come with it, and neither is a platform: the plugin requires

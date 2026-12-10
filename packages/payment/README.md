@@ -19,11 +19,6 @@ and generates its own types and migrations. The modules that charge
 pnpm add @pravahaone/payload-payment
 ```
 
-Each release on GitHub also carries the package's tarball and the
-checksums, the other way to install it, as the repository's README says
-under
-[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
-
 `@pravahaone/shared` comes with it for its helpers and
 `@pravahaone/payload-messaging` for its mail; neither is a platform, and
 the plugin requires nothing of Pravaha. `payload`, Payload's own

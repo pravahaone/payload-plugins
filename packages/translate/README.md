@@ -21,11 +21,6 @@ what it holds, and generates its own types and migrations.
 pnpm add @pravahaone/payload-translate
 ```
 
-Each release on GitHub also carries the package's tarball and the
-checksums, the other way to install it, as the repository's README says
-under
-[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
-
 It needs nothing of Pravaha's platform; `@pravahaone/shared` comes with it. `payload` is a peer, and so are Payload's
 own `@payloadcms/translations` and `@payloadcms/ui`: your app's copies,
 in the range `peerDependencies` names, at the one version Payload

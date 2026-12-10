@@ -18,11 +18,6 @@ its own types and migrations.
 pnpm add @pravahaone/payload-publication
 ```
 
-Each release on GitHub also carries the package's tarball and the
-checksums, the other way to install it, as the repository's README says
-under
-[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
-
 The plugin is built on `@pravahaone/payload-content`, which comes with
 it: the entries nest through its tree helpers, a publication carries its
 SEO tab and a byline names its biographies. `@pravahaone/shared` comes

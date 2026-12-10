@@ -18,11 +18,6 @@ and generates its own types and migrations.
 pnpm add @pravahaone/payload-content
 ```
 
-Each release on GitHub also carries the package's tarball and the
-checksums, the other way to install it, as the repository's README says
-under
-[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
-
 The plugin depends on `@pravahaone/payload-fields` for the link, address
 and phone fields, on `@pravahaone/shared` for its Payload-free utilities,
 and on `@pravahaone/payload-messaging` for the mail renderers; all come

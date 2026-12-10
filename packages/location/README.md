@@ -17,10 +17,7 @@ holds, and generates its own types and migrations.
 pnpm add @pravahaone/payload-location
 ```
 
-Each release on GitHub also carries the package's tarball and the
-checksums, the other way to install it, as the repository's README says
-under
-[Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install). `@pravahaone/payload-fields` goes in beside it.
+`@pravahaone/payload-fields` goes in beside it.
 
 The plugin depends on `@pravahaone/shared` for its Payload-free utilities,
 on `@pravahaone/payload-content` for the pages it lists and on
