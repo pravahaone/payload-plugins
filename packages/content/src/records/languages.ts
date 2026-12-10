@@ -11,7 +11,7 @@ export type MarkedLanguageOption = {
 
 /**
  * The languages a name in its own script or a quote's original may be
- * marked in, those the platform's rich-text mark offers too, each labeled in the panel's language.
+ * marked in, those the rich-text language mark offers too, each labeled in the panel's language.
  */
 export const MARKED_LANGUAGE_OPTIONS: readonly MarkedLanguageOption[] = [
   'sa',

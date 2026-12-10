@@ -13,18 +13,14 @@ const REVERT_TTL_MS = 1000 * 60 * 60 * 24 * 14
 const revertTokenExpiry = (): string =>
   new Date(Date.now() + REVERT_TTL_MS).toISOString()
 
-/**
- * When a row's revert link was armed, which is when its address lost
- * primary, from the link's expiry.
- */
+/** When a row's revert link was armed (its address lost primary), from the link's expiry. */
 // shortcut: read back from the expiry, so a change of REVERT_TTL_MS shifts it for links already out; store the armed time on the row if the lifetime ever changes.
 export const revertArmedAt = (expiresAt: number): number =>
   expiresAt - REVERT_TTL_MS
 
 /**
- * Whether an undo link mailed for an email change is still live on any of
- * the account's addresses: while it is, closing the account would kill the
- * one way back for whoever did not make the change.
+ * Whether an undo link for an email change is still live on any of the
+ * account's addresses: closing it would kill the one way back.
  */
 export const undoLinkLive = (
   rows: readonly Pick<UserEmailRow, 'revertTokenExpiresAt'>[] = [],

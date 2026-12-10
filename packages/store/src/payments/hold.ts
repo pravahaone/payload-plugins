@@ -42,7 +42,7 @@ export const LAPSE_ORDER_TASK = 'storeCancelLapsedOrder'
 /**
  * The Stripe client the hold uses: the payment plugin's adapter, read off
  * the instance. A property rather than an import so a test can stand in a
- * fake; the platform never calls Stripe from a test.
+ * fake; no test calls Stripe.
  */
 export const storeStripe: { client: (payload: Payload) => Stripe } = {
   client: (payload) => stripeOf(payload),

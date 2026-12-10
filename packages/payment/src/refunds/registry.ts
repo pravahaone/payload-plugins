@@ -23,13 +23,10 @@ type Marked = {
 
 /**
  * How a module that takes Stripe payments meets refunds and disputes: which
- * records a payment paid for and, where an event settles what stands of a
- * record, how it is marked (none where a person handles every one). A
- * record is marked whatever else its payment paid for, and what a payment
- * leaves unsettled is raised for a person: a part refunded of a payment two
- * records shared. Events arrive more than once and out of order, so a
- * hook is asked for what Stripe holds when the event is handled, and
- * changes nothing where that is already so.
+ * records a payment paid for, and how each is marked (no hook: a person
+ * handles it). What a payment leaves unsettled is raised for a person.
+ * Events repeat and arrive out of order, so a hook reads what Stripe holds
+ * now and changes nothing already so.
  */
 export type RefundRegistration = {
   find: (args: {
@@ -41,21 +38,13 @@ export type RefundRegistration = {
   markDisputed?: (
     args: Marked & { amount: number; reason: string },
   ) => Promise<void>
-  /**
-   * Records what went back of a record not refunded whole: `refunded` is
-   * Stripe's count now, less once a refund failed. Asked of the one record
-   * a payment paid for, and of each of several only once nothing went back.
-   */
+  /** Records what went back of a record not refunded whole (`refunded`, Stripe's count now); asked of several records only while nothing went back. */
   markPartRefunded?: (args: Marked & { refunded: number }) => Promise<void>
   /** Marks the record refunded, and tells whoever it is owed to. */
   markRefunded?: (args: Marked) => Promise<void>
   /** The module, as the inbox names it. */
   owner: string
-  /**
-   * Tells the module's own people of a dispute that opened or settled. Asked
-   * once for each, when its row is raised in the inbox, for every record
-   * the payment paid for.
-   */
+  /** Tells the module's people of a dispute that opened or settled, once each, for every record the payment paid for. */
   tellOfDispute?: (
     args: Marked & {
       dispute: Stripe.Dispute
@@ -70,11 +59,7 @@ export type RefundRegistration = {
 
 const KEY = 'pravaha.payment.refunds'
 
-/**
- * Declare how a module's records meet refunds. The refund route reads the
- * registrations at request time, so modules register in any order, on the
- * config and never a process global.
- */
+/** Declares how a module's records meet refunds, on the config; read at request time, so the order is free. */
 export const registerRefunds = (
   config: Config,
   registration: RefundRegistration,

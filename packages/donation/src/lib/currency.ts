@@ -6,7 +6,7 @@
  * shared exported type to import. This is that shared source of truth,
  * kept in application code rather than duplicated at every call site.
  *
- * Mirrors the platform's own `isLocale` pattern: a runtime type guard
+ * Mirrors the `isLocale` pattern: a runtime type guard
  * over `unknown`, since the values this validates come from Stripe webhook
  * payloads (a `Stripe.Checkout.Session['currency']`/`Stripe.Invoice
  * ['currency']`, both plain `string`), not from a value TypeScript already

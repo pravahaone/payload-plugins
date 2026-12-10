@@ -10,14 +10,11 @@ import { sendAuthMessage } from '../auth/auth-mail'
 import { emailLocaleFor } from '../email/context'
 import type { User } from '../types'
 
-/*
- * Mail for `requestAddEmailEndpoint`, which owns the `pending-email-links`
- * row and its token: core's `createToken`, stored apart from the newsletter
- * and revert links so each leaks with its own blast radius, and valid for
- * core's confirmation window.
+/**
+ * Emails the link to the new address, never to the account's others: only
+ * whoever reads that inbox may claim it. Throws when the send fails; the
+ * endpoint logs it.
  */
-
-/** Mails the new address, never the account's others: only whoever reads that inbox may claim it. A failed send throws; the endpoint logs it. */
 export const sendAddEmailLink = async ({
   address,
   payload,

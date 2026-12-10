@@ -13,7 +13,7 @@ type EmailSender = {
  * The sender every message falls back to, read at send time rather than
  * baked in: the `mail.sender` option first (deliverability is
  * infrastructure, and an editor choosing the site's contact address cannot
- * know which domains are verified), then the host's site identity in the
+ * know which domains are verified), then the site identity in the
  * default locale (an editor's rename reaches the next message;
  * transactional mail is not translated, so its sender does not vary by
  * locale either). Undefined parts are the adapter's to default.

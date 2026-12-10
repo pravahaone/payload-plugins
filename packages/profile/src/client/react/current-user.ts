@@ -6,11 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { User } from '@pravahaone/payload-profile/types'
 import { read } from '@pravahaone/shared'
 
-/**
- * The key the signed-in member's document is cached under; a write that
- * changes it invalidates it. Any other read of `/users/me` on the page uses
- * the same key, so a refresh from either reaches both.
- */
+/** The signed-in member's document's cache key, shared by every read of `/users/me`; a write invalidates it. */
 export const CURRENT_USER_KEY = ['/users/me'] as const
 
 const noSubscription = () => () => {}

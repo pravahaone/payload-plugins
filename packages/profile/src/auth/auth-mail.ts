@@ -22,9 +22,8 @@ export type AuthMessage = Omit<
 }
 
 /**
- * Renders an account message and sends it. Its language is `locale` when
- * given, else the reader's preferred one, else the one its link names, else
- * the site's default.
+ * Renders an account message and sends it, in `locale`, else the reader's
+ * language, else its link's, else the site's default.
  */
 export const sendAuthMessage = async (
   payload: BasePayload,

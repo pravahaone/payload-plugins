@@ -1,15 +1,7 @@
 /**
- * The 8 statuses `RecurringDonations.status` accepts (see
- * `collections/recurring-donations.ts`): deliberately mirrors
- * Stripe's own `Subscription.Status` values 1:1 rather than reinterpreting
- * them (see that field's own `admin.description`).
- *
- * Stripe's own type for this field is wider: `Subscription.Status` is these
- * 8 literals unioned with an `OtherString` escape hatch, Stripe's SDK
- * convention for a field it may add values to later without a breaking
- * change. This is the guard that keeps a `req.payload.update` from ever
- * attempting to write a status Payload's own `select` field doesn't accept
- * (mirrors `isDonationCurrency`'s pattern for the same class of problem).
+ * The statuses `RecurringDonations.status` accepts: Stripe's
+ * `Subscription.Status` values one for one. Stripe's type adds any string,
+ * so the guard below keeps an update from writing one the select refuses.
  */
 const RECURRING_DONATION_STATUSES = [
   'active',
@@ -34,20 +26,16 @@ export function isRecurringDonationStatus(
   )
 }
 
-/**
- * The statuses a subscription never leaves, as Stripe documents them: the
- * processor charges nothing more. Every other status is a recurring donation
- * still running, a failed or paused one included, which Stripe may yet charge.
- */
+/** The statuses a subscription never leaves; Stripe charges nothing more. */
 export const ENDED_RECURRING_DONATION_STATUSES = [
   'canceled',
   'incomplete_expired',
 ] as const satisfies readonly RecurringDonationStatus[]
 
 /**
- * Whether the processor may still charge a recurring donation: not ended,
- * and its cancelling not asked. One the donor cancelled keeps its status
- * until the period it paid for runs out, with the day it was asked.
+ * Returns whether Stripe may still charge a recurring donation: its status has
+ * not ended and no cancellation was asked (a cancelled subscription keeps its
+ * status until the period ends).
  */
 export const isRecurringDonationRunning = (recurring: {
   canceledAt?: null | string

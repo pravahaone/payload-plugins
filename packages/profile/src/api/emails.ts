@@ -3,11 +3,7 @@ import { docsOf, send, type Outcome } from '@pravahaone/shared'
 
 import { recentlySignedIn } from './sign-in-again'
 
-/**
- * The addresses added to the account and waiting for their link; none
- * where the server did not answer. The verified ones are the signed-in
- * user's document's own (`useCurrentUser`).
- */
+/** The added addresses waiting for their link (none where the server did not answer); verified ones are on `useCurrentUser`. */
 export const pendingEmailsOf = async (
   userId: number | string,
 ): Promise<PendingEmailLink[]> =>
@@ -16,17 +12,13 @@ export const pendingEmailsOf = async (
   )) ?? []
 
 /**
- * Add a secondary address: a link is mailed to it. The answer never says
- * whether the address was free; a 429 says the account asked for one within
- * the minute, with `retryAfterMs` in the refusal.
+ * Add a secondary address, mailing it a link. The answer never says whether
+ * it was free; a 429 carries `retryAfterMs`.
  */
 export const requestAddEmail = (newEmail: string): Promise<Outcome<unknown>> =>
   recentlySignedIn(send('/users/request-add-email', 'POST', { newEmail }))
 
-/**
- * What the link mailed to an added address would do, before it is
- * confirmed: the address, and who asked, their own address masked.
- */
+/** What an added address's link would do: the address, and who asked, masked. */
 export const previewAddEmail = (
   token: string,
 ): Promise<Outcome<{ email: string; requester: string }>> =>

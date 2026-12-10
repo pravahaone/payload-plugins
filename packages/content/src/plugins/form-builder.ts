@@ -23,7 +23,7 @@ import type { ContentSlugs } from '../slugs'
 
 /**
  * The plugin decides who is staff by `req.user.collection === admin.user`.
- * On this platform every account holder is a `users` user, so that test is
+ * Where every account holder is a `users` user, as here, so that test is
  * true of every signed-in member: left alone, any account could read every
  * form submission and the addresses a form notifies, and (for the
  * operations the plugin does not name, which Payload answers with "any

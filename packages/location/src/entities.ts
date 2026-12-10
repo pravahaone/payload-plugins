@@ -147,7 +147,7 @@ export const revenueLocationSlug = async (
 }
 
 /**
- * Who the organization is, for the platform's own sentences: the main
+ * Who the organization is, for the plugins' own sentences: the main
  * location's legal entity, its legal name and its mailing address as lines.
  * Nothing where no entity is on file, and the sentence is then not said.
  */

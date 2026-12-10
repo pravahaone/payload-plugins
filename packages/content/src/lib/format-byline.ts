@@ -1,11 +1,7 @@
 /** One of the names a byline carries: a biography it links, or a name printed as written. */
 export type BylineEntry = { name?: null | string }
 
-/**
- * How a collection credits its authors: `linked`, each a biography;
- * `printed`, names typed as they are shown, with no record behind them;
- * `mixed`, both, the printed names after the linked ones.
- */
+/** How a collection credits its authors: biographies (`linked`), names typed as shown (`printed`), or both, printed after linked (`mixed`). */
 export type BylineMode = 'linked' | 'mixed' | 'printed'
 
 const BYLINE_MODES: readonly BylineMode[] = ['linked', 'mixed', 'printed']
@@ -27,11 +23,7 @@ export type Bylined = {
   printedByline?: readonly BylineEntry[] | null
 }
 
-/**
- * The names a document is credited to, the linked biographies first and
- * the printed names after them. A biography not populated, or a row with
- * no name, is left out.
- */
+/** The names a document is credited to, biographies then printed names; an unpopulated or nameless row is left out. */
 export const bylineNames = (doc: Bylined | null | undefined): string[] =>
   [...(doc?.byline ?? []), ...(doc?.printedByline ?? [])].flatMap((entry) =>
     entry && typeof entry === 'object' && typeof entry.name === 'string'
@@ -39,11 +31,7 @@ export const bylineNames = (doc: Bylined | null | undefined): string[] =>
       : [],
   )
 
-/**
- * The names a document is shown under, as one phrase in the page's
- * language: "A", "A and B", "A, B and C", by `Intl.ListFormat`, which knows
- * each language's conjunction and punctuation.
- */
+/** The names as one phrase in the page's language ("A, B and C"), by `Intl.ListFormat`. */
 export const formatByline = (
   doc: Bylined | null | undefined,
   locale: string,

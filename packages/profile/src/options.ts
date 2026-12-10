@@ -16,10 +16,8 @@ import {
 import { checkedTiers, type Tier } from './lib/tiers'
 
 /**
- * A title a person may be addressed by beyond the built-in ones: a
- * lowercase code (`hon`) and what is shown, in English (`Hon`). `staffOnly`
- * keeps it off a member's own choices: only whoever may edit the person in
- * the panel sets it.
+ * A title beyond the built-in ones: a lowercase code (`hon`) and its English
+ * label (`Hon`); `staffOnly` leaves it to staff who edit people.
  */
 export type Honorific = { label: string; staffOnly?: boolean; value: string }
 
@@ -61,20 +59,12 @@ export const withOverride = async (
   return collection
 }
 
-/**
- * A staff decision the site makes: may the request's person do this? Asked
- * with the person and the config alone and answered at once, so a site
- * passes the same function where Payload takes an `Access`.
- */
+/** A permission the site gives, answered at once from the request, so it also serves as a Payload `Access`. */
 export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
-/**
- * Who does the staff work on people's accounts: required, as ecommerce's
- * staff access is. A member keeps their own record
- * whatever it says.
- */
+/** Who may read and change people's accounts: required; a member keeps their own record whatever it says. */
 export type ProfileAccess = {
   /** Changes what proves who a person is and how they sign in; reads sign-in records. */
   manageCredentials: Permission
@@ -124,12 +114,7 @@ export type ProfileOptions = {
     secret?: string
     /** The site's other origins (a preview's branch address), accepted too. */
     trustedOrigins?: readonly string[]
-    /**
-     * Better Auth's error messages by Payload language code, merged over
-     * Better Auth's own: a message overridden, or one of Payload's languages
-     * Better Auth has no dictionary for (Tamil). Each maps an error code to
-     * its message.
-     */
+    /** Better Auth's error messages by Payload language code (error code to message), merged over its own dictionaries. */
     translations?: Readonly<Record<string, Record<string, string>>>
     /**
      * Whether an account must sign in with two factors, its password then a
@@ -149,11 +134,7 @@ export type ProfileOptions = {
     userMergeRequests?: CollectionOverride
     userNotes?: CollectionOverride
   }
-  /**
-   * Where local storage keeps the documents staff upload for members,
-   * outside `public/`; default `user-documents` beside the working
-   * directory. A storage adapter, where the host has one, keeps them instead.
-   */
+  /** Where local storage keeps documents staff upload for members (`user-documents` by default); a storage adapter takes over. */
   documents?: { staticDir?: string }
   /** Better Auth's captcha on email/password sign-up, the provider the site's; `endpoints` defaults to sign-up alone, as the panel's login sends no token. Absent, sign-up is unprotected. */
   captcha?: CaptchaOptions
@@ -178,11 +159,9 @@ export type ProfileOptions = {
    */
   records?: readonly RecordsByAddress[]
   /**
-   * The standings a person may hold with the organization (member,
-   * volunteer, coordinator), as the site names them. Staff who edit people
-   * set them; the person sees theirs on their account page, and nobody else.
-   * A tier may name a `parent` it implies. None unless said, and with none
-   * the users collection has no such field.
+   * The standings a person may hold (member, volunteer, coordinator), set by
+   * staff who edit people, each with an optional `parent` it implies. With
+   * none, the users collection has no tiers field.
    */
   tiers?: readonly Tier[]
   /** What a member is told each record is, by `collection.field`: a plural message key of the site's. Profile labels its own. */
