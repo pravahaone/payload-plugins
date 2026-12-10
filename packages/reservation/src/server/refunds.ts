@@ -5,6 +5,7 @@ import type {
   RefundRegistration,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
+import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
 
 import { currencyOf } from '../options'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
@@ -49,7 +50,7 @@ const bookingsPaidBy = async (
         amount,
         collection,
         doc: String(booking.id),
-        label: `${noun} ${booking.publicId ?? booking.id} (${formatAmount(amount, currencyOf(booking.payment, req.payload))} paid toward it)`,
+        label: `${noun} ${booking.publicId ?? booking.id} (${formatAmount(amount, currencyOf(booking.payment, req.payload), formattingLocale('en', siteCountryOf(req.payload)))} paid toward it)`,
       })
     }
   }

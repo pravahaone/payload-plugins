@@ -10,7 +10,12 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { readerZoneOf } from '@pravahaone/shared'
+import {
+  formattingLocale,
+  readerZoneOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import {
   isOrganizationsOwn,
@@ -19,7 +24,6 @@ import {
 } from '../collections/donation-receipt'
 import { giftZoneOf } from '../lib/gift-zone'
 import { standingAmountOf } from '../lib/standing-amount'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { acknowledgmentOf, readTaxStatement } from '../server/places'
 import { LOCATIONS_SLUG } from '../slugs'
 import type { Donation } from '../types'
@@ -146,8 +150,9 @@ const DonationReceipt = ({
 
 /**
  * The thank-you for one donation, in the donor's language, signed by the site.
- * Sent when staff choose to, never on record creation: a backfilled
- * historical donation must not mail anyone.
+ * Sent when staff choose to, and at once for a gift whose money is proven
+ * and whose donor asked for it (`sendReceiptNow`); never for a donation
+ * staff enter, so a backfilled historical donation mails no one.
  */
 export const sendDonationReceiptEmail = async ({
   donation,
@@ -183,16 +188,21 @@ export const sendDonationReceiptEmail = async ({
   /** The write the receipt tells of: inside its transaction the receipt waits for its commit. */
   req?: PayloadRequest
 }): Promise<void> => {
+  // The body is written in English, so its tax line, its dates and its
+  // amounts are too, the last two in the site's country.
+  const written = 'en'
+  const formatAs = formattingLocale(written, siteCountryOf(payload))
   // What stands of it: a receipt sent again after a part was refunded.
   const amountLabel = formatAmount(
     standingAmountOf(donation),
     donation.currency,
+    formatAs,
   )
   const coveredFeeLabel = donation.coveredFee
-    ? formatAmount(donation.coveredFee, donation.currency)
+    ? formatAmount(donation.coveredFee, donation.currency, formatAs)
     : undefined
   // The gift's day where it was given.
-  const datedAtLabel = new Intl.DateTimeFormat('en-US', {
+  const datedAtLabel = new Intl.DateTimeFormat(formatAs, {
     dateStyle: 'long',
     timeZone: giftZoneOf(
       donation,
@@ -226,7 +236,7 @@ export const sendDonationReceiptEmail = async ({
   const entity = ours
     ? await receiptingEntityOf(payload, donation, { locale })
     : null
-  const taxStatement = (await readTaxStatement(entity, locale)) ?? undefined
+  const taxStatement = (await readTaxStatement(entity, written)) ?? undefined
   const acknowledgment = acknowledgmentOf(entity) ?? undefined
   const receivedBy = entity
     ? [entity.legalName, entity.taxId ? `Tax ID ${entity.taxId}` : null]
@@ -250,7 +260,7 @@ export const sendDonationReceiptEmail = async ({
       givenWith={donation.givenWith ?? undefined}
       givenWithValueLabel={
         donation.givenWith && donation.givenWithValue
-          ? formatAmount(donation.givenWithValue, donation.currency)
+          ? formatAmount(donation.givenWithValue, donation.currency, formatAs)
           : undefined
       }
       locationName={place?.name ?? undefined}

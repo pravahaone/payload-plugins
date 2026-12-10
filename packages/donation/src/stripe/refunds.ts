@@ -7,7 +7,7 @@ import type {
   RefundRegistration,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { idOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
 import { sendDonationPaymentFailedNotice } from '../email/payment-failed'
@@ -55,20 +55,24 @@ const refundedOf = (donation: Donation): number =>
   donation.refundedAmount ??
   (donation.status === 'refunded' ? donation.amount : 0)
 
-const recordOf = (donation: Donation): RefundableRecord => {
-  const refunded = refundedOf(donation)
-  const amount = formatAmount(donation.amount, donation.currency)
-  const stands = formatAmount(
-    standingAmountOf({ amount: donation.amount, refundedAmount: refunded }),
-    donation.currency,
-  )
-  return {
-    amount: donation.amount,
-    collection: DONATIONS_SLUG,
-    doc: String(donation.id),
-    label: `Donation of ${amount}${refunded ? `, of which ${stands} stands` : ''}${donation.givenWith ? `, given with ${donation.givenWith}` : ''}`,
+/** A donation as the refund's record, its amounts in `locale`. */
+const recordOf =
+  (locale: string) =>
+  (donation: Donation): RefundableRecord => {
+    const refunded = refundedOf(donation)
+    const amount = formatAmount(donation.amount, donation.currency, locale)
+    const stands = formatAmount(
+      standingAmountOf({ amount: donation.amount, refundedAmount: refunded }),
+      donation.currency,
+      locale,
+    )
+    return {
+      amount: donation.amount,
+      collection: DONATIONS_SLUG,
+      doc: String(donation.id),
+      label: `Donation of ${amount}${refunded ? `, of which ${stands} stands` : ''}${donation.givenWith ? `, given with ${donation.givenWith}` : ''}`,
+    }
   }
-}
 
 const read = async (req: PayloadRequest, id: string) =>
   (await req.payload.findByID({
@@ -160,9 +164,10 @@ const tellDonor = async (
 export const donationRefunds: RefundRegistration = {
   find: async ({ paymentIntent, req, stripe }) => {
     const direct = await byReference(req, paymentIntent)
-    if (direct.length > 0) return direct.map(recordOf)
+    const record = recordOf(formattingLocale('en', siteCountryOf(req.payload)))
+    if (direct.length > 0) return direct.map(record)
     const invoice = await invoiceOf(stripe, paymentIntent)
-    return invoice ? (await byReference(req, invoice)).map(recordOf) : []
+    return invoice ? (await byReference(req, invoice)).map(record) : []
   },
   markDisputed: async ({ record, req }) => {
     await settle(req, record.doc, { disputed: true })
@@ -183,15 +188,16 @@ export const donationRefunds: RefundRegistration = {
     // logged, and Stripe is answered all the same.
     await withTransaction(req, async () => {
       const donation = await read(req, record.doc)
+      const locale = formattingLocale('en', siteCountryOf(req.payload))
       const told = await donationOptions(req.payload).notify.failedPayments({
         payload: req.payload,
         req,
       })
       await sendDonationPaymentFailedNotice({
-        amountLabel: formatAmount(donation.amount, donation.currency),
+        amountLabel: formatAmount(donation.amount, donation.currency, locale),
         currency: donation.currency,
         dispute: {
-          amountLabel: formatAmount(dispute.amount, dispute.currency),
+          amountLabel: formatAmount(dispute.amount, dispute.currency, locale),
           dueAt: due ? new Date(due * 1000).toISOString() : null,
           givenAt: donation.donatedAt,
           givenWith: donation.givenWith,

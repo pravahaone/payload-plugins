@@ -7,8 +7,14 @@ import type {
   ReportHooks,
 } from '@pravahaone/payload-payment'
 import { attachWindow, formatAmount } from '@pravahaone/payload-payment/lib'
+import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
+import { instantInZone } from '@pravahaone/shared/zones'
 
 import { manageDonations } from '../access/predicates'
+import {
+  donationLocationOrMain,
+  zoneOfPlace,
+} from '../collections/donation-location'
 import { isDonationCurrency } from '../lib/currency'
 import { DONATION_DONATIONS_TARGET } from '../lib/inbox'
 import { donationOptions } from '../options'
@@ -110,7 +116,7 @@ export const donationsTarget: AllocationTarget = {
         amount: payment.amount,
         doc: String(donation.id),
         kind: 'attach',
-        label: `Donation of ${formatAmount(donation.amount, donation.currency, 'en')} entered for ${day(donation.donatedAt)}`,
+        label: `Donation of ${formatAmount(donation.amount, donation.currency, formattingLocale('en', siteCountryOf(payload)))} entered for ${day(donation.donatedAt)}`,
         member,
         target: DONATION_DONATIONS_TARGET,
         why: 'member',
@@ -184,8 +190,18 @@ export const donationsTarget: AllocationTarget = {
       key: payment.sourceKey,
       location: location ?? null,
       method: payment.method,
+      // Noon on the day written, where the gift was given: noon UTC is
+      // already the next day east of UTC+12, and the next tax year on
+      // 31 December.
       receivedAt: writtenOn
-        ? `${writtenOn.slice(0, 10)}T12:00:00.000Z`
+        ? instantInZone(
+            writtenOn.slice(0, 10),
+            '12:00',
+            await zoneOfPlace(
+              req,
+              location ?? (await donationLocationOrMain(req, null)),
+            ),
+          ).toISOString()
         : payment.receivedAt,
       reference: payment.reference,
       req,

@@ -11,11 +11,12 @@ import {
   siteEmailContext,
   withAppMessages,
 } from '@pravahaone/payload-messaging/server'
+import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import en from '../../messages/email/en.json' with { type: 'json' }
 import es from '../../messages/email/es.json' with { type: 'json' }
 import { formatAmount } from '../lib/format-amount'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { paymentOptions } from '../options'
 
 type Words = (typeof en)['reportNotFound']
@@ -106,7 +107,11 @@ export const sendReportNotFoundEmail = async ({
   const { html, text } = await renderEmail(
     <ReportNotFound
       accountUrl={`${payload.config.serverURL}/${locale}/account`}
-      amount={formatAmount(report.amount, report.currency, locale)}
+      amount={formatAmount(
+        report.amount,
+        report.currency,
+        formattingLocale(locale, siteCountryOf(payload)),
+      )}
       context={context}
       days={paymentOptions(payload).bank.unfoundAfterBusinessDays}
       label={report.label ?? ''}

@@ -1,7 +1,12 @@
 import type { CollectionAfterChangeHook, PayloadRequest } from 'payload'
 
 import type { Fact } from '@pravahaone/payload-messaging/email'
-import { formatDateTime, idOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  idOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import { sendCancellationNotice } from '../email/cancellation-notice'
 import {
@@ -194,7 +199,11 @@ export const notifyStaffOfCancellation: CollectionAfterChangeHook<
     const eventLocation = idOf(event.location)
     // In English, as the admin panel is, and in the location's time zone.
     const when = (iso: string) =>
-      formatDateTime(iso, 'en-US', placeZone(req.payload, event.location))
+      formatDateTime(
+        iso,
+        formattingLocale('en', siteCountryOf(req.payload)),
+        placeZone(req.payload, event.location),
+      )
     const { heldAt, organizer } = eventPlace(event)
     const member =
       typeof registration.customer === 'object' && registration.customer

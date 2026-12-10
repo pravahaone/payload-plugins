@@ -2,7 +2,12 @@ import type { CollectionAfterChangeHook } from 'payload'
 
 import type { Fact } from '@pravahaone/payload-messaging/email'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formatDateTime, idOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  idOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import { looksAfterBooking } from '../access/predicates'
 import { sendCancellationNotice } from '../email/cancellation-notice'
@@ -68,12 +73,21 @@ export const notifyStayChanged: CollectionAfterChangeHook<
     // time zone.
     const day = (iso?: null | string) =>
       iso
-        ? formatDateTime(iso, 'en-US', placeZone(req.payload, location), {
-            dateStyle: 'long',
-          })
+        ? formatDateTime(
+            iso,
+            formattingLocale('en', siteCountryOf(req.payload)),
+            placeZone(req.payload, location),
+            {
+              dateStyle: 'long',
+            },
+          )
         : ''
     const money = (amount?: null | number) =>
-      formatAmount(amount ?? 0, currencyOf(stay.payment, req.payload), 'en-US')
+      formatAmount(
+        amount ?? 0,
+        currencyOf(stay.payment, req.payload),
+        formattingLocale('en', siteCountryOf(req.payload)),
+      )
     const was = (before: string, now: string) =>
       before === now ? now : `${now} (was ${before})`
     const facts: Fact[] = [

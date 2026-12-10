@@ -10,7 +10,12 @@ import {
   type AppMessages,
 } from '@pravahaone/payload-messaging/email'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import { formatDateTime, readerZoneOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  readerZoneOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import { emailLocaleFor } from '../email/context'
 import { profileEmailMessages } from '../email/messages'
@@ -175,7 +180,7 @@ const sendNewDeviceNotice = async (
   // hour they were asleep is the thing to notice.
   const when = formatDateTime(
     at.toISOString(),
-    locale,
+    formattingLocale(locale, siteCountryOf(payload)),
     readerZoneOf(payload, user),
   )
 

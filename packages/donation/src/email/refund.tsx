@@ -10,11 +10,15 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { readerZoneOf } from '@pravahaone/shared'
+import {
+  formattingLocale,
+  readerZoneOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { giftZoneOf } from '../lib/gift-zone'
 import { standingAmountOf } from '../lib/standing-amount'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import type { Donation } from '../types'
 
 const DonationRefunded = ({
@@ -112,19 +116,23 @@ export const sendDonationRefundEmail = async ({
   donorTimeZone?: null | string
   payload: Payload
 }): Promise<void> => {
-  const amountLabel = formatAmount(donation.amount, donation.currency)
+  // The body is written in English: its dates and amounts too, in the
+  // site's country.
+  const formatAs = formattingLocale('en', siteCountryOf(payload))
+  const amountLabel = formatAmount(donation.amount, donation.currency, formatAs)
   const standing = standingAmountOf(donation)
   const part = standing
     ? {
         refundedLabel: formatAmount(
           donation.amount - standing,
           donation.currency,
+          formatAs,
         ),
-        standingLabel: formatAmount(standing, donation.currency),
+        standingLabel: formatAmount(standing, donation.currency, formatAs),
       }
     : undefined
   // The gift's day where it was given.
-  const datedAtLabel = new Intl.DateTimeFormat('en-US', {
+  const datedAtLabel = new Intl.DateTimeFormat(formatAs, {
     dateStyle: 'long',
     timeZone: giftZoneOf(
       donation,

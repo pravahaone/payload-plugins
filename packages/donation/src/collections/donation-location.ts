@@ -85,7 +85,7 @@ export const donationLocationOrMain = async (
  * site's, the zone a location stored without one reads as. Asked once per
  * location in a request.
  */
-const zoneOfPlace = async (
+export const zoneOfPlace = async (
   req: PayloadRequest,
   location: unknown,
 ): Promise<string> => {

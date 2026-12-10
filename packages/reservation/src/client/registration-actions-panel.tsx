@@ -18,7 +18,11 @@ import {
 import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL } from 'payload/shared'
 
-import { formatDateTime } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type {
@@ -59,6 +63,8 @@ const usePanelApi = () => {
   const { i18n } = useTranslation()
   const { config } = useConfig()
   return {
+    /** The panel's language in the site's country, which times are written in. */
+    locale: formattingLocale(i18n.language, siteCountryOf({ config })),
     siteZone: config.admin.timezones?.defaultTimezone ?? 'UTC',
     headers: {
       'Accept-Language': i18n.language,
@@ -213,11 +219,11 @@ const RegistrationEditor = ({
   id: number | string
   state: Registration
 }) => {
-  const { i18n, t } = useTranslation<
+  const { t } = useTranslation<
     ReservationTranslations,
     ReservationTranslationKeys
   >()
-  const { headers, url } = usePanelApi()
+  const { headers, locale, url } = usePanelApi()
   const sessionIds = useField<string[]>({ path: 'sessionIds' })
   const party = useField<PartyRow[]>({ path: 'party' })
   const reason = useField<string>({ path: 'reason' })
@@ -309,7 +315,7 @@ const RegistrationEditor = ({
           <CheckboxInput
             checked={sessionIds.value.includes(session.id)}
             key={session.id}
-            label={label(session, i18n.language, state.timeZone)}
+            label={label(session, locale, state.timeZone)}
             name={`session-${session.id}`}
             onToggle={(e) =>
               sessionIds.setValue(

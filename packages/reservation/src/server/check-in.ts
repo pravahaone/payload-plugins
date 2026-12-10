@@ -11,7 +11,7 @@ import {
   paymentReferenceRequired,
   type CounterPaymentMethod,
 } from '@pravahaone/payload-payment/lib'
-import { idOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
 import { checkInGuestsAnywhere, checkInGuestsAt } from '../access/predicates'
@@ -387,7 +387,7 @@ export const recordCheckInPayment = async ({
         throw refuse(
           400,
           'reservation.refusals.checkIn.moreThanOwing',
-          `Only ${formatAmount(owing, currencyOf(registration.payment, req.payload), 'en')} is owing on this registration; record no more than that.`,
+          `Only ${formatAmount(owing, currencyOf(registration.payment, req.payload), formattingLocale('en', siteCountryOf(req.payload)))} is owing on this registration; record no more than that.`,
         )
       }
       const written = (await req.payload.update({

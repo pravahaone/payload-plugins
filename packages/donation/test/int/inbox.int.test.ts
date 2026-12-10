@@ -15,6 +15,7 @@ import {
   type IncomingPaymentInput,
   type IncomingPaymentRow,
 } from '@pravahaone/payload-payment'
+import { dayInZone } from '@pravahaone/shared/zones'
 
 import config from '../../dev/payload.config'
 import { DONATION_DONATIONS_TARGET } from '../../src/lib/inbox'
@@ -649,5 +650,56 @@ describe('a gift its donor reports', () => {
       externalReference: report.reference,
       method: 'check',
     })
+  })
+
+  it('dates a check for a place east of UTC+12 on the day written on it there', async () => {
+    await methods()
+    const admin = await user('reported-east-admin', {
+      grants: [{ role: 'superuser' }],
+    })
+    await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Auckland ${stamp}`,
+        slug: `inbox-auckland-${stamp}`,
+        timeZone: 'Pacific/Auckland',
+      } as never,
+      overrideAccess: true,
+    })
+    const donor = await user('reported-east-donor')
+    const writtenOn = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10)
+    const report = await reportPayment({
+      input: {
+        amount: 5000,
+        check: {
+          accountLast4: '4321',
+          number: String((Date.now() + 7) % 100000),
+          routing: '021000021',
+          writtenOn,
+        },
+        details: { location: `inbox-auckland-${stamp}` },
+        method: 'check',
+        target: DONATION_DONATIONS_TARGET,
+      },
+      req: await createPayloadRequest({ user: donor as never, payload }),
+    })
+    await receiveReport({
+      id: report.id,
+      req: await createPayloadRequest({ user: admin as never, payload }),
+    })
+    const [gift] = (
+      await payload.find({
+        collection: 'donations',
+        depth: 0,
+        where: { donor: { equals: donor.id } },
+        overrideAccess: true,
+      })
+    ).docs
+    expect(gift?.timeZone).toBe('Pacific/Auckland')
+    // The receipt and the annual letter read its day there.
+    expect(dayInZone(gift!.donatedAt, 'Pacific/Auckland')).toBe(writtenOn)
   })
 })

@@ -17,11 +17,16 @@ import {
   formatAmount,
   instructionsToShow,
 } from '@pravahaone/payload-payment/lib'
-import { formatDateTime, idOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  idOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { icsEvent } from '../lib/ics'
 import { RESERVATIONS_PATH, visitorStayPath } from '../lib/routes'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { currencyOf, reservationOptions } from '../options'
 import { bookerOf, type Booker } from '../server/booker'
 import { stayLinkKey } from '../server/stay-link'
@@ -260,9 +265,14 @@ export const sendStayEmail = async ({
   const locationName = location?.name ?? context.site.name
   // The nights as the location counts them.
   const dateLabel = (iso: string) =>
-    formatDateTime(iso, locale, placeZone(payload, location), {
-      dateStyle: 'long',
-    })
+    formatDateTime(
+      iso,
+      formattingLocale(locale, siteCountryOf(payload)),
+      placeZone(payload, location),
+      {
+        dateStyle: 'long',
+      },
+    )
 
   const payment = reservation.payment
   const currency = currencyOf(payment, payload)
@@ -283,7 +293,11 @@ export const sendStayEmail = async ({
       payment.declaredMethod,
     )
     pay = {
-      owing: formatAmount(owing, currency, locale),
+      owing: formatAmount(
+        owing,
+        currency,
+        formattingLocale(locale, siteCountryOf(payload)),
+      ),
       rows: rows.map((row) => ({
         // A method of kind "other" carries its own name; a named method uses
         // the plugin's email wording.
@@ -323,7 +337,7 @@ export const sendStayEmail = async ({
       ? [
           {
             label: strings.payment,
-            value: `${formatAmount(agreed, currency, locale)} · ${String(
+            value: `${formatAmount(agreed, currency, formattingLocale(locale, siteCountryOf(payload)))} · ${String(
               shared[`payment_${status}` as keyof typeof shared] ?? status,
             )}`,
           },
@@ -332,7 +346,13 @@ export const sendStayEmail = async ({
   ]
 
   const values = {
-    amount: pay?.owing ?? formatAmount(Math.max(owing, 0), currency, locale),
+    amount:
+      pay?.owing ??
+      formatAmount(
+        Math.max(owing, 0),
+        currency,
+        formattingLocale(locale, siteCountryOf(payload)),
+      ),
     location: locationName,
     name: guestName,
     site: context.site.name,

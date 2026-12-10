@@ -14,7 +14,12 @@ import {
 import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL } from 'payload/shared'
 
-import { formError, FormRefusal } from '@pravahaone/shared'
+import {
+  formError,
+  FormRefusal,
+  formattingLocale,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import { ISSUES_SLUG } from '../slugs'
 import type {
@@ -57,8 +62,9 @@ const FAILED_KEYS = {
 const muted: React.CSSProperties = { color: 'var(--color-text-secondary)' }
 const row: React.CSSProperties = { marginBottom: '0.5rem' }
 
-const when = (iso: string | null | undefined): string =>
-  iso ? new Date(iso).toLocaleString() : ''
+/** A moment on the browser's clock, in the panel's language in the site's country. */
+const when = (iso: string | null | undefined, locale: string): string =>
+  iso ? new Date(iso).toLocaleString(locale) : ''
 
 /**
  * The newest issues sent from a document, read with Payload's own hook and
@@ -111,6 +117,7 @@ export function NewsletterStatus({
     SubscriptionTranslationKeys
   >()
   const { config } = useConfig()
+  const locale = formattingLocale(i18n.language, siteCountryOf({ config }))
   const { collectionSlug, id } = useDocumentInfo()
   const api = (path: `/${string}`) =>
     formatAdminURL({ apiRoute: config.routes.api, path })
@@ -187,7 +194,7 @@ export function NewsletterStatus({
               : step.kind === 'resume'
                 ? t('subscription:status.resumed')
                 : t('subscription:status.scheduled', {
-                    when: when(data.sendAt),
+                    when: when(data.sendAt, locale),
                   }),
         })
         load()
@@ -222,7 +229,7 @@ export function NewsletterStatus({
           {t('subscription:status.mailsAt', {
             again:
               issue.kind === 'resend' ? t('subscription:status.sentAgain') : '',
-            when: when(issue.sendAt),
+            when: when(issue.sendAt, locale),
           })}{' '}
           <Button
             buttonStyle="secondary"
@@ -249,7 +256,7 @@ export function NewsletterStatus({
             {
               recipients: issue.recipientCount ?? 0,
               sent: issue.sentCount ?? 0,
-              when: when(issue.sentAt),
+              when: when(issue.sentAt, locale),
             },
           )}
           {issue.kind === 'resend' && issue.reason

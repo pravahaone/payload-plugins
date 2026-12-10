@@ -11,8 +11,9 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
+import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf } from '../locales'
 import { currencyOf } from '../options'
 import { REGISTRATIONS_SLUG } from '../slugs'
 
@@ -116,7 +117,7 @@ export const sendVouchNeededEmails = async ({
         (registration.payment?.amountAgreed ?? 0) -
           (registration.payment?.amountPaid ?? 0),
         currencyOf(registration.payment, payload),
-        locale,
+        formattingLocale(locale, siteCountryOf(payload)),
       )}
     />,
   )

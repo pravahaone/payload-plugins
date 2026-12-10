@@ -8,6 +8,8 @@ import { resolveContentSlugs, type ContentSlugs } from '../../slugs'
 type SiteLocale = { code: string; label: string }
 
 export type Site = {
+  /** The site's country, which dates and amounts are written in. */
+  country?: string
   /**
    * The country a form's state field follows when no country field is
    * beside it. Absent, the state is written freely.

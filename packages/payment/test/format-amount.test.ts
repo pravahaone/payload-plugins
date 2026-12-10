@@ -9,14 +9,14 @@ import {
 
 describe('formatAmount', () => {
   it('formats the smallest currency unit as money, in a locale', () => {
-    expect(formatAmount(12345, 'usd')).toBe('$123.45')
-    expect(formatAmount(500, 'eur')).toBe('€5.00')
+    expect(formatAmount(12345, 'usd', 'en')).toBe('$123.45')
+    expect(formatAmount(500, 'eur', 'en')).toBe('€5.00')
     expect(formatAmount(500, 'eur', 'de-DE')).toMatch(/^5,00\s€$/)
   })
 
   it("divides by the currency's own minor units", () => {
-    expect(formatAmount(2500, 'jpy')).toBe('¥2,500')
-    expect(formatAmount(2500, 'usd')).toBe('$25.00')
+    expect(formatAmount(2500, 'jpy', 'en')).toBe('¥2,500')
+    expect(formatAmount(2500, 'usd', 'en')).toBe('$25.00')
   })
 
   it('drops the fraction from a whole amount when asked, and only then', () => {
@@ -48,7 +48,7 @@ describe('minorUnitsOf', () => {
     for (const code of ['bhd', 'jod', 'omr', 'tnd']) {
       expect(minorUnitsOf(code), code).toBe(1000)
     }
-    expect(formatAmount(500, 'isk')).toMatch(/^ISK\s5$/)
+    expect(formatAmount(500, 'isk', 'en')).toMatch(/^ISK\s5$/)
   })
 })
 

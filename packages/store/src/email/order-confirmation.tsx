@@ -11,8 +11,9 @@ import {
 } from '@pravahaone/payload-messaging/server'
 import { paymentInstructionsFor } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
+import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import type { ShippedItem } from './order-shipped'
 
 /** One priced line of the confirmation, as the mail lists it. */
@@ -133,7 +134,9 @@ export const sendOrderConfirmationEmail = async ({
     ? customerLocale
     : defaultLocaleOf(payload)
   const context = await siteEmailContext(payload, locale)
-  const money = (amount: number) => formatAmount(amount, currency, locale)
+  // English, as the message is, in the site's country.
+  const english = formattingLocale('en', siteCountryOf(payload))
+  const money = (amount: number) => formatAmount(amount, currency, english)
   const ways = payAtPickup
     ? (await paymentInstructionsFor(payload, locale, undefined, 'orders')).map(
         (row) => ({

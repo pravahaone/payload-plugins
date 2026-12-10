@@ -1,6 +1,11 @@
 import type { BasePayload } from 'payload'
 
-import { formatDateTime, readerZoneOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  readerZoneOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import { recoveryEndsAt } from '../account/address-claim'
 import { findEmailOwner, normalizeEmail } from '../account/user-emails'
@@ -73,7 +78,7 @@ export const tellHeldAddress = async (
   const day = (at: number | string) =>
     formatDateTime(
       new Date(at).toISOString(),
-      locale,
+      formattingLocale(locale, siteCountryOf(payload)),
       readerZoneOf(payload, owner),
       { dateStyle: 'long' },
     )

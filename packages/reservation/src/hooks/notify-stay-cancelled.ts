@@ -1,7 +1,12 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
 import type { Fact } from '@pravahaone/payload-messaging/email'
-import { formatDateTime, idOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  idOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import { sendCancellationNotice } from '../email/cancellation-notice'
 import { sendStayEmail } from '../email/stay'
@@ -70,9 +75,14 @@ export const notifyStayCancelled: CollectionAfterChangeHook<
     // In English, as the admin panel is, and the nights in the location's
     // time zone.
     const dateLabel = (iso: string) =>
-      formatDateTime(iso, 'en-US', placeZone(req.payload, location), {
-        dateStyle: 'long',
-      })
+      formatDateTime(
+        iso,
+        formattingLocale('en', siteCountryOf(req.payload)),
+        placeZone(req.payload, location),
+        {
+          dateStyle: 'long',
+        },
+      )
     const guestName = member
       ? member.name || member.email
       : [stay.guest?.honorific, stay.guest?.name].filter(Boolean).join(' ') ||

@@ -2,12 +2,11 @@ import type { CollectionSlug, Endpoint, Payload, PayloadRequest } from 'payload'
 
 import { siteEmailContext } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { idOf } from '@pravahaone/shared'
-import { derivePublicId } from '@pravahaone/shared/payload'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import { derivePublicId, defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import { receiptingEntityOf } from '../collections/donation-receipt'
 import { standingAmountOf } from '../lib/standing-amount'
-import { defaultLocaleOf } from '../locales'
 import { donationOptions } from '../options'
 import { annualGiftsOf, annualWindowOf } from '../server/annual-gifts'
 import { readIssuersByLocation } from '../server/issuer'
@@ -156,7 +155,14 @@ export const donationVerifyEndpoint: Endpoint = {
       }
 
       return Response.json({
-        amount: formatAmount(standingAmountOf(donation), donation.currency),
+        amount: formatAmount(
+          standingAmountOf(donation),
+          donation.currency,
+          formattingLocale(
+            req.i18n?.language ?? defaultLocaleOf(req.payload),
+            siteCountryOf(req.payload),
+          ),
+        ),
         date: donation.donatedAt,
         donorName: donation.name || 'a donor',
         // Where it was made, which its day is read in; none, the reader's.
@@ -238,7 +244,14 @@ export const donationVerifyEndpoint: Endpoint = {
       donationCount: received.length,
       legalName: nameOf(entity),
       totals: [...totalsByCurrency.entries()].map(([currency, amount]) => ({
-        amount: formatAmount(amount, currency),
+        amount: formatAmount(
+          amount,
+          currency,
+          formattingLocale(
+            req.i18n?.language ?? defaultLocaleOf(req.payload),
+            siteCountryOf(req.payload),
+          ),
+        ),
         currency,
       })),
       type: 'annual',

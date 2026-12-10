@@ -1,12 +1,13 @@
 /**
  * An amount in its currency's smallest unit (Stripe's convention: 2500 is
- * $25.00 and ¥2,500) as a localized string; `trimWhole` drops the
- * fraction of a whole amount ("$25"). Pure: server and client agree.
+ * $25.00 and ¥2,500) as a localized string in `locale`, the reader's
+ * language in the site's country (`formattingLocale`); `trimWhole` drops
+ * the fraction of a whole amount ("$25"). Pure: server and client agree.
  */
 export const formatAmount = (
   amountInSmallestUnit: number,
   currency: string,
-  locale = 'en-US',
+  locale: string,
   { trimWhole = false }: { trimWhole?: boolean } = {},
 ): string => {
   const units = minorUnitsOf(currency)

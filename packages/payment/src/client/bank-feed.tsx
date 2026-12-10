@@ -27,7 +27,9 @@ import {
   formatDateTime,
   formError,
   FormRefusal,
+  formattingLocale,
   readerZone,
+  siteCountryOf,
 } from '@pravahaone/shared'
 
 import type { BankFeedAccount, BankFeedLink } from '../feed/bank-feed'
@@ -162,7 +164,11 @@ export function BankFeedNotice() {
       lines.push(
         t('payment:bankFeed.fetchFailed', {
           account: nameOf(account),
-          when: formatDateTime(account.refreshedAt, i18n.language, zone),
+          when: formatDateTime(
+            account.refreshedAt,
+            formattingLocale(i18n.language, siteCountryOf({ config })),
+            zone,
+          ),
         }),
       )
     }
@@ -307,7 +313,10 @@ export function BankFeedMenu() {
                         {t('payment:bankFeed.fetchedAt', {
                           when: formatDateTime(
                             account.refreshedAt,
-                            i18n.language,
+                            formattingLocale(
+                              i18n.language,
+                              siteCountryOf({ config }),
+                            ),
                             zone,
                           ),
                         })}

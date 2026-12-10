@@ -19,7 +19,14 @@ import {
   formatAmount,
   instructionsToShow,
 } from '@pravahaone/payload-payment/lib'
-import { formatDateTime, formatDateTimeRange, idOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formatDateTimeRange,
+  formattingLocale,
+  idOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import { eventPlace } from '../lib/event-place'
 import { icsEvent } from '../lib/ics'
@@ -30,7 +37,6 @@ import {
   walletBadgePath,
   WALLETS,
 } from '../lib/routes'
-import { defaultLocaleOf } from '../locales'
 import { currencyOf, type RegistrationLinks } from '../options'
 import { bookerOf, type Booker } from '../server/booker'
 import { guestLocale } from '../server/guest-locale'
@@ -127,7 +133,7 @@ const absolute = (
  * the ticket's link for a visitor, who has no account page. Copy lives in
  * the locale files under the kind's name, a visitor's own beside it.
  */
-const Registration = ({
+const RegistrationEmail = ({
   context,
   copy,
   booker,
@@ -344,7 +350,12 @@ export const sendRegistrationEmail = async ({
   // elsewhere.
   const { heldAt: locationName, organizer } = eventPlace(event)
   const timeZone = placeZone(payload, event.location)
-  const when = (iso: string) => formatDateTime(iso, locale, timeZone)
+  const when = (iso: string) =>
+    formatDateTime(
+      iso,
+      formattingLocale(locale, siteCountryOf(payload)),
+      timeZone,
+    )
   const guestName = member
     ? member.name || member.email
     : [registration.guest?.honorific, registration.guest?.name]
@@ -363,9 +374,12 @@ export const sendRegistrationEmail = async ({
     return place ? `${time} · ${place}` : time
   }
   const sessionLabels = sessions.map(sessionLabel)
+  // A row with no name, where the event asks numbers only, is its place.
   const partyNames = [
     guestName,
-    ...(registration.party ?? []).map((row) => row.name),
+    ...(registration.party ?? []).map(
+      (row, index) => row.name || `${guestName} +${index + 1}`,
+    ),
   ]
   const paymentStatus = registration.payment?.status ?? 'none'
   const paymentLabel =
@@ -375,7 +389,7 @@ export const sendRegistrationEmail = async ({
       ? formatAmount(
           registration.payment.amountAgreed,
           currencyOf(registration.payment, payload),
-          locale,
+          formattingLocale(locale, siteCountryOf(payload)),
         )
       : null
 
@@ -415,7 +429,7 @@ export const sendRegistrationEmail = async ({
                 ? formatDateTimeRange(
                     registration.lodging.checkIn,
                     registration.lodging.checkOut,
-                    locale,
+                    formattingLocale(locale, siteCountryOf(payload)),
                     timeZone,
                     { dateStyle: 'medium' },
                   )
@@ -445,7 +459,7 @@ export const sendRegistrationEmail = async ({
       owing: formatAmount(
         owing,
         currencyOf(registration.payment, payload),
-        locale,
+        formattingLocale(locale, siteCountryOf(payload)),
       ),
       rows: rows.map((row) => ({
         label:
@@ -517,14 +531,14 @@ export const sendRegistrationEmail = async ({
       formatAmount(
         Math.max(owing, 0),
         currencyOf(registration.payment, payload),
-        locale,
+        formattingLocale(locale, siteCountryOf(payload)),
       ),
     event: event.title,
     name: guestName,
     site: context.site.name,
   }
   const { html, text } = await renderEmail(
-    <Registration
+    <RegistrationEmail
       context={context}
       copy={copy}
       facts={facts}

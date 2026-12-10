@@ -15,7 +15,12 @@ import {
   type StripeWebhookHandlers,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { idOf, isZoneName } from '@pravahaone/shared'
+import {
+  formattingLocale,
+  idOf,
+  isZoneName,
+  siteCountryOf,
+} from '@pravahaone/shared'
 import { withTransaction, throwOnBulkErrors } from '@pravahaone/shared/payload'
 
 import { donationLocationOrMain } from '../collections/donation-location'
@@ -711,7 +716,11 @@ const handleCheckoutSessionAsyncPaymentFailed: StripeWebhookHandler = async ({
   const party = await partyOf(session, req)
   const amount = session.amount_total ?? 0
   const currency = session.currency ?? donationOptions(req.payload).currency
-  const amountLabel = formatAmount(amount, currency)
+  const amountLabel = formatAmount(
+    amount,
+    currency,
+    formattingLocale('en', siteCountryOf(req.payload)),
+  )
   const reference =
     typeof session.payment_intent === 'string'
       ? session.payment_intent
@@ -820,7 +829,11 @@ const handleInvoicePaymentFailed: StripeWebhookHandler = async ({
       req,
     })
     await sendDonationPaymentFailedNotice({
-      amountLabel: formatAmount(invoice.amount_due, invoice.currency),
+      amountLabel: formatAmount(
+        invoice.amount_due,
+        invoice.currency,
+        formattingLocale('en', siteCountryOf(req.payload)),
+      ),
       currency: invoice.currency,
       donor: { email: row.email, name: row.name },
       payload: req.payload,

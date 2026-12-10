@@ -16,6 +16,7 @@ import {
 } from '@pravahaone/payload-payment'
 
 import config from '../../dev/payload.config'
+import { sendDonationReceiptEmail } from '../../src/email/receipt'
 import { createCheckoutEndpoint } from '../../src/endpoints/create-checkout'
 import { donationLetterEndpoints } from '../../src/endpoints/letter'
 import { sendReceiptEndpoint } from '../../src/endpoints/send-receipt'
@@ -1622,6 +1623,52 @@ describe('the donate page, generated for a visitor', () => {
     })
     expect(forOutlet.statement).toContain('sección 501(c)(3)')
     expect(forOutlet.ways[0]!.lines[0]).toContain('a nombre de')
+  })
+
+  it('words a receipt’s tax line in the language its body is written in', async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'donation-receipt-language-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const entity = await payload.create({
+        collection: 'legal-entities',
+        data: {
+          taxId: '36-0000078',
+          legalName: `Example Foundation ${stamp}`,
+          taxStatus: 'us-501c3',
+        } as never,
+        overrideAccess: true,
+      })
+      const address = `lector-${stamp}@example.test`
+      await sendDonationReceiptEmail({
+        donation: {
+          amount: 2500,
+          currency: 'usd',
+          donatedAt: '2026-12-10T18:00:00.000Z',
+          receiptingEntity: entity.id,
+        } as never,
+        donorEmail: address,
+        donorMailLocale: 'es',
+        donorName: 'Lucía Lectora',
+        payload,
+      })
+      const [receipt] = readdirSync(sinkDir)
+        .map(
+          (file) =>
+            JSON.parse(readFileSync(join(sinkDir, file), 'utf8')) as {
+              text: string
+              to: string
+            },
+        )
+        .filter((sent) => sent.to === address)
+      // The body is English: so is its tax line, whatever the donor reads.
+      expect(receipt?.text).toContain('Thank you for your generous donation')
+      expect(receipt?.text).toContain('is a 501(c)(3) tax-exempt organization')
+      expect(receipt?.text).not.toContain('sección 501(c)(3)')
+    } finally {
+      mail.sink = previousSink
+    }
   })
 })
 

@@ -8,7 +8,7 @@ import {
   type StripeWebhookHandlers,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { idOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 
 import { orderCurrencyOf } from '../options'
 import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
@@ -179,7 +179,7 @@ export const storeRefunds: RefundRegistration = {
         amount,
         collection: ORDERS_SLUG,
         doc: String(order.id),
-        label: `Order ${orderNumberOf(order.id)} (${formatAmount(amount, currency)})`,
+        label: `Order ${orderNumberOf(order.id)} (${formatAmount(amount, currency, formattingLocale('en', siteCountryOf(req.payload)))})`,
       },
     ]
   },

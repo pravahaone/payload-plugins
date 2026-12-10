@@ -25,4 +25,9 @@ export {
   send,
   type Outcome,
 } from './request'
-export { formatDateTime, formatDateTimeRange } from './format-date-time'
+export {
+  formatDateTime,
+  formatDateTimeRange,
+  zoneOptions,
+} from './format-date-time'
+export { formattingLocale, siteCountryOf } from './formatting-locale'

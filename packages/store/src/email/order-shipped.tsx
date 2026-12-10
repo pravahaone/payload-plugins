@@ -10,8 +10,8 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-
-import { defaultLocaleOf, isSiteLocale } from '../locales'
+import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 /** One line of the order as the mail lists it. */
 export type ShippedItem = { title: string; quantity: number }
@@ -101,7 +101,12 @@ export const sendOrderShippedEmail = async ({
       customerName={customerName}
       items={items}
       orderNumber={orderNumber}
-      total={formatAmount(total, currency, locale)}
+      // English, as the message is, in the site's country.
+      total={formatAmount(
+        total,
+        currency,
+        formattingLocale('en', siteCountryOf(payload)),
+      )}
       trackingReference={trackingReference}
     />,
   )

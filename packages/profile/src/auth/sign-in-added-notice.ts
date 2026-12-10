@@ -7,7 +7,13 @@ import type {
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import { formatDateTime, idOf, readerZoneOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  idOf,
+  readerZoneOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import { emailLocaleFor } from '../email/context'
 import { profileEmailMessages } from '../email/messages'
@@ -76,7 +82,7 @@ export const sendSignInAddedNotice = async (
     const locale = emailLocaleFor(payload, { preferred: user.preferredLocale })
     const when = formatDateTime(
       new Date().toISOString(),
-      locale,
+      formattingLocale(locale, siteCountryOf(payload)),
       readerZoneOf(payload, user),
     )
     // An added address signs in only once it is made the sign-in address,

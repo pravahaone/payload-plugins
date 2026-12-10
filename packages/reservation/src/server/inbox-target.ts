@@ -20,7 +20,7 @@ import {
   formatAmount,
   type PaymentEntry,
 } from '@pravahaone/payload-payment/lib'
-import { idOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import { lockRow } from '@pravahaone/shared/payload'
 
 import { manageBookings } from '../access/predicates'
@@ -239,7 +239,7 @@ const bookingTarget = ({
           doc: String(booking.id),
           entry: entry.id,
           kind: 'attach',
-          label: `${labelOf(collection, booking)}: ${formatAmount(entry.amount, booking.payment?.currency ?? payment.currency, 'en')} entered ${day(entry.receivedAt)}`,
+          label: `${labelOf(collection, booking)}: ${formatAmount(entry.amount, booking.payment?.currency ?? payment.currency, formattingLocale('en', siteCountryOf(payload)))} entered ${day(entry.receivedAt)}`,
           member,
           target: key,
           why: 'member',
@@ -340,7 +340,7 @@ const bookingTarget = ({
       throw new APIError(
         owing <= 0
           ? 'Nothing is owing on this booking.'
-          : `Only ${formatAmount(owing, booking.payment?.currency ?? payment.currency, 'en')} is owing on this booking; put the rest elsewhere.`,
+          : `Only ${formatAmount(owing, booking.payment?.currency ?? payment.currency, formattingLocale('en', siteCountryOf(payload)))} is owing on this booking; put the rest elsewhere.`,
         400,
       )
     }

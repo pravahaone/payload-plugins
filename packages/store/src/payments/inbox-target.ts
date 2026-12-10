@@ -14,7 +14,7 @@ import {
   sumPaymentEntries,
   type PaymentEntry,
 } from '@pravahaone/payload-payment/lib'
-import { idOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import { lockRow } from '@pravahaone/shared/payload'
 
 import { manageOrders } from '../access/predicates'
@@ -42,7 +42,7 @@ const owingOn = (order: Order): number =>
   totalOf(order) - sumPaymentEntries(order.payment?.entries)
 
 const labelOf = (order: Order, payload: Payload): string =>
-  `Order ${orderNumberOf(order.id)}, ${formatAmount(totalOf(order), orderCurrencyOf(order, payload), 'en')}`
+  `Order ${orderNumberOf(order.id)}, ${formatAmount(totalOf(order), orderCurrencyOf(order, payload), formattingLocale('en', siteCountryOf(payload)))}`
 
 /**
  * What a customer may report paying toward: an order of theirs to be paid
@@ -253,7 +253,7 @@ export const storeOrdersTarget: AllocationTarget = {
     const owing = owingOn(order)
     if (part.amount > owing) {
       throw new APIError(
-        `Only ${formatAmount(owing, orderCurrencyOf(order, payload), 'en')} is owing on this order; put the rest elsewhere.`,
+        `Only ${formatAmount(owing, orderCurrencyOf(order, payload), formattingLocale('en', siteCountryOf(payload)))} is owing on this order; put the rest elsewhere.`,
         400,
       )
     }

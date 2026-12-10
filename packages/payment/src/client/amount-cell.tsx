@@ -1,17 +1,33 @@
-import type { DefaultCellComponentProps } from 'payload'
+import type { DefaultServerCellComponentProps } from 'payload'
+
+import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
 
 import { formatAmount } from '../lib/format-amount'
 
 /**
- * An amount in the inbox's list as money, in the row's currency: the
- * stored value is in the currency's smallest unit, which reads as a
+ * The list view cell that shows an amount as money in the document's
+ * currency, written in the panel's language and the app's country. The
+ * stored value is in the currency's smallest unit, which would read as a
  * hundred times too much.
  */
-export function AmountCell({ cellData, rowData }: DefaultCellComponentProps) {
+export function AmountCell({
+  cellData,
+  i18n,
+  payload,
+  rowData,
+}: DefaultServerCellComponentProps) {
   if (typeof cellData !== 'number') return null
   const currency =
     typeof rowData?.currency === 'string' && rowData.currency
       ? rowData.currency
       : 'usd'
-  return <span>{formatAmount(cellData, currency)}</span>
+  return (
+    <span>
+      {formatAmount(
+        cellData,
+        currency,
+        formattingLocale(i18n.language, siteCountryOf(payload)),
+      )}
+    </span>
+  )
 }

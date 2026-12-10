@@ -6,7 +6,7 @@ import {
   paymentReferenceRequired,
   type CounterPaymentMethod,
 } from '@pravahaone/payload-payment/lib'
-import { idOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 import { dayInZone } from '@pravahaone/shared/zones'
 
@@ -606,7 +606,7 @@ export const recordStayPayment = async ({
       throw refuse(
         400,
         'reservation.refusals.house.moreThanOwing',
-        `Only ${formatAmount(owing, currency, 'en')} is owing on this stay; record no more than that.`,
+        `Only ${formatAmount(owing, currency, formattingLocale('en', siteCountryOf(req.payload)))} is owing on this stay; record no more than that.`,
       )
     }
     const donor = idOf(stay.customer)

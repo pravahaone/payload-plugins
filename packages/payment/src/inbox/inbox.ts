@@ -7,7 +7,7 @@ import {
   type Where,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
 import { payerIdentity } from '../lib/bank-csv'
@@ -795,14 +795,15 @@ export const voidIncomingPayment = async ({
   if (!payment) return 'none'
   const allocations = payment.allocations ?? []
   const targets = allocationTargetsOf(payload)
-  const voided = formatAmount(payment.amount, payment.currency)
+  const locale = formattingLocale('en', siteCountryOf(payload))
+  const voided = formatAmount(payment.amount, payment.currency, locale)
   const labelOf = (part: (typeof allocations)[number]) =>
     `${targets.find((candidate) => candidate.key === part.target)?.label ?? part.target} ${part.doc}`
   const listed = (parts: Reversal[]) =>
     parts
       .map(
         ({ amount, label }) =>
-          `${label} (${formatAmount(amount, payment.currency)})`,
+          `${label} (${formatAmount(amount, payment.currency, locale)})`,
       )
       .join('; ')
   // A refund document that cannot be written now is written on a later read.

@@ -3,7 +3,7 @@ import type Stripe from 'stripe'
 
 import type { PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 
 import { recordRefund } from '../inbox/inbox'
 import { formatAmount } from '../lib/format-amount'
@@ -39,11 +39,15 @@ const recordsOf = async (
   return found
 }
 
-const listed = (found: readonly Found[], currency: string): string =>
+const listed = (
+  found: readonly Found[],
+  currency: string,
+  locale: string,
+): string =>
   found
     .map(
       ({ record }) =>
-        `${record.label} (${formatAmount(record.amount, currency)})`,
+        `${record.label} (${formatAmount(record.amount, currency, locale)})`,
     )
     .join('; ')
 
@@ -147,6 +151,7 @@ const handleChargeRefunded: StripeWebhookHandlers[string] = async ({
   if (!paymentIntent) return
   const found = await recordsOf(paymentIntent, req, stripe)
   if (found.length === 0) return
+  const locale = formattingLocale('en', siteCountryOf(req.payload))
 
   const { marked, theirs } = await settleRefunds(
     req,
@@ -169,8 +174,8 @@ const handleChargeRefunded: StripeWebhookHandlers[string] = async ({
       ?.amount_refunded ?? 0
   const amount = charge.amount_refunded - before || charge.amount_refunded
   const currency = charge.currency
-  const what = listed(found, currency)
-  const memo = `${charge.refunded ? `The whole payment of ${formatAmount(paid, currency)} was refunded through Stripe` : `${formatAmount(amount, currency)} of a payment of ${formatAmount(paid, currency)} was refunded through Stripe (${formatAmount(charge.amount_refunded, currency)} so far)`}. It paid for: ${what}. ${done(marked, found, 'What went back is recorded on')} Set this aside saying what the refund was for.`
+  const what = listed(found, currency, locale)
+  const memo = `${charge.refunded ? `The whole payment of ${formatAmount(paid, currency, locale)} was refunded through Stripe` : `${formatAmount(amount, currency, locale)} of a payment of ${formatAmount(paid, currency, locale)} was refunded through Stripe (${formatAmount(charge.amount_refunded, currency, locale)} so far)`}. It paid for: ${what}. ${done(marked, found, 'What went back is recorded on')} Set this aside saying what the refund was for.`
   await recordRefund({
     payload: req.payload,
     refund: {
@@ -216,6 +221,7 @@ const handleRefundFailed: StripeWebhookHandlers[string] = async ({
   if (!paymentIntent) return
   const found = await recordsOf(paymentIntent, req, stripe)
   if (found.length === 0) return
+  const locale = formattingLocale('en', siteCountryOf(req.payload))
 
   const charge = idOf(refund.charge)
   const marked = charge
@@ -228,7 +234,7 @@ const handleRefundFailed: StripeWebhookHandlers[string] = async ({
       amount: refund.amount,
       currency,
       key: `${refund.id}:failed`,
-      memo: `A refund of ${formatAmount(refund.amount, currency)} failed${refund.failure_reason ? ` (${refund.failure_reason})` : ''}, and the money is back with the organization. The payment paid for: ${listed(found, currency)}. ${done(marked, found, 'This refund no longer counts as gone back on')} Whoever was told of the refund needs telling that it did not go through. Set this aside saying what was done.`,
+      memo: `A refund of ${formatAmount(refund.amount, currency, locale)} failed${refund.failure_reason ? ` (${refund.failure_reason})` : ''}, and the money is back with the organization. The payment paid for: ${listed(found, currency, locale)}. ${done(marked, found, 'This refund no longer counts as gone back on')} Whoever was told of the refund needs telling that it did not go through. Set this aside saying what was done.`,
       method: 'other',
       raw: {
         failureReason: refund.failure_reason ?? null,
@@ -252,8 +258,8 @@ const holdsNoMoney = (status: string): boolean =>
   status.startsWith('warning_') || status === 'prevented'
 
 /** Returns a dispute as a memo opens with it. */
-const disputedOf = (dispute: Stripe.Dispute): string =>
-  `${formatAmount(dispute.amount, dispute.currency)} of a payment (${dispute.reason.replaceAll('_', ' ')})`
+const disputedOf = (dispute: Stripe.Dispute, locale: string): string =>
+  `${formatAmount(dispute.amount, dispute.currency, locale)} of a payment (${dispute.reason.replaceAll('_', ' ')})`
 
 /**
  * Raises a dispute's step in the inbox, and has each plugin tell its own
@@ -328,9 +334,10 @@ const handleDispute: StripeWebhookHandlers[string] = async (args) => {
   const found = await recordsOf(paymentIntent, req, stripe)
   if (found.length === 0) return
   const dispute = await stripe.disputes.retrieve(sent.id)
+  const locale = formattingLocale('en', siteCountryOf(req.payload))
   const due = dispute.evidence_details?.due_by
   const by = due ? ` by ${new Date(due * 1000).toISOString().slice(0, 10)}` : ''
-  const what = listed(found, dispute.currency)
+  const what = listed(found, dispute.currency, locale)
 
   if (holdsNoMoney(dispute.status)) {
     if (event.type !== 'charge.dispute.created') return
@@ -339,7 +346,7 @@ const handleDispute: StripeWebhookHandlers[string] = async (args) => {
       dispute,
       found,
       'inquiry',
-      `The payer's bank asked about ${disputedOf(dispute)}: an inquiry, which takes no money unless it becomes a dispute. It paid for: ${what}. Nothing was changed here: answer it in Stripe's dashboard${by}, and set this aside saying what was done.`,
+      `The payer's bank asked about ${disputedOf(dispute, locale)}: an inquiry, which takes no money unless it becomes a dispute. It paid for: ${what}. Nothing was changed here: answer it in Stripe's dashboard${by}, and set this aside saying what was done.`,
     )
     return
   }
@@ -361,7 +368,7 @@ const handleDispute: StripeWebhookHandlers[string] = async (args) => {
       req,
     })
   }
-  const settled = `The dispute of ${disputedOf(dispute)} was ${step}`
+  const settled = `The dispute of ${disputedOf(dispute, locale)} was ${step}`
   const other =
     marked.length === 0 || dispute.amount === heldBy(found)
       ? ''
@@ -373,7 +380,7 @@ const handleDispute: StripeWebhookHandlers[string] = async (args) => {
     step,
     `${
       {
-        created: `The payer's bank disputed ${disputedOf(dispute)}, and Stripe has taken it back until the dispute is settled${by ? `; evidence is due in Stripe's dashboard${by}` : ''}. It paid for: ${what}. ${done(marked, found, 'Marked disputed, and standing for nothing until the dispute is won')}${other}`,
+        created: `The payer's bank disputed ${disputedOf(dispute, locale)}, and Stripe has taken it back until the dispute is settled${by ? `; evidence is due in Stripe's dashboard${by}` : ''}. It paid for: ${what}. ${done(marked, found, 'Marked disputed, and standing for nothing until the dispute is won')}${other}`,
         lost: `${settled}, and the money stays with the payer's bank. It paid for: ${what}. ${done(marked, found, 'Still marked disputed, and standing for nothing')}`,
         won: `${settled}, and the money is back with the organization. It paid for: ${what}. ${done(marked, found, 'Not marked disputed, and standing as before the dispute')}`,
       }[step]

@@ -20,7 +20,12 @@ import { requests } from '@payloadcms/ui/shared'
 import type { CollectionSlug } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
-import { formError, FormRefusal } from '@pravahaone/shared'
+import {
+  formError,
+  FormRefusal,
+  formattingLocale,
+  siteCountryOf,
+} from '@pravahaone/shared'
 
 import type { InboxSuggestions } from '../inbox/inbox'
 import type { AllocationCandidate } from '../inbox/registry'
@@ -103,7 +108,12 @@ export function AllocatePanel() {
     'Accept-Language': i18n.language,
     'Content-Type': 'application/json',
   }
-  const money = (amount: number) => formatAmount(amount, currency)
+  const money = (amount: number) =>
+    formatAmount(
+      amount,
+      currency,
+      formattingLocale(i18n.language, siteCountryOf({ config })),
+    )
 
   const [outcome, setOutcome] = useState<null | Outcome>(null)
   const [chosen, setChosen] = useState<Member | null>(null)

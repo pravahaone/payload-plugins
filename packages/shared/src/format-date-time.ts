@@ -27,20 +27,21 @@ const TIME_PARTS: Record<Style, Intl.DateTimeFormatOptions> = {
  * beside any time: "7:00 PM CDT", or "GMT+5:30" where the zone has no
  * abbreviation. `Intl` refuses a zone name beside a
  * style, hence the parts. A day alone names no zone: it is the day it says.
+ * Typed as the options given, which next-intl's narrower type then takes.
  */
-const zoneOptions = (
-  { dateStyle, timeStyle, ...parts }: Intl.DateTimeFormatOptions,
+export const zoneOptions = <Options extends Intl.DateTimeFormatOptions>(
+  { dateStyle, timeStyle, ...parts }: Options,
   timeZone: string,
-): Intl.DateTimeFormatOptions => {
+): Options => {
   const options = {
     ...(dateStyle ? DATE_PARTS[dateStyle] : {}),
     ...(timeStyle ? TIME_PARTS[timeStyle] : {}),
     ...parts,
     timeZone,
   }
-  return options.hour === undefined
-    ? options
-    : { timeZoneName: 'short', ...options }
+  return (
+    options.hour === undefined ? options : { timeZoneName: 'short', ...options }
+  ) as Options
 }
 
 /**

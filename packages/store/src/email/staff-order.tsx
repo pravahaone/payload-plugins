@@ -11,10 +11,15 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formatDateTime, readerZoneOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  readerZoneOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import type { CancelledMoney } from '../api/orders'
-import { defaultLocaleOf } from '../locales'
 import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 
 /** Why staff are being written to about an order. */
@@ -29,8 +34,8 @@ export type StaffNotice =
   | { kind: 'reminder'; captureBy: Date; day: number }
 
 /** Returns a moment the job acts at as a time in `timeZone`, the zone named. */
-const momentLabel = (date: Date, timeZone: string) =>
-  formatDateTime(date.toISOString(), 'en', timeZone)
+const momentLabel = (date: Date, timeZone: string, locale: string) =>
+  formatDateTime(date.toISOString(), locale, timeZone)
 
 const wording = (
   notice: StaffNotice,
@@ -38,6 +43,8 @@ const wording = (
   total: string,
   delivery: string,
   timeZone: string,
+  /** The notice's language, English, in the app's country. */
+  locale: string,
 ): { body: string[]; heading: string; subject: string } => {
   switch (notice.kind) {
     case 'placed':
@@ -46,7 +53,7 @@ const wording = (
         heading: 'A new order to fulfill',
         body: [
           `Order ${orderNumber} for ${total} is paid for by a hold on the customer's card. ${delivery}.`,
-          `Marking it shipped or collected charges the card. If nobody has by ${momentLabel(notice.captureBy, timeZone)}, the job charges it then and the order still waits to be fulfilled.`,
+          `Marking it shipped or collected charges the card. If nobody has by ${momentLabel(notice.captureBy, timeZone, locale)}, the job charges it then and the order still waits to be fulfilled.`,
         ],
       }
     case 'placedUnpaid':
@@ -64,7 +71,7 @@ const wording = (
         heading: 'An order is still waiting',
         body: [
           `Order ${orderNumber} for ${total} was placed ${notice.day} days ago and has not been shipped or collected. ${delivery}.`,
-          `The hold on the card is charged at ${momentLabel(notice.captureBy, timeZone)} whether or not it has shipped by then.`,
+          `The hold on the card is charged at ${momentLabel(notice.captureBy, timeZone, locale)} whether or not it has shipped by then.`,
         ],
       }
     case 'captured':
@@ -82,7 +89,7 @@ const wording = (
         heading: 'A hold declined at capture',
         body: [
           `The card behind order ${orderNumber} (${total}) declined when it was charged. The order is unpaid and must not ship.`,
-          `The customer has been asked to pay again by ${momentLabel(notice.payAgainBy, timeZone)}; the order lapses on its own after that.`,
+          `The customer has been asked to pay again by ${momentLabel(notice.payAgainBy, timeZone, locale)}; the order lapses on its own after that.`,
         ],
       }
     case 'lapsed':
@@ -182,13 +189,16 @@ export const sendStaffOrderEmail = async ({
   }
   const locale = defaultLocaleOf(payload)
   const context = await siteEmailContext(payload, locale)
+  // The notice is written in English: its amounts and days too.
+  const english = formattingLocale('en', siteCountryOf(payload))
   const words = wording(
     notice,
     orderNumber,
-    formatAmount(total, currency, locale),
+    formatAmount(total, currency, english),
     delivery,
     // Staff read days in the app's time zone.
     readerZoneOf(payload, null),
+    english,
   )
   const { html, text } = await renderEmail(
     <Notice
@@ -243,7 +253,7 @@ export const sendStaffPaymentMismatchEmail = async ({
   const heading = 'A card payment did not match its order'
   const subject = `A card payment did not match: no order recorded (${paymentIntentId})`
   const body = [
-    `Stripe reports ${formatAmount(received.amount, received.currency, locale)} on payment ${paymentIntentId}, where the store opened it for ${formatAmount(expected.amount, expected.currency, locale)}. No order was recorded, and the customer was told it could not be placed.`,
+    `Stripe reports ${formatAmount(received.amount, received.currency, formattingLocale('en', siteCountryOf(payload)))} on payment ${paymentIntentId}, where the store opened it for ${formatAmount(expected.amount, expected.currency, formattingLocale('en', siteCountryOf(payload)))}. No order was recorded, and the customer was told it could not be placed.`,
     'The card may still hold the money. Look at the payment in Stripe: release the hold or refund it, and get in touch with the customer.',
   ]
   const { html, text } = await renderEmail(

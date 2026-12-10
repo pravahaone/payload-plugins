@@ -10,14 +10,18 @@ import {
   deliverEmail,
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { formatDateTime } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf } from '../locales'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 
-/** In the site's default language, as the panel is, and on the location's clock. */
-const dateTimeLabel = (iso: string, timeZone: string) =>
-  formatDateTime(iso, 'en-US', timeZone)
+/** Formats a date and time in `locale` and the location's time zone. */
+const dateTimeLabel = (iso: string, locale: string, timeZone: string) =>
+  formatDateTime(iso, locale, timeZone)
 
 const ApproverNotification = ({
   actionUrl,
@@ -95,6 +99,7 @@ export const sendReservationApproverEmails = async ({
   }
 
   const context = await siteEmailContext(payload, defaultLocaleOf(payload))
+  const english = formattingLocale('en', siteCountryOf(payload))
 
   const { html, text } = await renderEmail(
     <ApproverNotification
@@ -104,8 +109,8 @@ export const sendReservationApproverEmails = async ({
         path: `/collections/${RESERVATIONS_SLUG}/${reservation.id}`,
         serverURL: payload.config.serverURL,
       })}
-      checkInLabel={dateTimeLabel(reservation.startTime, timeZone)}
-      checkOutLabel={dateTimeLabel(reservation.endTime, timeZone)}
+      checkInLabel={dateTimeLabel(reservation.startTime, english, timeZone)}
+      checkOutLabel={dateTimeLabel(reservation.endTime, english, timeZone)}
       context={context}
       guestName={guestName}
       locationName={locationName}

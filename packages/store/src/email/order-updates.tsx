@@ -10,11 +10,16 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formatDateTime, readerZoneOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  readerZoneOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import type { CancelledMoney } from '../api/orders'
 import { ORDERS_PATH } from '../lib/routes'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 
 /** What happened to the order, in the customer's words. */
 export type OrderUpdate =
@@ -177,11 +182,14 @@ export const sendOrderUpdateEmail = async ({
     ? customerLocale
     : defaultLocaleOf(payload)
   const context = await siteEmailContext(payload, locale)
+  // The message is written in English: its amounts and days too, in the
+  // site's country.
+  const english = formattingLocale('en', siteCountryOf(payload))
   const words = wording(
     update,
     orderNumber,
-    formatAmount(total, currency, locale),
-    locale,
+    formatAmount(total, currency, english),
+    english,
     readerZoneOf(payload, { timezone: customerTimeZone }),
   )
   const { html, text } = await renderEmail(

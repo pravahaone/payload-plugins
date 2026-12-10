@@ -2,7 +2,13 @@ import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest } from 'payload'
 
 import { siteEmailContext } from '@pravahaone/payload-messaging/server'
-import { formatDateTime, idOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  idOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import {
   reservationEmailMessages,
@@ -10,7 +16,6 @@ import {
 } from '../../email/messages'
 import { eventPlace } from '../../lib/event-place'
 import { scanPath, ticketLinkPath } from '../../lib/routes'
-import { defaultLocaleOf } from '../../locales'
 import { EVENTS_SLUG, LOCATIONS_SLUG } from '../../slugs'
 import type { Event, Registration } from '../../types'
 import { guestLocale } from '../guest-locale'
@@ -117,10 +122,15 @@ export const ticketPass = async ({
       label: session.label,
       place: placeOf(session.session),
       start: session.startTime,
-      text: formatDateTime(session.startTime, locale, timeZone, {
-        dateStyle: 'full',
-        timeStyle: 'short',
-      }),
+      text: formatDateTime(
+        session.startTime,
+        formattingLocale(locale, siteCountryOf(payload)),
+        timeZone,
+        {
+          dateStyle: 'full',
+          timeStyle: 'short',
+        },
+      ),
     }))
   return {
     code,

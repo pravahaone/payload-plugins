@@ -12,10 +12,15 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { INCOMING_PAYMENTS_SLUG } from '@pravahaone/payload-payment'
-import { formatDateTime, readerZoneOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  readerZoneOf,
+  siteCountryOf,
+} from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { donationPath } from '../lib/routes'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { RECURRING_DONATIONS_SLUG } from '../slugs'
 
 const DonationPaymentFailed = ({
@@ -328,7 +333,11 @@ export const sendDonationPaymentFailedNotice = async ({
   const context = await siteEmailContext(payload, defaultLocaleOf(payload))
   // Staff read the organization's days, on the site's clock.
   const dated = (iso: string) =>
-    formatDateTime(iso, 'en', readerZoneOf(payload, null))
+    formatDateTime(
+      iso,
+      formattingLocale('en', siteCountryOf(payload)),
+      readerZoneOf(payload, null),
+    )
   const nextAttempt = recurring?.nextAttemptAt
     ? dated(recurring.nextAttemptAt)
     : undefined
