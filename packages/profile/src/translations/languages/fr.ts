@@ -80,6 +80,7 @@ export const frTranslations: PluginDefaultTranslationsObject = {
     journalEventRestored: 'Compte rétabli',
     journalEventRolesChanged: 'Rôles modifiés',
     journalEventSarAnswered: 'Réponse à une demande d’accès aux données',
+    journalEventTiersChanged: 'Niveaux modifiés',
     journalUserDescription: 'Le compte que concerne cette entrée.',
     localeResetFromDescription:
       'Renseigné automatiquement quand une connexion constate que la langue préférée de ce compte n’est plus prise en charge — enregistre la langue d’ORIGINE, pour l’avis unique sur la page du compte. Effacé quand cet avis est fermé.',
@@ -148,6 +149,9 @@ export const frTranslations: PluginDefaultTranslationsObject = {
     relationshipTypeRelatedTo: 'Autre membre de la famille',
     relationshipTypeSibling: 'Frère ou sœur',
     relationshipTypeSpouse: 'Conjoint ou partenaire',
+    tiers: 'Niveaux',
+    tiersDescription:
+      'La place de la personne dans l’organization, visible par elle sur sa page de compte et par l’équipe, jamais par le public. Un niveau entraîne les niveaux au-dessus ; pour en retirer un, retirez d’abord le niveau en dessous.',
     termsAcceptedAtDescription:
       'Quand les conditions ont été acceptées. Renseigné automatiquement.',
     termsAcceptedVersionDescription:

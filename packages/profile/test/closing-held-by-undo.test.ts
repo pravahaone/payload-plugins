@@ -1,0 +1,67 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { confirmAccountDeletionEndpoint } from '../src/users/endpoints/confirm-account-deletion'
+import { requestAccountDeletionEndpoint } from '../src/users/endpoints/request-account-deletion'
+
+// While an undo link for an email change is live, closing the account would
+// kill the one way back for whoever did not make the change.
+
+const DAY = 24 * 60 * 60 * 1000
+const live = new Date(Date.now() + DAY).toISOString()
+const stepUp = vi.fn()
+
+vi.mock('../src/account/step-up', () => ({
+  failStepUp: vi.fn(),
+  passStepUp: vi.fn(),
+  stepUp: (...args: unknown[]) => stepUp(...args),
+}))
+
+vi.mock('../src/account/user-emails', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/account/user-emails')>()),
+  listEmailRows: async () => [
+    { address: 'new@example.test', isPrimary: true },
+    { address: 'old@example.test', revertTokenExpiresAt: live },
+  ],
+}))
+
+const keyOf = async (response: unknown) =>
+  ((await (response as Response).json()) as { refusal?: { key: string } })
+    .refusal?.key
+
+describe('closing an account while an undo link is live', () => {
+  it('is refused when asked for', async () => {
+    const response = await requestAccountDeletionEndpoint.handler({
+      data: {},
+      payload: {},
+      user: { id: 'member' },
+    } as never)
+    expect((response as Response).status).toBe(409)
+    expect(await keyOf(response)).toBe('profile.refusals.undoLinkHoldsClosing')
+    expect(stepUp).not.toHaveBeenCalled()
+  })
+
+  it('is refused when confirmed, if a link was armed since', async () => {
+    const update = vi.fn()
+    const response = await confirmAccountDeletionEndpoint.handler({
+      data: { token: 'close-token' },
+      payload: {
+        find: async () => ({
+          docs: [
+            {
+              deletionToken: 'close-token',
+              deletionTokenExpiresAt: live,
+              emails: [
+                { address: 'old@example.test', revertTokenExpiresAt: live },
+              ],
+              id: 'member',
+            },
+          ],
+        }),
+        update,
+      },
+    } as never)
+    expect((response as Response).status).toBe(409)
+    expect(await keyOf(response)).toBe('profile.refusals.undoLinkHoldsClosing')
+    expect(update).not.toHaveBeenCalled()
+  })
+})

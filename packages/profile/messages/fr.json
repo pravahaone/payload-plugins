@@ -35,7 +35,8 @@
         "serverError": "Un problème est survenu de notre côté. Veuillez réessayer dans un instant.",
         "emailClaimed": "Cette adresse e-mail figure déjà sur un compte ici. Connectez-vous comme d’habitude, puis liez cette méthode de connexion depuis les paramètres de votre compte.",
         "twoFactorsNeeded": "Ce compte se connecte avec un mot de passe et un code, ou avec une clé d’accès. S’il n’a pas encore de mot de passe, choisissez « Mot de passe oublié ? » pour en définir un.",
-        "generic": "Un problème est survenu lors de votre connexion. Veuillez réessayer, ou utilizez une autre méthode de connexion."
+        "generic": "Un problème est survenu lors de votre connexion. Veuillez réessayer, ou utilizez une autre méthode de connexion.",
+        "notLinked": "Cette adresse e-mail a déjà un compte ici, et ce compte n’est pas encore associé à ce moyen de connexion. Connectez-vous comme d’habitude (si vous n’avez pas encore confirmé l’adresse, utilizez d’abord le lien que nous vous avons envoyé), puis associez ce moyen de connexion dans l’onglet Sécurité de votre compte."
       }
     },
     "authErrors": {
@@ -237,6 +238,7 @@
       "title": "Vos informations",
       "fullName": "Nom complet :",
       "notSet": "Non renseigné",
+      "tiers": "Niveaux :",
       "pronouns": {
         "he-him": "il",
         "she-her": "elle",
@@ -659,7 +661,9 @@
         "required": "Un champ obligatoire est resté vide.",
         "unique": "Cette valeur est déjà utilizée."
       },
-      "phoneVerifiedElsewhere": "Ce numéro est déjà vérifié sur un autre compte. S’il est à vous, contactez-nous."
+      "phoneVerifiedElsewhere": "Ce numéro est déjà vérifié sur un autre compte. S’il est à vous, contactez-nous.",
+      "titleStaffOnly": "Ce titre est attribué par l’équipe. Demandez-nous s’il devrait être le vôtre.",
+      "undoLinkHoldsClosing": "Un lien pour annuler un changement récent d’adresse e-mail est encore valable. Le compte pourra être fermé une fois ce lien expiré."
     },
     "authUI": {
       "core": {

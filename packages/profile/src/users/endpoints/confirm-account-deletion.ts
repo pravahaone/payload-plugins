@@ -2,6 +2,8 @@ import type { Endpoint } from 'payload'
 
 import { readJsonBody, refusalResponse } from '@pravahaone/shared/payload'
 
+import { undoLinkLive } from '../../account/email-change-revert'
+
 /**
  * The `POST /api/users/confirm-account-deletion` endpoint, which redeems the
  * link `requestAccountDeletionEndpoint` emails and closes the account.
@@ -88,6 +90,15 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
       }
 
       return Response.json({ alreadyClosed: true, ok: true })
+    }
+
+    // An undo link set since the closure was asked for holds it too.
+    if (undoLinkLive(owner.emails ?? undefined)) {
+      return refusalResponse(
+        409,
+        'profile.refusals.undoLinkHoldsClosing',
+        'A link to undo a recent email address change is still live. The account can be closed once it expires.',
+      )
     }
 
     const now = new Date().toISOString()

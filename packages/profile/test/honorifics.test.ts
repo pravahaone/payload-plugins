@@ -4,9 +4,11 @@ import {
   HONORIFIC_PREFIX_OPTIONS,
   honorificPrefixOptions,
 } from '@pravahaone/payload-fields/name'
+import { refusalOf } from '@pravahaone/shared'
 
 import { honorificPrefixOptionsOf, resolveProfileOptions } from '../src/options'
-import { configWith } from './options'
+import { guardStaffHonorific } from '../src/users/hooks/guard-staff-honorific'
+import { configWith, payloadWith, testPermissions } from './options'
 
 describe('the titles an app offers', () => {
   it('are the platform’s alone where it declares none', () => {
@@ -68,5 +70,43 @@ describe('the member policy', () => {
     expect(() =>
       resolveProfileOptions({ memberPolicy: { minimumAgeYears: 17.5 } }),
     ).toThrow(/memberPolicy.minimumAgeYears/)
+  })
+})
+
+describe('a title the app gives by staff alone', () => {
+  const honorifics = [
+    { label: 'Hon', value: 'hon' },
+    { label: 'Chair', staffOnly: true, value: 'chair' },
+  ]
+  const write = (
+    honorificPrefix: string,
+    { held, staff = false }: { held?: string; staff?: boolean } = {},
+  ) =>
+    (async () =>
+      guardStaffHonorific({
+        collection: {} as never,
+        context: {},
+        data: { honorificPrefix } as never,
+        operation: 'update',
+        originalDoc: { honorificPrefix: held } as never,
+        req: {
+          context: {},
+          payload: payloadWith({ access: testPermissions, honorifics }),
+          user: staff ? { may: ['updateUsers'] } : { id: 'm', may: [] },
+        } as never,
+      }))()
+
+  it('is refused to a member, by a key the page words', async () => {
+    await expect(write('chair')).rejects.toMatchObject({ status: 403 })
+    const refused = await write('chair').catch((error: unknown) => error)
+    expect(refusalOf({ errors: [refused] })).toEqual({
+      key: 'profile.refusals.titleStaffOnly',
+    })
+  })
+
+  it('is the member’s to keep, any other title theirs to choose, and any staff’s to give', async () => {
+    await expect(write('chair', { held: 'chair' })).resolves.toBeTruthy()
+    await expect(write('hon')).resolves.toBeTruthy()
+    await expect(write('chair', { staff: true })).resolves.toBeTruthy()
   })
 })

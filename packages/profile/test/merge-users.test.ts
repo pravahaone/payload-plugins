@@ -198,6 +198,29 @@ describe('mergeUsers: field-conflict rules', () => {
     })
   })
 
+  it('carries none of the loser’s tiers, and shows them to set again', async () => {
+    const store: Store = {
+      users: [
+        makeUser({ id: 's', email: 's@x.com', tiers: ['member'] }),
+        makeUser({
+          id: 'l',
+          email: 'l@x.com',
+          tiers: ['volunteer', 'coordinator'],
+        }),
+      ],
+    }
+
+    const { result } = await run(store, 's', 'l')
+
+    const survivor = store.users.find((doc) => doc.id === 's')!
+    expect(survivor.tiers).toEqual(['member'])
+    expect(result.fieldDifferences).toContainEqual({
+      field: 'tiers',
+      loser: ['volunteer', 'coordinator'],
+      survivor: ['member'],
+    })
+  })
+
   it('leaves the survivor’s own roles as they were', async () => {
     const store: Store = {
       users: [

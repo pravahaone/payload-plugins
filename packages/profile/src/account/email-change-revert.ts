@@ -21,6 +21,20 @@ const revertTokenExpiry = (): string =>
 export const revertArmedAt = (expiresAt: number): number =>
   expiresAt - REVERT_TTL_MS
 
+/**
+ * Whether an undo link mailed for an email change is still live on any of
+ * the account's addresses: while it is, closing the account would kill the
+ * one way back for whoever did not make the change.
+ */
+export const undoLinkLive = (
+  rows: readonly Pick<UserEmailRow, 'revertTokenExpiresAt'>[] = [],
+): boolean =>
+  rows.some(
+    (row) =>
+      row.revertTokenExpiresAt &&
+      new Date(row.revertTokenExpiresAt).getTime() >= Date.now(),
+  )
+
 /** The accounts an undo is asking Better Auth to mail a reset for, right now. */
 const undoResets = new Set<string>()
 

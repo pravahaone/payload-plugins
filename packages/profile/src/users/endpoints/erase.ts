@@ -4,6 +4,7 @@ import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
 import { erasureTombstone } from '../../account/tombstones'
+import { profileOptions } from '../../options'
 
 // server-strings: staff — an admin erases a user from the admin panel
 
@@ -133,6 +134,8 @@ export const eraseEndpoint: Endpoint = {
             minorRestrictedAt: null,
             // This side's edges only; an edge on another profile is theirs.
             relationships: [],
+            // Only where the site lists tiers, so the field exists.
+            ...(profileOptions(payload).tiers.length > 0 ? { tiers: [] } : {}),
             // The evidence the request was honored.
             erasedAt: now,
             ...(user.deletedAt ? {} : { deletedAt: now }),

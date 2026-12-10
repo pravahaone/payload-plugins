@@ -13,8 +13,15 @@ import {
   type OptionsSource,
 } from '@pravahaone/shared/payload'
 
-/** A title a person may be addressed by beyond the platform's own: a lowercase code (`hon`) and what is shown, in English (`Hon`). */
-export type Honorific = { label: string; value: string }
+import { checkedTiers, type Tier } from './lib/tiers'
+
+/**
+ * A title a person may be addressed by beyond the built-in ones: a
+ * lowercase code (`hon`) and what is shown, in English (`Hon`). `staffOnly`
+ * keeps it off a member's own choices: only whoever may edit the person in
+ * the panel sets it.
+ */
+export type Honorific = { label: string; staffOnly?: boolean; value: string }
 
 /** How members' age is collected and acted on: legal thresholds, kept in the site's source. */
 export type MemberPolicy = {
@@ -158,7 +165,8 @@ export type ProfileOptions = {
   /**
    * Titles a person may be addressed by beyond the built-in ones (Mr, Mrs,
    * Ms, Dr, Rev, Prof), offered after them in the order given. A code the
-   * plugin already has, or one given twice, is refused at boot.
+   * plugin already has, or one given twice, is refused at boot. One marked
+   * `staffOnly` is set by staff alone.
    */
   honorifics?: readonly Honorific[]
   /** How members' age is collected and acted on; `memberPolicyDefaults` where not said. */
@@ -169,6 +177,14 @@ export type ProfileOptions = {
    * at it that no account holds yet. None unless said.
    */
   records?: readonly RecordsByAddress[]
+  /**
+   * The standings a person may hold with the organization (member,
+   * volunteer, coordinator), as the site names them. Staff who edit people
+   * set them; the person sees theirs on their account page, and nobody else.
+   * A tier may name a `parent` it implies. None unless said, and with none
+   * the users collection has no such field.
+   */
+  tiers?: readonly Tier[]
   /** What a member is told each record is, by `collection.field`: a plural message key of the site's. Profile labels its own. */
   recordLabels?: Readonly<Record<string, string>>
   /** Rows kept about a person, not theirs to lose, by `collection.field`: moved on a merge, never counted as held. Profile's own are among them. */
@@ -241,6 +257,7 @@ export type ResolvedProfileOptions = {
   }
   site: { defaultCountry: CountryCode }
   social: NonNullable<ProfileOptions['social']>
+  tiers: readonly Tier[]
 }
 
 const DEFAULT_RECOVERY_WINDOW_DAYS = 30
@@ -349,6 +366,7 @@ export const resolveProfileOptions = (
     ...(options.social?.google ? { google: options.social.google } : {}),
     ...(options.social?.apple ? { apple: options.social.apple } : {}),
   },
+  tiers: checkedTiers(options.tiers),
 })
 
 const KEY = 'pravaha.profile'

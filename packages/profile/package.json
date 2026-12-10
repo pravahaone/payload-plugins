@@ -30,6 +30,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./account": "./src/account/index.ts",
+    "./agents": "./src/agents/index.ts",
     "./api": "./src/api/index.ts",
     "./auth": "./src/auth/index.ts",
     "./auth/client": "./src/auth/client.ts",
@@ -57,6 +58,11 @@
         "types": "./dist/account/index.d.ts",
         "import": "./dist/account/index.js",
         "default": "./dist/account/index.js"
+      },
+      "./agents": {
+        "types": "./dist/agents/index.d.ts",
+        "import": "./dist/agents/index.js",
+        "default": "./dist/agents/index.js"
       },
       "./api": {
         "types": "./dist/api/index.d.ts",

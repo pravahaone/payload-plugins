@@ -85,6 +85,10 @@ export const UserJournal: CollectionConfig = {
           value: 'age-restricted',
         },
         { label: tr('profile:journalEventSarAnswered'), value: 'sar-answered' },
+        {
+          label: tr('profile:journalEventTiersChanged'),
+          value: 'tiers-changed',
+        },
         { label: tr('profile:journalEventOther'), value: 'other' },
       ],
       admin: {

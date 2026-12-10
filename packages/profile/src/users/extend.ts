@@ -16,7 +16,9 @@ import { addressesField, phonesField } from '../fields/contact-lists'
 import { emailGroup } from '../fields/email-group'
 import { nameGroup } from '../fields/name-group'
 import { relationshipsField } from '../fields/relationships'
+import { journalTiers, tiersField } from '../fields/tiers'
 import { MAX_ADDRESSES, MAX_PHONE_NUMBERS } from '../lib/row-limits'
+import type { Tier } from '../lib/tiers'
 import { tr } from '../translations/labels'
 import { addUserPreferences, USERS_SLUG } from './base'
 import { acceptTermsEndpoint } from './endpoints/accept-terms'
@@ -44,6 +46,7 @@ import { composeName } from './hooks/compose-name'
 import { deleteAuthRecords } from './hooks/delete-auth-records'
 import { enforceMinorRestriction } from './hooks/enforce-minor-restriction'
 import { guardPhoneRows } from './hooks/guard-phone-rows'
+import { guardStaffHonorific } from './hooks/guard-staff-honorific'
 import { guardTwoFactorChannel } from './hooks/guard-two-factor-channel'
 import { keepAName } from './hooks/keep-a-name'
 import { keepDocuments } from './hooks/keep-documents'
@@ -155,6 +158,7 @@ export const usersExtension =
     currentTermsVersion,
     honorifics,
     locales,
+    tiers = [],
   }: {
     /** The country a number or an address names none in, and Google's lookup on the addresses. */
     contact: {
@@ -164,6 +168,8 @@ export const usersExtension =
     currentTermsVersion: TermsVersionSource
     honorifics: readonly HonorificOption[]
     locales: readonly string[]
+    /** The app's tiers; with none, the collection has no `tiers` field. */
+    tiers?: readonly Tier[]
   }): Plugin =>
   (config) => {
     const account: Pick<CollectionConfig, 'endpoints' | 'hooks' | 'trash'> & {
@@ -209,6 +215,7 @@ export const usersExtension =
           mirrorRelationshipInverse,
           // An address newly verified claims the app's `records` at it.
           queueRecordClaims,
+          ...(tiers.length > 0 ? [journalTiers] : []),
         ],
         // Collection hooks, since each reads the stored document; the phone
         // guard runs before the channel guard and before `isPrimary`'s
@@ -216,6 +223,7 @@ export const usersExtension =
         beforeValidate: [
           prepareCreatedAccount,
           validateBirthdate,
+          guardStaffHonorific,
           guardPhoneRows,
           guardTwoFactorChannel,
           keepAName,
@@ -437,6 +445,7 @@ export const usersExtension =
           // A holder of `manageCredentials` may mark a number verified.
           verificationAccess: manageCredentialsFieldLevel,
         }),
+        ...(tiers.length > 0 ? [tiersField(tiers)] : []),
       ],
     }
     if (!config.collections?.some(({ slug }) => slug === USERS_SLUG)) {

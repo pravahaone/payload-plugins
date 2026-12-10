@@ -35,7 +35,8 @@
         "serverError": "Something went wrong on our end. Please try again shortly.",
         "emailClaimed": "This email address is already on an account here. Sign in the usual way, then connect this sign-in method from your account settings.",
         "twoFactorsNeeded": "This account signs in with a password and a code, or with a passkey. If it has no password yet, choose \"Forgot password?\" to set one.",
-        "generic": "Something went wrong signing you in. Please try again, or use another sign-in method."
+        "generic": "Something went wrong signing you in. Please try again, or use another sign-in method.",
+        "notLinked": "This email address already has an account here, and that account is not connected to this sign-in yet. Sign in the usual way (if you have not confirmed the address, use the link we emailed you first), then connect this sign-in on your account's Security tab."
       }
     },
     "authErrors": {
@@ -237,6 +238,7 @@
       "title": "Your details",
       "fullName": "Full name:",
       "notSet": "Not set",
+      "tiers": "Tiers:",
       "pronouns": {
         "he-him": "he/him",
         "she-her": "she/her",
@@ -652,7 +654,9 @@
         "required": "Something required was left empty.",
         "unique": "That is already in use."
       },
-      "phoneVerifiedElsewhere": "That number is already verified on another account. If it is yours, contact us."
+      "phoneVerifiedElsewhere": "That number is already verified on another account. If it is yours, contact us.",
+      "titleStaffOnly": "That title is given by staff. Ask us if it should be yours.",
+      "undoLinkHoldsClosing": "A link to undo a recent email address change is still live. The account can be closed once it expires."
     },
     "authUI": {
       "core": {

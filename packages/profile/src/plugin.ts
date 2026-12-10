@@ -138,6 +138,7 @@ export const profilePlugin = definePlugin<ProfileOptions>({
       currentTermsVersion,
       honorifics: resolved.honorifics,
       locales: siteLocales,
+      tiers: resolved.tiers,
     })(payloadConfig)
     result = await authCollections(resolved)(result)
     result = await betterAuth(currentTermsVersion, resolved)(result)

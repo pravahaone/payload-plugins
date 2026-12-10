@@ -199,6 +199,16 @@ applies to.
 It covers `/sign-up/email` unless `endpoints` says otherwise, since the
 admin login sends no token. Without it, sign-up is unprotected.
 
+### Let a person's AI agent sign in
+
+`agentSessionTokens` from `./agents` are the two hooks of Payload's MCP
+plugin's built-in OAuth server: `oauth: { type: 'builtin', ...agentSessionTokens }`.
+When a person clicks Allow, the agent gets a Better Auth session of theirs,
+sealed so that it works at `/api/mcp` alone. It lasts and is renewed as a
+browser's session is, and it is listed under the person's Active sessions,
+by the agent's name, where they end it. A password reset, signing out
+everywhere and closing the account end it too.
+
 ## Provide the pages the mail links to
 
 Account mail links to pages on the site, built on Payload's `serverURL` and
@@ -260,6 +270,38 @@ journal entry.
 
 `relationships` (spouse, parent, sibling and the like) is staff-only
 description with inverse edges kept automatically. It grants nothing.
+
+### Record a person's tiers
+
+A tier is a standing a person holds with the organization, such as member,
+volunteer or coordinator. The plugin ships none. An app lists its own, and
+with none listed, `users` has no such field:
+
+```ts
+profilePlugin({
+  // ...
+  tiers: [
+    { value: 'member', label: 'Member' },
+    { value: 'volunteer', label: { en: 'Volunteer', fr: 'Bénévole' } },
+    { value: 'coordinator', label: 'Coordinator', parent: 'volunteer' },
+  ],
+})
+```
+
+Each `value` is a lowercase code and each `label` is a string or one per
+language. A `parent` is a tier the child implies: a coordinator is also a
+volunteer. A parent that is not listed, or parents that lead back to the same
+tier, are refused at boot.
+
+`tiers` is a select of several. Whoever answers `updateUsers` sets it, and
+never the person: their own write is dropped, and the field is not declared
+to Better Auth, so `/update-user` cannot reach it. It is stored with every
+tier each held one implies, so a query for `volunteer` finds coordinators
+too. To take `volunteer` from a coordinator, remove `coordinator` first.
+Every change is a `tiers-changed` journal entry naming the stored list, and
+erasure clears the tiers. A merge keeps the survivor's tiers and reports the
+loser's. The person sees theirs on their account page, the most specific
+ones only. A tier grants nothing: give a role for access.
 
 ## Link the records a person holds by address
 
@@ -361,6 +403,7 @@ refused.
 | --- | --- | --- |
 | `@pravahaone/payload-profile` | server | `profilePlugin`, `profileOptions`, `memberPolicyDefaults`, the option types |
 | `./account` | server | The account lifecycle: verification, merge, erasure, records |
+| `./agents` | server | `agentSessionTokens`, a person's AI agent signed in by a Better Auth session |
 | `./auth` | server | The Better Auth instance and its helpers |
 | `./auth/client` | browser | `authClient`, Better Auth's React client |
 | `./api` | browser | The requests, as plain functions |

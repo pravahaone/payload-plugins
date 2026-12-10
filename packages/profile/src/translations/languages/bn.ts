@@ -76,6 +76,7 @@ export const bnTranslations: PluginDefaultTranslationsObject = {
     journalEventRestored: 'অ্যাকাউন্ট পুনরুদ্ধার করা হয়েছে',
     journalEventRolesChanged: 'ভূমিকা বদলেছে',
     journalEventSarAnswered: 'তথ্য-প্রাপ্তির অনুরোধের উত্তর দেওয়া হয়েছে',
+    journalEventTiersChanged: 'স্তর বদলেছে',
     journalUserDescription: 'এই এন্ট্রি যে অ্যাকাউন্ট সম্পর্কে।',
     localeResetFromDescription:
       'সাইন-ইনের সময় এই অ্যাকাউন্টের পছন্দের ভাষা আর সমর্থিত নেই দেখা গেলে স্বয়ংক্রিয়ভাবে নির্ধারিত হয় - অ্যাকাউন্ট পাতার একবারের বিজ্ঞপ্তির জন্য, কোন ভাষা থেকে বদলানো হয়েছে তা রাখে। বিজ্ঞপ্তিটি বাতিল করলে মুছে যায়।',
@@ -139,6 +140,9 @@ export const bnTranslations: PluginDefaultTranslationsObject = {
     relationshipTypeRelatedTo: 'অন্য আত্মীয়',
     relationshipTypeSibling: 'ভাই/বোন',
     relationshipTypeSpouse: 'স্বামী/স্ত্রী বা সঙ্গী',
+    tiers: 'স্তর',
+    tiersDescription:
+      'প্রতিষ্ঠানে ব্যক্তির অবস্থান, যা তাঁর অ্যাকাউন্ট পৃষ্ঠায় তাঁকে এবং কর্মীদের দেখানো হয়, জনসাধারণকে কখনও নয়। একটি স্তর তার উপরের স্তরগুলিও সঙ্গে আনে; সেগুলির একটি সরাতে আগে নীচের স্তরটি সরান।',
     termsAcceptedAtDescription: 'কখন তাঁরা এটি গ্রহণ করেছেন। স্বয়ংক্রিয়ভাবে নির্ধারিত।',
     termsAcceptedVersionDescription:
       'এই ব্যবহারকারী শর্তাবলি ডকুমেন্টের যে সংস্করণ গ্রহণ করেছেন। সাইন-আপের সময় নির্ধারিত - হাতে সম্পাদনা করা হয় না।',

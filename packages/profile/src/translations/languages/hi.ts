@@ -78,6 +78,7 @@ export const hiTranslations: PluginDefaultTranslationsObject = {
     journalEventRestored: 'खाता बहाल किया गया',
     journalEventRolesChanged: 'भूमिकाएँ बदली गईं',
     journalEventSarAnswered: 'डेटा एक्सेस अनुरोध का उत्तर दिया गया',
+    journalEventTiersChanged: 'स्तर बदले गए',
     journalUserDescription: 'वह खाता जिसके बारे में यह प्रविष्टि है।',
     localeResetFromDescription:
       'तब अपने आप सेट होता है जब साइन-इन पर पता चलता है कि इस खाते की पसंदीदा भाषा अब समर्थित नहीं है - खाते के पेज पर एक बार की सूचना के लिए दर्ज करता है कि भाषा किससे बदली गई। सूचना हटाने पर हट जाता है।',
@@ -143,6 +144,9 @@ export const hiTranslations: PluginDefaultTranslationsObject = {
     relationshipTypeRelatedTo: 'अन्य परिजन',
     relationshipTypeSibling: 'भाई-बहन',
     relationshipTypeSpouse: 'पति/पत्नी या साथी',
+    tiers: 'स्तर',
+    tiersDescription:
+      'संस्था में व्यक्ति की स्थिति, जो उन्हें उनके खाता पृष्ठ पर और स्टाफ़ को दिखती है, जनता को कभी नहीं। एक स्तर अपने ऊपर के स्तर भी साथ लाता है; उनमें से किसी को हटाने के लिए पहले उसके नीचे का स्तर हटाएँ।',
     termsAcceptedAtDescription: 'जब उन्होंने इसे स्वीकार किया। अपने आप सेट होता है।',
     termsAcceptedVersionDescription:
       'शर्तों के दस्तावेज़ का वह संस्करण जिसे इस उपयोगकर्ता ने स्वीकार किया। साइन-अप पर सेट होता है - हाथ से संपादित नहीं होता।',

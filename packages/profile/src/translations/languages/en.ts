@@ -83,6 +83,7 @@ export const enTranslations = {
     journalEventRestored: 'Account restored',
     journalEventRolesChanged: 'Roles changed',
     journalEventSarAnswered: 'Subject access request answered',
+    journalEventTiersChanged: 'Tiers changed',
     journalUserDescription: 'The account this entry is about.',
     localeResetFromDescription:
       "Set automatically when a sign-in finds this account's preferred language no longer supported - records what it was reset FROM, for the one-time notice on the account page. Cleared when that notice is dismissed.",
@@ -148,6 +149,9 @@ export const enTranslations = {
     relationshipTypeRelatedTo: 'Other family',
     relationshipTypeSibling: 'Sibling',
     relationshipTypeSpouse: 'Spouse or partner',
+    tiers: 'Tiers',
+    tiersDescription:
+      "The person's standing with the organization, shown to them on their account page and to staff, never to the public. A tier brings the tiers above it; to take one of those away, remove the tier below it first.",
     termsAcceptedAtDescription: 'When they accepted it. Set automatically.',
     termsAcceptedVersionDescription:
       'Version of the Terms document this user accepted. Set at signup - not edited by hand.',

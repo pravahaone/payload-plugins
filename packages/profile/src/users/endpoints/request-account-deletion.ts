@@ -12,7 +12,9 @@ import {
   issueAccountDeletionToken,
   sendAccountDeletionConfirmationEmail,
 } from '../../account/account-deletion'
+import { undoLinkLive } from '../../account/email-change-revert'
 import { failStepUp, passStepUp, stepUp } from '../../account/step-up'
+import { listEmailRows } from '../../account/user-emails'
 import { authOf } from '../../auth/instance'
 
 /**
@@ -59,6 +61,15 @@ export const requestAccountDeletionEndpoint: Endpoint = {
         ? body.method
         : undefined
     const code = typeof body.code === 'string' ? body.code : ''
+
+    // Closing would end the undo link the old address holds.
+    if (undoLinkLive(await listEmailRows({ payload, req, userId: user.id }))) {
+      return refusalResponse(
+        409,
+        'profile.refusals.undoLinkHoldsClosing',
+        'A link to undo a recent email address change is still live. The account can be closed once it expires.',
+      )
+    }
 
     const refused = await stepUp(req, { password })
     if (refused) return refused

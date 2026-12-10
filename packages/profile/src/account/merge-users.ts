@@ -48,6 +48,8 @@ import { listEmailRows, updateEmailRows } from './user-emails'
  *     assigns roles, and a merge is not one: whoever
  *     runs it must not be able to hand an account a role by merging another
  *     into it. `fieldDifferences` shows what the loser held, to grant again.
+ *   - tiers: the survivor's own, as with grants; `fieldDifferences` shows
+ *     the loser's, for staff to set again where they should stand.
  *   - termsAcceptedVersion/At: the earlier acceptance survives.
  *   - Postal addresses and phones: the loser's that the survivor lacks are
  *     added to it, never as its primary.
@@ -409,14 +411,20 @@ const merge = async ({
       }
     }
     if (Object.keys(data).length > 0) {
-      await payload.update({
-        id: survivorId,
-        collection: 'users',
-        data,
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })
+      // Staff run a merge: a title only staff give moves with it.
+      req.context.mergingAccounts = true
+      try {
+        await payload.update({
+          id: survivorId,
+          collection: 'users',
+          data,
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+      } finally {
+        delete req.context.mergingAccounts
+      }
     }
   } catch (error) {
     throw aborted('folding in the profile', error)
@@ -554,6 +562,15 @@ const merge = async ({
       survivor: rolesOf(survivor),
     })
   }
+  const loserTiers = (loser as { tiers?: string[] }).tiers ?? []
+  if (loserTiers.length > 0) {
+    fieldDifferences.push({
+      field: 'tiers',
+      loser: loserTiers,
+      survivor: (survivor as { tiers?: string[] }).tiers ?? [],
+    })
+  }
+
   // --- Delete the loser through Payload, only now that every repoint ----
   // step above succeeded. This triggers the users `beforeDelete` cascade
   // (accounts/sessions/passkeys/twoFactors/user-journal/user-notes/

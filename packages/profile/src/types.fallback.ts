@@ -190,6 +190,7 @@ export interface UserJournalUntyped {
     | 'records-reassigned'
     | 'age-restricted'
     | 'sar-answered'
+    | 'tiers-changed'
     | 'other'
   detail?: string | null
   createdBy?: {
