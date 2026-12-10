@@ -85,6 +85,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Apertura del registro de llegada (minutos antes)',
     'events.checkInOpensMinutesBeforeDescription':
       'Cuánto antes de cada sesión puede la recepción empezar a registrar llegadas. Vacío: el margen propio del sitio, una hora salvo que fije otro.',
+    'events.reminderHoursBeforeDescription':
+      'Cuántas horas antes de la primera sesión se envía el recordatorio de una inscripción: 24 para un día antes, 168 para una semana antes. Déjelo vacío para usar el ajuste del sitio.',
     'events.selfServiceDeadlineHoursDescription':
       'Sustituye el plazo de autogestión para editar o cancelar las inscripciones a este evento. Déjelo vacío para heredar el de la sede, o el valor predeterminado de la instalación si ninguno está definido.',
     'events.sessionPlaceDescription':

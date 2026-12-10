@@ -13,6 +13,7 @@ export {
   SUPPRESSION_REASONS,
 } from './collections/suppressions'
 export { ISSUE_KINDS, ISSUE_STATUSES } from './collections/issues'
+export { scheduleIssue } from './issues/create-issue'
 export { TAG_FREQUENCIES } from './tags/frequencies'
 export { VISIBILITIES } from './sources/extend'
 export { ISSUES_SLUG, SUBSCRIBERS_SLUG, SUPPRESSIONS_SLUG } from './slugs'

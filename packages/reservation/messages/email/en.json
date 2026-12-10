@@ -254,5 +254,10 @@
         ]
       }
     }
+  },
+  "announcement": {
+    "register": "Register",
+    "reminder": "This event starts soon, and you can still register.",
+    "reminderSubject": "Reminder: {title}"
   }
 }

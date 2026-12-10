@@ -36,6 +36,7 @@ import { refuseWhileRegistered } from '../hooks/refuse-while-registered'
 import { storeSpan } from '../hooks/store-span'
 import { askedWaiver } from '../lib/waiver'
 import type { ResolvedReservationOptions } from '../options'
+import { followReminderHours } from '../server/reminder'
 import { eventAskedWaiverOnRead, locationWaiverSetting } from '../server/waiver'
 import {
   EVENTS_SLUG,
@@ -259,7 +260,12 @@ export const events = ({
   // so `/calendar.ics` is never read as an id.
   endpoints: [siteCalendarEndpoint, eventCalendarEndpoint],
   hooks: {
-    afterChange: [cancelWithEvent, followSessionTimes, promoteOnCapacity],
+    afterChange: [
+      cancelWithEvent,
+      followSessionTimes,
+      followReminderHours,
+      promoteOnCapacity,
+    ],
     beforeChange: [...(waivers ? [lockWaiver] : []), storeSpan],
     beforeDelete: [refuseWhileRegistered],
   },
@@ -469,6 +475,17 @@ export const events = ({
                 description: tr(
                   'reservation:events.selfServiceDeadlineHoursDescription',
                 ),
+              },
+            },
+            {
+              name: 'reminderHoursBefore',
+              type: 'number',
+              min: 1,
+              admin: {
+                description: tr(
+                  'reservation:events.reminderHoursBeforeDescription',
+                ),
+                step: 1,
               },
             },
             checkInStaffField(slugs.users),

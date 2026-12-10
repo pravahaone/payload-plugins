@@ -260,5 +260,10 @@
         ]
       }
     }
+  },
+  "announcement": {
+    "register": "Inscribirse",
+    "reminder": "Este evento empieza pronto y todavía puede inscribirse.",
+    "reminderSubject": "Recordatorio: {title}"
   }
 }

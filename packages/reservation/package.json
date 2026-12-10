@@ -35,6 +35,7 @@
     "./client": "./src/client/index.ts",
     "./client/react": "./src/client/react/index.ts",
     "./lib": "./src/lib/index.ts",
+    "./mail": "./src/mail.ts",
     "./messages": "./src/messages.ts",
     "./options": "./src/options.ts",
     "./roles": "./src/roles.ts",
@@ -72,6 +73,11 @@
         "types": "./dist/lib/index.d.ts",
         "import": "./dist/lib/index.js",
         "default": "./dist/lib/index.js"
+      },
+      "./mail": {
+        "types": "./dist/mail.d.ts",
+        "import": "./dist/mail.js",
+        "default": "./dist/mail.js"
       },
       "./messages": {
         "types": "./dist/messages.d.ts",

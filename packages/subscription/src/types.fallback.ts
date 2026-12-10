@@ -52,7 +52,7 @@ export interface UserUntyped {
 export interface IssueUntyped {
   id: number | string
   title: string
-  kind: 'publish' | 'resend' | 'digest'
+  kind: 'publish' | 'resend' | 'digest' | 'reminder'
   reason?: string | null
   source?: {
     relationTo: string
@@ -63,6 +63,15 @@ export interface IssueUntyped {
         relationTo: string
         value: number | string | UntypedDocument
       }[]
+    | null
+  except?:
+    | {
+        [k: string]: unknown
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
     | null
   tags: (number | string | TagUntyped)[]
   status: 'scheduled' | 'sending' | 'sent' | 'failed'

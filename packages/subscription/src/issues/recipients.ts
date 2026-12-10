@@ -1,6 +1,7 @@
 import type { Payload, PayloadRequest, Where } from 'payload'
 
 import { isSubscribedToAnyTag } from '../lib/eligibility'
+import type { ResolvedSubscriptionOptions } from '../options'
 import { SUBSCRIBERS_SLUG, SUPPRESSIONS_SLUG } from '../slugs'
 import {
   accountsFor,
@@ -52,20 +53,125 @@ export const candidateSubscribersWhere = (
 }
 
 /**
+ * The request context key under which a read asks the collection's own read
+ * access alone: set by a send that asks whether a subscriber may read an
+ * email-only document, which reaches its readers by mail. Server-side only,
+ * as every context is.
+ */
+export const MAIL_READ = 'newsletterMailRead'
+
+/**
+ * Who a send leaves out beyond the rules every send keeps: the accounts
+ * and addresses an issue names (`except`), and, for a source listed with
+ * `readersOnly`, whoever `mayRead` says may not read it.
+ */
+export type RecipientLimits = {
+  except?: { accounts?: string[]; emails?: string[] } | null
+  mayRead?: (accounts: readonly Account[]) => Promise<boolean>
+}
+
+/**
+ * Whether a person may read a listed document by its collection's read
+ * access: as their account, or as a visitor for `null`. Asked past the
+ * narrowing that hides an email-only document, which its readers get by mail.
+ */
+const readsSource = async (
+  payload: Payload,
+  source: { collection: string; id: number | string },
+  user: null | Record<string, unknown>,
+): Promise<boolean> =>
+  (
+    await payload.count({
+      collection: source.collection as never,
+      context: { [MAIL_READ]: true },
+      overrideAccess: false,
+      user: user as never,
+      where: { id: { equals: source.id } },
+    })
+  ).totalDocs > 0
+
+/**
+ * The `mayRead` of a send from `source`, or none where its collection is
+ * not listed with `readersOnly` or a visitor may read the document. An
+ * account is read whole, as a signed-in request carries it, and asked once.
+ */
+export const readersOf = async ({
+  options,
+  payload,
+  source,
+}: {
+  options: ResolvedSubscriptionOptions
+  payload: Payload
+  source: { collection: string; id: number | string }
+}): Promise<RecipientLimits['mayRead']> => {
+  const listed = options.collections.find(
+    (entry) => entry.slug === source.collection,
+  )
+  if (!listed?.readersOnly) return undefined
+  // shortcut: what a visitor may read is taken as readable by every account; ask per account if a site ever narrows reading for members.
+  if (await readsSource(payload, source, null)) return undefined
+  const asked = new Map<string, Promise<boolean>>()
+  const reads = (id: number | string) => {
+    const key = String(id)
+    if (!asked.has(key)) {
+      asked.set(
+        key,
+        payload
+          .findByID({
+            collection: options.slugs.users,
+            depth: 0,
+            id,
+            overrideAccess: true,
+          })
+          .then((user) =>
+            readsSource(payload, source, {
+              ...user,
+              collection: options.slugs.users,
+            }),
+          )
+          .catch(() => false),
+      )
+    }
+    return asked.get(key)!
+  }
+  return async (accounts) => {
+    for (const account of accounts) if (await reads(account.id)) return true
+    return false
+  }
+}
+
+/** Whether a subscriber is one the issue's `except` names, by an account or the address. */
+const excepted = (
+  except: RecipientLimits['except'],
+  email: string,
+  accounts: readonly Account[],
+): boolean =>
+  Boolean(
+    except &&
+    (except.emails?.includes(email.toLowerCase()) ||
+      accounts.some((account) =>
+        except.accounts?.includes(String(account.id)),
+      )),
+  )
+
+/**
  * The candidates of a page an issue for `tagIds` mails, each with the
  * accounts that speak for it: subscribed by the row's own decision (and,
  * given `asOf`, before it), not suppressed, and no account memorialized,
- * restricted or closed (`stopsMail`), read in one query for the page.
+ * restricted or closed (`stopsMail`), read in one query for the page;
+ * then, given `limits`, none the issue leaves out.
  */
 export const mailableAmong = async <T extends RecipientCandidate>({
   asOf,
   candidates,
+  limits,
   payload,
   req,
   tagIds,
 }: {
   asOf?: null | string
   candidates: readonly T[]
+  limits?: RecipientLimits
   payload: Payload
   req?: PayloadRequest
   tagIds: readonly (number | string)[]
@@ -83,27 +189,37 @@ export const mailableAmong = async <T extends RecipientCandidate>({
     ),
     findAccounts(payload, subscribed, req),
   ])
-  return subscribed
+  const mailable = subscribed
     .filter((subscriber) => !suppressed.has(subscriber.email.toLowerCase()))
     .map((subscriber) => ({
       accounts: accountsFor(accounts, subscriber),
       subscriber,
     }))
-    .filter(({ accounts: theirs }) => !theirs.some(stopsMail))
+    .filter(
+      ({ accounts: theirs, subscriber }) =>
+        !theirs.some(stopsMail) &&
+        !excepted(limits?.except, subscriber.email, theirs),
+    )
+  const mayRead = limits?.mayRead
+  if (!mayRead) return mailable
+  const reading = await Promise.all(
+    mailable.map(({ accounts: theirs }) => mayRead(theirs)),
+  )
+  return mailable.filter((_, index) => reading[index])
 }
 
 /**
- * How many people an issue for these tags would reach: the candidates,
- * decided per row, minus the suppressed and those an account stops, and,
- * given `asOf` (an issue's `createdAt`), anyone subscribed after it, so the
- * number staff confirm, and the one an issue reports, is the number the
- * job attempts. Counted in pages from the cursor `after` with `total` so
- * far, until the list ends (`done`) or the clock reaches `until`, so a job
- * counts a long list across runs and a request stops in time.
+ * Counts how many people an issue for these tags would reach, by the rules of
+ * {@link getMailableCandidates}, so the number staff confirm, and the one an
+ * issue reports, is the number the job attempts. Counts in pages from the
+ * cursor `after` with `total` so far, until the list ends (`done`) or the
+ * clock reaches `until`, so a job counts a long list across runs and a
+ * request stops in time.
  */
 export const countRecipientsUntil = async ({
   after = null,
   asOf,
+  limits,
   payload,
   req,
   tagIds,
@@ -112,6 +228,7 @@ export const countRecipientsUntil = async ({
 }: {
   after?: null | string
   asOf?: null | string
+  limits?: RecipientLimits
   payload: Payload
   req?: PayloadRequest
   tagIds: readonly (number | string)[]
@@ -141,6 +258,7 @@ export const countRecipientsUntil = async ({
       await mailableAmong({
         asOf,
         candidates: page.docs,
+        limits,
         payload,
         req,
         tagIds,

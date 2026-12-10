@@ -11,15 +11,18 @@ export const enTranslations = {
   subscription: {
     group: 'Newsletter',
     'issues.collectionDescription':
-      'What was sent, to whom, and when. Created when a document first publishes, when staff send it again, or by a digest; never by hand.',
+      'What was sent, to whom, and when. Created when a document first publishes, when staff send it again, by a digest, or by a reminder; never by hand.',
     'issues.contentDescription':
       'The message per language, as sent. Taken when the job starts; edits to the source afterwards change nothing here.',
     'issues.createdByDescription': 'Who published or sent it.',
+    'issues.exceptDescription':
+      'The accounts and email addresses this send leaves out.',
     'issues.failedCountDescription':
       'Recipients the provider refused outright.',
     'issues.itemsDescription': 'The documents a digest collected.',
     'issues.kindDigest': 'Digest',
     'issues.kindPublish': 'First publish',
+    'issues.kindReminder': 'Reminder',
     'issues.kindResend': 'Sent again',
     'issues.lastErrorDescription':
       'Why the last attempt stopped. Kept after a successful resume.',

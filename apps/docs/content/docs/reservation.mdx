@@ -314,7 +314,10 @@ as a PNG.
 
 A registration is mailed in its guest's language when it is confirmed,
 waitlisted, promoted and cancelled, and reminded `deadlines.reminderHoursBefore`
-its first session (48 hours by default) by the `reservationRemindRegistration` job. The
+its first session (48 hours by default) by the `reservationRemindRegistration` job. An
+event's own `reminderHoursBefore` takes the place of the site's for its
+registrations, such as 24 for a day before or 168 for a week before; a
+change to it moves every reminder not yet sent. The
 confirmed, promoted and reminder messages carry the ticket, the desk code,
 the waiver accepted, the event's `links` and the plugin's `links.donate`.
 Times are written on the event location's clock, with the zone named.
@@ -526,6 +529,52 @@ Where content runs, a post or an album may name an event. The event's panel
 has a "Write the report" button once its first session has started, which
 opens a new post with the event filled in.
 
+## Mail an event to subscribers
+
+The plugin has no mailing list of its own. With the subscription plugin
+in your app, list `events` among its collections and use two functions
+from `/mail`: `eventMail` writes an event as a mail, and `registeredFor`
+names who holds a registration. `/mail` brings none of the rest of the
+plugin. Give events a tags field first, for
+example through `overrides.events`.
+
+```ts
+import { eventMail, registeredFor } from '@pravahaone/payload-reservation/mail'
+import { scheduleIssue } from '@pravahaone/payload-subscription'
+
+subscriptionPlugin({
+  access,
+  collections: [
+    'posts',
+    {
+      readersOnly: true,
+      slug: 'events',
+      toIssue: (event, locale, { kind, payload }) =>
+        eventMail({ event, locale, payload, reminder: kind === 'reminder' }),
+    },
+  ],
+})
+
+// Later, from a job of your own: remind those who have not registered.
+await scheduleIssue({
+  collection: 'events',
+  except: await registeredFor({ event: event.id, payload, req }),
+  id: event.id,
+  kind: 'reminder',
+  payload,
+  req,
+})
+```
+
+`eventMail` takes the event read in one language with its location
+populated. The subject is the title. Above the description it puts when the
+event is, in its location's time zone with the zone named, where it is
+held, and a "Register" link to its page while registration is open. A
+reminder's subject starts with "Reminder:" and its first line says the
+event starts soon. The words are in the plugin's email messages, under
+`announcement`. `registeredFor` returns the accounts and the guest
+addresses of every registration that is not cancelled.
+
 ## What it installs
 
 | Collection         | What it holds                                              |
@@ -559,6 +608,7 @@ namespace; an app overrides any of them from `config.i18n.translations`.
 | `/types`                     | either  | The document types, or fallbacks               |
 | `/lib`                       | either  | Pricing, routes, statuses, calendar, desk rows |
 | `/server`                    | server  | Placement, desk, calendar, wallets, reminders  |
+| `/mail`                      | server  | `eventMail` and `registeredFor`                |
 | `/api`                       | browser | The requests a page makes, with no React       |
 | `/client/react`              | browser | TanStack Query hooks over `/api`               |
 | `/client`                    | panel   | The admin components                           |

@@ -18,6 +18,7 @@ import {
   subscribableTagsOf,
   titleOf,
 } from '../issues/create-issue'
+import { MAIL_READ } from '../issues/recipients'
 import type { ResolvedSubscriptionOptions } from '../options'
 import { tr } from '../translations/labels'
 
@@ -209,7 +210,7 @@ const hideEmailOnly = (
 ): Access => {
   const narrowed: Access = async (args) => {
     const underlying = base ? await base(args) : true
-    if (underlying === false) return false
+    if (underlying === false || args.req.context?.[MAIL_READ]) return underlying
     const worksOnIt =
       Boolean(args.req.user) && update ? (await update(args)) !== false : false
     if (worksOnIt) return underlying

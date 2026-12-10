@@ -138,9 +138,18 @@ issues point at is refused.
 `collections` names the collections whose documents mail. A bare slug reads
 the conventional fields (`title`, `content`, `heroImage`,
 `meta.description`, the byline's linked and printed names, `slug`) and finds the document's tags in
-its `tags` field. `{ slug, toIssue, tagsField }` reads any other shape:
-`toIssue(doc, locale)` returns the issue's content and `tagsField` names
-the relationship to the tags.
+its `tags` field. `{ slug, toIssue, tagsField, readersOnly }` reads any
+other shape: `toIssue(doc, locale, { kind, payload })` returns the issue's
+content, and may be async, and `tagsField` names the relationship to the
+tags. `kind` says why the issue is sent: `publish`, `resend`, `digest` or
+`reminder`.
+
+By default a send goes to every subscriber of the document's tags. With
+`readersOnly: true`, a subscriber gets the document only if the
+collection's read access lets their account read it, or lets a visitor read
+it where the subscriber has no account. A digest is one message to
+everyone, so it leaves out a document of such a collection that a visitor
+cannot read.
 
 Payload's website template keeps its taxonomy in `categories`:
 
@@ -225,6 +234,35 @@ ten seconds. `POST /api/issues/resend` takes `{ collection, id, reason }`,
 requires the reason and records it on the new issue, and refuses anything
 unpublished or under no subscribable tag.
 
+## Send a document to some of the subscribers
+
+`scheduleIssue` sends a published document of a listed collection to the
+subscribers of its subscribable tags as a new issue, from your own code:
+a reminder, or a second send you start from a job. It leaves out the
+accounts (by id) and the addresses in `except`, and sends after the cancel
+window, or at `sendAt` if that is later. The issue records `kind`, `reason`
+and `except`, so staff see what went and to how many. It returns `null`
+for a document that is not published or is under no subscribable tag. A
+document is reminded once: a second `reminder` for it, even after staff
+cancelled the first, returns `null`.
+
+```ts
+import { scheduleIssue } from '@pravahaone/payload-subscription'
+
+await scheduleIssue({
+  collection: 'events',
+  except: { accounts: [member.id], emails: ['guest@example.com'] },
+  id: event.id,
+  kind: 'reminder',
+  payload,
+  req,
+})
+```
+
+Code that should not import the plugin queues the same as a task, by
+`SCHEDULE_ISSUE_TASK` from `/options`. Its input is `collection`, `id`,
+`kind`, `reason` and `except`. One runs per document at a time.
+
 ## Send digests
 
 A `daily` or `weekly` tag mails nothing as documents publish. The hourly
@@ -294,7 +332,7 @@ a person to resume. With no bulk transport, or no sender (messaging's
 | `/lib` | server | `createToken`, `confirmationExpiry` |
 | `/types` | either | `Issue`, `Subscriber`, `Suppression`, `Tag`, `User`, `Subscription` |
 | `/messages` | either | `subscriptionMessages(locale)` for next-intl |
-| `/options`, `/roles` | server | The resolved options; `SUBSCRIPTION_PERMISSIONS` |
+| `/options`, `/roles` | server | The resolved options, `SCHEDULE_ISSUE_TASK`; `SUBSCRIPTION_PERMISSIONS` |
 | `/translations/languages/all`, `/translations/languages/*` | either | The admin strings by language |
 
 Exports are listed in the [API reference](/docs/reference/api/subscription).

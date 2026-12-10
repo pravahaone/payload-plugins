@@ -94,6 +94,8 @@ export const enTranslations = {
     'events.checkInOpensMinutesBefore': 'Check-in opens (minutes before)',
     'events.checkInOpensMinutesBeforeDescription':
       'How long before each session the desk may start checking people in. Empty: the site’s own window, an hour unless it sets another.',
+    'events.reminderHoursBeforeDescription':
+      'How many hours before the first session a registration is sent its reminder: 24 for a day before, 168 for a week before. Leave empty to use the site’s setting.',
     'events.selfServiceDeadlineHoursDescription':
       'Overrides the self-service edit/cancel deadline for this event’s registrations. Leave empty to inherit the location’s override, or the app-wide default if neither is set.',
     'events.sessionPlaceDescription':

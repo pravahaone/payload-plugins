@@ -12,7 +12,11 @@ import { idOf } from '@pravahaone/shared'
 import { siteLocaleCodesOf } from '@pravahaone/shared/payload'
 
 import { NewsletterIssue } from '../email/newsletter-issue'
-import type { IssueContent, ResolvedSubscriptionOptions } from '../options'
+import type {
+  IssueContent,
+  IssueKind,
+  ResolvedSubscriptionOptions,
+} from '../options'
 import type { Issue } from '../types'
 
 /** The message in one language, as kept on the issue. */
@@ -80,10 +84,15 @@ const conventionalIssue = (
   }
 }
 
-/** What a listed collection's document says, in `locale`. */
+/**
+ * Returns a listed collection's document as an issue's content in `locale`:
+ * `null` where its `toIssue` declines, undefined where the collection is not
+ * listed; throws `NotFound` where the document is missing.
+ */
 export const readIssueContent = async ({
   collection,
   id,
+  kind,
   locale,
   options,
   payload,
@@ -91,6 +100,7 @@ export const readIssueContent = async ({
 }: {
   collection: string
   id: number | string
+  kind: IssueKind
   locale: string
   options: ResolvedSubscriptionOptions
   payload: Payload
@@ -113,7 +123,7 @@ export const readIssueContent = async ({
   if (!doc) return undefined
 
   return listed.toIssue
-    ? listed.toIssue(doc, locale)
+    ? listed.toIssue(doc, locale, { kind, payload })
     : conventionalIssue(doc, listed.slug, locale)
 }
 
@@ -203,6 +213,7 @@ export const takeSnapshot = async ({
     const content = await readIssueContent({
       collection,
       id,
+      kind: issue.kind,
       locale,
       options,
       payload,

@@ -10132,3 +10132,101 @@ describe('an event that asks numbers only', () => {
     expect(nameless.status).toBe(400)
   })
 })
+
+describe('an event that sets its own reminder hours', () => {
+  const latestReminder = async (id: number | string) =>
+    (
+      await payload.find({
+        collection: 'payload-jobs',
+        depth: 0,
+        limit: 1,
+        overrideAccess: true,
+        sort: '-createdAt',
+        where: {
+          and: [
+            { taskSlug: { equals: 'reservationRemindRegistration' } },
+            { 'input.id': { equals: String(id) } },
+          ],
+        },
+      })
+    ).docs[0]
+  const remindsAt = async (registration: Registration) =>
+    new Date(
+      (await latestReminder(registration.id))!.waitUntil as string,
+    ).getTime()
+  const startOf = (registration: Registration) =>
+    new Date(registration.startTime!).getTime()
+
+  it('reminds at its hours, the site’s where empty, and moves a pending reminder, never a sent one', async () => {
+    const event = await createEvent({ capacity: 9, startInHours: 400 })
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { reminderHoursBefore: 168 } as never,
+      overrideAccess: true,
+    })
+    const pending = await register(await createUser([]), event)
+    const sent = await register(await createUser([]), event)
+    // The event's value wins over the site's.
+    expect(await remindsAt(pending)).toBe(startOf(pending) - 168 * HOUR)
+
+    await payload.update({
+      collection: 'registrations',
+      id: sent.id,
+      data: { reminderSentAt: new Date().toISOString() } as never,
+      overrideAccess: true,
+    })
+    const sentJob = (await latestReminder(sent.id))!.id
+
+    // A changed value moves the pending reminder, and leaves the sent one.
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { reminderHoursBefore: 24 } as never,
+      overrideAccess: true,
+    })
+    expect(await remindsAt(pending)).toBe(startOf(pending) - 24 * HOUR)
+    expect((await latestReminder(sent.id))!.id).toBe(sentJob)
+
+    // Empty falls back to the site's.
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { reminderHoursBefore: null } as never,
+      overrideAccess: true,
+    })
+    expect(await remindsAt(pending)).toBe(
+      startOf(pending) -
+        reservationOptions(payload).deadlines.reminderHoursBefore * HOUR,
+    )
+    expect(
+      await remindRegistration({ id: String(sent.id), links: {}, payload }),
+    ).toBe('skipped')
+  })
+
+  it('leaves the pending reminders as they are when a save moves nothing', async () => {
+    const event = await createEvent({ capacity: 9, startInHours: 410 })
+    const registrations = [
+      await register(await createUser([]), event),
+      await register(await createUser([]), event),
+    ]
+    const jobsBefore = await Promise.all(
+      registrations.map(
+        async (registration) => (await latestReminder(registration.id))!.id,
+      ),
+    )
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { title: `${event.title} renamed` } as never,
+      overrideAccess: true,
+    })
+    expect(
+      await Promise.all(
+        registrations.map(
+          async (registration) => (await latestReminder(registration.id))!.id,
+        ),
+      ),
+    ).toEqual(jobsBefore)
+  })
+})

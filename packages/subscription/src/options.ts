@@ -1,4 +1,9 @@
-import type { BasePayload, CollectionSlug, PayloadRequest } from 'payload'
+import type {
+  BasePayload,
+  CollectionSlug,
+  Payload,
+  PayloadRequest,
+} from 'payload'
 
 import type { BlockRenderer } from '@pravahaone/payload-messaging/email'
 import { defineOptionsStore } from '@pravahaone/shared/payload'
@@ -46,19 +51,32 @@ export type IssueContent = {
   webPath?: string
 }
 
+/** Why an issue is sent: a first publish, a staff resend, a digest, or a reminder. */
+export type IssueKind = 'digest' | 'publish' | 'reminder' | 'resend'
+
+/** What a listed collection's `toIssue` is told beside the document. */
+type ToIssueArgs = { kind: IssueKind; payload: Payload }
+
 /**
  * A collection whose published documents mail their tags' subscribers: a
  * bare slug reads `title`, `content`, `heroImage`, `meta.description`,
  * the byline and `slug`, the posts of Payload's website template, and
  * finds a document's tags in its `tags` field; `toIssue` reads any
  * other shape, and `tagsField` names the field that relates a document
- * to the tags (`categories` in the template).
+ * to the tags (`categories` in the template). With `readersOnly`, a
+ * subscriber gets the document only if the collection's read access lets
+ * their account read it, or lets a visitor read it where they have none.
  */
 export type SubscriptionCollection =
   | CollectionSlug
   | {
+      readersOnly?: boolean
       slug: CollectionSlug
-      toIssue?: (doc: Record<string, unknown>, locale: string) => IssueContent
+      toIssue?: (
+        doc: Record<string, unknown>,
+        locale: string,
+        args: ToIssueArgs,
+      ) => IssueContent | Promise<IssueContent>
       tagsField?: string
     }
 
@@ -117,6 +135,7 @@ export type ResolvedSubscriptionOptions = {
   cancelWindowMinutes: number
   captcha: { verify: NonNullable<SubscriptionOptions['captcha']>['verify'] }
   collections: {
+    readersOnly: boolean
     slug: CollectionSlug
     toIssue?: NonNullable<Extract<SubscriptionCollection, object>['toIssue']>
     tagsField: string
@@ -147,8 +166,12 @@ export const resolveSubscriptionOptions = (
   captcha: { verify: options.captcha?.verify },
   collections: (options.collections ?? []).map((entry) =>
     typeof entry === 'string'
-      ? { slug: entry, tagsField: 'tags' }
-      : { ...entry, tagsField: entry.tagsField ?? 'tags' },
+      ? { readersOnly: false, slug: entry, tagsField: 'tags' }
+      : {
+          ...entry,
+          readersOnly: entry.readersOnly ?? false,
+          tagsField: entry.tagsField ?? 'tags',
+        },
   ),
   currentNoticeVersion: options.currentNoticeVersion,
   digest: { ...DEFAULT_DIGEST_SCHEDULE, ...options.digest },

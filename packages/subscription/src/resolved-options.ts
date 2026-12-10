@@ -1,6 +1,15 @@
-// What a platform reads of the plugin once the site has installed it: the
-// options as resolved, its collections' slugs and the site paths it
-// occupies. A light entry, which brings none of the plugin.
+/**
+ * The plugin's resolved options, its collections' slugs, the paths of its
+ * pages and the task that schedules an issue, without loading the rest of
+ * the plugin.
+ *
+ * @packageDocumentation
+ */
 export { subscriptionOptions } from './options'
 export { SUBSCRIPTION_PATHS } from './paths'
-export { ISSUES_SLUG, SUBSCRIBERS_SLUG, SUPPRESSIONS_SLUG } from './slugs'
+export {
+  ISSUES_SLUG,
+  SCHEDULE_ISSUE_TASK,
+  SUBSCRIBERS_SLUG,
+  SUPPRESSIONS_SLUG,
+} from './slugs'

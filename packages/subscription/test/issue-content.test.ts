@@ -7,6 +7,7 @@ const issueOf = (doc: Record<string, unknown>) =>
   readIssueContent({
     collection: 'posts',
     id: 1,
+    kind: 'publish',
     locale: 'en',
     options: { collections: [{ slug: 'posts' }] } as never,
     payload: { findByID: async () => ({ title: 'Spring', ...doc }) } as never,

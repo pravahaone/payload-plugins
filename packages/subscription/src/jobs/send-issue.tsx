@@ -20,7 +20,9 @@ import {
   candidateSubscribersWhere,
   countRecipientsUntil,
   mailableAmong,
+  readersOf,
   type RecipientCandidate,
+  type RecipientLimits,
 } from '../issues/recipients'
 import { postalAddressLines } from '../lib/postal-address'
 import { unsubscribeToken } from '../lib/tokens'
@@ -212,6 +214,22 @@ export const sendIssueTask = (
       await patchIssue({ status: 'sending' })
     }
 
+    // Whom the issue leaves out: those it names, and, for a source only
+    // its readers get, whoever may not read it.
+    const limits: RecipientLimits = {
+      except: issue.except as RecipientLimits['except'],
+      mayRead: issue.source
+        ? await readersOf({
+            options,
+            payload,
+            source: {
+              collection: issue.source.relationTo,
+              id: idOf(issue.source.value)!,
+            },
+          })
+        : undefined,
+    }
+
     // Counted before the first mail, deciding each person as the send
     // will, so a finished issue reports N of N; a shortfall is someone who
     // left mid-send or whom the provider refused. A list too long to count
@@ -222,6 +240,7 @@ export const sendIssueTask = (
       const counted = await countRecipientsUntil({
         after: input.countAfter,
         asOf: issue.createdAt,
+        limits,
         payload,
         req,
         tagIds,
@@ -298,6 +317,7 @@ export const sendIssueTask = (
       const mailable = await mailableAmong({
         asOf: issue.createdAt,
         candidates: page.docs,
+        limits,
         payload,
         req,
         tagIds,

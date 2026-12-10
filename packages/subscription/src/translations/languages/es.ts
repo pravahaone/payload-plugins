@@ -5,15 +5,18 @@ export const esTranslations: PluginDefaultTranslationsObject = {
   subscription: {
     group: 'Boletín',
     'issues.collectionDescription':
-      'Qué se envió, a quién y cuándo. Se crea cuando un documento se publica por primera vez, cuando el personal lo vuelve a enviar, o con un resumen; nunca a mano.',
+      'Qué se envió, a quién y cuándo. Se crea cuando un documento se publica por primera vez, cuando el personal lo vuelve a enviar, con un resumen o con un recordatorio; nunca a mano.',
     'issues.contentDescription':
       'El mensaje por idioma, tal como se envió. Se toma cuando empieza la tarea; los cambios posteriores en el original no modifican nada aquí.',
     'issues.createdByDescription': 'Quién lo publicó o lo envió.',
+    'issues.exceptDescription':
+      'Las cuentas y las direcciones de correo electrónico que este envío deja fuera.',
     'issues.failedCountDescription':
       'Destinatarios que el proveedor rechazó directamente.',
     'issues.itemsDescription': 'Los documentos que reunió un resumen.',
     'issues.kindDigest': 'Resumen',
     'issues.kindPublish': 'Primera publicación',
+    'issues.kindReminder': 'Recordatorio',
     'issues.kindResend': 'Reenvío',
     'issues.lastErrorDescription':
       'Por qué se detuvo el último intento. Se conserva tras una reanudación correcta.',

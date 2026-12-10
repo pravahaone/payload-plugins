@@ -6,7 +6,12 @@ import { hasAnyPermission } from '../access'
 import type { ResolvedSubscriptionOptions } from '../options'
 import { SUBSCRIBERS_SLUG } from '../slugs'
 import { createIssue, subscribableTagsOf, titleOf } from './create-issue'
-import { candidateSubscribersWhere, countRecipientsUntil } from './recipients'
+import {
+  candidateSubscribersWhere,
+  countRecipientsUntil,
+  readersOf,
+  type RecipientLimits,
+} from './recipients'
 
 // server-strings: staff — an admin sends a document again from the admin panel
 
@@ -81,9 +86,11 @@ const recipientsOf = async (
   payload: Payload,
   req: PayloadRequest,
   tagIds: readonly (number | string)[],
+  limits: RecipientLimits,
 ): Promise<{ estimated: boolean; recipients: number }> => {
   if (tagIds.length === 0) return { estimated: false, recipients: 0 }
   const counted = await countRecipientsUntil({
+    limits,
     payload,
     req,
     tagIds,
@@ -125,6 +132,13 @@ export const previewResendEndpoint = (
       req.payload,
       req,
       tagIds,
+      {
+        mayRead: await readersOf({
+          options,
+          payload: req.payload,
+          source: { collection: source.collection, id: source.id },
+        }),
+      },
     )
 
     // answer: what a second send would reach, as counts

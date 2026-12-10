@@ -1,7 +1,7 @@
 import type { TaskConfig } from 'payload'
 
 import type { RegistrationLinks } from '../email/registration'
-import { REMIND_TASK, remindRegistration } from '../server/reminder'
+import { remindKey, REMIND_TASK, remindRegistration } from '../server/reminder'
 
 type Input = { id: string }
 type Output = { result: string }
@@ -20,7 +20,7 @@ export const remindTask = (
   outputSchema: [{ name: 'result', type: 'text' }],
   retries: 2,
   concurrency: {
-    key: ({ input }) => `remind:${input.id}`,
+    key: ({ input }) => remindKey(input.id),
     supersedes: true,
   },
   handler: async ({ input, req: { payload } }) => ({

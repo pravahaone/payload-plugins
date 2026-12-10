@@ -16,19 +16,19 @@ import { ISSUES_SLUG } from '../slugs'
 import type { SubscriptionTranslationKeys } from '../translations'
 import { groupLabel, tr } from '../translations/labels'
 
-/** Why an issue exists. */
+/** The kinds of issue, by what created it. */
 export const ISSUE_KINDS = [
   { label: tr('subscription:issues.kindPublish'), value: 'publish' },
   { label: tr('subscription:issues.kindResend'), value: 'resend' },
   { label: tr('subscription:issues.kindDigest'), value: 'digest' },
+  { label: tr('subscription:issues.kindReminder'), value: 'reminder' },
 ] as const
 
 /**
- * The send lifecycle is one-way: scheduled (queued behind the cancel
- * window, cancellable into the trash), sending (the job is walking
- * recipients; a resumable state, not a corrupt one), sent (every recipient
- * attempted), failed (stopped with an error worth a human's attention,
- * still resumable).
+ * The statuses of an issue: `scheduled` (waiting out the cancel window;
+ * cancelling moves it to the trash), `sending` (the job is working through
+ * the recipients), `sent` (every recipient attempted) and `failed` (stopped
+ * with an error for a person to look at; resuming sets it to `sending`).
  */
 export const ISSUE_STATUSES = [
   { label: tr('subscription:issues.statusScheduled'), value: 'scheduled' },
@@ -42,11 +42,11 @@ const readOnly = (description: SubscriptionTranslationKeys) => ({
 })
 
 /**
- * One send: what went out, to whom, and how far it got. An issue is the
- * send history, created by the first-publish hook, the resend action or
- * the digest, never by hand; its content is taken from the source when the
- * job starts and kept as sent, so the archive and the mailbox agree
- * whatever happens to the source afterwards.
+ * The `issues` collection: one document per send, with what went out, to
+ * whom and how far it got. The plugin creates one on a first publish, a
+ * resend, a digest or a call to `scheduleIssue`. Its content is taken from
+ * the source document when the send job starts and kept as sent, so the
+ * archive and the mailbox agree whatever happens to the source later.
  */
 export const issues = (
   options: ResolvedSubscriptionOptions,
@@ -139,6 +139,18 @@ export const issues = (
         },
       },
       ...source,
+      {
+        // The accounts and addresses a send leaves out, by id and in lower
+        // case: whoever a reminder need not reach.
+        name: 'except',
+        type: 'json',
+        admin: {
+          condition: (data) => Boolean(data?.except),
+          description: tr('subscription:issues.exceptDescription'),
+          position: 'sidebar',
+          readOnly: true,
+        },
+      },
       {
         name: 'tags',
         type: 'relationship',

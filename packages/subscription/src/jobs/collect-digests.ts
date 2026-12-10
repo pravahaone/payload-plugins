@@ -13,6 +13,7 @@ import { digestContent, excerptOf, type DigestItem } from '../digests/compose'
 import { digestDueAt, digestPeriodMs } from '../digests/schedule'
 import { newsletterEmailMessages } from '../email/messages'
 import { readIssueContent, snapshotFrom } from '../issues/content'
+import { readersOf } from '../issues/recipients'
 import type { IssueContent, ResolvedSubscriptionOptions } from '../options'
 import { ISSUES_SLUG } from '../slugs'
 import type { TagFrequency } from '../tags/frequencies'
@@ -33,7 +34,9 @@ type Published = { collection: string; id: number | string }
 
 /**
  * What published under `tagId` since `since`: documents of the listed
- * collections whose first publish fell in the window and which mail.
+ * collections whose first publish fell in the window and which mail. A
+ * digest is one message to everyone, so a document only its readers get
+ * is in it only where a visitor may read it.
  */
 const publishedSince = async ({
   options,
@@ -74,7 +77,11 @@ const publishedSince = async ({
       req,
     })
 
-    for (const doc of page.docs) found.push({ collection: slug, id: doc.id })
+    for (const doc of page.docs) {
+      const source = { collection: slug, id: doc.id }
+      if (await readersOf({ options, payload, source })) continue
+      found.push(source)
+    }
   }
 
   return found
@@ -165,6 +172,7 @@ export const collectDigestsTask = (
           const content = await readIssueContent({
             collection,
             id,
+            kind: 'digest',
             locale,
             options,
             payload,

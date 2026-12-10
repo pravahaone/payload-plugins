@@ -1,27 +1,29 @@
 /**
- * Where each plugin runs (Payload's `order`, lower first; unordered plugins
- * are 0 and keep their place in the site's list), by what it needs to exist
- * before it runs, so a site lists the plugins in any order.
+ * The `order` of each kind of plugin (Payload's, lower first; a plugin
+ * without one is 0 and keeps its place in the app's list), by what must
+ * exist before it runs, so an app may list its plugins in any order.
  */
 export const PLUGIN_ORDER = {
-  /** A platform's own plugin: the registry every module writes to, and the collections every module extends. */
+  /** First: a base plugin with a registry and collections others extend. */
   platform: -100,
-  /** Delivery: the site's mail adapter wrapped and the text service installed, ahead of the modules that send through both. */
+  /** Delivery: the mail adapter wrapped and the text service installed. */
   delivery: -60,
-  /** Accounts: the users collection and the profile on it, ahead of every module that adds to it. */
+  /** Accounts: the users collection and its profile, which others extend. */
   accounts: -55,
-  /** Money: the processor's customer on users, the inbox and the ways to pay, which every module that charges extends. */
+  /** Payments: the processor's customer, the inbox and the ways to pay. */
   payments: -50,
-  /** Content, beside a site's own unordered plugins. */
+  /** Content, beside an app's own unordered plugins. */
   content: 0,
   /** What extends content's collections: places, publications, newsletters. */
   onContent: 10,
-  /** What belongs to a place and an account: a donation, a booking, an order. */
+  /** What belongs to a place or an account: a donation, a booking. */
   onPlaces: 20,
-  /** What covers every module's registrations: the search index, translation. */
+  /** What mails the documents of the plugins before it: newsletters. */
+  onModules: 30,
+  /** What reads every plugin's registrations: search index, translation. */
   overAll: 100,
-  /** Content's closing plugin: what reads every module's listings, searches and blocks once all are registered. */
+  /** Content's closing plugin, which reads every plugin's registrations. */
   contentClosing: Number.MAX_SAFE_INTEGER - 1,
-  /** A platform's closing plugin, after every other. */
+  /** The app's closing plugin, after every other. */
   closing: Number.MAX_SAFE_INTEGER,
 } as const
