@@ -1,7 +1,6 @@
 {
   "name": "@pravahaone/payload-location",
   "version": "0.2.0",
-  "private": true,
   "description": "The places an organization operates from: a public locations collection with an address, phone numbers and a landing page each, a relationship field other modules attach to their content, and the footer listing.",
   "keywords": [
     "cms",
@@ -12,6 +11,7 @@
     "pravaha"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/location#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -108,9 +108,9 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
-    "@pravahaone/payload-content": "workspace:*",
-    "@pravahaone/payload-messaging": "workspace:*",
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/payload-content": "workspace:^",
+    "@pravahaone/payload-messaging": "workspace:^",
+    "@pravahaone/shared": "workspace:^",
     "lib-address": "catalog:",
     "libphonenumber-js": "catalog:"
   },
@@ -134,7 +134,7 @@
   "peerDependencies": {
     "@payloadcms/richtext-lexical": "catalog:peers",
     "@payloadcms/translations": "catalog:peers",
-    "@pravahaone/payload-fields": "workspace:*",
+    "@pravahaone/payload-fields": "workspace:^",
     "next": "catalog:peers",
     "payload": "catalog:peers"
   },
@@ -142,5 +142,8 @@
     "next": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

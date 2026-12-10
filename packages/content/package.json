@@ -1,7 +1,6 @@
 {
   "name": "@pravahaone/payload-content",
   "version": "0.2.0",
-  "private": true,
   "description": "Editorial content for Payload: pages built from blocks, posts and their tags, legal documents, the header and footer, search, redirects and SEO, with a site tier for a Next.js host.",
   "keywords": [
     "blocks",
@@ -13,6 +12,7 @@
     "pravaha"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/content#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -177,9 +177,9 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
-    "@pravahaone/payload-fields": "workspace:*",
-    "@pravahaone/payload-messaging": "workspace:*",
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/payload-fields": "workspace:^",
+    "@pravahaone/payload-messaging": "workspace:^",
+    "@pravahaone/shared": "workspace:^",
     "@tanstack/react-pacer": "catalog:",
     "feed": "^6.0.0",
     "react-email": "catalog:"
@@ -240,5 +240,8 @@
     "next-intl": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

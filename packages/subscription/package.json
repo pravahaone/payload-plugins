@@ -1,7 +1,6 @@
 {
   "name": "@pravahaone/payload-subscription",
   "version": "0.2.0",
-  "private": true,
   "description": "Subscriptions for Payload: subscribers with per-tag double opt-in consent, linked to an account where there is one, the do-not-mail list, issues that record every send and the job that delivers them in bulk, the provider webhook, and the subscriber pages for a Next.js host.",
   "keywords": [
     "cms",
@@ -13,6 +12,7 @@
     "subscriptions"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/subscription#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -128,8 +128,8 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@pravahaone/payload-messaging": "workspace:*",
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:^",
+    "@pravahaone/shared": "workspace:^",
     "react-email": "catalog:",
     "svix": "^2.11.2"
   },
@@ -167,5 +167,8 @@
     "@tanstack/react-query": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

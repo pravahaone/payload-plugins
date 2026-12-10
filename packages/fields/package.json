@@ -3,12 +3,14 @@
   "version": "0.2.0",
   "description": "Single-value fields any Payload project can take, each at its own subpath with its library an optional peer of that subpath: a person's name, opening hours, a phone number, a postal address, an encrypted value and a small file as a data URL.",
   "keywords": [
+    "cms",
     "fields",
     "payload",
     "payload-plugin",
     "pravaha"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/fields#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -180,5 +182,8 @@
     "react": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

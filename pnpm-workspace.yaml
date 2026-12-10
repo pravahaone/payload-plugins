@@ -147,8 +147,9 @@ catalogs:
     next: ^16.4.5
     next-intl: ^4.14.9
     payload: '>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    react: ^19
-    react-dom: ^19
+    # Payload's admin asks 19.3.1 or later of both.
+    react: ^19.3.1
+    react-dom: ^19.3.1
     tailwindcss: ^4.3.3
   # Payload is pinned to one prerelease build across every package that
   # consumes it: a beta, or a per-commit `internal` build of `main` when one
@@ -187,19 +188,22 @@ catalogs:
     '@better-auth-ui/core': 1.7.35
     '@better-auth-ui/react': 1.7.35
 
-# Dependencies permitted to run install scripts (pnpm >= 10 blocks the rest).
-allowBuilds:
-  esbuild: true
-  protobufjs: false # its postinstall only prints a version-range warning
-  '@parcel/watcher': true
-  '@swc/core': true
-
-# The agent skills a dependency ships are declined: an install links none.
+# What each dependency may do; pnpm writes here when a package is approved.
+# Install scripts (pnpm >= 10 blocks the rest), and the agent skills a
+# package ships, which are declined: an install links none.
 permissions:
   '@better-auth-ui/core':
     skills: false
+  '@parcel/watcher':
+    build: true
+  '@swc/core':
+    build: true
+  esbuild:
+    build: true
   payload:
     skills: false
+  protobufjs:
+    build: false # its postinstall only prints a version-range warning
 
 # A newly published version waits a day before it may be installed, here and
 # not in anyone's global config, so CI and every contributor hold the same
@@ -233,10 +237,8 @@ minimumReleaseAgeExclude:
   - 'eslint-plugin-better-tailwindcss@4.12.0'
   - 'jose@6.3.1'
   - 'knip@6.54.0'
-  - 'next-intl@4.17.1'
   - 'passkit-generator@3.7.1'
   - 'stripe@23.3.0'
-  - 'use-intl@4.16.1'
   - 'fumadocs-core@16.20.1'
   - '@fumadocs/base-ui@16.20.1'
   - 'fumadocs-mdx@16.0.1'
@@ -252,11 +254,14 @@ overrides:
 catalogMode: strict
 
 # When one version of a package satisfies every range in the workspace,
-# installs that write the lockfile settle on it; peer suffixes are
-# `name@version` rather than the nested dep paths that made every Next
-# bump rewrite hundreds of lockfile lines.
+# installs that write the lockfile settle on it.
 autoDedupe: true
-dedupePeers: true
+
+# The lockfile in pnpm 13's format: one entry per package version, its
+# peers' versions recorded as its properties, so a peer's bump changes only
+# the lines that name it. pnpm 12.23 and later read and write it.
+lockfile:
+  format: v13
 
 # A workspace package may not depend on itself through another; the module
 # order in `payload.config.ts` is the only order there is.

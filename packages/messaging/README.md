@@ -15,8 +15,13 @@ holds; the plugin reads no environment variable.
 
 ## Install
 
-The package is not on npm. A site installs it from a release on GitHub,
-as the repository's README says under
+```sh
+pnpm add @pravahaone/payload-messaging
+```
+
+Each release on GitHub also carries the package's tarball and the
+checksums, the other way to install it, as the repository's README says
+under
 [Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
 
 `@pravahaone/shared` comes with it; nothing of the Pravaha platform does,

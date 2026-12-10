@@ -10,8 +10,8 @@
 // declarations shipped, every import they make resolved, under TypeScript
 // 7 and under 6.0, and no declaration has an inferred type that names a
 // fallback. A workspace
-// package it depends on that is not published yet is packed and installed
-// beside it.
+// package it depends on is packed and installed beside it, at this
+// commit's version, which npm may not have yet.
 //
 // It needs the registry, so it is CI's and `pnpm check:install`, not part
 // of `pnpm check`. A package is checked once it has a plan (`PLANS`).
@@ -245,7 +245,7 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
       (peer) => !peerDependenciesMeta[peer]?.optional,
     )
     // A required peer still in the workspace is packed beside it, as one it
-    // depends on is, since the registry does not have it yet.
+    // depends on is, at this commit's version, which npm may not have yet.
     const workspace = [
       ...new Set([
         ...workspaceOf(name),

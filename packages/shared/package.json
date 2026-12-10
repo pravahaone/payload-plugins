@@ -3,10 +3,12 @@
   "version": "0.2.0",
   "description": "Not a plugin: the support package the @pravahaone Payload plugins share. A refusal and the request client that reads it, a form's refusal, an id and a moment in a zone, browser-safe at its main entry; the server's half beside Payload at ./payload; zone arithmetic at ./zones.",
   "keywords": [
+    "cms",
     "payload",
     "pravaha"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/shared#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -84,5 +86,8 @@
     "payload": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

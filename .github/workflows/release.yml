@@ -1,10 +1,10 @@
 # A release, run by hand on a tag that `pnpm release` made and a maintainer
 # pushed (CONTRIBUTING.md, "Releasing"). It checks the tag out, runs the
-# checks, builds, packs every package and creates the GitHub release with
-# generated notes, the tarballs and their checksums attached, then
-# publishes the documentation site as it stands at that tag.
-# Nothing goes to npm unless `publish` is ticked; then every package that
-# is not `private` is published at the repository's version.
+# checks, builds, packs every package, publishes every package to npm at
+# the repository's version unless `publish` is unticked, creates the GitHub
+# release with generated notes, the tarballs and their checksums attached,
+# then publishes the documentation site as it stands at that tag. A failed
+# publish stops the run before a release exists, so a rerun starts clean.
 
 name: release
 
@@ -17,7 +17,7 @@ on:
         type: string
       publish:
         description: Publish the packages to npm as well
-        default: false
+        default: true
         type: boolean
 
 # One release at a time, and none is cancelled half way.
@@ -27,7 +27,8 @@ concurrency:
 permissions:
   # The GitHub release.
   contents: write
-  # npm's provenance statement, signed with the workflow's identity.
+  # The workflow's OIDC token: npm's trusted publishing exchanges it for a
+  # short-lived publish token, and the provenance statement is signed with it.
   id-token: write
 
 jobs:
@@ -61,14 +62,17 @@ jobs:
       - run: pnpm --filter='./packages/*' pack --pack-destination "$PWD/release"
       - run: sha256sum *.tgz > SHA256SUMS
         working-directory: release
+      # In dependency order. pnpm takes npm's trusted publishing first: each
+      # package names this workflow as its trusted publisher on npmjs.com.
+      # NPM_TOKEN, a granular token, is the fallback, for a package that
+      # does not exist on npm yet and so can name no trusted publisher.
+      - if: inputs.publish
+        run: pnpm -r publish --access public --no-git-checks --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - run: gh release create "$TAG" --verify-tag --generate-notes release/*
         env:
           GH_TOKEN: ${{ github.token }}
-      - if: inputs.publish
-        run: pnpm -r publish --access public --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: true
 
   # The guides for the version just released (docs.yml).
   docs:

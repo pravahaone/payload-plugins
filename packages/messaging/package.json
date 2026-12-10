@@ -11,6 +11,7 @@
     "sms"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/messaging#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -70,7 +71,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/shared": "workspace:^",
     "intl-messageformat": "catalog:",
     "react-email": "catalog:"
   },
@@ -99,5 +100,8 @@
     "payload": "catalog:peers",
     "react": "catalog:peers",
     "react-dom": "catalog:peers"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

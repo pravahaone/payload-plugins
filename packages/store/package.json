@@ -1,7 +1,6 @@
 {
   "name": "@pravahaone/payload-store",
   "version": "0.2.0",
-  "private": true,
   "description": "The storefront on the ecommerce plugin: products with variants, per-location stock and merchandising collections, the cart and checkout on the account model, orders and transactions, and the pages that sell.",
   "keywords": [
     "cms",
@@ -12,6 +11,7 @@
     "store"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/store#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -127,10 +127,10 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@pravahaone/payload-fields": "workspace:*",
-    "@pravahaone/payload-messaging": "workspace:*",
-    "@pravahaone/payload-payment": "workspace:*",
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/payload-fields": "workspace:^",
+    "@pravahaone/payload-messaging": "workspace:^",
+    "@pravahaone/payload-payment": "workspace:^",
+    "@pravahaone/shared": "workspace:^",
     "jsbarcode": "^3.12.3",
     "qrcode": "catalog:",
     "stripe": "catalog:"
@@ -168,8 +168,8 @@
     "@payloadcms/richtext-lexical": "catalog:peers",
     "@payloadcms/translations": "catalog:peers",
     "@payloadcms/ui": "catalog:peers",
-    "@pravahaone/payload-content": "workspace:*",
-    "@pravahaone/payload-location": "workspace:*",
+    "@pravahaone/payload-content": "workspace:^",
+    "@pravahaone/payload-location": "workspace:^",
     "@tanstack/react-query": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers"
@@ -184,5 +184,8 @@
     "@tanstack/react-query": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

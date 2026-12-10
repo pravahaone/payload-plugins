@@ -1,7 +1,6 @@
 {
   "name": "@pravahaone/payload-translate",
   "version": "0.2.0",
-  "private": true,
   "description": "Machine translation for a Payload site's localized content: the sync of every locale against the default one tracked on each document, a job that fills empty locales from the default through a vendor a host passes as an adapter, and a stale badge in the admin.",
   "keywords": [
     "cms",
@@ -13,6 +12,7 @@
     "translation"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/translate#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -77,7 +77,7 @@
   },
   "dependencies": {
     "@google-cloud/translate": "^10.4.0",
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/shared": "workspace:^",
     "entities": "^9.0.0"
   },
   "devDependencies": {
@@ -103,5 +103,8 @@
     "@payloadcms/ui": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

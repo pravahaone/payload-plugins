@@ -1,7 +1,6 @@
 {
   "name": "@pravahaone/payload-profile",
   "version": "0.2.0",
-  "private": true,
   "description": "The account model for Payload: Better Auth on the users collection, the profile fields, and the account lifecycle from verification to erasure.",
   "keywords": [
     "authentication",
@@ -13,6 +12,7 @@
     "profile"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/profile#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -157,8 +157,8 @@
     "@better-auth/passkey": "catalog:auth",
     "@delmaredigital/payload-better-auth": "catalog:auth",
     "@noble/hashes": "catalog:",
-    "@pravahaone/payload-messaging": "workspace:*",
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:^",
+    "@pravahaone/shared": "workspace:^",
     "better-auth": "catalog:auth",
     "bowser": "catalog:",
     "jose": "catalog:",
@@ -191,7 +191,7 @@
   "peerDependencies": {
     "@payloadcms/translations": "catalog:peers",
     "@payloadcms/ui": "catalog:peers",
-    "@pravahaone/payload-fields": "workspace:*",
+    "@pravahaone/payload-fields": "workspace:^",
     "@tanstack/react-query": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers",
@@ -201,5 +201,8 @@
     "@tanstack/react-query": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

@@ -11,8 +11,13 @@ list alone, with none of the address's libraries, at `./countries`.
 
 ## Install
 
-The package is not on npm. A site installs it from a release on GitHub,
-as the repository's README says under
+```sh
+pnpm add @pravahaone/payload-fields
+```
+
+Each release on GitHub also carries the package's tarball and the
+checksums, the other way to install it, as the repository's README says
+under
 [Install](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
 
 `payload` (in the range `peerDependencies` names) is a peer, and so is

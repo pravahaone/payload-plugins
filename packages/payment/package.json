@@ -1,7 +1,6 @@
 {
   "name": "@pravahaone/payload-payment",
   "version": "0.2.0",
-  "private": true,
   "description": "Payments for Payload: the card processor as an adapter a host configures, the account's one processor customer, the webhook route every module's handlers register on, the payments inbox for money that arrives outside the processor, and the ways to pay a site publishes, worded in every language.",
   "keywords": [
     "cms",
@@ -12,6 +11,7 @@
     "stripe"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/payment#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -122,8 +122,8 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
-    "@pravahaone/payload-messaging": "workspace:*",
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:^",
+    "@pravahaone/shared": "workspace:^",
     "@stripe/stripe-js": "catalog:",
     "croner": "catalog:",
     "csv-parse": "catalog:",
@@ -161,5 +161,8 @@
     "@tanstack/react-query": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

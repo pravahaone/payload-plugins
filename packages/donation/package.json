@@ -1,7 +1,6 @@
 {
   "name": "@pravahaone/payload-donation",
   "version": "0.2.0",
-  "private": true,
   "description": "Donations for Payload, with or without an account: one row per donation as the ledger, card and recurring donations through the payment plugin's processor, receipts, the annual tax-substantiation letter with a verifiable code, the ways to donate as data, and the donor's own view of their donations for a Next.js host.",
   "keywords": [
     "cms",
@@ -13,6 +12,7 @@
     "stripe"
   ],
   "homepage": "https://github.com/pravahaone/payload-plugins/tree/main/packages/donation#readme",
+  "bugs": "https://github.com/pravahaone/payload-plugins/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -123,9 +123,9 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
-    "@pravahaone/payload-messaging": "workspace:*",
-    "@pravahaone/payload-payment": "workspace:*",
-    "@pravahaone/shared": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:^",
+    "@pravahaone/payload-payment": "workspace:^",
+    "@pravahaone/shared": "workspace:^",
     "sharp": "catalog:",
     "stripe": "catalog:"
   },
@@ -152,7 +152,7 @@
   },
   "peerDependencies": {
     "@payloadcms/translations": "catalog:peers",
-    "@pravahaone/payload-location": "workspace:*",
+    "@pravahaone/payload-location": "workspace:^",
     "@tanstack/react-query": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers",
@@ -165,5 +165,8 @@
     "@tanstack/react-query": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

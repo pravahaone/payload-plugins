@@ -1,6 +1,6 @@
 import type { OxlintOverride } from 'oxlint'
 
-import { plugin } from './base.ts'
+import { localApiAccess, plugin } from './base.ts'
 
 /** Any import of a package or one of its subpaths, as a micromatch pattern. */
 const anyOf = (...packages: string[]) =>
@@ -41,6 +41,7 @@ export const SEARCHES = [
 export const EVERY_TIER = [
   FIELD_SHAPE,
   ...SEARCHES,
+  localApiAccess,
   {
     message:
       'A plugin takes its inputs as options; process.env is read by @pravahaone/core/env alone, a NEXT_PUBLIC_* literal excepted.',

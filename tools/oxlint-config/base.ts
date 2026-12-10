@@ -24,6 +24,18 @@ export const secretCompares = ['node:crypto', 'crypto'].map((name) => ({
   name,
 }))
 
+/**
+ * A Local API call on `payload` or `req.payload` says whether it is held to
+ * the access rules: Payload's own default overrides them. A call whose
+ * options are a variable or a spread is not read; its author answers there.
+ */
+export const localApiAccess = {
+  message:
+    "A Local API call names overrideAccess: false with the request's user for what that user may do, true where the server acts for itself.",
+  selector:
+    "CallExpression:matches([callee.object.name='payload'], [callee.object.property.name='payload'])[callee.property.name=/^(count|countGlobalVersions|countVersions|create|delete|duplicate|find|findByID|findDistinct|findGlobal|findGlobalVersionByID|findGlobalVersions|findOne|findVersionByID|findVersions|restoreGlobalVersion|restoreVersion|update|updateGlobal)$/] > ObjectExpression:first-child:not(:has(> Property[key.name='overrideAccess'])):not(:has(> SpreadElement))",
+}
+
 const require = createRequire(import.meta.url)
 
 /** The ESLint plugins oxlint lacks, as its JS plugins under their own names. */
