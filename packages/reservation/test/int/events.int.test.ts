@@ -3692,7 +3692,7 @@ describe('pricing and payment', () => {
     }
     type Line = { price_data: { unit_amount: number } }
     const amountsOf = (session: Record<string, unknown> | undefined) =>
-      (session?.line_items as Line[]).map((line) => line.price_data.unit_amount)
+      (session!.line_items as Line[]).map((line) => line.price_data.unit_amount)
     try {
       const placed = await call(requestRegistrationEndpoint, {
         body: {

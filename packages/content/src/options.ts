@@ -9,8 +9,8 @@ import type {
 import {
   defineOptionsStore,
   type OptionsSource,
+  type Revalidate,
 } from '@pravahaone/shared/payload'
-import type { Revalidate } from '@pravahaone/shared/payload'
 
 import {
   resolveBaseMap,

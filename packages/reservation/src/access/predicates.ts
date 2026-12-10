@@ -213,7 +213,7 @@ export const stayWithoutCharge = (req: Req): boolean =>
  * stay coordinator also those at their grant's locations, an account its
  * own.
  */
-export const stayAccess: Access = async ({ req }) => {
+export const stayAccess: Access = ({ req }) => {
   const { user } = req
   if (!user) return false
   if (hasAnyPermission(req, 'manageBookings')) return true

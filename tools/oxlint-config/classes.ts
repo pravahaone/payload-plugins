@@ -30,12 +30,23 @@ const NOT_TAILWIND = [
   '^(?:email-card|email-inner|info|required|not-prose|payload-richtext|toaster)$',
 ]
 
+/** The block axis and sizes, which do not flip under a right-to-left language. */
+const BLOCK_AXIS = [
+  '^-?(?:m|p|scroll-m|scroll-p)[tb]-',
+  '^-?(?:top|bottom)-',
+  '^border-[tb](?:-|$)',
+  '^(?:min-|max-)?[hw]-',
+  '^size-',
+]
+
 /**
  * A class string against the stylesheet: a class unknown to Tailwind, two
  * that contradict, one twice or a v3 name is refused, and so is one not in
  * Tailwind's canonical form (`size-4`, not `h-4 w-4`), as its editor
- * extension says. Order is oxfmt's; the physical axis is `check:rtl`'s.
- * shadcn's and better-auth-ui's generated copies are left alone.
+ * extension says, or a physical one on the inline axis (`ml-2`, not
+ * `ms-2`), unless an `rtl:` or `ltr:` variant beside it says it is meant.
+ * Order is oxfmt's. shadcn's and better-auth-ui's generated copies are left
+ * alone.
  */
 export const classes: OxlintOverride[] = [
   {
@@ -53,6 +64,10 @@ export const classes: OxlintOverride[] = [
       'better-tailwindcss/enforce-canonical-classes': [
         'error',
         { collapse: true },
+      ],
+      'better-tailwindcss/enforce-logical-properties': [
+        'error',
+        { ignore: BLOCK_AXIS },
       ],
     },
   },

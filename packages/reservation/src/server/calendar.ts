@@ -40,7 +40,9 @@ export const readCalendar = async (
     location?: string
   },
 ): Promise<Calendar> => {
-  const entries = await eventServer(async () => payload).getCalendarEntries({
+  const entries = await eventServer(() =>
+    Promise.resolve(payload),
+  ).getCalendarEntries({
     event,
     locale,
     location,

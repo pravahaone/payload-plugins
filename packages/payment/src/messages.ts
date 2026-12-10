@@ -17,5 +17,5 @@ const MESSAGES: Record<string, PaymentMessages> = { en, es }
 export const paymentMessagesIn = (locale: string): PaymentMessages =>
   MESSAGES[locale] ?? en
 
-export const paymentMessages = async (locale: string): Promise<object> =>
-  paymentMessagesIn(locale)
+export const paymentMessages = (locale: string): Promise<object> =>
+  Promise.resolve(paymentMessagesIn(locale))

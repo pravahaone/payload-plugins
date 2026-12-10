@@ -50,7 +50,9 @@ it, no donation names a location and every receipt and letter prints
 receipt goes there. `@pravahaone/shared` and `@pravahaone/payload-messaging` come with them.
 `payload` is a peer, and so are Payload's own `@payloadcms/translations`:
 your app's copies, in the range `peerDependencies` names, at the one
-version Payload releases them at and checks at boot.
+version Payload releases them at and checks at boot. `sharp` is a peer
+too: your app's copy, the one Payload resizes images with. The plugin
+draws the logo and the signature on a receipt or letter with it.
 
 The module's sections are in `@pravahaone/next/donation`, the binding to
 Next.js, so an app that installs the plugin alone

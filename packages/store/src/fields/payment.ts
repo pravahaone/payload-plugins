@@ -1,7 +1,9 @@
 import type { CollectionSlug, Field } from 'payload'
 
-import { paymentEntriesField } from '@pravahaone/payload-payment'
-import { PAYMENT_REPORTS_SLUG } from '@pravahaone/payload-payment'
+import {
+  paymentEntriesField,
+  PAYMENT_REPORTS_SLUG,
+} from '@pravahaone/payload-payment'
 
 import { ordersFieldLevel } from '../access/predicates'
 import { tr } from '../translations/labels'

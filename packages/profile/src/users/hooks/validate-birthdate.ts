@@ -17,7 +17,7 @@ import type { User } from '../../types'
  * collection hook, since a field `validate` sees only what a PATCH sent and
  * this compares with `originalDoc`.
  */
-export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
+export const validateBirthdate: CollectionBeforeValidateHook<User> = ({
   data,
   originalDoc,
   req,

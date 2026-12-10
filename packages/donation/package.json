@@ -126,7 +126,6 @@
     "@pravahaone/payload-messaging": "workspace:^",
     "@pravahaone/payload-payment": "workspace:^",
     "@pravahaone/shared": "workspace:^",
-    "sharp": "catalog:",
     "stripe": "catalog:"
   },
   "devDependencies": {
@@ -147,6 +146,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
+    "sharp": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
@@ -156,7 +156,8 @@
     "@tanstack/react-query": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers",
-    "react-dom": "catalog:peers"
+    "react-dom": "catalog:peers",
+    "sharp": "catalog:peers"
   },
   "peerDependenciesMeta": {
     "@pravahaone/payload-location": {

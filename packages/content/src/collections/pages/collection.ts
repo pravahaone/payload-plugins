@@ -14,8 +14,8 @@ import { idOf } from '@pravahaone/shared'
 import {
   revalidateAddressed,
   revalidateEveryLocale,
+  sideEffectsDisabled,
 } from '@pravahaone/shared/payload'
-import { sideEffectsDisabled } from '@pravahaone/shared/payload'
 
 import {
   canPages,

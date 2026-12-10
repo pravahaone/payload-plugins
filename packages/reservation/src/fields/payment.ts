@@ -1,7 +1,9 @@
 import type { CollectionSlug, Field } from 'payload'
 
-import { paymentEntriesField } from '@pravahaone/payload-payment'
-import { PAYMENT_REPORTS_SLUG } from '@pravahaone/payload-payment'
+import {
+  paymentEntriesField,
+  PAYMENT_REPORTS_SLUG,
+} from '@pravahaone/payload-payment'
 import { PAYMENT_METHOD_OPTIONS } from '@pravahaone/payload-payment/lib'
 
 import {

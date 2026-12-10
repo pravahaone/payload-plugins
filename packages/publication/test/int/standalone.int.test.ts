@@ -124,7 +124,7 @@ describe('publicationPlugin() without pravaha()', () => {
     })?.field
     expect(field).toMatchObject({ type: 'text', defaultValue: 'periodical' })
     expect(
-      (field?.admin?.components as { Field: { clientProps: unknown } }).Field
+      (field!.admin!.components as { Field: { clientProps: unknown } }).Field
         .clientProps,
     ).toEqual({
       options: {

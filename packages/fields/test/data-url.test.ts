@@ -52,9 +52,7 @@ describe('the data-URL field', () => {
   const field = dataURLField({ name: 'signature', maxBytes: 100 })
   const validate = field.validate as TextFieldSingleValidation
   const store = (value: unknown, previousValue?: unknown) =>
-    (field.hooks?.beforeChange?.[0] as FieldHook)(
-      hookArgs(value, previousValue),
-    )
+    (field.hooks!.beforeChange![0] as FieldHook)(hookArgs(value, previousValue))
 
   it('takes a PNG, a JPEG and a WebP, known by their bytes', async () => {
     for (const [type, head] of [
@@ -108,7 +106,7 @@ describe('the data-URL field', () => {
       (pngOnly.validate as TextFieldSingleValidation)(jpeg, options(jpeg)),
     ).toBe(true)
     expect(
-      await (pngOnly.hooks?.beforeChange?.[0] as FieldHook)(
+      await (pngOnly.hooks!.beforeChange![0] as FieldHook)(
         hookArgs(jpeg, jpeg),
       ),
     ).toBe(jpeg)
@@ -140,7 +138,7 @@ describe('the data-URL field', () => {
     )
     // A file already stored is not normalized again on another save.
     expect(
-      await (normalized.hooks?.beforeChange?.[0] as FieldHook)(
+      await (normalized.hooks!.beforeChange![0] as FieldHook)(
         hookArgs(png, png),
       ),
     ).toBe(png)

@@ -183,7 +183,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     allowedAttempts: 3,
     expiresIn: 300,
     otpLength: 6,
-    phoneNumberValidator: async (value) =>
+    phoneNumberValidator: (value) =>
       normalizePhoneNumber(value, deps.getPayload()) !== undefined,
     sendOTP: async ({ code, phoneNumber: to }) => {
       const payload = deps.getPayload()
@@ -425,7 +425,7 @@ export const betterAuthSchemaOptions = (
   options: ResolvedProfileOptions = resolveProfileOptions(),
 ) =>
   createBetterAuthOptions({
-    currentTermsVersion: async () => null,
+    currentTermsVersion: () => Promise.resolve(null),
     getPayload: () => {
       throw new Error(
         'Better Auth callbacks need a Payload instance; these options are for schema only.',

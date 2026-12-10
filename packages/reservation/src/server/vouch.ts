@@ -3,8 +3,7 @@
 import { APIError, isolateObjectProperty, type PayloadRequest } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { lockRow } from '@pravahaone/shared/payload'
-import { withTransaction } from '@pravahaone/shared/payload'
+import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'

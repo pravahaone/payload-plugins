@@ -28,7 +28,7 @@ type RevertNotice = {
  * itself sets none. The claim guards have run before this; the unique index on
  * `address` backs them.
  */
-export const mirrorPrimaryEmail: CollectionBeforeChangeHook<User> = async ({
+export const mirrorPrimaryEmail: CollectionBeforeChangeHook<User> = ({
   data,
   operation,
   originalDoc,

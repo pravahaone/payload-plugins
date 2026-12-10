@@ -29,7 +29,7 @@ describe('a phone number', () => {
 describe('the number field', () => {
   const field = phoneNumberField({ defaultCountry: () => 'US', unique: true })
   const validate = field.validate as TextFieldSingleValidation
-  const [toE164] = field.hooks?.beforeChange as FieldHook[]
+  const [toE164] = field.hooks!.beforeChange as FieldHook[]
 
   it('refuses what is not a number and stores what is as E.164', () => {
     expect(validate('(312) 555-0134', {} as never)).toBe(true)

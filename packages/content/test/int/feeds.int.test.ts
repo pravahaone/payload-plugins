@@ -90,7 +90,7 @@ describe('the feeds', () => {
     const tag = await resolveFeed(['tags', `fed-${stamp}`], 'en')
     expect(tag?.key).toBe('tag')
     expect(tag?.subject).toBe(`Fed ${stamp}`)
-    const ids = (tag?.query.filters as { posts: { tags: string[] } }).posts.tags
+    const ids = (tag!.query.filters as { posts: { tags: string[] } }).posts.tags
     expect(ids.sort()).toEqual([parent.id, child.id].sort())
     expect(await resolveFeed(['tags', 'nobody'], 'en')).toBeNull()
     expect(await resolveFeed(['users'], 'en')).toBeNull()

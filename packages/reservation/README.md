@@ -54,6 +54,8 @@ organizer, on the page, in its structured data, calendars and mail
 `payload` is a peer, and so are Payload's own `@payloadcms/plugin-seo`,
 `@payloadcms/richtext-lexical`, `@payloadcms/translations` and
 `@payloadcms/ui`: your app's copies, in the range `peerDependencies` names, at the one version Payload releases them at and checks at boot.
+`sharp` is a peer too: your app's copy, the one Payload resizes images
+with. The plugin draws a wallet pass's images with it.
 
 The module's sections are in `@pravahaone/next/reservation`, the binding to
 Next.js, so an app that installs the plugin alone

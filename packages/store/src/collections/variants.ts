@@ -6,8 +6,10 @@ import type {
 } from 'payload'
 import { extractID, fieldAffectsData } from 'payload/shared'
 
-import { revalidateEveryLocale } from '@pravahaone/shared/payload'
-import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+import {
+  revalidateEveryLocale,
+  sideEffectsDisabled,
+} from '@pravahaone/shared/payload'
 
 import { inventoryByLocationField } from '../fields/inventory-by-location'
 import { productIdentifiersField } from '../fields/product-identifiers'

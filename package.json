@@ -23,7 +23,6 @@
   },
   "devDependencies": {
     "intl-messageformat": "catalog:",
-    "knip": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",

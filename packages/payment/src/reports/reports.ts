@@ -9,8 +9,8 @@ import {
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { lockRow } from '@pravahaone/shared/payload'
 import {
+  lockRow,
   refuse,
   requireUser,
   withTransaction,

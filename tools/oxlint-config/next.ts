@@ -134,10 +134,11 @@ export const next = (): OxlintConfig => ({
     },
     {
       // The type-aware rules the sources hold at zero: a promise is awaited or
-      // handed on, a switch covers its union, only errors are thrown, a type
-      // is imported as one, nothing deprecated is called, and a search says
-      // what it means (`find` for one match, `includes`, `startsWith`, an
-      // optional chain). Migrations are generated.
+      // handed on, an async function awaits, a switch covers its union, only
+      // errors are thrown, a type is imported as one, nothing deprecated is
+      // called, and a search says what it means (`find` for one match,
+      // `includes`, `startsWith`, an optional chain). Migrations are
+      // generated.
       // `no-unnecessary-type-assertion` stays off: a module compiles with its
       // dev types, without them and in its site, and an assertion one of those
       // needs another calls redundant.
@@ -166,6 +167,7 @@ export const next = (): OxlintConfig => ({
         'typescript/prefer-optional-chain': 'error',
         'typescript/prefer-promise-reject-errors': 'error',
         'typescript/prefer-string-starts-ends-with': 'error',
+        'typescript/require-await': 'error',
         'typescript/restrict-template-expressions': 'error',
         'typescript/switch-exhaustiveness-check': [
           'error',

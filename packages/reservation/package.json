@@ -149,7 +149,6 @@
     "passkit-generator": "3.7.1",
     "payload-reserve": "catalog:",
     "qrcode": "catalog:",
-    "sharp": "catalog:",
     "stripe": "catalog:",
     "timezones-ical-library": "catalog:"
   },
@@ -178,6 +177,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
+    "sharp": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
@@ -191,7 +191,8 @@
     "@tanstack/react-query": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers",
-    "react-dom": "catalog:peers"
+    "react-dom": "catalog:peers",
+    "sharp": "catalog:peers"
   },
   "peerDependenciesMeta": {
     "@pravahaone/payload-content": {

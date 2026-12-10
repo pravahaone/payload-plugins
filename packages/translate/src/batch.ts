@@ -23,11 +23,10 @@ export const translateBatched = async <T>(
   const known = new Map<string, string>()
   for (let round = 1; ; round++) {
     const missing = new Set<string>()
-    const result = await walk(async (text) => {
+    const result = await walk((text) => {
       const translated = known.get(text)
-      if (translated !== undefined) return translated
-      missing.add(text)
-      return text
+      if (translated === undefined) missing.add(text)
+      return Promise.resolve(translated ?? text)
     })
     if (missing.size === 0) return result
     if (round === MOST_ROUNDS) {

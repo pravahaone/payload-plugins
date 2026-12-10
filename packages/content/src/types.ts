@@ -7,8 +7,7 @@
  * and hero types are read off whichever won. Types only: nothing here runs.
  */
 import type { FormSubmission } from '@payloadcms/plugin-form-builder/types'
-import type { TypeWithID } from 'payload'
-import type { GeneratedTypes } from 'payload'
+import type { TypeWithID, GeneratedTypes } from 'payload'
 
 import type {
   AlbumPhotoUntyped,

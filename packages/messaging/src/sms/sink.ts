@@ -45,7 +45,7 @@ export const sinkSmsAdapter = (dir = DEFAULT_DIR): SinkSmsAdapter => ({
   defaultFrom: 'sink',
   dir,
   name: 'sink',
-  send: async ({ body, from, to }) => {
+  send: ({ body, from, to }) => {
     mkdirSync(dir, { recursive: true })
 
     const record: SunkSms = { at: new Date().toISOString(), body, to }
@@ -57,15 +57,15 @@ export const sinkSmsAdapter = (dir = DEFAULT_DIR): SinkSmsAdapter => ({
       'utf8',
     )
 
-    return {
+    return Promise.resolve({
       body,
       from,
       id,
       provider: 'sink',
       raw: record,
       sentAt: new Date(record.at),
-      status: 'sent',
+      status: 'sent' as const,
       to,
-    }
+    })
   },
 })

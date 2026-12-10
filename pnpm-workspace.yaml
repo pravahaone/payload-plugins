@@ -6,7 +6,7 @@ packages:
 # Shared versions. Workspaces reference these as `catalog:` (default) or
 # `catalog:payload`, so a framework bump is an edit here, not across N files.
 catalog:
-  # TypeScript 7 provides `tsc`; tools that import `typescript` (knip, TypeDoc,
+  # TypeScript 7 provides `tsc`; tools that import `typescript` (TypeDoc,
   # editors) get the 6.0 compatibility API until 7.1 ships one.
   # https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0
   '@typescript/native': npm:typescript@7.0.2
@@ -101,7 +101,6 @@ catalog:
   payload-reserve: 5.0.0-next.1
   # Exact: a 0.x package.
   '@elghaied/payload-plugin-sms': 0.6.0
-  knip: 6.54.0
   # Exact: a 0.x formatter whose output a bump can change across the tree.
   oxfmt: 0.82.0
   eslint-plugin-boundaries: 7.4.5
@@ -150,6 +149,8 @@ catalogs:
     # Payload's admin asks 19.3.1 or later of both.
     react: ^19.3.1
     react-dom: ^19.3.1
+    # Payload's transformer-sharp pins 0.35.5, so a site may have that one.
+    sharp: ^0.35.5
     tailwindcss: ^4.3.3
   # Payload is pinned to one prerelease build across every package that
   # consumes it: a beta, or a per-commit `internal` build of `main` when one
@@ -236,7 +237,6 @@ minimumReleaseAgeExclude:
   - '@tanstack/react-query@5.108.7'
   - 'eslint-plugin-better-tailwindcss@4.12.0'
   - 'jose@6.3.1'
-  - 'knip@6.54.0'
   - 'passkit-generator@3.7.1'
   - 'stripe@23.3.0'
   - 'fumadocs-core@16.20.1'
