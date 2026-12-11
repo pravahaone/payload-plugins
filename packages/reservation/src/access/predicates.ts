@@ -225,6 +225,24 @@ export const stayAccess: Access = ({ req }) => {
   return { or: [own, { 'resource.location': { in: where } }] }
 }
 
+/** The bookings a person is a linked guest on: a party row names their account (`checkPartyLinks`). */
+const linkedGuestOf = (user: { id: number | string }): Where => ({
+  'party.account': { equals: user.id },
+})
+
+/**
+ * A stay, to read: as `stayAccess`, and also one whose party links to the
+ * reader's account, which they read as `linkedGuestView` leaves it.
+ */
+export const stayReadAccess: Access = (args) => {
+  const access = stayAccess(args)
+  const { user } = args.req
+  if (access === true || !user) return access
+  return access === false
+    ? linkedGuestOf(user)
+    : { or: [access as Where, linkedGuestOf(user)] }
+}
+
 /**
  * A stay is created through the collection only by whoever looks after
  * bookings or a coordinator booking a hosted guest; a member's request goes
@@ -307,7 +325,7 @@ export const eventReadAccess: Access = ({ req }) =>
 
 /**
  * A registration: its owner and whoever looks after bookings read and change
- * it, and only the latter creates or removes one through the collection. An
+ * it, a guest its party links to reads it, and only the latter creates or removes one through the collection. An
  * event coordinator also reads those at the events of their grant's
  * locations, and acts on them through the approve and vouch endpoints. A member
  * registers through `/api/registrations/request`; the desk reads through its own
@@ -322,14 +340,18 @@ export const registrationAccess = (
     if (hasAnyPermission(req, 'manageBookings')) return true
     return { [ownerField]: { equals: user.id } }
   }
+  // A linked guest reads the registration too, as `linkedGuestView` leaves it.
   const read: Access = (args) => {
     const own = ownerOr(args)
     const { req } = args
     if (own === true || !req.user) return own
     const where = whereHolds(req, 'coordinateEventsAt')
     if (where === true) return true
-    if (where.length === 0) return own
-    return { or: [own as Where, { 'event.location': { in: where } }] }
+    const linked = linkedGuestOf(req.user)
+    if (where.length === 0) return { or: [own as Where, linked] }
+    return {
+      or: [own as Where, linked, { 'event.location': { in: where } }],
+    }
   }
   return {
     create: can('manageBookings'),

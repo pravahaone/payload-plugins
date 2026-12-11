@@ -298,6 +298,103 @@
         "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
         "Si no esperaba esto, puede ignorar este mensaje; no ocurre nada a menos que ambas cuentas confirmen."
       ]
+    },
+    "relationshipInvite": {
+      "subject": "Le invitan a registrarse como familiar",
+      "preview": "La cuenta {requester} en {site} le invita a registrarse como {type, select, spouse {su cónyuge o pareja} parent {su padre o madre} children {su hijo o hija} sibling {su hermano o hermana} other {un familiar suyo}}.",
+      "heading": "Una invitación para registrar una relación",
+      "body": [
+        "La cuenta {requester} en {site} le invita a registrarse como {type, select, spouse {su cónyuge o pareja} parent {su padre o madre} children {su hijo o hija} sibling {su hermano o hermana} other {un familiar suyo}}.",
+        "Las personas relacionadas con usted pueden inscribirle en eventos.",
+        "Abra la página siguiente. Inicie sesión con la cuenta que ya tiene, o cree una, y después acepte o rechace:"
+      ],
+      "button": "Abrir la invitación",
+      "after": [
+        "Este enlace funciona durante 48 horas. No se registra nada hasta que usted acepte en la página que abre.",
+        "Si no conoce esta cuenta, no haga nada. Nada cambiará."
+      ]
+    },
+    "relationshipInviteSignIn": {
+      "subject": "Le invitan a registrarse como familiar",
+      "preview": "La cuenta {requester} en {site} le invita a registrarse como {type, select, spouse {su cónyuge o pareja} parent {su padre o madre} children {su hijo o hija} sibling {su hermano o hermana} other {un familiar suyo}}.",
+      "heading": "Una invitación para registrar una relación",
+      "body": [
+        "La cuenta {requester} en {site} le invita a registrarse como {type, select, spouse {su cónyuge o pareja} parent {su padre o madre} children {su hijo o hija} sibling {su hermano o hermana} other {un familiar suyo}}.",
+        "Las personas relacionadas con usted pueden inscribirle en eventos.",
+        "Ya tiene una cuenta en {site} con esta dirección de correo. Inicie sesión para aceptar o rechazar:"
+      ],
+      "button": "Iniciar sesión para aceptar",
+      "after": [
+        "Este enlace funciona durante 48 horas. No se registra nada hasta que usted acepte en la página que abre.",
+        "Si no conoce esta cuenta, no haga nada. Nada cambiará."
+      ]
+    },
+    "relationshipAccepted": {
+      "subject": "Su invitación fue aceptada",
+      "preview": "{name} aceptó su invitación en {site}.",
+      "heading": "Su invitación fue aceptada",
+      "body": [
+        "{name} ({email}) aceptó su invitación en {site} y ahora figura como {type, select, spouse {su cónyuge o pareja} parent {su padre o madre} children {su hijo o hija} sibling {su hermano o hermana} other {un familiar suyo}}.",
+        "Las personas relacionadas con usted pueden inscribirle en eventos.",
+        "Si no es la persona que invitó, termine la relación en su cuenta:"
+      ],
+      "button": "Abrir su cuenta",
+      "after": ["Al terminarla, se quita de las dos cuentas."]
+    },
+    "relationshipRecorded": {
+      "subject": "Se registró una relación en su cuenta",
+      "preview": "El personal de {site} registró a {name} como {type, select, spouse {su cónyuge o pareja} parent {su padre o madre} children {su hijo o hija} sibling {su hermano o hermana} other {un familiar suyo}}.",
+      "heading": "Se registró una relación",
+      "body": [
+        "El personal de {site} registró a {name} como {type, select, spouse {su cónyuge o pareja} parent {su padre o madre} children {su hijo o hija} sibling {su hermano o hermana} other {un familiar suyo}}.",
+        "Las personas relacionadas con usted pueden inscribirle en eventos.",
+        "Si no es correcto, termine la relación en su cuenta o póngase en contacto con nosotros:"
+      ],
+      "button": "Abrir su cuenta",
+      "after": ["Al terminarla, se quita de las dos cuentas."]
+    },
+    "mergeSurvivorMember": {
+      "subject": "Confirme la unión de sus cuentas",
+      "preview": "Usted pidió unir {other} a esta cuenta en {site}.",
+      "heading": "Confirme la unión de sus cuentas",
+      "body": [
+        "Con la sesión iniciada en esta cuenta de {site}, usted pidió unir a ella su otra cuenta, {other}.",
+        "Esta cuenta se conservaría, y todo lo de {other} pasaría a ella. Después {other} se cerraría, y su dirección quedaría en esta cuenta como dirección añadida.",
+        "Esto ocurre en cuanto las dos cuentas confirmen. Confirme aquí:"
+      ],
+      "button": "Confirmar la unión",
+      "after": [
+        "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
+        "Si usted no lo pidió, no haga nada; no ocurre nada a menos que las dos cuentas confirmen. Después cambie su contraseña, porque puede que alguien haya iniciado sesión en su cuenta."
+      ]
+    },
+    "mergeLoserMember": {
+      "subject": "Confirme la unión de sus cuentas",
+      "preview": "Se pidió unir esta cuenta a {other} en {site}.",
+      "heading": "Confirme la unión de sus cuentas",
+      "body": [
+        "La cuenta {other} en {site} pidió unir esta cuenta a ella, indicando que las dos son suyas.",
+        "Esta cuenta se cerraría, y todo lo que contiene, incluida esta dirección, pasaría a {other}.",
+        "Esto ocurre en cuanto las dos cuentas confirmen. Si {other} también es suya y lo desea, confirme aquí:"
+      ],
+      "button": "Confirmar la unión",
+      "after": [
+        "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
+        "Si {other} no es suya, no haga nada; no ocurre nada a menos que las dos cuentas confirmen."
+      ]
+    },
+    "accountHere": {
+      "subject": "Usted tiene una cuenta aquí",
+      "preview": "Esta dirección de correo tiene una cuenta en {site}.",
+      "heading": "Usted tiene una cuenta aquí",
+      "body": [
+        "Alguien preguntó en {site} qué dirección de correo usa su cuenta.",
+        "Esta dirección tiene una cuenta en {site}. Inicie sesión con esta dirección:"
+      ],
+      "button": "Iniciar sesión",
+      "after": [
+        "Si usted no lo preguntó, puede ignorar este mensaje. Nadie ha obtenido acceso a nada."
+      ]
     }
   },
   "link": {

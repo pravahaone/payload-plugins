@@ -11,6 +11,7 @@ can book.
 - Payment online through Stripe Checkout, or on arrival
 - Optional stays on [`payload-reserve`](https://www.npmjs.com/package/payload-reserve): rooms, stay types and stay requests a coordinator confirms
 - Calendar files for all events, one location's events or one event
+- Guest names suggested to a signed-in member, and a guest row linked to a related person's account
 
 ## Install
 
@@ -115,6 +116,7 @@ plugin reads nothing from the environment.
 | `gifts`                                                                                                                                                                                  | `boolean`                                             | whether `@pravahaone/payload-donation` is among the plugins | Whether a price paid online may invite a donation beside it. The donation plugin records it.                                                                                                                                                                                                                                                                                                          |
 | `captcha.verify`                                                                                                                                                                         | `(token, action) => Promise<{ ok, reason? }>`         | none                                                        | Checks a captcha on a visitor's registration or stay request. It gets the `x-captcha-response` header and the action `register`, and refuses with `ok: false`. Without it, there is no captcha check. A Pravaha site passes `turnstileCaptcha(…).verify`.                                                                                                                                             |
 | `links.donate`                                                                                                                                                                           | `string`                                              | none                                                        | A path or URL of your donation page. Tickets and registration emails link to it.                                                                                                                                                                                                                                                                                                                      |
+| `relatedPeople`                                                                                                                                                                          | `(req) => Promise<{ id, name }[]>`                    | none                                                        | The people a signed-in member may add to a registration or a stay by their account. A row picked from them links to that account, and the function is asked again when the booking is saved. A Pravaha site with the profile plugin gets the people the profile records as related.                                                                                                                   |
 | `retention.hostedGuestContactDays`                                                                                                                                                       | `number \| false`                                     | `365`                                                       | Days after a booking ends that the email, phone and address of a guest booked by staff are cleared. The name stays. `false` keeps them.                                                                                                                                                                                                                                                               |
 | `wallet.apple`, `wallet.google`, `wallet.logo`, `wallet.icon`                                                                                                                            | `AppleWalletOptions`, `GoogleWalletOptions`, `string` | none                                                        | Apple Wallet and Google Wallet settings, and the logo and icon files for a pass. Each wallet is offered only when it has settings. See [Add a ticket to a phone's wallet](https://pravahaone.github.io/payload-plugins/docs/reservation/tickets#add-a-ticket-to-a-phones-wallet).                                                                                                                     |
 | `overrides.events`, `overrides.registrations`, `overrides.waiverSnapshots`, `overrides.reservations`, `overrides.schedules`, `overrides.stayRooms`, `overrides.stayTypes`                | `CollectionOverride`                                  | none                                                        | `({ defaultCollection }) => CollectionConfig`, as in Payload's ecommerce plugin. Return the collection with your changes. The slug cannot change.                                                                                                                                                                                                                                                     |
@@ -169,6 +171,11 @@ sends the same request. The other fields are in
   after the change they report is saved. Without `messagingPlugin`, they are
   sent at once through Payload's email adapter.
 - **Donation** (`@pravahaone/payload-donation`): with it, `gifts` is on.
+- **Profile** (`@pravahaone/payload-profile`): pass its `relatedPeople`
+  from `@pravahaone/payload-profile/account` as the `relatedPeople` option,
+  and a member can add the people recorded as related to them by their
+  account. See
+  [Related people on a booking](https://pravahaone.github.io/payload-plugins/docs/reservation/related-people).
 - **Subscription** (`@pravahaone/payload-subscription`) can email events to
   subscribers. See
   [Email an event to subscribers](https://pravahaone.github.io/payload-plugins/docs/reservation/events#email-an-event-to-subscribers).
@@ -196,6 +203,9 @@ Payload `4.0.0-beta.13`. The peer range is
   Check-in refuses a cancelled ticket.
 - A registration's sessions and party change only through the change
   endpoint, not by editing the fields.
+- A guest row's link to an account is not copied to the stay booked with a
+  registration. The ticket and the reminder go to the member who booked,
+  not to a linked guest.
 - The database adapter must support transactions. The plugin places
   bookings under a row lock, and warns at start-up when transactions are
   off.

@@ -19,6 +19,7 @@ import { birthdateFields } from '../fields/birthdate'
 import { addressesField, phonesField } from '../fields/contact-lists'
 import { emailGroup, lowerCaseEmail } from '../fields/email-group'
 import { nameGroup } from '../fields/name-group'
+import { relationshipInvitationsField } from '../fields/relationship-invitations'
 import { relationshipsField } from '../fields/relationships'
 import { journalTiers, tiersField } from '../fields/tiers'
 import { gravatarUrl } from '../lib/gravatar'
@@ -40,15 +41,27 @@ import { previewAddEmailEndpoint } from './endpoints/preview-add-email'
 import { promoteEmailEndpoint } from './endpoints/promote-email'
 import { promotePhoneEndpoint } from './endpoints/promote-phone'
 import { reassignRecordsEndpoint } from './endpoints/reassign-records'
+import {
+  endRelationshipEndpoint,
+  relatedPeopleEndpoint,
+} from './endpoints/related-people'
+import {
+  answerRelationshipInvitationEndpoint,
+  cancelRelationshipInvitationEndpoint,
+  inviteRelationshipEndpoint,
+  previewRelationshipInvitationEndpoint,
+} from './endpoints/relationship-invitations'
 import { removeEmailEndpoint } from './endpoints/remove-email'
 import { requestAccountDeletionEndpoint } from './endpoints/request-account-deletion'
 import { requestAddEmailEndpoint } from './endpoints/request-add-email'
 import { requestEmailChangeEndpoint } from './endpoints/request-email-change'
 import { requestMergeEndpoint } from './endpoints/request-merge'
+import { requestOwnMergeEndpoint } from './endpoints/request-own-merge'
 import { requestPhoneVerificationEndpoint } from './endpoints/request-phone-verification'
 import { resendVerificationEndpoint } from './endpoints/resend-verification'
 import { revertEmailEndpoint } from './endpoints/revert-email'
 import { verifyPhoneEndpoint } from './endpoints/verify-phone'
+import { whichAddressEndpoint } from './endpoints/which-address'
 import { composeName } from './hooks/compose-name'
 import { deleteAuthRecords } from './hooks/delete-auth-records'
 import { enforceMinorRestriction } from './hooks/enforce-minor-restriction'
@@ -227,6 +240,19 @@ export const usersExtension =
         requestPhoneVerificationEndpoint,
         verifyPhoneEndpoint,
         promotePhoneEndpoint,
+        // The member's own related people, read and ended.
+        relatedPeopleEndpoint,
+        endRelationshipEndpoint,
+        // Invitations to record a relationship; preview and answer take the
+        // link's token, preview with no session.
+        inviteRelationshipEndpoint,
+        cancelRelationshipInvitationEndpoint,
+        previewRelationshipInvitationEndpoint,
+        answerRelationshipInvitationEndpoint,
+        // Duplicate accounts: which address has one (no session, the same
+        // answer for every address), and a merge the member starts.
+        whichAddressEndpoint,
+        requestOwnMergeEndpoint,
         // The member's own data, as one file.
         exportDataEndpoint,
         // Self-service closure, never erasure; confirm redeems a mailed token
@@ -448,6 +474,7 @@ export const usersExtension =
         },
         ...birthdateFields(),
         relationshipsField(),
+        relationshipInvitationsField(),
         // An account whose owner has died, still in good standing;
         // only `memorializeEndpoint` sets it, and it blocks sign-in.
         identityDate('memorializedAt', {

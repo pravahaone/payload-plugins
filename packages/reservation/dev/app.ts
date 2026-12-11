@@ -24,6 +24,7 @@ import { messagingPlugin } from '@pravahaone/payload-messaging'
 import { paymentPlugin } from '@pravahaone/payload-payment'
 import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 import { profilePlugin, type ProfileAccess } from '@pravahaone/payload-profile'
+import { relatedPeople } from '@pravahaone/payload-profile/account'
 import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
 
 import { reservationPlugin, type ReservationAccess } from '../src'
@@ -288,6 +289,9 @@ export const appPlugins = ({
         stays: holdersOf('confirmStays', 'coordinateStaysAt'),
       },
       gifts: true,
+      // The people a member may add by their account: those the profile
+      // records as related to them.
+      relatedPeople,
       stays,
     }),
   ],

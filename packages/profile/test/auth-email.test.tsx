@@ -64,10 +64,12 @@ const email = 'reader@example.org'
 const values = {
   closed: 'December 1, 2026',
   email,
+  name: 'Ravi',
   next: 'new@example.org',
   other: 'other@example.org',
   previous: 'old@example.org',
   requester: 's•••@example.org',
+  type: 'spouse',
   until: 'December 31, 2026',
 }
 const CODE_KINDS: readonly AuthEmailKind[] = [

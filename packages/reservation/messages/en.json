@@ -143,7 +143,8 @@
       "stayRoom": "{room}, at {house}",
       "stayAwaiting": "A bed at {house}, waiting for its coordinator to confirm it and give the room.",
       "stayNone": "A bed was asked for, and none is held yet.",
-      "reasonPastLargest": "Reason (this event allows {largest, plural, one {# person} other {# people}} per registration)"
+      "reasonPastLargest": "Reason (this event allows {largest, plural, one {# person} other {# people}} per registration)",
+      "linkedAccount": "account: {name}"
     },
     "stayCheckIn": {
       "home": "House desk",
@@ -213,13 +214,17 @@
     },
     "records": {
       "registrations": "{count, plural, one {# event registration} other {# event registrations}}",
+      "registrationsAsGuest": "{count, plural, one {# registration someone made for you} other {# registrations someone made for you}}",
       "reservations": "{count, plural, one {# reservation} other {# reservations}}",
+      "reservationsAsGuest": "{count, plural, one {# stay someone booked for you} other {# stays someone booked for you}}",
       "coordinated": "{count, plural, one {# reservation you coordinate} other {# reservations you coordinate}}"
     },
     "party": {
       "count": "Guests ({count} total, including you)",
       "add": "+ Add accompanying guest",
       "hint": "You are counted automatically. List everyone else joining you below.",
+      "suggestions": "Add a person you booked with before, or a related person:",
+      "linked": "Linked to their account: they get an email that you added them.",
       "name": "Full name",
       "ageGroup": "Age group",
       "choose": "Choose…",
@@ -467,6 +472,15 @@
       "chooseSession": "Choose at least one session.",
       "saveFailed": "Could not save your changes."
     },
+    "linked": {
+      "registrations": "Registrations made for you",
+      "stays": "Stays booked for you",
+      "description": "A person related to you added you to these bookings. Only they or our staff can change them.",
+      "registeredBy": "Registered by {name}",
+      "notRight": "This is not right",
+      "reported": "We told our staff. Nothing changes until they look at it.",
+      "failed": "Your report could not be sent. Please try again."
+    },
     "event": {
       "sessions": "Sessions",
       "when": "When",
@@ -552,6 +566,9 @@
       "notPaidOnline": "This booking is not paid for online.",
       "notSetUp": "This cannot be booked online yet: the site has not finished setting it up. Please get in touch with us.",
       "notYourBooking": "That booking belongs to someone else.",
+      "linkedYourself": "You are counted in your own booking already: remove the guest row that names you.",
+      "linkedTwice": "The same person is listed twice among your guests.",
+      "notRelated": "A guest can be linked only to a person related to you. Add them by name instead.",
       "partyTooLarge": "A registration may bring at most {largest, plural, one {# person} other {# people}}, you included.",
       "nothingToPay": "There is nothing to pay for this booking.",
       "paymentPageFailed": "Could not open the payment page. Nothing was charged; try again.",

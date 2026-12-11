@@ -1,7 +1,8 @@
 import type { CounterPaymentMethod } from '@pravahaone/payload-payment/lib'
-import { docsOf, send, type Outcome } from '@pravahaone/shared'
+import { docsOf, read, send, type Outcome } from '@pravahaone/shared'
 
 import type { CheckInRegistration } from '../lib/check-in'
+import type { GuestSuggestion } from '../lib/guest-suggestions'
 import type { Pricing } from '../lib/pricing'
 import { EVENTS_SLUG, RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { BookingPayment, PartyMember, PartyMemberInput } from './stays'
@@ -147,6 +148,55 @@ export const registrationsOf = async (
   docsOf<RegistrationRow>(
     `${base}?where[customer][equals]=${encodeURIComponent(String(memberId))}&depth=2&limit=0&sort=-startTime&locale=${encodeURIComponent(locale)}&${ROW_POPULATE}`,
   )
+
+/** The people the signed-in member may add to a registration or a stay; none for a visitor, or where the server did not answer. */
+export const guestSuggestions = async (): Promise<GuestSuggestion[]> =>
+  (await read<{ people: GuestSuggestion[] }>(`${base}/guest-suggestions`))
+    ?.people ?? []
+
+/**
+ * A booking someone made with the signed-in member as a linked guest, as
+ * they read it: the event or the place, the times, the status, their own
+ * row, and who made it.
+ */
+export type LinkedBooking = {
+  endTime?: null | string
+  event?: {
+    id: number | string
+    location?:
+      | null
+      | number
+      | string
+      | { id: number | string; name?: string; timeZone?: null | string }
+    title: string
+  }
+  id: number | string
+  location?:
+    | null
+    | number
+    | string
+    | { id: number | string; name: string; timeZone?: null | string }
+  party: PartyMember[]
+  registeredBy: string
+  startTime: string
+  status: string
+}
+
+/** The registrations others made with the member as a linked guest, latest first, their events in `locale`. */
+export const linkedRegistrationsOf = async (
+  memberId: number | string,
+  locale: string,
+): Promise<null | LinkedBooking[]> =>
+  docsOf<LinkedBooking>(
+    `${base}?where[party.account][equals]=${encodeURIComponent(String(memberId))}&depth=2&limit=0&sort=-startTime&locale=${encodeURIComponent(locale)}&${ROW_POPULATE}`,
+  )
+
+/** Tell staff that a booking listing the member as a linked guest is not right; nothing on it changes. */
+export const reportNotRight = (
+  collection: 'reservations' | 'registrations',
+  id: number | string,
+): Promise<Outcome<{ reported: true }>> =>
+  send(`/${collection}/${id}/not-right`, 'POST')
 
 /** Ask for a place at an event; a visitor answers the page's challenge with `captchaToken`. */
 export const requestRegistration = (

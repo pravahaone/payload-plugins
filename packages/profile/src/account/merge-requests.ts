@@ -51,6 +51,7 @@ export const isMergeRequestDead = (
  * `side` changes only the wording; both tokens redeem at the same endpoint.
  */
 export const sendMergeConfirmationEmail = async ({
+  memberStarted = false,
   mergeRequestId,
   otherEmail,
   payload,
@@ -58,6 +59,11 @@ export const sendMergeConfirmationEmail = async ({
   to,
   token,
 }: {
+  /**
+   * Whether a member started it, so it runs once both sides confirm, with no
+   * staff step.
+   */
+  memberStarted?: boolean
   mergeRequestId: number | string
   otherEmail: string
   payload: BasePayload
@@ -68,11 +74,25 @@ export const sendMergeConfirmationEmail = async ({
   const locale = emailLocaleFor(payload, {
     preferred: await preferredLocaleOf(payload, to),
   })
-  const url = `${payload.config.serverURL}/${locale}/account/merge/confirm?requestId=${encodeURIComponent(String(mergeRequestId))}&token=${encodeURIComponent(token)}`
+  // `side` and `by` only choose the page's words; the token decides.
+  const url = `${payload.config.serverURL}/${locale}/account/merge/confirm?${new URLSearchParams(
+    {
+      by: memberStarted ? 'member' : 'staff',
+      requestId: String(mergeRequestId),
+      side,
+      token,
+    },
+  )}`
 
   await sendAuthMessage(payload, {
     email: to,
-    kind: side === 'survivor' ? 'mergeSurvivor' : 'mergeLoser',
+    kind: memberStarted
+      ? side === 'survivor'
+        ? 'mergeSurvivorMember'
+        : 'mergeLoserMember'
+      : side === 'survivor'
+        ? 'mergeSurvivor'
+        : 'mergeLoser',
     locale,
     url,
     values: { other: otherEmail },

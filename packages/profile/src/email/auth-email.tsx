@@ -26,6 +26,8 @@ const NOT_IGNORABLE: readonly AuthEmailKind[] = [
   'revertEmail',
   'signInAdded',
   'addressAdded',
+  'relationshipAccepted',
+  'relationshipRecorded',
 ]
 
 type AuthEmailProps = {

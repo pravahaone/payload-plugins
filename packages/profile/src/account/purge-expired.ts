@@ -2,6 +2,7 @@ import type { Payload, TaskConfig, Where } from 'payload'
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
+import { invitationsOf } from './relationship-invitations'
 import { updateEmailRows } from './user-emails'
 
 const PURGE_EXPIRED_TASK = 'profileDeleteExpired'
@@ -11,7 +12,8 @@ const RATE_LIMIT_KEPT_MS = 1000 * 60 * 60 * 24
 
 /**
  * Deletes what has expired: Better Auth's sessions, verifications and
- * rate-limit rows, and the pending address links; and clears the hash of
+ * rate-limit rows, the pending address links and the expired invitations to
+ * record a relationship, with the address each was sent to; and clears the hash of
  * every expired closure, undo and merge link. Better Auth deletes an expired
  * row only when it next reads it. Returns how many rows it touched.
  */
@@ -105,6 +107,33 @@ export const purgeExpired = async (payload: Payload): Promise<number> => {
         ),
       payload,
       userId: id,
+    })
+    touched += 1
+  }
+
+  // An invitation is a row on its inviter, so each inviter is written.
+  const inviting = await payload.find({
+    collection: 'users',
+    depth: 0,
+    limit: 0,
+    overrideAccess: true,
+    pagination: false,
+    showHiddenFields: true,
+    trash: true,
+    where: { 'relationshipInvitations.expiresAt': { less_than: now } },
+  })
+  for (const inviter of inviting.docs) {
+    await payload.update({
+      collection: 'users',
+      data: {
+        relationshipInvitations: invitationsOf(inviter).filter(
+          (row) => row.expiresAt >= now,
+        ),
+      } as never,
+      depth: 0,
+      id: inviter.id,
+      overrideAccess: true,
+      trash: true,
     })
     touched += 1
   }

@@ -37,7 +37,8 @@
         "twoFactorsNeeded": "Esta cuenta inicia sesión con una contraseña y un código, o con una llave de acceso. Si aún no tiene contraseña, elige «¿Olvidaste tu contraseña?» para crear una.",
         "generic": "Algo salió mal al iniciar tu sesión. Inténtalo de nuevo o usa otro método de inicio de sesión.",
         "notLinked": "Esta dirección de correo ya tiene una cuenta aquí, y esa cuenta aún no está conectada a este inicio de sesión. Inicia sesión como de costumbre (si aún no confirmaste la dirección, usa primero el enlace que te enviamos por correo) y luego conecta este inicio de sesión en la pestaña Seguridad de tu cuenta."
-      }
+      },
+      "whichAddress": "¿Qué dirección usé?"
     },
     "authErrors": {
       "tooManyRequests": "Demasiados intentos en poco tiempo. Espera un momento e inténtalo de nuevo.",
@@ -131,7 +132,9 @@
       "verifyEmail": "Confirma tu dirección de correo",
       "resetPassword": "Establecer una nueva contraseña",
       "signInProblem": "Problema al iniciar sesión",
-      "loadingAccount": "Cargando tu cuenta…"
+      "loadingAccount": "Cargando tu cuenta…",
+      "invitation": "Invitación para registrar una relación",
+      "whichAddress": "¿Qué dirección usé?"
     },
     "menu": {
       "signIn": "Inicia sesión o crea una cuenta",
@@ -558,7 +561,11 @@
       "confirmed": "Confirmado.",
       "bothConfirmed": "Ambas cuentas ya han confirmado. Un miembro del personal revisará y completará la fusión.",
       "waiting": "Estamos esperando a que la otra cuenta también confirme antes de que ocurra algo.",
-      "backToSite": "Volver al sitio"
+      "backToSite": "Volver al sitio",
+      "promptMember": "Pediste unir dos de tus cuentas. Confirmar aquí cuenta para esta cuenta; la unión ocurre cuando la otra cuenta también confirme.",
+      "stays": "Esta cuenta se conserva. Todo lo de la otra cuenta pasa a ella.",
+      "goes": "Esta cuenta se cerrará, y todo lo que contiene, incluida esta dirección, pasa a la otra cuenta.",
+      "merged": "Las dos cuentas confirmaron y ya están unidas. Inicia sesión con la dirección de la cuenta que se conservó."
     },
     "revertEmail": {
       "prompt": "¿Deshacer el cambio reciente de dirección de correo de esta cuenta? Tu dirección anterior volverá a ser la de inicio de sesión y todas las demás direcciones de la cuenta se quitarán. Podrás volver a añadir las tuyas después. Se cerrarán todas las sesiones y la contraseña dejará de funcionar hasta que crees una nueva. También se quitarán las llaves de acceso y los inicios de sesión vinculados añadidos desde el cambio, así como cualquier inicio de sesión vinculado que usara una dirección quitada. La autenticación de dos factores se desactivará; puedes volver a activarla después.",
@@ -668,7 +675,10 @@
       },
       "phoneVerifiedElsewhere": "Ese número ya está verificado en otra cuenta. Si es tuyo, contáctanos.",
       "titleStaffOnly": "Ese tratamiento lo asigna el personal. Pídenoslo si debería ser tuyo.",
-      "undoLinkHoldsClosing": "Todavía está activo un enlace para deshacer un cambio reciente de dirección de correo. La cuenta se podrá cerrar cuando caduque."
+      "undoLinkHoldsClosing": "Todavía está activo un enlace para deshacer un cambio reciente de dirección de correo. La cuenta se podrá cerrar cuando caduque.",
+      "tooManyInvitations": "Como máximo pueden esperar {max} invitaciones a la vez. Retira una primero.",
+      "invitationsToday": "Se enviaron demasiadas invitaciones hoy. Inténtalo de nuevo mañana.",
+      "ownInvitation": "Esta es tu propia invitación. Envía el enlace a la persona que invitaste."
     },
     "authUI": {
       "core": {
@@ -702,6 +712,82 @@
       "use": "Usar la hora de {device}",
       "keep": "Mantener {account}",
       "failed": "No se pudo cambiar tu zona horaria. Cámbiala en las preferencias de tu cuenta."
+    },
+    "related": {
+      "title": "Personas relacionadas conmigo",
+      "description": "Familiares que tienen una cuenta aquí.",
+      "none": "No hay nadie registrado como relacionado contigo.",
+      "canRegister": "Las personas relacionadas contigo pueden inscribirte en eventos.",
+      "type": {
+        "spouse": "Cónyuge o pareja",
+        "parent": "Padre o madre",
+        "children": "Hijo o hija",
+        "sibling": "Hermano o hermana",
+        "relatedTo": "Otro familiar"
+      },
+      "actionsFor": "Acciones para {name}",
+      "end": "Terminar esta relación",
+      "ended": "La relación con {name} ha terminado.",
+      "endFailed": "No se pudo terminar la relación. Inténtalo de nuevo.",
+      "unreachable": "No se pudo conectar con el servidor. Inténtalo de nuevo.",
+      "waiting": "Invitaciones que esperan respuesta",
+      "linkOnly": "Enlace para compartir",
+      "withdraw": "Retirar",
+      "withdrawFailed": "No se pudo retirar la invitación. Inténtalo de nuevo.",
+      "inviteTitle": "Invitar a un familiar",
+      "inviteType": "Esta persona es mi",
+      "inviteEmail": "Su dirección de correo",
+      "inviteEmailHint": "Déjalo vacío para obtener un enlace que puedes enviar tú. La persona puede aceptar con cualquier cuenta que tenga aquí.",
+      "send": "Enviar la invitación",
+      "makeLink": "Obtener un enlace",
+      "invitationSent": "Se envió la invitación. El enlace de abajo también funciona.",
+      "linkReady": "Envía este enlace a la persona que invitas.",
+      "link": "Enlace de la invitación",
+      "copy": "Copiar",
+      "inviteFailed": "No se pudo crear la invitación. Inténtalo de nuevo.",
+      "limit": "Puedes tener como máximo {max} invitaciones en espera. Retira una para enviar otra.",
+      "closed": "Cuenta cerrada"
+    },
+    "invitation": {
+      "checking": "Comprobando la invitación…",
+      "invalid": "Ese enlace de invitación ya no es válido. Puede que se haya usado, retirado o que haya caducado. Pide uno nuevo a la persona que te invitó.",
+      "offer": "{inviter} te invita a registrarte como {type, select, spouse {su cónyuge o pareja} parent {su padre o madre} children {su hijo o hija} sibling {su hermano o hermana} other {un familiar suyo}}.",
+      "signInFirst": "Inicia sesión con la cuenta que ya tienes. Puede que antes hayas usado aquí otra dirección de correo. Si nunca has tenido una cuenta aquí, crea una.",
+      "signIn": "Iniciar sesión",
+      "signUp": "Crear una cuenta",
+      "whichAddress": "¿Qué dirección usé?",
+      "own": "Esta es tu propia invitación. Envía el enlace a la persona que invitaste.",
+      "newAccount": "Esta es una cuenta nueva para {email}. Si ya usaste este sitio con otra dirección, inicia sesión con esa.",
+      "continue": "Continuar con esta cuenta",
+      "useOther": "Iniciar sesión con otra dirección",
+      "accept": "Aceptar",
+      "decline": "Rechazar",
+      "failed": "No se pudo responder a la invitación. Inténtalo de nuevo.",
+      "accepted": "Listo. Ahora figuras como {type, select, spouse {cónyuge o pareja de {inviter}} parent {padre o madre de {inviter}} children {hijo o hija de {inviter}} sibling {hermano o hermana de {inviter}} other {familiar de {inviter}}}.",
+      "declined": "Rechazaste la invitación. No se registró nada.",
+      "addPrompt": "La invitación se envió a {email}, que no está en esta cuenta. ¿Quieres añadirla para poder iniciar sesión con cualquiera de las dos direcciones?",
+      "addAction": "Añadir esta dirección",
+      "addSent": "Enviamos un enlace a {email}. Ábrelo para añadir la dirección.",
+      "addFailed": "No se pudo enviar el enlace. Inténtalo de nuevo desde la página de tu cuenta.",
+      "toAccount": "Ir a tu cuenta",
+      "backToSite": "Volver al sitio"
+    },
+    "whichAddress": {
+      "intro": "Escribe una dirección de correo que quizá usaste aquí. Si tiene una cuenta, enviamos un mensaje a esa dirección para decírtelo. Esta página responde igual para cualquier dirección.",
+      "label": "Dirección de correo",
+      "submit": "Comprobar esta dirección",
+      "answer": "Si {email} tiene una cuenta aquí, hay un mensaje en camino a esa dirección. Revisa ese buzón. Si no llega nada, prueba otra dirección que uses.",
+      "another": "Comprobar otra dirección",
+      "signIn": "Ir a iniciar sesión",
+      "failed": "No se pudo comprobar la dirección. Inténtalo de nuevo."
+    },
+    "ownMerge": {
+      "title": "Tengo otra cuenta",
+      "description": "Si creaste aquí una segunda cuenta con otra dirección de correo, puedes unirla a esta. Esta cuenta se conserva, y todo lo de la otra pasa a ella.",
+      "label": "Una dirección de correo de la otra cuenta",
+      "submit": "Unir a esta cuenta",
+      "sent": "Si {email} tiene una cuenta aquí, se envió un enlace a las dos cuentas. La unión ocurre cuando se confirmen los dos enlaces.",
+      "failed": "No se pudo iniciar la unión. Inténtalo de nuevo."
     }
   }
 }

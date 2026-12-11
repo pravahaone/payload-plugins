@@ -1,18 +1,10 @@
 import type { Endpoint } from 'payload'
 
-import {
-  confirmationExpiry,
-  createToken,
-  hashToken,
-  readJsonBody,
-} from '@pravahaone/shared/payload'
+import { readJsonBody } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
-import {
-  isMergeRequestDead,
-  sendMergeConfirmationEmail,
-} from '../../account/merge-requests'
-import type { User, UserMergeRequest } from '../../types'
+import { startMerge } from '../../account/merge-flow'
+import type { User } from '../../types'
 
 // server-strings: staff — staff start a merge from the admin panel
 
@@ -96,112 +88,22 @@ export const requestMergeEndpoint: Endpoint = {
       )
     }
 
-    const existingRequest = (await payload.findOne({
-      collection: 'user-merge-requests',
-      where: {
-        and: [
-          { status: { in: ['pending', 'confirmed'] } },
-          {
-            or: [
-              { survivor: { equals: survivor.id } },
-              { survivor: { equals: loser.id } },
-              { loser: { equals: survivor.id } },
-              { loser: { equals: loser.id } },
-            ],
-          },
-        ],
-      },
-      depth: 0,
-      overrideAccess: true,
-      req,
-    })) as UserMergeRequest | null
-
-    if (existingRequest) {
-      // Self-healing expiry, not a refusal. A `pending` request whose
-      // unconfirmed side's token has died can never reach `confirmed`, and
-      // nothing sweeps this collection on a schedule, so without this check
-      // a merge between the same two accounts would stay blocked forever by
-      // a link nobody can click. Mark it `expired` and start a fresh one.
-      if (isMergeRequestDead(existingRequest)) {
-        await payload.update({
-          id: existingRequest.id,
-          collection: 'user-merge-requests',
-          data: { status: 'expired' },
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-      } else {
-        return Response.json(
-          {
-            existingMergeRequestId: existingRequest.id,
-            message:
-              'One of these accounts already has a merge request in progress.',
-          },
-          { status: 409 },
-        )
-      }
-    }
-
-    const survivorToken = createToken()
-    const loserToken = createToken()
-    const tokenExpiresAt = confirmationExpiry()
-
-    const mergeRequest = await payload.create({
-      collection: 'user-merge-requests',
-      data: {
-        loser: loser.id,
-        loserEmailSnapshot: loser.email,
-        loserTokenHash: hashToken(loserToken),
-        loserTokenExpiresAt: tokenExpiresAt,
-        note,
-        status: 'pending',
-        survivor: survivor.id,
-        survivorEmailSnapshot: survivor.email,
-        survivorTokenHash: hashToken(survivorToken),
-        survivorTokenExpiresAt: tokenExpiresAt,
-      },
-      overrideAccess: true,
-      req,
-    })
-
-    const emailResults = await Promise.allSettled([
-      sendMergeConfirmationEmail({
-        mergeRequestId: mergeRequest.id,
-        otherEmail: loser.email,
-        payload,
-        side: 'survivor',
-        to: survivor.email,
-        token: survivorToken,
-      }),
-      sendMergeConfirmationEmail({
-        mergeRequestId: mergeRequest.id,
-        otherEmail: survivor.email,
-        payload,
-        side: 'loser',
-        to: loser.email,
-        token: loserToken,
-      }),
-    ])
-
-    const failedSides = emailResults
-      .map((result, index) => ({
-        result,
-        side: index === 0 ? 'survivor' : 'loser',
-      }))
-      .filter(({ result }) => result.status === 'rejected')
-      .map(({ side }) => side)
-
-    if (failedSides.length > 0) {
-      payload.logger.error(
-        { failedSides, mergeRequestId: mergeRequest.id },
-        'request-merge: one or more confirmation emails failed to send',
+    const started = await startMerge({ loser, note, req, survivor })
+    if ('existingMergeRequestId' in started) {
+      return Response.json(
+        {
+          existingMergeRequestId: started.existingMergeRequestId,
+          message:
+            'One of these accounts already has a merge request in progress.',
+        },
+        { status: 409 },
       )
     }
 
     return Response.json({
-      failedSides: failedSides.length > 0 ? failedSides : undefined,
-      mergeRequestId: mergeRequest.id,
+      failedSides:
+        started.failedSides.length > 0 ? started.failedSides : undefined,
+      mergeRequestId: started.mergeRequestId,
       ok: true,
     })
   },

@@ -6,6 +6,7 @@ import type { Pricing } from '../lib/pricing'
 import type { StayPurpose } from '../lib/purposes'
 import type { HouseStay } from '../lib/stay-check-in'
 import { RESERVATIONS_SLUG } from '../slugs'
+import type { LinkedBooking } from './registrations'
 
 /**
  * A house a stay can be at, with the stay types its rooms offer and their
@@ -30,6 +31,8 @@ export type StayLocation = {
 
 /** An accompanying guest, as a booking form holds it and the account's lists read it: `''` where nothing is chosen yet. */
 export type PartyMember = {
+  /** The guest's account, where the member picked a person related to them. */
+  account?: null | number | string | { id: number | string }
   ageGroup: '' | 'adult' | 'minor'
   /** One of the site's genders' codes. */
   gender: string
@@ -85,6 +88,8 @@ export type StayRow = {
 
 /** A person in a party as a request or a change sends it. */
 export type PartyMemberInput = {
+  /** The guest's account, from a person `guestSuggestions` offered; kept on a row sent with its `id`, `null` clears it. */
+  account?: null | number | string
   ageGroup: string
   gender?: null | string
   /** The stored row's id, for a change that keeps it. */
@@ -152,6 +157,14 @@ export const staysOf = async (
 ): Promise<null | StayRow[]> =>
   docsOf<StayRow>(
     `${base}?where[customer][equals]=${encodeURIComponent(String(memberId))}&depth=2&limit=0&sort=-startTime`,
+  )
+
+/** The stays others made with the member as a linked guest, latest first, with where each is. */
+export const linkedStaysOf = async (
+  memberId: number | string,
+): Promise<null | LinkedBooking[]> =>
+  docsOf<LinkedBooking>(
+    `${base}?where[party.account][equals]=${encodeURIComponent(String(memberId))}&depth=1&limit=0&sort=-startTime`,
   )
 
 /** Ask for a stay; the answer is the record made, pending or confirmed. */

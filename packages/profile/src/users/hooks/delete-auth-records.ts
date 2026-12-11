@@ -57,6 +57,8 @@ export const deleteAuthRecords: CollectionBeforeDeleteHook = async ({
     overrideAccess: true,
     pagination: false,
     req,
+    // A closed account's edge counts too: it is in the trash.
+    trash: true,
     where: { 'relationships.relatedUser': { equals: id } },
   })
   for (const other of relating.docs as User[]) {
@@ -72,6 +74,7 @@ export const deleteAuthRecords: CollectionBeforeDeleteHook = async ({
       id: other.id,
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
+      trash: true,
     })
   }
 

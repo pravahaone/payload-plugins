@@ -16,8 +16,10 @@ import { executeMergeEndpoint } from './execute-endpoint'
 
 /**
  * The dual-confirmation state machine for merging duplicate accounts: the
- * process record for one merge attempt, from staff initiating it through to
- * execution (or cancellation/expiry).
+ * process record for one merge attempt, from staff or the member starting
+ * it through to execution (or cancellation/expiry). A member starts one
+ * from their account (`requestOwnMergeEndpoint`), their account surviving;
+ * it runs once both sides confirm, with no staff step.
  *
  * Merge is an account-takeover primitive if ownership is not proven, which
  * is why this collection exists rather than a merge being a single staff
@@ -75,6 +77,7 @@ export const UserMergeRequests: CollectionConfig = {
       'survivorEmailSnapshot',
       'loserEmailSnapshot',
       'status',
+      'memberStarted',
       'createdAt',
     ],
     description: tr('profile:mergeDescription'),
@@ -147,6 +150,18 @@ export const UserMergeRequests: CollectionConfig = {
         { label: tr('profile:mergeStatusExpired'), value: 'expired' },
       ],
       admin: { readOnly: true },
+    },
+    // The member started it from their account: it runs once both sides
+    // confirm, without the staff step.
+    {
+      name: 'memberStarted',
+      access: endpointsOnly,
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description: tr('profile:mergeMemberStartedDescription'),
+        readOnly: true,
+      },
     },
     // Who asked for the merge: Payload's authorship stamp, shown, set from
     // the request that creates it.

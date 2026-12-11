@@ -1,35 +1,28 @@
 import type { Endpoint } from 'payload'
 
+import { idOf } from '@pravahaone/shared'
 import {
   hashToken,
   readJsonBody,
   refusalResponse,
 } from '@pravahaone/shared/payload'
 
+import { completeMerge } from '../../account/merge-flow'
 import { isMergeRequestDead } from '../../account/merge-requests'
 import type { UserMergeRequest } from '../../types'
 
 /**
- * `POST /api/user-merge-requests/:id/confirm` redeems one side of the
- * dual-confirmation link `requestMergeEndpoint` mails to both accounts. See
- * the `user-merge-requests` collection header for the full design.
+ * The `POST /api/user-merge-requests/:id/confirm` endpoint, which redeems one
+ * side's confirmation link, emailed to each account. It sets that side's
+ * `survivorConfirmedAt` or `loserConfirmedAt` and, once both are set,
+ * `status: 'confirmed'`. A merge the member started then runs here, since
+ * they asked while signed in; one staff started waits for
+ * `executeMergeEndpoint`, so staff review it before it runs.
  *
- * No session required, the same "holding the token is the authorization"
- * shape as `confirmAccountDeletionEndpoint`: the loser-side recipient in
- * particular may not be signed in, or may be on a different device than the
- * one they usually use for that account.
- *
- * POST, not GET, like every other bearer-link endpoint: a mail scanner
- * pre-fetching the link must not be able to confirm a merge by itself. The
- * frontend landing page (`/account/merge/confirm`) requires an explicit
- * click first.
- *
- * Does not merge anything. This only flips one of
- * `survivorConfirmedAt`/`loserConfirmedAt` and, once both are set, the
- * request's `status` to `'confirmed'`. A separate staff action
- * (`executeMergeEndpoint`) still has to run the merge itself. Two gates:
- * both addresses verified within the same flow (this endpoint), and staff
- * review before anything irreversible happens (that one).
+ * No session is required: holding the token is the proof, and the other
+ * account's owner may not be signed in on this device. It is a POST, never
+ * a GET, so an email scanner fetching the link cannot confirm a merge; the
+ * page at `/account/merge/confirm` asks for a click first.
  */
 export const confirmMergeRequestEndpoint: Endpoint = {
   method: 'post',
@@ -143,6 +136,31 @@ export const confirmMergeRequestEndpoint: Endpoint = {
         overrideAccess: true,
         req,
       })
+    }
+
+    // A merge the member started runs once both have confirmed; a failed
+    // run leaves the request `confirmed`, for staff to run again.
+    const memberStarted = Boolean(
+      (mergeRequest as { memberStarted?: boolean | null }).memberStarted,
+    )
+    const survivorId = idOf(mergeRequest.survivor)
+    const loserId = idOf(mergeRequest.loser)
+    if (memberStarted && bothConfirmed && survivorId && loserId) {
+      try {
+        await completeMerge({
+          loserId,
+          memberStarted,
+          mergeRequestId: mergeRequest.id,
+          req,
+          survivorId,
+        })
+        return Response.json({ bothConfirmed, merged: true, ok: true, side })
+      } catch (error) {
+        payload.logger.error(
+          { err: error, loserId, survivorId },
+          'confirm-merge: the member-started merge failed, nothing kept',
+        )
+      }
     }
 
     return Response.json({ bothConfirmed, ok: true, side })

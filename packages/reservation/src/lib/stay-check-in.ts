@@ -37,6 +37,8 @@ export type HouseDay = {
 
 /** A stay on the house desk's sheet. */
 export type HouseStay = HouseStayRow & {
+  /** The name of the account each party row links to, in the party's order; none for an unlinked row. */
+  accounts: (null | string)[]
   email: null | string
   /** The event a stay was booked with, when it was. */
   event: null | { title: string }

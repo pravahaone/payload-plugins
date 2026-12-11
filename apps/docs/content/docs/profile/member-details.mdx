@@ -65,8 +65,57 @@ a site that serves only the United States.
 - A title (`honorificPrefix`) can be one of the built-in Mr, Mrs, Ms, Dr,
   Rev and Prof, or one you add in `honorifics`. A member cannot choose one
   marked `staffOnly`.
-- `relationships` (spouse, parent, sibling and the like) is a staff-only
-  field. The other side of each link is kept for you. It grants nothing.
+- `relationships` (spouse, parent, sibling and the like) is staff's to
+  edit. The other side of each link is kept for you, and each change goes
+  in both people's journals. It grants nothing. See
+  [Related people](#related-people).
+
+## Related people
+
+A member sees the people related to them and can end a relationship, which
+ends it on both people. They see five types: spouse or partner, parent,
+child, sibling and other family. `colleague`, `knows` and the two affairs
+types stay staff's, and a member never sees them or the staff note.
+
+- **Invite.** On their account a member picks the relationship and gives
+  an email address, or leaves it empty to copy the link. The link is not
+  tied to that address: whoever opens it signs in, or creates an account,
+  then accepts or declines. On accept the relationship is written on both
+  people and the inviter is mailed the name and a masked address of who
+  accepted.
+- **Limits.** At most 10 invitations wait at once, and 10 go out a day. A
+  link works for 48 hours and once. `profileDeleteExpired` removes expired
+  ones with the address they went to.
+- **Staff record one.** When staff add a relationship of a member's type,
+  both people are mailed once it is saved.
+- **Read it elsewhere.** `relatedPeople(req)` from
+  `@pravahaone/payload-profile/account` answers the signed-in member's
+  related people: the account id, the name and the type. Pass it to a
+  plugin that suggests names, such as a booking form.
+
+<Callout type="info">
+  Both the invitation page and the member's own list say "People related to
+  you can register you for events." Change the string in your messages if
+  your site has no events.
+</Callout>
+
+## Duplicate accounts
+
+People forget which address they used. The plugin helps them find and join
+their accounts without ever saying on a page whether an address has one.
+
+- The invitation page asks to sign in first and to create an account
+  second. If the invited address already has an account, the mail asks its
+  reader to sign in.
+- An account made after the invitation was sent is stopped once before it
+  accepts, and told to sign in with an older address instead if it has one.
+- After accepting from another address, the page offers to add the invited
+  address through the usual confirmation link.
+- "Which address did I use?" (`POST /api/users/which-address`, linked from
+  the sign-in screen) mails an address that has an account, at most once a
+  day. The answer is the same for every address.
+- A member can merge their other account into the one they are signed in
+  to. See [Fix two accounts for one person](/docs/profile/closing-accounts#fix-two-accounts-for-one-person).
 
 ## Record a person's tiers
 

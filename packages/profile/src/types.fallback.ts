@@ -62,6 +62,16 @@ export interface UserUntyped {
         id?: string | null
       }[]
     | null
+  relationshipInvitations?:
+    | {
+        type: 'spouse' | 'parent' | 'children' | 'sibling' | 'relatedTo'
+        email?: string | null
+        tokenHash?: string | null
+        invitedAt: string
+        expiresAt: string
+        id?: string | null
+      }[]
+    | null
   memorializedAt?: string | null
   deathDate?: string | null
   erasedAt?: string | null
@@ -219,6 +229,7 @@ export interface UserMergeRequestUntyped {
   survivorEmailSnapshot: string
   loserEmailSnapshot: string
   status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'expired'
+  memberStarted?: boolean | null
   createdBy?: {
     relationTo: 'users'
     value: number | string | UserUntyped

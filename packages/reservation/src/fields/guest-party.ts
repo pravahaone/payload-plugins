@@ -1,4 +1,4 @@
-import type { ArrayField, Field, LabelFunction } from 'payload'
+import type { ArrayField, CollectionSlug, Field, LabelFunction } from 'payload'
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
 import {
@@ -10,8 +10,9 @@ import { tr } from '../translations/labels'
 
 /**
  * Everyone accompanying the requester on a booking, one row each: name,
- * adult or minor against the site's age of majority, and gender for
- * room allocation, from the site's genders. The requester is the booking's
+ * adult or minor against the site's age of majority, gender for room
+ * allocation, from the site's genders, and the person's account where the
+ * member picked someone the site's `relatedPeople` names (`checkPartyLinks`). The requester is the booking's
  * `customer` and never a row here; `deriveGuestCount` counts the rows plus
  * one. Shared by every collection that books people in, so a stay and a
  * registration describe a party the same way. A name is required where `names`
@@ -26,6 +27,7 @@ export const guestPartyField = ({
   names,
   overrides = {},
   rowFields = [],
+  users,
 }: {
   /** The app's age of majority; `0` labels the groups without a number. */
   ageOfMajority: number
@@ -34,6 +36,8 @@ export const guestPartyField = ({
   names: boolean
   overrides?: Partial<ArrayField>
   rowFields?: Field[]
+  /** The users collection a party member's `account` links to. */
+  users: CollectionSlug
 }): Field => {
   const withAge =
     (key: Parameters<typeof tr>[0]): LabelFunction =>
@@ -75,6 +79,14 @@ export const guestPartyField = ({
         ],
       },
       genderField(genders, { label: tr('reservation:party.genderLabel') }),
+      {
+        name: 'account',
+        type: 'relationship',
+        relationTo: users,
+        index: true,
+        label: tr('reservation:party.accountLabel'),
+        admin: { description: tr('reservation:party.accountDescription') },
+      },
       ...rowFields,
     ],
   }

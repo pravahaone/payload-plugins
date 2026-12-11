@@ -38,7 +38,7 @@ import {
   type ResolvedProfileOptions,
 } from '../options'
 import { smsBody } from '../sms/messages'
-import { codeMailKind, sendAuthMessage } from './auth-mail'
+import { afterAnswer, codeMailKind, sendAuthMessage } from './auth-mail'
 import { authDatabaseHooks, type AuthDeps } from './database-hooks'
 import { enrollmentGuardPlugin } from './enrollment-guard'
 import { errorLanguagePlugin } from './error-language'
@@ -214,12 +214,14 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     storeToken: 'hashed',
     sendMagicLink: async ({ email, url }) => {
       const payload = deps.getPayload()
-      await sendAuthMessage(payload, {
-        email,
-        kind: 'magicLink',
-        preferred: await preferredLocaleOf(payload, email),
-        url,
-      })
+      await afterAnswer(payload, async () =>
+        sendAuthMessage(payload, {
+          email,
+          kind: 'magicLink',
+          preferred: await preferredLocaleOf(payload, email),
+          url,
+        }),
+      )
     },
   }),
 
@@ -230,12 +232,14 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     storeOTP: 'hashed',
     async sendVerificationOTP({ email, otp, type }) {
       const payload = deps.getPayload()
-      await sendAuthMessage(payload, {
-        code: otp,
-        email,
-        kind: codeMailKind(type),
-        preferred: await preferredLocaleOf(payload, email),
-      })
+      await afterAnswer(payload, async () =>
+        sendAuthMessage(payload, {
+          code: otp,
+          email,
+          kind: codeMailKind(type),
+          preferred: await preferredLocaleOf(payload, email),
+        }),
+      )
     },
   }),
 
@@ -311,30 +315,37 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
       // Signing up with an address that has an account answers as a new
       // signup would, and mails the owner instead.
       onExistingUserSignUp: async ({ user }) => {
-        await sendAuthMessage(getPayload(), {
-          email: user.email,
-          kind: 'existingAccount',
-          preferred: preferredOf(user),
-        })
+        await afterAnswer(getPayload(), () =>
+          sendAuthMessage(getPayload(), {
+            email: user.email,
+            kind: 'existingAccount',
+            preferred: preferredOf(user),
+          }),
+        )
       },
       password: passwordHasher(getPayload),
       requireEmailVerification: true,
       // A reset signs the account out everywhere.
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ url, user }) => {
-        await sendAuthMessage(getPayload(), {
-          email: user.email,
-          kind: resetMailKind(String(user.id)),
-          preferred: preferredOf(user),
-          url,
-        })
+        await afterAnswer(getPayload(), () =>
+          sendAuthMessage(getPayload(), {
+            email: user.email,
+            kind: resetMailKind(String(user.id)),
+            preferred: preferredOf(user),
+            url,
+          }),
+        )
       },
     },
 
     emailVerification: {
       autoSignInAfterVerification: true,
       sendOnSignUp: true,
-      sendVerificationEmail: (data) => sendVerificationMail(getPayload(), data),
+      sendVerificationEmail: (data) =>
+        afterAnswer(getPayload(), () =>
+          sendVerificationMail(getPayload(), data),
+        ),
     },
 
     hooks: { before: refuseMagicLinkForUnknownAddress(getPayload) },

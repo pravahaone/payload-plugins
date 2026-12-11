@@ -24,3 +24,7 @@ export const authViewPaths = (): string[] => [
  */
 export const signInPath = (locale: string, redirectTo?: string): string =>
   `/${locale}/login/${viewPaths.auth.signIn}${redirectTo ? `?${new URLSearchParams({ redirectTo })}` : ''}`
+
+/** The sign-up page in `locale`, coming back to `redirectTo` once the account is made and signed in. */
+export const signUpPath = (locale: string, redirectTo?: string): string =>
+  `/${locale}/login/${viewPaths.auth.signUp}${redirectTo ? `?${new URLSearchParams({ redirectTo })}` : ''}`

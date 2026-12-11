@@ -371,6 +371,7 @@ export interface ReservationUntyped {
         name: string
         ageGroup: 'adult' | 'minor'
         gender?: ('female' | 'male' | 'other' | 'prefer-not-to-say') | null
+        account?: (number | string | null) | UserUntyped
         id?: string | null
       }[]
     | null
@@ -1075,6 +1076,7 @@ export interface RegistrationUntyped {
         name?: string | null
         ageGroup: 'adult' | 'minor'
         gender?: ('female' | 'male' | 'other' | 'prefer-not-to-say') | null
+        account?: (number | string | null) | UserUntyped
         needsBed?: boolean | null
         id?: string | null
       }[]

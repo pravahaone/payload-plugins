@@ -20,6 +20,13 @@ Better Auth's, under `/api/auth`.
 Phone numbers never sign in: Better Auth's phone routes are closed. Only
 the primary email address signs in by password, link or code.
 
+The routes that answer the same whatever the address (sign-up, password
+reset, magic link, emailed code and `POST /api/users/which-address`) mail
+only an address with an account. Where the site passes Next's `after` to
+the messaging plugin as `mail.afterResponse`, that mail is sent after the
+answer, so the answer also takes the same time. Without it, the mail is sent
+first.
+
 ## Set the password rules
 
 A new or changed password needs at least 15 characters, and is refused if

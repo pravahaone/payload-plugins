@@ -132,7 +132,7 @@ export const requestRegistrationEndpoint: Endpoint = {
         requested: Boolean(lodging?.requested),
       },
       locale,
-      party: validateParty(req.payload, party),
+      party: validateParty(req.payload, party, { links: Boolean(user) }),
       req,
       sessionIds,
       waiverAccepted: body?.waiverAccepted === true,

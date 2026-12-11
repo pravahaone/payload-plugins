@@ -265,5 +265,38 @@
     "register": "Inscribirse",
     "reminder": "Este evento empieza pronto y todavía puede inscribirse.",
     "reminderSubject": "Recordatorio: {title}"
+  },
+  "linkedGuest": {
+    "registration": {
+      "subject": "{booker} le inscribió en {event}",
+      "preview": "{booker} le inscribió en {event}.",
+      "heading": "Usted está inscrito en {event}",
+      "body": [
+        "Estimado/a {name}, {booker} le inscribió en {event}.",
+        "Las personas relacionadas con usted pueden inscribirle en eventos."
+      ],
+      "manage": "Puede ver esta inscripción desde {link}. Si no es correcta, puede decírnoslo allí.",
+      "manageLink": "sus inscripciones"
+    },
+    "stay": {
+      "subject": "{booker} reservó una estancia para usted en {location}",
+      "preview": "{booker} reservó una estancia para usted en {location}.",
+      "heading": "Se reservó una estancia para usted",
+      "body": [
+        "Estimado/a {name}, {booker} reservó una estancia para usted en {location}.",
+        "Las personas relacionadas con usted pueden inscribirle en eventos."
+      ],
+      "manage": "Puede ver esta estancia desde {link}. Si no es correcta, puede decírnoslo allí.",
+      "manageLink": "sus reservas"
+    }
+  },
+  "notRight": {
+    "subject": "Un invitado dice que una reserva no es correcta: {guest}",
+    "heading": "Un invitado dice que una reserva no es correcta",
+    "body": "{guest} dice que no debería figurar en una reserva que hizo {booker}. No se ha cambiado nada. Abra la reserva para corregir la fila del invitado o quitar su vínculo con la cuenta.",
+    "guest": "Invitado",
+    "booker": "Hecha por",
+    "booking": "Reserva",
+    "open": "Abrir la reserva"
   }
 }

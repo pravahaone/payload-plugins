@@ -11,7 +11,7 @@ This page lists what the plugin adds to your app. The options are in the
 | Collection         | What it holds                                                       |
 | ------------------ | ------------------------------------------------------------------- |
 | `events`           | Events with sessions, prices, lodging and a waiver                  |
-| `registrations`            | Registrations: party, status, ticket, check-ins and money           |
+| `registrations`    | Registrations: party, status, ticket, check-ins and money           |
 | `waiver-snapshots` | A waiver's text as accepted. Only with a legal documents collection |
 | `stay-rooms`       | Rooms, each at a location. Stays only                               |
 | `stay-types`       | What can be booked, with its price. Stays only                      |
@@ -40,6 +40,8 @@ The plugin also adds:
 | `PUT /api/registrations/:id/change`                                             | The owner, check-in staff, `manageBookings` | Changes the sessions or party                                                  |
 | `POST /api/registrations/:id/cancel?key=`                                       | A visitor with the ticket link's key        | Cancels their registration                                                     |
 | `POST /api/registrations/:id/checkout`                                          | The owner, or a visitor with the key        | Opens Stripe Checkout for what is due                                          |
+| `GET /api/registrations/guest-suggestions` | A signed-in member | The people the member may add as guests |
+| `POST /api/registrations/:id/not-right`, `POST /api/reservations/:id/not-right` | The guest a party row links to | Emails staff that the booking is not right |
 | `POST /api/registrations/:id/approve`                                           | `manageBookings`, an event coordinator      | Confirms past capacity, with a reason                                          |
 | `POST /api/registrations/:id/vouch`                                             | `manageBookings`, an event coordinator      | Confirms a registration waiting for staff                                      |
 | `GET /api/registrations/ticket/:code/qr`                                        | Anyone, for a code the site issued          | The ticket's QR code as a PNG                                                  |

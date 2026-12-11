@@ -1636,6 +1636,121 @@ describe('a terms acceptance', () => {
   })
 })
 
+describe('a relationship to a closed account', () => {
+  const stamp = Date.now().toString(36)
+  const person = (name: string) =>
+    payload.create({
+      collection: 'users',
+      data: {
+        email: `${name}-closed-rel-${stamp}@example.test`,
+        name,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+  const close = (id: number | string) =>
+    payload.update({
+      collection: 'users',
+      data: { deletedAt: new Date().toISOString() } as never,
+      id,
+      overrideAccess: true,
+    })
+  const relate = (id: number | string, relatedUser: number | string) =>
+    payload.update({
+      collection: 'users',
+      data: { relationships: [{ relatedUser, type: 'spouse' }] } as never,
+      id,
+      overrideAccess: true,
+    })
+  const read = (id: number | string) =>
+    payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id,
+      overrideAccess: true,
+      trash: true,
+    }) as Promise<{
+      erasedAt?: null | string
+      relationships?: { relatedUser: unknown }[] | null
+    }>
+
+  it('does not keep a closed account from being erased when its spouse is closed too', async () => {
+    const { eraseAccount } = await import('../../src/account/erase-account')
+    const ana = await person('ana')
+    const ravi = await person('ravi')
+    await relate(ana.id, ravi.id)
+    await close(ravi.id)
+    await close(ana.id)
+
+    await eraseAccount({
+      id: ana.id,
+      payload,
+      req: await createPayloadRequest({ payload }),
+    })
+    expect((await read(ana.id)).erasedAt).toBeTruthy()
+    expect((await read(ravi.id)).relationships ?? []).toEqual([])
+  })
+
+  it('does not keep a merge from deleting a loser related to a closed account', async () => {
+    const survivor = await person('survivor')
+    const loser = await person('loser')
+    const closed = await person('closed')
+    await relate(loser.id, closed.id)
+    await close(closed.id)
+
+    await mergeUsers({
+      loserId: String(loser.id),
+      payload,
+      req: await createPayloadRequest({ payload }),
+      survivorId: String(survivor.id),
+    })
+    const found = await payload.find({
+      collection: 'users',
+      overrideAccess: true,
+      trash: true,
+      where: { id: { equals: loser.id } },
+    })
+    expect(found.docs).toEqual([])
+    expect(
+      ((await read(closed.id)).relationships ?? []).map((row) =>
+        String(
+          typeof row.relatedUser === 'object'
+            ? (row.relatedUser as { id: unknown }).id
+            : row.relatedUser,
+        ),
+      ),
+    ).toEqual([String(survivor.id)])
+  })
+
+  it('is listed for the member and ended from their side', async () => {
+    const ana = await person('ana-ends')
+    const ravi = await person('ravi-ends')
+    await relate(ana.id, ravi.id)
+    await close(ravi.id)
+    const endpoint = (path: string) =>
+      (payload.collections.users!.config.endpoints || []).find(
+        (candidate) => candidate.path === path,
+      )!
+    const asAna = async (data: Record<string, unknown>) => {
+      const req = await createPayloadRequest({ payload })
+      Object.assign(req, { data, user: { ...ana, collection: 'users' } })
+      return req
+    }
+    const listed = (await endpoint('/related-people').handler(
+      await asAna({}),
+    )) as Response
+    expect(await listed.json()).toEqual({
+      people: [expect.objectContaining({ closed: true, id: ravi.id })],
+    })
+    const ended = (await endpoint('/end-relationship').handler(
+      await asAna({ relatedUser: ravi.id, type: 'spouse' }),
+    )) as Response
+    expect(ended.status).toBe(200)
+    expect((await read(ana.id)).relationships ?? []).toEqual([])
+    expect((await read(ravi.id)).relationships ?? []).toEqual([])
+  })
+})
+
 describe('an erased account', () => {
   it('is not restored from the trash, even by staff', async () => {
     const { eraseAccount } = await import('../../src/account/erase-account')

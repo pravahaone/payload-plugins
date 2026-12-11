@@ -11,6 +11,8 @@ import {
   undoCheckInEndpoint,
 } from '../endpoints/check-in'
 import { registrationCheckoutEndpoint } from '../endpoints/checkout'
+import { guestSuggestionsEndpoint } from '../endpoints/guest-suggestions'
+import { notRightRegistrationEndpoint } from '../endpoints/not-right'
 import { approveRegistrationEndpoint } from '../endpoints/registration-approve'
 import { changeRegistrationEndpoint } from '../endpoints/registration-change'
 import { requestRegistrationEndpoint } from '../endpoints/registration-request'
@@ -30,12 +32,14 @@ import { bookedByField, hostedGuestField } from '../fields/hosted-guest'
 import { registrationStatusOptions } from '../fields/options'
 import { paymentField } from '../fields/payment'
 import { waiverAcceptanceField } from '../fields/waiver'
+import { checkPartyLinks } from '../hooks/check-party-links'
 import { deriveAttended } from '../hooks/derive-attended'
 import { deriveGuestCount } from '../hooks/derive-guest-count'
 import { derivePaymentStatus } from '../hooks/derive-payment-status'
 import { enforceCancellationWindow } from '../hooks/enforce-cancellation-window'
 import { expireCheckoutOnCancel } from '../hooks/expire-checkout-on-cancel'
 import { enforceOccupant, stampBookedBy } from '../hooks/hosted-guest'
+import { linkedGuestView } from '../hooks/linked-guest-view'
 import { linkedStayFollows } from '../hooks/linked-stay-follows'
 import { holdCreateToPlacement, lockPlacement } from '../hooks/lock-placement'
 import { memberEditsOnly } from '../hooks/member-edits-only'
@@ -50,6 +54,7 @@ import { resolveRegistrationDeadlineHours } from '../hooks/resolve-deadline'
 import { spanSessions } from '../hooks/span-sessions'
 import { stampOverride } from '../hooks/stamp-override'
 import { stampWaiverAcceptance } from '../hooks/stamp-waiver-acceptance'
+import { tellLinkedGuests } from '../hooks/tell-linked-guests'
 import { stampCheckInCode, stampRegistrationPublicId } from '../hooks/ticket'
 import type { ResolvedReservationOptions } from '../options'
 import { computeTicketCode } from '../server/ticket-code'
@@ -149,10 +154,12 @@ export const registrations = ({
   },
   endpoints: [
     requestRegistrationEndpoint,
+    guestSuggestionsEndpoint,
     walkInEndpoint,
     approveRegistrationEndpoint,
     vouchRegistrationEndpoint,
     changeRegistrationEndpoint,
+    notRightRegistrationEndpoint,
     cancelVisitorRegistrationEndpoint,
     registrationCheckoutEndpoint,
     ticketQrEndpoint,
@@ -176,6 +183,7 @@ export const registrations = ({
     ],
     beforeChange: [
       memberEditsOnly,
+      checkPartyLinks,
       lockPlacement,
       enforceCancellationWindow({
         resolveDeadlineHours: resolveRegistrationDeadlineHours,
@@ -191,11 +199,13 @@ export const registrations = ({
       expireCheckoutOnCancel,
       ...(stays ? [linkedStayFollows] : []),
       notifyRegistration(links),
+      tellLinkedGuests(REGISTRATIONS_SLUG),
       promoteWaitlist,
       notifyStaffOfCancellation,
       stampRegistrationPublicId,
       settleReportWhenPaid,
     ],
+    afterRead: [linkedGuestView(REGISTRATIONS_SLUG)],
     beforeDelete: [refuseDeletingPaidBooking],
   },
   indexes: [
@@ -328,6 +338,7 @@ export const registrations = ({
       genders,
       names: false,
       rowFields: stays ? [NEEDS_BED] : [],
+      users: slugs.users,
     }),
     requesterGenderField(genders),
     {

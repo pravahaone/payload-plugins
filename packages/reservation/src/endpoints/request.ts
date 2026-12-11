@@ -136,8 +136,14 @@ export const requestReservationEndpoint: Endpoint = {
 
     // A stay always names each person in its party.
     const validatedParty = validateParty(req.payload, party, {
+      links: Boolean(user),
       names: true,
-    }).map(({ ageGroup, gender, name }) => ({ ageGroup, gender, name }))
+    }).map(({ account, ageGroup, gender, name }) => ({
+      account,
+      ageGroup,
+      gender,
+      name,
+    }))
 
     // With several stay types, the stay takes the first until its coordinator
     // chooses when confirming (`requoteStay`), and a price the guest would

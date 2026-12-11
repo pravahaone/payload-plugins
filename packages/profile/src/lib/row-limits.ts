@@ -7,3 +7,7 @@
  */
 export const MAX_ADDRESSES = 3
 export const MAX_PHONE_NUMBERS = 3
+
+/** Invitations a member may have waiting at once, and send in a day. */
+export const MAX_PENDING_INVITATIONS = 10
+export const INVITATIONS_PER_DAY = 10

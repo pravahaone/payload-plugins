@@ -28,6 +28,8 @@ export const REGISTRANT = 'registrant'
 
 /** One person a registration brings: the registrant, or a party row. */
 export type Attendee = {
+  /** The name of the account a party row links to, for staff; none for the registrant or an unlinked row. */
+  accountName: null | string
   id: string
   /** A party row under the age an adult starts at. */
   minor: boolean
@@ -36,6 +38,22 @@ export type Attendee = {
 }
 
 type CheckIn = NonNullable<Registration['checkIns']>[number]
+
+/**
+ * The name of the account a guest row links to, read at depth 1, for the
+ * desk; none where the row links to none or the account was not read.
+ */
+export const accountNameOf = (account: unknown): null | string => {
+  if (!account || typeof account !== 'object') return null
+  const { familyName, givenName, name } = account as {
+    familyName?: null | string
+    givenName?: null | string
+    name?: null | string
+  }
+  return (
+    name?.trim() || [givenName, familyName].filter(Boolean).join(' ') || null
+  )
+}
 
 /** The registrant's name as the desk reads it: the member's, or the hosted guest's. */
 export const registrantName = (registration: Registration): string => {
@@ -55,8 +73,15 @@ export const registrantName = (registration: Registration): string => {
 export const attendeesOf = (registration: Registration): Attendee[] => {
   const registrant = registrantName(registration)
   return [
-    { id: REGISTRANT, minor: false, name: registrant, registrant: true },
+    {
+      accountName: null,
+      id: REGISTRANT,
+      minor: false,
+      name: registrant,
+      registrant: true,
+    },
     ...(registration.party ?? []).map((row, index) => ({
+      accountName: accountNameOf(row.account),
       id: String(row.id),
       minor: row.ageGroup === 'minor',
       name: row.name || `${registrant} +${index + 1}`,

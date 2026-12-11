@@ -39,6 +39,8 @@ Better Auth's are under `/api/auth`.
 | `POST /api/users/:id/memorialize`           | `memorializeUsers`                      | Memorializes the account                                    |
 | `POST /api/users/:id/reassign-records`      | `reassignUserRecords`                   | Moves the account's records to another account              |
 | `POST /api/users/:id/merge-requests`        | `mergeUsers`, `manageUserRecords`       | Starts a merge                                              |
+| `POST /api/users/request-own-merge`         | The member, after the step-up           | Starts a merge of another account into the member's         |
+| `POST /api/users/which-address`             | Anyone                                  | Mails an address that has an account; answers the same      |
 | `POST /api/users/:id/resend-verification`   | `writeUserRecords`, `manageUserRecords` | Sends the verification email again                          |
 | `POST /api/user-merge-requests/:id/confirm` | Each account's owner                    | Confirms one side of a merge                                |
 | `POST /api/user-merge-requests/:id/execute` | `mergeUsers`, `manageUserRecords`       | Carries out a merge both sides confirmed                    |
@@ -50,7 +52,7 @@ All tasks run on the `default` queue. See
 
 | Task                         | When it runs                                                                                                                                 |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profileDeleteExpired`        | Daily at 03:40. Deletes expired sessions, verifications, rate-limit rows and address links, and clears expired closing, undo and merge links |
+| `profileDeleteExpired`       | Daily at 03:40. Deletes expired sessions, verifications, rate-limit rows, address links and invitations, and clears expired closing, undo and merge links |
 | `profileEraseClosedAccounts` | Daily at 03:40. Warns, then erases, closed accounts whose recovery window has ended, with `recovery.eraseAfterWindow` on                     |
 | `profileClaimRecords`        | With `records`: when an account gains a verified address                                                                                     |
 | `profileClaimNewRecords`     | With `records`: every 15 minutes                                                                                                             |

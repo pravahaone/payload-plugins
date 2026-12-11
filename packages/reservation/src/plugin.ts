@@ -26,12 +26,14 @@ import {
   makesStay,
   readsBookingInternals,
   stayAccess,
+  stayReadAccess,
   staySetupAccess,
 } from './access/predicates'
 import { events } from './collections/events'
 import { registrations } from './collections/registrations'
 import { waiverSnapshots } from './collections/waiver-snapshots'
 import { reservationCheckoutEndpoint } from './endpoints/checkout'
+import { notRightStayEndpoint } from './endpoints/not-right'
 import { requestReservationEndpoint } from './endpoints/request'
 import { STAY_CHECK_IN_ENDPOINTS } from './endpoints/stay-check-in'
 import {
@@ -56,6 +58,8 @@ import {
   waiverRuleField,
   waiverSnapshotLinkField,
 } from './fields/waiver'
+import { checkPartyLinks } from './hooks/check-party-links'
+import { clearLinksOnErasure } from './hooks/clear-links-on-erasure'
 import { deriveGuestCount } from './hooks/derive-guest-count'
 import { derivePaymentStatus } from './hooks/derive-payment-status'
 import { enforceApproval } from './hooks/enforce-approval'
@@ -69,6 +73,7 @@ import {
   stampBookedBy,
   stampWaiverAcceptedBy,
 } from './hooks/hosted-guest'
+import { linkedGuestView } from './hooks/linked-guest-view'
 import { notifyStayCancelled } from './hooks/notify-stay-cancelled'
 import { notifyStayChanged } from './hooks/notify-stay-changed'
 import { notifyStayConfirmed } from './hooks/notify-stay-confirmed'
@@ -80,6 +85,7 @@ import { resolveStayDeadlineHours } from './hooks/resolve-deadline'
 import { stampCheckOut } from './hooks/stamp-check-out'
 import { stampStayLocation } from './hooks/stamp-stay-location'
 import { stampWaiverAcceptedAt } from './hooks/stamp-waiver'
+import { tellLinkedGuests } from './hooks/tell-linked-guests'
 import { cancelWithEventTask } from './jobs/cancel-with-event'
 import { clearGuestContactTask } from './jobs/clear-guest-contact'
 import { expireCheckoutTask } from './jobs/expire-checkout'
@@ -302,11 +308,12 @@ const stays = (
     access: {
       // A stay is read and changed by its owner, by whoever looks after
       // bookings, and by a coordinator of the location its room is at; it is
-      // deleted by whoever looks after bookings.
+      // deleted by whoever looks after bookings. A guest its party links to
+      // reads it, as `linkedGuestView` leaves it.
       reservations: {
         create: makesStay,
         delete: can('manageBookings'),
-        read: stayAccess,
+        read: stayReadAccess,
         update: stayAccess,
       },
       // The set-up a stay points at: whoever works with stays reads it (a
@@ -454,7 +461,12 @@ const stays = (
             },
           },
           bookedByField(slugs.users),
-          guestPartyField({ ageOfMajority, genders, names: true }),
+          guestPartyField({
+            ageOfMajority,
+            genders,
+            names: true,
+            users: slugs.users,
+          }),
           requesterGenderField(genders),
           {
             name: 'purpose',
@@ -564,12 +576,14 @@ const stays = (
           reservationCheckoutEndpoint,
           viewVisitorStayEndpoint,
           cancelVisitorStayEndpoint,
+          notRightStayEndpoint,
           stayHousesEndpoint,
           stayPricingEndpoint,
           ...STAY_CHECK_IN_ENDPOINTS,
         ],
         hooks: {
           beforeChange: [
+            checkPartyLinks,
             stampStayLocation,
             stampWaiverAcceptedAt,
             stampWaiverAcceptedBy,
@@ -597,7 +611,9 @@ const stays = (
             notifyStayChanged as never,
             notifyStayCancelled as never,
             settleReportWhenPaid as never,
+            tellLinkedGuests(RESERVATIONS_SLUG) as never,
           ],
+          afterRead: [linkedGuestView(RESERVATIONS_SLUG)],
           beforeDelete: [refuseDeletingPaidBooking],
         },
       },
@@ -773,6 +789,21 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     )
     if (content) addEventField(payloadConfig, resolved)
     fitWriteReport(payloadConfig, resolved, content)
+    // An account's erasure clears the guest rows that link to it.
+    payloadConfig.collections = payloadConfig.collections.map((collection) =>
+      collection.slug === resolved.slugs.users
+        ? {
+            ...collection,
+            hooks: {
+              ...collection.hooks,
+              beforeChange: [
+                ...(collection.hooks?.beforeChange ?? []),
+                clearLinksOnErasure as never,
+              ],
+            },
+          }
+        : collection,
+    )
     if (!resolved.stays) return payloadConfig
     // An account is the site's; that it is not deleted from under a stay
     // still holding a room is this module's to guard.

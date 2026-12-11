@@ -10,6 +10,7 @@ const save = async (
   doc: Record<string, unknown>,
   data: Record<string, unknown>,
 ) => {
+  const create = vi.fn().mockResolvedValue({})
   const update = vi.fn().mockResolvedValue({})
   const findByID = vi.fn().mockResolvedValue({
     id: 'b',
@@ -21,9 +22,9 @@ const save = async (
     doc: { id: 'a', ...doc },
     operation: 'update',
     previousDoc: { id: 'a', relationships: previous },
-    req: { payload: { findByID, update } },
+    req: { payload: { create, findByID, update } },
   } as never)
-  return update
+  return Object.assign(update, { journal: create })
 }
 
 describe('mirrorRelationshipInverse', () => {
@@ -43,5 +44,27 @@ describe('mirrorRelationshipInverse', () => {
   it('removes the mirror when an edge readable on the saved document is gone', async () => {
     const update = await save([SIBLING], { relationships: [] }, {})
     expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('journals a removed edge on both people, and only the other on an erasure', async () => {
+    const entries = (update: { journal: ReturnType<typeof vi.fn> }) =>
+      update.journal.mock.calls.map(
+        ([args]) => (args as { data: { detail: string; user: string } }).data,
+      )
+    expect(entries(await save([SIBLING], { relationships: [] }, {}))).toEqual([
+      expect.objectContaining({
+        detail: 'Relationship removed: sibling b.',
+        user: 'a',
+      }),
+      expect.objectContaining({
+        detail: 'Relationship removed: sibling a.',
+        user: 'b',
+      }),
+    ])
+    expect(
+      entries(
+        await save([SIBLING], {}, { erasedAt: 'now', relationships: [] }),
+      ),
+    ).toEqual([expect.objectContaining({ user: 'b' })])
   })
 })

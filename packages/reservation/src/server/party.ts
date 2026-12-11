@@ -13,6 +13,8 @@ export type Gender = NonNullable<
 
 /** A guest row as a request form sends it, checked field by field. */
 export type PartyInput = {
+  /** The guest's account, where the member picked a person related to them; `null` clears it (`checkPartyLinks`). */
+  account?: NonNullable<Registration['party']>[number]['account']
   ageGroup: 'adult' | 'minor'
   /** One of the site's genders (`genders`). */
   gender?: Gender
@@ -36,17 +38,19 @@ export const genderOf = (
 /**
  * The party a request names, each row with an age group, the name where
  * given (`names` requires one), the gender when it is one of the site's,
- * whether the guest needs a bed, and the row's id when it edits a row that
- * exists (so check-in rows keep pointing at it). Anything else the form
- * sent is dropped.
+ * whether the guest needs a bed, the account the row links to where one is
+ * named and the caller is signed in (`links`), and the row's id when it edits a row that exists (so check-in rows
+ * keep pointing at it, and a link it holds is kept where none is named).
+ * Anything else the form sent is dropped.
  */
 export const validateParty = (
   payload: Payload,
   party: unknown,
-  { names = false }: { names?: boolean } = {},
+  { links = false, names = false }: { links?: boolean; names?: boolean } = {},
 ): PartyInput[] =>
   (Array.isArray(party) ? party : []).map(
     (member: {
+      account?: unknown
       ageGroup?: string
       gender?: string
       id?: unknown
@@ -71,6 +75,12 @@ export const validateParty = (
             )
       }
       return {
+        ...(links &&
+        (member.account === null ||
+          typeof member.account === 'number' ||
+          (typeof member.account === 'string' && member.account))
+          ? { account: member.account as PartyInput['account'] }
+          : {}),
         ageGroup: member.ageGroup,
         gender: genderOf(payload, member.gender),
         ...(typeof member.id === 'string' && member.id

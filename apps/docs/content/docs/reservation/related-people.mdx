@@ -1,0 +1,91 @@
+---
+title: "Related people"
+description: "Suggested guest names, a guest row linked to a related person's account, and what that person sees and may do"
+---
+
+A signed-in member who adds guests to a registration or a stay is offered
+names instead of typing them. With the `relatedPeople` option, a person
+related to them is added by their account: that person is emailed once and
+sees the booking under their own bookings.
+
+## Suggest guest names
+
+`GET /api/registrations/guest-suggestions` answers the signed-in member with
+`{ people }`, in this order and each name once:
+
+1. The people your `relatedPeople` function returns for the request, each
+   with its `account`.
+2. The names the member gave on their own earlier registrations and stays,
+   newest first, with the age group and gender they gave.
+
+A visitor gets an empty list. Nothing is stored. The `useGuestSuggestions`
+hook from `@pravahaone/payload-reservation/client/react` reads it.
+
+```ts
+import { relatedPeople } from '@pravahaone/payload-profile/account'
+
+reservationPlugin({
+  // ...
+  relatedPeople,
+})
+```
+
+`relatedPeople` takes the request and returns `{ id, name }[]`. The profile
+plugin's version returns the spouse, parent, child, sibling and other
+relatives recorded on the member's account, and never the staff-only
+relationships.
+
+## Link a guest to an account
+
+Each party row of `registrations` and `reservations` has an optional `account`
+relationship to your users collection. A member sets it by sending the
+`account` of a person `relatedPeople` returned, on
+`POST /api/registrations/request`, `PUT /api/registrations/:id/change`,
+`POST /api/reservations/request` or a stay's `PATCH`.
+
+When the booking is saved, the plugin calls `relatedPeople` again:
+
+- An account it does not return is refused (`reservation.refusals.notRelated`).
+- The member's own account is refused, since the booking counts them.
+- A link the booking already held is kept, even after the relationship ends.
+
+A visitor's request never sets a link. Staff set or clear `account` in the
+admin panel.
+
+## What the linked guest sees
+
+The linked person reads the booking through the collection's own access.
+An `afterRead` hook reduces what they read to:
+
+| Field                                   | What it is                         |
+| --------------------------------------- | ---------------------------------- |
+| `event` or `location`                   | The event, or the stay's location  |
+| `sessions`, `startTime`, `endTime`      | When                               |
+| `status`                                | The booking's status               |
+| `party`                                 | Their own row only                 |
+| `registeredBy`                          | The name of the member who made it |
+
+The member who made the booking and staff read it whole. Only they change
+it: the linked guest's writes are refused by the collections' `update` and
+`delete` access and by every booking endpoint.
+
+The linked person gets one email when added, in their `preferredLocale`.
+An account that is closed, memorialized or restricted
+(`minorRestrictedAt`) gets none. The ticket and reminder emails go to the
+member who booked.
+
+`POST /api/{registrations,reservations}/:id/not-right` lets the linked guest report
+that the booking is not right. The addresses `notify.bookings` (for a
+registration) or `notify.stays` (for a stay) return are emailed, at most
+once a day for each person and booking, and the booking does not change.
+
+## The link and the account
+
+The `account` field points at your users collection, so a records registry
+such as the profile plugin's finds it:
+
+- A data export lists the bookings the person is linked to, read with their
+  own access, so reduced as above.
+- An account merge moves the link to the account that remains.
+- An erasure, which sets `erasedAt` on the account, clears the link. The
+  row keeps its name.

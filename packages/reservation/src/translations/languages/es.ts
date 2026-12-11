@@ -143,6 +143,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Guardado: la inscripción ahora está {{status}}. Vuelva a cargar esta página para ver el registro.',
     'panel.sessions': 'Sesiones',
     'panel.writeReport': 'Escribir la crónica',
+    'party.accountDescription':
+      'La cuenta propia del invitado, cuando el miembro eligió a una persona relacionada con él. El invitado ve entonces esta reserva entre sus propias reservas. Asígnela o quítela para corregir un vínculo.',
+    'party.accountLabel': 'Cuenta vinculada',
     'party.adultFrom': 'Adulto ({{age}}+)',
     'party.ageGroupLabel': 'Grupo de edad',
     'party.description':

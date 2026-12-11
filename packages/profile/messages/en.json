@@ -37,7 +37,8 @@
         "twoFactorsNeeded": "This account signs in with a password and a code, or with a passkey. If it has no password yet, choose \"Forgot password?\" to set one.",
         "generic": "Something went wrong signing you in. Please try again, or use another sign-in method.",
         "notLinked": "This email address already has an account here, and that account is not connected to this sign-in yet. Sign in the usual way (if you have not confirmed the address, use the link we emailed you first), then connect this sign-in on your account's Security tab."
-      }
+      },
+      "whichAddress": "Which address did I use?"
     },
     "authErrors": {
       "tooManyRequests": "Too many attempts in a short time. Wait a moment, then try again.",
@@ -131,7 +132,9 @@
       "verifyEmail": "Confirm your email address",
       "resetPassword": "Set a new password",
       "signInProblem": "Sign-in problem",
-      "loadingAccount": "Loading your account…"
+      "loadingAccount": "Loading your account…",
+      "invitation": "Invitation to record a relationship",
+      "whichAddress": "Which address did I use?"
     },
     "menu": {
       "signIn": "Sign in or create an account",
@@ -558,7 +561,11 @@
       "confirmed": "Confirmed.",
       "bothConfirmed": "Both accounts have now confirmed. A staff member will review and complete the merge.",
       "waiting": "We’re waiting on the other account to confirm too before anything happens.",
-      "backToSite": "Back to the site"
+      "backToSite": "Back to the site",
+      "promptMember": "You asked to merge two of your accounts. Confirming here counts for this account; the merge happens once the other account confirms too.",
+      "stays": "This account stays. Everything from the other account moves onto it.",
+      "goes": "This account will be closed, and everything on it, this address included, moves onto the other account.",
+      "merged": "Both accounts confirmed, and they are now merged. Sign in with the address of the account that stayed."
     },
     "revertEmail": {
       "prompt": "Undo the recent email address change on this account? Your previous address will be the sign-in address again, and every other address on the account will be removed. You can add your own again afterward. Everyone will be signed out, and the password will stop working until you set a new one. Passkeys and connected sign-ins added since the change will be removed too, along with any connected sign-in that used a removed address. Two-factor authentication will be turned off; you can turn it on again afterward.",
@@ -668,7 +675,10 @@
       },
       "phoneVerifiedElsewhere": "That number is already verified on another account. If it is yours, contact us.",
       "titleStaffOnly": "That title is given by staff. Ask us if it should be yours.",
-      "undoLinkHoldsClosing": "A link to undo a recent email address change is still live. The account can be closed once it expires."
+      "undoLinkHoldsClosing": "A link to undo a recent email address change is still live. The account can be closed once it expires.",
+      "tooManyInvitations": "At most {max} invitations can wait at once. Withdraw one first.",
+      "invitationsToday": "Too many invitations were sent today. Try again tomorrow.",
+      "ownInvitation": "This is your own invitation. Send the link to the person you invited."
     },
     "authUI": {
       "core": {
@@ -702,6 +712,82 @@
       "use": "Use {device} time",
       "keep": "Keep {account}",
       "failed": "Could not change your time zone. Change it in your account’s preferences."
+    },
+    "related": {
+      "title": "People related to me",
+      "description": "Family members who have an account here.",
+      "none": "No one is recorded as related to you.",
+      "canRegister": "People related to you can register you for events.",
+      "type": {
+        "spouse": "Spouse or partner",
+        "parent": "Parent",
+        "children": "Child",
+        "sibling": "Sibling",
+        "relatedTo": "Other family"
+      },
+      "actionsFor": "Actions for {name}",
+      "end": "End this relationship",
+      "ended": "The relationship with {name} has ended.",
+      "endFailed": "Could not end the relationship. Try again.",
+      "unreachable": "Could not reach the server. Try again.",
+      "waiting": "Invitations waiting for an answer",
+      "linkOnly": "Link to share",
+      "withdraw": "Withdraw",
+      "withdrawFailed": "Could not withdraw the invitation. Try again.",
+      "inviteTitle": "Invite a family member",
+      "inviteType": "This person is my",
+      "inviteEmail": "Their email address",
+      "inviteEmailHint": "Leave it empty to get a link you can send yourself. The person can accept with any account they have here.",
+      "send": "Send the invitation",
+      "makeLink": "Get a link",
+      "invitationSent": "The invitation was sent. The link below works too.",
+      "linkReady": "Send this link to the person you are inviting.",
+      "link": "Invitation link",
+      "copy": "Copy",
+      "inviteFailed": "Could not create the invitation. Try again.",
+      "limit": "You can have at most {max} invitations waiting. Withdraw one to send another.",
+      "closed": "Closed account"
+    },
+    "invitation": {
+      "checking": "Checking the invitation…",
+      "invalid": "That invitation link is no longer valid. It may have been used, withdrawn or expired. Ask the person who invited you for a new one.",
+      "offer": "{inviter} invites you to be recorded as {type, select, spouse {their spouse or partner} parent {their parent} children {their child} sibling {their sibling} other {a member of their family}}.",
+      "signInFirst": "Sign in with the account you already have. You may have used a different email address here before. If you have never had an account here, create one.",
+      "signIn": "Sign in",
+      "signUp": "Create an account",
+      "whichAddress": "Which address did I use?",
+      "own": "This is your own invitation. Send the link to the person you invited.",
+      "newAccount": "This is a new account for {email}. If you have used this site before with another address, sign in with that one instead.",
+      "continue": "Continue with this account",
+      "useOther": "Sign in with another address",
+      "accept": "Accept",
+      "decline": "Decline",
+      "failed": "Could not answer the invitation. Try again.",
+      "accepted": "Done. You are now recorded as {type, select, spouse {{inviter}’s spouse or partner} parent {{inviter}’s parent} children {{inviter}’s child} sibling {{inviter}’s sibling} other {a member of {inviter}’s family}}.",
+      "declined": "You declined the invitation. Nothing was recorded.",
+      "addPrompt": "The invitation was sent to {email}, which is not on this account. Add it, so you can sign in with either address?",
+      "addAction": "Add this address",
+      "addSent": "We sent a link to {email}. Open it to add the address.",
+      "addFailed": "Could not send the link. Try again from your account page.",
+      "toAccount": "Go to your account",
+      "backToSite": "Back to the site"
+    },
+    "whichAddress": {
+      "intro": "Enter an email address you may have used here. If it has an account, we send a message to that address saying so. This page answers the same way for every address.",
+      "label": "Email address",
+      "submit": "Check this address",
+      "answer": "If {email} has an account here, a message is on its way to that address. Check that inbox. If nothing arrives, try another address you use.",
+      "another": "Check another address",
+      "signIn": "Go to sign in",
+      "failed": "Could not check the address. Try again."
+    },
+    "ownMerge": {
+      "title": "I have another account",
+      "description": "If you made a second account here with another email address, you can merge it into this one. This account stays, and everything from the other moves onto it.",
+      "label": "An email address of the other account",
+      "submit": "Merge into this account",
+      "sent": "If {email} has an account here, both accounts were sent a link. The merge happens once both links are confirmed.",
+      "failed": "Could not start the merge. Try again."
     }
   }
 }

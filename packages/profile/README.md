@@ -7,7 +7,8 @@ account's life from sign-up to erasure.
 - Sign-in by password, Google, Apple, passkey, emailed link or emailed code, with optional two-step verification
 - Verified email addresses and phones, postal addresses and an optional encrypted birthdate on each account
 - Closing an account, with a recovery window, then erasure
-- Erasing, memorializing and merging accounts, done by staff
+- Erasing, memorializing and merging accounts, done by staff, and a merge a member starts for their own two accounts
+- Related people a member sees, ends and invites by a link, and `relatedPeople(req)` for other plugins to read
 - A journal of each step in an account's life, and a download of a member's own data
 - Staff notes and private documents about a member
 - Records your app keeps by email address, linked to the account that verifies it
@@ -204,6 +205,8 @@ Payload `4.0.0-beta.13`. The peer range is
   gateway, they cannot be verified.
 - The database adapter must make text ids.
 - Jobs run only when your app runs Payload's job queue.
+- A member sees and invites only five relationship types: spouse or
+  partner, parent, child, sibling and other family.
 
 ## Documentation
 

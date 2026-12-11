@@ -6,11 +6,12 @@ import {
   readerZoneOf,
   siteCountryOf,
 } from '@pravahaone/shared'
+import { hashToken } from '@pravahaone/shared/payload'
 
 import { recoveryEndsAt } from '../account/address-claim'
 import { findEmailOwner, normalizeEmail } from '../account/user-emails'
 import { emailLocaleFor } from '../email/context'
-import { sendAuthMessage } from './auth-mail'
+import { afterAnswer, sendAuthMessage } from './auth-mail'
 
 /**
  * The routes that take an address and answer a closed account's, or another
@@ -41,6 +42,13 @@ const NOTICE_EVERY_MS = 24 * 60 * 60 * 1000
  * an inbox. Nothing for an address that signs in already, an erased or
  * memorialized account, or a closed one past its window.
  */
+/**
+ * Returns the key-value store's key for the last notice to an address: its
+ * hash, so the store holds no address and erasure can find it.
+ */
+export const closedNoticeKey = (address: string): string =>
+  `profile:closed-notice:${hashToken(normalizeEmail(address))}`
+
 export const tellHeldAddress = async (
   payload: BasePayload,
   email: string,
@@ -57,7 +65,7 @@ export const tellHeldAddress = async (
   if (owner.deletedAt && Date.now() >= until) return
 
   // The wait starts before the send, so a burst of requests sends one.
-  const waitKey = `profile:closed-notice:${address}`
+  const waitKey = closedNoticeKey(address)
   const last = await payload.kv.get<{ at: number }>(waitKey)
 
   if (last && Date.now() - last.at < NOTICE_EVERY_MS) return
@@ -67,11 +75,13 @@ export const tellHeldAddress = async (
   const locale = emailLocaleFor(payload, { preferred: owner.preferredLocale })
 
   if (!owner.deletedAt) {
-    await sendAuthMessage(payload, {
-      email: address,
-      kind: 'addedAddress',
-      locale,
-    })
+    await afterAnswer(payload, () =>
+      sendAuthMessage(payload, {
+        email: address,
+        kind: 'addedAddress',
+        locale,
+      }),
+    )
     return
   }
 
@@ -83,10 +93,13 @@ export const tellHeldAddress = async (
       { dateStyle: 'long' },
     )
 
-  await sendAuthMessage(payload, {
-    email: address,
-    kind: 'closedAccount',
-    locale,
-    values: { closed: day(owner.deletedAt), until: day(until) },
-  })
+  const values = { closed: day(owner.deletedAt), until: day(until) }
+  await afterAnswer(payload, () =>
+    sendAuthMessage(payload, {
+      email: address,
+      kind: 'closedAccount',
+      locale,
+      values,
+    }),
+  )
 }

@@ -6,8 +6,10 @@ import { updateUsersFieldLevel, readUsersFieldLevel } from '../access'
 import { tr } from '../translations/labels'
 
 /**
- * Staff-recorded relationships between different people (spouse, sibling,
- * parent), read by staff only. An association grants nothing: no shared
+ * Relationships between different people (spouse, sibling, parent), read by
+ * staff. A member reads and ends their own rows of the member's types
+ * through `relatedPeopleEndpoint` and `endRelationshipEndpoint`, never the
+ * note. An association grants nothing: no shared
  * view, no sign-in, no role, and no access rule reads it. A type
  * may repeat, and there is no `self`. `mirrorRelationshipInverse` keeps the
  * inverse edge on the other person; the types follow schema.org/Person.
@@ -20,7 +22,8 @@ export const relationshipsField = (): Field => ({
     singular: tr('profile:relationship'),
   },
   access: {
-    // A member reading their own document never receives it.
+    // A member reading their own document never receives it; the member's
+    // endpoints answer for it.
     read: readUsersFieldLevel,
     create: updateUsersFieldLevel,
     update: updateUsersFieldLevel,

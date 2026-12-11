@@ -19,6 +19,7 @@ const sent: {
 }[] = []
 
 vi.mock('../src/auth/auth-mail', () => ({
+  afterAnswer: async (_payload: unknown, task: () => Promise<void>) => task(),
   sendAuthMessage: async (
     _payload: unknown,
     message: (typeof sent)[number],

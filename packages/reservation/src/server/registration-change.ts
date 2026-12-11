@@ -278,7 +278,8 @@ export const changeRegistration = async ({
           context: { changeRegistration: true, skipRegistrationHooks: true },
           data: {
             overrideReason,
-            party: nextParty,
+            // The rows are the site's party rows; their account is an id.
+            party: nextParty as never,
             payment: {
               amountAgreed,
               ...(supersededCheckout ? { checkoutId: null } : {}),

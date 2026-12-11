@@ -1,9 +1,10 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, withTransaction } from '@pravahaone/shared/payload'
+import { readJsonBody } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
-import { MergeAbortedError, mergeUsers } from '../../account/merge-users'
+import { completeMerge } from '../../account/merge-flow'
+import { MergeAbortedError } from '../../account/merge-users'
 
 // server-strings: staff — staff execute a merge from the admin panel
 
@@ -138,55 +139,13 @@ export const executeMergeEndpoint: Endpoint = {
     }
 
     try {
-      const result = await withTransaction(req, async () => {
-        const merged = await mergeUsers({ loserId, payload, req, survivorId })
-        await payload.update({
-          id: mergeRequest.id,
-          collection: 'user-merge-requests',
-          data: { completedAt: new Date().toISOString(), status: 'completed' },
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-        return merged
+      const result = await completeMerge({
+        loserId,
+        memberStarted: false,
+        mergeRequestId: mergeRequest.id,
+        req,
+        survivorId,
       })
-
-      const summaryLines = [
-        `Merged with ${result.loserEmail} (staff-initiated, both addresses confirmed by email).`,
-        result.repointed.length > 0
-          ? `Repointed: ${result.repointed.join('; ')}.`
-          : 'Nothing else to repoint - the loser account had no other records.',
-        result.discarded.length > 0
-          ? `Discarded: ${result.discarded.join('; ')}.`
-          : undefined,
-        result.fieldDifferences.length > 0
-          ? `The loser's values where the survivor kept its own (copy one across by hand if it should stand): ${result.fieldDifferences
-              .map(
-                (diff) =>
-                  `${diff.field} (loser: ${JSON.stringify(diff.loser)})`,
-              )
-              .join(', ')}.`
-          : undefined,
-      ].filter((line): line is string => Boolean(line))
-
-      try {
-        await payload.create({
-          collection: 'user-journal',
-          data: {
-            detail: summaryLines.join('\n\n'),
-            event: 'other',
-            user: survivorId,
-          },
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-      } catch (error) {
-        payload.logger.error(
-          { err: error, survivorId },
-          'execute-merge: failed writing the journal entry',
-        )
-      }
 
       // answer: the merge's summary for staff: ids, the loser's email, what moved, and the loser's values where the survivor kept its own
       return Response.json({ ...result, ok: true })

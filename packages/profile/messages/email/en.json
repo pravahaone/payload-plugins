@@ -296,6 +296,103 @@
         "This link works for 48 hours. After that, or once used, it stops working.",
         "If you did not expect this, you can ignore this message; nothing happens unless both accounts confirm."
       ]
+    },
+    "relationshipInvite": {
+      "subject": "You are invited to be recorded as a family member",
+      "preview": "The account {requester} at {site} invites you to be recorded as {type, select, spouse {their spouse or partner} parent {their parent} children {their child} sibling {their sibling} other {a member of their family}}.",
+      "heading": "An invitation to record a relationship",
+      "body": [
+        "The account {requester} at {site} invites you to be recorded as {type, select, spouse {their spouse or partner} parent {their parent} children {their child} sibling {their sibling} other {a member of their family}}.",
+        "People related to you can register you for events.",
+        "Open the page below. Sign in with the account you already have, or create one, then accept or decline:"
+      ],
+      "button": "Open the invitation",
+      "after": [
+        "This link works for 48 hours. Nothing is recorded until you accept on the page it opens.",
+        "If you do not know this account, do nothing. Nothing will change."
+      ]
+    },
+    "relationshipInviteSignIn": {
+      "subject": "You are invited to be recorded as a family member",
+      "preview": "The account {requester} at {site} invites you to be recorded as {type, select, spouse {their spouse or partner} parent {their parent} children {their child} sibling {their sibling} other {a member of their family}}.",
+      "heading": "An invitation to record a relationship",
+      "body": [
+        "The account {requester} at {site} invites you to be recorded as {type, select, spouse {their spouse or partner} parent {their parent} children {their child} sibling {their sibling} other {a member of their family}}.",
+        "People related to you can register you for events.",
+        "You already have an account at {site} with this email address. Sign in to accept or decline:"
+      ],
+      "button": "Sign in to accept",
+      "after": [
+        "This link works for 48 hours. Nothing is recorded until you accept on the page it opens.",
+        "If you do not know this account, do nothing. Nothing will change."
+      ]
+    },
+    "relationshipAccepted": {
+      "subject": "Your invitation was accepted",
+      "preview": "{name} accepted your invitation at {site}.",
+      "heading": "Your invitation was accepted",
+      "body": [
+        "{name} ({email}) accepted your invitation at {site}, and is now recorded as {type, select, spouse {your spouse or partner} parent {your parent} children {your child} sibling {your sibling} other {a member of your family}}.",
+        "People related to you can register you for events.",
+        "If this is not the person you invited, end the relationship on your account:"
+      ],
+      "button": "Open your account",
+      "after": ["Ending it removes it from both accounts."]
+    },
+    "relationshipRecorded": {
+      "subject": "A relationship was recorded on your account",
+      "preview": "Staff at {site} recorded {name} as {type, select, spouse {your spouse or partner} parent {your parent} children {your child} sibling {your sibling} other {a member of your family}}.",
+      "heading": "A relationship was recorded",
+      "body": [
+        "Staff at {site} recorded {name} as {type, select, spouse {your spouse or partner} parent {your parent} children {your child} sibling {your sibling} other {a member of your family}}.",
+        "People related to you can register you for events.",
+        "If this is not right, end the relationship on your account, or contact us:"
+      ],
+      "button": "Open your account",
+      "after": ["Ending it removes it from both accounts."]
+    },
+    "mergeSurvivorMember": {
+      "subject": "Confirm merging your accounts",
+      "preview": "You asked to merge {other} into this account at {site}.",
+      "heading": "Confirm merging your accounts",
+      "body": [
+        "You asked, while signed in to this account at {site}, to merge your other account, {other}, into it.",
+        "This account would stay, and everything from {other} would move onto it. {other} would then be closed, and its address kept on this account as an added address.",
+        "This happens as soon as both accounts confirm. Confirm here:"
+      ],
+      "button": "Confirm the merge",
+      "after": [
+        "This link works for 48 hours. After that, or once used, it stops working.",
+        "If you did not ask for this, do nothing; nothing happens unless both accounts confirm. Then change your password, as someone may be signed in to your account."
+      ]
+    },
+    "mergeLoserMember": {
+      "subject": "Confirm merging your accounts",
+      "preview": "You asked to merge this account into {other} at {site}.",
+      "heading": "Confirm merging your accounts",
+      "body": [
+        "The account {other} at {site} asked to merge this account into it, saying both are yours.",
+        "This account would be closed, and everything on it, this address included, would move onto {other}.",
+        "This happens as soon as both accounts confirm. If {other} is yours too and you want this, confirm here:"
+      ],
+      "button": "Confirm the merge",
+      "after": [
+        "This link works for 48 hours. After that, or once used, it stops working.",
+        "If {other} is not yours, do nothing; nothing happens unless both accounts confirm."
+      ]
+    },
+    "accountHere": {
+      "subject": "You have an account here",
+      "preview": "This email address has an account at {site}.",
+      "heading": "You have an account here",
+      "body": [
+        "Someone asked at {site} which email address their account uses.",
+        "This address has an account at {site}. Sign in with this address:"
+      ],
+      "button": "Sign in",
+      "after": [
+        "If you did not ask, you can ignore this message. Nobody has gained access to anything."
+      ]
     }
   },
   "link": {

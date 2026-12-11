@@ -47,7 +47,7 @@ export const changeRegistrationEndpoint: Endpoint = {
     const party =
       body?.party === undefined
         ? undefined
-        : validateParty(req.payload, body.party)
+        : validateParty(req.payload, body.party, { links: true })
     if (!sessionIds && !party) {
       // server-string: a request no page sends
       throw new APIError(

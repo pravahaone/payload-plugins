@@ -103,6 +103,8 @@ export const enTranslations = {
       'The account that is absorbed and then hard-deleted. Nulled automatically once that delete happens - see the collection header comment.',
     mergeLoserEmailSnapshotDescription:
       "The loser's primary address at request time - the one durable trace of that account's identity once it is deleted. See the collection header comment.",
+    mergeMemberStartedDescription:
+      'Started by the member from their account, which stays. It runs once both accounts confirm, without a staff step.',
     mergeNoteDescription:
       'Optional staff context captured at request time (how the duplicate was noticed, etc). Free text - disclosable on a subject access request, same caution as UserJournal.detail.',
     mergeRequestedByDescription:
@@ -142,11 +144,15 @@ export const enTranslations = {
     pronouns: 'Pronouns',
     pronounsDescription: 'As this person describes themselves.',
     relationship: 'Relationship',
+    relationshipInvitation: 'Relationship invitation',
+    relationshipInvitations: 'Relationship invitations',
+    relationshipInvitationsDescription:
+      'Invitations this person sent to record a relationship, waiting to be accepted. The address is the one the invitation was sent to; it is deleted when the invitation is accepted, declined or expires.',
     relationshipNoteDescription:
       'Optional context. Personal data about both people, disclosable to either on a subject access request: keep it factual.',
     relationships: 'Relationships',
     relationshipsDescription:
-      'Staff-only. Never shown to users, and grants NOTHING — no shared view, no sign-in, and above all no role inheritance.',
+      'Each person sees their own rows of spouse, parent, child, sibling and other family, and may end one; never the note, and never the other types. Grants NOTHING: no shared view, no sign-in, and above all no role inheritance.',
     relationshipTypeAffairsHandledBy: 'Affairs handled by',
     relationshipTypeChildren: 'Child',
     relationshipTypeColleague: 'Colleague',

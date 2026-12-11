@@ -13,49 +13,103 @@ import {
 
 export type { CollectionOverride } from '@pravahaone/shared/payload'
 
-/** What a site adds to every ticket and message: where to donate, as a locale-agnostic site path or an absolute URL. */
+/**
+ * The links the app adds to every ticket and registration email: where to
+ * donate, as a path without a locale or an absolute URL.
+ */
 export type RegistrationLinks = { donate?: string }
 
-/** A permission the site gives, asked with the person and the config alone and answered at once, so a site passes the same function where Payload takes an `Access`. */
+/**
+ * A permission the app gives: whether the request's user may do something,
+ * answered at once from the user and the config, so the app can pass the same
+ * function where Payload takes an `Access`.
+ */
 export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
-/** A permission answered by location: `true` everywhere, `false` nowhere, else the locations' ids. */
+/**
+ * A permission answered by location: `true` everywhere, `false` nowhere, else
+ * the locations' ids.
+ */
 export type ScopedPermission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean | readonly (number | string)[]
 
-/** Who manages the events and the stays: required, as ecommerce's staff access is. */
+/**
+ * A person a member may add to their booking by account: the account's id and
+ * the name the booking keeps.
+ */
+export type BookablePerson = { id: number | string; name: string }
+
+/**
+ * A function that returns the people the request's signed-in member may add to
+ * a booking by account; none for a visitor.
+ */
+export type RelatedPeople = (
+  req: PayloadRequest,
+) => Promise<readonly BookablePerson[]>
+
+/**
+ * The permissions for the plugin's staff work; required, as the staff access
+ * of Payload's ecommerce plugin is.
+ */
 export type ReservationAccess = {
-  /** Reads and changes any registration or stay, past the self-service windows and capacity. */
+  /**
+   * Whether the person may read and change any registration or stay, past
+   * the self-service windows and capacity.
+   */
   manageBookings: Permission
-  /** Confirms a stay at any location. */
+  /** Whether the person may confirm a stay at any location. */
   confirmStays: Permission
-  /** Where the person coordinates events: checks guests in at them, confirms past capacity and approves or vouches for a registration there. */
+  /**
+   * Where the person coordinates events: checks guests in, confirms over
+   * capacity, and approves or vouches for a registration there.
+   */
   coordinateEventsAt: ScopedPermission
-  /** Where the person coordinates stays: reads, rooms and confirms them, and checks guests in at the house desk. */
+  /**
+   * Where the person coordinates stays: reads them, assigns their rooms and
+   * confirms them, and checks guests in at the house's check-in desk.
+   */
   coordinateStaysAt: ScopedPermission
-  /** Creates and changes events: sessions, capacity, prices, waiver and links. */
+  /**
+   * Whether the person may create and change events: sessions, capacity,
+   * prices, waiver and links.
+   */
   manageEvents: Permission
-  /** Manages the locations, as the location plugin's `manageLocations` does: reads a location's guest contact. */
+  /**
+   * Whether the person manages locations, as the location plugin's
+   * `manageLocations` says; it lets them read a location's guest contact.
+   */
   manageLocations: Permission
-  /** Manages what a stay is booked from: stay types, their prices and waivers, rooms and schedules. */
+  /**
+   * Whether the person manages what a stay is booked from: stay types, their
+   * prices and waivers, rooms and schedules.
+   */
   manageStaySetup: Permission
-  /** Stays without charge, a coordinator still confirming. */
+  /** Whether the person stays without charge; a coordinator still confirms. */
   stayWithoutCharge: Permission
-  /** Where the person checks guests in at events, narrowed by an event's `checkInStaff`: who is registered, check-ins, money taken there, walk-ins. */
+  /**
+   * Where the person checks guests in at events, narrowed by an event's
+   * `checkInStaff`: who is registered, check-ins, money taken, walk-ins.
+   */
   checkInGuestsAt: ScopedPermission
 }
 
-/** The addresses told of something, read when it happens; asked with the location the booking is at, where it is at one. */
+/**
+ * A function that returns the email addresses to tell of something, read when
+ * it happens; given the booking's location when it has one.
+ */
 export type Recipients = (args: {
   location?: null | number | string
   payload: Payload
   req?: PayloadRequest
 }) => Promise<readonly string[]> | readonly string[]
 
-/** Nobody does the staff work: where the plugin has not run, and in a permission a site without stays left out. */
+/**
+ * The access in which nobody does the staff work: used where the plugin has not
+ * run, and for a stays-only permission an app without stays left out.
+ */
 const NOBODY: ReservationAccess = {
   manageBookings: () => false,
   confirmStays: () => false,
@@ -68,11 +122,29 @@ const NOBODY: ReservationAccess = {
   checkInGuestsAt: () => false,
 }
 
-/** Hours before a booking's start: until `selfServiceHours` a guest edits or cancels it themselves, at `reminderHoursBefore` the ticket is mailed; a location or an event may override the first (`resolveStayDeadlineHours`, `resolveRegistrationDeadlineHours`). */
+/**
+ * The app-wide booking deadlines, in hours. A location or an event may
+ * override `selfServiceHours` (`resolveStayDeadlineHours`,
+ * `resolveRegistrationDeadlineHours`).
+ */
 export type Deadlines = {
-  /** Hours after which a stay request nobody has confirmed lapses; `null`, the default, never. */
+  /**
+   * Hours after which a stay request nobody has confirmed lapses; `null` for
+   * never.
+   * @default null
+   */
   pendingStayHours: null | number
+  /**
+   * Hours before a registration's start at which its reminder, with the
+   * ticket, is emailed.
+   * @default 48
+   */
   reminderHoursBefore: number
+  /**
+   * Hours before a booking's start until which a guest may edit or cancel it
+   * themselves.
+   * @default 48
+   */
   selfServiceHours: number
 }
 
@@ -211,6 +283,14 @@ export type ReservationOptions = StaysChoice & {
    * four (`GENDER_OPTIONS`) where not said: pass the profile plugin's list.
    */
   genders?: readonly GenderOption[]
+  /**
+   * The people a signed-in member may add to a registration or a stay by
+   * their account: offered as names, and a row picked from them links to
+   * that account, which this function is asked again to allow when the
+   * booking is saved. None by default; names from the member's earlier
+   * bookings are offered either way.
+   */
+  relatedPeople?: RelatedPeople
   /** The plugin's collections as the site would have them, slug aside, the stays plugin's four included. */
   overrides?: {
     events?: CollectionOverride
@@ -270,6 +350,7 @@ export type ResolvedReservationOptions = {
   genders: readonly GenderOption[]
   notify: Notify
   overrides: NonNullable<ReservationOptions['overrides']>
+  relatedPeople: RelatedPeople
   retention: { hostedGuestContactDays: false | number }
   slugs: {
     albums: CollectionSlug
@@ -367,6 +448,7 @@ export const resolveReservationOptions = (
     stays: options.notify?.stays ?? (() => []),
   },
   overrides: options.overrides ?? {},
+  relatedPeople: options.relatedPeople ?? (() => Promise.resolve([])),
   retention: {
     hostedGuestContactDays: options.retention?.hostedGuestContactDays ?? 365,
   },

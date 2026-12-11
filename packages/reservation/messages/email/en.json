@@ -259,5 +259,38 @@
     "register": "Register",
     "reminder": "This event starts soon, and you can still register.",
     "reminderSubject": "Reminder: {title}"
+  },
+  "linkedGuest": {
+    "registration": {
+      "subject": "{booker} registered you for {event}",
+      "preview": "{booker} registered you for {event}.",
+      "heading": "You are registered for {event}",
+      "body": [
+        "Dear {name}, {booker} registered you for {event}.",
+        "People related to you can register you for events."
+      ],
+      "manage": "You can see this registration from {link}. If it is not right, you can tell us there.",
+      "manageLink": "your registrations"
+    },
+    "stay": {
+      "subject": "{booker} booked a stay for you at {location}",
+      "preview": "{booker} booked a stay for you at {location}.",
+      "heading": "A stay was booked for you",
+      "body": [
+        "Dear {name}, {booker} booked a stay for you at {location}.",
+        "People related to you can register you for events."
+      ],
+      "manage": "You can see this stay from {link}. If it is not right, you can tell us there.",
+      "manageLink": "your reservations"
+    }
+  },
+  "notRight": {
+    "subject": "A guest says a booking is not right: {guest}",
+    "heading": "A guest says a booking is not right",
+    "body": "{guest} says they should not be listed on a booking that {booker} made. Nothing has changed. Open the booking to correct the guest row or remove its link to the account.",
+    "guest": "Guest",
+    "booker": "Made by",
+    "booking": "Booking",
+    "open": "Open the booking"
   }
 }

@@ -12,7 +12,7 @@ belong to one person.
 | Erase            | `eraseUsers`, `POST /api/users/:id/erase`                     | Personal fields are cleared and the account stays as an empty record                     |
 | Memorialize      | `memorializeUsers`, `POST /api/users/:id/memorialize`         | Sign-in is blocked and the history is kept                                               |
 | Reassign records | `reassignUserRecords`, `POST /api/users/:id/reassign-records` | One account's records move to another. Neither account is otherwise changed              |
-| Merge            | `mergeUsers`, from the user document                          | Both mailboxes confirm, then one account's records move and the other account is deleted |
+| Merge            | `mergeUsers`, from the user document, or the member           | Both mailboxes confirm, then one account's records move and the other account is deleted |
 
 ## Let a member close their account
 
@@ -84,3 +84,10 @@ the other. Neither account is deleted or renamed.
 merge from the user document. Both mailboxes confirm by an emailed link. The
 records then move to the surviving account and the other account is
 deleted. The surviving account keeps its own tiers.
+
+A member can start a merge too. On their profile page they give an address
+of their other account. The account they are signed in to stays. Both
+mailboxes confirm by an emailed link, and the merge runs on the second
+confirmation, with no staff step. The page answers the same whether or not
+the address has an account. Staff see these requests in
+`user-merge-requests`, marked `memberStarted`.

@@ -8,6 +8,10 @@ export { STAY_PURPOSES } from './purposes'
 export { partyFits } from './capacity'
 export { namesOnFile } from './names'
 export {
+  mergeGuestSuggestions,
+  type GuestSuggestion,
+} from './guest-suggestions'
+export {
   calendarPath,
   CHECK_IN_SEGMENT,
   checkInPath,

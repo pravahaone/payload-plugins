@@ -32,6 +32,7 @@ import {
 } from '../slugs'
 import type { Reservation, User } from '../types'
 import { blockingStatusesOf } from './blocking-statuses'
+import { accountNameOf } from './check-in'
 import { withPaymentEntry } from './ledger'
 import { valueOfStay } from './stay-value'
 import { placeZone } from './time-zone'
@@ -329,6 +330,7 @@ export const houseStay = async (
   const member = typeof stay.customer === 'object' ? stay.customer : null
   return {
     ...houseRow(stay, reservationOptions(req.payload).currency),
+    accounts: (stay.party ?? []).map((row) => accountNameOf(row.account)),
     email: member ? (member.email ?? null) : (stay.guest?.email ?? null),
     event: await stayEvent(req, stay),
     freeStay: Boolean(stay.freeStay),

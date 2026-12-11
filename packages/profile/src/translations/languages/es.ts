@@ -100,6 +100,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'La cuenta que se absorbe y luego se elimina definitivamente. Se vacía automáticamente cuando se produce esa eliminación; consulte el comentario de cabecera de la colección.',
     mergeLoserEmailSnapshotDescription:
       'La dirección principal de la cuenta absorbida en el momento de la solicitud: el único rastro duradero de la identidad de esa cuenta una vez eliminada. Consulte el comentario de cabecera de la colección.',
+    mergeMemberStartedDescription:
+      'Iniciada por el miembro desde su cuenta, que se conserva. Se ejecuta cuando las dos cuentas confirman, sin un paso del personal.',
     mergeNoteDescription:
       'Contexto opcional del personal registrado al hacer la solicitud (cómo se detectó el duplicado, etc.). Texto libre: se revela en una solicitud de acceso del interesado, con la misma cautela que UserJournal.detail.',
     mergeRequestedByDescription:
@@ -140,11 +142,15 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     pronouns: 'Pronombres',
     pronounsDescription: 'Como esta persona se describe a sí misma.',
     relationship: 'Relación',
+    relationshipInvitation: 'Invitación de relación',
+    relationshipInvitations: 'Invitaciones de relación',
+    relationshipInvitationsDescription:
+      'Invitaciones que esta persona envió para registrar una relación, a la espera de ser aceptadas. La dirección es a la que se envió la invitación; se elimina cuando la invitación se acepta, se rechaza o caduca.',
     relationshipNoteDescription:
       'Contexto opcional. Son datos personales de ambas personas, que se revelan a cualquiera de ellas en una solicitud de acceso del interesado: sea objetivo.',
     relationships: 'Relaciones',
     relationshipsDescription:
-      'Solo para el personal. Nunca se muestran a los usuarios y NO conceden nada: ni vista compartida, ni inicio de sesión, y sobre todo ninguna herencia de roles.',
+      'Cada persona ve sus propias filas de cónyuge, padre o madre, hijo o hija, hermano o hermana y otro familiar, y puede terminar una; nunca la nota ni los demás tipos. NO conceden nada: ni vista compartida, ni inicio de sesión, y sobre todo ninguna herencia de roles.',
     relationshipTypeAffairsHandledBy: 'Asuntos gestionados por',
     relationshipTypeChildren: 'Hijo o hija',
     relationshipTypeColleague: 'Colega',

@@ -7,6 +7,9 @@
  * @packageDocumentation
  */
 export {
+  useGuestSuggestions,
+  useLinkedRegistrations,
+  useLinkedStays,
   useOpenEvents,
   useRegistrations,
   useStayLocations,

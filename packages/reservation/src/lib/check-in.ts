@@ -7,6 +7,8 @@
 
 /** One person a registration brings, and whether they are in, per session. */
 type CheckInAttendee = {
+  /** The name of the account a party row links to; none for the registrant or an unlinked row. */
+  accountName: null | string
   /** `registrant`, or the party row's id: what the check-in endpoint takes. */
   id: string
   /** A party row under the age an adult starts at, marked at the desk. */
@@ -146,8 +148,8 @@ export type CheckInRow = {
   name: string
   /** What is still to pay, in the smallest unit of the currency. */
   owing: number
-  /** The party's names, each marked when under the age an adult starts at. */
-  party: { minor: boolean; name: string }[]
+  /** The party's names, each marked when under the age an adult starts at, with the account a row links to. */
+  party: { accountName: null | string; minor: boolean; name: string }[]
   paymentStatus: string
   /** The payment the guest says they sent, while it waits for the bank. */
   reported: null | {

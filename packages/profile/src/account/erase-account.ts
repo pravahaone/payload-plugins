@@ -4,8 +4,10 @@ import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload'
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
+import { closedNoticeKey } from '../auth/closed-account-notice'
 import { profileOptions } from '../options'
 import type { User } from '../types'
+import { whichAddressKey } from '../users/endpoints/which-address'
 import { sentRecordFields } from './records-registry'
 import { erasureTombstone } from './tombstones'
 
@@ -153,6 +155,8 @@ export const eraseAccount = async ({
           termsAcceptedMinimumAge: null,
           // This side's edges only; an edge on another profile is theirs.
           relationships: [],
+          // The invitations waiting, with the addresses they went to.
+          relationshipInvitations: [],
           // Only where the app lists tiers, so the field exists.
           ...(profileOptions(payload).tiers.length > 0 ? { tiers: [] } : {}),
           // The evidence the request was honored.
@@ -247,6 +251,13 @@ export const eraseAccount = async ({
         ),
       )
     }
+    // The once-a-day limits of the anonymous doors are kept by address.
+    await step('clearing mail limits', async () => {
+      for (const address of addresses) {
+        await payload.kv.delete(whichAddressKey(address))
+        await payload.kv.delete(closedNoticeKey(address))
+      }
+    })
     await step('clearing a merged address', async () =>
       throwOnBulkErrors(
         await payload.update({

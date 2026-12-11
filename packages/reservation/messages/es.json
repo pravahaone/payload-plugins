@@ -143,7 +143,8 @@
       "stayRoom": "{room}, en {house}",
       "stayAwaiting": "Una cama en {house}, a la espera de que su coordinador la confirme y asigne la habitación.",
       "stayNone": "Se pidió una cama y aún no hay ninguna reservada.",
-      "reasonPastLargest": "Motivo (este evento admite {largest, plural, one {# persona} other {# personas}} por inscripción)"
+      "reasonPastLargest": "Motivo (este evento admite {largest, plural, one {# persona} other {# personas}} por inscripción)",
+      "linkedAccount": "cuenta: {name}"
     },
     "stayCheckIn": {
       "home": "Recepción de la casa",
@@ -213,13 +214,17 @@
     },
     "records": {
       "registrations": "{count, plural, one {# inscripción a un evento} other {# inscripciones a eventos}}",
+      "registrationsAsGuest": "{count, plural, one {# inscripción que alguien hizo para usted} other {# inscripciones que alguien hizo para usted}}",
       "reservations": "{count, plural, one {# reserva} other {# reservas}}",
+      "reservationsAsGuest": "{count, plural, one {# estancia que alguien reservó para usted} other {# estancias que alguien reservó para usted}}",
       "coordinated": "{count, plural, one {# reserva que coordinas} other {# reservas que coordinas}}"
     },
     "party": {
       "count": "Personas ({count} en total, contándote a ti)",
       "add": "+ Añadir acompañante",
       "hint": "A ti ya te contamos: indica abajo a todas las demás personas que vienen contigo.",
+      "suggestions": "Añada a una persona con la que reservó antes o a una persona relacionada con usted:",
+      "linked": "Vinculado a su cuenta: recibe un correo que dice que usted le añadió.",
       "name": "Nombre completo",
       "ageGroup": "Grupo de edad",
       "choose": "Elige…",
@@ -467,6 +472,15 @@
       "chooseSession": "Elige al menos una sesión.",
       "saveFailed": "No se pudieron guardar tus cambios."
     },
+    "linked": {
+      "registrations": "Inscripciones hechas para usted",
+      "stays": "Estancias reservadas para usted",
+      "description": "Una persona relacionada con usted le añadió a estas reservas. Solo esa persona o nuestro equipo pueden cambiarlas.",
+      "registeredBy": "Inscrito por {name}",
+      "notRight": "Esto no es correcto",
+      "reported": "Avisamos a nuestro equipo. No cambia nada hasta que lo revisen.",
+      "failed": "No se pudo enviar su aviso. Inténtelo de nuevo."
+    },
     "event": {
       "sessions": "Sesiones",
       "when": "Cuándo",
@@ -552,6 +566,9 @@
       "notPaidOnline": "Esta reserva no se paga en línea.",
       "notSetUp": "Esto aún no se puede reservar en línea: el sitio no ha terminado de configurarlo. Ponte en contacto con nosotros.",
       "notYourBooking": "Esa reserva pertenece a otra persona.",
+      "linkedYourself": "Usted ya cuenta en su propia reserva: quite la fila de invitado que le nombra.",
+      "linkedTwice": "La misma persona aparece dos veces entre sus invitados.",
+      "notRelated": "Solo puede vincular a un invitado que sea una persona relacionada con usted. Añádalo por su nombre.",
       "partyTooLarge": "Una inscripción puede traer como máximo {largest, plural, one {# persona} other {# personas}}, tú incluido.",
       "nothingToPay": "No hay nada que pagar por esta reserva.",
       "paymentPageFailed": "No se pudo abrir la página de pago. No se cobró nada; inténtalo de nuevo.",

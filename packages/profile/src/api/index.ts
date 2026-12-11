@@ -26,6 +26,15 @@ export {
   requestAddEmail,
   revertEmail,
 } from './emails'
-export { confirmMerge } from './merge'
+export { confirmMerge, requestOwnMerge, whichAddress } from './merge'
+export {
+  answerInvitation,
+  cancelInvitation,
+  endRelationship,
+  inviteRelative,
+  previewInvitation,
+  relatedPeopleOf,
+  type InvitationPreview,
+} from './related'
 export { promotePhone, requestPhoneVerification, verifyPhone } from './phones'
 export { SignInAgain } from './sign-in-again'

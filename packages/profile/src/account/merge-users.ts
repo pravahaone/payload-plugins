@@ -1,4 +1,8 @@
-import type { Payload, PayloadRequest } from 'payload'
+import {
+  isolateObjectProperty,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 
 import { withTransaction, throwOnBulkErrors } from '@pravahaone/shared/payload'
 
@@ -464,13 +468,17 @@ const merge = async ({
         data: {
           relationships: [...(survivor.relationships ?? []), ...toAdd],
         },
+        // Moved, not recorded anew: nobody is mailed.
+        context: { relationshipsMoved: true },
         depth: 0,
         overrideAccess: true,
-        req,
+        req: isolateObjectProperty(req, 'context'),
       })
       repointed.push(`relationships: ${toAdd.length} edge(s) from the loser`)
     }
 
+    // A closed account pointing at the loser is in the trash, and would
+    // otherwise keep the loser's row from being deleted.
     const pointingAtLoser = await payload.find({
       collection: 'users',
       where: { 'relationships.relatedUser': { equals: loserId } },
@@ -478,6 +486,7 @@ const merge = async ({
       pagination: false,
       overrideAccess: true,
       req,
+      trash: true,
     })
 
     let othersRepointed = 0
@@ -518,9 +527,11 @@ const merge = async ({
         id: other.id,
         collection: 'users',
         data: { relationships: nextEntries },
+        context: { relationshipsMoved: true },
         depth: 0,
         overrideAccess: true,
-        req,
+        req: isolateObjectProperty(req, 'context'),
+        trash: true,
       })
 
       if (other.id !== survivorId) othersRepointed += 1

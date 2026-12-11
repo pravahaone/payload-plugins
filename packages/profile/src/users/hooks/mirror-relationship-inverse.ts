@@ -1,5 +1,13 @@
 import { isolateObjectProperty, type CollectionAfterChangeHook } from 'payload'
 
+import { displayNameOf } from '../../account/related-people'
+import { relatedPeopleUrl } from '../../account/relationship-invitations'
+import { sendAuthMessage } from '../../auth/auth-mail'
+import { emailLocaleFor } from '../../email/context'
+import {
+  isMemberRelationshipType,
+  type MemberRelationshipType,
+} from '../../lib/relationship-types'
 import type { User } from '../../types'
 
 /**
@@ -19,6 +27,14 @@ import type { User } from '../../types'
  * `previousDoc.relationships` and `doc.relationships` are reduced to a set
  * of `type:relatedUser` keys; only keys on one side and not the other are
  * mirrored.
+ *
+ * An edge of a member's type that staff add mails both people
+ * (`relationshipRecorded`) once the write commits; one an accepted
+ * invitation writes (`context.relationshipBy`) or a merge moves
+ * (`context.relationshipsMoved`) does not.
+ *
+ * The other person is read and written with `trash: true`: a closed
+ * account is in the trash, and its edges still move with this one's.
  *
  * Recursion guard: every nested `payload.update()` on the other user's
  * document carries `context: { skipRelationshipInverseHook: true }`, and the
@@ -101,10 +117,62 @@ export const mirrorRelationshipInverse: CollectionAfterChangeHook<
   if (added.length === 0 && removed.length === 0) return doc
 
   const { payload } = req
+  const erasing = Boolean(
+    (data as { erasedAt?: unknown } | undefined)?.erasedAt,
+  )
+  const journal = (user: number | string, detail: string) =>
+    payload.create({
+      collection: 'user-journal' as never,
+      data: { detail, event: 'relationship-changed', user } as never,
+      depth: 0,
+      overrideAccess: true,
+      req,
+    })
+  const journalBoth = async (
+    change: 'added' | 'removed',
+    entry: RelationshipEntry,
+  ) => {
+    if (!erasing) {
+      await journal(
+        selfId,
+        `Relationship ${change}: ${entry.type} ${entry.relatedUser}.`,
+      )
+    }
+    await journal(
+      entry.relatedUser,
+      `Relationship ${change}: ${INVERSE_TYPE[entry.type]} ${selfId}.`,
+    )
+  }
+
+  // An edge staff add, not one an accepted invitation or a merge writes:
+  // both people are told, so the rule is the same however it came about.
+  const staffRecorded =
+    context?.relationshipBy !== 'invitation' && !context?.relationshipsMoved
+  const tellRecorded = (
+    to: User,
+    other: User,
+    type: MemberRelationshipType,
+  ) => {
+    const locale = emailLocaleFor(payload, {
+      preferred: (to as { preferredLocale?: unknown }).preferredLocale,
+    })
+    return sendAuthMessage(
+      payload,
+      {
+        email: to.email,
+        kind: 'relationshipRecorded',
+        locale,
+        url: relatedPeopleUrl(payload, locale),
+        values: { name: displayNameOf(other), type },
+      },
+      { req },
+    )
+  }
 
   for (const entry of added) {
     if (entry.relatedUser === selfId) continue // no self-relationships to mirror
     const inverseType = INVERSE_TYPE[entry.type]
+    await journalBoth('added', entry)
 
     const target = (await payload.findByID({
       id: entry.relatedUser,
@@ -112,7 +180,12 @@ export const mirrorRelationshipInverse: CollectionAfterChangeHook<
       depth: 0,
       overrideAccess: true,
       req,
+      trash: true,
     })) as User
+    if (staffRecorded && isMemberRelationshipType(entry.type)) {
+      await tellRecorded(doc, target, entry.type)
+      await tellRecorded(target, doc, inverseType as MemberRelationshipType)
+    }
     const targetRelationships = normalizeRelationships(target.relationships)
     const alreadyMirrored = targetRelationships.some(
       (e) => e.type === inverseType && e.relatedUser === selfId,
@@ -132,12 +205,14 @@ export const mirrorRelationshipInverse: CollectionAfterChangeHook<
       depth: 0,
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
+      trash: true,
     })
   }
 
   for (const entry of removed) {
     if (entry.relatedUser === selfId) continue
     const inverseType = INVERSE_TYPE[entry.type]
+    await journalBoth('removed', entry)
 
     const target = (await payload.findByID({
       id: entry.relatedUser,
@@ -145,6 +220,7 @@ export const mirrorRelationshipInverse: CollectionAfterChangeHook<
       depth: 0,
       overrideAccess: true,
       req,
+      trash: true,
     })) as User
     const targetRelationships = target.relationships ?? []
     const nextRelationships = targetRelationships.filter((raw) => {
@@ -164,6 +240,7 @@ export const mirrorRelationshipInverse: CollectionAfterChangeHook<
       depth: 0,
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
+      trash: true,
     })
   }
 

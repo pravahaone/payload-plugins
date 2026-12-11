@@ -18,6 +18,7 @@ and the recipient's locale:
 | `/<locale>/account/add-email`                                       | Confirms an added address                                                             |
 | `/<locale>/account/revert-email`                                    | Undoes a change of primary address                                                    |
 | `/<locale>/account/merge/confirm`                                   | Confirms one side of a merge                                                          |
+| `/<locale>/account/invitation`                                      | Accepts or declines an invitation to record a relationship                            |
 | `/<locale>/account/delete-account/confirm`                          | Confirms closing the account                                                          |
 | `/<locale>/login/forgot-password`, `/<locale>/login/reset-password` | Better Auth's password reset                                                          |
 
@@ -57,7 +58,15 @@ Your pages use four entry points:
 | `requestAccountDeletion(stepUp)`   | `POST /api/users/request-account-deletion`   | `{ ok }`. The confirmation is emailed               |
 | `confirmAccountDeletion(token)`    | `POST /api/users/confirm-account-deletion`   | `{ ok, alreadyClosed? }`                            |
 | `cancelAccountDeletion()`          | `POST /api/users/cancel-account-deletion`    | `{ ok }`                                            |
-| `confirmMerge(requestId, token)`   | `POST /api/user-merge-requests/:id/confirm`  | `{ ok, bothConfirmed, side }`                       |
+| `confirmMerge(requestId, token)`   | `POST /api/user-merge-requests/:id/confirm`  | `{ ok, bothConfirmed, side, merged? }`              |
+| `requestOwnMerge(email)`           | `POST /api/users/request-own-merge`          | `{ ok }`, the same for every address                |
+| `whichAddress(email)`              | `POST /api/users/which-address`              | `{ ok }`, the same for every address                |
+| `relatedPeopleOf()`                | `GET /api/users/related-people`              | The member's related people, or `null`              |
+| `endRelationship(id, type)`        | `POST /api/users/end-relationship`           | `{ ok }`. Ended on both people                       |
+| `inviteRelative(type, email?)`     | `POST /api/users/relationship-invitations`   | `{ ok, url }`, the link to copy                     |
+| `cancelInvitation(id)`             | `POST /api/users/cancel-relationship-invitation` | `{ ok }`                                        |
+| `previewInvitation(token)`         | `POST /api/users/preview-relationship-invitation` | `{ inviter, type, own, newAccount }`           |
+| `answerInvitation(token, accept)`  | `POST /api/users/answer-relationship-invitation` | `{ ok, addEmail? }`                            |
 
 ## Handle refusals
 

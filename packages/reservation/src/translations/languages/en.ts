@@ -152,6 +152,9 @@ export const enTranslations = {
       'Saved. The registration is now {{status}}. Reload this page to see the record.',
     'panel.sessions': 'Sessions',
     'panel.writeReport': 'Write the report',
+    'party.accountDescription':
+      "The guest's own account, where the member picked a person related to them. The guest then sees this booking under their own bookings. Set or clear it to correct a link.",
+    'party.accountLabel': 'Linked account',
     'party.adultFrom': 'Adult ({{age}}+)',
     'party.ageGroupLabel': 'Age group',
     'party.description':

@@ -400,7 +400,7 @@ export const checkInRows = async ({
         guestCount: registration.guestCount ?? 1,
         id: String(registration.id),
         name: registrantName(registration),
-        // A bank debit in flight is not owing: the row reads `processing`,
+        // A bank debit in progress is not owed: the line shows `processing`,
         // and neither "Owing only" nor its total counts it.
         owing:
           registration.payment?.status === 'processing'
@@ -412,7 +412,11 @@ export const checkInRows = async ({
               ),
         party: attendeesOf(registration)
           .filter((attendee) => !attendee.registrant)
-          .map(({ minor, name }) => ({ minor, name })),
+          .map(({ accountName, minor, name }) => ({
+            accountName,
+            minor,
+            name,
+          })),
         paymentStatus: registration.payment?.status ?? 'none',
         reported: reportedOf(registration.payment?.report),
         sessions: (registration.sessions ?? []).map(

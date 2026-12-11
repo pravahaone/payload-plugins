@@ -9,8 +9,14 @@ import {
 
 import { answered } from '@pravahaone/shared'
 
-import { openEvents, registrationsOf } from '../../api/registrations'
 import {
+  guestSuggestions,
+  linkedRegistrationsOf,
+  openEvents,
+  registrationsOf,
+} from '../../api/registrations'
+import {
+  linkedStaysOf,
   readVisitorStay,
   stayLocations,
   stayPricing,
@@ -55,6 +61,34 @@ export const useRegistrations = (userId: UserId, locale: string) => {
   )
   return { refresh, registrations: list }
 }
+
+/**
+ * Returns the people the signed-in member may add as guests; fetched only when
+ * `asked`, and empty until the server answers.
+ */
+export const useGuestSuggestions = (asked: boolean) =>
+  useQuery({
+    queryFn: asked ? guestSuggestions : skipToken,
+    queryKey: [`/${REGISTRATIONS_SLUG}/guest-suggestions`],
+  }).data ?? []
+
+/**
+ * Returns the registrations others made with the member as a linked guest,
+ * latest first, in `locale`.
+ */
+export const useLinkedRegistrations = (userId: UserId, locale: string) =>
+  useList([`/${REGISTRATIONS_SLUG}`, 'linked', userId, locale], () =>
+    linkedRegistrationsOf(userId, locale),
+  ).list
+
+/**
+ * Returns the stays others made with the member as a linked guest, latest
+ * first.
+ */
+export const useLinkedStays = (userId: UserId) =>
+  useList([`/${RESERVATIONS_SLUG}`, 'linked', userId], () =>
+    linkedStaysOf(userId),
+  ).list
 
 /**
  * Returns the member's stays, latest first, and `refresh()` for after a change.
