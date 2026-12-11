@@ -1,6 +1,7 @@
 import type { Endpoint } from 'payload'
 
 import {
+  hashToken,
   readJsonBody,
   refusalResponse,
   throwOnBulkErrors,
@@ -46,10 +47,12 @@ export const revertEmailEndpoint: Endpoint = {
 
     if (!token) return invalid()
 
+    const tokenHash = hashToken(token)
+
     // `trash: true`, to find a closed account and refuse it below.
     const found = await payload.find({
       collection: 'users',
-      where: { 'emails.revertToken': { equals: token } },
+      where: { 'emails.revertTokenHash': { equals: tokenHash } },
       depth: 0,
       limit: 1,
       pagination: false,
@@ -62,7 +65,7 @@ export const revertEmailEndpoint: Endpoint = {
 
     const owner = found.docs[0] as User | undefined
     const row = owner?.emails?.find(
-      (candidate) => candidate.revertToken === token,
+      (candidate) => candidate.revertTokenHash === tokenHash,
     )
 
     if (!owner || !row) return invalid()
@@ -86,7 +89,11 @@ export const revertEmailEndpoint: Endpoint = {
         mutate: (rows) =>
           rows.map((candidate) =>
             candidate.address === row.address
-              ? { ...candidate, revertToken: null, revertTokenExpiresAt: null }
+              ? {
+                  ...candidate,
+                  revertTokenHash: null,
+                  revertTokenExpiresAt: null,
+                }
               : candidate,
           ),
         payload,
@@ -169,7 +176,7 @@ export const revertEmailEndpoint: Endpoint = {
 
     // A closure asked for and not yet confirmed goes too: its link went to
     // the address that took over.
-    if (owner.deletionToken) {
+    if (owner.deletionTokenHash) {
       await clearAccountDeletionRequest({ payload, req, userId: ownerId })
     }
 
@@ -194,7 +201,7 @@ export const revertEmailEndpoint: Endpoint = {
               ? {
                   ...candidate,
                   isPrimary: true,
-                  revertToken: null,
+                  revertTokenHash: null,
                   revertTokenExpiresAt: null,
                 }
               : candidate,

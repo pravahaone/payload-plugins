@@ -1,6 +1,31 @@
-import { confirmationExpiry, createToken } from '@pravahaone/shared/payload'
+import {
+  confirmationExpiry,
+  createLinkKey,
+  createToken,
+  hashToken,
+  verifyLinkKey,
+} from '@pravahaone/shared/payload'
 
-export { createToken, confirmationExpiry }
+export { createToken, confirmationExpiry, hashToken }
+
+const UNSUBSCRIBE_LINK = 'pravaha:subscription-unsubscribe:v1'
+
+/** An unsubscribe link's token: the subscriber's id signed with the Payload secret, made again for every mail and never stored. */
+export const unsubscribeToken = (secret: string, id: number | string) =>
+  `${id}.${createLinkKey(secret, UNSUBSCRIBE_LINK, id)}`
+
+/** The subscriber id an unsubscribe token signs, or undefined when it is not one this server made. */
+export const subscriberOfUnsubscribeToken = (
+  secret: string,
+  token: string,
+): string | undefined => {
+  const dot = token.lastIndexOf('.')
+  if (dot < 1) return undefined
+  const id = token.slice(0, dot)
+  return verifyLinkKey(secret, UNSUBSCRIBE_LINK, id, token.slice(dot + 1))
+    ? id
+    : undefined
+}
 
 /**
  * How soon a repeat request for the same address is treated as a resend of

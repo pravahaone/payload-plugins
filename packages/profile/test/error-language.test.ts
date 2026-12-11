@@ -25,6 +25,18 @@ describe("Better Auth's error dictionaries", () => {
   })
 })
 
+describe('the password refusals', () => {
+  it('state the rule in English and Spanish, under the app’s own', () => {
+    const dictionaries = authDictionaries({
+      es: { PASSWORD_TOO_SHORT: 'Demasiado corta' },
+    })
+    expect(dictionaries.en?.PASSWORD_TOO_SHORT).toContain('15')
+    expect(dictionaries.en?.PASSWORD_COMPROMISED).toContain('common')
+    expect(dictionaries.es?.PASSWORD_COMPROMISED).toContain('común')
+    expect(dictionaries.es?.PASSWORD_TOO_SHORT).toBe('Demasiado corta')
+  })
+})
+
 describe('the language a refusal is worded in', () => {
   // An admin panel in English and Spanish.
   const config = {

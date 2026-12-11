@@ -7,6 +7,7 @@ import { hardSuppressionOf } from '../../lib/suppress'
 import {
   confirmationExpiry,
   createToken,
+  hashToken,
   withinResubscribeCooldown,
 } from '../../lib/tokens'
 import { SUBSCRIBERS_SLUG } from '../../slugs'
@@ -36,9 +37,6 @@ const ownRow = async (
     overrideAccess: true,
     pagination: false,
     req,
-    // Whether an unsubscribe token is already held, which is hidden from
-    // every other read.
-    showHiddenFields: true,
     where: {
       or: [
         { account: { equals: user.id } },
@@ -189,9 +187,11 @@ export const preferencesEndpoint: Endpoint = {
       account: user.id,
       subscriptions,
       ...(confirmationToken
-        ? { confirmationExpiresAt: confirmationExpiry(), confirmationToken }
+        ? {
+            confirmationExpiresAt: confirmationExpiry(),
+            confirmationTokenHash: hashToken(confirmationToken),
+          }
         : {}),
-      ...(row?.unsubscribeToken ? {} : { unsubscribeToken: createToken() }),
     }
 
     if (row) {

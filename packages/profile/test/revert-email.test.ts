@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { hashToken } from '@pravahaone/shared/payload'
+
 import { resetMailKind } from '../src/account/email-change-revert'
 import { revertEmailEndpoint } from '../src/users/endpoints/revert-email'
 
@@ -36,21 +38,21 @@ const makeReq = () => {
   const owner = {
     id: 'member-1',
     // Whoever changed the address also asked to close the account.
-    deletionToken: 'close-token',
+    deletionTokenHash: hashToken('close-token'),
     deletionTokenExpiresAt: new Date(Date.now() + DAY_MS).toISOString(),
     email: 'taker@example.test',
     emails: [
       {
         address: 'old@example.test',
         isPrimary: false,
-        revertToken: 'undo-token',
+        revertTokenHash: hashToken('undo-token'),
         revertTokenExpiresAt: expiry(changedAt),
       },
       // A second change after the first: its own undo link was armed later.
       {
         address: 'between@example.test',
         isPrimary: false,
-        revertToken: 'later-token',
+        revertTokenHash: hashToken('later-token'),
         revertTokenExpiresAt: expiry(changedAt + 1000),
       },
       {
@@ -129,7 +131,7 @@ describe('POST /api/users/revert-email', () => {
       collection: 'users',
       data: {
         deletionRequestedAt: null,
-        deletionToken: null,
+        deletionTokenHash: null,
         deletionTokenExpiresAt: null,
       },
       id: 'member-1',
@@ -147,7 +149,7 @@ describe('POST /api/users/revert-email', () => {
             {
               address: 'old@example.test',
               isPrimary: true,
-              revertToken: null,
+              revertTokenHash: null,
               revertTokenExpiresAt: null,
             },
           ],

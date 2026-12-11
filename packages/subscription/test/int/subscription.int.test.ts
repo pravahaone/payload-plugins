@@ -9,6 +9,7 @@ import config, { AUTHOR_DOMAIN, STAFF_DOMAIN } from '../../dev/payload.config'
 import { cancelIssueEndpoint } from '../../src/issues/cancel-endpoint'
 import { countRecipientsUntil } from '../../src/issues/recipients'
 import { resumeIssueEndpoint } from '../../src/issues/resume-endpoint'
+import { hashToken, unsubscribeToken } from '../../src/lib/tokens'
 import { CONFIRM_PATH } from '../../src/paths'
 
 /**
@@ -62,15 +63,11 @@ describe('subscription()', () => {
         fieldAffectsData(field) ? field.name : '',
       )
     expect(names('subscribers')).toEqual(
-      expect.arrayContaining([
-        'account',
-        'email',
-        'subscriptions',
-        'unsubscribeToken',
-      ]),
+      expect.arrayContaining(['account', 'email', 'subscriptions']),
     )
+    // The unsubscribe link is signed, never stored.
+    expect(names('subscribers')).not.toContain('unsubscribeToken')
     expect(names('users')).not.toContain('subscriptions')
-    expect(names('users')).not.toContain('unsubscribeToken')
   })
 
   it('adds the subscriber endpoints to the subscribers collection', () => {
@@ -373,6 +370,7 @@ describe('subscriptions', () => {
   it('subscribes an address with no account, and confirms it by the link', async () => {
     const email = `Form-${stamp}@Pravaha-Int.org`
     const sent = muted()
+    let mailed: string | undefined
     try {
       const asked = await call('post', '/subscribe', {
         email,
@@ -382,6 +380,11 @@ describe('subscriptions', () => {
       })
       expect(asked.status).toBe(200)
       expect(sent).toHaveBeenCalledTimes(1)
+      mailed = /token=([^&\s"]+)/.exec(
+        String(
+          (sent.mock.calls[0]?.[0] as undefined | { text?: string })?.text,
+        ),
+      )?.[1]
     } finally {
       sent.mockRestore()
     }
@@ -389,7 +392,14 @@ describe('subscriptions', () => {
     const row = (await rowAt(address))!
     expect(row).toMatchObject({ name: 'Form', preferredLocale: 'es' })
     expect(row.subscriptions?.[0]?.status).toBe('pending')
-    expect(row.unsubscribeToken).toBeTruthy()
+    // What the person was shown: the notice's version and the page's language.
+    expect(row.subscriptions?.[0]).toMatchObject({
+      locale: 'es',
+      noticeVersion: '2.1',
+    })
+    // Only the hash of the mailed token is stored.
+    const token = decodeURIComponent(mailed!)
+    expect(row.confirmationTokenHash).toBe(hashToken(token))
     expect(
       (
         await payload.count({
@@ -402,14 +412,30 @@ describe('subscriptions', () => {
 
     const confirmed = await call('post', '/confirm-subscription', {
       locale: 'en',
-      token: row.confirmationToken,
+      token,
     })
     expect(confirmed.status).toBe(200)
     const after = (await rowAt(address))!
     expect(after.subscriptions?.[0]?.status).toBe('subscribed')
     expect(after.subscriptions?.[0]?.confirmedAt).toBeTruthy()
     expect(after.preferredLocale).toBe('en')
-    expect(after.confirmationToken ?? null).toBeNull()
+    expect(after.confirmationTokenHash ?? null).toBeNull()
+
+    // The unsubscribe link is signed, not stored: a forged one changes
+    // nothing, and the one mailed unsubscribes.
+    const forged = `${after.id}.${'A'.repeat(22)}`
+    expect((await call('post', '/unsubscribe', { token: forged })).status).toBe(
+      200,
+    )
+    expect((await rowAt(address))!.subscriptions?.[0]?.status).toBe(
+      'subscribed',
+    )
+    await call('post', '/unsubscribe', {
+      token: unsubscribeToken(payload.secret, after.id),
+    })
+    expect((await rowAt(address))!.subscriptions?.[0]?.status).toBe(
+      'unsubscribed',
+    )
   })
 
   it('lets no request mark an address subscribed or write its consent evidence', async () => {
@@ -483,7 +509,7 @@ describe('subscriptions', () => {
       collection: 'subscribers',
       data: {
         confirmationExpiresAt: new Date(Date.now() + 60_000).toISOString(),
-        confirmationToken: token,
+        confirmationTokenHash: hashToken(token),
         email,
         subscriptions: [{ status: 'pending', tag: tag.id }],
       } as never,
@@ -901,7 +927,7 @@ describe('who reaches what was mailed', () => {
 describe('sending an issue', () => {
   const stamp = `${Date.now()}s`
 
-  it('mails a row with no token yet, never one whose account is restricted, and carries on from its cursor in a job of its own', async () => {
+  it('mails a row made by hand, never one whose account is restricted, and carries on from its cursor in a job of its own', async () => {
     const tag = await payload.create({
       collection: 'tags',
       data: {
@@ -911,7 +937,7 @@ describe('sending an issue', () => {
       } as never,
       overrideAccess: true,
     })
-    // As a staff import leaves a row: subscribed, with no token.
+    // As a staff import leaves a row: subscribed, with no confirmation.
     const member = await payload.create({
       collection: 'subscribers',
       data: {
@@ -993,27 +1019,6 @@ describe('sending an issue', () => {
         return { accepted: messages.map((message) => message.to) }
       },
     }
-    // Another send stores the member's token between this one's read and
-    // its mint: this one mails the token stored, not one of its own.
-    const write = payload.db.updateOne.bind(payload.db)
-    let raced = false
-    const race = vi
-      .spyOn(payload.db, 'updateOne')
-      .mockImplementation(async (args) => {
-        if (
-          !raced &&
-          args.collection === 'subscribers' &&
-          args.options?.atomic
-        ) {
-          raced = true
-          await write({
-            collection: 'subscribers',
-            data: { unsubscribeToken: `another-send-${stamp}` },
-            id: member.id,
-          })
-        }
-        return write(args)
-      })
     const jobsFor = async () =>
       (
         await payload.find({
@@ -1066,19 +1071,12 @@ describe('sending an issue', () => {
       expect(done.status).toBe('sent')
     } finally {
       clock.mockRestore()
-      race.mockRestore()
       mail.bulk = bulk
       mail.sender.address = address
     }
-    const minted = (await payload.findByID({
-      collection: 'subscribers',
-      id: member.id,
-      overrideAccess: true,
-      showHiddenFields: true,
-    })) as { unsubscribeToken?: string }
-    expect(raced).toBe(true)
-    expect(minted.unsubscribeToken).toBe(`another-send-${stamp}`)
-    expect(links[0]).toContain(`token=another-send-${stamp}`)
+    expect(links[0]).toContain(
+      `token=${encodeURIComponent(unsubscribeToken(payload.secret, member.id))}`,
+    )
   })
 
   it('counts only pauses in a row, fails an issue a throw stopped, and resumes it for those it had not reached', async () => {

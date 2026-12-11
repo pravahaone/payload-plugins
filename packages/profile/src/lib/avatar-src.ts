@@ -1,28 +1,16 @@
-import { gravatarUrl } from './gravatar'
-
 /** The fields an avatar lookup needs; structural so any user shape fits. */
 type AvatarSubject = {
-  email?: string | null
+  /** The Gravatar URL `/users/me` adds where `avatars.gravatar` is on. */
+  gravatar?: string | null
   image?: string | null
 }
 
 /**
- * The one place the "which avatar source wins" priority is decided, used
- * everywhere an avatar renders so the call sites cannot drift apart.
- *
- * Two automatic tiers, neither a member action:
- *
- *   1. `image`, a linked photo. Google supplies one automatically on social
- *      sign-in, even when the person never set a profile picture there, so
- *      it is not always a genuine choice, but it is the only per-account
- *      source.
- *   2. Gravatar, by email, for accounts with no linked photo. Only a guess:
- *      most emails have no Gravatar, which is what `d=404` in `gravatar.ts`
- *      is for. `AvatarImage`'s load-error handling falls through to
- *      `AvatarFallback` when it 404s, so no existence check is needed here.
- *
- * Callers render `IdenticonAvatarFallback` for the remaining case, no
- * `image` and no Gravatar hit: a generated colored-initials avatar.
+ * Returns the image an avatar shows: the linked photo (`image`, which Google
+ * sets on a social sign-in), else the Gravatar where `avatars.gravatar` is
+ * on, else nothing, for the caller to draw a fallback. Most addresses have
+ * no Gravatar, so its URL asks for a 404 (`d=404`), which the image's own
+ * load-error handling falls through.
  */
 export const avatarImageSrc = (subject: AvatarSubject): string | undefined =>
-  subject.image ?? gravatarUrl(subject.email)
+  subject.image ?? subject.gravatar ?? undefined

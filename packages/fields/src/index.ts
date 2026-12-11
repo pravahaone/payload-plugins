@@ -1,12 +1,14 @@
 import type { Config } from 'payload'
 import { deepMergeSimple } from 'payload/shared'
 
+import { reencryptCommand } from './reencrypt-command'
 import { translations } from './translations'
 
 /**
  * The fields' panel strings, merged into each language the site enabled
  * (English where a language has none), the site's own values winning, as
- * Payload's plugins merge theirs. A plugin that builds a collection on these
+ * Payload's plugins merge theirs, and the `fields:reencrypt` command. A
+ * plugin that builds a collection on these
  * fields installs it; installing it twice changes nothing.
  */
 export const payloadFields =
@@ -29,6 +31,11 @@ export const payloadFields =
     config.i18n = {
       ...config.i18n,
       translations: deepMergeSimple(ours, config.i18n?.translations ?? {}),
+    }
+    const cli = config.cli || {}
+    config.cli = {
+      ...cli,
+      commands: { 'fields:reencrypt': reencryptCommand, ...cli.commands },
     }
     return config
   }

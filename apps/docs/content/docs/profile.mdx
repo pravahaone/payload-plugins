@@ -164,6 +164,16 @@ already there by `and`, as `@shefing/abac` and
 | Passkey | A first factor once registered. |
 | Magic link, emailed code | Sign-in only; an unknown address gets the same answer as a known one. |
 
+A new or changed password needs at least 15 characters and is refused when
+it is on a list of common passwords. With `auth.breachedPasswords`, it is
+also refused when Have I Been Pwned knows it from a data breach. Only the
+first five characters of the password's SHA-1 are sent, and when the service
+cannot be reached the password is accepted and the failure is logged. These
+rules apply when a password is set, never at sign-in, so an older, shorter
+password still signs in. Passwords are hashed with scrypt (N=2^16, r=8, p=2);
+a hash made by Better Auth's default hasher still verifies and is replaced at
+the next sign-in.
+
 Signing up with an address that already has an account answers as a new
 sign-up would, and mails the owner instead. A changed password is mailed to
 the owner, and a reset signs the account out everywhere. A sign-in from a
@@ -389,7 +399,7 @@ by the terms prompt), and `acceptTerms()` records a newer acceptance.
 | `user-notes` | Staff notes about a person, visible to the subject unless flagged otherwise. |
 | `user-merge-requests` | The two-sided confirmation for merging accounts. |
 | Staff endpoints | `POST /api/users/:id/erase`, `/:id/memorialize`, `/:id/reassign-records`, `/:id/merge-requests`, `/:id/resend-verification`, `/request-email-change`; `POST /api/user-merge-requests/:id/confirm`, `/:id/execute`. |
-| Jobs | `profileClaimRecords` and `profileClaimNewRecords`, with `records` only. |
+| Jobs | `profileDeleteExpired`, daily; `profileClaimRecords` and `profileClaimNewRecords`, with `records` only. |
 | Panel strings | Under the `profile` namespace, each overridable from `i18n.translations`. |
 
 `overrides.<name>` (`pendingEmailLinks`, `userDocuments`, `userJournal`,

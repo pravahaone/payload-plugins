@@ -8,7 +8,11 @@ import {
   type Mock,
 } from 'vitest'
 
-import { confirmationExpiry, createToken } from '@pravahaone/shared/payload'
+import {
+  confirmationExpiry,
+  createToken,
+  hashToken,
+} from '@pravahaone/shared/payload'
 
 import { sendMergeConfirmationEmail } from '../src/account/merge-requests'
 import { MergeAbortedError, mergeUsers } from '../src/account/merge-users'
@@ -304,13 +308,13 @@ describe('requestMergeEndpoint: a successful request', () => {
         data: expect.objectContaining({
           loser: 'loser-1',
           loserEmailSnapshot: 'loser@example.com',
-          loserToken: 'loser-token',
+          loserTokenHash: hashToken('loser-token'),
           loserTokenExpiresAt: '2099-01-01T00:00:00.000Z',
           note: 'reported by donor',
           status: 'pending',
           survivor: 'survivor-1',
           survivorEmailSnapshot: 'survivor@example.com',
-          survivorToken: 'survivor-token',
+          survivorTokenHash: hashToken('survivor-token'),
           survivorTokenExpiresAt: '2099-01-01T00:00:00.000Z',
         }),
         // On the staff member's own request, whom Payload stamps as the
@@ -349,11 +353,11 @@ const past = () => new Date(Date.now() - 1000).toISOString()
 const pendingMergeRequest = (overrides: Record<string, unknown> = {}) => ({
   id: 'merge-req-1',
   loserConfirmedAt: null,
-  loserToken: 'loser-tok',
+  loserTokenHash: hashToken('loser-tok'),
   loserTokenExpiresAt: future(),
   status: 'pending',
   survivorConfirmedAt: null,
-  survivorToken: 'survivor-tok',
+  survivorTokenHash: hashToken('survivor-tok'),
   survivorTokenExpiresAt: future(),
   ...overrides,
 })

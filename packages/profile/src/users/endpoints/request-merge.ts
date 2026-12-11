@@ -3,6 +3,7 @@ import type { Endpoint } from 'payload'
 import {
   confirmationExpiry,
   createToken,
+  hashToken,
   readJsonBody,
 } from '@pravahaone/shared/payload'
 
@@ -158,13 +159,13 @@ export const requestMergeEndpoint: Endpoint = {
       data: {
         loser: loser.id,
         loserEmailSnapshot: loser.email,
-        loserToken,
+        loserTokenHash: hashToken(loserToken),
         loserTokenExpiresAt: tokenExpiresAt,
         note,
         status: 'pending',
         survivor: survivor.id,
         survivorEmailSnapshot: survivor.email,
-        survivorToken,
+        survivorTokenHash: hashToken(survivorToken),
         survivorTokenExpiresAt: tokenExpiresAt,
       },
       overrideAccess: true,

@@ -637,6 +637,8 @@
       "passwordNeeded": "Enter your password to confirm this.",
       "passwordWrong": "That password is not right.",
       "primaryEmailStays": "That is your primary address. Make a different address primary before removing it.",
+      "restoreErased": "An erased account cannot be restored.",
+      "restoreNeedsCredentials": "Restoring a closed account needs the permission to manage sign-in credentials.",
       "secondFactorNeeded": "Enter a code from your two-step verification method to confirm this.",
       "signInAgain": "For your security, sign in again to continue.",
       "signInRequired": "Sign in to do this.",
@@ -663,6 +665,8 @@
       "core": {
         "auth": {
           "forgotPassword": "Forgot password",
+          "newPasswordPlaceholder": "New password, at least 15 characters",
+          "passwordCompromised": "This password is too common or has appeared in a data breach. Choose a different password.",
           "resetPassword": "Reset password",
           "signIn": "Sign in",
           "signOut": "Sign out",

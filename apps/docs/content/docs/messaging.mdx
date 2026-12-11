@@ -88,7 +88,10 @@ one is set. It then refuses an address on a reserved domain (`.invalid`,
 `.test`, `.example`, `.localhost` and the `example.com` family) by logging it
 rather than sending, since a hard bounce harms delivery for every real
 recipient; this is logged, not thrown. Otherwise it calls
-`payload.sendEmail`.
+`payload.sendEmail`. A message another plugin sends with `payload.sendEmail`
+itself, such as a form's notification from Payload's form builder, gets the
+same treatment in the wrapped adapter: it is written to the sink, and its
+reserved recipients in `to`, `cc` and `bcc` are left out.
 
 ### Who a message is from
 

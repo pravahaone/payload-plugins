@@ -3,6 +3,7 @@ import type { Endpoint } from 'payload'
 import {
   confirmationExpiry,
   createToken,
+  hashToken,
   readJsonBody,
   refusalResponse,
   signInRequired,
@@ -119,7 +120,10 @@ export const requestAddEmailEndpoint: Endpoint = {
         await payload.update({
           collection: 'pending-email-links',
           id: pendingRow.id,
-          data: { token, tokenExpiresAt: confirmationExpiry() },
+          data: {
+            tokenExpiresAt: confirmationExpiry(),
+            tokenHash: hashToken(token),
+          },
           depth: 0,
           overrideAccess: true,
           req,
@@ -130,8 +134,8 @@ export const requestAddEmailEndpoint: Endpoint = {
           data: {
             address: newEmail,
             owner: user.id,
-            token,
             tokenExpiresAt: confirmationExpiry(),
+            tokenHash: hashToken(token),
           },
           depth: 0,
           overrideAccess: true,

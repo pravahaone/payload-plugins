@@ -1,10 +1,18 @@
-import type { ArrayField, Field } from 'payload'
+import type { ArrayField, Field, FieldHook } from 'payload'
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
 import { manageCredentialsFieldLevel } from '../access'
 import { tr } from '../translations/labels'
 
 type EmailGroupType = (options?: { overrides?: Partial<ArrayField> }) => Field
+
+/**
+ * Rewrites an address into its stored form, lower case and trimmed, as
+ * Payload's own auth email field keeps it: the unique index cannot tell cases
+ * apart.
+ */
+export const lowerCaseEmail: FieldHook = ({ value }) =>
+  typeof value === 'string' ? value.toLowerCase().trim() : value
 
 /**
  * Returns the `emails` field: every address a profile holds, one row each,
@@ -35,6 +43,7 @@ export const emailGroup: EmailGroupType = ({ overrides = {} } = {}) => {
             required: true,
             unique: true,
             index: true,
+            hooks: { beforeChange: [lowerCaseEmail] },
             access: {
               update: manageCredentialsFieldLevel,
             },
@@ -104,11 +113,11 @@ export const emailGroup: EmailGroupType = ({ overrides = {} } = {}) => {
         type: 'row',
         fields: [
           {
-            name: 'revertToken',
+            name: 'revertTokenHash',
             type: 'text',
-            // Hidden as Payload hides its own tokens; the revert reads it
-            // with `showHiddenFields`. Payload refills it from the stored row
-            // of the same id when a write leaves it out.
+            // The token's SHA-256, hidden as Payload hides its own tokens; the
+            // revert reads it with `showHiddenFields`. Payload refills it from
+            // the stored row of the same id when a write leaves it out.
             hidden: true,
             index: true,
             access: { read: manageCredentialsFieldLevel },

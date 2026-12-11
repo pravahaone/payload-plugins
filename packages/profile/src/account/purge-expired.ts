@@ -1,0 +1,128 @@
+import type { Payload, TaskConfig, Where } from 'payload'
+
+import { throwOnBulkErrors } from '@pravahaone/shared/payload'
+
+import { updateEmailRows } from './user-emails'
+
+const PURGE_EXPIRED_TASK = 'profileDeleteExpired'
+
+/** A rate-limit row is past every window (the longest is an hour) after a day. */
+const RATE_LIMIT_KEPT_MS = 1000 * 60 * 60 * 24
+
+/**
+ * Deletes what has expired: Better Auth's sessions, verifications and
+ * rate-limit rows, and the pending address links; and clears the hash of
+ * every expired closure, undo and merge link. Better Auth deletes an expired
+ * row only when it next reads it. Returns how many rows it touched.
+ */
+export const purgeExpired = async (payload: Payload): Promise<number> => {
+  const now = new Date().toISOString()
+  const expired: Where = { expiresAt: { less_than: now } }
+  let touched = 0
+  const deleted = async (
+    collection:
+      | 'pending-email-links'
+      | 'rateLimits'
+      | 'sessions'
+      | 'verifications',
+    where: Where,
+  ) => {
+    const result = await payload.delete({
+      collection,
+      overrideAccess: true,
+      where,
+    })
+    throwOnBulkErrors(result)
+    touched += result.docs.length
+  }
+
+  await deleted('sessions', expired)
+  await deleted('verifications', expired)
+  await deleted('rateLimits', {
+    lastRequest: { less_than: Date.now() - RATE_LIMIT_KEPT_MS },
+  })
+  await deleted('pending-email-links', { tokenExpiresAt: { less_than: now } })
+
+  const closures = await payload.update({
+    collection: 'users',
+    data: { deletionTokenHash: null },
+    depth: 0,
+    overrideAccess: true,
+    trash: true,
+    where: {
+      and: [
+        { deletionTokenHash: { exists: true } },
+        { deletionTokenExpiresAt: { less_than: now } },
+      ],
+    },
+  })
+  throwOnBulkErrors(closures)
+  touched += closures.docs.length
+
+  for (const side of ['loser', 'survivor'] as const) {
+    const merges = await payload.update({
+      collection: 'user-merge-requests',
+      data: { [`${side}TokenHash`]: null },
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { [`${side}TokenHash`]: { exists: true } },
+          { [`${side}TokenExpiresAt`]: { less_than: now } },
+        ],
+      },
+    })
+    throwOnBulkErrors(merges)
+    touched += merges.docs.length
+  }
+
+  // The undo link lives on an address row, so each account is written
+  // through the rows' own helper.
+  const undone = await payload.find({
+    collection: 'users',
+    depth: 0,
+    limit: 0,
+    overrideAccess: true,
+    pagination: false,
+    select: {},
+    trash: true,
+    where: {
+      and: [
+        { 'emails.revertTokenHash': { exists: true } },
+        { 'emails.revertTokenExpiresAt': { less_than: now } },
+      ],
+    },
+  })
+  for (const { id } of undone.docs) {
+    await updateEmailRows({
+      mutate: (rows) =>
+        rows.map((row) =>
+          row.revertTokenHash &&
+          row.revertTokenExpiresAt &&
+          row.revertTokenExpiresAt < now
+            ? { ...row, revertTokenHash: null }
+            : row,
+        ),
+      payload,
+      userId: id,
+    })
+    touched += 1
+  }
+
+  return touched
+}
+
+/** The scheduled job task that runs `deleteExpired` once a day. */
+export const purgeExpiredTask: TaskConfig<{
+  input: Record<string, never>
+  output: { touched: number }
+}> = {
+  slug: PURGE_EXPIRED_TASK,
+  inputSchema: [],
+  outputSchema: [{ name: 'touched', type: 'number' }],
+  retries: 0,
+  schedule: [{ cron: '0 40 3 * * *', queue: 'default' }],
+  handler: async ({ req }) => ({
+    output: { touched: await purgeExpired(req.payload) },
+  }),
+}

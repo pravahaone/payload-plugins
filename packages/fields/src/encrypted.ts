@@ -1,9 +1,11 @@
 import type {
   BasePayload,
+  CollectionSlug,
   FieldHook,
   TextareaField,
   TextField,
   Validate,
+  Where,
 } from 'payload'
 import { text, textarea } from 'payload/shared'
 
@@ -40,7 +42,7 @@ export const encryptValue = (
   }
   if (secret.length < SHORTEST_ENCRYPTION_KEY) {
     throw new Error(
-      `Cannot store an encrypted field: the first encryption key is shorter than ${SHORTEST_ENCRYPTION_KEY} characters. Generate one with: openssl rand -base64 32`,
+      `The first encryption key is shorter than ${SHORTEST_ENCRYPTION_KEY} characters; make one with openssl rand -base64 32.`,
     )
   }
   return payload.encrypt(value, { secret })
@@ -128,6 +130,8 @@ export const encryptedField: {
   const disabled = field.admin?.disabled
   return {
     ...field,
+    // How `reencryptFields` finds the field and its keys.
+    custom: { ...field.custom, encryptedField: { keys } },
     validate,
     admin: {
       ...field.admin,
@@ -147,4 +151,75 @@ export const encryptedField: {
       afterRead: [decrypt, ...(field.hooks?.afterRead ?? [])],
     },
   }
+}
+
+/**
+ * Writes every value of every `encryptedField` at the top level of a
+ * collection again under the first key, so an older key can then be
+ * removed. A value already under the first key is left, and one no key
+ * opens is left as it is and counted. Straight to the database: no hook
+ * runs and no version is made. A row is written only while it still holds
+ * the values read, so a change made meanwhile stands; a second run takes
+ * any value still under an older key, and once a run writes nothing the
+ * older key can go.
+ */
+// shortcut: reads each collection whole and skips versions and fields in
+// named groups or arrays; page and walk them when a site needs it.
+export const reencryptFields = async (
+  payload: BasePayload,
+): Promise<{ unopened: number; written: number }> => {
+  let unopened = 0
+  let written = 0
+  for (const { config } of Object.values(payload.collections)) {
+    const fields = config.flattenedFields
+      .filter(
+        (field) =>
+          (field.custom as undefined | { encryptedField?: unknown })
+            ?.encryptedField,
+      )
+      .map((field) => {
+        const { keys } = (
+          field.custom as { encryptedField: { keys: EncryptionKeys } }
+        ).encryptedField
+        const current = keys(payload)
+        // The envelope names its key: `v1:<keyId>:…`.
+        const firstKeyId =
+          current.length > 0
+            ? encryptValue('', payload, current).split(':')[1]
+            : undefined
+        return { current, firstKeyId, name: field.name }
+      })
+    if (fields.length === 0) continue
+    const slug = config.slug as CollectionSlug
+    const { docs } = await payload.db.find({
+      collection: slug,
+      limit: 0,
+      pagination: false,
+      select: Object.fromEntries(fields.map((field) => [field.name, true])),
+    })
+    for (const doc of docs as Record<string, unknown>[]) {
+      const data: Record<string, string> = {}
+      const unchanged: Where[] = []
+      for (const { current, firstKeyId, name } of fields) {
+        const value = doc[name]
+        if (!isEncrypted(value) || value.split(':')[1] === firstKeyId) continue
+        const plain = decryptValue(value, payload, current)
+        if (plain === null) {
+          unopened += 1
+          continue
+        }
+        data[name] = encryptValue(plain, payload, current)
+        unchanged.push({ [name]: { equals: value } })
+      }
+      if (unchanged.length === 0) continue
+      const row = await payload.db.updateOne({
+        collection: slug,
+        data,
+        options: { atomic: true },
+        where: { and: [{ id: { equals: doc.id } }, ...unchanged] },
+      })
+      if (row) written += unchanged.length
+    }
+  }
+  return { unopened, written }
 }

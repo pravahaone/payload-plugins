@@ -109,12 +109,13 @@ export interface SubscriberUntyped {
         confirmedAt?: string | null
         unsubscribedAt?: string | null
         source?: string | null
+        noticeVersion?: string | null
+        locale?: string | null
         id?: string | null
       }[]
     | null
-  confirmationToken?: string | null
+  confirmationTokenHash?: string | null
   confirmationExpiresAt?: string | null
-  unsubscribeToken?: string | null
   createdBy?: {
     relationTo: 'users'
     value: number | string | UserUntyped

@@ -70,7 +70,11 @@ describe('encryptValue and decryptValue', () => {
   it('refuse to write under a key shorter than 32 characters, which HKDF does not stretch', () => {
     expect(() =>
       encryptValue('1985-03-15', payload, ['a-password', KEY_A]),
-    ).toThrow(/shorter than 32 characters/)
+    ).toThrow(
+      new Error(
+        'The first encryption key is shorter than 32 characters; make one with openssl rand -base64 32.',
+      ),
+    )
   })
 
   it('read as unset, without throwing, when the keys are malformed', () => {

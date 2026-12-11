@@ -339,7 +339,7 @@ const merge = async ({
               isPrimary: false,
               // A revert capability is a link back into the loser's identity
               // change, which no longer exists as an account. Never carry it.
-              revertToken: null,
+              revertTokenHash: null,
               revertTokenExpiresAt: null,
             }))
           return incoming.length ? [...rows, ...incoming] : rows

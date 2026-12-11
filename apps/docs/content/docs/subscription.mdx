@@ -179,8 +179,9 @@ nothing by itself, because mail scanners fetch every link.
 
 The unsubscribe page acts as soon as it opens:
 `POST /api/subscribers/unsubscribe` with `{ token, tag? }` always
-succeeds from the caller's side and never rotates the token, so an old
-link keeps working. With no tag it unsubscribes from everything and adds
+succeeds from the caller's side. The token is the subscriber's id signed
+with the Payload secret and is never stored, so an old link keeps working
+until that secret changes. With no tag it unsubscribes from everything and adds
 a suppression, which is what a mailbox's one-click request means.
 `GET` on the same path only redirects to the page, so a scanner following
 the link unsubscribes nobody.

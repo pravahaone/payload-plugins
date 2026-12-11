@@ -37,8 +37,12 @@ export interface UserUntyped {
   additionalName?: string | null
   honorificSuffix?: ('jr' | 'sr' | 'phd') | null
   pronouns?: ('he-him' | 'she-her' | 'they-them') | null
+  gender?: ('female' | 'male' | 'other' | 'prefer-not-to-say') | null
   termsAcceptedVersion?: string | null
   termsAcceptedAt?: string | null
+  termsAcceptedVersionId?: string | null
+  termsAcceptedLocale?: string | null
+  termsAcceptedMinimumAge?: number | null
   birthdate?: string | null
   minorRestrictedAt?: string | null
   relationships?:
@@ -62,7 +66,7 @@ export interface UserUntyped {
   deathDate?: string | null
   erasedAt?: string | null
   deletionRequestedAt?: string | null
-  deletionToken?: string | null
+  deletionTokenHash?: string | null
   deletionTokenExpiresAt?: string | null
   stepUpAttempts?: number | null
   stepUpLockUntil?: string | null
@@ -72,7 +76,7 @@ export interface UserUntyped {
         isPrimary?: boolean | null
         provider?: ('google' | 'apple') | null
         linkedAccountId?: string | null
-        revertToken?: string | null
+        revertTokenHash?: string | null
         revertTokenExpiresAt?: string | null
         id?: string | null
       }[]
@@ -127,7 +131,7 @@ export interface PendingEmailLinkUntyped {
   id: number | string
   address: string
   owner: number | string | UserUntyped
-  token: string
+  tokenHash: string
   tokenExpiresAt: string
   updatedAt: string
   createdAt: string
@@ -179,6 +183,7 @@ export interface UserJournalUntyped {
     | 'closed'
     | 'restored'
     | 'erasure-requested'
+    | 'erasure-warned'
     | 'erased'
     | 'email-changed'
     | 'email-added'
@@ -189,7 +194,9 @@ export interface UserJournalUntyped {
     | 'memorialized'
     | 'records-reassigned'
     | 'age-restricted'
+    | 'age-refused'
     | 'sar-answered'
+    | 'terms-accepted'
     | 'tiers-changed'
     | 'other'
   detail?: string | null
@@ -217,10 +224,10 @@ export interface UserMergeRequestUntyped {
     value: number | string | UserUntyped
   } | null
   note?: string | null
-  survivorToken?: string | null
+  survivorTokenHash?: string | null
   survivorTokenExpiresAt?: string | null
   survivorConfirmedAt?: string | null
-  loserToken?: string | null
+  loserTokenHash?: string | null
   loserTokenExpiresAt?: string | null
   loserConfirmedAt?: string | null
   completedAt?: string | null

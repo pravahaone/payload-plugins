@@ -1,6 +1,6 @@
 import type { BasePayload, Payload, PayloadRequest } from 'payload'
 
-import { createToken } from '@pravahaone/shared/payload'
+import { createToken, hashToken } from '@pravahaone/shared/payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
 import { emailLocaleFor, preferredLocaleOf } from '../email/context'
@@ -34,7 +34,7 @@ export const issueAccountDeletionToken = async ({
     id: userId,
     data: {
       deletionRequestedAt: new Date().toISOString(),
-      deletionToken: token,
+      deletionTokenHash: hashToken(token),
       deletionTokenExpiresAt: accountDeletionTokenExpiry(),
     },
     depth: 0,
@@ -63,7 +63,7 @@ export const clearAccountDeletionRequest = async ({
     id: userId,
     data: {
       deletionRequestedAt: null,
-      deletionToken: null,
+      deletionTokenHash: null,
       deletionTokenExpiresAt: null,
     },
     depth: 0,

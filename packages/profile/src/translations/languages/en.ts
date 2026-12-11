@@ -24,7 +24,7 @@ export const enTranslations = {
     deathDateDescription:
       'The date the person died, if known - as reported by staff or family. Distinct from memorializedAt (when staff processed the memorialize action, above), which may be days or weeks later.',
     deletionRequestedAtDescription:
-      'Set when the account holder requests self-service closure, cleared on cancel or on confirm. Staff-visible marker only - the actual capability lives in deletionToken.',
+      'Set when the account holder requests self-service closure, cleared on cancel or on confirm. Staff-visible marker only - the actual capability lives in deletionTokenHash.',
     documentCategoryDescription:
       '"Tax receipt" is set automatically by the annual-letter job, or by staff when backfilling a scanned historical letter. Everything else stays "General".',
     documentCategoryGeneral: 'General',

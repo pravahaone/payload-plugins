@@ -111,6 +111,11 @@ const NOBODY: ProfileAccess = {
 export type ProfileOptions = {
   /** Who does the staff work on people's accounts. */
   access: ProfileAccess
+  /** Where a member's picture comes from beside a linked photo. */
+  avatars?: {
+    /** Show the member's Gravatar where they have no photo; it sends a hash of their address and the viewer's IP address to Gravatar. Where the site sets no `admin.avatar`, it also decides the panel's account picture. Off unless said. */
+    gravatar?: boolean
+  }
   /** Better Auth's public URL. */
   auth?: {
     /** Origin of auth links; absent, links are relative, never `site.url`. */
@@ -121,6 +126,8 @@ export type ProfileOptions = {
     trustedOrigins?: readonly string[]
     /** Better Auth's error messages by Payload language code (error code to message), merged over its own dictionaries. */
     translations?: Readonly<Record<string, Record<string, string>>>
+    /** Whether a new password is also checked against Have I Been Pwned (five characters of its SHA-1 are sent). Off unless said. */
+    breachedPasswords?: boolean
     /**
      * Whether an account must sign in with two factors, its password then a
      * code, or a passkey: a link or a code by email, and a provider, then
@@ -223,6 +230,7 @@ export type RecordsByAddress = {
 /** Every option with its default applied. */
 export type ResolvedProfileOptions = {
   access: ProfileAccess
+  avatars: { gravatar: boolean }
   address: { google: { apiKey?: string; uspsCass: boolean } }
   auth: {
     baseUrl: string | undefined
@@ -230,6 +238,7 @@ export type ResolvedProfileOptions = {
     translations: Readonly<Record<string, Record<string, string>>>
     trustedOrigins: readonly string[]
     requireTwoFactor: Permission
+    breachedPasswords: boolean
   }
   captcha: CaptchaOptions | undefined
   overrides: NonNullable<ProfileOptions['overrides']>
@@ -310,6 +319,7 @@ export const resolveProfileOptions = (
 ): ResolvedProfileOptions => ({
   // Only `DEFAULTS` is resolved without it; the app always passes `access`.
   access: options.access ?? NOBODY,
+  avatars: { gravatar: options.avatars?.gravatar ?? false },
   address: {
     google: {
       apiKey: options.address?.google?.apiKey?.trim() || undefined,
@@ -322,6 +332,7 @@ export const resolveProfileOptions = (
     translations: options.auth?.translations ?? {},
     trustedOrigins: options.auth?.trustedOrigins ?? [],
     requireTwoFactor: options.auth?.requireTwoFactor ?? (() => false),
+    breachedPasswords: options.auth?.breachedPasswords ?? false,
   },
   captcha: options.captcha,
   overrides: options.overrides ?? {},

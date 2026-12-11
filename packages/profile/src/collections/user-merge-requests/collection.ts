@@ -178,7 +178,7 @@ export const UserMergeRequests: CollectionConfig = {
       },
     },
     {
-      name: 'survivorToken',
+      name: 'survivorTokenHash',
       access: { ...endpointsOnly, read: manageCredentialsFieldLevel },
       type: 'text',
       admin: { hidden: true },
@@ -196,7 +196,7 @@ export const UserMergeRequests: CollectionConfig = {
       admin: { description: tr('profile:mergeSurvivorConfirmedAtDescription') },
     },
     {
-      name: 'loserToken',
+      name: 'loserTokenHash',
       access: { ...endpointsOnly, read: manageCredentialsFieldLevel },
       type: 'text',
       admin: { hidden: true },

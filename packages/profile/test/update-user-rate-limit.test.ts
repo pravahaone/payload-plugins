@@ -9,3 +9,13 @@ describe("/update-user's rate limit", () => {
     ).toEqual({ max: 5, window: 3600 })
   })
 })
+
+describe("/two-factor/send-otp's rate limit", () => {
+  it('holds the second-factor codes sent to five a minute', () => {
+    expect(
+      betterAuthSchemaOptions().rateLimit?.customRules?.[
+        '/two-factor/send-otp'
+      ],
+    ).toEqual({ max: 5, window: 60 })
+  })
+})

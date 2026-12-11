@@ -4,13 +4,29 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { getRequestLanguage, type SanitizedConfig } from 'payload'
 import { parseCookies } from 'payload/shared'
 
+import { MIN_PASSWORD_LENGTH } from '../lib/password-rules'
 import type { AuthDeps } from './database-hooks'
 
 type Dictionary = Record<string, string>
 
+/** The password refusals, worded to state the rule. */
+const PASSWORD_REFUSALS: Readonly<Record<string, Dictionary>> = {
+  en: {
+    PASSWORD_COMPROMISED:
+      'This password is too common or has appeared in a data breach. Choose a different password.',
+    PASSWORD_TOO_SHORT: `The password must have at least ${MIN_PASSWORD_LENGTH} characters.`,
+  },
+  es: {
+    PASSWORD_COMPROMISED:
+      'Esta contraseña es demasiado común o ha aparecido en una filtración de datos. Elija otra contraseña.',
+    PASSWORD_TOO_SHORT: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+  },
+}
+
 /**
- * Better Auth's dictionaries with the app's merged over them: an app
- * overrides a message, or adds a language Better Auth has none for.
+ * Returns Better Auth's dictionaries with the plugin's password refusals and
+ * then the app's merged over them: an app overrides a message, or adds a
+ * language Better Auth has none for.
  */
 export const authDictionaries = (
   added: Readonly<Record<string, Dictionary>>,
@@ -18,8 +34,10 @@ export const authDictionaries = (
   const dictionaries: Record<string, Dictionary> = {
     ...(locales as unknown as Record<string, Dictionary>),
   }
-  for (const [code, dictionary] of Object.entries(added)) {
-    dictionaries[code] = { ...dictionaries[code], ...dictionary }
+  for (const layer of [PASSWORD_REFUSALS, added]) {
+    for (const [code, dictionary] of Object.entries(layer)) {
+      dictionaries[code] = { ...dictionaries[code], ...dictionary }
+    }
   }
   return dictionaries
 }

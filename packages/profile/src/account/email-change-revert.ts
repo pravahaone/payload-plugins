@@ -1,6 +1,6 @@
 import type { BasePayload, PayloadRequest } from 'payload'
 
-import { createToken } from '@pravahaone/shared/payload'
+import { createToken, hashToken } from '@pravahaone/shared/payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
 import { emailLocaleFor, preferredLocaleOf } from '../email/context'
@@ -67,7 +67,7 @@ export const resetMailKind = (
 export const armRevertToken = (row: UserEmailRow): string => {
   const token = createToken()
 
-  row.revertToken = token
+  row.revertTokenHash = hashToken(token)
   row.revertTokenExpiresAt = revertTokenExpiry()
 
   return token

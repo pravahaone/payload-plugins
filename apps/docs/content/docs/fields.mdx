@@ -140,6 +140,9 @@ The SEO plugin finds them and generates for them.
 
 - `keys` is `(payload) => readonly string[]`, read on each call. The first
   key writes and every key reads, so rotate by putting the new key first.
+  `payload fields:reencrypt`, which `payloadFields()` adds, then writes every
+  value of a top-level encrypted field again under the new key, and the old
+  key can go.
 - A write with no key, or a first key shorter than
   `SHORTEST_ENCRYPTION_KEY` (32) characters, throws rather than store
   plaintext.

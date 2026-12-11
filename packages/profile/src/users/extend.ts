@@ -17,12 +17,14 @@ import { sessionStrategy } from '../auth/session-strategy'
 import type { TermsVersionSource } from '../auth/terms-acceptance'
 import { birthdateFields } from '../fields/birthdate'
 import { addressesField, phonesField } from '../fields/contact-lists'
-import { emailGroup } from '../fields/email-group'
+import { emailGroup, lowerCaseEmail } from '../fields/email-group'
 import { nameGroup } from '../fields/name-group'
 import { relationshipsField } from '../fields/relationships'
 import { journalTiers, tiersField } from '../fields/tiers'
+import { gravatarUrl } from '../lib/gravatar'
 import { MAX_ADDRESSES, MAX_PHONE_NUMBERS } from '../lib/row-limits'
 import type { Tier } from '../lib/tiers'
+import { profileOptions } from '../options'
 import { tr } from '../translations/labels'
 import { addUserPreferences, USERS_SLUG } from './base'
 import { acceptTermsEndpoint } from './endpoints/accept-terms'
@@ -50,6 +52,7 @@ import { composeName } from './hooks/compose-name'
 import { deleteAuthRecords } from './hooks/delete-auth-records'
 import { enforceMinorRestriction } from './hooks/enforce-minor-restriction'
 import { guardPhoneRows } from './hooks/guard-phone-rows'
+import { guardRestore, journalRestore } from './hooks/guard-restore'
 import { guardStaffHonorific } from './hooks/guard-staff-honorific'
 import { guardTwoFactorChannel } from './hooks/guard-two-factor-channel'
 import { keepAName } from './hooks/keep-a-name'
@@ -222,6 +225,7 @@ export const usersExtension =
           // An address newly verified claims the app's `records` at it.
           queueRecordClaims,
           ...(tiers.length > 0 ? [journalTiers] : []),
+          journalRestore,
         ],
         // Collection hooks, since each reads the stored document; the phone
         // guard runs before the channel guard and before `isPrimary`'s
@@ -236,11 +240,36 @@ export const usersExtension =
         ],
         // The mirrors move the primary row and `email`/`phoneNumber` in one
         // write, so they never diverge.
-        beforeChange: [composeName, mirrorPrimaryEmail, mirrorPrimaryPhone],
+        beforeChange: [
+          guardRestore,
+          composeName,
+          mirrorPrimaryEmail,
+          mirrorPrimaryPhone,
+        ],
         // Payload emits `ON DELETE set null` on a required relationship's NOT
         // NULL column, so a user's auth rows go first or the delete fails;
         // the documents staff keep are records, so they refuse it instead.
         beforeDelete: [keepDocuments, deleteAuthRecords],
+        // The member's Gravatar for the browser, where the site shows it
+        // and they have no photo; the address is hashed on the server.
+        afterMe: [
+          ({ req, response }) => {
+            const answer = response as {
+              user?: null | { email?: string; image?: null | string }
+            }
+            return answer.user &&
+              !answer.user.image &&
+              profileOptions(req.payload).avatars.gravatar
+              ? {
+                  ...answer,
+                  user: {
+                    ...answer.user,
+                    gravatar: gravatarUrl(answer.user.email),
+                  },
+                }
+              : response
+          },
+        ],
       },
       fields: [
         // Better Auth's schema fields, under these names. A member may update
@@ -252,6 +281,7 @@ export const usersExtension =
           type: 'email',
           required: true,
           unique: true,
+          hooks: { beforeChange: [lowerCaseEmail] },
           index: true,
           // A member's PATCH would pass no claim guard and no verification.
           access: {
@@ -403,11 +433,11 @@ export const usersExtension =
           type: 'row',
           fields: [
             {
-              name: 'deletionToken',
+              name: 'deletionTokenHash',
               type: 'text',
               index: true,
-              // A bearer token redeemed with no session, so `hidden` as
-              // Payload hides its own tokens and read with
+              // The SHA-256 of a bearer token redeemed with no session, so
+              // `hidden` as Payload hides its own tokens and read with
               // `showHiddenFields`; a session alone never closes the account.
               hidden: true,
               access: {

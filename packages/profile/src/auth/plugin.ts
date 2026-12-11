@@ -3,7 +3,7 @@ import {
   createBetterAuthPlugin,
 } from '@delmaredigital/payload-better-auth'
 
-import type { Plugin } from 'payload'
+import type { CollectionConfig, Plugin } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import { can, nobody } from '../access'
@@ -15,6 +15,42 @@ import {
 } from './password-changed-notice'
 import { noticeSignInAdded } from './sign-in-added-notice'
 import type { TermsVersionSource } from './terms-acceptance'
+
+/**
+ * Adds to a Better Auth collection the indexes its schema asks for, which the
+ * adapter drops: a
+ * verification is looked up by its identifier, a passkey by its credential and
+ * an account by its provider's id, the last two unique.
+ */
+const withAuthIndexes = (
+  modelKey: string,
+  collection: CollectionConfig,
+): CollectionConfig => {
+  if (modelKey === 'account') {
+    return {
+      ...collection,
+      indexes: [
+        ...(collection.indexes ?? []),
+        { fields: ['providerId', 'accountId'], unique: true },
+      ],
+    }
+  }
+  const field =
+    modelKey === 'verification'
+      ? { name: 'identifier', set: { index: true } }
+      : modelKey === 'passkey'
+        ? { name: 'credentialID', set: { index: true, unique: true } }
+        : undefined
+  if (!field) return collection
+  return {
+    ...collection,
+    fields: collection.fields.map((candidate) =>
+      fieldAffectsData(candidate) && candidate.name === field.name
+        ? ({ ...candidate, ...field.set } as typeof candidate)
+        : candidate,
+    ),
+  }
+}
 
 /**
  * Returns the plugin that adds the collections Better Auth stores in (sessions,
@@ -38,7 +74,10 @@ export const authCollections = (options: ResolvedProfileOptions): Plugin =>
     // unversioned itself. A row's `user` is not a record about the person,
     // so the records registry leaves it out.
     customizeCollection: (modelKey, collection) => {
-      const plain = { ...collection, authorship: false }
+      const plain = withAuthIndexes(modelKey, {
+        ...collection,
+        authorship: false,
+      })
 
       // The adapter runs Better Auth's `Date.now()` default once, when the
       // config is built, which would write that moment into the schema;

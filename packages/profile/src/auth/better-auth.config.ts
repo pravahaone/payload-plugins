@@ -30,6 +30,7 @@ import {
   preferredLocaleOfPhone,
 } from '../email/context'
 import { USER_ADDITIONAL_FIELDS } from '../lib/additional-fields'
+import { MIN_PASSWORD_LENGTH } from '../lib/password-rules'
 import {
   profileOptions,
   resolveProfileOptions,
@@ -46,6 +47,7 @@ import { refuseMagicLinkForUnknownAddress } from './magic-link-guard'
 import { mapAppleProfileToUser } from './map-apple-profile-to-user'
 import { mapGoogleProfileToUser } from './map-google-profile-to-user'
 import { newDeviceNoticePlugin } from './new-device-notice'
+import { passwordHasher, passwordPolicyPlugin } from './password-policy'
 import { RECENT_SIGN_IN_SECONDS, recentSignInPlugin } from './recent-sign-in'
 import type { TermsVersionSource } from './terms-acceptance'
 import { sendVerificationMail } from './verification-mail'
@@ -130,6 +132,7 @@ const buildSocialProviders = ({ getPayload, options }: AuthDeps) => {
 const alwaysOnPlugins = (deps: AuthDeps) => [
   passkey(),
   enrollmentGuardPlugin(),
+  passwordPolicyPlugin({ breached: deps.options.auth.breachedPasswords }),
   recentSignInPlugin(),
   errorLanguagePlugin(deps),
 
@@ -139,6 +142,8 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     allowPasswordless: true,
     trustDeviceMaxAge: cookieSeconds('trustedDevice'),
     otpOptions: {
+      // Every code and link Better Auth stores is kept as its hash.
+      storeOTP: 'hashed',
       // By text only to a verified primary number the member chose for it,
       // and by email where the site has no text gateway any more.
       sendOTP: async ({ otp, user }) => {
@@ -206,6 +211,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   // as a known one.
   magicLink({
     disableSignUp: true,
+    storeToken: 'hashed',
     sendMagicLink: async ({ email, url }) => {
       const payload = deps.getPayload()
       await sendAuthMessage(payload, {
@@ -221,6 +227,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     disableSignUp: true,
     expiresIn: 300,
     otpLength: 6,
+    storeOTP: 'hashed',
     async sendVerificationOTP({ email, otp, type }) {
       const payload = deps.getPayload()
       await sendAuthMessage(payload, {
@@ -299,6 +306,8 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
 
     emailAndPassword: {
       enabled: true,
+      // Checked where a password is set or changed, never at sign-in.
+      minPasswordLength: MIN_PASSWORD_LENGTH,
       // Signing up with an address that has an account answers as a new
       // signup would, and mails the owner instead.
       onExistingUserSignUp: async ({ user }) => {
@@ -308,6 +317,7 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
           preferred: preferredOf(user),
         })
       },
+      password: passwordHasher(getPayload),
       requireEmailVerification: true,
       // A reset signs the account out everywhere.
       revokeSessionsOnPasswordReset: true,
@@ -348,6 +358,8 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
         '/sign-in/email-otp': { max: 15, window: 60 },
         '/sign-in/magic-link': { max: 10, window: 60 },
         '/sign-up/email': { max: 15, window: 60 },
+        // A second-factor code by email or text: each one can cost a text.
+        '/two-factor/send-otp': { max: 5, window: 60 },
         // A profile save: Better Auth keeps one counter per address and
         // path.
         '/update-user': { max: 5, window: 3600 },
@@ -387,6 +399,9 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
       changeEmail: { enabled: true },
       validateUserInfo: validateUserInfo(getPayload),
     },
+
+    // Reset and verification tokens are looked up by their hash.
+    verification: { storeIdentifier: 'hashed' },
   } satisfies BetterAuthOptions
 }
 

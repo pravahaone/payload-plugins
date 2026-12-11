@@ -100,7 +100,8 @@ export default buildConfig({
   `payload.encrypt`) under your app's keys, never `PAYLOAD_SECRET`, so the
   two rotate apart. `keys` is `(payload) => readonly string[]`, read on
   each call: the first key writes, every key reads, so a key is rotated by
-  putting the new one first. A write with no key, or a first key shorter
+  putting the new one first, then running `payload fields:reencrypt`
+  (with `payloadFields()` installed) to write every value again under it. A write with no key, or a first key shorter
   than `SHORTEST_ENCRYPTION_KEY` (32) characters, throws rather than store
   plaintext, and every string is encrypted, one that looks like an
   envelope too; an empty value stays `null`; a value no key opens reads as

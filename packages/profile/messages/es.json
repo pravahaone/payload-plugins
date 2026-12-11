@@ -637,6 +637,8 @@
       "passwordNeeded": "Introduce tu contraseña para confirmar esto.",
       "passwordWrong": "Esa contraseña no es correcta.",
       "primaryEmailStays": "Esa es tu dirección principal. Haz principal otra dirección antes de eliminarla.",
+      "restoreErased": "Una cuenta suprimida no se puede restaurar.",
+      "restoreNeedsCredentials": "Para restaurar una cuenta cerrada se necesita el permiso para gestionar las credenciales de inicio de sesión.",
       "secondFactorNeeded": "Introduce un código de tu método de verificación en dos pasos para confirmar esto.",
       "signInAgain": "Por tu seguridad, inicia sesión de nuevo para continuar.",
       "signInRequired": "Inicia sesión para hacer esto.",
@@ -663,6 +665,8 @@
       "core": {
         "auth": {
           "forgotPassword": "Olvidé mi contraseña",
+          "newPasswordPlaceholder": "Nueva contraseña, al menos 15 caracteres",
+          "passwordCompromised": "Esta contraseña es demasiado común o ha aparecido en una filtración de datos. Elija otra contraseña.",
           "resetPassword": "Restablecer contraseña",
           "signIn": "Iniciar sesión",
           "signOut": "Cerrar sesión",

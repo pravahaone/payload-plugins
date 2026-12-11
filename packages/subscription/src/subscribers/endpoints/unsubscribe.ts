@@ -3,26 +3,22 @@ import type { Endpoint } from 'payload'
 import { readJsonBody } from '@pravahaone/shared/payload'
 
 import { suppressAddress } from '../../lib/suppress'
+import { subscriberOfUnsubscribeToken } from '../../lib/tokens'
 import { subscriptionOptions } from '../../options'
 import { SUBSCRIBERS_SLUG } from '../../slugs'
 import type { Subscriber } from '../../types'
 import { flattenTag } from '../confirmation-request'
 
 /**
- * `POST /api/subscribers/unsubscribe`: stop mailings.
+ * The `POST /api/subscribers/unsubscribe` endpoint, which ends every
+ * subscription of the token's subscriber, or one tag's with `tag`. It always
+ * answers `200`, an unknown token included, and can be repeated, since
+ * someone who cannot unsubscribe reports the mail as spam instead.
  *
- * The most reliable endpoint in the system, because someone who cannot
- * unsubscribe reports the message as spam instead, and enough of those put
- * the sending domain on blocklists. Unsubscribe failing is worse for
- * deliverability than never sending at all. So it always succeeds from the
- * caller's point of view (an unknown token returns 200), the token is
- * never rotated or consumed (a link in a two-year-old email must still
- * work), and it is idempotent.
- *
- * One-click unsubscribe (RFC 8058): mailings carry `List-Unsubscribe` and
- * `List-Unsubscribe-Post`, and the mailbox provider POSTs here directly
- * with no browser and no session, which is why this reads the token from
- * the body or the query string and needs no authentication.
+ * The token is signed, not stored, and never used up, so a link in an old
+ * email still works. A mailbox provider's one-click unsubscribe (RFC 8058)
+ * posts here with no browser and no session, so the token is read from the
+ * body or the query string and no authentication is needed.
  */
 export const unsubscribeEndpoint: Endpoint = {
   method: 'post',
@@ -56,18 +52,17 @@ export const unsubscribeEndpoint: Endpoint = {
     if (!token) return ok()
 
     try {
-      const found = await payload.find({
-        collection: SUBSCRIBERS_SLUG,
-        where: { unsubscribeToken: { equals: token } },
-        depth: 0,
-        limit: 1,
-        pagination: false,
-        overrideAccess: true,
-      })
-
       // Read as the module's type: a site with no generated types gets the
       // fallback rather than Payload's untyped document.
-      const subscriber = found.docs[0] as Subscriber | undefined
+      const id = subscriberOfUnsubscribeToken(payload.secret, token)
+      const subscriber = id
+        ? ((await payload.findOne({
+            collection: SUBSCRIBERS_SLUG,
+            where: { id: { equals: id } },
+            depth: 0,
+            overrideAccess: true,
+          })) as Subscriber | null)
+        : null
 
       if (!subscriber) return ok()
 
@@ -79,17 +74,15 @@ export const unsubscribeEndpoint: Endpoint = {
       let tagId: number | string | null = null
 
       if (tagSlug) {
-        const tag = await payload.find({
+        const tag = await payload.findOne({
           collection: subscriptionOptions(payload).tags,
           where: { slug: { equals: tagSlug } },
           depth: 0,
-          limit: 1,
-          pagination: false,
           overrideAccess: true,
           select: {},
         })
 
-        tagId = tag.docs[0]?.id ?? null
+        tagId = tag?.id ?? null
       }
 
       const subscriptions = (subscriber.subscriptions ?? []).map((row) => {

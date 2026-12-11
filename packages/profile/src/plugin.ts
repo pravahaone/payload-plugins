@@ -5,9 +5,12 @@ import {
   mergeTranslations,
   PLUGIN_ORDER,
   requirePermissions,
+  withOverride,
 } from '@pravahaone/shared/payload'
 
 import { claimNewRecordsTask, claimRecordsTask } from './account/claim-records'
+import { eraseClosedAccountsTask } from './account/erase-closed'
+import { purgeExpiredTask } from './account/purge-expired'
 import { authCollections, betterAuth } from './auth/plugin'
 import type { TermsVersionSource } from './auth/terms-acceptance'
 import { bootWarningsOf } from './boot-warnings'
@@ -19,7 +22,6 @@ import { UserNotes } from './collections/user-notes/collection'
 import {
   profileOptionsStore,
   resolveProfileOptions,
-  withOverride,
   type ProfileOptions as ProfileSettings,
 } from './options'
 import { PROFILE_PERMISSIONS } from './roles'
@@ -66,7 +68,7 @@ export const profilePlugin = definePlugin<ProfileOptions>({
   order: PLUGIN_ORDER.accounts,
   plugin: async ({ config: payloadConfig, options }) => {
     const { currentTermsVersion: terms, locales, ...settings } = options
-    const currentTermsVersion = terms ?? (async () => null)
+    const currentTermsVersion = terms ?? (() => Promise.resolve(null))
     requirePermissions('profile', PROFILE_PERMISSIONS, options.access)
     // Better Auth is told the database makes every id, and reads each as
     // text: with numeric ids a sign-up fails when its account is linked.
@@ -77,6 +79,14 @@ export const profilePlugin = definePlugin<ProfileOptions>({
     }
     const resolved = resolveProfileOptions(settings)
     profileOptionsStore.remember(payloadConfig, resolved)
+    // The panel's account picture follows avatars.gravatar, so the panel
+    // asks Gravatar for nothing unless the site turned it on.
+    payloadConfig.admin = {
+      ...payloadConfig.admin,
+      avatar:
+        payloadConfig.admin?.avatar ??
+        (resolved.avatars.gravatar ? 'gravatar' : 'default'),
+    }
     const { onInit } = payloadConfig
     payloadConfig.onInit = async (payload) => {
       await onInit?.(payload)
@@ -84,18 +94,28 @@ export const profilePlugin = definePlugin<ProfileOptions>({
         payload.logger.warn(warning)
       }
     }
+    // A closed account is erased once its window ends (the task reads
+    // `recovery.eraseAfterWindow`).
+    payloadConfig.jobs = {
+      ...payloadConfig.jobs,
+      tasks: [
+        ...(payloadConfig.jobs?.tasks ?? []),
+        eraseClosedAccountsTask as never,
+      ],
+    }
     // The claim by address runs on the site's job runner, where the
     // site named records to claim: on a verification, and a sweep for rows
     // written at an address already held.
-    if (resolved.records.length > 0) {
-      payloadConfig.jobs = {
-        ...payloadConfig.jobs,
-        tasks: [
-          ...(payloadConfig.jobs?.tasks ?? []),
-          claimRecordsTask as never,
-          claimNewRecordsTask as never,
-        ],
-      }
+    payloadConfig.jobs = {
+      ...payloadConfig.jobs,
+      tasks: [
+        ...(payloadConfig.jobs?.tasks ?? []),
+        // Expired sessions, links and codes go once a day.
+        purgeExpiredTask as never,
+        ...(resolved.records.length > 0
+          ? [claimRecordsTask as never, claimNewRecordsTask as never]
+          : []),
+      ],
     }
 
     const { localization } = payloadConfig
@@ -120,14 +140,23 @@ export const profilePlugin = definePlugin<ProfileOptions>({
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
       ...(hasUsers ? [] : [usersBase(siteLocales)]),
-      await withOverride(PendingEmailLinks, overrides.pendingEmailLinks),
       await withOverride(
+        'profile',
+        PendingEmailLinks,
+        overrides.pendingEmailLinks,
+      ),
+      await withOverride(
+        'profile',
         userDocuments(options.documents?.staticDir),
         overrides.userDocuments,
       ),
-      await withOverride(UserJournal, overrides.userJournal),
-      await withOverride(UserMergeRequests, overrides.userMergeRequests),
-      await withOverride(UserNotes, overrides.userNotes),
+      await withOverride('profile', UserJournal, overrides.userJournal),
+      await withOverride(
+        'profile',
+        UserMergeRequests,
+        overrides.userMergeRequests,
+      ),
+      await withOverride('profile', UserNotes, overrides.userNotes),
     ]
 
     let result = await usersExtension({
@@ -136,6 +165,7 @@ export const profilePlugin = definePlugin<ProfileOptions>({
         google: resolved.address.google,
       },
       currentTermsVersion,
+      genders: resolved.genders,
       honorifics: resolved.honorifics,
       locales: siteLocales,
       tiers: resolved.tiers,

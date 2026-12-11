@@ -95,18 +95,14 @@ const subscriptions = (tags: CollectionSlug): Field => ({
 })
 
 /**
- * Confirmation and unsubscribe tokens: bearer capabilities, since a
- * subscriber may have no account. Never derived from the email, the row id
- * or a hash of either (a derivable token lets anyone who can guess an
- * address unsubscribe that person, or confirm a subscription they never
- * asked for), and always from a CSPRNG.
+ * The confirmation token: a bearer capability, since a subscriber may have
+ * no account, from a CSPRNG and stored as its SHA-256. The unsubscribe link
+ * is signed, not stored (`unsubscribeToken` in `lib/tokens.ts`).
  *
  * Hidden, as Payload hides its own reset and verification tokens: no read
- * returns them, not even one past access that populates the row onto
- * another document. The endpoints that redeem them query with
- * `overrideAccess`, and the code that mails a token or checks for one reads
- * it with `showHiddenFields`. They are read by those `manageIssueRecords`
- * answers yes for.
+ * returns it, not even one past access that populates the row onto
+ * another document. The endpoint that redeems it queries with
+ * `overrideAccess`. It is read by those `manageIssueRecords` answers yes for.
  */
 const readsTokens = canFieldLevel('manageIssueRecords')
 
@@ -115,7 +111,7 @@ const tokens: Field[] = [
     type: 'row',
     fields: [
       {
-        name: 'confirmationToken',
+        name: 'confirmationTokenHash',
         type: 'text',
         hidden: true,
         index: true,
@@ -131,16 +127,6 @@ const tokens: Field[] = [
         },
       },
     ],
-  },
-  // Long-lived, in every mailing's unsubscribe link, and never rotated on
-  // use: a link in a two-year-old email must still work, or someone who
-  // cannot opt out reports the mail as spam instead.
-  {
-    name: 'unsubscribeToken',
-    type: 'text',
-    hidden: true,
-    index: true,
-    access: { read: readsTokens },
   },
 ]
 

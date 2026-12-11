@@ -1,6 +1,10 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refusalResponse } from '@pravahaone/shared/payload'
+import {
+  hashToken,
+  readJsonBody,
+  refusalResponse,
+} from '@pravahaone/shared/payload'
 
 import { undoLinkLive } from '../../account/email-change-revert'
 
@@ -41,7 +45,7 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
     // closed must still find the row so the answer is idempotent.
     const found = await payload.find({
       collection: 'users',
-      where: { deletionToken: { equals: token } },
+      where: { deletionTokenHash: { equals: hashToken(token) } },
       depth: 0,
       limit: 1,
       pagination: false,
@@ -73,13 +77,13 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
     // Idempotent rather than an error: the link may already have been used
     // (a second click, or a mail client that fetched it).
     if (owner.deletedAt) {
-      if (owner.deletionToken || owner.deletionTokenExpiresAt) {
+      if (owner.deletionTokenHash || owner.deletionTokenExpiresAt) {
         await payload.update({
           collection: 'users',
           id: owner.id,
           data: {
             deletionRequestedAt: null,
-            deletionToken: null,
+            deletionTokenHash: null,
             deletionTokenExpiresAt: null,
           },
           depth: 0,
@@ -109,7 +113,7 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
       data: {
         deletedAt: now,
         deletionRequestedAt: null,
-        deletionToken: null,
+        deletionTokenHash: null,
         deletionTokenExpiresAt: null,
       },
       depth: 0,

@@ -115,7 +115,11 @@ describe('the data-URL field', () => {
   it('refuses at config a type it cannot recognize by content', () => {
     expect(() =>
       dataURLField({ name: 'logo', mimeTypes: ['image/svg+xml'] as never }),
-    ).toThrow(/cannot recognize by content/)
+    ).toThrow(
+      new Error(
+        'dataURLField: "logo" cannot recognize image/svg+xml by content; use image/png, image/jpeg, image/webp.',
+      ),
+    )
   })
 
   it("runs a new file through the app's normalize and checks its result again", async () => {

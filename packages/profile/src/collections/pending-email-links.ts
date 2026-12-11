@@ -60,12 +60,12 @@ export const PendingEmailLinks: CollectionConfig = {
       },
     },
     {
-      name: 'token',
+      name: 'tokenHash',
       type: 'text',
       required: true,
       unique: true,
       index: true,
-      // The owner reads the row, never the bearer value that redeems it.
+      // The SHA-256 of the mailed token. The owner reads the row, never this.
       access: { read: manageCredentialsFieldLevel },
       admin: {
         description: tr('profile:pendingLinkTokenDescription'),

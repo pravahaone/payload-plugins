@@ -113,7 +113,7 @@ export const dataURLField = ({
   )
   if (unknown.length > 0) {
     throw new Error(
-      `dataURLField: "${name}" allows ${unknown.join(', ')}, which it cannot recognize by content; it takes ${DATA_URL_TYPES.join(', ')}.`,
+      `dataURLField: "${name}" cannot recognize ${unknown.join(', ')} by content; use ${DATA_URL_TYPES.join(', ')}.`,
     )
   }
   const worded = (refusal: Refusal, req: Pick<PayloadRequest, 't'>) =>

@@ -438,7 +438,7 @@ const expectNoAccount = (body: unknown) => {
   for (const key of [
     'grants',
     'emailVerified',
-    'deletionToken',
+    'deletionTokenHash',
     'birthdate',
     'addresses',
   ]) {
@@ -1756,7 +1756,7 @@ describe('what an endpoint answers with', () => {
       id: member.id,
       data: {
         deletionRequestedAt: new Date().toISOString(),
-        deletionToken: token,
+        deletionTokenHash: token,
         deletionTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       } as never,
       overrideAccess: true,
@@ -1871,7 +1871,7 @@ describe('what an endpoint answers with', () => {
       overrideAccess: true,
     })
     expect(populated.customer).toMatchObject({ id: member.id })
-    expect(populated.customer).not.toHaveProperty('deletionToken')
+    expect(populated.customer).not.toHaveProperty('deletionTokenHash')
   })
 })
 

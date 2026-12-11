@@ -5,6 +5,7 @@ import type {
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
+import { hashToken } from '@pravahaone/shared/payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
 import { emailLocaleFor } from '../email/context'
@@ -74,7 +75,7 @@ export const findLiveAddEmailLink = async (
 
   const found = await payload.find({
     collection: 'pending-email-links',
-    where: { token: { equals: token } },
+    where: { tokenHash: { equals: hashToken(token) } },
     depth: 0,
     limit: 1,
     pagination: false,

@@ -18,7 +18,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     deathDateDescription:
       'La fecha en que falleció la persona, si se conoce, según la comunique el personal o la familia. Distinta de memorializedAt (cuando el personal ejecutó la acción de cuenta conmemorativa, arriba), que puede ser días o semanas después.',
     deletionRequestedAtDescription:
-      'Se establece cuando el titular de la cuenta solicita cerrarla por sí mismo, y se borra al cancelar o al confirmar. Es solo un indicador visible para el personal: la capacidad real está en deletionToken.',
+      'Se establece cuando el titular de la cuenta solicita cerrarla por sí mismo, y se borra al cancelar o al confirmar. Es solo un indicador visible para el personal: la capacidad real está en deletionTokenHash.',
     documentCategoryDescription:
       '“Recibo fiscal” lo establece automáticamente la tarea de la carta anual, o el personal al incorporar una carta histórica escaneada. Todo lo demás queda como “General”.',
     documentCategoryGeneral: 'General',

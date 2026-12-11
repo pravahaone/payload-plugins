@@ -6,6 +6,7 @@ import { hardSuppressionOf } from '../../lib/suppress'
 import {
   confirmationExpiry,
   createToken,
+  hashToken,
   withinResubscribeCooldown,
 } from '../../lib/tokens'
 import { defaultLocaleOf, isSiteLocale } from '../../locales'
@@ -102,9 +103,6 @@ export const subscribeEndpoint: Endpoint = {
         limit: 1,
         pagination: false,
         overrideAccess: true,
-        // Whether an unsubscribe token is already held, which is hidden
-        // from every other read.
-        showHiddenFields: true,
       })
 
       const now = new Date().toISOString()
@@ -157,7 +155,7 @@ export const subscribeEndpoint: Endpoint = {
 
       const tokens = {
         confirmationExpiresAt: confirmationExpiry(),
-        confirmationToken,
+        confirmationTokenHash: hashToken(confirmationToken),
       }
       if (subscriber) {
         await payload.update({
@@ -169,9 +167,6 @@ export const subscribeEndpoint: Endpoint = {
             // Only a blank is filled; a name the person set is never
             // overwritten.
             ...(subscriber.name || !name ? {} : { name }),
-            ...(subscriber.unsubscribeToken
-              ? {}
-              : { unsubscribeToken: createToken() }),
           },
           depth: 0,
           overrideAccess: true,
@@ -186,7 +181,6 @@ export const subscribeEndpoint: Endpoint = {
             ...(name ? { name } : {}),
             preferredLocale: locale,
             subscriptions,
-            unsubscribeToken: createToken(),
           },
           depth: 0,
           overrideAccess: true,

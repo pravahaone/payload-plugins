@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
 /**
  * Returns a new bearer token, for a link that acts without a session: 32
@@ -8,6 +8,14 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
  * id, a hash of either).
  */
 export const createToken = (): string => randomBytes(32).toString('base64url')
+
+/**
+ * What is stored for a bearer token: its SHA-256, hex. A copy of the
+ * database then holds no working link; a presented token is hashed and
+ * looked up. A plain hash is enough for 256 random bits.
+ */
+export const hashToken = (token: string): string =>
+  createHash('sha256').update(token).digest('hex')
 
 /**
  * Whether a presented secret (a token, a signed tag, a header) is the one

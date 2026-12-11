@@ -1,6 +1,10 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refusalResponse } from '@pravahaone/shared/payload'
+import {
+  hashToken,
+  readJsonBody,
+  refusalResponse,
+} from '@pravahaone/shared/payload'
 
 import { isMergeRequestDead } from '../../account/merge-requests'
 import type { UserMergeRequest } from '../../types'
@@ -89,15 +93,17 @@ export const confirmMergeRequestEndpoint: Endpoint = {
 
     const now = Date.now()
 
+    const tokenHash = hashToken(token)
+
     const survivorTokenValid =
-      mergeRequest.survivorToken &&
-      token === mergeRequest.survivorToken &&
+      mergeRequest.survivorTokenHash &&
+      tokenHash === mergeRequest.survivorTokenHash &&
       mergeRequest.survivorTokenExpiresAt &&
       new Date(mergeRequest.survivorTokenExpiresAt).getTime() > now
 
     const loserTokenValid =
-      mergeRequest.loserToken &&
-      token === mergeRequest.loserToken &&
+      mergeRequest.loserTokenHash &&
+      tokenHash === mergeRequest.loserTokenHash &&
       mergeRequest.loserTokenExpiresAt &&
       new Date(mergeRequest.loserTokenExpiresAt).getTime() > now
 

@@ -31,5 +31,5 @@ export {
 } from './revalidate'
 export { sideEffectsDisabled } from './side-effects'
 export { createStampPublicIdHook, derivePublicId } from './stamp-public-id'
-export { confirmationExpiry, createToken, safeEqual } from './tokens'
+export { confirmationExpiry, createToken, hashToken, safeEqual } from './tokens'
 export { withTransaction } from './with-transaction'

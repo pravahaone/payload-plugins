@@ -397,7 +397,7 @@ describe('mergeUsers, users.emails: always folded in as secondary', () => {
               id: 'e1',
               address: 'l@x.com',
               isPrimary: true,
-              revertToken: 'tok',
+              revertTokenHash: 'tok',
               revertTokenExpiresAt: '2099-01-01T00:00:00.000Z',
             },
             {
@@ -425,7 +425,7 @@ describe('mergeUsers, users.emails: always folded in as secondary', () => {
         expect.objectContaining({
           address: 'l@x.com',
           isPrimary: false,
-          revertToken: null,
+          revertTokenHash: null,
           revertTokenExpiresAt: null,
         }),
         expect.objectContaining({
