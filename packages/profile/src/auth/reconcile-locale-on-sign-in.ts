@@ -1,6 +1,6 @@
 import type { BasePayload } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../lib/locales'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 /**
  * Resets a signing-in user's `preferredLocale` to `defaultLocale` where it is

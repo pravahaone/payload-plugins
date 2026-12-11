@@ -1,24 +1,18 @@
-import type { LabelFunction } from 'payload'
+import { labelHelpers } from '@pravahaone/shared/payload'
 
 import { translations, type PublicationTranslationKeys } from './index'
 import type { PluginDefaultTranslationsObject } from './types'
 
+const labels = labelHelpers<
+  PublicationTranslationKeys,
+  PluginDefaultTranslationsObject
+>(translations)
+
 /** Returns a label or a description function, read at render time. */
-export const tr =
-  (key: PublicationTranslationKeys) =>
-  ({ t }: Pick<Parameters<LabelFunction>[0], 't'>): string =>
-    t(key as never)
+export const { tr } = labels
 
 /** Returns one string per language, for a slot Payload takes as a record. */
-const everyLanguage = (
-  pick: (file: PluginDefaultTranslationsObject) => string,
-): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(translations).map(([language, { translations: file }]) => [
-      language,
-      pick(file),
-    ]),
-  )
+const { everyLanguage } = labels
 
 /**
  * The admin panel group the plugin's collections sit under, per language: a

@@ -130,18 +130,13 @@ const readPayer = async ({
 }: Args & { payment: IncomingPaymentRow }): Promise<PayerReading> => {
   const identity = payment.payer?.identity
   if (identity) {
-    const { docs } = await payload.find({
+    const pairing = (await payload.findOne({
       collection: PAYER_PAIRINGS_SLUG,
       depth: 0,
-      limit: 1,
-      pagination: false,
       overrideAccess: true,
       req,
       where: { identity: { equals: identity } },
-    })
-    const pairing = docs[0] as
-      | { intermediary?: boolean | null; member?: unknown }
-      | undefined
+    })) as { intermediary?: boolean | null; member?: unknown } | null
     if (pairing?.intermediary) {
       return { intermediary: true, member: null, via: null }
     }
@@ -438,11 +433,9 @@ export const recordIncomingPayments = async ({
     const referenceKey = referenceKeyOf(row.reference)
     if (!referenceKey) return false
     const at = new Date(row.receivedAt).getTime()
-    const { docs } = await payload.find({
+    const twin = (await payload.findOne({
       collection: INCOMING_PAYMENTS_SLUG,
       depth: 0,
-      limit: 1,
-      pagination: false,
       overrideAccess: true,
       req,
       where: {
@@ -464,8 +457,7 @@ export const recordIncomingPayments = async ({
           },
         ],
       },
-    })
-    const twin = docs[0] as { id: number | string } | undefined
+    })) as { id: number | string } | null
     if (twin) {
       payload.logger.info({
         msg: `payment: ${source} ${row.key} is the payment ${String(twin.id)} another source recorded; left out`,
@@ -769,18 +761,15 @@ export const voidIncomingPayment = async ({
 }: Args & { key: string; source: string }): Promise<
   'none' | 'raised' | 'set-aside'
 > => {
-  const { docs } = await payload.find({
+  const payment = (await payload.findOne({
     collection: INCOMING_PAYMENTS_SLUG,
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
     where: {
       and: [{ source: { equals: source } }, { sourceKey: { equals: key } }],
     },
-  })
-  const payment = docs[0] as
+  })) as
     | (IncomingPaymentRow & {
         allocations?:
           | {
@@ -793,7 +782,7 @@ export const voidIncomingPayment = async ({
           | null
         status?: string
       })
-    | undefined
+    | null
   if (!payment) return 'none'
   const allocations = payment.allocations ?? []
   const targets = allocationTargetsOf(payload)
@@ -1102,16 +1091,13 @@ const applyAllocation = async ({
 
     const identity = payment.payer?.identity
     if (user && remember && member && identity) {
-      const { docs } = await payload.find({
+      const known = (await payload.findOne({
         collection: PAYER_PAIRINGS_SLUG,
         depth: 0,
-        limit: 1,
-        pagination: false,
         overrideAccess: true,
         req,
         where: { identity: { equals: identity } },
-      })
-      const known = docs[0] as { intermediary?: boolean | null } | undefined
+      })) as { intermediary?: boolean | null } | null
       if (known?.intermediary) {
         throw new APIError(
           'This payer is an intermediary and is never paired with a member.',

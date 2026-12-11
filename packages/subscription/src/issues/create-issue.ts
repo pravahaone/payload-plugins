@@ -2,9 +2,9 @@ import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest, TypedLocale } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import { SEND_ISSUE_TASK } from '../jobs/send-issue'
-import { defaultLocaleOf } from '../locales'
 import type { ResolvedSubscriptionOptions } from '../options'
 import { ISSUES_SLUG } from '../slugs'
 import type { Issue } from '../types'

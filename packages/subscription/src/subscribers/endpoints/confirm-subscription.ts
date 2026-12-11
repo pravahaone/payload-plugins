@@ -1,9 +1,13 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refusalResponse } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  refusalResponse,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
 import { clearSoftSuppression } from '../../lib/suppress'
-import { isSiteLocale } from '../../locales'
+import { hashToken } from '../../lib/tokens'
 import { SUBSCRIBERS_SLUG } from '../../slugs'
 import type { Subscriber } from '../../types'
 import { findAccounts, stopsMail } from '../accounts'
@@ -36,17 +40,13 @@ export const confirmSubscriptionEndpoint: Endpoint = {
 
     if (!token) return invalid()
 
-    const found = await payload.find({
-      collection: SUBSCRIBERS_SLUG,
-      where: { confirmationToken: { equals: token } },
-      depth: 0,
-      limit: 1,
-      pagination: false,
-      overrideAccess: true,
-    })
-
     // The module's type, so a site with no generated types gets its fallback.
-    const subscriber = found.docs[0] as Subscriber | undefined
+    const subscriber = (await payload.findOne({
+      collection: SUBSCRIBERS_SLUG,
+      where: { confirmationTokenHash: { equals: hashToken(token) } },
+      depth: 0,
+      overrideAccess: true,
+    })) as Subscriber | null
 
     if (!subscriber) return invalid()
 
@@ -84,7 +84,7 @@ export const confirmSubscriptionEndpoint: Endpoint = {
       data: {
         // Single use: neither a replay nor an archived mail confirms again.
         confirmationExpiresAt: null,
-        confirmationToken: null,
+        confirmationTokenHash: null,
         // The language chosen on the confirmation page, if any.
         ...(isSiteLocale(payload, body.locale)
           ? { preferredLocale: body.locale }

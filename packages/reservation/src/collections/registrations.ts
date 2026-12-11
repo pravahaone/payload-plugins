@@ -240,6 +240,7 @@ export const registrations = ({
         {
           name: 'checkInCode',
           type: 'text',
+          label: tr('reservation:registrations.checkInCodeLabel'),
           index: true,
           access: { update: () => false },
           admin: {

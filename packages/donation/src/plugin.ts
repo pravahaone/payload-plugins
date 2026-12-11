@@ -14,6 +14,7 @@ import {
   requirePermissions,
   requireRecipients,
   warnWithoutTransactions,
+  withOverride,
 } from '@pravahaone/shared/payload'
 
 import { refuseWhileItReceiptsDonations } from './collections/donation-receipt'
@@ -32,7 +33,6 @@ import {
   DEFAULT_ACCOUNT_PATH,
   donationOptionsStore,
   resolveDonationOptions,
-  withOverride,
   type DonationOptions,
 } from './options'
 import { DONATION_PERMISSIONS } from './roles'
@@ -109,8 +109,13 @@ export const donationPlugin = definePlugin<DonationOptions>({
 
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      await withOverride(donations(resolved), resolved.overrides.donations),
       await withOverride(
+        'donation',
+        donations(resolved),
+        resolved.overrides.donations,
+      ),
+      await withOverride(
+        'donation',
         recurringDonations(resolved),
         resolved.overrides.recurringDonations,
       ),

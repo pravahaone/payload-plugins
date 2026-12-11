@@ -1,6 +1,7 @@
 import type { Payload, TypedLocale, Where } from 'payload'
 
-import { siteLocaleCodesOf } from '../locales'
+import { siteLocaleCodesOf } from '@pravahaone/shared/payload'
+
 import {
   searchableEntries,
   searchableEntry,

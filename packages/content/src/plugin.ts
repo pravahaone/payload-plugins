@@ -12,6 +12,7 @@ import {
   PLUGIN_ORDER,
   requirePermissions,
   requireRecipients,
+  withOverride,
 } from '@pravahaone/shared/payload'
 
 import { canRecords, draftsOrPublished, publishGated } from './access'
@@ -70,7 +71,7 @@ import {
 import { formBuilder } from './plugins/form-builder'
 import { redirects } from './plugins/redirects'
 import { seo } from './plugins/seo'
-import { withOverride, type EditorialRecordsConfig } from './records/options'
+import type { EditorialRecordsConfig } from './records/options'
 import { editorialRecords, sanitizeOptions } from './records/plugin'
 import { contentRegistry, registerAfterPlugins } from './registry'
 import { CONTENT_PERMISSIONS } from './roles'
@@ -188,6 +189,7 @@ export const contentPlugin = definePlugin<ContentOptions>({
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
       await withOverride(
+        'content',
         pages({
           blocks: blocksOf(payloadConfig, 'page', under, blocks),
           slugs,
@@ -195,6 +197,7 @@ export const contentPlugin = definePlugin<ContentOptions>({
         overrides.pages,
       ),
       await withOverride(
+        'content',
         posts({
           blocks: blocksOf(payloadConfig, 'post', under, blocks),
           byline: resolved.byline.posts,
@@ -203,13 +206,15 @@ export const contentPlugin = definePlugin<ContentOptions>({
         }),
         overrides.posts,
       ),
-      await withOverride(tags(slugs), overrides.tags),
+      await withOverride('content', tags(slugs), overrides.tags),
       await withOverride(
+        'content',
         legalDocuments(slugs, { policy: Boolean(resolved.legal.policy) }),
         overrides.legalDocuments,
       ),
-      await withOverride(albums(slugs), overrides.albums),
+      await withOverride('content', albums(slugs), overrides.albums),
       await withOverride(
+        'content',
         albumPhotos({ slugs, staticDir: resolved.albums.staticDir }),
         overrides.albumPhotos,
       ),

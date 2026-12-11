@@ -81,16 +81,13 @@ export const requestMergeEndpoint: Endpoint = {
       )
     }
 
-    const loserSearch = await payload.find({
+    const loser = (await payload.findOne({
       collection: 'users',
       where: { email: { equals: loserEmail } },
       depth: 0,
-      limit: 1,
-      pagination: false,
       overrideAccess: true,
       req,
-    })
-    const loser = loserSearch.docs[0] as User | undefined
+    })) as User | null
 
     if (!loser) {
       return Response.json(
@@ -99,7 +96,7 @@ export const requestMergeEndpoint: Endpoint = {
       )
     }
 
-    const existing = await payload.find({
+    const existingRequest = (await payload.findOne({
       collection: 'user-merge-requests',
       where: {
         and: [
@@ -115,13 +112,9 @@ export const requestMergeEndpoint: Endpoint = {
         ],
       },
       depth: 0,
-      limit: 1,
-      pagination: false,
       overrideAccess: true,
       req,
-    })
-
-    const existingRequest = existing.docs[0] as UserMergeRequest | undefined
+    })) as UserMergeRequest | null
 
     if (existingRequest) {
       // Self-healing expiry, not a refusal. A `pending` request whose

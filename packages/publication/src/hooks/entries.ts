@@ -30,6 +30,9 @@ export const markPublicationStale: CollectionAfterChangeHook<
     id: publicationId,
     data: { epubStale: true },
     context: { publicationSkip: true },
+    // Nothing populated: a populate runs on the outer request, past the
+    // isolated context.
+    depth: 0,
     overrideAccess: true,
     req: isolateObjectProperty(req, 'context'),
   })) as Publication

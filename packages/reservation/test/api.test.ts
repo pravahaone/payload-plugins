@@ -2,13 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   cancelRegistration,
+  checkInRegistrationByCode,
   openEvents,
   recordCheckInPayment,
+  recordCheckInWaiver,
   requestStay,
   startCheckout,
   staysOf,
   undoCheckIn,
 } from '../src/api'
+import {
+  checkInByCodeEndpoint,
+  checkInPaymentEndpoint,
+  checkInWaiverEndpoint,
+} from '../src/endpoints/check-in'
 
 type Call = { init?: RequestInit; url: string }
 
@@ -97,6 +104,21 @@ describe('the requests', () => {
       amount: 1250,
       method: 'cash',
     })
+  })
+
+  it('calls the check-in endpoints at the paths they are mounted on', async () => {
+    vi.stubGlobal('fetch', answer(200, { id: 4 }))
+    await checkInRegistrationByCode('RSV-CODE', 'en')
+    await recordCheckInPayment(4, { amount: 100, method: 'cash' })
+    await recordCheckInWaiver(4, { locale: 'en' })
+    const mounted = [
+      checkInByCodeEndpoint.path.replace(':code', 'RSV-CODE'),
+      checkInPaymentEndpoint.path.replace(':id', '4'),
+      checkInWaiverEndpoint.path.replace(':id', '4'),
+    ]
+    expect(
+      calls.map(({ url }) => new URL(url, 'http://site.example').pathname),
+    ).toEqual(mounted.map((path) => `/api/registrations${path}`))
   })
 
   it('answers a checkout with the page to go to, and a refusal otherwise', async () => {

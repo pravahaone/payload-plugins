@@ -1,9 +1,13 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  refuse,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
 import { checkInGuestsAnywhere, checkInGuestsAt } from '../access/predicates'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { notYourEvent } from '../server/check-in'
 import { checkInAnswer } from '../server/check-in-answer'
 import { validateParty } from '../server/party'

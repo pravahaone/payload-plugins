@@ -88,7 +88,7 @@ export const nobody: Access = () => false
 
 /**
  * The day-of acts, somewhere: check in, take money at the desk, register a
- * walk-in; which events' desks is `checkInGuestsAt`'s. Callers ask these
+ * walk-in; at which events is `checkInGuestsAt`'s. Callers ask these
  * capability checks and never a role.
  */
 export const checkInGuestsAnywhere = (req: Req): boolean =>
@@ -161,10 +161,11 @@ const checkInStaffOf = async (
 }
 
 /**
- * Whether the request's user works this event's desk: whoever looks after bookings works every desk, an
- * event coordinator those of their locations' events, and a desk holder
- * those of the events at the locations their grant names, narrowed to the
- * event's `checkInStaff` when it names anyone.
+ * Returns whether the request's user may check guests in at this event: whoever
+ * manages bookings at every event, an event coordinator at their locations'
+ * events, and a holder of `checkInGuestsAt` at the events of the locations
+ * their grant names, narrowed to the event's `checkInStaff` when it names
+ * anyone.
  */
 export const checkInGuestsAt = async (
   req: Req,

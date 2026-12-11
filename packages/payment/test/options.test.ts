@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import { withOverride } from '@pravahaone/shared/payload'
+
 import { EXAMPLE_BANK } from '../dev/bank'
 import { incomingPayments } from '../src/inbox/incoming-payments'
-import { resolvePaymentOptions, withOverride } from '../src/options'
+import { resolvePaymentOptions } from '../src/options'
 
 const access = {
   managePaymentInstructions: () => false,
@@ -92,16 +94,20 @@ describe('an override', () => {
   const reports = { fields: [], slug: 'payment-reports' }
 
   it("returns the collection as the app's function would have it", async () => {
-    const changed = await withOverride(reports, ({ defaultCollection }) => ({
-      ...defaultCollection,
-      admin: { group: 'Money' },
-    }))
+    const changed = await withOverride(
+      'payment',
+      reports,
+      ({ defaultCollection }) => ({
+        ...defaultCollection,
+        admin: { group: 'Money' },
+      }),
+    )
     expect(changed.admin?.group).toBe('Money')
   })
 
   it('refuses one that renames the collection', async () => {
     await expect(
-      withOverride(reports, ({ defaultCollection }) => ({
+      withOverride('payment', reports, ({ defaultCollection }) => ({
         ...defaultCollection,
         slug: 'reports',
       })),

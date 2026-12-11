@@ -100,14 +100,18 @@ export const legalEntities = (
       },
     },
     {
+      // Any country's tax number; one for an entity in the United States
+      // is its EIN, held to that form.
       name: 'taxId',
       type: 'text',
+      maxLength: 50,
       admin: {
         description: tr('location:taxIdDescription'),
-        placeholder: '12-3456789',
       },
-      validate: ((value, { req }) =>
+      validate: ((value, { req, siblingData }) =>
         !value ||
+        (siblingData as { mailingAddress?: { country?: unknown } })
+          ?.mailingAddress?.country !== 'US' ||
         /^\d{2}-\d{7}$/.test(value) ||
         req.t('location:taxIdInvalidUs' as never)) as TextFieldSingleValidation,
     },

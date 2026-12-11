@@ -12,10 +12,6 @@ import { locationOptions, locationPagesMode } from '../options'
 import { LOCATIONS_SLUG } from '../slugs'
 import type { Location, RelatedDocuments } from '../types'
 
-/** The site's default locale, from the Payload config. */
-const defaultLocaleOf = (payload: Payload): string =>
-  payload.config.localization ? payload.config.localization.defaultLocale : 'en'
-
 export type LocationLink = {
   city?: string
   /**
@@ -53,7 +49,6 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
     const result = await payload.find({
       collection: LOCATIONS_SLUG,
       depth: 0,
-      fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
       limit: 100,
       locale: locale as TypedLocale,
       pagination: false,
@@ -89,7 +84,7 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
    * Which of these locations have a landing page: every one in `module`
    * mode; in `tree` mode, those with a published page at
    * `locations/<slug>` (the slug is held to the location's), read as a
-   * visitor reads and in the default language as the fallback.
+   * visitor reads, with the app's fallback language.
    */
   const landingPages = async (
     payload: Payload,
@@ -104,7 +99,6 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
       collection: PAGES,
       depth: 0,
       draft: false,
-      fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
       limit: slugs.length,
       locale: locale as TypedLocale,
       overrideAccess: false,
@@ -145,19 +139,16 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
     slug: string
   }): Promise<Location | null> => {
     const payload = await getPayload()
-    const result = await payload.find({
+    const result = await payload.findOne({
       collection: LOCATIONS_SLUG,
-      fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
-      limit: 1,
       locale: locale as TypedLocale,
       overrideAccess: false,
-      pagination: false,
       where: {
         active: { equals: true },
         slug: { equals: slug },
       },
     })
-    return (result.docs[0] as Location | undefined) ?? null
+    return result as Location | null
   }
 
   /**

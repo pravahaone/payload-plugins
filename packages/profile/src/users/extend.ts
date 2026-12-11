@@ -144,7 +144,7 @@ const preferenceFields = (locales: readonly string[]): Field[] => [
     type: 'select',
     defaultValue: 'email',
     options: [
-      { label: tr('profile:twoFactorOtpChannelEmail'), value: 'email' },
+      { label: ({ t }) => t('general:email'), value: 'email' },
       { label: tr('profile:twoFactorOtpChannelSms'), value: 'sms' },
     ],
     admin: {

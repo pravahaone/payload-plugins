@@ -16,7 +16,7 @@ export const nameFields = (): Field[] => [
   {
     name: 'name',
     type: 'text',
-    label: tr('content:name'),
+    label: ({ t }) => t('general:name'),
     localized: true,
     required: true,
   },
@@ -75,7 +75,11 @@ export const addressField = (): Field => ({
   admin: { description: tr('content:addressDescription') },
 })
 
-/** A pin: decimal degrees, both or neither. */
+/**
+ * Builds the coordinates field: latitude and longitude in decimal degrees,
+ * both or neither. Not the fields plugin's own, whose entry needs
+ * `lib-address`, which an app with records need not install.
+ */
 export const coordinatesField = (): GroupField => ({
   name: 'coordinates',
   type: 'group',
@@ -88,14 +92,16 @@ export const coordinatesField = (): GroupField => ({
         {
           name: 'latitude',
           type: 'number',
-          label: tr('content:latitude'),
+          label: ({ t }) => t('fields:latitude'),
+          admin: { step: 0.000001 },
           min: -90,
           max: 90,
         },
         {
           name: 'longitude',
           type: 'number',
-          label: tr('content:longitude'),
+          label: ({ t }) => t('fields:longitude'),
+          admin: { step: 0.000001 },
           min: -180,
           max: 180,
         },

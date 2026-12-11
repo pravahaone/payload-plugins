@@ -18,6 +18,7 @@ import {
 import { currencyOf, reservationOptions } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, EventSession, Registration } from '../types'
+import { keepingContext } from './keeping-context'
 import { lodgingFor, type LodgingRequest } from './lodging'
 import { reasonPastLargestParty, requireNames, type Gender } from './party'
 import { pricingRefusal } from './pricing-refusal'
@@ -286,18 +287,15 @@ export const placeRegistration = async ({
       : !placedByStaff && guest?.email
         ? { 'guest.email': { equals: guest.email } }
         : null
-    const existing = holder
-      ? await req.payload.find({
+    const previous = holder
+      ? await req.payload.findOne({
           collection: REGISTRATIONS_SLUG,
           depth: 0,
-          limit: 1,
           overrideAccess: true,
-          pagination: false,
           req,
           where: { and: [{ event: { equals: event.id } }, holder] },
         })
       : null
-    const previous = existing?.docs[0]
     if (previous && previous.status !== 'cancelled') {
       throw refuse(
         409,
@@ -360,25 +358,32 @@ export const placeRegistration = async ({
     }
     const placed = (
       previous
-        ? await req.payload.update({
-            collection: REGISTRATIONS_SLUG,
-            id: previous.id,
-            context: {
-              placingRegistration: true,
-              restampWaiver: true,
-              skipRegistrationHooks: true,
-            },
-            data: data as never,
-            overrideAccess: true,
-            req: isolateObjectProperty(req, 'context'),
-          })
-        : await req.payload.create({
-            collection: REGISTRATIONS_SLUG,
-            context: { placingRegistration: true, skipRegistrationHooks: true },
-            data: data as never,
-            overrideAccess: true,
-            req: isolateObjectProperty(req, 'context'),
-          })
+        ? await keepingContext(req, () =>
+            req.payload.update({
+              collection: REGISTRATIONS_SLUG,
+              id: previous.id,
+              context: {
+                placingRegistration: true,
+                restampWaiver: true,
+                skipRegistrationHooks: true,
+              },
+              data: data as never,
+              overrideAccess: true,
+              req: isolateObjectProperty(req, 'context'),
+            }),
+          )
+        : await keepingContext(req, () =>
+            req.payload.create({
+              collection: REGISTRATIONS_SLUG,
+              context: {
+                placingRegistration: true,
+                skipRegistrationHooks: true,
+              },
+              data: data as never,
+              overrideAccess: true,
+              req: isolateObjectProperty(req, 'context'),
+            }),
+          )
     ) as Registration
     return placed
   })

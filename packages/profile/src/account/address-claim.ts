@@ -36,18 +36,14 @@ const pastRecoveryWindow = (
 
 /** Returns the account a value belongs to, closed ones included. */
 const holderOf = async ({ payload, req }: Claim, where: Where) =>
-  (
-    await payload.find({
-      collection: 'users',
-      depth: 0,
-      limit: 1,
-      overrideAccess: true,
-      pagination: false,
-      req,
-      trash: true,
-      where,
-    })
-  ).docs[0] as undefined | User
+  (await payload.findOne({
+    collection: 'users',
+    depth: 0,
+    overrideAccess: true,
+    req,
+    trash: true,
+    where,
+  })) as null | User
 
 /**
  * Releases what a closed account holds once its hold has lapsed and
@@ -56,7 +52,7 @@ const holderOf = async ({ payload, req }: Claim, where: Where) =>
  */
 const releaseLapsed = async (
   { payload }: Claim,
-  holder: undefined | User,
+  holder: null | undefined | User,
   what: string,
   release: (holder: User) => Promise<unknown>,
   keeps?: (holder: User) => Promise<boolean>,

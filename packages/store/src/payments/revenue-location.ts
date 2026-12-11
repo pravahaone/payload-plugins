@@ -27,18 +27,16 @@ export const resolveRevenueLocation = async (
     return pickupLocation.slug
   }
   const id = idOf(pickupLocation)
-  const { docs } = await payload
-    .find({
+  const location = await payload
+    .findOne({
       collection: LOCATIONS_SLUG,
       depth: 0,
-      limit: 1,
       overrideAccess: true,
-      pagination: false,
       req,
       select: { slug: true },
       where:
         id === undefined ? { main: { equals: true } } : { id: { equals: id } },
     })
-    .catch(() => ({ docs: [] }))
-  return (docs[0] as undefined | { slug?: null | string })?.slug ?? undefined
+    .catch(() => null)
+  return (location as null | { slug?: null | string })?.slug ?? undefined
 }

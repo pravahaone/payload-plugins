@@ -39,7 +39,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'A qué suscriptores llegó: personas con una suscripción confirmada a cualquiera de estas etiquetas, menos las excluidas.',
     'issues.titleDescription':
       'El asunto en el idioma predeterminado del sitio, cuando se creó la edición.',
-    'status.cancel': 'Cancelar',
     'status.cancelled': 'Cancelado. No se enviará nada.',
     'status.counting': 'Enviando: contando a quién va…',
     'status.couldNotCancel': 'No se pudo cancelar.',

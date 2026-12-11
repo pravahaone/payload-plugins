@@ -114,11 +114,9 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
       }
       // One pending transaction per cart, repriced in place when the
       // customer changes their mind before placing the order.
-      const found = await req.payload.find({
+      const pending = await req.payload.findOne({
         collection: transactionsSlug as 'transactions',
         depth: 0,
-        limit: 1,
-        pagination: false,
         req,
         sort: '-createdAt',
         where: {
@@ -131,7 +129,6 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
         },
         overrideAccess: true,
       })
-      const pending = found.docs[0]
       const transaction = pending
         ? await req.payload.update({
             collection: transactionsSlug as 'transactions',

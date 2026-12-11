@@ -1,24 +1,18 @@
-import type { LabelFunction } from 'payload'
+import { labelHelpers } from '@pravahaone/shared/payload'
 
 import { translations, type ContentTranslationKeys } from './index'
 import type { PluginDefaultTranslationsObject } from './types'
 
+const labels = labelHelpers<
+  ContentTranslationKeys,
+  PluginDefaultTranslationsObject
+>(translations)
+
 /** A label or a description, read at render time. */
-export const tr =
-  (key: ContentTranslationKeys) =>
-  ({ t }: Pick<Parameters<LabelFunction>[0], 't'>): string =>
-    t(key as never)
+export const { tr } = labels
 
 /** One string in every language, for a slot Payload takes as a record. */
-export const everyLanguage = (
-  pick: (file: PluginDefaultTranslationsObject) => string,
-): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(translations).map(([language, { translations: file }]) => [
-      language,
-      pick(file),
-    ]),
-  )
+export const { everyLanguage } = labels
 
 /** The panel group the albums and their photos sit under, per language. */
 export const albumsGroupLabel = everyLanguage((s) => s.content['albums.group'])

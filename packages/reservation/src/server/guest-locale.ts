@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+
 import type { Registration } from '../types'
 
 /**

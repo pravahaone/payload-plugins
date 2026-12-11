@@ -1,13 +1,12 @@
 import type { FlattenedJoinField, Payload, TypedLocale, Where } from 'payload'
 
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { publishedWhere, defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import {
   albumPhotosSlugOf,
   albumsSlugOf,
   manageAlbumsOrAddPhotos,
 } from '../collections/albums/access'
-import { defaultLocaleOf } from '../locales'
 import type { Album, AlbumPhoto } from '../types'
 
 /**
@@ -22,9 +21,8 @@ export type AlbumReader = {
   user: Parameters<Payload['find']>[0]['user']
 }
 
-const asReader = ({ locale, payload, user }: AlbumReader) => ({
+const asReader = ({ locale, user }: AlbumReader) => ({
   draft: false,
-  fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
   locale: locale as TypedLocale,
   overrideAccess: false,
   user,
@@ -95,16 +93,13 @@ export const readAlbum = async (
   slug: string,
 ): Promise<AlbumView | null> => {
   const { payload, user } = reader
-  const { docs } = await payload.find({
+  const album = (await payload.findOne({
     collection: albumsSlugOf({ payload }),
     ...asReader(reader),
     depth: 1,
     joins: false,
-    limit: 1,
-    pagination: false,
     where: { and: [{ slug: { equals: slug } }, publishedAlbums(reader)] },
-  })
-  const album = docs[0] as Album | undefined
+  })) as Album | null
   if (!album) return null
 
   const { docs: photos } = await payload.find({

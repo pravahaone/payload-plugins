@@ -39,9 +39,9 @@ export const manageDonations = (req: Req): boolean =>
   hasAnyPermission(req, 'manageDonations')
 
 /**
- * The ledger's rule on donations and recurring donations: a donor reads
- * their own rows; whoever reads donations or keeps the ledger reads every
- * row, and only the ledger's keeper writes. The card processor's webhook
+ * The rule on donations and recurring donations: a donor reads their own
+ * rows; whoever reads or manages donations reads every row, and only
+ * whoever manages donations writes. The card processor's webhook
  * asks nobody.
  */
 export const donationsAccess = (

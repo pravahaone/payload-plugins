@@ -80,7 +80,7 @@ export const listingBlock = (): Block => ({
             condition: (_, siblingData) => siblingData?.source === 'collection',
             width: '50%',
           },
-          label: tr('content:listing.collection'),
+          label: ({ t }) => t('general:collection'),
           validate: viewOfferedTo.collection,
         },
         {

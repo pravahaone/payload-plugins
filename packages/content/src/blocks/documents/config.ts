@@ -13,7 +13,7 @@ export const documentsBlock = (slugs: ContentSlugs): Block => ({
   interfaceName: 'DocumentsBlock',
   labels: {
     plural: tr('content:blocks.documentLists'),
-    singular: tr('content:blocks.documentList'),
+    singular: ({ t }) => t('general:documents'),
   },
   fields: [
     {
@@ -48,8 +48,8 @@ export const documentsBlock = (slugs: ContentSlugs): Block => ({
         },
       ],
       labels: {
-        plural: tr('content:blocks.documents'),
-        singular: tr('content:blocks.document'),
+        plural: ({ t }) => t('general:documents'),
+        singular: ({ t }) => t('general:document'),
       },
       minRows: 1,
     },

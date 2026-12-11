@@ -1,10 +1,15 @@
 import { APIError, type Endpoint } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  refuse,
+  requireUser,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
 import { manageBookings } from '../access/predicates'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { reservationOptions } from '../options'
 import { createBookingCheckout } from '../server/checkout'
 import { valueOfStay } from '../server/stay-value'

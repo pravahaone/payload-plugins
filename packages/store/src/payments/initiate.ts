@@ -199,11 +199,9 @@ const pendingTransactionOf = async (
   transactionsSlug: string,
   cartId: string,
 ): Promise<Transaction | undefined> => {
-  const found = await req.payload.find({
+  const found = await req.payload.findOne({
     collection: transactionsSlug as 'transactions',
     depth: 0,
-    limit: 1,
-    pagination: false,
     req,
     sort: '-createdAt',
     where: {
@@ -215,7 +213,7 @@ const pendingTransactionOf = async (
     },
     overrideAccess: true,
   })
-  return found.docs[0] as Transaction | undefined
+  return (found as null | Transaction) ?? undefined
 }
 
 /**

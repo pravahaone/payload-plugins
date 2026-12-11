@@ -26,17 +26,17 @@ const daysAgo = (days: number) =>
   new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
 
 const makePayload = (docs: unknown[]) => {
-  const find = vi.fn().mockResolvedValue({ docs })
+  const findOne = vi.fn().mockResolvedValue(docs[0] ?? null)
   const update = vi.fn().mockResolvedValue({})
 
   return {
     payload: {
       ...payloadWith(recovery),
-      find,
+      findOne,
       logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
       update,
     } as never,
-    find,
+    findOne,
     update,
   }
 }
@@ -83,11 +83,11 @@ describe('tombstone formats', () => {
 
 describe('releaseExpiredAddressClaim', () => {
   it('⚠️ looks INSIDE the trash - without which it always no-ops', () => {
-    const { payload, find } = makePayload([])
+    const { payload, findOne } = makePayload([])
 
     return releaseExpiredAddressClaim({ email: 'a@example.com', payload }).then(
       () => {
-        expect(find.mock.calls[0]![0].trash).toBe(true)
+        expect(findOne.mock.calls[0]![0].trash).toBe(true)
       },
     )
   })
@@ -180,10 +180,10 @@ describe('releaseExpiredAddressClaim', () => {
   })
 
   it('normalizes the address before looking it up', async () => {
-    const { payload, find } = makePayload([])
+    const { payload, findOne } = makePayload([])
 
     await releaseExpiredAddressClaim({ email: ' A@Example.COM ', payload })
 
-    expect(find.mock.calls[0]![0].where.email.equals).toBe('a@example.com')
+    expect(findOne.mock.calls[0]![0].where.email.equals).toBe('a@example.com')
   })
 })

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveDonationOptions, withOverride } from '../src/options'
+import { withOverride } from '@pravahaone/shared/payload'
+
+import { resolveDonationOptions } from '../src/options'
 
 const access = { manageDonations: () => false, readDonations: () => false }
 
@@ -80,20 +82,24 @@ describe('an override', () => {
   const donations = { fields: [], slug: 'donations' }
 
   it("returns the collection as the app's function would have it", async () => {
-    const changed = await withOverride(donations, ({ defaultCollection }) => ({
-      ...defaultCollection,
-      admin: { group: 'Giving' },
-    }))
+    const changed = await withOverride(
+      'donation',
+      donations,
+      ({ defaultCollection }) => ({
+        ...defaultCollection,
+        admin: { group: 'Giving' },
+      }),
+    )
     expect(changed.admin?.group).toBe('Giving')
   })
 
   it('leaves the collection as built where the app gave none', async () => {
-    expect(await withOverride(donations, undefined)).toBe(donations)
+    expect(await withOverride('donation', donations, undefined)).toBe(donations)
   })
 
   it('refuses one that renames the collection', async () => {
     await expect(
-      withOverride(donations, ({ defaultCollection }) => ({
+      withOverride('donation', donations, ({ defaultCollection }) => ({
         ...defaultCollection,
         slug: 'gifts',
       })),

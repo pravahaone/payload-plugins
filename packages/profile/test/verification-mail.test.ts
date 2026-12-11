@@ -42,9 +42,9 @@ const payload = {
     routes: { api: '/api' },
     serverURL: 'https://site.test',
   },
-  find: vi.fn(async ({ where }: { where: { email: { equals: string } } }) => ({
-    docs: where.email.equals === member.email ? [member] : [],
-  })),
+  findOne: vi.fn(async ({ where }: { where: { email: { equals: string } } }) =>
+    where.email.equals === member.email ? member : null,
+  ),
 } as unknown as BasePayload
 
 const linkFor = (token: string) =>

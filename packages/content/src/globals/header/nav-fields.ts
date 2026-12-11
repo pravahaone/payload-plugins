@@ -203,7 +203,7 @@ export const navItemsField = (
             description: tr('content:panelPreset.description'),
           },
           defaultValue: DEFAULT_PANEL_PRESET,
-          label: tr('content:panelPreset.label'),
+          label: ({ t }) => t('general:layout'),
           validate: presetRules(presets).layout,
         },
         {

@@ -131,7 +131,7 @@ export const coordinatesField = (): RowField => ({
     {
       name: 'latitude',
       type: 'number',
-      label: tr('payload-fields:addressLatitude'),
+      label: ({ t }) => t('fields:latitude'),
       admin: { step: 0.000001, width: '50%' },
       max: 90,
       min: -90,
@@ -139,7 +139,7 @@ export const coordinatesField = (): RowField => ({
     {
       name: 'longitude',
       type: 'number',
-      label: tr('payload-fields:addressLongitude'),
+      label: ({ t }) => t('fields:longitude'),
       admin: { step: 0.000001, width: '50%' },
       max: 180,
       min: -180,

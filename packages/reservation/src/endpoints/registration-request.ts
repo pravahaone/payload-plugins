@@ -2,10 +2,13 @@ import { isolateObjectProperty, type Endpoint } from 'payload'
 
 import { isPaymentMethod } from '@pravahaone/payload-payment/lib'
 import { idOf } from '@pravahaone/shared'
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  refuse,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
-import { readAsCaller } from '../read-as-caller'
 import { createBookingCheckout } from '../server/checkout'
 import { lodgingPricing, type LodgingRequest } from '../server/lodging'
 import { requireNamesOnFile } from '../server/names'
@@ -169,7 +172,14 @@ export const requestRegistrationEndpoint: Endpoint = {
     }
     return Response.json(
       {
-        ...((await readAsCaller(req, REGISTRATIONS_SLUG, registration.id)) ?? {
+        ...((await req.payload.findByID({
+          collection: REGISTRATIONS_SLUG,
+          depth: 0,
+          disableErrors: true,
+          id: registration.id,
+          overrideAccess: false,
+          req,
+        })) ?? {
           id: registration.id,
           status: registration.status,
         }),

@@ -8,7 +8,6 @@ import {
   coordinateEventsAnywhere,
   overridesAt,
 } from '../access/predicates'
-import { readAsCaller } from '../read-as-caller'
 import { confirmWaitingRegistration } from '../server/vouch'
 import { REGISTRATIONS_SLUG } from '../slugs'
 
@@ -64,7 +63,14 @@ export const vouchRegistrationEndpoint: Endpoint = {
       waitlistIfFull: body?.waitlistIfFull === true,
     })
     return Response.json(
-      await readAsCaller(req, REGISTRATIONS_SLUG, vouched.id),
+      await req.payload.findByID({
+        collection: REGISTRATIONS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: vouched.id,
+        overrideAccess: false,
+        req,
+      }),
     )
   },
 }

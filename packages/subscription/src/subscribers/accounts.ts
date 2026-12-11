@@ -1,8 +1,8 @@
 import type { Payload, PayloadRequest, Where } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { subscriptionOptions } from '../options'
 import type { Subscriber, User } from '../types'
 

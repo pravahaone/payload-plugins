@@ -235,17 +235,15 @@ const locationFromMetadata = async (
 ): Promise<Location['id'] | undefined> => {
   const slug = metadata?.location
   if (!slug || !donationOptions(req.payload).places) return undefined
-  const { docs } = await req.payload.find({
+  const location = await req.payload.findOne({
     collection: LOCATIONS_SLUG,
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
     select: {},
     where: { slug: { equals: slug } },
   })
-  return docs[0]?.id
+  return location?.id
 }
 
 /**
@@ -310,17 +308,15 @@ async function createDonationFromCharge({
   // race past the find meet the unique `processorReference`: the second
   // create fails, Stripe retries it, and the retry finds the first.
   const donation = await withTransaction(req, async () => {
-    const existing = await req.payload.find({
+    const existing = await req.payload.findOne({
       collection: 'donations',
       depth: 0,
-      limit: 1,
-      pagination: false,
       overrideAccess: true,
       req,
       select: {},
       where: { processorReference: { equals: processorReference } },
     })
-    if (existing.docs.length > 0) return null
+    if (existing) return null
     const where = await donationLocationOrMain(req, location)
 
     // Read as the plugin's type: an app with no generated types gets the
@@ -448,18 +444,16 @@ const handleCheckoutSessionCompleted: StripeWebhookHandler = async ({
 
     if (!subscriptionId || !customerId) return
 
-    const existing = await req.payload.find({
+    const existing = await req.payload.findOne({
       collection: 'recurring-donations',
       depth: 0,
-      limit: 1,
-      pagination: false,
       overrideAccess: true,
       req,
       select: {},
       where: { processorReference: { equals: subscriptionId } },
     })
 
-    if (existing.docs.length > 0) return
+    if (existing) return
 
     // An update may have come before this event, so the recurring donation
     // starts as Stripe holds the subscription now.
@@ -593,17 +587,13 @@ const handleInvoicePaid: StripeWebhookHandler = async ({
 
   if (!subscriptionId) return // a one-off invoice, not a recurring donation
 
-  const recurring = await req.payload.find({
+  const row = await req.payload.findOne({
     collection: 'recurring-donations',
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
     where: { processorReference: { equals: subscriptionId } },
   })
-
-  const row = recurring.docs[0]
 
   if (!row) return raiseOrWait(invoice, subscriptionId, req)
 
@@ -803,16 +793,13 @@ const handleInvoicePaymentFailed: StripeWebhookHandler = async ({
   const subscriptionId = subscriptionOf(invoice)
   if (!subscriptionId || invoice.attempt_count > 1) return
 
-  const recurring = await req.payload.find({
+  const row = await req.payload.findOne({
     collection: 'recurring-donations',
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
     where: { processorReference: { equals: subscriptionId } },
   })
-  const row = recurring.docs[0]
   if (!row) return
 
   const reference = invoice.id

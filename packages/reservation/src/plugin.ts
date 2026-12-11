@@ -16,6 +16,7 @@ import {
   requirePermissions,
   requireRecipients,
   warnWithoutTransactions,
+  withOverride,
 } from '@pravahaone/shared/payload'
 
 import {
@@ -92,7 +93,6 @@ import {
   reservationOptionsStore,
   resolveReservationOptions,
   STAYS_ONLY_PERMISSIONS,
-  withOverride,
   type Permission,
   type ReservationOptions,
   type ResolvedReservationOptions,
@@ -716,14 +716,20 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     }
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      await withOverride(events(resolved), resolved.overrides.events),
       await withOverride(
+        'reservation',
+        events(resolved),
+        resolved.overrides.events,
+      ),
+      await withOverride(
+        'reservation',
         registrations(resolved),
         resolved.overrides.registrations,
       ),
       ...(resolved.waivers
         ? [
             await withOverride(
+              'reservation',
               waiverSnapshots(resolved.slugs.legalDocuments),
               resolved.overrides.waiverSnapshots,
             ),
@@ -857,6 +863,7 @@ const withStayOverrides = async (
   collections: await Promise.all(
     (config.collections ?? []).map((collection) =>
       withOverride(
+        'reservation',
         collection,
         collection.slug in STAY_OVERRIDES
           ? overrides[STAY_OVERRIDES[collection.slug]!]

@@ -162,7 +162,7 @@ export const publications = ({
                 printedByline: tr('publication:printedBylineDescription'),
               },
               labels: {
-                name: tr('publication:printedBylineName'),
+                name: ({ t }) => t('general:name'),
                 printedByline: tr('publication:printedByline'),
               },
               mode: byline.publications,
@@ -182,7 +182,7 @@ export const publications = ({
           ],
         },
         {
-          label: tr('publication:publications.tabDownload'),
+          label: ({ t }) => t('upload:download'),
           fields: [
             {
               name: 'provenance',

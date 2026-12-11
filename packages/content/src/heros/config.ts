@@ -21,7 +21,7 @@ export const hero = (slugs: ContentSlugs): Field => ({
       label: tr('content:hero.type'),
       options: [
         {
-          label: tr('content:hero.none'),
+          label: ({ t }) => t('general:none'),
           value: 'none',
         },
         {

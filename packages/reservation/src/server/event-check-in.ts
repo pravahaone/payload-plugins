@@ -1,7 +1,7 @@
 import { NotFound, type PayloadRequest } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { publishedWhere, defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import {
   overridesAt,
@@ -15,7 +15,6 @@ import type {
 } from '../lib/check-in'
 import { eventPlace } from '../lib/event-place'
 import { parseTicketCode } from '../lib/ticket'
-import { defaultLocaleOf } from '../locales'
 import { reservationOptions } from '../options'
 import { EVENTS_SLUG, LOCATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'

@@ -238,7 +238,7 @@ export function NewsletterStatus({
             onClick={() => act({ issueId: issue.id, kind: 'cancel' })}
             size="medium"
           >
-            {t('subscription:status.cancel')}
+            {t('general:cancel')}
           </Button>
         </div>
       ))}

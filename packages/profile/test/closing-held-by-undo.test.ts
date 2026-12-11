@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { hashToken } from '@pravahaone/shared/payload'
+
 import { confirmAccountDeletionEndpoint } from '../src/users/endpoints/confirm-account-deletion'
 import { requestAccountDeletionEndpoint } from '../src/users/endpoints/request-account-deletion'
 
@@ -45,17 +47,11 @@ describe('closing an account while an undo link is live', () => {
     const response = await confirmAccountDeletionEndpoint.handler({
       data: { token: 'close-token' },
       payload: {
-        find: async () => ({
-          docs: [
-            {
-              deletionToken: 'close-token',
-              deletionTokenExpiresAt: live,
-              emails: [
-                { address: 'old@example.test', revertTokenExpiresAt: live },
-              ],
-              id: 'member',
-            },
-          ],
+        findOne: async () => ({
+          deletionTokenHash: hashToken('close-token'),
+          deletionTokenExpiresAt: live,
+          emails: [{ address: 'old@example.test', revertTokenExpiresAt: live }],
+          id: 'member',
         }),
         update,
       },

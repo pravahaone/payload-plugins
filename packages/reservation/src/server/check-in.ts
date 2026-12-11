@@ -19,6 +19,7 @@ import { checkInOpensAt } from '../lib/check-in'
 import { currencyOf, reservationOptions } from '../options'
 import { REGISTRATIONS_SLUG } from '../slugs'
 import type { Registration, User } from '../types'
+import { keepingContext } from './keeping-context'
 import { withPaymentEntry } from './ledger'
 import { confirmWaitingRegistration, lockRegistrationToSettle } from './vouch'
 
@@ -247,20 +248,22 @@ export const checkInAttendees = async ({
       }))
     if (added.length === 0) return registration
 
-    return (await req.payload.update({
-      collection: REGISTRATIONS_SLUG,
-      id: registration.id,
-      data: {
-        checkIns: [...bareRows(registration.checkIns), ...added],
-      } as never,
-      depth: 1,
-      // The desk's own write, made after `requireStaff`: the rules that hold a
-      // booking's owner to a cancellation and to the self-service windows are
-      // not for it, and the desk's role is not one that looks after bookings.
-      context: { checkInWrite: true },
-      overrideAccess: true,
-      req: isolateObjectProperty(req, 'context'),
-    })) as unknown as Registration
+    return (await keepingContext(req, () =>
+      req.payload.update({
+        collection: REGISTRATIONS_SLUG,
+        id: registration.id,
+        data: {
+          checkIns: [...bareRows(registration.checkIns), ...added],
+        } as never,
+        depth: 1,
+        // The desk's own write, made after `requireStaff`: the rules that hold a
+        // booking's owner to a cancellation and to the self-service windows are
+        // not for it, and the desk's role is not one that looks after bookings.
+        context: { checkInWrite: true },
+        overrideAccess: true,
+        req: isolateObjectProperty(req, 'context'),
+      }),
+    )) as unknown as Registration
   })
 }
 
@@ -285,18 +288,20 @@ export const undoCheckIn = async ({
         'No such check-in on this registration.',
       )
     }
-    return (await req.payload.update({
-      collection: REGISTRATIONS_SLUG,
-      id: registration.id,
-      data: { checkIns: kept } as never,
-      depth: 1,
-      // The desk's own write, made after `requireStaff`: the rules that hold a
-      // booking's owner to a cancellation and to the self-service windows are
-      // not for it, and the desk's role is not one that looks after bookings.
-      context: { checkInWrite: true },
-      overrideAccess: true,
-      req: isolateObjectProperty(req, 'context'),
-    })) as unknown as Registration
+    return (await keepingContext(req, () =>
+      req.payload.update({
+        collection: REGISTRATIONS_SLUG,
+        id: registration.id,
+        data: { checkIns: kept } as never,
+        depth: 1,
+        // The desk's own write, made after `requireStaff`: the rules that hold a
+        // booking's owner to a cancellation and to the self-service windows are
+        // not for it, and the desk's role is not one that looks after bookings.
+        context: { checkInWrite: true },
+        overrideAccess: true,
+        req: isolateObjectProperty(req, 'context'),
+      }),
+    )) as unknown as Registration
   })
 }
 
@@ -453,15 +458,17 @@ export const recordCheckInWaiver = async ({
       'This registration is cancelled; register the guest again instead.',
     )
   }
-  return (await req.payload.update({
-    collection: REGISTRATIONS_SLUG,
-    id: registration.id,
-    data: { waiver: { accepted: true, locale } },
-    depth: 1,
-    context: { checkInWrite: true },
-    overrideAccess: true,
-    req: isolateObjectProperty(req, 'context'),
-  })) as Registration
+  return (await keepingContext(req, () =>
+    req.payload.update({
+      collection: REGISTRATIONS_SLUG,
+      id: registration.id,
+      data: { waiver: { accepted: true, locale } },
+      depth: 1,
+      context: { checkInWrite: true },
+      overrideAccess: true,
+      req: isolateObjectProperty(req, 'context'),
+    }),
+  )) as Registration
 }
 
 /** The rows as ids and values, for writing back: a populated `by` becomes its id. */

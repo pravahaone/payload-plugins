@@ -80,6 +80,7 @@ export const enTranslations = {
       'What a registration costs. Amounts are whole numbers in the smallest unit of the currency: 2500 is 25.00. Per person counts the requester and the party.',
     'events.registrationOpenDescription':
       'Whether members may register. Closed, the page stays up and no new registration is taken; existing ones stand.',
+    'events.checkInStaffLabel': 'Front desk staff',
     'events.checkInStaffDescription':
       'Who checks people in at this event, by name, among those who have the Front desk role at its location. Empty: all of them. The location’s event coordinators and staff who manage bookings check people in whatever this list says.',
     'events.largestPartyDescription':
@@ -144,9 +145,7 @@ export const enTranslations = {
     'panel.party': 'Party ({{count}} including the registrant)',
     'panel.reason': 'Reason',
     'panel.reasonPlaceholder': 'Reason, when this goes over capacity',
-    'panel.remove': 'Remove',
     'panel.reportTitle': 'Report: {{title}}',
-    'panel.saveChanges': 'Save changes',
     'panel.saved':
       'Saved. The registration is now {{status}}. Reload this page to see the record.',
     'panel.sessions': 'Sessions',
@@ -237,6 +236,7 @@ export const enTranslations = {
     'registrations.customerDescription':
       'The member registering; empty for a hosted guest.',
     'registrations.customerLabel': 'Member',
+    'registrations.checkInCodeLabel': 'Desk code',
     'registrations.checkInCodeDescription':
       'Six characters the desk types when the QR cannot be scanned; unique within the event.',
     'bookings.deleteRefused':

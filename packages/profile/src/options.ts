@@ -1,7 +1,7 @@
 import type { CaptchaOptions } from 'better-auth/plugins'
 import { isSupportedCountry, type CountryCode } from 'libphonenumber-js'
 
-import type { CollectionConfig, PayloadRequest, Where } from 'payload'
+import type { PayloadRequest, Where } from 'payload'
 
 import {
   checkedGenders,
@@ -16,6 +16,7 @@ import {
 import {
   defineOptionsStore,
   type OptionsSource,
+  type CollectionOverride,
 } from '@pravahaone/shared/payload'
 
 import { checkedTiers, type Tier } from './lib/tiers'
@@ -41,27 +42,6 @@ export const memberPolicyDefaults: MemberPolicy = {
   collectBirthdate: false,
   minimumAgeYears: 18,
   restrictMinorAccounts: true,
-}
-
-/** A site's override, as Payload's ecommerce plugin takes one; the slug stays. */
-export type CollectionOverride = (args: {
-  defaultCollection: CollectionConfig
-}) => CollectionConfig | Promise<CollectionConfig>
-
-/** `defaultCollection` as the site's override returns it; a renamed one is refused. */
-export const withOverride = async (
-  defaultCollection: CollectionConfig,
-  override: CollectionOverride | undefined,
-): Promise<CollectionConfig> => {
-  const collection = override
-    ? await override({ defaultCollection })
-    : defaultCollection
-  if (collection.slug !== defaultCollection.slug) {
-    throw new Error(
-      `profile: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
-    )
-  }
-  return collection
 }
 
 /** A permission the site gives, answered at once from the request, so it also serves as a Payload `Access`. */

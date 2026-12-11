@@ -1,12 +1,13 @@
 import type { Payload, TypedLocale, Where } from 'payload'
 
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
+
 import {
   buildCategoryTree,
   collectCategoryIds,
   findNodeBySlug,
   type CategoryNode,
 } from '../lib/category-tree'
-import { defaultLocaleOf } from '../locales'
 import { storeOptions } from '../options'
 import {
   CATEGORIES_SLUG,
@@ -47,18 +48,16 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
     slug: string
   }): Promise<Product | null> => {
     const payload = await getPayload()
-    const result = await payload.find({
+    const result = await payload.findOne({
       collection: PRODUCTS_SLUG,
       ...localeArgs(payload, locale),
       depth: 2,
-      limit: 1,
       overrideAccess: false,
-      pagination: false,
       where: { slug: { equals: slug } },
     })
     // Read as the module's type: a site with no generated types gets the
     // fallback rather than Payload's untyped document.
-    return (result.docs[0] as Product | undefined) ?? null
+    return result as Product | null
   }
 
   /**

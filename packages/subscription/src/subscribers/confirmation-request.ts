@@ -1,8 +1,9 @@
 import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest, TypedLocale } from 'payload'
 
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
+
 import { sendConfirmSubscriptionEmail } from '../email/confirm-subscription'
-import { defaultLocaleOf } from '../locales'
 import { subscriptionOptions } from '../options'
 import { CONFIRM_PATH } from '../paths'
 import type { Subscription } from '../types'

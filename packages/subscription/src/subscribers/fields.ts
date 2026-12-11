@@ -6,8 +6,9 @@ import type {
   TypedLocale,
 } from 'payload'
 
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
+
 import { canFieldLevel } from '../access'
-import { defaultLocaleOf } from '../locales'
 import { subscriptionOptions } from '../options'
 import { tr } from '../translations/labels'
 

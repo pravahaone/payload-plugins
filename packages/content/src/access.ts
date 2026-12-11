@@ -6,8 +6,9 @@ import type {
   PayloadRequest,
   Where,
 } from 'payload'
+import { hasLocalizeStatusEnabled } from 'payload/shared'
 
-import { publishedWhere, statusIsPerLanguage } from '@pravahaone/shared/payload'
+import { publishedWhere } from '@pravahaone/shared/payload'
 
 import { contentOptions, type ContentAccess } from './options'
 
@@ -109,7 +110,10 @@ const statusLanguages = ({
   slug,
 }: Pick<AccessArgs, 'req' | 'slug'>): string[] | undefined => {
   const { localization } = req.payload.config
-  return localization && statusIsPerLanguage(req.payload, slug)
+  return localization &&
+    hasLocalizeStatusEnabled(
+      req.payload.collections?.[slug as CollectionSlug]?.config ?? {},
+    )
     ? localization.localeCodes
     : undefined
 }

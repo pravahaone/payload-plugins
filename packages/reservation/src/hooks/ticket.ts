@@ -25,12 +25,10 @@ export const stampCheckInCode: CollectionBeforeChangeHook<
   const eventId = idOf(data.event)
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const checkInCode = randomCheckInCode()
-    const taken = await req.payload.find({
+    const taken = await req.payload.findOne({
       collection: REGISTRATIONS_SLUG,
       depth: 0,
-      limit: 1,
       overrideAccess: true,
-      pagination: false,
       req,
       select: {},
       where: {
@@ -40,7 +38,7 @@ export const stampCheckInCode: CollectionBeforeChangeHook<
         ],
       },
     })
-    if (taken.docs.length === 0) return { ...data, checkInCode }
+    if (!taken) return { ...data, checkInCode }
   }
   return data
 }

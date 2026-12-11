@@ -29,17 +29,13 @@ export const cancelAddEmailEndpoint: Endpoint = {
       return Response.json({ message: 'Missing address.' }, { status: 400 })
     }
 
-    const target = await payload.find({
+    const row = await payload.findOne({
       collection: 'pending-email-links',
       where: { address: { equals: address }, owner: { equals: user.id } },
       depth: 0,
-      limit: 1,
-      pagination: false,
       overrideAccess: true,
       req,
     })
-
-    const row = target.docs[0]
 
     if (!row) {
       // Confirmed, swept or never there: nothing to cancel, so success, not a

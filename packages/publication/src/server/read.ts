@@ -1,12 +1,10 @@
 import type { Payload } from 'payload'
 
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
+
 import { entryTree, flattenTree, type EntryNode } from '../lib/tree'
 import { ENTRIES_SLUG, FILES_SLUG, PUBLICATIONS_SLUG } from '../slugs'
 import type { Publication, PublicationEntry, PublicationFile } from '../types'
-
-/** The site's default locale, from the Payload config. */
-const defaultLocaleOf = (payload: Payload): string =>
-  payload.config.localization ? payload.config.localization.defaultLocale : 'en'
 
 /**
  * What every reader is given: the locale, Payload and the request's user.
@@ -52,17 +50,15 @@ export const readPublication = async (
   context: ReaderContext,
   slug: string,
 ): Promise<null | Publication> => {
-  const result = await context.payload.find({
+  const result = await context.payload.findOne({
     collection: PUBLICATIONS_SLUG,
     ...readerArgs(context),
     depth: 1,
-    limit: 1,
-    pagination: false,
     where: { slug: { equals: slug } },
   })
   // Read as the module's type: a site with no generated types gets the
   // fallback rather than Payload's untyped document.
-  return (result.docs[0] as Publication | undefined) ?? null
+  return result as Publication | null
 }
 
 /** The contents tree of a publication: its published entries the user may read. */
@@ -98,12 +94,10 @@ export const readEntry = async (
   publicationId: number | string,
   path: string,
 ): Promise<null | PublicationEntry> => {
-  const result = await context.payload.find({
+  const result = await context.payload.findOne({
     collection: ENTRIES_SLUG,
     ...readerArgs(context),
     depth: 1,
-    limit: 1,
-    pagination: false,
     where: {
       and: [
         { publication: { equals: publicationId } },
@@ -113,7 +107,7 @@ export const readEntry = async (
   })
   // Read as the module's type: a site with no generated types gets the
   // fallback rather than Payload's untyped document.
-  return (result.docs[0] as PublicationEntry | undefined) ?? null
+  return result as PublicationEntry | null
 }
 
 /** The entries before and after `path` in reading order, when there are any. */
@@ -161,18 +155,16 @@ export const readDownload = async (
     const original = publication.original
     if (!original) return null
     if (typeof original === 'object') return original
-    const result = await payload.find({
+    const result = await payload.findOne({
       collection: FILES_SLUG,
       depth: 0,
-      limit: 1,
       overrideAccess: false,
-      pagination: false,
       user: context.user,
       where: { id: { equals: original } },
     })
     // Read as the module's type: a site with no generated types gets the
     // fallback rather than Payload's untyped document.
-    return (result.docs[0] as PublicationFile | undefined) ?? null
+    return result as PublicationFile | null
   }
   if (publication.epubStale) return null
   const result = await payload.find({

@@ -7,10 +7,10 @@ import {
   paymentInstructionsFor,
 } from '@pravahaone/payload-payment'
 import { idOf } from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import type { GivingKind } from '../globals/giving'
 import type { ProcessingFeeRates } from '../lib/processing-fee'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { donationMessages } from '../messages'
 import { donationOptions } from '../options'
 import { LOCATIONS_SLUG } from '../slugs'

@@ -32,18 +32,14 @@ export const findEmailOwner = async ({
 
   if (!normalized) return undefined
 
-  const { docs } = await payload.find({
+  const owner = (await payload.findOne({
     collection: 'users',
     where: { 'emails.address': { equals: normalized } },
     depth: 0,
-    limit: 1,
-    pagination: false,
     trash: true,
     overrideAccess: true,
     req,
-  })
-
-  const owner = docs[0] as User | undefined
+  })) as User | null
 
   if (!owner) return undefined
 
@@ -70,19 +66,17 @@ export const listEmailRows = async ({
   req?: PayloadRequest
   userId: number | string
 }): Promise<UserEmailRow[]> => {
-  const { docs } = await payload.find({
+  const owner = (await payload.findOne({
     collection: 'users',
     where: { id: { equals: userId } },
     depth: 0,
-    limit: 1,
-    pagination: false,
     trash: true,
     overrideAccess: true,
     req,
     select: { emails: true },
-  })
+  })) as null | User
 
-  return (docs[0] as User | undefined)?.emails ?? []
+  return owner?.emails ?? []
 }
 
 /**

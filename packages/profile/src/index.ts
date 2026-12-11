@@ -7,6 +7,7 @@ export {
   type ResolvedProfileOptions,
 } from './options'
 export { PROFILE_PERMISSIONS } from './roles'
-export type { CollectionOverride, RecordsByAddress } from './options'
+export type { CollectionOverride } from '@pravahaone/shared/payload'
+export type { RecordsByAddress } from './options'
 export type { TermsVersionSource } from './auth/terms-acceptance'
 export type * from './types'

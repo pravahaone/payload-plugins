@@ -50,20 +50,17 @@ export const revertEmailEndpoint: Endpoint = {
     const tokenHash = hashToken(token)
 
     // `trash: true`, to find a closed account and refuse it below.
-    const found = await payload.find({
+    const owner = (await payload.findOne({
       collection: 'users',
       where: { 'emails.revertTokenHash': { equals: tokenHash } },
       depth: 0,
-      limit: 1,
-      pagination: false,
       trash: true,
       overrideAccess: true,
       // The token is hidden from every read; the row is found by it below.
       showHiddenFields: true,
       req,
-    })
+    })) as User | null
 
-    const owner = found.docs[0] as User | undefined
     const row = owner?.emails?.find(
       (candidate) => candidate.revertTokenHash === tokenHash,
     )

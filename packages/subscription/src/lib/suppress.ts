@@ -50,17 +50,13 @@ export const suppressAddress = async ({
 
   if (!normalized) return 'unchanged'
 
-  const existing = await payload.find({
+  const current = await payload.findOne({
     collection: SUPPRESSIONS_SLUG,
     where: { email: { equals: normalized } },
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
   })
-
-  const current = existing.docs[0]
 
   if (!current) {
     const joined = Boolean(req?.transactionID)
@@ -132,17 +128,13 @@ export const clearSoftSuppression = async ({
 
   if (!normalized) return false
 
-  const existing = await payload.find({
+  const current = await payload.findOne({
     collection: SUPPRESSIONS_SLUG,
     where: { email: { equals: normalized } },
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
   })
-
-  const current = existing.docs[0]
 
   if (!current || isHardSuppression(current.reason)) return false
 
@@ -169,17 +161,15 @@ export const hardSuppressionOf = async ({
   payload: Payload
   req?: PayloadRequest
 }): Promise<SuppressionReason | undefined> => {
-  const found = await payload.find({
+  const found = await payload.findOne({
     collection: SUPPRESSIONS_SLUG,
     where: { email: { equals: normalizeEmail(email) } },
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
   })
 
-  const reason = found.docs[0]?.reason
+  const reason = found?.reason
 
   return reason && isHardSuppression(reason) ? reason : undefined
 }

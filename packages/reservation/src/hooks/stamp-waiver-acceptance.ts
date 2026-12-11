@@ -1,9 +1,12 @@
 import type { CollectionBeforeChangeHook } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { refuse } from '@pravahaone/shared/payload'
+import {
+  refuse,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { ensureEventWaiverFrozen, eventAskedWaiver } from '../server/waiver'
 import { EVENTS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'

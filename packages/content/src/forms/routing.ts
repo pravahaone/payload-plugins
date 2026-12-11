@@ -9,11 +9,10 @@ import {
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { throwOnBulkErrors } from '@pravahaone/shared/payload'
+import { throwOnBulkErrors, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { formsFieldLevel } from '../access'
 import { sendSubmissionNotice } from '../email/submission-notice'
-import { isSiteLocale } from '../locales'
 import { contentSlugsOf } from '../options'
 import { slugOf } from '../slugs'
 import { tr } from '../translations/labels'

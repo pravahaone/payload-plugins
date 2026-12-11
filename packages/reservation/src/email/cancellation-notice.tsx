@@ -11,8 +11,7 @@ import {
   deliverEmail,
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-
-import { defaultLocaleOf } from '../locales'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 const Notice = ({
   actionLabel,

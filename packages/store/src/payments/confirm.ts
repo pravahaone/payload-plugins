@@ -140,16 +140,14 @@ export const transactionOfIntent = async (
   req: PayloadRequest,
   paymentIntentId: string,
 ): Promise<Transaction | undefined> => {
-  const found = await req.payload.find({
+  const found = await req.payload.findOne({
     collection: TRANSACTIONS_SLUG,
     depth: 0,
-    limit: 1,
-    pagination: false,
     req,
     where: { 'stripe.paymentIntentID': { equals: paymentIntentId } },
     overrideAccess: true,
   })
-  return found.docs[0] as Transaction | undefined
+  return (found as null | Transaction) ?? undefined
 }
 
 /**

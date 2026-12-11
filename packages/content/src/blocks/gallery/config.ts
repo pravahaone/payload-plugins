@@ -48,7 +48,7 @@ export const galleryBlock = (slugs: ContentSlugs): Block => ({
       type: 'select',
       admin: { description: tr('content:blocks.galleryColumnsDescription') },
       defaultValue: '3',
-      label: tr('content:blocks.galleryColumns'),
+      label: ({ t }) => t('general:columns'),
       options: [
         { label: '2', value: '2' },
         { label: '3', value: '3' },

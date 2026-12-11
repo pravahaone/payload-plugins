@@ -1,6 +1,7 @@
 import type { CollectionSlug, Payload, Where } from 'payload'
 
-import { defaultLocaleOf } from '../locales'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
+
 import { contentSlugsOf } from '../options'
 import {
   coveredByOf,

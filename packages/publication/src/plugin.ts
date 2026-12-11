@@ -10,6 +10,7 @@ import {
   PLUGIN_ORDER,
   requireCollections,
   requirePermissions,
+  withOverride,
 } from '@pravahaone/shared/payload'
 
 import { accessValuesOf } from './access'
@@ -22,7 +23,6 @@ import {
   DEFAULT_BASE_PATH,
   publicationOptionsStore,
   resolvePublicationOptions,
-  withOverride,
   type PublicationOptions,
   type ResolvedPublicationOptions,
 } from './options'
@@ -74,12 +74,21 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
       await withOverride(
+        'publication',
         publications(resolved),
         resolved.overrides.publications,
       ),
-      await withOverride(entries(resolved), resolved.overrides.entries),
-      await withOverride(series, resolved.overrides.series),
-      await withOverride(files(resolved), resolved.overrides.files),
+      await withOverride(
+        'publication',
+        entries(resolved),
+        resolved.overrides.entries,
+      ),
+      await withOverride('publication', series, resolved.overrides.series),
+      await withOverride(
+        'publication',
+        files(resolved),
+        resolved.overrides.files,
+      ),
     ]
     payloadConfig.jobs = {
       ...payloadConfig.jobs,

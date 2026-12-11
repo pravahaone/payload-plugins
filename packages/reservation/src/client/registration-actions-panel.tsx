@@ -382,7 +382,7 @@ const RegistrationEditor = ({
             }
             size="medium"
           >
-            {t('reservation:panel.remove')}
+            {t('general:remove')}
           </Button>
         </div>
       ))}
@@ -417,7 +417,7 @@ const RegistrationEditor = ({
           onClick={() => save('change')}
           size="medium"
         >
-          {t('reservation:panel.saveChanges')}
+          {t('fields:saveChanges')}
         </Button>
         {state.status === 'waitlisted' || state.status === 'pending' ? (
           <Button

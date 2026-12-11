@@ -5,10 +5,12 @@ import type {
   Payload,
 } from 'payload'
 
-import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+import {
+  sideEffectsDisabled,
+  siteLocaleCodesOf,
+} from '@pravahaone/shared/payload'
 
 import { checkoutPath } from '../lib/routes'
-import { localeCodesOf } from '../locales'
 import { storeOptions } from '../options'
 import { LOCATIONS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
@@ -27,7 +29,7 @@ const picked = (doc: null | Pickup | undefined) =>
 const revalidateCheckout = (payload: Payload) => {
   const { revalidate } = storeOptions(payload)
   if (!revalidate) return
-  for (const locale of localeCodesOf(payload)) {
+  for (const locale of siteLocaleCodesOf(payload)) {
     revalidate.path(checkoutPath(locale))
   }
 }

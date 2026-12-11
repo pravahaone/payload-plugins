@@ -18,14 +18,10 @@ export const readGlobal = <T extends GlobalSlug>(
   locale: string | undefined,
   depth = 0,
 ): Promise<DataFromGlobalSlug<T>> => {
-  const localization = payload.config.localization
   return payload.findGlobal({
     slug,
     depth,
     locale: locale as TypedLocale,
-    fallbackLocale: (localization ? localization.defaultLocale : undefined) as
-      | TypedLocale
-      | undefined,
     overrideAccess: false,
   })
 }

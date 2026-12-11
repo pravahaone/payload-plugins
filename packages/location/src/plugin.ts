@@ -14,6 +14,7 @@ import {
   mergeTranslations,
   PLUGIN_ORDER,
   requirePermissions,
+  withOverride,
 } from '@pravahaone/shared/payload'
 
 import { locationHeaderBlock } from './blocks/location-header'
@@ -30,7 +31,6 @@ import { locationSitePath } from './lib/routes'
 import {
   locationOptionsStore,
   resolveLocationOptions,
-  withOverride,
   type LocationOptions,
   type ResolvedLocationOptions,
 } from './options'
@@ -89,14 +89,17 @@ export const locationPlugin = definePlugin<LocationOptions>({
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
       await withOverride(
+        'location',
         locations(resolved, payloadConfig),
         resolved.overrides.locations,
       ),
       await withOverride(
+        'location',
         legalEntities(resolved),
         resolved.overrides.legalEntities,
       ),
       await withOverride(
+        'location',
         activities(resolved, payloadConfig),
         resolved.overrides.activities,
       ),

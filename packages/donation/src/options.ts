@@ -1,41 +1,20 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-import type {
-  CollectionConfig,
-  CollectionSlug,
-  Payload,
-  PayloadRequest,
-} from 'payload'
+import type { CollectionSlug, Payload, PayloadRequest } from 'payload'
 
-import { defineOptionsStore } from '@pravahaone/shared/payload'
+import {
+  defineOptionsStore,
+  type CollectionOverride,
+} from '@pravahaone/shared/payload'
+
+export type { CollectionOverride } from '@pravahaone/shared/payload'
 
 import {
   DONATION_CURRENCIES,
   isDonationCurrency,
   type DonationCurrency,
 } from './lib/currency'
-
-/** A site's override, as Payload's ecommerce plugin takes one; the slug stays. */
-export type CollectionOverride = (args: {
-  defaultCollection: CollectionConfig
-}) => CollectionConfig | Promise<CollectionConfig>
-
-/** `defaultCollection` as the site's override returns it; a renamed one is refused. */
-export const withOverride = async (
-  defaultCollection: CollectionConfig,
-  override: CollectionOverride | undefined,
-): Promise<CollectionConfig> => {
-  const collection = override
-    ? await override({ defaultCollection })
-    : defaultCollection
-  if (collection.slug !== defaultCollection.slug) {
-    throw new Error(
-      `donation: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
-    )
-  }
-  return collection
-}
 
 /**
  * A permission the app gives: a function that answers whether the request's

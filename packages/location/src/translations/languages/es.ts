@@ -17,7 +17,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     activityLinkDescription:
       'Dónde unirse en línea, o una página con más información. Opcional.',
     activityLocation: 'Sede',
-    activityName: 'Nombre',
     activityRepeats: 'Se repite',
     activitySeasonBoth:
       'Indique los dos meses de la temporada, o ninguno para todos los meses.',
@@ -66,9 +65,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Esta ubicación no se puede eliminar mientras la nombren registros que la necesitan: {{dependents}}. Antes, páselos a otra ubicación o elimínelos.',
     descriptionDescription:
       'Se muestra en la página de presentación de esta sede. Breve y pensada para el público. No es el lugar para notas internas.',
-    taxIdDescription:
-      'Número de identificación del empleador (EIN), p. ej., 12-3456789. Solo se comprueba el formato; nunca se verifica con el IRS.',
-    taxIdInvalidUs: 'El EIN debe tener el formato 12-3456789',
     group: 'Sedes',
     heroImageDescription:
       'Se muestra en la parte superior de la página de presentación de esta sede.',
@@ -112,6 +108,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     signature: 'Firma',
     signatureDescription:
       'La imagen de la firma del firmante autorizado, que se compone en el sello de cada recibo y de cada carta.',
+    taxIdDescription:
+      'El número de identificación fiscal con el que está registrada la organización, tal como lo imprimen los recibos. Para una entidad en los Estados Unidos, su EIN, como 12-3456789.',
+    taxIdInvalidUs:
+      'Un número de identificación fiscal en los Estados Unidos es un EIN, con el formato 12-3456789.',
     taxStatementDescription:
       'La frase propia de la organización sobre su situación fiscal, por idioma, para la página de donación y el recibo. Cuando está escrita, es lo que dice el sitio; para la 501(c)(3) puede dejarse vacía y el sitio la redacta. Una organización exenta por otro apartado, o en otro país, escribe aquí la suya.',
     taxStatusDescription:

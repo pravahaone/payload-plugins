@@ -305,7 +305,7 @@ const postsConfig = ({
           printedByline: tr('content:posts.printedBylineDescription'),
         },
         labels: {
-          name: tr('content:name'),
+          name: ({ t }) => t('general:name'),
           printedByline: tr('content:posts.printedByline'),
         },
         mode: byline,

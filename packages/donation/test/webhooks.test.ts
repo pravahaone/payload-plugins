@@ -27,6 +27,10 @@ vi.mock('@pravahaone/payload-messaging/server', async (original) => ({
 vi.mock('../src/server/receipt-now', () => ({ sendReceiptNow: vi.fn() }))
 
 type Row = { collection: string; data: Record<string, unknown> }
+type Query = {
+  collection: string
+  where?: { processorReference?: { equals: string } }
+}
 
 const access = { manageDonations: () => false, readDonations: () => false }
 
@@ -41,6 +45,19 @@ const requestOver = (rows: Row[], notify?: DonationOptions['notify']) => {
     config as never,
     resolveDonationOptions({ access, notify }),
   )
+  const matching = ({ collection, where }: Query) =>
+    collection === 'locations'
+      ? [{ id: 1 }]
+      : collection === 'recurring-donations'
+        ? rows
+            .filter(
+              (row) =>
+                row.collection === collection &&
+                row.data.processorReference ===
+                  where?.processorReference?.equals,
+            )
+            .map((row) => row.data)
+        : []
   return {
     payload: {
       config,
@@ -52,27 +69,8 @@ const requestOver = (rows: Row[], notify?: DonationOptions['notify']) => {
         return { id: rows.length, ...row.data }
       },
       db: {},
-      find: async ({
-        collection,
-        where,
-      }: {
-        collection: string
-        where?: { processorReference?: { equals: string } }
-      }) => ({
-        docs:
-          collection === 'locations'
-            ? [{ id: 1 }]
-            : collection === 'recurring-donations'
-              ? rows
-                  .filter(
-                    (row) =>
-                      row.collection === collection &&
-                      row.data.processorReference ===
-                        where?.processorReference?.equals,
-                  )
-                  .map((row) => row.data)
-              : [],
-      }),
+      find: async (query: Query) => ({ docs: matching(query) }),
+      findOne: async (query: Query) => matching(query)[0] ?? null,
       logger: { error: vi.fn(), warn: vi.fn() },
     },
   } as unknown as PayloadRequest

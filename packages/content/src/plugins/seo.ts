@@ -2,9 +2,13 @@ import { seoPlugin } from '@payloadcms/plugin-seo'
 import type { GenerateTitle, GenerateURL } from '@payloadcms/plugin-seo/types'
 import type { Plugin } from 'payload'
 
-import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
+import {
+  PLUGIN_ORDER,
+  defaultLocaleOf,
+  isSiteLocale,
+  siteLocaleCodesOf,
+} from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf, isSiteLocale, siteLocaleCodesOf } from '../locales'
 import { contentOptions } from '../options'
 import { searchableEntry } from '../search/config'
 import type { Page, Post } from '../types'

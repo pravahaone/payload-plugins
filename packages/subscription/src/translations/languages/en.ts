@@ -45,7 +45,6 @@ export const enTranslations = {
     'issues.titleDescription':
       'The subject in the site’s default language, when the issue was created.',
     /** The newsletter panel's strings on a listed document. */
-    'status.cancel': 'Cancel',
     'status.cancelled': 'Cancelled. Nothing will be sent.',
     'status.counting': 'Sending: counting who it goes to…',
     'status.couldNotCancel': 'Could not cancel.',

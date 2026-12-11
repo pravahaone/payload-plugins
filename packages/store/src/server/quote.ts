@@ -184,16 +184,13 @@ export const resolveCoupon = async ({
 > => {
   const entered = code?.trim().toUpperCase()
   if (entered) {
-    const found = await payload.find({
+    const coupon = (await payload.findOne({
       collection: COUPONS_SLUG,
       depth: 0,
-      limit: 1,
-      pagination: false,
       req,
       where: { code: { equals: entered } },
       overrideAccess: true,
-    })
-    const coupon = found.docs[0] as CouponDocument | undefined
+    })) as CouponDocument | null
     if (!coupon) return { refusal: 'unknown' }
     const refusal = couponRefusal(
       coupon,

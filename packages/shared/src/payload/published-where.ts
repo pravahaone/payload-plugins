@@ -1,31 +1,7 @@
-import type { Payload, Where } from 'payload'
+import type { CollectionSlug, Payload, Where } from 'payload'
+import { hasLocalizeStatusEnabled } from 'payload/shared'
 
 const PUBLISHED = { equals: 'published' } as const
-
-/**
- * Whether a collection keeps its status per language, which Payload does
- * wherever a localized site's collection has a localized field.
- */
-export const statusIsPerLanguage = (
-  payload: Payload,
-  collection: string,
-): boolean => {
-  // Optional throughout: a rule is also asked with a config and no running
-  // Payload (the access matrix), and must answer, not throw.
-  const drafts = (
-    payload.collections as
-      | Record<
-          string,
-          (typeof payload.collections)[keyof typeof payload.collections]
-        >
-      | undefined
-  )?.[collection]?.config?.versions?.drafts
-  return (
-    Boolean(payload.config.localization) &&
-    typeof drafts === 'object' &&
-    drafts?.localizeStatus === true
-  )
-}
 
 /**
  * "Published", as a query, for a reader in any language. Payload keeps status
@@ -46,7 +22,11 @@ export const publishedWhere = (
   const { localization } = payload.config
   if (
     !localization ||
-    !statusIsPerLanguage(payload, collection) ||
+    // Optional: a rule is also asked with a config and no running Payload
+    // (the access matrix), and must answer, not throw.
+    !hasLocalizeStatusEnabled(
+      payload.collections?.[collection as CollectionSlug]?.config ?? {},
+    ) ||
     locale === localization.defaultLocale
   ) {
     return { _status: PUBLISHED }

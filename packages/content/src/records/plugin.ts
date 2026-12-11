@@ -2,6 +2,7 @@ import { definePlugin, type Access } from 'payload'
 import { deepMergeSimple } from 'payload/shared'
 
 import { payloadFields } from '@pravahaone/payload-fields'
+import { withOverride } from '@pravahaone/shared/payload'
 
 import { published } from '../access'
 import { contentSlugsOf } from '../options'
@@ -15,11 +16,8 @@ import {
   timelineEntries,
 } from './collections'
 import { FACILITY_KINDS, PLACE_KINDS } from './kinds'
-import {
-  withOverride,
-  type EditorialRecordsConfig,
-  type EditorialRecordsOptions,
-} from './options'
+import { MARKED_LANGUAGE_OPTIONS } from './languages'
+import type { EditorialRecordsConfig, EditorialRecordsOptions } from './options'
 
 /** The slug the plugin registers under; a plugin finds it in `plugins`. */
 export const EDITORIAL_RECORDS_SLUG = '@pravahaone/payload-content/records'
@@ -48,8 +46,8 @@ const recordSlugsOf = <Slugs extends ContentSlugs>(
 export const RECORD_SLUGS = recordSlugsOf(CONTENT_SLUGS)
 
 /**
- * Anyone reads a published record, in the site's default language where
- * the requested one has none yet (`published`); a draft is read by
+ * Anyone reads a published record, in the language the app falls back to
+ * where the requested one has none yet (`published`); a draft is read by
  * whoever is signed in.
  */
 const readPublishedOrSignedIn: Access = (args) =>
@@ -78,6 +76,7 @@ export const sanitizeOptions = (
       facilities: options.kinds?.facilities ?? FACILITY_KINDS,
       places: options.kinds?.places ?? PLACE_KINDS,
     },
+    languages: options.languages ?? MARKED_LANGUAGE_OPTIONS,
     overrides: options.overrides ?? {},
     slugs: { ...recordSlugsOf(slugs), ...options.slugs },
   }
@@ -105,14 +104,31 @@ export const editorialRecords = definePlugin<EditorialRecordsOptions>({
     const resolved = sanitizeOptions(options, contentSlugsOf(config))
     config.collections = [
       ...(config.collections ?? []),
-      await withOverride(biographies(resolved), resolved.overrides.biographies),
-      await withOverride(places(resolved), resolved.overrides.places),
-      await withOverride(facilities(resolved), resolved.overrides.facilities),
       await withOverride(
+        'content',
+        biographies(resolved),
+        resolved.overrides.biographies,
+      ),
+      await withOverride(
+        'content',
+        places(resolved),
+        resolved.overrides.places,
+      ),
+      await withOverride(
+        'content',
+        facilities(resolved),
+        resolved.overrides.facilities,
+      ),
+      await withOverride(
+        'content',
         timelineEntries(resolved),
         resolved.overrides.timelineEntries,
       ),
-      await withOverride(quotes(resolved), resolved.overrides.quotes),
+      await withOverride(
+        'content',
+        quotes(resolved),
+        resolved.overrides.quotes,
+      ),
     ]
     // As Payload's plugins merge their strings: each language the app
     // enabled (none means `en`), English where one has none, the app's own

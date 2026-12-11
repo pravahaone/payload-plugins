@@ -1,35 +1,20 @@
-import type {
-  CollectionConfig,
-  CollectionSlug,
-  Payload,
-  PayloadRequest,
-} from 'payload'
+import type { CollectionSlug, Payload, PayloadRequest } from 'payload'
 
-import { defineOptionsStore } from '@pravahaone/shared/payload'
+import {
+  checkedGenders,
+  gendersIn,
+  type GenderOption,
+} from '@pravahaone/payload-fields/gender'
+import { CURRENCY_CODES } from '@pravahaone/payload-payment/lib'
+import {
+  defineOptionsStore,
+  type CollectionOverride,
+} from '@pravahaone/shared/payload'
+
+export type { CollectionOverride } from '@pravahaone/shared/payload'
 
 /** What a site adds to every ticket and message: where to donate, as a locale-agnostic site path or an absolute URL. */
 export type RegistrationLinks = { donate?: string }
-
-/** A site's override, as Payload's ecommerce plugin takes one; the slug stays. */
-export type CollectionOverride = (args: {
-  defaultCollection: CollectionConfig
-}) => CollectionConfig | Promise<CollectionConfig>
-
-/** `defaultCollection` as the site's override returns it; a renamed one is refused. */
-export const withOverride = async (
-  defaultCollection: CollectionConfig,
-  override: CollectionOverride | undefined,
-): Promise<CollectionConfig> => {
-  const collection = override
-    ? await override({ defaultCollection })
-    : defaultCollection
-  if (collection.slug !== defaultCollection.slug) {
-    throw new Error(
-      `reservation: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
-    )
-  }
-  return collection
-}
 
 /** A permission the site gives, asked with the person and the config alone and answered at once, so a site passes the same function where Payload takes an `Access`. */
 export type Permission = (args: {
@@ -53,13 +38,13 @@ export type ReservationAccess = {
   coordinateStaysAt: ScopedPermission
   /** Creates and changes events: sessions, capacity, prices, waiver and links. */
   manageEvents: Permission
-  /** Keeps the locations: reads, on a location, its guests' contact. */
+  /** Manages the locations, as the location plugin's `manageLocations` does: reads a location's guest contact. */
   manageLocations: Permission
-  /** Sets up stays: stay types, their prices and waivers, rooms and schedules. */
+  /** Manages what a stay is booked from: stay types, their prices and waivers, rooms and schedules. */
   manageStaySetup: Permission
   /** Stays without charge, a coordinator still confirming. */
   stayWithoutCharge: Permission
-  /** Where the person works events' desks, narrowed by an event's `checkInStaff`: who is registered, check-ins, money taken there, walk-ins. */
+  /** Where the person checks guests in at events, narrowed by an event's `checkInStaff`: who is registered, check-ins, money taken there, walk-ins. */
   checkInGuestsAt: ScopedPermission
 }
 
@@ -221,6 +206,11 @@ export type ReservationOptions = StaysChoice & {
   largestParty?: null | number
   /** The age below which a guest is a minor, as the site's member policy says it. Default 18. */
   ageOfMajority?: number
+  /**
+   * The genders a booking offers where it includes lodging, the built-in
+   * four (`GENDER_OPTIONS`) where not said: pass the profile plugin's list.
+   */
+  genders?: readonly GenderOption[]
   /** The plugin's collections as the site would have them, slug aside, the stays plugin's four included. */
   overrides?: {
     events?: CollectionOverride
@@ -230,6 +220,11 @@ export type ReservationOptions = StaysChoice & {
     stayRooms?: CollectionOverride
     stayTypes?: CollectionOverride
     waiverSnapshots?: CollectionOverride
+  }
+  /** How long data that is not a record is kept. */
+  retention?: {
+    /** Days after a booking ends that a guest's email, phone and address are cleared, the name kept; 365 unless said, `false` to keep. */
+    hostedGuestContactDays?: false | number
   }
   /**
    * The site's collections the plugin reads: the accounts guests, coordinators
@@ -272,8 +267,10 @@ export type ResolvedReservationOptions = {
   largestParty: null | number
   links: RegistrationLinks
   ageOfMajority: number
+  genders: readonly GenderOption[]
   notify: Notify
   overrides: NonNullable<ReservationOptions['overrides']>
+  retention: { hostedGuestContactDays: false | number }
   slugs: {
     albums: CollectionSlug
     legalDocuments: CollectionSlug
@@ -327,9 +324,9 @@ const checkInOpensOf = (minutes: number | undefined): number => {
 const currencyCodeOf = (code: string | undefined): string => {
   if (code === undefined) return DEFAULT_CURRENCY
   const lowered = code.trim().toLowerCase()
-  if (!/^[a-z]{3}$/.test(lowered)) {
+  if (!(CURRENCY_CODES as readonly string[]).includes(lowered)) {
     throw new Error(
-      `reservation: currency must be a three-letter currency code such as usd, not ${code}.`,
+      `reservation: currency must be an ISO 4217 currency code such as usd, not ${code}.`,
     )
   }
   return lowered
@@ -364,11 +361,15 @@ export const resolveReservationOptions = (
   largestParty: largestPartyOf(options.largestParty),
   links: options.links ?? {},
   ageOfMajority: options.ageOfMajority ?? DEFAULT_AGE_OF_MAJORITY,
+  genders: checkedGenders(options.genders),
   notify: {
     bookings: options.notify?.bookings ?? (() => []),
     stays: options.notify?.stays ?? (() => []),
   },
   overrides: options.overrides ?? {},
+  retention: {
+    hostedGuestContactDays: options.retention?.hostedGuestContactDays ?? 365,
+  },
   // The plugin reads these three off the site's collections and plugins.
   places: true,
   seo: true,
@@ -405,3 +406,10 @@ export const currencyOf = (
   record: null | undefined | { currency?: null | string },
   source: Parameters<typeof reservationOptions>[0],
 ): string => record?.currency || reservationOptions(source).currency
+
+/** The genders a booking offers, labeled in `locale`, for the booking forms. */
+export const reservationGendersOf = (
+  source: Parameters<typeof reservationOptions>[0],
+  locale: string,
+): { label: string; value: string }[] =>
+  gendersIn(reservationOptions(source).genders, locale)

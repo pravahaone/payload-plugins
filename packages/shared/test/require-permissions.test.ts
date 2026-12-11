@@ -7,28 +7,28 @@ import {
 
 describe('requirePermissions()', () => {
   const PERMISSIONS = {
-    keepsOrders: 'shop.orders',
+    manageOrders: 'shop.orders',
     manageInventory: 'shop.stock',
   }
 
-  it('refuses an access without a function answering at once for each decision, naming them', () => {
+  it('refuses an access without a function answering at once for each permission, naming them', () => {
     expect(() =>
-      requirePermissions('shop', PERMISSIONS, { keepsOrders: () => true }),
+      requirePermissions('shop', PERMISSIONS, { manageOrders: () => true }),
     ).toThrow(
       'shop: `access` needs a permission, answered at once, for `manageInventory`.',
     )
     expect(() =>
       requirePermissions('shop', PERMISSIONS, {
-        keepsOrders: () => true,
+        manageOrders: () => true,
         manageInventory: async () => false,
       }),
     ).toThrow('for `manageInventory`.')
     expect(() => requirePermissions('shop', PERMISSIONS, undefined)).toThrow(
-      '`keepsOrders`, `manageInventory`',
+      '`manageOrders`, `manageInventory`',
     )
     expect(() =>
       requirePermissions('shop', PERMISSIONS, {
-        keepsOrders: () => true,
+        manageOrders: () => true,
         manageInventory: () => false,
       }),
     ).not.toThrow()

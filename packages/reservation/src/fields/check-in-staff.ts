@@ -24,6 +24,7 @@ export const checkInStaffField = (users: CollectionSlug): Field => ({
       'manageEvents',
     ),
   },
+  label: tr('reservation:events.checkInStaffLabel'),
   admin: { description: tr('reservation:events.checkInStaffDescription') },
   custom: { excludeFromRecordsRegistry: true },
 })

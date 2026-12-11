@@ -16,18 +16,16 @@ export const publishedTermsVersion = async (
   payload: BasePayload,
 ): Promise<null | string> => {
   const collection = slugOf(contentSlugsOf(payload), 'legalDocuments')
-  const result = await payload.find({
+  const result = await payload.findOne({
     collection,
     depth: 0,
     draft: false,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     select: { version: true },
     where: {
       and: [{ type: { equals: 'terms' } }, publishedWhere(payload, collection)],
     },
   })
-  const version = (result.docs[0] as undefined | { version?: unknown })?.version
+  const version = (result as null | { version?: unknown })?.version
   return typeof version === 'string' ? version : null
 }

@@ -19,7 +19,6 @@ export const enTranslations = {
     printedByline: 'Names without a biography',
     printedBylineDescription:
       'For an author who has no biography: the name as it is printed, after any biographies above.',
-    printedBylineName: 'Name',
     kindUnknown: 'No kind called “{{kind}}” is offered.',
     'kinds.periodical': 'Periodical',
     'publications.authorsDescription':
@@ -44,7 +43,6 @@ export const enTranslations = {
     'publications.provenanceDigitized': 'Digitized from a printed edition',
     'publications.summaryDescription':
       'The editorial introduction on the landing page.',
-    'publications.tabDownload': 'Download',
     'publications.tabPublication': 'Publication',
     'publications.volumeDescription':
       'Volume or issue number, as printed: "50".',

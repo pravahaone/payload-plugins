@@ -9,9 +9,9 @@ import {
 } from '@pravahaone/payload-messaging/email'
 import { siteEmailContext } from '@pravahaone/payload-messaging/server'
 import { idOf } from '@pravahaone/shared'
+import { siteLocaleCodesOf } from '@pravahaone/shared/payload'
 
 import { NewsletterIssue } from '../email/newsletter-issue'
-import { siteLocaleCodesOf } from '../locales'
 import type { IssueContent, ResolvedSubscriptionOptions } from '../options'
 import type { Issue } from '../types'
 

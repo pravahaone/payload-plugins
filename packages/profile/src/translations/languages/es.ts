@@ -159,7 +159,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Versión del documento de Condiciones que aceptó este usuario. Se establece al registrarse; no se edita a mano.',
     twoFactorOtpChannelDescription:
       'Adónde se envían los códigos de un solo uso del segundo factor. El SMS es más débil que una aplicación de autenticación (duplicado de SIM); se ofrece para que un miembro sin aplicación de autenticación tenga igualmente un segundo factor.',
-    twoFactorOtpChannelEmail: 'Correo electrónico',
     twoFactorOtpChannelSms: 'Mensaje de texto (SMS) al teléfono principal',
     'users.deviceTimezoneDescription':
       'La zona horaria que su dispositivo indicó por última vez, que usan los correos mientras la suya no esté definida (detección automática). La escribe el sitio, no se edita a mano.',

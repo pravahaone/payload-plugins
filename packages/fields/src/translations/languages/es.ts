@@ -18,9 +18,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     addressExtendedPlaceholder: 'Apto. 4B',
     addressGoogleMapsPlaceId: 'Google Maps Place ID',
     addressLastChecked: ', última comprobación: {{when}}',
-    addressLatitude: 'Latitud',
     addressLoadingMaps: 'Cargando Google Maps…',
-    addressLongitude: 'Longitud',
     addressNeedsReviewTag: '⚠ Requiere revisión',
     addressPartsUnconfirmed:
       'No se pudieron confirmar algunas partes de esta dirección.',
@@ -42,7 +40,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     dataURLChoose: 'Elegir un archivo',
     dataURLInvalid: 'No se pudo leer el archivo como imagen.',
     dataURLPreview: 'Vista previa',
-    dataURLRemove: 'Quitar',
     dataURLTooLarge: 'El archivo supera los {{size}} KB.',
     dataURLTypeRefused: 'Elija un archivo de uno de estos tipos: {{types}}.',
     dayFriday: 'Viernes',

@@ -40,19 +40,15 @@ const giftReports: ReportHooks = {
       ?.location
     const location =
       typeof slug === 'string' && slug && donationOptions(payload).places
-        ? ((
-            await payload.find({
-              collection: LOCATIONS_SLUG,
-              depth: 0,
-              limit: 1,
-              pagination: false,
-              overrideAccess: true,
-              req,
-              where: {
-                and: [{ slug: { equals: slug } }, { active: { equals: true } }],
-              },
-            })
-          ).docs[0] as Location | undefined)
+        ? ((await payload.findOne({
+            collection: LOCATIONS_SLUG,
+            depth: 0,
+            overrideAccess: true,
+            req,
+            where: {
+              and: [{ slug: { equals: slug } }, { active: { equals: true } }],
+            },
+          })) as Location | null)
         : undefined
     return {
       currency: donationOptions(payload).currency,

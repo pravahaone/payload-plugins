@@ -1,9 +1,9 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import { idOf, readerZoneOf } from '@pravahaone/shared'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { guestOrderPath } from '../lib/routes'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { storeOptions } from '../options'
 import type { Order } from '../types'
 import { orderLinkKey } from './order-link'

@@ -70,6 +70,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Lo que cuesta una inscripción. Los importes son números enteros en la unidad más pequeña de la moneda: 2500 es 25.00. Por persona cuenta al solicitante y a su grupo.',
     'events.registrationOpenDescription':
       'Si los miembros pueden inscribirse. Cerrado, la página sigue publicada y no se aceptan inscripciones nuevas; las existentes se mantienen.',
+    'events.checkInStaffLabel': 'Personal de recepción',
     'events.checkInStaffDescription':
       'Quién registra la llegada de las personas a este evento, por nombre, entre quienes tienen el rol de recepción en su sede. Vacío: todos ellos. Los coordinadores de eventos de la sede y el personal que gestiona las reservas registran llegadas diga lo que diga esta lista.',
     'events.largestPartyDescription':
@@ -135,9 +136,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'panel.party': 'Grupo ({{count}} incluido el titular)',
     'panel.reason': 'Motivo',
     'panel.reasonPlaceholder': 'Motivo, cuando esto supera el aforo',
-    'panel.remove': 'Quitar',
     'panel.reportTitle': 'Crónica: {{title}}',
-    'panel.saveChanges': 'Guardar cambios',
     'panel.saved':
       'Guardado: la inscripción ahora está {{status}}. Vuelva a cargar esta página para ver el registro.',
     'panel.sessions': 'Sesiones',
@@ -232,6 +231,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'registrations.customerDescription':
       'El miembro que se inscribe; vacío para un invitado alojado por el personal.',
     'registrations.customerLabel': 'Miembro',
+    'registrations.checkInCodeLabel': 'Código de mostrador',
     'registrations.checkInCodeDescription':
       'Seis caracteres que la recepción escribe cuando no se puede escanear el QR; único dentro del evento.',
     'bookings.deleteRefused':

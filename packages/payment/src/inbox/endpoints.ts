@@ -4,7 +4,6 @@ import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { readJsonBody } from '@pravahaone/shared/payload'
 
 import { paymentOptions } from '../options'
-import { readAsCaller } from '../read-as-caller'
 import { INCOMING_PAYMENTS_SLUG } from '../slugs'
 import { reconcilePayments } from './access'
 import { importBankCsv } from './bank-csv-source'
@@ -168,7 +167,14 @@ const allocateEndpoint: Endpoint = {
       req,
     })
     return Response.json(
-      await readAsCaller(req, INCOMING_PAYMENTS_SLUG, allocated.id),
+      await req.payload.findByID({
+        collection: INCOMING_PAYMENTS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: allocated.id,
+        overrideAccess: false,
+        req,
+      }),
     )
   },
 }
@@ -190,7 +196,14 @@ const setAsideEndpoint: Endpoint = {
       req,
     })
     return Response.json(
-      await readAsCaller(req, INCOMING_PAYMENTS_SLUG, payment.id),
+      await req.payload.findByID({
+        collection: INCOMING_PAYMENTS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: payment.id,
+        overrideAccess: false,
+        req,
+      }),
     )
   },
 }
@@ -211,7 +224,14 @@ const reopenEndpoint: Endpoint = {
       req,
     })
     return Response.json(
-      await readAsCaller(req, INCOMING_PAYMENTS_SLUG, payment.id),
+      await req.payload.findByID({
+        collection: INCOMING_PAYMENTS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: payment.id,
+        overrideAccess: false,
+        req,
+      }),
     )
   },
 }

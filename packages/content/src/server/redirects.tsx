@@ -2,8 +2,9 @@ import { notFound, redirect } from 'next/navigation'
 
 import type { Payload } from 'payload'
 
+import { siteLocaleCodesOf } from '@pravahaone/shared/payload'
+
 import { localizeHref } from '../lib/localize-href'
-import { siteLocaleCodesOf } from '../locales'
 import { contentSlugsOf } from '../options'
 import { unprefixed } from '../redirects/rules'
 import { searchableOf } from '../search/registry'

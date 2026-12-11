@@ -1,6 +1,7 @@
 import type { Endpoint } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../../locales'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+
 import { UNSUBSCRIBE_PATH } from '../../paths'
 
 /**

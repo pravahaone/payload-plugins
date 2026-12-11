@@ -5,7 +5,6 @@ import type { Payload, TypedLocale } from 'payload'
 import { publishedWhere } from '@pravahaone/shared/payload'
 
 import { publishedTermsVersion } from '../collections/legal-documents/terms-version'
-import { defaultLocaleOf } from '../locales'
 import { contentSlugsOf } from '../options'
 import { slugOf } from '../slugs'
 import { CACHE_TTL_SECONDS } from './cache'
@@ -36,7 +35,6 @@ export const createLegalDocuments = (getPayload: () => Promise<Payload>) => {
       limit: 50,
       pagination: false,
       locale: locale as TypedLocale,
-      fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
       select: { slug: true, title: true },
       sort: 'createdAt',
       overrideAccess: true,
@@ -56,19 +54,17 @@ export const createLegalDocuments = (getPayload: () => Promise<Payload>) => {
   ): Promise<null | string> => {
     const payload = await getPayload()
     const collection = slugOf(contentSlugsOf(payload), 'legalDocuments')
-    const result = await payload.find({
+    const result = await payload.findOne({
       collection,
       draft: false,
       depth: 0,
-      limit: 1,
-      pagination: false,
       select: { slug: true },
       where: {
         and: [{ type: { equals: type } }, publishedWhere(payload, collection)],
       },
       overrideAccess: true,
     })
-    return (result.docs[0]?.slug as string | undefined) || null
+    return (result?.slug as string | undefined) || null
   }
 
   const getPublishedTermsVersion = async (): Promise<string | null> =>

@@ -1,6 +1,7 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+
 import { readCalendar } from '../server/calendar'
 
 const localeOf = (req: PayloadRequest): string =>

@@ -1,25 +1,21 @@
 import type { LabelFunction } from 'payload'
 
+import { labelHelpers } from '@pravahaone/shared/payload'
+
 import type { WeightUnit } from '../options'
 import { translations, type StoreTranslationKeys } from './index'
 import type { PluginDefaultTranslationsObject } from './types'
 
+const labels = labelHelpers<
+  StoreTranslationKeys,
+  PluginDefaultTranslationsObject
+>(translations)
+
 /** A label or a description, read at render time. */
-export const tr =
-  (key: StoreTranslationKeys) =>
-  ({ t }: Pick<Parameters<LabelFunction>[0], 't'>): string =>
-    t(key as never)
+export const { tr } = labels
 
 /** One string in every language, for a slot Payload takes as a record. */
-const everyLanguage = (
-  pick: (file: PluginDefaultTranslationsObject) => string,
-): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(translations).map(([language, { translations: file }]) => [
-      language,
-      pick(file),
-    ]),
-  )
+const { everyLanguage } = labels
 
 type Key = Parameters<typeof tr>[0]
 

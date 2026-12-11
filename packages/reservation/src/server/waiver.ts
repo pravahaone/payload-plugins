@@ -121,12 +121,10 @@ export const freezeWaiver = async (
   )
   const hash = waiverHashOf(content)
   if (!eventId) {
-    const shared = await req.payload.find({
+    const shared = await req.payload.findOne({
       collection: WAIVER_SNAPSHOTS_SLUG,
       depth: 0,
-      limit: 1,
       overrideAccess: true,
-      pagination: false,
       req,
       where: {
         and: [
@@ -136,7 +134,7 @@ export const freezeWaiver = async (
         ],
       },
     })
-    if (shared.docs[0]) return shared.docs[0] as WaiverSnapshot
+    if (shared) return shared as WaiverSnapshot
   }
   return (await req.payload.create({
     collection: WAIVER_SNAPSHOTS_SLUG,
@@ -160,16 +158,14 @@ const eventWaiverSnapshot = async (
   req: PayloadRequest,
   eventId: number | string,
 ): Promise<null | WaiverSnapshot> => {
-  const found = await req.payload.find({
+  const found = await req.payload.findOne({
     collection: WAIVER_SNAPSHOTS_SLUG,
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     req,
     where: { event: { equals: eventId } },
   })
-  return (found.docs[0] as WaiverSnapshot | undefined) ?? null
+  return found as WaiverSnapshot | null
 }
 
 /**

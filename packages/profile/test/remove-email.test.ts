@@ -49,7 +49,7 @@ const makeReq = (
 
   const payload = {
     create: vi.fn().mockResolvedValue({}),
-    find: vi.fn().mockResolvedValue({ docs: [{ emails }] }),
+    findOne: vi.fn().mockResolvedValue({ emails }),
     logger: { error: vi.fn() },
     update: vi.fn().mockResolvedValue({}),
   }

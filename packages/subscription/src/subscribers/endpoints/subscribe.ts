@@ -1,6 +1,10 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
 import { hardSuppressionOf } from '../../lib/suppress'
 import {
@@ -9,7 +13,6 @@ import {
   hashToken,
   withinResubscribeCooldown,
 } from '../../lib/tokens'
-import { defaultLocaleOf, isSiteLocale } from '../../locales'
 import { subscriptionOptions } from '../../options'
 import { SUBSCRIBERS_SLUG } from '../../slugs'
 import type { Subscriber } from '../../types'
@@ -96,18 +99,16 @@ export const subscribeEndpoint: Endpoint = {
       // and is entitled to.
       if (await hardSuppressionOf({ email, payload, req })) return ok()
 
-      const existing = await payload.find({
+      const existing = await payload.findOne({
         collection: SUBSCRIBERS_SLUG,
         where: { email: { equals: email } },
         depth: 0,
-        limit: 1,
-        pagination: false,
         overrideAccess: true,
       })
 
       const now = new Date().toISOString()
       // The module's type, so a site with no generated types gets its fallback.
-      const subscriber = existing.docs[0] as Subscriber | undefined
+      const subscriber = existing as null | Subscriber
       const accounts = await findAccounts(
         payload,
         [subscriber ?? { email }],

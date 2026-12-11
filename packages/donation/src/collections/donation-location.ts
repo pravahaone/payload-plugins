@@ -118,11 +118,10 @@ export const zoneOfPlace = async (
 }
 
 /**
- * The zone a donation's day is read in: the one it was given
- * with when that is a zone, as the signed-in donor's browser says it at
- * checkout; else, on creation or when it is cleared, its place's
- * (`zoneOfPlace`), for a gift by a guest, taken in person, reported or typed
- * in. A value naming no zone is dropped.
+ * The zone a donation's day is read in: the one it was given with when
+ * that is a zone, as the donor's browser says it at checkout; else, on
+ * creation or when it is cleared, its place's (`zoneOfPlace`), for a gift
+ * taken in person, reported or typed in. A value naming no zone is dropped.
  */
 export const zoneWhereGiven: CollectionBeforeValidateHook<Donation> = async ({
   data,

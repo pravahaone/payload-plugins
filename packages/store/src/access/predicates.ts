@@ -63,7 +63,7 @@ export const anyone: Access = () => true
 export const canCatalog = can('manageProducts')
 const canManageOrders = can('manageOrders')
 export const canManage = can('manageStoreSettings')
-/** A product is changed by whoever keeps the catalog or the counts; the fields say which. */
+/** A product is changed by whoever manages products or the stock counts; the fields say which. */
 const canChangeProducts = can('manageProducts', 'manageInventory')
 
 const catalogFieldLevel = canFieldLevel('manageProducts')
@@ -75,8 +75,8 @@ export const manageOrders = (req: Req): boolean =>
   hasAnyPermission(req, 'manageOrders')
 
 /**
- * A product or a variant not yet published is read by whoever keeps the
- * catalog or the counts; everyone else, the published ones.
+ * A product or a variant not yet published is read by whoever manages
+ * products or the stock counts; everyone else, the published ones.
  */
 export const draftsOrPublished: Access = ({ req, slug }) =>
   hasAnyPermission(req, 'manageProducts', 'manageInventory')
@@ -146,9 +146,9 @@ const both =
     Boolean(await own(args)) && Boolean(await also(args))
 
 /**
- * A product's fields, by who may change them: the counts are the
- * stockkeeper's, every other field the catalog's keeper's, a field added
- * later included, so a stockkeeper's reach stays a list. A rule a field
+ * A product's fields, by who may change them: the stock counts
+ * are `manageInventory`'s, every other field `manageProducts`'s, a field
+ * added later included, so `manageInventory`'s reach stays a list. A rule a field
  * already had stays and only narrows. Walks rows, collapsibles, unnamed
  * groups (the plugin's prices) and tabs, as core's guard on `users` does.
  */

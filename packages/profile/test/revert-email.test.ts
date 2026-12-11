@@ -76,7 +76,7 @@ const makeReq = () => {
     },
     create: vi.fn().mockResolvedValue({}),
     delete: vi.fn().mockResolvedValue({ docs: [], errors: [] }),
-    find: vi.fn().mockResolvedValue({ docs: [owner] }),
+    findOne: vi.fn().mockResolvedValue(owner),
     logger: { error: vi.fn() },
     update: vi.fn().mockResolvedValue({}),
   }

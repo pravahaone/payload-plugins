@@ -1,12 +1,13 @@
 import type { Payload, TypedLocale } from 'payload'
 
+import { siteLocaleCodesOf } from '@pravahaone/shared/payload'
+
 import { listingItems, type ListingQuery } from '../blocks/listing/items'
 import { filterGroupName } from '../blocks/listing/names'
 import { listableOf } from '../blocks/listing/registry'
 import { postKindsOf } from '../collections/posts/kinds'
 import { localizeHref } from '../lib/localize-href'
 import { renderRss, type FeedItem } from '../lib/rss'
-import { siteLocaleCodesOf } from '../locales'
 import { contentSlugsOf } from '../options'
 import { slugOf } from '../slugs'
 
@@ -76,16 +77,14 @@ const findBySlug = async (
   title?: string
   slug?: string
 }> => {
-  const result = await payload.find({
+  const result = await payload.findOne({
     collection: collection as never,
     depth: 0,
-    limit: 1,
     locale: locale as TypedLocale,
     overrideAccess: false,
-    pagination: false,
     where: { slug: { equals: slug } },
   })
-  return (result.docs[0] as never) ?? null
+  return result as never
 }
 
 export const createFeeds = (getPayload: () => Promise<Payload>) => {

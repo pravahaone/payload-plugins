@@ -13,8 +13,8 @@ export const Banner: Block = {
       options: [
         { label: tr('content:blocks.bannerInfo'), value: 'info' },
         { label: tr('content:blocks.bannerWarning'), value: 'warning' },
-        { label: tr('content:blocks.bannerError'), value: 'error' },
-        { label: tr('content:blocks.bannerSuccess'), value: 'success' },
+        { label: ({ t }) => t('general:error'), value: 'error' },
+        { label: ({ t }) => t('general:success'), value: 'success' },
       ],
       required: true,
     },

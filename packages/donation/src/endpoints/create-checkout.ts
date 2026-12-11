@@ -5,11 +5,15 @@ import type { Endpoint } from 'payload'
 import { ensureStripeCustomer } from '@pravahaone/payload-payment'
 import { minorUnitsOf } from '@pravahaone/payload-payment/lib'
 import { isZoneName } from '@pravahaone/shared'
-import { readJsonBody, refusalResponse } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  refusalResponse,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
 import { coveredFeeOf } from '../lib/processing-fee'
 import { donationPath } from '../lib/routes'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { donationOptions } from '../options'
 import { readMainLocation } from '../server/places'
 import { processingFeeRates } from '../server/processing-fee'
@@ -121,22 +125,18 @@ export const createCheckoutEndpoint: Endpoint = {
     // A site without locations names none.
     const chosen =
       places && typeof body?.location === 'string' && body.location
-        ? (
-            await req.payload.find({
-              collection: LOCATIONS_SLUG,
-              depth: 0,
-              limit: 1,
-              pagination: false,
-              overrideAccess: true,
-              req,
-              where: {
-                and: [
-                  { slug: { equals: body.location } },
-                  { active: { equals: true } },
-                ],
-              },
-            })
-          ).docs[0]
+        ? await req.payload.findOne({
+            collection: LOCATIONS_SLUG,
+            depth: 0,
+            overrideAccess: true,
+            req,
+            where: {
+              and: [
+                { slug: { equals: body.location } },
+                { active: { equals: true } },
+              ],
+            },
+          })
         : undefined
     // None chosen is the main location's, said here too so every payment at
     // the processor names its location.

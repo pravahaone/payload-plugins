@@ -1,8 +1,9 @@
 import type { Endpoint } from 'payload'
 
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+
 import { hasAnyPermission } from '../../access'
 import { authOf } from '../../auth/instance'
-import { defaultLocaleOf, isSiteLocale } from '../../lib/locales'
 
 // server-strings: staff — staff resend a verification email from the admin panel
 

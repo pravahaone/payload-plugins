@@ -1,6 +1,6 @@
 import type { BasePayload, PayloadRequest } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../lib/locales'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 /** The first path segment of a Better Auth `callbackURL`, if the link carries one. */
 const localeInCallback = (url: string | undefined): string | undefined => {
@@ -44,17 +44,14 @@ export const preferredLocaleOf = async (
   email: string,
   req?: PayloadRequest,
 ): Promise<string | undefined> => {
-  const { docs } = await payload.find({
+  const user = (await payload.findOne({
     collection: 'users',
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     req,
     select: { preferredLocale: true },
     where: { email: { equals: email } },
-  })
-  const user = docs[0] as { preferredLocale?: null | string } | undefined
+  })) as { preferredLocale?: null | string } | null
   return user?.preferredLocale ?? undefined
 }
 
@@ -66,15 +63,12 @@ export const preferredLocaleOfPhone = async (
   payload: BasePayload,
   phoneNumber: string,
 ): Promise<string | undefined> => {
-  const { docs } = await payload.find({
+  const user = (await payload.findOne({
     collection: 'users',
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     select: { preferredLocale: true },
     where: { phoneNumber: { equals: phoneNumber } },
-  })
-  const user = docs[0] as { preferredLocale?: null | string } | undefined
+  })) as { preferredLocale?: null | string } | null
   return user?.preferredLocale ?? undefined
 }

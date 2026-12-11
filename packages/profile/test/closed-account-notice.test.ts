@@ -35,7 +35,7 @@ const makePayload = (owner: Record<string, unknown> | undefined) => {
       custom: {},
       localization: { defaultLocale: 'en', localeCodes: ['en', 'hi'] },
     },
-    find: vi.fn().mockResolvedValue({ docs: owner ? [owner] : [] }),
+    findOne: vi.fn().mockResolvedValue(owner ?? null),
     kv: {
       get: vi.fn(async (key: string) => kept.get(key) ?? null),
       set: vi.fn(async (key: string, value: unknown) => {

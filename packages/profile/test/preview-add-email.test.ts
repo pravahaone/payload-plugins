@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { hashToken } from '@pravahaone/shared/payload'
+
 import { confirmAddEmailEndpoint } from '../src/users/endpoints/confirm-add-email'
 import { previewAddEmailEndpoint } from '../src/users/endpoints/preview-add-email'
 
@@ -16,8 +18,8 @@ const makeReq = ({
     id: 'link-1',
     address: 'pat@example.test',
     owner: 'member-1',
-    token: 'live-token',
     tokenExpiresAt,
+    tokenHash: hashToken('live-token'),
   }
   const account = {
     id: 'member-1',
@@ -30,7 +32,7 @@ const makeReq = ({
   const payload = {
     create: vi.fn().mockResolvedValue({}),
     delete: vi.fn().mockResolvedValue({}),
-    find: vi.fn(
+    findOne: vi.fn(
       async ({
         collection,
         where,
@@ -39,12 +41,10 @@ const makeReq = ({
         where: Record<string, { equals: string }>
       }) => {
         if (collection === 'pending-email-links') {
-          return {
-            docs: where.token?.equals === pending.token ? [pending] : [],
-          }
+          return where.tokenHash?.equals === pending.tokenHash ? pending : null
         }
         // Nobody holds the new address yet; any other read is the account's.
-        return { docs: 'emails.address' in where ? [] : [account] }
+        return 'emails.address' in where ? null : account
       },
     ),
     findByID: vi.fn().mockResolvedValue(account),

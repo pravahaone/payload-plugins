@@ -120,7 +120,7 @@ export function RefreshTranslationButton({
             onClick={() => setState('idle')}
             size="medium"
           >
-            {t('translate:refreshCancel')}
+            {t('general:cancel')}
           </Button>
         </>
       ) : state === 'draft' || state === 'live' || state === 'failed' ? (

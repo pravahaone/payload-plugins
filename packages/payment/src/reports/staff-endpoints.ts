@@ -3,7 +3,6 @@ import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
 import { readJsonBody } from '@pravahaone/shared/payload'
 
-import { readAsCaller } from '../read-as-caller'
 import { PAYMENT_REPORTS_SLUG } from '../slugs'
 import { looksAfterReport } from './access'
 import { closeReport, readReport, receiveReport } from './reports'
@@ -44,7 +43,14 @@ const receiveEndpoint: Endpoint = {
     }
     await receiveReport({ amount, id: report.id, req })
     return Response.json(
-      await readAsCaller(req, PAYMENT_REPORTS_SLUG, report.id),
+      await req.payload.findByID({
+        collection: PAYMENT_REPORTS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: report.id,
+        overrideAccess: false,
+        req,
+      }),
     )
   },
 }
@@ -63,7 +69,14 @@ const closeEndpoint: Endpoint = {
     if (!reason) throw new APIError('Say why it is closed.', 400)
     await closeReport({ id: report.id, reason: reason.slice(0, 240), req })
     return Response.json(
-      await readAsCaller(req, PAYMENT_REPORTS_SLUG, report.id),
+      await req.payload.findByID({
+        collection: PAYMENT_REPORTS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: report.id,
+        overrideAccess: false,
+        req,
+      }),
     )
   },
 }

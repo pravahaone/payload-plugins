@@ -20,9 +20,7 @@ export const enTranslations = {
     addressExtendedPlaceholder: 'Unit 4B',
     addressGoogleMapsPlaceId: 'Google Maps Place ID',
     addressLastChecked: ', last checked {{when}}',
-    addressLatitude: 'Latitude',
     addressLoadingMaps: 'Loading Google Maps…',
-    addressLongitude: 'Longitude',
     addressNeedsReviewTag: '⚠ Needs review',
     addressPartsUnconfirmed:
       'Some parts of this address could not be confirmed.',
@@ -44,7 +42,6 @@ export const enTranslations = {
     dataURLChoose: 'Choose a file',
     dataURLInvalid: 'The file could not be read as an image.',
     dataURLPreview: 'Preview',
-    dataURLRemove: 'Remove',
     dataURLTooLarge: 'The file is over {{size}} KB.',
     dataURLTypeRefused: 'Choose a file of one of these types: {{types}}.',
     dayFriday: 'Friday',

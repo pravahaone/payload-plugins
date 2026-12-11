@@ -5,10 +5,11 @@ import { getPayload, type Payload } from 'payload'
 import config from '../../dev/payload.config'
 
 /**
- * The default language is the fallback everywhere but search: a
- * page published in the default language is there in every other, in the
- * default language's words, until it is published in that language too.
- * Payload keeps status per language, so the read rule has to say so.
+ * A page published in the default language is there in every other, in
+ * the words of the language it falls back to (the default one, in this
+ * config), until it is published in that language too; search does not
+ * fall back. Payload keeps status per language, so the read rule has to
+ * say so.
  */
 
 let payload: Payload
@@ -27,7 +28,6 @@ const asVisitor = (id: number | string, locale: 'en' | 'es') =>
   payload.find({
     collection: 'pages',
     depth: 0,
-    fallbackLocale: 'en',
     locale,
     overrideAccess: false,
     where: { id: { equals: id } },

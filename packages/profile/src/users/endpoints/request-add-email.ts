@@ -104,17 +104,13 @@ export const requestAddEmailEndpoint: Endpoint = {
       // One pending row per (owner, address) pair: a repeat request for the
       // same unconfirmed address reissues the token and resends the link
       // rather than accumulating duplicate rows.
-      const pendingRow = (
-        await payload.find({
-          collection: 'pending-email-links',
-          where: { address: { equals: newEmail }, owner: { equals: user.id } },
-          depth: 0,
-          limit: 1,
-          pagination: false,
-          overrideAccess: true,
-          req,
-        })
-      ).docs[0]
+      const pendingRow = await payload.findOne({
+        collection: 'pending-email-links',
+        where: { address: { equals: newEmail }, owner: { equals: user.id } },
+        depth: 0,
+        overrideAccess: true,
+        req,
+      })
 
       if (pendingRow) {
         await payload.update({

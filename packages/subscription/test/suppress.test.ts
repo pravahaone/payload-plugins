@@ -11,19 +11,19 @@ const makePayload = (existing: unknown[] = []) => {
   const create = vi.fn().mockResolvedValue({ id: 1 })
   const update = vi.fn().mockResolvedValue({ id: 1 })
   const del = vi.fn().mockResolvedValue({ id: 1 })
-  const find = vi.fn().mockResolvedValue({ docs: existing })
+  const findOne = vi.fn().mockResolvedValue(existing[0] ?? null)
 
   return {
     payload: {
       create,
       delete: del,
-      find,
+      findOne,
       logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
       update,
     } as never,
     create,
     del,
-    find,
+    findOne,
     update,
   }
 }
@@ -55,7 +55,7 @@ describe('suppressAddress', () => {
     // The unique index is on the stored value, so "Alice@Example.com" would
     // otherwise become a SECOND row - and a lookup elsewhere could then miss a
     // suppression that exists, which is the failure that actually sends mail.
-    const { payload, create, find } = makePayload([])
+    const { payload, create, findOne } = makePayload([])
 
     await suppressAddress({
       email: '  Alice@Example.COM ',
@@ -63,7 +63,9 @@ describe('suppressAddress', () => {
       reason: 'bounced',
     })
 
-    expect(find.mock.calls[0]![0].where.email.equals).toBe('alice@example.com')
+    expect(findOne.mock.calls[0]![0].where.email.equals).toBe(
+      'alice@example.com',
+    )
     expect(create.mock.calls[0]![0].data.email).toBe('alice@example.com')
   })
 
@@ -132,13 +134,13 @@ describe('suppressAddress', () => {
   })
 
   it('ignores an empty address', async () => {
-    const { payload, create, find } = makePayload([])
+    const { payload, create, findOne } = makePayload([])
 
     await expect(
       suppressAddress({ email: '   ', payload, reason: 'manual' }),
     ).resolves.toBe('unchanged')
 
-    expect(find).not.toHaveBeenCalled()
+    expect(findOne).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
   })
 })

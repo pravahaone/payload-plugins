@@ -146,16 +146,13 @@ export const leaveRule = async (
   req: PayloadRequest,
 ): Promise<void> => {
   if (from === HOME) return
-  const { docs } = await req.payload.find({
+  const existing = (await req.payload.findOne({
     collection: REDIRECTS_SLUG,
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     req,
     where: { from: { equals: from } },
-  })
-  const [existing] = docs as unknown as Rule[]
+  })) as null | Rule
   const to = {
     reference: { relationTo: destination.collection, value: destination.id },
     type: 'reference',
@@ -220,12 +217,10 @@ export const editorRuleAt = async (
   from: string,
   req: PayloadRequest,
 ): Promise<null | Rule> => {
-  const { docs } = await req.payload.find({
+  return (await req.payload.findOne({
     collection: REDIRECTS_SLUG,
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     req,
     where: {
       and: [
@@ -234,6 +229,5 @@ export const editorRuleAt = async (
         { origin: { equals: 'editor' } },
       ],
     },
-  })
-  return (docs[0] as unknown as Rule | undefined) ?? null
+  })) as null | Rule
 }

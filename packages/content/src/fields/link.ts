@@ -61,7 +61,7 @@ export const link: LinkType = ({
                 value: 'reference',
               },
               {
-                label: tr('content:link.customUrl'),
+                label: ({ t }) => t('fields:customURL'),
                 value: 'custom',
               },
             ],
@@ -75,7 +75,7 @@ export const link: LinkType = ({
               },
               width: '50%',
             },
-            label: tr('content:link.newTab'),
+            label: ({ t }) => t('fields:openInNewTab'),
           },
         ],
       },
@@ -101,7 +101,7 @@ export const link: LinkType = ({
       admin: {
         condition: (_, siblingData) => siblingData?.type === 'custom',
       },
-      label: tr('content:link.customUrl'),
+      label: ({ t }) => t('fields:customURL'),
       required: true,
     },
   ]

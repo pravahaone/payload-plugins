@@ -7,6 +7,7 @@ import {
   requireCollections,
   requirePermissions,
   warnWithoutTransactions,
+  withOverride,
 } from '@pravahaone/shared/payload'
 
 import { importBankCsvCommand } from './cli/import-bank-csv'
@@ -21,7 +22,6 @@ import { paymentInstructionsEndpoint } from './instructions/read'
 import {
   paymentOptionsStore,
   resolvePaymentOptions,
-  withOverride,
   type PaymentOptions,
 } from './options'
 import { REFUND_STRIPE_WEBHOOKS } from './refunds/webhooks'
@@ -79,14 +79,17 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
       await withOverride(
+        'payment',
         incomingPayments(resolved),
         resolved.overrides.incomingPayments,
       ),
       await withOverride(
+        'payment',
         payerPairings(resolved),
         resolved.overrides.payerPairings,
       ),
       await withOverride(
+        'payment',
         paymentReports(resolved),
         resolved.overrides.paymentReports,
       ),

@@ -35,11 +35,10 @@ const entryOf = (
   collection: string,
 ): ListableEntry | undefined => registryOf(payload).listable.get(collection)
 
+// Not `@pravahaone/shared/payload`'s, which imports `payload`: the browser
+// loads this module.
 const localesOf = (payload: Payload): readonly string[] =>
   payload.config.localization ? payload.config.localization.localeCodes : ['en']
-
-const defaultLocaleOf = (payload: Payload): string =>
-  payload.config.localization ? payload.config.localization.defaultLocale : 'en'
 
 /** A document as the registry's field map reads it. */
 type Document = Record<string, unknown>
@@ -316,7 +315,6 @@ export const listingItemsOf = async (
     const { docs } = await payload.find({
       collection: entry.collection as never,
       depth: 1,
-      fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
       locale: locale as TypedLocale,
       overrideAccess: false,
       pagination: false,
@@ -330,7 +328,6 @@ export const listingItemsOf = async (
   const result = await payload.find({
     collection: entry.collection as never,
     depth: 1,
-    fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
     limit: limit ?? 12,
     pagination: false,
     locale: locale as TypedLocale,

@@ -13,7 +13,6 @@ export const enTranslations = {
     localeSyncedAtDescription:
       'When THIS locale was last saved - by a human edit or the auto-translate job. Compared against sourceUpdatedAt to flag a possibly-stale translation. Set automatically - not editable.',
     refresh: 'Re-translate from {{source}}',
-    refreshCancel: 'Cancel',
     refreshConfirm: 'Re-translate',
     refreshFailed:
       'The translation could not be asked for. Try again, or ask whoever runs the site.',

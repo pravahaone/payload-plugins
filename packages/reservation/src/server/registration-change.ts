@@ -25,6 +25,7 @@ import { withinSelfServiceWindow } from '../lib/window'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
 import { REGISTRANT } from './check-in'
+import { keepingContext } from './keeping-context'
 import { syncLinkedStayNights } from './lodging'
 import { reasonPastLargestParty, requireNames, type PartyInput } from './party'
 import { promoteWaitlistFor, PROMOTION_REASONS } from './promotion'
@@ -270,24 +271,26 @@ export const changeRegistration = async ({
           ? registration.payment.stripeCheckoutSessionId
           : null
 
-      const changed = (await payload.update({
-        collection: REGISTRATIONS_SLUG,
-        id: registration.id,
-        context: { changeRegistration: true, skipRegistrationHooks: true },
-        data: {
-          overrideReason,
-          party: nextParty,
-          payment: {
-            amountAgreed,
-            ...(supersededCheckout ? { stripeCheckoutSessionId: null } : {}),
+      const changed = (await keepingContext(req, () =>
+        payload.update({
+          collection: REGISTRATIONS_SLUG,
+          id: registration.id,
+          context: { changeRegistration: true, skipRegistrationHooks: true },
+          data: {
+            overrideReason,
+            party: nextParty,
+            payment: {
+              amountAgreed,
+              ...(supersededCheckout ? { stripeCheckoutSessionId: null } : {}),
+            },
+            sessions: snapshotSessions(selected),
+            status,
           },
-          sessions: snapshotSessions(selected),
-          status,
-        },
-        depth: 1,
-        overrideAccess: true,
-        req: isolateObjectProperty(req, 'context'),
-      })) as Registration
+          depth: 1,
+          overrideAccess: true,
+          req: isolateObjectProperty(req, 'context'),
+        }),
+      )) as Registration
 
       const sessionsChanged =
         JSON.stringify(selected.map((session) => session.id)) !==

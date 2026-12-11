@@ -8,7 +8,6 @@ import {
   coordinateEventsAnywhere,
   overridesAt,
 } from '../access/predicates'
-import { readAsCaller } from '../read-as-caller'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 
 // server-strings: staff — whoever looks after bookings, or the event's coordinator, approves a registration from the admin panel
@@ -87,7 +86,14 @@ export const approveRegistrationEndpoint: Endpoint = {
       req: isolateObjectProperty(req, 'context'),
     })
     return Response.json(
-      await readAsCaller(req, REGISTRATIONS_SLUG, registration.id),
+      await req.payload.findByID({
+        collection: REGISTRATIONS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: registration.id,
+        overrideAccess: false,
+        req,
+      }),
     )
   },
 }

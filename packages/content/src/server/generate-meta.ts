@@ -3,7 +3,8 @@ import { getTranslations } from 'next-intl/server'
 
 import type { DefaultDocumentIDType, Payload } from 'payload'
 
-import { defaultLocaleOf, siteLocaleCodesOf } from '../locales'
+import { defaultLocaleOf, siteLocaleCodesOf } from '@pravahaone/shared/payload'
+
 import { searchableEntry } from '../search/config'
 import type { LegalDocument, Media, Page, Post } from '../types'
 import { feedPath } from './feeds'

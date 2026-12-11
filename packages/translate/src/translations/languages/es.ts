@@ -8,7 +8,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     localeSyncedAtDescription:
       'Cuándo se guardó ESTE idioma por última vez, por una edición humana o por la tarea de traducción automática. Se compara con sourceUpdatedAt para señalar una traducción que puede estar desactualizada. Se establece automáticamente; no es editable.',
     refresh: 'Volver a traducir desde {{source}}',
-    refreshCancel: 'Cancelar',
     refreshConfirm: 'Volver a traducir',
     refreshFailed:
       'No se pudo solicitar la traducción. Inténtelo de nuevo o consulte a quien administra el sitio.',

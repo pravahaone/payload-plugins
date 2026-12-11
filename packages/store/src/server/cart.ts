@@ -16,12 +16,10 @@ export const findOpenCart = async (
   if (!req.user && (typeof cartId !== 'string' || typeof secret !== 'string')) {
     return undefined
   }
-  const found = await req.payload.find({
+  const found = await req.payload.findOne({
     collection: CARTS_SLUG,
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     req,
     select: {},
     sort: '-updatedAt',
@@ -43,7 +41,7 @@ export const findOpenCart = async (
       ],
     },
   })
-  const id = found.docs[0]?.id
+  const id = found?.id
   return id === undefined ? undefined : String(id)
 }
 

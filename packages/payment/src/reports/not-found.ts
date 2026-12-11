@@ -101,18 +101,15 @@ export const flagUnfoundReports = async ({
 }): Promise<(number | string)[]> => {
   const feed = paymentOptions(payload).bank.feed
   if (!feed) return []
-  const latest = await payload.find({
+  const latest = await payload.findOne({
     collection: INCOMING_PAYMENTS_SLUG,
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
     sort: '-receivedAt',
     where: { source: { equals: feed.key } },
   })
-  const shownUntil = (latest.docs[0] as { receivedAt?: string } | undefined)
-    ?.receivedAt
+  const shownUntil = (latest as null | { receivedAt?: string })?.receivedAt
   if (!shownUntil) return []
 
   const { docs } = await payload.find({

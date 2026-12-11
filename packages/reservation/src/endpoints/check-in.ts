@@ -1,9 +1,13 @@
 import { APIError } from 'payload'
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  refuse,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import {
   checkInAttendees,
   isCheckInPaymentMethod,

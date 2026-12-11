@@ -1,8 +1,9 @@
 import type { Payload, TypedLocale, Where } from 'payload'
 
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
+
 import { eventPlace } from '../lib/event-place'
 import type { CalendarEntry } from '../lib/ics'
-import { defaultLocaleOf } from '../locales'
 import { EVENTS_SLUG } from '../slugs'
 import type { Event } from '../types'
 import { placeZone } from './time-zone'
@@ -46,17 +47,15 @@ export const eventServer = (getPayload: () => Promise<Payload>) => {
     slug: string
   }): Promise<Event | null> => {
     const payload = await getPayload()
-    const result = await payload.find({
+    const result = await payload.findOne({
       collection: EVENTS_SLUG,
       ...localeArgs(payload, locale),
       depth: 1,
       draft: false,
-      limit: 1,
       overrideAccess: false,
-      pagination: false,
       where: { slug: { equals: slug } },
     })
-    return (result.docs[0] as Event | undefined) ?? null
+    return result as Event | null
   }
 
   /**

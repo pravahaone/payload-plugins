@@ -136,9 +136,9 @@ keeps their own bookings whatever they answer.
 | `coordinateStaysAt`  | Reads, rooms and confirms stays (per location)              |
 | `manageEvents`       | Creates and changes events                                  |
 | `manageLocations`    | Reads a location's guest contact                            |
-| `manageStaySetup`       | Keeps stay types, rooms and schedules                       |
+| `manageStaySetup`       | Manages stay types, rooms and schedules                       |
 | `stayWithoutCharge`         | Stays without charge; a coordinator still confirms          |
-| `checkInGuestsAt`      | Works events' desks (per location)                          |
+| `checkInGuestsAt`      | Checks guests in at events (per location)                          |
 
 The three marked per location may answer `true`, `false`, or the ids of the
 locations where they hold (`ScopedPermission`); the list of their names is
@@ -367,7 +367,7 @@ opens: an event's list, a registration's desk screen, or its ticket. Each is
 a `NotFound` for whoever may not see it. The paths are `checkInPath`,
 `eventCheckInPath` and `ticketPath` in `/lib`.
 
-Who works an event's desk is `checkInGuestsAt` at its location, narrowed to the
+Who checks guests in at an event is `checkInGuestsAt` at its location, narrowed to the
 event's `checkInStaff` where it names anyone; its location's event coordinators
 and `manageBookings` check guests in there whatever the list says (`checkInGuestsAt`). Every
 desk act is refused to a desk that does not work the event.

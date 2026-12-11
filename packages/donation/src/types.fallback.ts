@@ -27,7 +27,6 @@ export interface Location {
 export interface LegalEntity {
   id: number | string
   acknowledgment?: string | null
-  taxId?: string | null
   legalName: string
   mailingAddress?: {
     city?: string | null
@@ -41,6 +40,7 @@ export interface LegalEntity {
   signatoryName?: string | null
   signatoryTitle?: string | null
   signature?: string | null
+  taxId?: string | null
   taxStatement?: string | null
   taxStatus?: ('us-501c3' | 'other') | null
 }

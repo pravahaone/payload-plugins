@@ -45,9 +45,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     coordinatesBoth: 'Indique ambas coordenadas o ninguna.',
     kind: 'Tipo',
     kindDescription: 'Qué tipo es, para el icono con el que se muestra.',
-    latitude: 'Latitud',
-    longitude: 'Longitud',
-    name: 'Nombre',
     nameInScript: 'Nombre en su propia escritura',
     nameInScriptDescription:
       'El nombre tal como lo escribe su propio idioma, mostrado con ese idioma marcado para que se usen la tipografía y la voz correctas. Opcional.',
@@ -202,9 +199,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     postPath: 'Dirección',
     postPathDescription:
       'La dirección de la entrada en el sitio, a partir de su tipo y su slug. Cambiar cualquiera de los dos la cambia, y la dirección antigua redirige.',
-    'blocks.bannerError': 'Error',
     'blocks.bannerInfo': 'Información',
-    'blocks.bannerSuccess': 'Éxito',
     'blocks.bannerWarning': 'Advertencia',
     'blocks.callToAction': 'Llamada a la acción',
     'blocks.callsToAction': 'Llamadas a la acción',
@@ -221,18 +216,14 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Etiqueta pequeña sobre el encabezado: “Novedad”, “Este mes”. Opcional.',
     'blocks.promoImageDescription':
       'Opcional. Los recortes anchos funcionan mejor: la tarjeta es estrecha y los recortes altos empujan el texto fuera del panel.',
-    'blocks.document': 'Documento',
     'blocks.documentDate': 'Fecha',
     'blocks.documentLabel': 'Etiqueta',
-    'blocks.documentList': 'Documentos',
     'blocks.documentLists': 'Listas de documentos',
-    'blocks.documents': 'Documentos',
     'blocks.documentsHeading': 'Encabezado',
     'blocks.galleries': 'Galerías',
     'blocks.gallery': 'Galería',
     'blocks.galleryCaption': 'Pie de foto',
     'blocks.galleryCaptionDescription': 'Una línea bajo la imagen. Opcional.',
-    'blocks.galleryColumns': 'Columnas',
     'blocks.galleryColumnsDescription':
       'Cuántas por fila a ancho completo; siempre una en un teléfono.',
     'blocks.galleryPicture': 'Imagen',
@@ -274,7 +265,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Cómo se distribuye el panel. Las columnas, las filas, la llamada a la acción y el widget conservan su forma, se elija el que se elija.',
     'panelPreset.groups': 'Este diseño admite {{count}} columnas.',
     'panelPreset.items': 'Este diseño admite {{count}} filas por columna.',
-    'panelPreset.label': 'Diseño',
     'panelPreset.noWidget':
       'Este diseño no tiene lugar para un widget; elija “Enlaces + destacado” o quítelo.',
     'panelPreset.unknown': 'No se ofrece ningún diseño llamado “{{layout}}”.',
@@ -294,7 +284,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'De dos a cuatro mosaicos enriquecidos en una fila, cada uno con una imagen o un icono.',
     'listing.block': 'Listado',
     'listing.blocks': 'Listados',
-    'listing.collection': 'Colección',
     'listing.collectionRequired': 'Elija una colección para listar.',
     'listing.filters.albumTags': 'Etiquetas del álbum',
     'listing.filters.beneath': 'Debajo de la página',
@@ -385,7 +374,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'hero.mediaDescription':
       'Imagen o vídeo. Un vídeo se reproduce sin sonido y en bucle, con un control de pausa, y se sustituye por la imagen de portada de abajo para los visitantes que prefieren movimiento reducido.',
     'hero.mediumImpact': 'Impacto medio',
-    'hero.none': 'Ninguno',
     'hero.posterDescription':
       'Solo se usa cuando el fondo de arriba es un vídeo. Se muestra antes de que empiece la reproducción, en lugar del vídeo con movimiento reducido, EN LUGAR del vídeo por completo en pantallas estrechas y conexiones de datos limitados, y se mide para ajustar la capa de contraste del texto. Un fondo de vídeo sin imagen de portada recurre a una capa más densa y no muestra nada en un teléfono.',
     'hero.tab': 'Banner principal',
@@ -451,11 +439,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'link.appearanceDefault': 'Predeterminado',
     'link.appearanceDescription': 'Elija cómo se debe mostrar el enlace.',
     'link.appearanceOutline': 'Contorno',
-    'link.customUrl': 'URL personalizada',
     'link.document': 'Documento al que enlazar',
     'link.internal': 'Enlace interno',
     'link.label': 'Etiqueta',
-    'link.newTab': 'Abrir en nueva pestaña',
     'link.optionalDescription':
       'Deje todos los campos en blanco para omitir este enlace por completo.',
     'link.titleDescription':

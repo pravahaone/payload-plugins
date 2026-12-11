@@ -14,7 +14,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     printedByline: 'Nombres sin biografía',
     printedBylineDescription:
       'Para un autor sin biografía: el nombre tal como se imprime, después de las biografías de arriba.',
-    printedBylineName: 'Nombre',
     kindUnknown: 'No se ofrece ningún tipo llamado “{{kind}}”.',
     'kinds.periodical': 'Publicación periódica',
     'publications.authorsDescription':
@@ -40,7 +39,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Digitalizada a partir de una edición impresa',
     'publications.summaryDescription':
       'La introducción editorial de la página de presentación.',
-    'publications.tabDownload': 'Descarga',
     'publications.tabPublication': 'Publicación',
     'publications.volumeDescription':
       'Número de volumen o de ejemplar, tal como está impreso: “50”.',

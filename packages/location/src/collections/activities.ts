@@ -100,7 +100,7 @@ export const activities = (
     {
       name: 'name',
       type: 'text',
-      label: tr('location:activityName'),
+      label: ({ t }) => t('general:name'),
       localized: true,
       required: true,
     },

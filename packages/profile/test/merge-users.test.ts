@@ -48,7 +48,7 @@ const matcherFor = (where: WhereEquals | undefined) => {
 }
 
 /**
- * A store just real enough for `mergeUsers`: `find` and `findByID` return
+ * A store just real enough for `mergeUsers`: `find`, `findOne` and `findByID` return
  * deep copies, as a real response is, and `update` and `delete` change the
  * store's own objects, so every write goes through a call.
  */
@@ -80,6 +80,11 @@ const createFakePayload = (store: Store) => {
         totalDocs: matched.length,
       }
     },
+  )
+
+  const findOne = vi.fn(
+    async (args: { collection: string; where?: WhereEquals }) =>
+      (await find({ ...args, limit: 1 })).docs[0] ?? null,
   )
 
   const count = vi.fn(
@@ -130,7 +135,7 @@ const createFakePayload = (store: Store) => {
     },
   )
 
-  return { count, delete: del, find, findByID, update }
+  return { count, delete: del, find, findByID, findOne, update }
 }
 
 const makeUser = (

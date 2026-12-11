@@ -234,12 +234,10 @@ export const confirmPayAgain = async ({
   paymentIntentId: string
   req: PayloadRequest
 }): Promise<'paid' | 'skipped'> => {
-  const found = await req.payload.find({
+  const transaction = (await req.payload.findOne({
     collection: TRANSACTIONS_SLUG,
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     req,
     where: {
       and: [
@@ -247,8 +245,7 @@ export const confirmPayAgain = async ({
         { 'stripe.paymentIntentID': { equals: paymentIntentId } },
       ],
     },
-  })
-  const transaction = found.docs[0] as Transaction | undefined
+  })) as Transaction | null
   if (!transaction) {
     throw refuse(
       404,

@@ -40,7 +40,7 @@ export const optionalLink = (
             defaultValue: 'reference',
             options: [
               { label: tr('content:link.internal'), value: 'reference' },
-              { label: tr('content:link.customUrl'), value: 'custom' },
+              { label: ({ t }) => t('fields:customURL'), value: 'custom' },
             ],
           },
           {
@@ -50,7 +50,7 @@ export const optionalLink = (
               style: { alignSelf: 'flex-end' },
               width: '50%',
             },
-            label: tr('content:link.newTab'),
+            label: ({ t }) => t('fields:openInNewTab'),
           },
         ],
       },
@@ -75,7 +75,7 @@ export const optionalLink = (
               condition: (_, siblingData) => siblingData?.type === 'custom',
               width: '50%',
             },
-            label: tr('content:link.customUrl'),
+            label: ({ t }) => t('fields:customURL'),
           },
         ],
       },

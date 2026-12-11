@@ -21,10 +21,12 @@ library of the entry it loads.
   server's half of a refusal (`refuse`, `refusalResponse`, `requireUser`,
   `signInRequired`, `readJsonBody`), a plugin's options on the config
   (`defineOptionsStore`, `configOf`, the `OptionsSource` type), its panel strings on your app's
-  `i18n` (`mergeTranslations`), `withTransaction`, a row taken for the
+  `i18n` (`mergeTranslations`), the app's languages from its config
+  (`siteLocaleCodesOf`, `defaultLocaleOf`, `isSiteLocale`), an app's override of a plugin's collection
+  (`withOverride`, the `CollectionOverride` type), `withTransaction`, a row taken for the
   request's transaction (`lockRow`, with `warnWithoutTransactions` for an adapter that opens none), a bulk write that fails on any
   document turned into a throw (`throwOnBulkErrors`), what a reader in any language finds
-  published (`publishedWhere`, `statusIsPerLanguage`), a record's external-safe id stamped after
+  published (`publishedWhere`), a record's external-safe id stamped after
   insert (`createStampPublicIdHook`, `derivePublicId`), link tokens
   (`createToken`, `confirmationExpiry`), the key a link carries
   (`createLinkKey`, `verifyLinkKey`), a constant-time compare for a

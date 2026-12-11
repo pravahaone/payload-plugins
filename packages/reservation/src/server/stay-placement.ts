@@ -12,6 +12,7 @@ import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 import { RESERVATIONS_SLUG, STAY_ROOMS_SLUG, STAY_TYPES_SLUG } from '../slugs'
 import type { Reservation, StayRoom, StayType } from '../types'
 import { blockingStatusesOf } from './blocking-statuses'
+import { keepingContext } from './keeping-context'
 
 /** The stay's own fields; room, stay type, dates and status are the placement's. */
 type StayData = Record<string, unknown>
@@ -244,21 +245,23 @@ export const placeStay = async ({
       )
     }
 
-    const stay = (await req.payload.create({
-      collection: RESERVATIONS_SLUG,
-      ...(context ? { context } : {}),
-      data: {
-        ...data,
-        endTime,
-        resource: room.id,
-        service: stayTypeId,
-        startTime,
-        status: 'pending',
-        waiverSnapshot: waiverSnapshotId,
-      } as never,
-      overrideAccess: true,
-      req: isolateObjectProperty(req, 'context'),
-    })) as Reservation
+    const stay = (await keepingContext(req, () =>
+      req.payload.create({
+        collection: RESERVATIONS_SLUG,
+        ...(context ? { context } : {}),
+        data: {
+          ...data,
+          endTime,
+          resource: room.id,
+          service: stayTypeId,
+          startTime,
+          status: 'pending',
+          waiverSnapshot: waiverSnapshotId,
+        } as never,
+        overrideAccess: true,
+        req: isolateObjectProperty(req, 'context'),
+      }),
+    )) as Reservation
     return stay
   })
 }

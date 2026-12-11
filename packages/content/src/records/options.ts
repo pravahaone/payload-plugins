@@ -1,4 +1,6 @@
-import type { Access, CollectionConfig } from 'payload'
+import type { Access } from 'payload'
+
+import type { CollectionOverride } from '@pravahaone/shared/payload'
 
 import type { ContentTranslationKeys } from '../translations'
 import type { MarkedLanguageOption } from './languages'
@@ -13,26 +15,8 @@ export type RecordKind = {
   value: string
 }
 
-/** A site's override, as Payload's ecommerce plugin takes one; the slug stays. */
-export type RecordCollectionOverride = (args: {
-  defaultCollection: CollectionConfig
-}) => CollectionConfig | Promise<CollectionConfig>
-
-/** `defaultCollection` as the site's override returns it; a renamed one is refused. */
-export const withOverride = async (
-  defaultCollection: CollectionConfig,
-  override: RecordCollectionOverride | undefined,
-): Promise<CollectionConfig> => {
-  const collection = override
-    ? await override({ defaultCollection })
-    : defaultCollection
-  if (collection.slug !== defaultCollection.slug) {
-    throw new Error(
-      `content: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
-    )
-  }
-  return collection
-}
+/** An app's override of a record collection; the shared `CollectionOverride`. */
+export type RecordCollectionOverride = CollectionOverride
 
 type RecordsAccess = {
   /** Creating, where it asks other than `write`: Payload asks it with the record to be and no id. */

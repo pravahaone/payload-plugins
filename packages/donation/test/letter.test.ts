@@ -12,6 +12,7 @@ const requestOver = (gifts: Gift[]) =>
     payload: {
       config: { custom: {} },
       find: async () => ({ docs: gifts }),
+      findOne: async () => null,
       secret: 'a secret',
     },
     searchParams: new URLSearchParams({ type: 'annual', year: '2026' }),

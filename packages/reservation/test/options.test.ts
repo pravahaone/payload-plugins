@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import { withOverride } from '@pravahaone/shared/payload'
+
 import {
   reservationOptions,
   resolveReservationOptions,
   STAYS_ONLY_PERMISSIONS,
-  withOverride,
 } from '../src/options'
 
 describe('the two hours', () => {
@@ -77,18 +78,24 @@ describe('an app’s override', () => {
   const rooms = { slug: 'stay-rooms', fields: [] }
 
   it('hands back the collection as the app has it, slug kept', async () => {
-    const overridden = await withOverride(rooms, ({ defaultCollection }) => ({
-      ...defaultCollection,
-      fields: [{ name: 'appField', type: 'text' }],
-    }))
+    const overridden = await withOverride(
+      'reservation',
+      rooms,
+      ({ defaultCollection }) => ({
+        ...defaultCollection,
+        fields: [{ name: 'appField', type: 'text' }],
+      }),
+    )
     expect(overridden.slug).toBe('stay-rooms')
     expect(overridden.fields).toHaveLength(1)
-    await expect(withOverride(rooms, undefined)).resolves.toBe(rooms)
+    await expect(withOverride('reservation', rooms, undefined)).resolves.toBe(
+      rooms,
+    )
   })
 
   it('refuses one that renames the collection, naming both slugs', async () => {
     await expect(
-      withOverride(rooms, ({ defaultCollection }) => ({
+      withOverride('reservation', rooms, ({ defaultCollection }) => ({
         ...defaultCollection,
         slug: 'rooms',
       })),

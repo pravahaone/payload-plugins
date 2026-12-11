@@ -84,19 +84,17 @@ export const listPhoneRows = async ({
   req?: PayloadRequest
   userId: number | string
 }): Promise<PhoneRow[]> => {
-  const { docs } = await payload.find({
+  const owner = (await payload.findOne({
     collection: 'users',
     where: { id: { equals: userId } },
     depth: 0,
-    limit: 1,
-    pagination: false,
     trash: true,
     overrideAccess: true,
     req,
     select: { phones: true },
-  })
+  })) as null | User
 
-  return (docs[0] as User | undefined)?.phones ?? []
+  return owner?.phones ?? []
 }
 
 /**

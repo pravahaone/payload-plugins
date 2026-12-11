@@ -14,6 +14,7 @@ import {
   requirePermissions,
   requireRecipients,
   warnWithoutTransactions,
+  withOverride,
 } from '@pravahaone/shared/payload'
 
 import {
@@ -51,7 +52,6 @@ import {
   resolveStoreOptions,
   storeOptionsStore,
   withGlobalOverride,
-  withOverride,
   type StoreOptions,
 } from './options'
 import { guardPaymentEndpoints } from './payments/endpoints'
@@ -137,12 +137,17 @@ export const storePlugin = definePlugin<StoreOptions>({
 
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      await withOverride(categories, resolved.overrides.categories),
+      await withOverride('store', categories, resolved.overrides.categories),
       await withOverride(
+        'store',
         productCollections(resolved),
         resolved.overrides.productCollections,
       ),
-      await withOverride(coupons(resolved), resolved.overrides.coupons),
+      await withOverride(
+        'store',
+        coupons(resolved),
+        resolved.overrides.coupons,
+      ),
     ]
     payloadConfig.globals = [
       ...(payloadConfig.globals ?? []),

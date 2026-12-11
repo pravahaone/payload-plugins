@@ -43,12 +43,10 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
 
     // `trash: true` is required: a repeat click after the account is already
     // closed must still find the row so the answer is idempotent.
-    const found = await payload.find({
+    const owner = await payload.findOne({
       collection: 'users',
       where: { deletionTokenHash: { equals: hashToken(token) } },
       depth: 0,
-      limit: 1,
-      pagination: false,
       trash: true,
       overrideAccess: true,
       // The token is hidden from every read; whether one is still held is
@@ -56,8 +54,6 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
       showHiddenFields: true,
       req,
     })
-
-    const owner = found.docs[0]
 
     if (!owner) return invalid()
 

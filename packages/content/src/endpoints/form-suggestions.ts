@@ -1,6 +1,7 @@
 import type { Endpoint } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
+import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+
 import { suggestPages } from '../search/suggest-pages'
 
 /** A length cap on what is read of the message. */

@@ -10,8 +10,7 @@ import {
   deliverEmail,
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-
-import { defaultLocaleOf } from '../locales'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 /**
  * One document the legal notice names: its title, where to open it, and

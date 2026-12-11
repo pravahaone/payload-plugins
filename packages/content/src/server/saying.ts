@@ -32,9 +32,6 @@ export const readSaying = async (
     collection: slugs.quotes as never,
     depth: 2,
     disableErrors: true,
-    fallbackLocale: (payload.config.localization
-      ? payload.config.localization.defaultLocale
-      : 'en') as never,
     id,
     locale: locale as never,
     overrideAccess: false,

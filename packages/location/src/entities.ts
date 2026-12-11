@@ -15,16 +15,13 @@ export const mainLocationOf = async (
   payload: Payload,
   req?: PayloadRequest,
 ): Promise<Location | null> => {
-  const { docs } = await payload.find({
+  return (await payload.findOne({
     collection: LOCATIONS_SLUG,
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     ...(req ? { req } : {}),
     where: { main: { equals: true } },
-  })
-  return (docs[0] as Location | undefined) ?? null
+  })) as Location | null
 }
 
 /**
@@ -190,7 +187,7 @@ export const taxStatementOf = async (
     locale,
     taxId ? words.us501c3WithEin : words.us501c3,
     taxId
-      ? { taxId, legalName: entity.legalName }
+      ? { legalName: entity.legalName, taxId }
       : { legalName: entity.legalName },
   )
 }

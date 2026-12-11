@@ -2,7 +2,8 @@ import type { MetadataRoute } from 'next'
 
 import type { CollectionSlug, Payload, TypedLocale } from 'payload'
 
-import { defaultLocaleOf, siteLocaleCodesOf } from '../locales'
+import { defaultLocaleOf, siteLocaleCodesOf } from '@pravahaone/shared/payload'
+
 import { searchableEntries } from '../search/config'
 
 /**

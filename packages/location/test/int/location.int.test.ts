@@ -418,14 +418,34 @@ describe('who keeps locations and legal entities', () => {
     }
   })
 
-  it('refuses a malformed EIN, and deleting an entity a location names', async () => {
+  it('refuses a malformed EIN in the United States, and deleting an entity a location names', async () => {
     await expect(
       payload.create({
         collection: 'legal-entities',
-        data: { taxId: '123456789', legalName: 'Bad EIN' } as never,
+        data: {
+          legalName: 'Bad EIN',
+          mailingAddress: { country: 'US' },
+          taxId: '123456789',
+        } as never,
         overrideAccess: true,
       }),
     ).rejects.toThrow(/invalid: Tax Id/)
+    // Elsewhere a tax ID is the country's own form.
+    await payload.delete({
+      collection: 'legal-entities',
+      id: (
+        await payload.create({
+          collection: 'legal-entities',
+          data: {
+            legalName: `Abroad ${stamp}`,
+            mailingAddress: { country: 'GB' },
+            taxId: '1234567',
+          } as never,
+          overrideAccess: true,
+        })
+      ).id,
+      overrideAccess: true,
+    })
     const entity = await payload.create({
       collection: 'legal-entities',
       data: { legalName: `Named ${stamp}` } as never,

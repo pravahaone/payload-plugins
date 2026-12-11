@@ -73,17 +73,13 @@ export const findLiveAddEmailLink = async (
 > => {
   const { payload } = req
 
-  const found = await payload.find({
+  const pending = await payload.findOne({
     collection: 'pending-email-links',
     where: { tokenHash: { equals: hashToken(token) } },
     depth: 0,
-    limit: 1,
-    pagination: false,
     overrideAccess: true,
     req,
   })
-
-  const pending = found.docs[0]
 
   if (!pending) return undefined
 

@@ -84,17 +84,13 @@ export const describeEmailVerification = async (
     return { action, email: claims.email }
   }
 
-  const { docs } = await payload.find({
+  const account = (await payload.findOne({
     collection: 'users',
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     select: { email: true },
     where: { email: { equals: claims.email } },
-  })
-
-  const account = docs[0] as undefined | User
+  })) as null | User
 
   if (!account) return undefined
 

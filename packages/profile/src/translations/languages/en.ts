@@ -161,7 +161,6 @@ export const enTranslations = {
       'Version of the Terms document this user accepted. Set at signup - not edited by hand.',
     twoFactorOtpChannelDescription:
       'Where one-time codes for the second factor are sent. SMS is weaker than an authenticator app (SIM swap); offered so a member with no authenticator still has a second factor.',
-    twoFactorOtpChannelEmail: 'Email',
     twoFactorOtpChannelSms: 'Text message (SMS) to the primary phone',
     /** The fields the plugin adds to the users collection in every app. */
     'users.deviceTimezoneDescription':

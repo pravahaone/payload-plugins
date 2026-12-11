@@ -112,12 +112,10 @@ const makeRequestReq = ({
 }) => {
   const findByID = vi.fn(findSurvivorImpl ?? (async () => survivor))
 
-  const find = vi.fn(async (args: { collection: string }) => {
-    if (args.collection === 'users') {
-      return { docs: loser ? [loser] : [] }
-    }
+  const findOne = vi.fn(async (args: { collection: string }) => {
+    if (args.collection === 'users') return loser ?? null
     if (args.collection === 'user-merge-requests') {
-      return { docs: existingRequest ? [existingRequest] : [] }
+      return existingRequest ?? null
     }
     throw new Error(`unexpected collection ${args.collection}`)
   })
@@ -128,7 +126,7 @@ const makeRequestReq = ({
   const payload = {
     ...basePayload,
     create,
-    find,
+    findOne,
     findByID,
     logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
     update,
@@ -141,7 +139,7 @@ const makeRequestReq = ({
     user,
   }
 
-  return { create, find, findByID, payload, req: req as never, update }
+  return { create, findOne, findByID, payload, req: req as never, update }
 }
 
 const callRequest = (req: unknown) =>
@@ -149,7 +147,7 @@ const callRequest = (req: unknown) =>
 
 describe('requestMergeEndpoint: refusals', () => {
   it('refuses a non-staff caller, and touches nothing', async () => {
-    const { req, findByID, find } = makeRequestReq({
+    const { req, findByID, findOne } = makeRequestReq({
       body: { loserEmail: 'loser@example.com' },
       user: { id: 'member-1', may: [] },
     })
@@ -157,7 +155,7 @@ describe('requestMergeEndpoint: refusals', () => {
     const response = await callRequest(req)
     expect(response.status).toBe(403)
     expect(findByID).not.toHaveBeenCalled()
-    expect(find).not.toHaveBeenCalled()
+    expect(findOne).not.toHaveBeenCalled()
   })
 
   it('refuses an anonymous caller the same way', async () => {
@@ -173,7 +171,7 @@ describe('requestMergeEndpoint: refusals', () => {
     const payload = {
       ...basePayload,
       create: vi.fn(),
-      find: vi.fn(),
+      findOne: vi.fn(),
       findByID: vi.fn(),
       logger: { error: vi.fn() },
       update: vi.fn(),

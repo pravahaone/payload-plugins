@@ -1,41 +1,25 @@
 import type { Currency } from '@payloadcms/plugin-ecommerce/types'
 import type {
-  CollectionConfig,
   CollectionSlug,
   GlobalConfig,
   Payload,
   PayloadRequest,
 } from 'payload'
 
-import { defineOptionsStore, type Revalidate } from '@pravahaone/shared/payload'
+import {
+  defineOptionsStore,
+  type Revalidate,
+  type CollectionOverride,
+} from '@pravahaone/shared/payload'
+
+export type { CollectionOverride } from '@pravahaone/shared/payload'
 
 import { currencyFor } from './lib/currency'
-
-/** A site's override, as Payload's ecommerce plugin takes one; the slug stays. */
-export type CollectionOverride = (args: {
-  defaultCollection: CollectionConfig
-}) => CollectionConfig | Promise<CollectionConfig>
 
 /** The same for the global the plugin makes. */
 export type GlobalOverride = (args: {
   defaultGlobal: GlobalConfig
 }) => GlobalConfig | Promise<GlobalConfig>
-
-/** `defaultCollection` as the site's override returns it; a renamed one is refused. */
-export const withOverride = async (
-  defaultCollection: CollectionConfig,
-  override: CollectionOverride | undefined,
-): Promise<CollectionConfig> => {
-  const collection = override
-    ? await override({ defaultCollection })
-    : defaultCollection
-  if (collection.slug !== defaultCollection.slug) {
-    throw new Error(
-      `store: the override of "${defaultCollection.slug}" renames it "${collection.slug}"; other plugins name it by its slug.`,
-    )
-  }
-  return collection
-}
 
 /** `defaultGlobal` as the site's override returns it; a renamed one is refused. */
 export const withGlobalOverride = async (
@@ -62,13 +46,13 @@ export type Permission = (args: {
 
 /** Who manages the store: required, as ecommerce's staff access is. */
 export type StoreAccess = {
-  /** Keeps what is sold: products, variants, categories, collections. */
+  /** Creates and changes what is sold: products, variants, categories, collections. */
   manageProducts: Permission
-  /** Keeps the stock counts. */
+  /** Changes the stock counts. */
   manageInventory: Permission
-  /** Keeps the store's rules: settings, coupons, shipping, and anyone's carts and addresses. */
+  /** Manages the store's settings, coupons, shipping, and anyone's carts and addresses. */
   manageStoreSettings: Permission
-  /** Works the orders: reads, fulfills, settles and refunds them. */
+  /** Reads, fulfills, settles and refunds orders. */
   manageOrders: Permission
 }
 

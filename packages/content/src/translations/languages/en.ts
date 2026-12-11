@@ -50,9 +50,6 @@ export const enTranslations = {
     coordinatesBoth: 'Give both coordinates or neither.',
     kind: 'Kind',
     kindDescription: 'Which kind, for the icon it is shown with.',
-    latitude: 'Latitude',
-    longitude: 'Longitude',
-    name: 'Name',
     nameInScript: 'Name in its own script',
     nameInScriptDescription:
       'The name as its own language writes it, shown with that language marked so the right face and voice are used. Optional.',
@@ -207,9 +204,7 @@ export const enTranslations = {
     postPath: 'Address',
     postPathDescription:
       'The post’s address on the site, from its kind and its slug. Changing either changes it, and the old address redirects.',
-    'blocks.bannerError': 'Error',
     'blocks.bannerInfo': 'Info',
-    'blocks.bannerSuccess': 'Success',
     'blocks.bannerWarning': 'Warning',
     'blocks.callToAction': 'Call to Action',
     'blocks.callsToAction': 'Calls to Action',
@@ -226,18 +221,14 @@ export const enTranslations = {
       'Small label above the heading: "New", "This month". Optional.',
     'blocks.promoImageDescription':
       'Optional. Wide crops work best: the card is narrow and tall crops push the text out of the panel.',
-    'blocks.document': 'Document',
     'blocks.documentDate': 'Date',
     'blocks.documentLabel': 'Label',
-    'blocks.documentList': 'Documents',
     'blocks.documentLists': 'Document lists',
-    'blocks.documents': 'Documents',
     'blocks.documentsHeading': 'Heading',
     'blocks.galleries': 'Galleries',
     'blocks.gallery': 'Gallery',
     'blocks.galleryCaption': 'Caption',
     'blocks.galleryCaptionDescription': 'One line under the picture. Optional.',
-    'blocks.galleryColumns': 'Columns',
     'blocks.galleryColumnsDescription':
       'How many across at full width; always one on a phone.',
     'blocks.galleryPicture': 'Picture',
@@ -278,7 +269,6 @@ export const enTranslations = {
       'How the panel is laid out. The columns, rows, call to action and widget keep their shape whichever is chosen.',
     'panelPreset.groups': 'This layout takes {{count}} columns.',
     'panelPreset.items': 'This layout takes {{count}} rows in a column.',
-    'panelPreset.label': 'Layout',
     'panelPreset.noWidget':
       'This layout has no place for a widget; pick “Links + feature” or remove it.',
     'panelPreset.unknown': 'No layout called “{{layout}}” is offered.',
@@ -297,7 +287,6 @@ export const enTranslations = {
       'Two to four rich tiles in one row, each with a picture or an icon.',
     'listing.block': 'Listing',
     'listing.blocks': 'Listings',
-    'listing.collection': 'Collection',
     'listing.collectionRequired': 'Pick a collection to list.',
     'listing.filters.albumTags': 'Album tags',
     'listing.filters.beneath': 'Beneath',
@@ -385,7 +374,6 @@ export const enTranslations = {
     'hero.mediaDescription':
       'Image or video. A video plays muted and looped, with a pause control, and is replaced by the poster below for visitors who prefer reduced motion.',
     'hero.mediumImpact': 'Medium Impact',
-    'hero.none': 'None',
     'hero.posterDescription':
       'Only used when the background above is a video. Shown before playback starts, in place of the video under reduced-motion, INSTEAD of the video entirely on narrow viewports and metered connections, and measured to size the text contrast scrim. A video background without a poster falls back to a heavier scrim and shows nothing at all on a phone.',
     'hero.tab': 'Hero',
@@ -450,11 +438,9 @@ export const enTranslations = {
     'link.appearanceDefault': 'Default',
     'link.appearanceDescription': 'Choose how the link should be rendered.',
     'link.appearanceOutline': 'Outline',
-    'link.customUrl': 'Custom URL',
     'link.document': 'Document to link to',
     'link.internal': 'Internal link',
     'link.label': 'Label',
-    'link.newTab': 'Open in new tab',
     'link.optionalDescription':
       'Leave every field blank to omit this link entirely.',
     'link.titleDescription':

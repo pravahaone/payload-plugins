@@ -8,10 +8,11 @@ import {
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
+import { withOverride } from '@pravahaone/shared/payload'
+
 import config from '../../dev/standalone.config'
 import { deleteExpiredSubmissions } from '../../src/forms/routing'
 import { contentOptions } from '../../src/options'
-import { withOverride } from '../../src/records/options'
 import { CONTENT_REGISTRY_KEY } from '../../src/registry'
 import { CONTENT_SLUGS } from '../../src/slugs'
 
@@ -306,10 +307,14 @@ describe('the module’s reads, under the app’s slugs', () => {
     expect(story.path).toBe(`articles/reviewed-${stamp}`)
     // The slug is the `slugs` option's, never an override's.
     await expect(
-      withOverride({ slug: 'tags', fields: [] }, ({ defaultCollection }) => ({
-        ...defaultCollection,
-        slug: 'labels',
-      })),
+      withOverride(
+        'content',
+        { slug: 'tags', fields: [] },
+        ({ defaultCollection }) => ({
+          ...defaultCollection,
+          slug: 'labels',
+        }),
+      ),
     ).rejects.toThrow(/renames it "labels"/)
   })
 

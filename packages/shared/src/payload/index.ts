@@ -11,10 +11,13 @@ export {
 } from './options-store'
 export { throwOnBulkErrors } from './bulk'
 export { createLinkKey, verifyLinkKey } from './link-key'
+export { defaultLocaleOf, isSiteLocale, siteLocaleCodesOf } from './locales'
 export { lockRow, warnWithoutTransactions } from './lock-row'
 export { mergeTranslations } from './merge-translations'
+export { withOverride, type CollectionOverride } from './override'
 export { PLUGIN_ORDER } from './plugin-order'
-export { publishedWhere, statusIsPerLanguage } from './published-where'
+export { labelHelpers } from './labels'
+export { publishedWhere } from './published-where'
 export {
   readJsonBody,
   refusalResponse,

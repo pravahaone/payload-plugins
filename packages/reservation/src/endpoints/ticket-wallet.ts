@@ -1,9 +1,9 @@
 import { APIError, type Endpoint } from 'payload'
 
 import { siteEmailContext } from '@pravahaone/payload-messaging/server'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import { WALLETS } from '../lib/routes'
-import { defaultLocaleOf } from '../locales'
 import { reservationOptions } from '../options'
 import { ticketForWallet } from '../server/wallet/access'
 import { applePass, PKPASS_TYPE } from '../server/wallet/apple'

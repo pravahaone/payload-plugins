@@ -3,13 +3,16 @@ import type { Payload, PayloadRequest, TaskConfig, TypedLocale } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import { publishedWhere } from '@pravahaone/shared/payload'
+import {
+  publishedWhere,
+  defaultLocaleOf,
+  siteLocaleCodesOf,
+} from '@pravahaone/shared/payload'
 
 import { digestContent, excerptOf, type DigestItem } from '../digests/compose'
 import { digestDueAt, digestPeriodMs } from '../digests/schedule'
 import { newsletterEmailMessages } from '../email/messages'
 import { readIssueContent, snapshotFrom } from '../issues/content'
-import { defaultLocaleOf, siteLocaleCodesOf } from '../locales'
 import type { IssueContent, ResolvedSubscriptionOptions } from '../options'
 import { ISSUES_SLUG } from '../slugs'
 import type { TagFrequency } from '../tags/frequencies'
@@ -117,23 +120,19 @@ export const collectDigestsTask = (
       const frequency = tag.newsletter?.frequency ?? 'immediate'
       if (frequency === 'immediate') continue
 
-      const previous = await payload.find({
+      const previous = await payload.findOne({
         collection: ISSUES_SLUG,
         where: {
           and: [{ kind: { equals: 'digest' } }, { tags: { equals: tag.id } }],
         },
         depth: 0,
-        limit: 1,
-        pagination: false,
         sort: '-createdAt',
         overrideAccess: true,
         req,
         // A cancelled digest held its slot.
         trash: true,
       })
-      const last = previous.docs[0]?.createdAt
-        ? new Date(previous.docs[0].createdAt)
-        : null
+      const last = previous?.createdAt ? new Date(previous.createdAt) : null
 
       const due = digestDueAt(frequency, last, options.digest)
       if (!due || due > now) continue

@@ -2,10 +2,13 @@ import { APIError } from 'payload'
 import type { Endpoint } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { readJsonBody, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  requireUser,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
-import { defaultLocaleOf, isSiteLocale } from '../locales'
-import { readAsCaller } from '../read-as-caller'
 import { checkInAnswer } from '../server/check-in-answer'
 import { createBookingCheckout } from '../server/checkout'
 import { validateParty } from '../server/party'
@@ -95,8 +98,14 @@ export const changeRegistrationEndpoint: Endpoint = {
     // The check-in desk reads no registration through the collection, so it
     // is answered with its own view.
     const answer =
-      (await readAsCaller(req, REGISTRATIONS_SLUG, registration.id)) ??
-      (await checkInAnswer(req, registration.id))
+      (await req.payload.findByID({
+        collection: REGISTRATIONS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: registration.id,
+        overrideAccess: false,
+        req,
+      })) ?? (await checkInAnswer(req, registration.id))
     return Response.json({ ...answer, checkoutUrl })
   },
 }

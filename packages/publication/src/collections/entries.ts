@@ -172,7 +172,7 @@ export const entries = ({
                 printedByline: tr('publication:printedBylineDescription'),
               },
               labels: {
-                name: tr('publication:printedBylineName'),
+                name: ({ t }) => t('general:name'),
                 printedByline: tr('publication:printedByline'),
               },
               mode: byline.entries,

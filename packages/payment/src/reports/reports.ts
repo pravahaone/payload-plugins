@@ -282,24 +282,20 @@ export const writeReport = async ({
       id: user.id,
     })
     const existing = doc
-      ? (
-          await payload.find({
-            collection: PAYMENT_REPORTS_SLUG,
-            depth: 0,
-            limit: 1,
-            pagination: false,
-            overrideAccess: true,
-            req,
-            where: {
-              and: [
-                { target: { equals: target.key } },
-                { doc: { equals: doc } },
-                { member: { equals: user.id } },
-                { status: { equals: 'open' } },
-              ],
-            },
-          })
-        ).docs[0]
+      ? await payload.findOne({
+          collection: PAYMENT_REPORTS_SLUG,
+          depth: 0,
+          overrideAccess: true,
+          req,
+          where: {
+            and: [
+              { target: { equals: target.key } },
+              { doc: { equals: doc } },
+              { member: { equals: user.id } },
+              { status: { equals: 'open' } },
+            ],
+          },
+        })
       : undefined
     if (
       await claimed({

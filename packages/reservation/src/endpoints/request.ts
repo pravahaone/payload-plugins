@@ -2,7 +2,12 @@ import type { Endpoint } from 'payload'
 
 import { isPaymentMethod } from '@pravahaone/payload-payment/lib'
 import { idOf } from '@pravahaone/shared'
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  refuse,
+  defaultLocaleOf,
+  isSiteLocale,
+} from '@pravahaone/shared/payload'
 
 import { stayWithoutCharge } from '../access/predicates'
 import {
@@ -13,9 +18,7 @@ import {
   type Pricing,
 } from '../lib/pricing'
 import { isStayPurpose, type StayPurpose } from '../lib/purposes'
-import { defaultLocaleOf, isSiteLocale } from '../locales'
 import { currencyOf, LONGEST_STAY_NIGHTS, reservationOptions } from '../options'
-import { readAsCaller } from '../read-as-caller'
 import { housesTakingStays } from '../server/houses'
 import { requireNamesOnFile } from '../server/names'
 import { genderOf, validateParty } from '../server/party'
@@ -246,7 +249,14 @@ export const requestReservationEndpoint: Endpoint = {
     })
 
     return Response.json(
-      (await readAsCaller(req, RESERVATIONS_SLUG, reservation.id)) ?? {
+      (await req.payload.findByID({
+        collection: RESERVATIONS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: reservation.id,
+        overrideAccess: false,
+        req,
+      })) ?? {
         id: reservation.id,
         status: reservation.status,
       },

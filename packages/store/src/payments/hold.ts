@@ -550,15 +550,12 @@ export const orderOfIntent = async (
   payload: Payload,
   paymentIntentId: string,
 ): Promise<{ order: Order; transaction: Transaction } | undefined> => {
-  const found = await payload.find({
+  const transaction = (await payload.findOne({
     collection: TRANSACTIONS_SLUG,
     depth: 0,
-    limit: 1,
     overrideAccess: true,
-    pagination: false,
     where: { 'stripe.paymentIntentID': { equals: paymentIntentId } },
-  })
-  const transaction = found.docs[0] as Transaction | undefined
+  })) as Transaction | null
   const orderId = idOf(transaction?.order)
   if (!transaction || !orderId) return undefined
   return { order: await readOrder(payload, orderId), transaction }

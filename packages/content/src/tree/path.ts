@@ -157,16 +157,14 @@ export const storePath =
       ],
     }
     if (!scope || scopeId) {
-      const found = await req.payload.find({
+      const found = await req.payload.findOne({
         collection,
         where,
         depth: 0,
-        limit: 1,
-        pagination: false,
         overrideAccess: true,
         req,
       })
-      if (found.totalDocs > 0) refuseSlug(collection, taken, req)
+      if (found) refuseSlug(collection, taken, req)
     }
     return data
   }

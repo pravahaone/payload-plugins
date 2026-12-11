@@ -24,7 +24,6 @@ export const enTranslations = {
     activityLinkDescription:
       'Where to join online, or a page that says more. Optional.',
     activityLocation: 'Location',
-    activityName: 'Name',
     activityRepeats: 'Repeats',
     activitySeasonBoth:
       'Give both months of the season, or neither for every month.',
@@ -72,9 +71,6 @@ export const enTranslations = {
       'This location cannot be deleted while records that need it still name it: {{dependents}}. Move them to another location, or delete them, first.',
     descriptionDescription:
       "Shown on this location's own landing page. Short and public-facing. Not the place for internal notes.",
-    taxIdDescription:
-      'Employer Identification Number, e.g. 12-3456789. Format-checked only, never verified against the IRS.',
-    taxIdInvalidUs: 'EIN must be in the form 12-3456789',
     group: 'Locations',
     heroImageDescription: "Shown at the top of this location's landing page.",
     hoursDescription:
@@ -116,6 +112,10 @@ export const enTranslations = {
     signature: 'Signature',
     signatureDescription:
       "The authorized signatory's signature image, composited into each receipt's and letter's stamp.",
+    taxIdDescription:
+      'The tax ID the organization is registered under, as receipts print it. For an entity in the United States, its EIN, such as 12-3456789.',
+    taxIdInvalidUs:
+      'A tax ID in the United States is an EIN, in the form 12-3456789.',
     taxStatementDescription:
       'The organization’s own sentence about its tax status, per language, for the donate page and the receipt. Where it is written it is what the site says; for 501(c)(3) it may be left empty and the site words it. An organization exempt under another clause, or in another country, writes its own here.',
     taxStatusDescription:
