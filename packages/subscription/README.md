@@ -1,18 +1,15 @@
 # @pravahaone/payload-subscription
 
-Subscriptions for a Payload 4 site: consent and delivery for the content
-it publishes. People subscribe to tags, with double opt-in, as
-subscribers of their own that need no account and link to one where there
-is; a document under a subscribable tag mails its subscribers once,
-when it first publishes, or in a daily or weekly digest; every send is
-an issue that records what went out and to whom; a do-not-mail list
-outlives an account; the provider's delivery events land on a webhook
-the plugin mounts. Beside the plugin, a site tier for a Next.js app: the
-signup form, the confirmation and unsubscribe pages, and the preference
-center, built on a headless tier of the six requests they make. It is a
-Payload plugin in the shape of the first-party ones: your app
-installs it, passes what it holds, and generates its own types and
-migrations.
+A Payload plugin for email newsletters. People subscribe to your tags, and
+a document published under a tag is emailed to its subscribers.
+
+- A `subscribers` collection with one document per address, with or without an account
+- Double opt-in per tag, with the consent recorded
+- A document emailed once when it is first published, after a window in which staff can cancel it
+- Daily or weekly digests per tag
+- An `issues` collection that records each send, and resumes one that failed
+- A `suppressions` collection: a do-not-mail list kept by address
+- A webhook for Resend's bounces and complaints
 
 ## Install
 
@@ -20,27 +17,28 @@ migrations.
 pnpm add @pravahaone/payload-subscription
 ```
 
-The plugin depends on `@pravahaone/shared` for its helpers and on
-`@pravahaone/payload-messaging` for the mail kit the issues are rendered
-with; both come with it, and neither is a platform: the plugin requires
-nothing of Pravaha. It reads the account lifecycle stamps
-`@pravahaone/payload-profile` adds to your app's users where they are there,
-and needs none of them. `payload` is a peer, and so are Payload's own
-`@payloadcms/richtext-lexical`, `@payloadcms/translations` and
-`@payloadcms/ui`: your app's copies, in the range `peerDependencies` names, at the one version Payload releases them at and checks at boot.
+Each release on GitHub also carries the package's tarball and checksums.
+The repository's README explains how to
+[install from them](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
 
-The module's sections are in `@pravahaone/next/subscription`, the binding to
-Next.js, so an app that installs the plugin alone
-takes none of their libraries.
+`payload`, `@payloadcms/richtext-lexical`, `@payloadcms/translations`,
+`@payloadcms/ui` and `react` are peer dependencies, so the plugin uses your
+app's copies. Keep Payload's packages at the same version.
+`@tanstack/react-query` is needed only for the `client/react` hooks.
+`@pravahaone/payload-messaging` is installed with the plugin.
 
 ## Use
+
+The plugin needs a tags collection and the collections whose documents it
+emails. The messaging plugin sends the emails, through a bulk mailer.
 
 ```ts
 import { buildConfig } from 'payload'
 
+import { messagingPlugin, resendBulk } from '@pravahaone/payload-messaging'
 import { subscriptionPlugin } from '@pravahaone/payload-subscription'
 
-// Your app's own rules, written as Payload's ecommerce template writes one.
+// Your app's own rules: here, by the `roles` on each user.
 const hasRole =
   (...roles: string[]) =>
   ({ req }: { req: { user: { roles?: string[] } | null } }) =>
@@ -49,8 +47,17 @@ const isAdmin = hasRole('admin')
 const isEditor = hasRole('admin', 'editor')
 
 export default buildConfig({
-  // ...
+  // ...collections including `users`, `tags` and `posts`
   plugins: [
+    messagingPlugin({
+      mail: {
+        bulk: resendBulk({ apiKey: process.env.RESEND_API_KEY! }),
+        sender: {
+          address: 'news@example.com',
+          name: 'Example Organization',
+        },
+      },
+    }),
     subscriptionPlugin({
       access: {
         manageIssueRecords: isAdmin,
@@ -60,112 +67,55 @@ export default buildConfig({
         resendIssues: isEditor,
       },
       collections: ['posts'],
-      replyTo: process.env.EMAIL_REPLY_TO,
+      replyTo: 'office@example.com',
       webhook: { secret: process.env.RESEND_WEBHOOK_SECRET },
     }),
   ],
 })
 ```
 
-The plugin installs `issues`, `subscribers` and `suppressions`, the
-webhook endpoint `POST /api/subscription/webhooks/resend`, the `subscriptionSendIssue`
-and `subscriptionCollectDigests` jobs, and merges its panel strings under the
-`subscription` translation namespace, each string overridable from
-`config.i18n.translations`. `subscribers` holds one row per address (the
-per-tag consent record, the tokens, an optional `account`), and the
-subscriber endpoints (`/api/subscribers/subscribe`, `confirm-subscription`,
-`unsubscribe`, `preferences`). It extends three collections your app
-brings, whose plugins run before it (`PLUGIN_ORDER.onModules`): the auth
-collection (`slugs.users`) gains the hook that stops an erased or
-memorialized account's mail and moves an account's row to its new address;
-the tags collection gains the `newsletter` group that
-makes a tag subscribable and sets its cadence; each listed collection
-gains the `newsletter` group that says whether publishing mails. Nothing
-is read from the environment: an app passes `replyTo` and
-`webhook: { secret }` from wherever it keeps them, a Pravaha site
-from `EMAIL_REPLY_TO` and `RESEND_WEBHOOK_SECRET`.
-
-After installing, generate your app's types and a migration:
+Then generate your app's types and create a migration:
 
 ```sh
 pnpm payload generate:types
 pnpm payload migrate:create
 ```
 
-No migration ships in the package.
+No migration ships in the package. When a release also moves data, its
+changelog entry gives the SQL. Add it at the end of the `up` function that
+`migrate:create` writes, with ``db.execute(sql`…`)``.
 
-## Jobs
-
-| Task                         | Queue     | When                                                                       |
-| ---------------------------- | --------- | -------------------------------------------------------------------------- |
-| `subscriptionSendIssue`      | `default` | Queued as an issue is made or resumed, and again by itself for each batch. |
-| `subscriptionCollectDigests` | `default` | Hourly, on the hour.                                                       |
-
-Payload runs a task only when your app runs its job queue: `GET
-/api/payload-jobs/run` on a schedule, which also queues the scheduled
-tasks, with `allQueues=true` where messaging's `mail` queue is in use.
-Payload's run endpoint admits only the panel's users by default, so a cron
-that calls it needs `jobs.access.run` (a secret it sends, checked there).
+Issues are sent by Payload jobs, so your app must run its job queue. See
+[Run the job queue](https://pravahaone.github.io/payload-plugins/docs/subscription#run-the-job-queue).
+Your app also builds the confirm, unsubscribe and preferences pages, listed
+in [Add the pages](https://pravahaone.github.io/payload-plugins/docs/subscription#add-the-pages).
 
 ## Options
 
-Every option but `access` is optional; the default is what an
-unconfigured app gets.
+`access` is required. Every other option is optional. The plugin reads
+nothing from the environment.
 
-| Option                                                                                                   | Type                                                           | Default                  | What it is                                                                                                                                                                                                                                                                                                                                                                                                    |
-| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access.readIssues`, `.resendIssues`, `.manageIssueRecords`, `.manageSubscribers`, `.removeSuppressions` | `({ req }) => boolean`                                         | required                 | Your app's staff permissions: who reads what was sent and withdraws a scheduled issue, who sends a document again, who writes an issue's record by hand and reads a subscriber's tokens, who manages the subscriber and do-not-mail lists, and who removes an address from the latter. A member keeps their own subscriptions whatever they say. A Pravaha site passes `fromRoles(SUBSCRIPTION_PERMISSIONS)`. |
-| `accountPath`                                                                                            | `string`                                                       | `/account/notifications` | The site path of the page that holds the preference center, which the account navigation points at.                                                                                                                                                                                                                                                                                                           |
-| `blocks`                                                                                                 | `Record<string, BlockRenderer>`                                | `{}`                     | Mail renderers by block slug, for the blocks a listed collection's body may carry. A body holding a block with no renderer is refused rather than sent with a gap.                                                                                                                                                                                                                                            |
-| `cancelWindowMinutes`                                                                                    | `number`                                                       | `15`                     | How long a scheduled issue waits before the job may start, during which staff can cancel it. Zero sends at the next job run.                                                                                                                                                                                                                                                                                  |
-| `captcha.verify`                                                                                         | `(token, action) => Promise<{ ok, reason? }>`                  | none                     | Your app's captcha check on a visitor's subscribe request, given the token and the action `subscribe`; `ok: false` refuses. None: the challenge is not enforced. A Pravaha site passes `turnstileCaptcha(…).verify`.                                                                                                                                                                                          |
-| `collections`                                                                                            | `SubscriptionCollection[]`                                     | `[]`                     | The collections whose documents mail on first publish: a slug reads the conventional fields (`title`, `content`, `heroImage`, `meta.description`, the byline's linked and printed names, `slug`) and the document's `tags`; `{ slug, toIssue, tagsField, readersOnly }` replaces that reading, names the relationship field and, with `readersOnly`, mails only the subscribers who may read the document.    |
-| `currentNoticeVersion`                                                                                   | `(payload) => Promise<string \| null>`                         | none                     | The version of the privacy notice a person is shown, stored with each subscription they ask for, with the page's language. `@pravahaone/payload-content` gives `publishedPrivacyVersion`.                                                                                                                                                                                                                     |
-| `digest`                                                                                                 | `{ hour?, weekday? }`                                          | 06:00 UTC, Monday        | When digests go out: the hour (UTC) and, for weekly tags, the day.                                                                                                                                                                                                                                                                                                                                            |
-| `postalAddress`                                                                                          | `(payload, req?) => Promise<{ name?, addressLines? } \| null>` | none                     | The organization's name and postal address, printed in every issue's footer, which anti-spam laws ask for. None: issues carry none, and start-up and each issue's screen warn. A Pravaha site passes the location plugin's `organizationIdentity`.                                                                                                                                                            |
-| `replyTo`                                                                                                | `string`                                                       | none                     | Where replies to an issue, and the mailto unsubscribe, go. None: the sender's own address.                                                                                                                                                                                                                                                                                                                    |
-| `tags`                                                                                                   | `string`                                                       | `tags`                   | The collection subscriptions point at.                                                                                                                                                                                                                                                                                                                                                                        |
-| `slugs.users`                                                                                            | `string`                                                       | `users`                  | Your app's auth collection: what a subscriber's `account` points at, and where the lifecycle hook goes.                                                                                                                                                                                                                                                                                                       |
-| `webhook.secret`                                                                                         | `string`                                                       | none                     | The signing secret of the provider's delivery-event webhook. None: the webhook answers that it is not configured, and the provider's retries become the grace period to set it.                                                                                                                                                                                                                               |
+| Option                                                                                                   | Type                                                           | Default                  | Description                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `access.readIssues`, `.resendIssues`, `.manageIssueRecords`, `.manageSubscribers`, `.removeSuppressions` | `({ req }) => boolean`                                         | required                 | Who does the staff work. Each one is described in [Basic usage](https://pravahaone.github.io/payload-plugins/docs/subscription#basic-usage). A member can always manage their own subscriptions. A Pravaha site passes `fromRoles(SUBSCRIPTION_PERMISSIONS)`.    |
+| `collections`                                                                                            | `SubscriptionCollection[]`                                     | `[]`                     | The collections whose documents are emailed when first published: a slug, or `{ slug, toIssue, tagsField, readersOnly }` for another shape. See [Choose what is emailed](https://pravahaone.github.io/payload-plugins/docs/subscription#choose-what-is-emailed). |
+| `tags`                                                                                                   | `string`                                                       | `tags`                   | The tags collection people subscribe to.                                                                                                                                                                                                                         |
+| `slugs.users`                                                                                            | `string`                                                       | `users`                  | Your auth collection, which a subscriber can be linked to.                                                                                                                                                                                                       |
+| `webhook.secret`                                                                                         | `string`                                                       | none                     | The signing secret of the Resend webhook. Without it, the webhook answers 500, so Resend keeps retrying until you set it.                                                                                                                                        |
+| `replyTo`                                                                                                | `string`                                                       | none                     | Where replies to an issue go. Without it, the sender's address.                                                                                                                                                                                                  |
+| `postalAddress`                                                                                          | `(payload, req?) => Promise<{ name?, addressLines? } \| null>` | none                     | Your organization's name and postal address, printed in every issue's footer, as anti-spam laws require. Without it, issues carry none and the plugin warns. A Pravaha site passes the location plugin's `organizationIdentity`.                                 |
+| `currentNoticeVersion`                                                                                   | `(payload) => Promise<string \| null>`                         | none                     | The version of the privacy notice a person was shown, stored with each subscription they ask for. The content plugin's `publishedPrivacyVersion` returns it.                                                                                                     |
+| `cancelWindowMinutes`                                                                                    | `number`                                                       | `15`                     | Minutes an issue waits before it is sent, during which staff can cancel it. `0` sends at the next job run.                                                                                                                                                       |
+| `digest`                                                                                                 | `{ hour?, weekday? }`                                          | 06:00 UTC, Monday        | When digests are sent: the hour in UTC and, for weekly tags, the day.                                                                                                                                                                                            |
+| `blocks`                                                                                                 | `Record<string, BlockRenderer>`                                | `{}`                     | Email renderers by block slug, for the blocks a document's body can hold. A body with a block that has no renderer is refused.                                                                                                                                   |
+| `captcha.verify`                                                                                         | `(token, action) => Promise<{ ok, reason? }>`                  | none                     | Checks a captcha on a visitor's subscribe request. It gets the `x-captcha-response` header and the action `subscribe`, and refuses with `ok: false`. Without it, there is no captcha check. A Pravaha site passes `turnstileCaptcha(…).verify`.                  |
+| `accountPath`                                                                                            | `string`                                                       | `/account/notifications` | The path of the page where a signed-in member manages their subscriptions.                                                                                                                                                                                       |
+| `disabled`                                                                                               | `boolean`                                                      | `false`                  | Turns the plugin off but keeps its collections, fields and job tasks, so the schema stays the same. It mails nothing; a queued send fails, for staff to resume. Unsubscribes, bounces and erasures still take, and unconfirmed addresses are still deleted.      |
 
-## What an app reads
+## Example
 
-`subscriptionOptions(payload)` is the resolved options; `SUBSCRIPTION_PATHS`
-the site paths the module's pages occupy (`/newsletter/confirm`,
-`/newsletter/unsubscribe`), `RESEND_WEBHOOK_PATH` where the provider posts;
-`SUBSCRIPTION_PERMISSIONS` what a Pravaha site passes to `fromRoles`.
-`ISSUE_KINDS`, `ISSUE_STATUSES`,
-`SUPPRESSION_REASONS`, `TAG_FREQUENCIES` and `VISIBILITIES` are the
-vocabularies of the fields the plugin adds.
-
-## Subpaths
-
-| Import                                                        | Runs in | Holds                                                                                                                                                                                                   |
-| ------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-subscription`                            | server  | `subscriptionPlugin`, the options, the paths, the vocabularies                                                                                                                                          |
-| `@pravahaone/payload-subscription/options`                    | server  | The options as the plugin resolved them (`subscriptionOptions`), its collections' slugs, `SUBSCRIPTION_PATHS` and `SCHEDULE_ISSUE_TASK`, without the rest of the plugin                                 |
-| `@pravahaone/payload-subscription/roles`                      | server  | The capabilities each permission answers under Pravaha's roles (`SUBSCRIPTION_PERMISSIONS` is the root's too)                                                                                           |
-| `@pravahaone/payload-subscription/rsc`                        | admin   | `NewsletterStatusField`, the panel's sidebar on a listed document, and `ResumeIssueField`, on an issue's own page, by import-map path; Resume and Send again only where `access.resendIssues` says yes  |
-| `@pravahaone/payload-subscription/types`                      | either  | `Issue`, `Subscriber`, `Suppression`, `Tag`, `User`, `Subscription`: your app's generated types where it has them, the plugin's fallbacks where not                                                     |
-| `@pravahaone/payload-subscription/lib`                        | server  | The tokens: `createToken` and `confirmationExpiry`                                                                                                                                                      |
-| `@pravahaone/payload-subscription/messages`                   | either  | `subscriptionMessages(locale)`: the site tier's next-intl strings, also shipped as JSON in `messages/`                                                                                                  |
-| `@pravahaone/payload-subscription/api`                        | browser | The requests: `subscribe`, `confirmSubscription`, `unsubscribe`, `subscribableTags`, `heldSubscriptions`, `savePreferences`, plain functions with no React                                              |
-| `@pravahaone/payload-subscription/client/react`               | browser | The tags and the member's consent record as query hooks over `./api` (`useSubscribableTags`, `useHeldSubscriptions`), no markup                                                                         |
-| `@pravahaone/payload-subscription/server`                     | server  | `subscribableTags(payload)`: the read the signup section makes before it mounts                                                                                                                         |
-| `@pravahaone/payload-subscription/translations/languages/all` | either  | The panel's strings by Payload's language code (`translations`), each a Payload `Language`, and their types for an app's `useTranslation`, `SubscriptionTranslations` and `SubscriptionTranslationKeys` |
-| `@pravahaone/payload-subscription/translations/languages/*`   | either  | One language's table (`enTranslations`, `esTranslations`, …) and its `Language` (`en`, `es`, …), to extend or reword as Payload's i18n documentation does its own                                       |
-
-The sections in `@pravahaone/next/subscription` reach the plugin only through
-the entries above, never by a relative path, so the registry can carry one
-to a site as a file.
-
-## On Payload's website template
-
-The conventional reading is the template's post shape: `title`,
-`content`, `heroImage`, `meta.description` from the SEO plugin, `slug`,
-and the authors it credits (`populatedAuthors`). Its taxonomy is
-`categories`, which its posts relate to through a field of the same name,
-so a site built on it names both:
+Payload's website template keeps its taxonomy in `categories`, which its
+posts relate to through a field of the same name. Name both:
 
 ```ts
 subscriptionPlugin({
@@ -175,50 +125,71 @@ subscriptionPlugin({
 })
 ```
 
-## In an app that is not Pravaha
+The plugin reads the template's post fields: `title`, `content`,
+`heroImage`, `meta.description`, `slug` and `populatedAuthors`.
 
-The plugin registers nothing with a platform: your app's `access`
-decides, and your app links its own pages to the account page and the
-paths the plugin names. The
-lifecycle hook that suppresses an erased or memorialized address reads
-the fields `@pravahaone/payload-profile` adds, and does nothing where they are
-absent. `dev/standalone.config.ts` in the source tree is that app, and
-its suite is what the shape is held to.
+## With other plugins
 
-## Beside other access plugins
-
-The plugin's rules are its collections' and fields' own `access`: the
-subscribers, the issues and the suppression list are staff's. A plugin that
-replaces a collection's `access` wholesale, as `@shefing/authorization`
-does, wipes them on an app that installs both, and silently: the site still
-boots, and anyone reads what was private. One that composes with the access
-already there by `and`, as `@shefing/abac` and
-`@payloadcms/plugin-multi-tenant` do, leaves them standing.
-
-## Documentation
-
-The guide to this plugin is [apps/docs/content/docs/subscription.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/subscription.mdx).
+- **Messaging** (`@pravahaone/payload-messaging`) renders and sends the
+  emails. Give it a bulk mailer and a sender. Without either, no issue is
+  sent.
+- **Content** (`@pravahaone/payload-content`) has tags and posts. Any
+  collections of the same shape work. It also gives `publishedPrivacyVersion`
+  for `currentNoticeVersion`.
+- **Profile** (`@pravahaone/payload-profile`): when an account is erased or
+  memorialized, the plugin stops its mail and adds the address to the
+  do-not-mail list. Without the profile plugin, this does nothing.
+- **Reservation** (`@pravahaone/payload-reservation`) gives `eventMail` to
+  email events. See
+  [Email an event to subscribers](https://pravahaone.github.io/payload-plugins/docs/reservation/events#email-an-event-to-subscribers).
+- Each plugin sets its own place in the order, so the order of the
+  `plugins` list does not matter.
+- **Access plugins.** The plugin's access rules are its collections' and
+  fields' own `access`. A plugin that replaces a collection's `access`, as
+  `@shefing/authorization` does, removes them without an error, and the
+  subscriber list becomes readable. A plugin that adds its rules with
+  `and`, as `@shefing/abac` and `@payloadcms/plugin-multi-tenant` do, keeps
+  them.
 
 ## Tested on
 
-The Payload beta the repository builds and tests against, the lowest
-the range in `peerDependencies` accepts.
+Payload `4.0.0-beta.13`. The peer range is
+`>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5`.
+
+## Limits
+
+- Bounces and complaints are read from Resend only. The plugin tracks no
+  opens or clicks.
+- A document is emailed once, when first published. Later edits are not
+  sent. Sending it again is a staff action with a reason.
+- A failed send is not retried automatically. Staff resume it.
+- By default, a send goes to every subscriber of the document's tags,
+  whatever the collection's read access says. Set `readersOnly` for a
+  collection whose documents not everyone may read.
+- The digest hour is in UTC.
+
+## Documentation
+
+- [Guide](https://pravahaone.github.io/payload-plugins/docs/subscription)
+- [Guide source](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/subscription.mdx)
 
 ## Development
 
-The package is built with `swc` for JavaScript and `tsc` for
-declarations into `dist/`, which is what the tarball carries beside
-`messages/`; in the workspace every subpath resolves to `src/`. `pnpm
-build`, `pnpm check` (that the fallback still matches the dev config's
-generated file, then the types against that file, then against no
-generated file at all: `src/types.fallback.ts` is what stands in),
-`pnpm test:unit`, `pnpm test:int` (needs Postgres; see
-`vitest.int.config.ts`). `pnpm generate:types` writes
-`dev/payload-types.ts`, which is not committed; `pnpm generate:fallback`
-derives `src/types.fallback.ts` from it after the module's collections
-change. The `dev/` Payload apps, the scripts and the suites are not
-published.
+`pnpm build` builds `dist/` with `swc`, and the type declarations with
+`tsc`. In the workspace, every subpath resolves to `src/`.
+
+| Command                  | What it does                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| `pnpm check`             | Checks that `src/types.fallback.ts` is current, then the types with and without the generated types |
+| `pnpm test:unit`         | Runs the unit tests                                                                                 |
+| `pnpm test:int`          | Runs the integration tests; needs PostgreSQL (see `vitest.int.config.ts`)                           |
+| `pnpm generate:types`    | Writes `dev/payload-types.ts`, which is not committed                                               |
+| `pnpm generate:fallback` | Writes `src/types.fallback.ts` from it, after a collection changes                                  |
+
+`dev/payload.config.ts` is a test app. `dev/standalone.config.ts` uses the
+website template's `categories`. The `dev/` apps, the scripts and the tests
+are not published.
 
 ## License
 
-MIT; see the repository's `LICENSE`.
+MIT. See the repository's `LICENSE.md`.

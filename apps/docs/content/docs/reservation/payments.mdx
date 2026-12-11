@@ -1,0 +1,98 @@
+---
+title: "Prices and payments"
+description: "Price an event, its lodging or a stay type, take payment through Stripe Checkout or on arrival, and handle refunds"
+---
+
+This page covers what a booking costs and how it is paid. Every price and
+every booking's money use the same shapes for events, their lodging and
+stays.
+
+## Set a price
+
+Events, their lodging and stay types share one `pricing` group:
+
+| Field                       | What it is                                                                                                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                      | `free` (the default), `fixed`, `sliding` (the guest chooses between a minimum and a maximum) or `donation` (a suggested amount, zero allowed unless a minimum is set). Stay types and lodging offer no `donation` |
+| `unit`                      | `per-person` (the default) or `per-party`. Stays add `per-person-per-night` and `per-party-per-night`, events `per-person-per-session` and `per-party-per-session`                                                |
+| `settlement`                | `now`, paid through Stripe Checkout when booking, or `on-arrival` (the default), recorded by staff                                                                                                                |
+| `paymentReminderDays`       | For `on-arrival`: days before the start that a booking that still owes is reminded, once                                                                                                                          |
+| `requiresStaffConfirmation` | For an event's `on-arrival` price: staff confirm each registration first. See [Ask staff to confirm a registration](/docs/reservation/events#ask-staff-to-confirm-a-registration)                                 |
+| `invitesGift`               | For `now`, with `gifts` on: the form offers a donation beside the price                                                                                                                                           |
+
+`now` is refused when the payment plugin has no Stripe adapter. Amounts are
+whole numbers in the currency's smallest unit, so `2500` is 25.00. A price
+with no currency of its own is in the plugin's `currency`.
+
+`quoteBooking` from `/lib` works out a price. Your page and the server use
+the same function. When it cannot price a request, it throws a
+`PricingError` that names the problem.
+
+## Read a booking's money
+
+A booking keeps its money in its `payment` group:
+
+- `amountAgreed`: what was agreed when booking
+- `entries`: one row per payment, from Stripe, check-in, staff or the
+  payments inbox
+- `settlement`: copied from the price
+- `amountPaid` and `status`: worked out on every save, never set by hand
+
+What is owed is `amountAgreed` less `amountPaid`. A booking that has a
+payment entry cannot be deleted by a signed-in user. Cancel it instead, and
+refund it if money is owed back.
+
+## Take payment online
+
+When a registration paid `now` is confirmed, its answer carries
+`checkoutUrl`, a Stripe Checkout page that expires after 30 minutes. A stay
+paid `now` is paid once a coordinator has confirmed it, and so is a
+registration that moves off the waitlist. `POST /api/registrations/:id/checkout` and
+`POST /api/reservations/:id/checkout` open the page for what is due.
+
+Subscribe the webhook endpoint described in
+[Connect Stripe](/docs/payment#connect-stripe) to these events:
+
+- `checkout.session.completed` records the payment.
+- `checkout.session.async_payment_succeeded` and
+  `checkout.session.async_payment_failed` follow a method that settles
+  later, such as a bank debit. Until then, the booking is `processing`.
+- `checkout.session.expired` cancels a registration that paid nothing,
+  which frees its seat for the waitlist.
+
+## Take payment on arrival
+
+A booking settled `on-arrival` is paid in one of three places:
+
+- at check-in, with
+  [`POST /api/registrations/:id/check-in-payment`](/docs/reservation/tickets#check-people-in)
+  or the stay's check-in
+- by staff in the admin panel
+- from the payments inbox, where the plugin adds registrations and stays as
+  targets an incoming payment can be allocated to
+
+A member can say how they mean to pay (`payment.declaredMethod`). The
+`reservationRemindPayment` job sends the reminder a price's
+`paymentReminderDays` asks for. Nothing is cancelled for being unpaid.
+
+## Handle refunds and disputes
+
+Staff refund in the Stripe Dashboard. The payment plugin reads the refund
+or dispute and adds it to the payments inbox for a person to decide. The
+booking itself does not change. Subscribe the endpoint to the payment
+plugin's events for this, listed in
+[Handle refunds and disputes](/docs/payment#handle-refunds-and-disputes).
+
+A donation paid beside the booking belongs to the donation plugin, which
+marks it when the whole payment is refunded or disputed.
+
+## Invite a donation with the price
+
+With `gifts` on, a price paid `now` can set `invitesGift`. `gifts` is on by
+default when the donation plugin is installed. The form then takes an
+optional amount, kept in `payment.gift` and never part of `amountAgreed`.
+
+The first online payment charges the donation as its own line. It puts
+`giftAmount` and `giftFor` in the session's metadata for the donation plugin
+to record, and sets `payment.giftGiven`. A stay type's staff-only
+`nightValue` is passed to the donation as the value of the stay received.

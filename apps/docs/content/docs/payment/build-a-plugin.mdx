@@ -1,0 +1,87 @@
+---
+title: "Build a plugin that charges"
+description: "The payment plugin's functions for a plugin of your own that takes money through Stripe or the payments inbox"
+---
+
+A plugin of your own that takes money uses the payment plugin's Stripe
+client, customer, webhook route and inbox instead of its own. This page
+lists what it imports from `@pravahaone/payload-payment`.
+
+## Stripe
+
+These come from `@pravahaone/payload-payment/stripe`, which needs `stripe`
+installed. The webhook functions below come from there too.
+
+- `stripeOf(payload)` returns the Stripe client. It throws when no adapter
+  is configured. `stripeConfigured(payload)` says whether one is, so a flow
+  can refuse first.
+- `stripePublishableKeyOf(payload)` returns the key a page loads Stripe.js
+  with.
+- `ensureStripeCustomer` and `adoptStripeCustomer` keep the account's one
+  customer in `stripeCustomerId` on the auth collection.
+- `stripePaidWith(stripe, intent)` reads what actually paid: the method,
+  the card's brand and last four digits, and the charge.
+  `paymentMethodOf` maps a card or wallet to `card`, a bank debit to
+  `bank-transfer`, PayPal to `paypal`, and the rest to `other`.
+
+## Webhooks
+
+`registerStripeWebhooks(config, owner, handlers)` adds a plugin's event
+handlers to the one route, in any order. Two plugins may handle the same
+event, and each handler runs. List your events on your plugin's page, so
+an app subscribes its endpoint to them.
+
+## Records and amounts
+
+- `paymentEntriesField` is a field for the payments a record received: one
+  row per payment with its amount, method, time, reference, note and
+  `source` (`staff`, `processor` or `inbox`). `entrySourceOf` says which
+  source an entry written for a payment names.
+- `wholeAmount` is a `validate` for an amount field. It refuses a fraction,
+  since amounts are whole numbers in the currency's smallest unit.
+- `chargeableAmount(currency?)` is the `validate` for an amount Stripe will
+  charge, such as a price. It also refuses an amount Stripe refuses in its
+  currency: Stripe counts ISK and UGX in hundredths but takes only whole
+  krónur and shillings, so the amount must end in 00. Pass the currency
+  when the field has one fixed; without it, the field's sibling
+  `currency` is read.
+- `currencyOptions` gives a select field the ISO 4217 currencies in
+  `CURRENCY_CODES`.
+
+## The inbox and refunds
+
+- `registerAllocationTargets` says what an incoming payment can be for: a
+  key, who may allocate to it, `suggest` and `allocate`. `reverse` takes an
+  allocation back when the bank voids the money. `standing` says what an
+  allocation that is not taken back leaves, such as a receipt already sent.
+  `reports` (`open`, `mark`, `purpose`) says what members may report paying
+  toward. See [Payments inbox](/docs/payment/inbox).
+- `reportEndsWhenPaid` is an after-change hook that settles an open report
+  when its record is paid another way.
+- `registerRefunds` says which records a payment paid for and how each is
+  marked. See [Refunds and disputes](/docs/payment/refunds).
+- `registerGiftRecorder` and `giftRecorderOf` let a plugin record a
+  donation taken in person without importing the plugin that keeps
+  donations. The donation plugin registers the recorder.
+- `paymentInstructionsFor(payload, locale, req, purpose)` returns the
+  payment instructions as sentences, for an email.
+
+## The `lib` entry
+
+`@pravahaone/payload-payment/lib` runs anywhere, the browser included:
+
+| Export                                   | What it is                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| `PAYMENT_METHODS`                        | The payment methods, each with its UN/EDIFACT 4461 code          |
+| `COUNTER_PAYMENT_METHODS`                | The methods taken in person, at a counter                        |
+| `PAYMENT_METHOD_OPTIONS`                 | The methods as select options                                    |
+| `paymentReferenceRequired`               | Whether a method needs a reference: true for a check             |
+| `CURRENCY_CODES`                         | The ISO 4217 currency codes                                      |
+| `formatAmount(amount, currency, locale)` | An amount in the smallest unit, written for a locale             |
+| `minorUnitsOf(currency)`                 | How many of the smallest unit make one whole unit: 100 for `usd` |
+| `chargeStepOf(currency)`                 | Stripe's step for a charge: 100 for `isk` and `ugx`, else 1      |
+| `stripeMinimumOf(currency)`              | The smallest amount Stripe charges in a currency                 |
+
+`formatAmount` needs a locale. Pass the reader's language with your site's
+country, `formattingLocale(language, siteCountryOf(payload))` from
+[`@pravahaone/shared`](/docs/shared#set-the-sites-time-zone-and-country).

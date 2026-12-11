@@ -1,0 +1,140 @@
+---
+title: "Pages and posts"
+description: "Build pages in a tree, write posts under tags, keep old addresses working and preview drafts"
+---
+
+This page covers the content plugin's two main collections and what keeps
+their addresses working:
+
+- [Build pages in a tree](#build-pages-in-a-tree)
+- [Write posts](#write-posts)
+- [Redirect old addresses](#redirect-old-addresses)
+- [Preview drafts](#preview-drafts)
+
+## Build pages in a tree
+
+A page has a hero, a `layout` of blocks and an SEO tab. Pages have drafts
+with autosave, scheduled publishing and 50 versions per document.
+`managePages` writes them and `publishContent` publishes them.
+
+A page's parent is a page, through Payload's `hierarchy`. Its address is
+stored: `path` is the parent's path and the page's own slug, kept at every
+save, unique and indexed. A route finds a page at any depth from that one
+field.
+
+- A slug is unique among its siblings only, so every location can have its
+  own `history` page.
+- Slugs and paths are not localized. One address serves every language,
+  and only the content falls back.
+- The home page is served at the locale root and has nothing beneath it.
+- A page with pages beneath it cannot be deleted until they are moved or
+  deleted.
+
+### Reserved paths
+
+A page cannot take a path another plugin serves, at any depth. The
+plugin's own paths are `CONTENT_PATHS`. Pass
+`reservedPathOwner(config, path)` to name the plugin that owns any other
+path. A page or a redirect is then refused that path, with that name.
+
+### Moving and renaming
+
+Moving or renaming a page rewrites each descendant's `path`, on the
+document and its latest version, and updates its search entry. Descendants
+are not saved again, because saving a published page with a pending change
+would publish that change.
+
+A published page's address changes only for whoever can publish. Without
+`publishContent`, a change of slug or parent is refused while any page
+beneath it, at any depth, is published. The error shows on the field that
+changed. A draft with only drafts beneath it can be renamed and moved
+freely.
+
+`pagePath(page)` from `./lib` returns a page's address without its locale
+(`''` for the home page). The tree helpers work for any collection that
+nests: `deriveSlug`, `storePath`, `repathChildren` and
+`refuseWhileItHasChildren`, from the main entry.
+
+## Write posts
+
+A post has a hero image, a rich-text body, related posts, `tags`, a byline
+and `authors`.
+
+- **`authors`** are the staff accounts that may edit the post. Only people
+  who work on posts can read the field. It is never shown on the site.
+- **The byline** is who the site credits. The `byline.posts` option decides
+  its fields: `linked` (the default) names biographies in `byline`;
+  `printed` holds typed names in `printedByline`, for a site with no
+  biographies; `mixed` has both, the printed names after the linked ones.
+  Neither field is required. Changing the mode adds or removes a field, so
+  it needs a migration.
+
+Read the byline with `bylineNames(post)` or `formatByline(post, locale)`
+from `./lib`. The post's page, its structured data, the search index and a
+newsletter issue all read it this way.
+
+`managePosts` changes any post. `authorPosts` creates posts, and changes or
+removes the ones the person started or is listed on. Either works only on
+drafts: publishing, and changing or removing a published post, needs
+`publishContent`.
+
+### Kinds
+
+A post has exactly one `kind`, asked first: `article`, `announcement` or
+`report`. There is no option to add more. The kind sets the address:
+`path` is the kind's segment and the slug, such as `articles/<slug>`,
+stored and unique.
+
+Each kind's segment is a section of the site: `/<segment>` is its index,
+and `/posts` stays the index of everything. Read a post's address with
+`postPath` from `./lib`, and the kinds with `postKindsOf(payload)` from
+`./server`.
+
+Kind, tags and relationships answer different questions. The kind is what
+sort of writing a post is, `tags` what it is about, and relationships what
+it names.
+
+### Tags
+
+`tags` is a nested tree through Payload's `hierarchy`. `manageTags`
+manages it, and a writer can add a tag a post needs. Albums and photos use
+the same tags.
+
+## Redirect old addresses
+
+The `redirects` integration installs Payload's
+[redirects plugin](https://payloadcms.com/docs/plugins/redirects) with:
+
+- 307 and 308 only
+- an `active` checkbox
+- an `origin`: `editor` or `automatic`
+
+A rule's `from` is a site path without its locale (`/visit`, never
+`/en/visit`), cleaned up on save. One rule serves every language. Its
+destination is a URL, or a document in any collection with an address,
+reached at the address it has now, so chains never form.
+
+What creates and removes `automatic` rules:
+
+- A published page or post that moves leaves a 307 rule from where it was.
+  Its published descendants leave theirs. A draft leaves nothing.
+- When a document's address becomes `P`, every automatic rule from `P` is
+  deleted, since a rule from a live address is a loop.
+- A document deleted or unpublished takes its automatic rules with it.
+
+A rule made by hand is never removed. A page that wants an address such a
+rule stands on is refused.
+
+`followMoves` from the main entry gives any collection with a stored path
+the same hooks (`beforeChange`, `afterChange`, `beforeDelete` and
+`onMoved`). `contentServer(…).Redirects` is the server component that
+applies the rules.
+
+## Preview drafts
+
+Pass `preview: { secret }`. A preview link built by `generatePreviewPath`
+(main entry, or `./preview`) points at `/next/preview` with the document's
+collection, slug, path and the secret. Your route checks the secret
+(`contentOptions(payload).preview.secret`) and turns on draft mode.
+Without a secret, links carry none, and a route that requires one refuses
+them. `exitPreview` in `./api` ends draft mode.

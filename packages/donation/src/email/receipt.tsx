@@ -149,7 +149,9 @@ const DonationReceipt = ({
 }
 
 /**
- * The thank-you for one donation, in the donor's language, signed by the site.
+ * The thank-you for one donation, signed by the site: written in English with
+ * dates and amounts in the site's country; the site's name and the account
+ * link follow the donor's language.
  * Sent when staff choose to, and at once for a gift whose money is proven
  * and whose donor asked for it (`sendReceiptNow`); never for a donation
  * staff enter, so a backfilled historical donation mails no one.

@@ -1,0 +1,79 @@
+---
+title: "Next.js sites"
+description: "Read content on a Next.js site: cached readers, metadata, sitemap, feeds, structured data and client hooks"
+---
+
+This page covers what a Next.js site uses to show the content plugin's
+documents:
+
+- [Read with the cached readers](#read-with-the-cached-readers)
+- [Titles, descriptions and share images](#titles-descriptions-and-share-images)
+- [Feeds](#feeds)
+- [Structured data](#structured-data)
+- [Refresh cached pages](#refresh-cached-pages)
+- [Client providers and hooks](#client-providers-and-hooks)
+
+## Read with the cached readers
+
+`contentServer(getPayload)` from `./server` binds the readers to your
+Payload instance. Each read is a cache entry under its own tag. The
+collections' hooks clear the tag on a change, and an entry expires after an
+hour for writes made with no server running.
+
+| Reader                                                                           | Returns                                                               |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `getCachedGlobal`, `getCachedHeader`                                             | The globals; the header with its listing widgets read                 |
+| `getCachedLegalDocuments`, `getCachedLegalDocumentSlug`, `getCachedTermsVersion` | The legal documents                                                   |
+| `getCachedRedirects`, `Redirects`                                                | The redirect rules, and the component that applies them               |
+| `generateMeta`                                                                   | A page's metadata and canonical address                               |
+| `sitemap`                                                                        | Every published document of every searchable collection, per language |
+| `siteNameOf(locale)`                                                             | The site's name for titles and feeds                           |
+| `resolveFeed`, `feedResponse`                                                    | RSS 2.0 for `/feeds/...`                                              |
+
+## Titles, descriptions and share images
+
+A title, description or share image falls back to
+`site.identity(payload, locale)`, which returns the site's `name`,
+`description` and `image`. The SEO title generator writes the name after a
+document's title. Without `site.identity`, the title stands alone.
+
+## Feeds
+
+A feed has each item's summary, never its body, in one language. It is
+read as a visitor would read it. The feeds are:
+
+- `posts`
+- each post kind's segment
+- `tags/<slug>`: a tag and every tag beneath it
+- `locations/<slug>`, where posts have a location
+- any segment a listable registration names as its `feed`
+
+## Structured data
+
+`./lib` builds schema.org data with `organizationJsonLd`,
+`breadcrumbJsonLd`, `articleJsonLd`, `imageGalleryJsonLd` and
+`personJsonLd`. `organizationJsonLd` takes your organization's schema.org
+`type`, `Organization` by default.
+
+`TRAINING_CRAWLERS` names the crawlers that collect training data, for a
+`robots.txt` that refuses them.
+
+## Refresh cached pages
+
+To refresh cached pages when content changes, pass
+`revalidate: { path, tag }`. The plugin calls them with each path, in every
+locale, and each tag. Without it, nothing is refreshed.
+
+## Client providers and hooks
+
+`./client/react` has providers and hooks, with no markup:
+
+- `SiteProvider` and `useSite`. If you renamed the collections, pass the
+  same `slugs` to `SiteProvider`. Its context also carries the site's
+  country, so a page writes dates and amounts for it.
+- The edit target: `EditTargetProvider`, `useAnnounceEditTarget` and
+  `useEditTarget`
+- `useQuickSearch` and `usePageSuggestions`
+
+`./api` holds the plain requests under them: `submitForm`, `exitPreview`,
+`quickSearch` and `pageSuggestions`.

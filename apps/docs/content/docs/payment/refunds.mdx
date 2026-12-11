@@ -1,0 +1,99 @@
+---
+title: "Refunds and disputes"
+description: "How the payment plugin marks records when Stripe reports a refund or a dispute"
+---
+
+When Stripe reports a refund or a dispute, the payment plugin finds the
+records the payment paid for and marks them. Anything it cannot settle by
+itself becomes a row in the [payments inbox](/docs/payment/inbox) for
+staff. Subscribe the webhook endpoint to the events listed in
+[Connect Stripe](/docs/payment#connect-stripe).
+
+## How a plugin's records are marked
+
+A plugin registers its records with `registerRefunds`, from
+`@pravahaone/payload-payment`. The reservation plugin finds the bookings a
+payment paid toward and leaves every refund of them to a person:
+
+```ts
+import { registerRefunds } from '@pravahaone/payload-payment'
+
+registerRefunds(config, {
+  find: ({ paymentId, req }) => bookingsPaidBy(req, paymentId),
+  owner: 'reservation',
+})
+```
+
+`find` is required, and the other functions are optional. Each one receives
+`paymentId`, the processor's id for the payment, and `processor`, the
+processor that took it (`stripe`). Every function but `find` also receives
+the `record` it is asked about and `req`.
+
+| Function           | Also receives                 | What it does                                                                                       |
+| ------------------ | ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `find`             | `req`                         | Returns the plugin's records the payment paid for: `collection`, `doc`, `amount` and `label` each |
+| `markRefunded`     |                               | Marks the record refunded                                                                          |
+| `markPartRefunded` | `refunded`                    | Records what went back of the record, so far                                                       |
+| `markDisputed`     | `amount`, `reason`            | Marks the record disputed                                                                          |
+| `unmarkDisputed`   |                               | Takes the dispute's mark back                                                                      |
+| `tellOfDispute`    | `dispute`, `inbox`, `step`    | Lets the plugin email its own staff when a dispute row is written                                  |
+
+`dispute` is `{ id, amount, currency, reason, dueBy? }`. `amount` is in the
+currency's smallest unit, `reason` is the processor's own code, and `dueBy`
+is the date evidence is due. `inbox` is the row written, and `step` is
+`created`, `lost` or `won`.
+
+A plugin that names none of the `mark` functions leaves every refund and
+dispute to a person.
+
+Stripe sends an event more than once, late and out of order. So no handler
+trusts what the event carries. Each one reads the charge or the dispute
+from Stripe when it runs, and marks records by what Stripe holds then. A
+mark that is already there changes nothing.
+
+## Refunds
+
+What went back of a charge is the sum of its refunds, minus those that
+failed or were cancelled. Records are marked only when the records found
+account for the whole payment. On `charge.refunded`:
+
+- **A whole refund** marks each record the payment paid for with
+  `markRefunded`, whatever else it paid for. A donation paid beside a
+  booking is marked too.
+- **A partial refund of a payment for one record** is recorded on it with
+  `markPartRefunded`, with the amount refunded so far.
+- **A partial refund of a payment shared by two records** marks nothing,
+  since nothing says whose part it was. Staff decide.
+
+A whole refund whose records were all marked adds nothing to the inbox.
+Every other refund adds a row of kind `refund` that names what the payment
+paid for and what was marked.
+
+`refund.failed` marks the records again by what Stripe now holds, which no
+longer counts the failed refund. It always adds a row, since whoever was
+told of the refund must be told otherwise.
+
+## Disputes
+
+The four dispute events share one handler, which reads the dispute's
+status from Stripe:
+
+- **An inquiry** takes no money. It adds a row once, when it opens, and
+  marks nothing.
+- **A dispute** holds the amount until it is settled. Every record the
+  payment paid for is marked with `markDisputed`, whatever amount the bank
+  named. It stays marked when the dispute is lost.
+- **A dispute won**, or a lost one later won, has the mark taken back with
+  `unmarkDisputed`.
+
+A dispute adds one row when it opens, one when it is lost and one when it
+is won. When the row is written, each plugin's `tellOfDispute` is called
+for its records. An event delivered again finds the row and tells nobody.
+
+You answer a dispute in the Stripe Dashboard. The plugin sends no evidence.
+
+## Close the inbox rows
+
+Refund and dispute rows cannot be allocated. Staff close them with "Set
+aside", saying what was done. A payment that no plugin recognizes is left
+alone.

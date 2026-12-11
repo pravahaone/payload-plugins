@@ -1,40 +1,67 @@
 # Payload plugins
 
 Plugins for [Payload CMS](https://payloadcms.com) 4, for sites that take
-members, gifts, bookings and orders. Each one is a package under
-`packages/` that a Payload config installs on its own; none of them needs
-the others' internals, and none needs a particular front end.
+members, donations, bookings and orders. Each package is a plugin you add
+to a Payload config on its own. None needs a particular front end.
 
-| Package        | What it adds                                             |
-| -------------- | -------------------------------------------------------- |
-| `shared`       | The kit the plugins build on; not a plugin itself        |
-| `fields`       | A name, opening hours, a phone number, a postal address  |
-| `messaging`    | Email and SMS delivery, and the kit mail is drawn with   |
-| `translate`    | Machine translation of localized content                 |
-| `content`      | Pages from blocks, posts, search, forms, redirects       |
-| `location`     | The places an organization works from                    |
-| `publication`  | Periodicals and other long reads, with an ePub           |
-| `profile`      | Accounts on Better Auth, from sign-up to erasure         |
-| `payment`      | Card payments through Stripe, and a payments inbox       |
-| `subscription` | Subscribers, consent per tag, and mailings               |
-| `donation`     | One-off and recurring gifts, receipts, the annual letter |
-| `reservation`  | Events, registrations, tickets and stays                 |
-| `store`        | A shop on Payload's ecommerce plugin                     |
+| Package        | What it adds                                              |
+| -------------- | --------------------------------------------------------- |
+| `shared`       | Helpers the plugins share; not a plugin itself            |
+| `fields`       | Name, phone, address, opening hours and other fields      |
+| `messaging`    | Email and text messages for every plugin                  |
+| `translate`    | Machine translation of localized content                  |
+| `content`      | Pages from blocks, posts, search, forms, redirects        |
+| `location`     | The places an organization works from                     |
+| `publication`  | Periodicals and other long reads, with an ePub            |
+| `profile`      | Accounts on Better Auth, from sign-up to erasure          |
+| `payment`      | Stripe payments, and a payments inbox                     |
+| `subscription` | Subscribers, consent per tag, and mailings                |
+| `donation`     | One-time and recurring donations, receipts, annual letter |
+| `reservation`  | Events, registrations, tickets and stays                  |
+| `store`        | A shop on Payload's ecommerce plugin                      |
 
-Each package's README has its options, the collections and endpoints it
-adds, and what it asks of the app.
+Each package's README lists its options. The guides are at
+<https://pravahaone.github.io/payload-plugins/>, for the latest release.
+
+## Before you adopt
+
+- The plugins are built on Payload 4 while it is in beta. Each package is
+  tested on the beta this repository pins, and accepts that beta or a later
+  one, never a canary build.
+- The integration tests run on PostgreSQL. Other databases have not been
+  tested.
+- The strings ship in English and Spanish. The Spanish is machine
+  translation that no speaker has reviewed yet. Your app can add a language
+  or reword a string, as
+  [Strings and languages](https://pravahaone.github.io/payload-plugins/docs/conventions#strings-and-languages)
+  shows.
+
+## Install
+
+Each package is on npm under `@pravahaone`. Add the plugins your site
+uses, and pnpm installs what they depend on:
+
+```sh
+pnpm add @pravahaone/payload-content @pravahaone/payload-payment @pravahaone/payload-profile @pravahaone/payload-fields
+```
+
+`payload`, the `@payloadcms/*` packages a plugin uses, `react` and
+`react-dom` are peer dependencies, so the plugins use your app's copies.
+
+pnpm 12 stops at a build script nobody approved. With Payload's PostgreSQL
+adapter that is `esbuild`'s, so list it in your `pnpm-workspace.yaml`:
+
+```yaml
+allowBuilds:
+  esbuild: true
+```
+
+Every package of a release has the same version. To upgrade, set each
+`@pravahaone/*` package to the new version and run `pnpm install`.
 
 ## Use a plugin
 
-Add the package and list the plugin in your Payload config. A package
-marked `private` in its `package.json` is not on npm yet. Until it is, mount
-this repository in your workspace as a git submodule, as the
-[pravaha](https://github.com/pravahaone/pravaha) repository does at
-`plugins/`.
-
-```sh
-pnpm add @pravahaone/payload-translate
-```
+List the plugin in your Payload config:
 
 ```ts
 import { buildConfig } from 'payload'
@@ -56,37 +83,37 @@ export default buildConfig({
 })
 ```
 
-`payload` and the `@payloadcms/*` packages a plugin uses are peer
-dependencies, so the plugin runs on your app's copies. After adding a
-plugin, generate your types and a migration as you would for a change of
-your own.
+Then generate your types and create a migration, as for a change of your
+own. [Getting started](https://pravahaone.github.io/payload-plugins/docs/getting-started)
+has the full path.
 
 ## Develop
 
-You need Node 24.22.3 or newer and pnpm 12; the root `package.json` pins
-the pnpm version.
+You need Node 24.22.3 or a later 24, or Node 26.13.1 or later, and pnpm 12. The root `package.json` pins the pnpm version.
 
 ```sh
 pnpm install
-pnpm check:types
+pnpm check
 pnpm test:unit
 pnpm lint
 pnpm format:check
 ```
 
-A package with a `dev/` folder has a Payload config of its own there, for
-its generated types and its integration tests. Those tests need a
-PostgreSQL server; `pnpm test:int` runs them.
+A package with a `dev/` folder has its own Payload config there, for its
+generated types and its integration tests. `pnpm test:int` runs those
+tests and needs a PostgreSQL server.
+
+The guides' source is in [`apps/docs/content/docs`](apps/docs/content/docs).
+`pnpm --filter @pravahaone/payload-plugins-docs dev` serves them on port 3200.
 
 ## Contributing
 
-`CONTRIBUTING.md` says how to set up, what a pull request must pass and how
-a release is cut. `AI_POLICY.md` is the policy on AI tools, and
-`SECURITY.md` says how to report a vulnerability.
-
-`AGENTS.md` is the guide for coding agents: the layout, the commands and the
-rules a plugin follows.
+- `CONTRIBUTING.md`: how to set up, what a pull request must pass and how a
+  release is made
+- <https://github.com/pravahaone/.github>: the policy on AI tools and how to
+  report a vulnerability
+- `AGENTS.md`: the guide for coding agents
 
 ## License
 
-MIT; see `LICENSE`.
+MIT. See `LICENSE.md`.

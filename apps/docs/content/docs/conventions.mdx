@@ -1,28 +1,35 @@
 ---
 title: "Conventions"
-description: "What every plugin has in common: its options, access permissions, collection overrides, plugin order, entry points, strings and refusals."
+description: "What every plugin has in common: options, access, collection overrides, order, entry points, strings and refusals"
 ---
 
 Every plugin follows the same rules, so learning one teaches most of the
 others. They follow the shape of Payload's first-party plugins wherever
-Payload has one.
+Payload has one. This page covers:
+
+- [Options](#options) and [access permissions](#access-permissions)
+- [Changing a collection](#changing-a-collection)
+- [Writes with no side effects](#writes-with-no-side-effects)
+- [Order](#order) and [entry points](#entry-points)
+- [Dates, times and amounts](#dates-times-and-amounts)
+- [Strings and languages](#strings-and-languages)
 
 ## Options
 
 A plugin is a function that takes one options object and returns a Payload
-plugin. It throws at config time when an option cannot be used, and warns
-through `payload.logger` when the app starts. It reads no environment
-variable: a key, a secret or a provider is an option, so the app decides
-where it comes from.
+plugin. It throws while the config is built when an option cannot be used,
+and warns through `payload.logger` when the app starts. It reads no
+environment variable: a key, a secret or a provider is an option, so your
+app decides where it comes from.
 
 The options that recur:
 
-| Option      | What it is                                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------------- |
-| `access`    | Functions that answer the plugin's staff permissions. Required where the plugin has any.                       |
-| `notify`    | Functions that say who on staff is told of an event, such as a new booking. Required where present.          |
-| `slugs`     | The slugs of your collections the plugin points at, such as your auth collection or your uploads.            |
-| `overrides` | Changes to the collections the plugin adds, as `({ defaultCollection }) => CollectionConfig`, slug kept.     |
+| Option      | What it is                                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
+| `access`    | Functions that answer the plugin's staff permissions. Required where the plugin has any.                 |
+| `notify`    | Functions that say who on staff is told of an event, such as a new booking. Required where present.      |
+| `slugs`     | The slugs of your collections the plugin points at, such as your auth collection or your uploads.        |
+| `overrides` | Changes to the collections the plugin adds, as `({ defaultCollection }) => CollectionConfig`, slug kept. |
 
 Each plugin's README has the full table, with what is required and each
 default.
@@ -41,7 +48,7 @@ access: {
 
 A permission gets the request and answers `true` or `false` at once. A
 missing permission, or one written as an `async` function, stops the app at
-boot with the permission's name. What a member may do with their own
+start-up with the permission's name. What a member may do with their own
 records (their donations, their bookings) is the plugin's rule and does not
 go through `access`.
 
@@ -72,40 +79,64 @@ collection by it.
 ## Writes with no side effects
 
 A seed, an import or a script that writes content passes
-`context: { disableSideEffects: true }` to the Local API. Every plugin's
-hook that acts beyond the write leaves it alone: no cached page is purged,
-and no machine translation, newsletter issue or ePub is queued. A plugin
-reads it with `sideEffectsDisabled(req.context)` from
-`@pravahaone/shared/payload`. The older keys each plugin read
-(`disableRevalidate`, `disableAutoTranslate`, `newsletterSkip`,
-`publicationSkip`) still work, each for its own hooks.
+`context: { disableSideEffects: true }` to the
+[Local API](https://payloadcms.com/docs/local-api/overview). Every plugin's
+hooks then do nothing beyond the write: no cached page is cleared, and no
+machine translation, newsletter issue or ePub is queued. See
+[Write without side effects](/docs/shared#write-without-side-effects).
 
 ## Order
 
 Plugins that extend each other run in a fixed order whatever their place
 in your `plugins` array: each declares Payload's `order` from
-`PLUGIN_ORDER` in [shared](/docs/shared). Delivery runs before accounts,
+`PLUGIN_ORDER` in [shared](/docs/shared#place-a-plugin-of-your-own). Delivery runs before accounts,
 accounts before payments, payments before the plugins that charge, and
 plugins that cover every collection (search, translation) run last. Your
 own plugins without an `order` keep their place in the list.
+
+## Parents and children
+
+An album with its photos, and a publication with its entries and files, are
+a parent with its children. Both plugins keep the same four rules:
+
+1. A child is shown only while its parent's stored row is published. A
+   draft saved over a published parent changes nothing a reader sees.
+2. A child has its own release step: a photo is approved, an entry is
+   published.
+3. Releasing a child inside a published parent is a publish. It needs the
+   permission that publishes the parent.
+4. Who may see a child comes from its parent. A photo may carry its own
+   narrower `access`, and a reader must pass both. It can never be wider.
+
+The parent's `access` is copied onto each child while the parent's stored
+row is published, and cleared while it is not. A publish, an unpublish or
+a changed value reaches every child at once.
+
+## Dates, times and amounts
+
+Plugins write dates, times and amounts in the reader's language, for your
+site's country and time zone. They read the time zone from
+`admin.timezones.defaultTimezone` and the country from
+`admin.custom.country`. See
+[Set the site's time zone and country](/docs/shared#set-the-sites-time-zone-and-country).
 
 ## Entry points
 
 Each package splits its exports by what they import, so an app loads only
 what a given file needs:
 
-| Entry                 | Holds                                                                     |
-| --------------------- | ------------------------------------------------------------------------- |
-| `.`                   | The plugin, its options and types                                         |
-| `./types`             | Document types, read through Payload's `GeneratedTypes`                   |
-| `./roles`             | The permission-to-capability map                                            |
-| `./lib`               | Pure helpers, with no Payload instance and no React                       |
-| `./server`            | What server code of the app may call itself, such as sending a receipt    |
-| `./api`               | The requests a page makes to the plugin's endpoints, as plain functions   |
-| `./client/react`      | React hooks over `./api`, built on TanStack Query                         |
-| `./client`            | Admin panel components, referenced from field configs by import-map path |
-| `./messages`          | The strings pages show, per language                                      |
-| `./translations/...`  | The admin panel's strings, per language                                   |
+| Entry                | Holds                                                                    |
+| -------------------- | ------------------------------------------------------------------------ |
+| `.`                  | The plugin, its options and types                                        |
+| `./types`            | Document types, read through Payload's `GeneratedTypes`                  |
+| `./roles`            | The permission-to-capability map                                         |
+| `./lib`              | Pure helpers, with no Payload instance and no React                      |
+| `./server`           | What server code of the app may call itself, such as sending a receipt   |
+| `./api`              | The requests a page makes to the plugin's endpoints, as plain functions  |
+| `./client/react`     | React hooks over `./api`, built on TanStack Query                        |
+| `./client`           | Admin panel components, referenced from field configs by import map path |
+| `./messages`         | The strings pages show, per language                                     |
+| `./translations/...` | The admin panel's strings, per language                                  |
 
 Not every plugin has every entry. The [API reference](/docs/reference/api)
 lists each package's.
@@ -169,8 +200,9 @@ messagingPlugin({ messages: { email: { de: deEmail } } })
 Here `messages/email/de.json` holds `{ "profile": { … }, "messaging": { … } }`.
 
 An endpoint never returns an English sentence for a refusal. It returns a
-message key, and the page words it in the reader's language; the
-[shared](/docs/shared) client reads those refusals for you.
+message key, and the page shows it in the reader's language. The
+[shared](/docs/shared#read-a-refusal) client reads those refusals for
+you.
 
 The Spanish messages were translated by the project and have not been
 reviewed by a native speaker. Spanish also differs from one region to
@@ -182,6 +214,6 @@ are welcome. Your app can put its own words in place of any of them, as the star
 
 `payload`, React and every `@payloadcms/*` package a plugin imports are peer
 dependencies, at the versions your app installs. A choice of
-implementation (storage, a mail or text provider, a captcha) is yours: a
-plugin uses Payload's own slot where one exists, and otherwise takes a
-function as an option.
+implementation, such as storage, an email or text provider or a captcha, is
+yours. A plugin uses Payload's own setting where one exists, and otherwise
+takes a function as an option.

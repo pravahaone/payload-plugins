@@ -1,0 +1,150 @@
+---
+title: "Member details"
+description: "What an account holds: email addresses, phones, postal addresses, birthdate, gender, tiers, terms acceptance and linked records"
+---
+
+This page covers what a member keeps on their account, and what staff can
+add. One person is one `users` document. Everything a person can have
+several of is a list on it, with its own rules.
+
+## Keep email addresses
+
+Every address in `emails` is verified. Exactly one is the primary, copied
+to `users.email`, and only the primary signs in.
+
+- Changing the primary to a new address verifies the new one, and emails
+  the old one a link that undoes the change.
+- An address belongs to one account only. A sign-up or a Google or Apple
+  link that would take another account's address is refused.
+- Removing an address also removes the Google or Apple sign-in that came
+  through it, unless it is the account's only way in.
+
+## Keep phone numbers
+
+An account has up to three `phones`, stored in E.164 form. The verified
+primary is copied to `phoneNumber` and `phoneNumberVerified`. A six-digit
+code is texted through the messaging plugin's `sendSms`. Without an SMS
+gateway, phones cannot be verified.
+
+A number is unique only once it is verified. Several accounts can hold it
+unverified. A number another account has verified gets no code, and is
+refused at verification (`profile.refusals.phoneVerifiedElsewhere`).
+
+## Keep postal addresses
+
+An account has up to three labeled `addresses`, using the
+[fields](/docs/fields) address, with at most one primary. A new address
+starts in `site.defaultCountry`; without it, in the app's country
+(`admin.custom.country`), and without that, in `US`. A phone number with
+no country code is read in the same country.
+
+With `address.google`, which takes your browser key (`apiKey`), the form
+offers Google's place search and Address Validation. `uspsCass: true` adds
+the US Postal Service's check for addresses in the United States. Without
+a key, neither is shown.
+
+## Collect a birthdate
+
+The birthdate is off unless `memberPolicy.collectBirthdate` is `true`. It
+then needs `crypto.encryptionKeys`. The birthdate is stored as one column
+encrypted with Payload's `encrypt`, so it cannot be searched or sorted.
+Without keys, saving a birthdate fails rather than store it unencrypted.
+
+- A birthdate under `memberPolicy.minimumAge` (16) is refused and not
+  stored. A journal entry (`age-refused`) tells staff.
+- Under `memberPolicy.ageOfMajority` (18), while `restrictMinorAccounts` is
+  `true`, the account gets `minorRestrictedAt` and a journal entry.
+
+Sign-up asks the person to state they are at least `minimumAge`. 13 suits
+a site that serves only the United States.
+
+## Set gender, titles and relationships
+
+- `gender` is optional and offers the plugin's `genders`. Pass the same
+  list to the reservation plugin.
+- A title (`honorificPrefix`) can be one of the built-in Mr, Mrs, Ms, Dr,
+  Rev and Prof, or one you add in `honorifics`. A member cannot choose one
+  marked `staffOnly`.
+- `relationships` (spouse, parent, sibling and the like) is a staff-only
+  field. The other side of each link is kept for you. It grants nothing.
+
+## Record a person's tiers
+
+A tier is a standing a person holds with your organization, such as
+member, volunteer or coordinator. The plugin ships none. With none listed,
+`users` has no `tiers` field.
+
+```ts
+profilePlugin({
+  // ...
+  tiers: [
+    { value: 'member', label: 'Member' },
+    { value: 'volunteer', label: { en: 'Volunteer', es: 'Voluntario' } },
+    { value: 'coordinator', label: 'Coordinator', parent: 'volunteer' },
+  ],
+})
+```
+
+Each `value` is a lowercase code, and each `label` is a string or one per
+language. A `parent` is a tier the child implies: a coordinator is also a
+volunteer. An unknown parent, or parents that lead back to the same tier,
+stop the app at start-up.
+
+- Only staff with `updateUsers` set tiers. A member's own change is
+  dropped, and Better Auth's `/update-user` cannot reach the field.
+- Tiers are stored with every tier they imply, so a query for `volunteer`
+  finds coordinators too. To take `volunteer` from a coordinator, remove
+  `coordinator` first.
+- Every change adds a `tiers-changed` journal entry. Erasure clears the
+  tiers. A merge keeps the surviving account's tiers.
+- The member sees their most specific tiers on their account page.
+
+A tier grants no access. Use roles for that.
+
+## Record the terms a member accepted
+
+`currentTermsVersion` returns the terms a member must have accepted: their
+`version` and the id of the published text (`versionId`). The content
+plugin's `publishedTermsVersion` returns both.
+
+An account made by the email sign-up form is stamped with the current
+terms. An account made through Google or Apple is asked by the terms
+prompt. `acceptTerms()` from `/api` records a newer acceptance. Each
+acceptance stores the version, the text's id, the page's language, the
+`minimumAge` the member stated and the time. It also adds a
+`terms-accepted` journal entry, so earlier acceptances stay on record.
+
+## Link the records a person holds
+
+A donation, a registration or an order often carries the email address it
+was made with, and an account is an optional link on it. `records` names
+those collections: `{ collection, email, link, where? }`. `email` is the
+field that holds the address, `link` is the relationship to `users`, and
+`where` narrows which documents are linked.
+
+```ts
+profilePlugin({
+  // ...
+  records: [
+    { collection: 'gifts', email: 'email', link: 'giver' },
+    {
+      collection: 'seats',
+      email: 'contact.email',
+      link: 'holder',
+      where: { hosted: { not_equals: true } },
+    },
+  ],
+})
+```
+
+When an account verifies an address, at sign-up, later or through a merge,
+the `profileClaimRecords` job links the documents at that address that no
+account holds yet. The `profileClaimNewRecords` job runs every 15 minutes
+and links documents written since then at an address an account already
+holds. A collection your app does not have is skipped. Both jobs exist only
+when `records` names something.
+
+`recordLabels` says what each record is called when a member is shown what
+they hold. `incidentalRecords` names documents about a person that move
+with them in a merge but are not counted as theirs. The journal, notes and
+second factors are already among them.

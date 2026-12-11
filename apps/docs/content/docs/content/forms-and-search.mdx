@@ -1,0 +1,103 @@
+---
+title: "Forms and search"
+description: "Take form submissions with spam guards, routing and retention, and search the site"
+---
+
+This page covers:
+
+- [Take form submissions](#take-form-submissions): the guards, who a
+  submission goes to, and how long it is kept
+- [Search the site](#search-the-site): the index and its two queries
+
+## Take form submissions
+
+The `formBuilder` integration installs Payload's
+[form builder plugin](https://payloadcms.com/docs/plugins/form-builder)
+with the payment field off. An editor builds a form in `forms` and places
+it with the `formBlock` block. A submission is a document in
+`form-submissions`.
+
+### Guards
+
+Every submission over the web passes a hook on the collection, so a
+program posting to `/api/form-submissions` cannot skip it:
+
+| Guard                                                                                                                                                                                        | Refusal |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| A hidden field named `website`. A submission that fills it is refused                                                                                                                        | 400     |
+| A captcha for a visitor who is not signed in. The token comes in the `x-captcha-response` header, and `captcha.verify(token, 'form')` checks it. Without `captcha.verify`, there is no check | 403     |
+| At most 30 submissions to one form in ten minutes                                                                                                                                            | 429     |
+
+The [Local API](https://payloadcms.com/docs/local-api/overview) is not
+guarded. `submitForm` in `./api` posts a form with the token and the hidden
+field.
+
+### Who sent it
+
+A submission from a signed-in person keeps Payload's `createdBy`, shown to
+staff as "Signed in as". Turn on a form's "Do not record who sent it"
+(`doNotRecordSender`) to keep its submissions unlinked from any account.
+
+### Where it goes
+
+A submission records the `locale` of the page it was sent from, and the
+form's own `emails` are sent in that language.
+
+A form's `routes` each name a field, the answer that sends the submission
+there, and the addresses it goes to:
+
+- Every matching route is used.
+- A route with no field matches every submission.
+- Each address is emailed once, in the site's default language.
+
+With [location](/docs/location), a route can name a location instead of an
+address.
+
+### How long it is kept
+
+A form keeps its submissions 180 days, unless its `keepFor` says 30, 90,
+365 or 730 days, or `forever`. The `contentDeleteExpiredSubmissions` task
+deletes older submissions once a day.
+
+### Answers and suggestions
+
+A select option can carry an `answer`, shown as soon as it is chosen, with
+an `answerUrl` and `answerLinkLabel`. A form with `suggestPages` shows,
+under each long answer, up to three pages that may already answer it,
+through `GET /api/form-suggestions`.
+
+## Search the site
+
+`searchIndex` installs Payload's
+[search plugin](https://payloadcms.com/docs/plugins/search) over every
+collection registered as searchable, so it runs after every plugin that
+registers. An entry is written in each language the document is published
+in. Changing which collections are indexed needs a migration and the
+Reindex button (`reindexSearch`).
+
+A plugin declares a collection with `registerSearchable` from
+`./registries`:
+
+- a `label` (a message key) and an `href` built from the entry's slug
+- a `priority`
+- where needed, a `toRow` mapping, a `titleField`, and, for a collection
+  without drafts, `publicWhere`
+
+An entry can carry the document's `access` value. `registerSearchAccess`
+says which values a reader passes, and the index's read access filters on
+them.
+
+### Queries
+
+Two queries read the index, both in `./search`:
+
+- `indexSearch` matches title, body text, descriptions and author names,
+  ordered by `priority` then title. `indexSearchCount` counts what the same
+  search finds in the default language, so a results page in another
+  language can link there.
+- `paletteSearch`, behind `GET /api/quick-search`, matches a title or an
+  address, five per collection. `quickSearch` in `./api` and
+  `useQuickSearch` in `./client/react` call it.
+
+Search matches with `like`, so it is not a full-text engine. A search in
+one language does not find a document written only in another.

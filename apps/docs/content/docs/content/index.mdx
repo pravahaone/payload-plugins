@@ -1,0 +1,256 @@
+---
+title: "Content"
+description: "Content plugin for Payload: pages, posts, legal documents, header and footer, albums, forms, search, redirects and SEO"
+---
+
+The content plugin installs the editorial part most Payload sites need
+first: pages built from blocks, posts filed under tags, legal documents, a
+header and a footer, and the search, redirects, SEO and forms that go with
+them. Each page stores its full path, so a page at any depth is found by
+one field.
+
+The plugin also keeps registries the other plugins write to. Another
+plugin can add a block to the page builder, a collection to the listing
+block or a collection to search, without this one knowing it.
+
+## Core features
+
+- `pages` in a tree, built from blocks, with drafts, scheduled publishing
+  and versions
+- `posts` of three kinds, filed under nested `tags`, with a byline
+- `legal-documents` with every version kept, and a check of their text
+  against your config
+- `header` and `footer` globals, with menu panels and notices
+- Photo `albums`, with access per album and per photo, and a review before
+  publishing
+- Editorial records: biographies, places, facilities, timeline entries and
+  quotes
+- Payload's form builder, redirects, search and SEO plugins, set up for
+  these collections
+- One permission, `publishContent`, that decides who publishes
+
+## Guides
+
+- [Pages and posts](/docs/content/pages-and-posts): the page tree, posts
+  and tags, redirects when an address changes, preview
+- [Legal documents](/docs/content/legal-documents): versions, values in the
+  text, and the check against your config
+- [Header, footer and blocks](/docs/content/header-footer-and-blocks): the
+  globals, adding blocks, the listing block
+- [Albums and records](/docs/content/albums-and-records): photo albums and
+  the editorial records
+- [Forms and search](/docs/content/forms-and-search): form submissions and
+  their guards, the search index
+- [Next.js sites](/docs/content/nextjs): the cached readers, metadata, feeds
+  and client hooks
+
+## Installation
+
+```sh
+pnpm add @pravahaone/payload-content
+```
+
+`payload`, `react` and `react-dom` are peer dependencies, and so are
+Payload's `@payloadcms/plugin-form-builder`, `@payloadcms/plugin-redirects`,
+`@payloadcms/plugin-search`, `@payloadcms/plugin-seo`,
+`@payloadcms/richtext-lexical`, `@payloadcms/transformer-sharp`,
+`@payloadcms/translations` and `@payloadcms/ui`. `next`, `next-intl` and
+`@tanstack/react-query` are needed only by the code your Next.js pages use.
+Your app brings its upload collection (`media`) and its auth collection
+(`users`).
+
+## Basic usage
+
+`content()` returns a list of plugins, so spread it:
+
+```ts
+import { buildConfig } from 'payload'
+
+import { content, searchIndex, type Permission } from '@pravahaone/payload-content'
+
+const hasRole =
+  (...roles: string[]): Permission =>
+  ({ req }) =>
+    Boolean(
+      req.user &&
+        'roles' in req.user &&
+        Array.isArray(req.user.roles) &&
+        req.user.roles.some((role) => roles.includes(String(role))),
+    )
+const isAdmin = hasRole('admin')
+const isEditor = hasRole('admin', 'editor')
+
+export default buildConfig({
+  // ...
+  collections: [Media, Users],
+  plugins: [
+    ...content({
+      access: {
+        manageAlbums: isEditor,
+        manageHeaderAndFooter: isEditor,
+        manageForms: isEditor,
+        updateLegalDocuments: isAdmin,
+        managePages: isEditor,
+        managePosts: isEditor,
+        manageRedirects: isEditor,
+        manageTags: isEditor,
+        addPhotos: isEditor,
+        publishContent: isEditor,
+        manageLegalDocuments: isAdmin,
+        authorPosts: hasRole('admin', 'editor', 'author'),
+        reindexSearch: isAdmin,
+      },
+      notify: { legal: () => ['legal@example.com'] },
+    }),
+    searchIndex,
+  ],
+})
+```
+
+`access` and `notify` are required. Each `access` entry is one kind of
+work and must answer at once: the app stops at start-up if one is missing
+or returns a promise. `notify.legal` lists the email addresses told when a
+published legal document no longer matches your config. Return `[]` to
+tell nobody. Every option is in the
+[package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/content#options).
+
+Then generate types and a migration:
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+### What `content()` lists
+
+`content()` returns, in this order:
+
+1. `contentPlugin`, the collections and globals
+2. a last plugin, which runs after every other plugin and completes what
+   they registered: the listing block's choices, the widened link
+   fields, the albums' access and the block sets
+3. `editorialRecords`, with the plugin's access
+4. the `redirects`, `seo` and `formBuilder` integrations
+
+`searchIndex` is listed on its own. Each sets its own order (`searchIndex`
+and `seo` run after the other plugins), so the order of the `plugins` list
+does not matter.
+
+`contentPlugin` can be installed alone, with `editorialRecords`,
+`formBuilder`, `seo` and `redirects` beside it as you choose. Alone, it
+offers only its own blocks in each set and has no listing block, since that
+lists what other plugins registered. [Location](/docs/location) works with
+either, or without content. [Publication](/docs/publication) needs at least
+`contentPlugin` and a biographies collection.
+
+### Use your own slugs
+
+If your collections are not under the default slugs, pass `slugs`, for
+example `{ pages: 'sections', places: 'sites' }`. Every collection and
+global the plugin installs can be renamed, and so can the two it reads
+(`media`, `users`). Everything the plugin reads goes through that map, and
+`editorialRecords` takes its slugs from it.
+
+## Add to the plugin's collections
+
+`overrides` takes a function per collection the plugin installs (`pages`,
+`posts`, `tags`, `legalDocuments`, `albums`, `albumPhotos`), as Payload's
+ecommerce plugin does. The function gets the plugin's collection and
+returns the collection you want. Spread what the plugin set, so its
+fields, hooks and access keep working:
+
+```ts
+content({
+  // …
+  overrides: {
+    posts: ({ defaultCollection }) => ({
+      ...defaultCollection,
+      fields: [...defaultCollection.fields, { name: 'reviewedBy', type: 'text' }],
+    }),
+  },
+})
+```
+
+What the function returns is the collection. One that drops a field or a
+hook the plugin set loses what it did. The slug comes from `slugs`, and an
+override that renames a collection stops the app at start-up. A field you
+add needs its own migration. The editorial records take
+`records.overrides`; the header and footer take none.
+
+## Decide who publishes
+
+Pages, posts, albums, legal documents and the editorial records `content()`
+installs all keep [drafts](https://payloadcms.com/docs/versions/drafts).
+Each has its own permission to reach it: `managePages`, `managePosts` or
+`authorPosts`, `manageAlbums`, `updateLegalDocuments` and
+`manageLegalDocuments`. Publishing is one more permission over all of them,
+`publishContent`, checked on `_status` in each collection's `create`,
+`update` and `delete` access.
+
+- Without `publishContent`, a person saves drafts. They cannot publish or
+  unpublish, and cannot change or remove a published document.
+- A scheduled publish follows the same rule: Payload runs it as the person
+  who set the schedule.
+- Published means published in any language. With Payload's
+  `localizeStatus`, a document published in one language counts as
+  published in every request. Only a document no language has published is
+  a draft.
+
+Installed on its own, `editorialRecords` knows nothing of `publishContent`
+and uses the `access` it is given.
+
+## Jobs
+
+| Task                              | When               | Installed by   |
+| --------------------------------- | ------------------ | -------------- |
+| `contentDeleteExpiredSubmissions` | Daily at 03:30     | `formBuilder`  |
+| `contentRefreshLegalDocuments`    | Hourly, at 20 past | `legal.policy` |
+
+Both are on the `default` queue. Payload runs them only when your app runs
+its [job queue](https://payloadcms.com/docs/jobs-queue/overview): call
+`GET /api/payload-jobs/run` on a schedule, with `jobs.access.run` set so
+the scheduled call is allowed.
+
+## What it installs
+
+| Installed                        | Slug                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------- |
+| Pages                            | `pages`                                                                                     |
+| Posts and their tags             | `posts`, `tags`                                                                             |
+| Legal documents                  | `legal-documents`                                                                           |
+| Albums and their photos          | `albums`, `album-photos`                                                                    |
+| Editorial records                | `biographies`, `places`, `facilities`, `timeline-entries`, `quotes`                         |
+| Header and footer globals        | `header`, `footer`                                                                          |
+| Forms, from `formBuilder`        | `forms`, `form-submissions`                                                                 |
+| Redirects, from `redirects`      | `redirects`                                                                                 |
+| Search index, from `searchIndex` | `search`                                                                                    |
+| Endpoints                        | `/api/quick-search`, `/api/form-suggestions`, `/api/legal-documents/policy-check`           |
+| Site paths                       | `CONTENT_PATHS`: `/albums`, `/feeds`, `/legal`, `/posts`, `/search` and each kind's segment |
+| Admin panel strings              | `content` namespace                                                                         |
+
+Override any admin panel string in `config.i18n.translations`. The plugin
+reads nothing from the environment, and no migration ships in the package.
+
+## Entry points
+
+| Import                                | Runs in | Holds                                                                        |
+| ------------------------------------- | ------- | ---------------------------------------------------------------------------- |
+| `@pravahaone/payload-content`         | server  | `content`, `contentPlugin`, the integrations, field factories, tree helpers  |
+| `./records`                           | server  | `editorialRecords`, `facilityField`, `dateWithPrecisionField`, the kinds     |
+| `./registries`                        | server  | `registerBlocks`, `registerListable`, `registerSearchable` and their readers |
+| `./registration`                      | server  | The options, `CONTENT_PATHS` and the legal documents' checks                 |
+| `./roles`                             | either  | `CONTENT_PERMISSIONS`, a capability name per permission                      |
+| `./search`                            | server  | The index's config and queries                                               |
+| `./server`                            | server  | `contentServer` and the album, listing and feed readers                      |
+| `./server/listing`, `./server/saying` | server  | The listing and quote reads on their own                                     |
+| `./lib`                               | either  | Site paths, RSS, JSON-LD, search hits, bylines                               |
+| `./api`                               | browser | `submitForm`, `exitPreview`, `quickSearch`, `pageSuggestions`                |
+| `./client/react`                      | browser | Providers and hooks, no markup                                               |
+| `./client`, `./rsc`                   | admin   | Admin components, by import map path                                         |
+| `./email`                             | server  | `contentEmailBlocks`, email versions of post blocks                          |
+| `./preview`                           | server  | `generatePreviewPath`                                                        |
+| `./messages`                          | either  | `contentMessages(locale)`, the page strings                                  |
+| `./types`                             | either  | `Page`, `Post`, `Header`, `Footer`, block and hero types                     |
+| `./translations/languages/all`, `/*`  | either  | The admin panel strings                                                      |
+
+Every export is listed in the [API reference](/docs/reference/api/content).

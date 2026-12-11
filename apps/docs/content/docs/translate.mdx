@@ -1,35 +1,40 @@
 ---
 title: "Translate"
-description: "Machine translation for a Payload site's localized content: sync tracking on each document and a job that fills empty locales from the default one."
+description: "Translation plugin for Payload: fills empty locales from the default one by machine translation, and marks locales that may be out of date"
 ---
 
-A localized Payload site has two problems once content is written in the
-default language: the other locales start empty, and once filled they fall
-behind without anyone noticing. `@pravahaone/payload-translate` tracks, on
-each document you name, when the default locale was last saved and when
-each other locale was last written, and shows a badge in the admin when a
-locale may be stale. Where you give it a translation vendor, a job fills
-empty locales from the default one, never overwriting what a person or an
-earlier run wrote. The exports are listed in the
-[API reference](/docs/reference/api/translate).
+The translate plugin machine-translates your localized content. It fills
+each empty locale from the default one, and shows in the admin panel when a
+translation may be out of date.
 
-## Set it up
+## Core features
+
+- Two fields on each collection and global you name: when the default locale was last saved, and when each other locale was last written
+- A badge in the admin panel when a locale may be out of date
+- A job that fills empty locales from the default one, never overwriting what is there
+- A "Re-translate" button for an editor, after a large edit
+- Reads which fields to translate from your field config: every localized `text`, `textarea` and `richText` field
+- A Google Cloud Translation adapter, or your own
+
+## Installation
 
 ```sh
 pnpm add @pravahaone/payload-translate
 ```
 
-`payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are
-peers. The Google adapter's `@google-cloud/translate` is a dependency of the
-package. It needs no other plugin of the family.
+`payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are peer
+dependencies. `@google-cloud/translate`, which the Google adapter uses, is
+installed with the plugin. It needs no other plugin from this repository,
+but your config needs Payload's
+[localization](https://payloadcms.com/docs/configuration/localization).
+
+## Basic usage
 
 ```ts
 import { buildConfig } from 'payload'
 
-import {
-  googleCloudTranslate,
-  translatePlugin,
-} from '@pravahaone/payload-translate'
+import { translatePlugin } from '@pravahaone/payload-translate'
+import { googleCloudTranslate } from '@pravahaone/payload-translate/google-cloud'
 
 export default buildConfig({
   // ...
@@ -48,124 +53,148 @@ export default buildConfig({
 })
 ```
 
-The plugin reads no environment variable; the config passes what it holds.
-It declares `order: 100`, so it runs after every plugin without a higher
-order whatever its place in `plugins`, and sees the collections they add. A
-slug it is given that no collection or global has refuses the boot.
+The plugin reads nothing from the environment. It declares `order: 100`, so
+it runs after every plugin with a lower order, whatever its place in
+`plugins`, and sees the collections they add. A slug you name that has no
+collection or global stops the app at start-up. Every option is in the
+[package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/translate#options).
 
-Then generate types and a migration, as for any schema change:
+Then generate your types and create a migration. No migration ships in the
+package.
 
 ```sh
 pnpm payload generate:types
 pnpm payload migrate:create
 ```
 
-Nothing is translated until your app runs Payload's job queue:
-`GET /api/payload-jobs/run` on a schedule. Payload's run endpoint admits only
-the panel's users by default, so a cron needs `jobs.access.run`.
+## Choose what to track
 
-## Choose what is kept in sync
-
-Only what you list is tracked, as `plugin-search` indexes only the
+Only what you list is tracked, as Payload's search plugin indexes only the
 collections it is given. Each entry takes two optional settings:
 
 - `{}` tracks the locales and, with a provider, translates every localized
-  text the document has.
+  text in the document.
 - `translate: false` tracks the locales and shows the badge, but translates
   nothing. Use it for text a machine must not reword, such as legal
-  documents, whose mistranslation could misstate an obligation.
-- `requiresPublished: true` (collections only) queues the job on a publish
-  rather than on every default-locale save. Use it on collections with
-  drafts and autosave, where each save would otherwise be a billed call.
-  Globals queue on every default-locale save.
+  documents.
+- `requiresPublished: true` (collections only) queues the job after a
+  publish rather than after every save in the default locale. Use it on
+  every collection with drafts: the job sends only published text, so a job
+  queued by a draft save does nothing. Globals translate after every save
+  in the default locale.
 
 ## What it adds to a document
 
-For every collection and global named, four fields in the sidebar:
+Each collection and global you name gets four fields in the sidebar:
 
-| Field | Meaning |
-| --- | --- |
-| `sourceUpdatedAt` | When the document was last saved in the default locale. Not localized. |
-| `localeSyncedAt` | When this locale was last written, by a person or by the job. Localized. |
-| `needsReviewNotice` | A UI field: a badge comparing the two for the locale on screen. |
-| `refreshTranslation` | A UI field: "Re-translate from …", shown only where there is a provider and the entry translates. |
+| Field                | What it is                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `sourceUpdatedAt`    | When a translated text was last changed in the default locale. Not localized                           |
+| `localeSyncedAt`     | When this locale was last written, by a person or by the job. Localized                                |
+| `needsReviewNotice`  | A UI field: a badge that compares the two for the locale on screen                                     |
+| `refreshTranslation` | A UI field: the "Re-translate from …" button, shown only with a provider and when the entry translates |
 
-One `beforeChange` hook writes the stamps: a save in the default locale
-moves `sourceUpdatedAt`, a save in any other locale moves that locale's
-`localeSyncedAt`. Staleness is derived from the two rather than stored, so it
-cannot drift from the data.
+A `beforeChange` hook writes the two dates. A save in the default locale
+that changes a text the job translates updates `sourceUpdatedAt`; a publish
+that changes no text, or a change to a date, does not. A save in any other
+locale updates that locale's `localeSyncedAt`, except the job's own fill of
+empty fields in a locale already written: the rest of that locale is as old
+as it was, so it stays flagged. Whether a locale is out of date is worked
+out from the two, never stored.
 
 With a provider, and unless the entry says `translate: false`, an
-`afterChange` hook queues the `translateContent` job after a default-locale
-save (after a publish, with `requiresPublished`). A save in another locale is
-a person writing that locale and is never translated over. A write carrying
-`disableSideEffects` (see [conventions](/docs/conventions)) or
-`disableAutoTranslate` in its request context queues nothing; the job's own
-writes carry it, and so can a seed script.
+`afterChange` hook queues the `translateContent` job after a save in the
+default locale (after a publish, with `requiresPublished`). A save in
+another locale is a person writing that locale, and is never translated
+over.
+
+A write with `disableSideEffects` (see [conventions](/docs/conventions)) or
+`disableAutoTranslate` in its request context queues nothing. The job's own
+writes set it, and so can a seed script.
+
+`translatePlugin({ disabled: true })` still adds the four fields and the
+`translateContent` task, so the database schema stays the same, and nothing
+that runs: no hooks, no `/translate/refresh` endpoint and no start-up check.
+The badge and the button are hidden, and a job already queued does nothing.
+A save made while the plugin is disabled stamps no date, so it is not
+flagged once the plugin is enabled again.
 
 ## What is translated
 
-What to translate is read from the field config as Payload sanitized it,
-each time the job runs, the way Payload's copy-to-locale decides what
-belongs to a locale. Nothing is declared by hand.
+The job reads which fields to translate from your field config each time it
+runs, the way Payload's copy-to-locale does. You declare nothing by hand.
 
-- A `text`, `textarea` or `richText` field is translated where it says
+- A `text`, `textarea` or `richText` field is translated when it has
   `localized: true` itself, wherever it sits.
-- Beneath a localized group or array, or inside a block that a localized rich
-  text embeds, Payload stores the whole value once per locale; the flag on a
-  leaf there marks text that differs by locale, as opposed to an identifier
-  or a code.
-- Rich text is one leaf, translated whole, its embedded blocks' fields read
-  from the Lexical adapter's `getSubFields`.
-- Rows, collapsibles and unnamed tabs are flattened; a named tab is a group.
-- A group, array or blocks field stored per locale is filled whole where the
-  target locale has none, its rows given fresh ids. One shared across locales
-  has only its localized leaves filled, row by row.
+- Under a localized group or array, or in a block inside localized rich
+  text, Payload stores the whole value per locale. There, `localized: true`
+  on a field marks text that differs by locale, as opposed to an id or a
+  code.
+- Rich text is translated whole. Its embedded blocks' fields are read with
+  the Lexical adapter's `getSubFields`.
+- Rows, collapsibles and unnamed tabs are flattened. A named tab is a group.
+- A group, array or blocks field stored per locale is filled whole when the
+  target locale has none, with new row ids. One shared across locales has
+  only its localized fields filled, row by row.
 
-A localized field a machine must not fill, such as a proper noun an editor
-renders by hand, is marked `custom: { translate: false }`. It falls back to
-the default locale until a person types a value. `deriveSchema(fields,
-config)` shows what the job would walk.
+To keep a localized field out of machine translation, such as a name an
+editor writes by hand, mark it `custom: { translate: false }`. It shows the
+default locale's value until someone types one. `deriveSchema(fields,
+config)` shows which fields the job would translate.
 
-### Rich text, a run at a time
+## Translate rich text
 
-A sentence with a bold word is three text nodes; sent one by one, the
-provider cannot move a word across them. So the text nodes of one paragraph,
-heading or list item that follow one another go as one text, with a marker
-before each piece: `⟦0⟧Visit our ⟦1⟧donation page⟦2⟧ today`. Each piece takes
-back the words its marker came back with, keeping its own format and spacing.
-A translation that lost, doubled or misplaced a marker is not used; the
-pieces are then asked for one by one.
+A sentence with a bold word is three text nodes. Sent one at a time, the
+provider cannot move a word from one to another. So the plugin sends the
+neighboring text nodes of one paragraph, heading or list item as one text,
+with a marker before each piece: `⟦0⟧Visit our ⟦1⟧donation page⟦2⟧ today`.
+Each piece takes back the words its marker came back with, and keeps its
+own formatting and spacing.
 
-## The job
+When a translation has lost, repeated or moved a marker, it is not used.
+The pieces are then sent one at a time.
 
-`translateContent` runs on the `default` queue with two retries. For each
-locale other than the default it reads the source in the default locale and
-the target with `fallbackLocale: false`, so "never translated" is not
-mistaken for "reads back the default". It asks the provider for every text
-that locale needs in one batch, each text once.
+## Run the job
 
-A value already in the target locale is never overwritten: only empty leaves
-are filled, so running the job again changes nothing that is there. A changed
-field is written back whole, cloned from the existing value with the new
-leaves filled in, so a sparse patch cannot drop an array's shared data. The
-job reads and writes the latest version: where a draft is newer than the
-published document, the fill goes into the draft and publishes nothing.
+`translateContent` is a Payload [job](https://payloadcms.com/docs/jobs-queue/overview)
+on the `default` queue, with two retries. Nothing is translated until your
+app runs its job queue, for example with a cron that calls
+`GET /api/payload-jobs/run`. The run endpoint admits only signed-in users of
+the `admin.user` collection by default, so a cron needs `jobs.access.run`.
 
-### Re-translate on request
+For each locale other than the default, the job reads the source in the
+default locale and the target with `fallbackLocale: false`. That way, a
+locale never translated is not mistaken for one that shows the default's
+text. It sends the provider every text that locale needs in one batch, each
+text once.
 
-After a substantial edit in the default language, an editor viewing another
-locale can press "Re-translate from …". That calls
-`POST /api/translate/refresh` with `{ kind, slug, id?, locale }`, allowed to
-whoever may update the document. It queues the job for that locale alone with
-`mode: 'refresh'`, which translates every leaf the source has, over what is
-there. Where the document keeps drafts the result is written as a draft, to
-compare under Versions and publish; where it has none, the write is live.
-The endpoint exists only where there is a provider.
+- Only empty fields are filled, so running the job again changes nothing
+  that is there.
+- A changed field is written back whole, copied from its current value with
+  the new text filled in, so an array's shared data is never dropped.
+- The job sends only published text. When the latest version in the
+  default locale is a draft, the job does nothing, and the next publish
+  queues it again.
+- One job runs for a document at a time. The provider is asked with no row
+  held; the locale is then read again with the document's row locked and
+  written, so a row or a translation saved in the meantime is kept.
+- Inline code in rich text is left as it is.
 
-## Use another vendor
+## Re-translate on request
 
-Everything above talks to one interface:
+After a large edit in the default locale, an editor viewing another locale
+can press "Re-translate from …". It calls `POST /api/translate/refresh` with
+`{ kind, slug, id?, locale }`, which anyone who may update the document can
+call. The endpoint exists only with a provider.
+
+It queues the job for that locale alone with `mode: 'refresh'`, which
+translates every field the source has, over what is there. When the
+document has drafts, the result is saved as a draft to compare under
+Versions and publish. Without drafts, the change is live at once.
+
+## Use another translation service
+
+The plugin talks to one interface:
 
 ```ts
 export type TranslationProvider = {
@@ -178,37 +207,29 @@ export type TranslationProvider = {
 }
 ```
 
-A batch comes back in the same order, one translation per text; a vendor with
-a request limit splits the batch itself. A text may carry run markers, which
-must come back once each, beside the words they went with. A vendor that
-cannot keep them costs a second request, never wrong text.
+A batch comes back in the same order, one translation per text. A service
+with a request limit splits the batch itself. A text may carry run
+markers, which must each come back once, beside the words they went with.
+A service that cannot keep them costs a second request, never wrong text.
 
-`googleCloudTranslate({ projectId, credentials? })` is Cloud Translation
-Advanced (v3) on the global endpoint. `credentials` is the service-account
-key as an object or as one line of JSON text; text that is not JSON is
-refused when the adapter is built, without echoing it. Without credentials it
-falls back to Application Default Credentials. Its client is built on first
-use. It sends a batch in as few requests as the API allows (1,024 texts and
-30,000 code points a request), marked texts as HTML with each marker in
-`<span translate="no">`.
+`googleCloudTranslate({ projectId, credentials? })` uses Google Cloud
+Translation Advanced (v3) on the global endpoint.
+
+- `credentials` is the service account key, as an object or as one line of
+  JSON text. Text that is not JSON is refused when the adapter is built,
+  without printing it.
+- Without `credentials`, it uses Google's Application Default Credentials.
+- It sends a batch in as few requests as the API allows: 1,024 texts and
+  30,000 code points per request. Text with markers is sent as HTML, each
+  marker in `<span translate="no">`.
 
 ## Entry points
 
-| Import | Runs in | Holds |
-| --- | --- | --- |
-| `@pravahaone/payload-translate` | server | `translatePlugin`, `translateOptions`, `TRANSLATE_PLUGIN_SLUG`, `googleCloudTranslate`, `deriveSchema`, the `TranslationProvider` and option types |
-| `./client` | panel | `NeedsReviewBadge`, `RefreshTranslationButton` |
-| `./translations/languages/all`, `./translations/languages/*` | either | The panel's strings by Payload language code |
+| Import                                                                     | Runs in | Holds                                                                                                                                              |
+| -------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/payload-translate`                                            | server  | `translatePlugin`, `translateOptions`, `TRANSLATE_PLUGIN_SLUG`, `deriveSchema`, the `TranslationProvider` and option types |
+| `@pravahaone/payload-translate/google-cloud` | server | `googleCloudTranslate`, the Google Cloud Translation provider; install `@google-cloud/translate` beside it |
+| `@pravahaone/payload-translate/client`                                     | admin   | `NeedsReviewBadge` and `RefreshTranslationButton`                                                                                                  |
+| `@pravahaone/payload-translate/translations/languages/all`, `/languages/*` | either  | The admin panel strings by language                                                                                                                |
 
-`translateOptions(payload)` is the resolved options.
-
-## Limits
-
-- It needs Payload's `localization`; without it the job does nothing.
-- It translates `text`, `textarea` and `richText` leaves only.
-- It never overwrites a value unless an editor asks for a refresh.
-- Without a provider, it tracks sync and translates nothing.
-- Google Cloud Translation is the only vendor it ships.
-- The job runs only when your app runs Payload's job queue.
-
-The full options table is in the [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/translate#options).
+Every export is listed in the [API reference](/docs/reference/api/translate).

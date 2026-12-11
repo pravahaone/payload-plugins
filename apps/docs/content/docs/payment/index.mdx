@@ -1,0 +1,242 @@
+---
+title: "Payment"
+description: "Payment plugin for Payload: a Stripe adapter, one customer per account, one webhook route, a payments inbox and payment instructions"
+---
+
+The payment plugin holds what the plugins that take money share. Donation,
+reservation and store each need a Stripe client, a customer per account and
+a webhook route. This plugin gives them one of each. It also records money
+that arrives outside Stripe, such as checks and bank transfers, in a
+payments inbox, where staff say what each payment was for.
+
+## Core features
+
+- A Stripe adapter your app configures with its keys
+- One Stripe customer per account, kept on your auth collection
+- One webhook route that every plugin adds its Stripe events to
+- Payment instructions for paying outside Stripe, edited in a global and
+  shown in every language
+- A payments inbox, filled from bank exports, a bank feed and members'
+  reports, and allocated by staff
+- Refunds and disputes read from Stripe and marked on the records they paid
+  for
+
+This page covers setting up the plugin, connecting Stripe and publishing
+payment instructions. The other pages cover:
+
+- [Payments inbox](/docs/payment/inbox): read a bank export or a bank feed,
+  allocate a payment, let members report a payment they sent
+- [Refunds and disputes](/docs/payment/refunds): what happens to a record
+  when Stripe reports a refund or a dispute
+- [Build a plugin that charges](/docs/payment/build-a-plugin): the
+  functions a plugin of your own uses
+
+## Installation
+
+```sh
+pnpm add @pravahaone/payload-payment stripe
+```
+
+`payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are peer
+dependencies. `stripe` is needed only for the Stripe adapter, which you
+import from `@pravahaone/payload-payment/stripe`. An app that takes no card
+payments leaves it out. `@tanstack/react-query` is needed only for the
+`client/react` hooks.
+
+## Basic usage
+
+```ts
+import { buildConfig } from 'payload'
+
+import { paymentPlugin } from '@pravahaone/payload-payment'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
+
+const isTreasurer = ({ req }: { req: { user: { roles?: string[] } | null } }) =>
+  Boolean(req.user?.roles?.includes('treasurer'))
+
+export default buildConfig({
+  // ...
+  plugins: [
+    paymentPlugin({
+      access: { managePaymentInstructions: isTreasurer, reconcilePayments: isTreasurer },
+      processors: process.env.STRIPE_SECRET_KEY
+        ? [stripeAdapter({
+            secretKey: process.env.STRIPE_SECRET_KEY,
+            webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+            publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
+          })]
+        : [],
+    }),
+    // ...the plugins that charge
+  ],
+})
+```
+
+`access` is the only required option:
+
+- `managePaymentInstructions` decides who edits the payment instructions and links
+  the organization's bank account.
+- `reconcilePayments` decides who works the payments inbox.
+
+The plugin reads nothing from the environment. The variable names above
+are your app's choice. `processors` lists each payment processor once, and
+Stripe is the one adapter. With none, nothing charges and the webhook
+route is not mounted. Stripe sees the integration named as this package.
+Pass `appInfo` to `stripeAdapter` to name your own. Every option is in the
+[package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/payment#options).
+
+The plugin needs your auth collection (`slugs.users`, default `users`) and
+your upload collection (`slugs.media`, default `media`), and stops at
+start-up without them. It sets its own place in Payload's plugin order,
+before every plugin that charges, so the order of the `plugins` list does
+not matter. [Donation](/docs/donation), [reservation](/docs/reservation)
+and [store](/docs/store) need it and stop at start-up without it. Its mail
+goes through [messaging](/docs/messaging).
+
+The inbox's screens are admin components. Regenerate the import map,
+generate types and create a migration. No migration ships in the package.
+
+```sh
+pnpm payload generate:importmap
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+<Callout type="warn">
+  The database adapter must support transactions. Without them, allocating
+  a payment and receiving a report fail with a 500, and the plugin warns at
+  start-up.
+</Callout>
+
+## Connect Stripe
+
+The webhook route is `POST /api/payment/webhooks/stripe`
+(`STRIPE_WEBHOOK_PATH` is the part after `/api`).
+
+1. In the Stripe Dashboard, create one webhook endpoint for that URL, on
+   the API version `STRIPE_API_VERSION` names. That is the version the
+   installed `stripe` SDK uses.
+2. Subscribe it to every event the installed plugins list. Each plugin that
+   charges lists its own events on its page.
+3. Subscribe it to the events this plugin handles: `charge.refunded`,
+   `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`,
+   `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`.
+   With a bank feed, also
+   `financial_connections.account.refreshed_transactions`.
+4. Pass the endpoint's signing secret as `webhookSecret`.
+
+The route checks every event's signature against `webhookSecret`:
+
+- A bad or missing signature answers 400 and runs nothing.
+- With no webhook secret, the route answers 500 and runs nothing, so Stripe
+  retries until the secret is set.
+- A handler that throws answers 500, so Stripe retries the event.
+
+Two plugins may handle the same event, and each handler runs.
+
+Stripe decides what a payer can pay with. It offers the payment methods
+enabled in your Stripe Dashboard for each session's mode, currency and
+amount. A flow that holds an amount to capture later uses a card, since
+only a card can be held.
+
+## Handle refunds and disputes
+
+When Stripe reports a refund or a dispute, the plugin marks the records the
+payment paid for, and adds a row to the payments inbox when staff must
+decide. See [Refunds and disputes](/docs/payment/refunds).
+
+## Customers
+
+Each account's Stripe customer is kept in `stripeCustomerId` on your auth
+collection. It is created when first needed and shared by every plugin that
+charges. Two accounts can never share one: the field is unique, because the
+webhooks find an account by its customer.
+
+When the [profile](/docs/profile) plugin erases an account, this plugin
+deletes the account's payer pairings and its Stripe customer in the same
+write. Stripe keeps the past payments as its own records. Deleting an
+account deletes its payment reports.
+
+## Publish payment instructions
+
+The `payment-instructions` global holds one row for each way your
+organization takes money outside Stripe: `cash`, `check`,
+`bank-transfer`, `zelle`, `paypal` or `other`. Zelle is a bank-to-bank
+transfer in the United States. Each method has one row at most, except
+`other`. A method with no row is not offered.
+
+Each row has the fields that fit its method:
+
+| Method          | Fields                                                                      |
+| --------------- | --------------------------------------------------------------------------- |
+| `check`         | Payee and mailing address                                                   |
+| `zelle`         | Zelle address, recipient name and QR code. An address or a code is required |
+| `paypal`        | PayPal link (required)                                                      |
+| `bank-transfer` | Bank details                                                                |
+| `cash`          | Where cash is taken                                                         |
+| `other`         | Its name (required)                                                         |
+
+Every row can have a short note per language, and can say what it is
+offered for: donations, bookings or orders. A row that names none is
+offered for all.
+
+The plugin writes the sentences around these values in every language it
+ships, so an address is never translated. Anyone can read the global.
+`managePaymentInstructions` edits it, and the global keeps its
+[versions](https://payloadcms.com/docs/versions/overview).
+
+To show the payment instructions:
+
+- A page reads the rows, as sentences in its language, from
+  `GET /api/payment-instructions?locale=&for=`, where `for` is `donations`,
+  `bookings` or `orders`. `paymentInstructions` from `./api` makes the
+  request.
+- On the server, `paymentInstructionsFor(payload, locale, req, purpose)`
+  returns the same, for an email.
+- Each row has the method, a `label`, its `lines`, and where it has them a
+  `link`, a `qr` and a `note`.
+- `instructionsToShow` from `./lib` picks the declared method's row, or all
+  of them.
+
+A check row that names no payee or address takes them from the `payee`
+option, `(payload, req?) => Promise<{ name?, addressLines? } | null>`.
+Without it, or when it fails, only what the row says is printed. The
+[location](/docs/location) plugin's `organizationIdentity` fits it.
+
+## What it installs
+
+| Installed                     | Detail                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| `incoming-payments`           | The payments inbox, worked by `reconcilePayments`. No versions.                |
+| `payer-pairings`              | What the inbox remembers of a payer                                            |
+| `payment-reports`             | Members' reported Zelle and check payments                                     |
+| `payment-instructions` global | The payment instructions. Anyone can read it                                   |
+| `stripeCustomerId`            | A unique field on the auth collection, read by `reconcilePayments`             |
+| Webhook route                 | `POST /api/payment/webhooks/stripe`, with an adapter                           |
+| Endpoints                     | `GET /api/payment-instructions`, and the inbox, report and bank feed endpoints |
+| Jobs                          | `paymentImportBankFeed` and `paymentFlagUnfoundReports`, with a bank feed      |
+| Commands                      | `payment:import-bank-csv`; `payment:import-bank-feed` with a bank feed         |
+| Translations                  | The `payment` namespace. Override any string in `config.i18n.translations`     |
+
+To change a collection, `overrides.incomingPayments`,
+`overrides.payerPairings` and `overrides.paymentReports` each take
+`({ defaultCollection }) => CollectionConfig`, as Payload's ecommerce
+plugin does. The slug cannot change.
+
+## Entry points
+
+| Import                                                     | Runs in | Holds                                                                                                                            |
+| ---------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/payload-payment`                              | server  | The plugin, `registerRefunds`, the inbox, the reports, the bank profiles, `wholeAmount`, `chargeableAmount`, `currencyOptions` |
+| `/stripe`                                                  | server  | The Stripe adapter, the account's Stripe customer, the webhooks, `STRIPE_API_VERSION`, `stripeBankFeed`. Needs `stripe` installed |
+| `/lib`                                                     | either  | Payment methods, purposes, `CURRENCY_CODES`, `formatAmount`, `minorUnitsOf`, `chargeStepOf`, `stripeMinimumOf`                   |
+| `/types`                                                   | either  | `IncomingPayment`, `PayerPairing`, `PaymentReport`, `PaymentInstructions`, `User`                                                |
+| `/client`                                                  | browser | Admin components: `AllocatePanel`, `ReadBankExport`, `BankFeedMenu`, `BankFeedNotice`, `AmountCell`, `ReportPanel`               |
+| `/api`                                                     | browser | `paymentInstructions`, `reportPayment`, `withdrawPaymentReport`, `paymentReport`, `openPaymentReports`                           |
+| `/client/react`                                            | browser | `usePaymentInstructions`, `usePaymentReport`, `useOpenPaymentReports`                                                            |
+| `/messages`                                                | either  | `paymentMessages(locale)` for next-intl                                                                                          |
+| `/options`                                                 | server  | `paymentOptions`, the slugs |
+| `/roles`                                                   | server  | `PAYMENT_PERMISSIONS`                                                                                                            |
+| `/translations/languages/all`, `/translations/languages/*` | either  | The admin panel strings by language                                                                                              |
+
+Every export is listed in the [API reference](/docs/reference/api/payment).

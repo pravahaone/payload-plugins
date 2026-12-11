@@ -1,26 +1,34 @@
 ---
 title: "Publication"
-description: "Periodicals and other long reads, read on the web entry by entry, behind a wall, with a generated ePub, for a Payload site."
+description: "Publication plugin for Payload: periodicals, books and reports read entry by entry, with access per publication and a generated ePub"
 ---
 
-An issue of a periodical, a book or a course does not fit in one page: it is read
-section by section, needs a table of contents, and readers want it as an
-ePub. This plugin keeps each work as a `publications` document with its text
-as a tree of `publication-entries`, `series` that run across issues, and
-`publication-files` for the downloads. Each publication names who may read
-it, that wall holds on every entry, file and search row, and an ePub is
-generated when it publishes.
+The publication plugin keeps long publications, such as an issue of a
+periodical, a book or a report. Readers read them on the web one entry at a
+time, or download an ePub.
 
-## Set it up
+## Core features
+
+- A `publications` collection with a kind, a cover, a summary and a byline
+- A `publication-entries` collection: the text as a tree of articles, chapters or lessons
+- A `series` collection for parts that run across issues
+- A `publication-files` collection for downloads, kept private
+- An ePub generated per language when a publication is published
+- Who may read each publication (everyone, anyone signed in, or a restricted group), applied to its entries, files and search results
+
+## Installation
 
 ```sh
 pnpm add @pravahaone/payload-publication
 ```
 
 `payload`, `@payloadcms/richtext-lexical` and `@payloadcms/translations`
-are peers. [Content](/docs/content) comes with it as a dependency, for its
-tree helpers, SEO tab and biographies; list content's plugin in the config
-as well. Your app brings its upload and auth collections.
+are peer dependencies. [Content](/docs/content) is installed with the
+plugin, for its tree helpers, SEO tab and biographies. Add content's
+plugins to your config as well. Your app brings its upload and auth
+collections.
+
+## Basic usage
 
 ```ts
 import { buildConfig } from 'payload'
@@ -59,145 +67,184 @@ export default buildConfig({
 })
 ```
 
-The four `access` permissions are required. The plugin declares its own order
-and runs after content wherever you list it. The boot stops if a collection
-it points at is missing: `slugs.media`, `slugs.users` and
-`slugs.biographies` (by default `media`, `users` and `biographies`, the last
-from content's `editorialRecords`).
+The four `access` permissions are required. The plugin runs after content
+wherever you list it. It stops at start-up if a collection it points at is
+missing: `slugs.media`, `slugs.users` and `slugs.biographies` (`media`,
+`users` and `biographies`, the last from content's `editorialRecords`).
+Every option is in the
+[package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/publication#options).
 
-Then generate types and a migration, as for any schema change:
+Then generate your types and create a migration. No migration ships in the
+package.
 
 ```sh
 pnpm payload generate:types
 pnpm payload migrate:create
 ```
 
-The ePub is made by a job, so run the job queue (`GET
-/api/payload-jobs/run` on a schedule, with `jobs.access.run` for the cron).
-
 ## Decide who may read a publication
 
-A publication's `access` is one of `ACCESS_VALUES`:
+A publication's `access` field is one of `ACCESS_VALUES`:
 
-- `public`: anyone.
-- `member`: anyone signed in.
-- `restricted`: whoever passes `readRestrictedPublications` (trustees, a committee).
+- `public`: anyone
+- `member`: anyone signed in
+- `restricted`: whoever passes `readRestrictedPublications`, such as
+  trustees or a committee
 
-`managePublications` manages publications, entries and series, publishes
-them, and reads them all, drafts included (content's `publishContent` permission
-covers content's own collections, not these); `managePublicationFiles` adds and replaces files and reads every
-file; `deletePublicationFiles` removes one. The value is copied onto the entries and
-files at every save, so each row is checked on its own. A reader who may not
-open a publication cannot list, open, download or search for it.
+The value is copied to the publication's entries and files while the
+publication is published, so each document is checked on its own. While it
+is not published, its entries and files are shown to no reader, and a draft
+saved over a published publication changes nothing they see. A reader who
+may not open a publication cannot list it, open it, download it, read an
+old version of it or find it in search. A publication and its entries and
+files follow the
+[rules for parents and children](/docs/conventions#parents-and-children).
+These rules are the collections' own
+[access control](https://payloadcms.com/docs/access-control/overview).
+
+| Permission                   | What it allows                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `managePublications`         | Manage and publish publications, entries and series, and read them all, drafts included |
+| `managePublicationFiles`     | Add and replace files, and read every file                                              |
+| `deletePublicationFiles`     | Delete a file                                                                           |
+| `readRestrictedPublications` | Read publications marked `restricted`                                                   |
+
+Content's `publishContent` permission covers content's own collections,
+not these. A publication that has entries or files cannot be deleted until
+they are.
 
 ## Write a publication
 
-A publication has a `kind`, a cover, a summary, volume, edition, `publishedOn`, a byline and `authors`, with
-drafts. An entry (an article, chapter or lesson) nests through Payload's
-`hierarchy`, is ordered among siblings by dragging, and stores a `path`
-unique within its publication, so every issue may open with an `editorial`.
-A parent must belong to the same publication. Moving an entry rewrites its
-descendants' paths without re-saving them, so a pending change is never
-published by the move. An entry carries a `standfirst`, a body with headings
-to `h4`, a byline, a `series` and `part`, a `provenance` and a `pageRange`.
-A `series` is a title, a slug and a description, read by anyone.
+A publication has a `kind`, a cover, a summary, a volume, an edition,
+`publishedOn`, a byline and `authors`, with drafts.
 
-A byline names biographies (`byline`), names printed as written with no
+An entry is an article, a chapter or a lesson. Entries nest with Payload's
+`hierarchy` and are ordered by dragging. Each stores a `path` unique within
+its publication, so every issue can have an entry at `editorial`. A parent
+must belong to the same publication, and an entry with entries beneath it
+cannot move to another publication. Moving an entry updates its
+children's paths without saving them again, so a pending draft is never
+published by the move.
+
+An entry's address is the same in every language: its `slug` and `path`
+are not localized. A link to an entry in a rich text goes to that address,
+and in the ePub to the entry's chapter.
+
+An entry has a `standfirst`, a body with headings down to `h4`, a byline,
+a `series` and `part`, a `provenance` and a `pageRange`. A `series` is a
+title, a slug and a description, which anyone can read.
+
+A byline links to biographies (`byline`), lists names as printed with no
 record behind them (`printedByline`), or both, the printed after the
-linked. The `byline` option says which, per collection: `linked` (the
-default), `printed` or `mixed`, as `byline: { entries: 'mixed' }`. Where
-both `entries` and `publications` are `printed` your app needs no
-biographies collection. The page, the ePub's creators and a chapter's
-byline read both fields.
+linked. The `byline` option chooses this per collection: `linked` (the
+default), `printed` or `mixed`, as in `byline: { entries: 'mixed' }`. When
+both `entries` and `publications` are `printed`, your app needs no
+biographies collection. The page, the ePub and a chapter's byline read
+both fields.
 
 ## Name the kinds of publication
 
 The plugin ships one kind, `periodical` (`PUBLICATION_KINDS`). Pass `kinds`
-to name your own, each `{ label, value }`: the label is a plain string or a
-key in the `publication` namespace, and the value is what is stored. The
-list replaces the plugin's, so spread `PUBLICATION_KINDS` to keep
-`periodical`. The first kind is a new publication's.
+to name your own, each `{ label, value }`. The label is a plain string or a
+key in the `publication` translation namespace. The value is what is
+stored.
 
-`kind` is stored as text and checked against the list, so the list changes
-without a migration. A published publication whose kind is not on the list
-is refused; a draft is not checked. An empty list stops the boot.
+- The list replaces the plugin's, so spread `PUBLICATION_KINDS` to keep
+  `periodical`.
+- The first kind is the default for a new publication.
+- A reader page shows the message `publication.kind.<value>` where your
+  page messages have one, else the plain label.
+- `kind` is stored as text and checked against the list, so you can change
+  the list without a migration. A published publication whose kind is no
+  longer listed is refused on its next save. A draft is not checked.
+- An empty list stops the app at start-up.
 
 ## Offer an ePub
 
-When a publication, or one of its entries, publishes, the plugin queues
-`publicationGenerateEpub` once for each language its kind's ePub is made in.
-The `epub` option sets that per kind, keyed by a kind's value, for example
-`{ book: { locales: ['en'] }, report: false }`: `true` for every site
-language, `false` for none, `locales` for some. A kind it leaves out gets
-one in every language. A key that names no kind stops the boot.
+When a publication or one of its entries is published, the plugin queues
+the `publicationGenerateEpub` job once for each language its kind's ePub is
+made in. The `epub` option sets this per kind value, for example
+`{ book: { locales: ['en'] }, report: false }`. `true` means every
+language, `false` none, and `locales` some. A kind it leaves out gets an
+ePub in every language. A key that names no kind stops the app at
+start-up.
 
-The job renders the published entries in tree order through Payload's
-`convertLexicalToHTML`, embeds the images, and stores the file with the wall
-and a digest of its sources. One run per publication and language goes at a
-time; a newer queueing replaces a pending one. Between an entry change and
-the next run the publication is marked `epubStale` and the download is
-withheld. A digitized publication (`provenance: 'digitized'`) generates
-nothing and offers its `original` file instead.
+The job renders the published entries in tree order with Payload's
+`convertLexicalToHTML`, embeds the images, and stores the file with its
+publication's `access`. One run per publication and language goes at a
+time, and a newer one replaces a pending one. The ePub embeds no fonts.
 
-Files are served only through Payload's file route, which runs the wall.
-Keep `files.staticDir` (Payload's `publication-files/` by default) outside
-anything your site serves as static files.
+After an entry changes, the publication is marked `epubStale` and its
+download is withheld until the next run. A digitized publication
+(`provenance: 'digitized'`) generates no ePub and offers its `original`
+file instead.
+
+The job runs only when your app runs its
+[job queue](https://payloadcms.com/docs/jobs-queue/overview), for example
+with a cron that calls `GET /api/payload-jobs/run`. The run endpoint admits
+only signed-in users of the `admin.user` collection by default, so a cron
+needs `jobs.access.run`.
+
+<Callout type="warn">
+  Files are served only through Payload's file route, which checks who may
+  read them. Keep `files.staticDir` (Payload's `publication-files/` by
+  default) outside anything your site serves as static files.
+</Callout>
 
 ## Build the reader
 
-The reader's pages live under `basePath` (`/publications` by default),
-which search and listings link to. The readers in `./server` take
-`{ locale, payload, user }`, the user resolved from the request by your
-route, and read published versions with access enforced, so nothing about
-the wall is decided in a page: `readPublications`, `readPublication`, `readEntries` (the tree),
-`readEntry` (by path), `neighbors`, `ancestors`, `readSeriesParts` and
-`readDownload` (the original, or the ePub in the reader's language, else the
-default one; nothing while stale).
+The plugin has no reader pages. Your app builds them under `basePath`
+(`/publications` by default), which search results and listings link to.
 
-Heading anchors are derived from the text (content's `headingAnchors`), so
-the page, its contents and the ePub agree. The plugin registers
-publications and entries with content's search and publications with its
-listing block; `publicationSearchable(basePath)` and
+The readers in `/server` take `{ locale, payload, user }`, with the user
+your route read from the request. They read published versions and apply
+`access`, so your page decides nothing about who may read:
+
+| Reader             | What it returns                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `readPublications` | The publications the user may read, newest first                                                    |
+| `readPublication`  | One publication                                                                                     |
+| `readEntries`      | A publication's entries as a tree                                                                   |
+| `readEntry`        | One entry, by path                                                                                  |
+| `neighbors`       | The entries before and after a path, from the tree `readEntries` returns                            |
+| `ancestors`        | An entry's parents, root first, from the same tree                                                  |
+| `readSeriesParts`  | The parts of a series the user may read, in order                                                   |
+| `readDownload`     | The original, or the ePub in the reader's language, else the default one. Nothing while it is stale |
+
+Heading anchors come from the heading text (content's `headingText` and
+`headingAnchors`), so the page, its table of contents and the ePub agree. The plugin adds
+publications and entries to content's search, and publications to its
+listing block. `publicationSearchable(basePath)` and
 `publicationListable(basePath)` are those entries, for an app that runs its
-own.
+own search and listings.
 
 ## What it installs
 
-| Installed | Slug |
-| --- | --- |
-| Publications | `publications` |
-| Entries | `publication-entries` |
-| Series | `series` |
-| Downloads, a private upload collection | `publication-files` |
-| ePub job | `publicationGenerateEpub` |
-| Panel strings | `publication` namespace |
+| Installed                              | Slug                        |
+| -------------------------------------- | --------------------------- |
+| Publications                           | `publications`              |
+| Entries                                | `publication-entries`       |
+| Series                                 | `series`                    |
+| Downloads, a private upload collection | `publication-files`         |
+| The ePub job                           | `publicationGenerateEpub`   |
+| Admin panel strings                    | the `publication` namespace |
 
 `overrides.publications`, `.entries`, `.series` and `.files` each take
-`({ defaultCollection }) => CollectionConfig`; the slug stays. Nothing is
-read from the environment, and no migration ships in the package.
+`({ defaultCollection }) => CollectionConfig`. The slug cannot change.
 
 ## Entry points
 
-| Import | Runs in | Holds |
-| --- | --- | --- |
-| `@pravahaone/payload-publication` | server | The plugin, its options and vocabularies |
-| `./lib` | either | `buildEpub`, `richTextToXhtml`, the tree helpers |
-| `./messages` | either | `publicationMessages(locale)` |
-| `./options` | either | `publicationOptions` |
-| `./roles` | either | `PUBLICATION_PERMISSIONS` |
-| `./server` | server | The readers |
-| `./types` | either | `Publication`, `PublicationEntry`, `Series`, `PublicationFile` |
-| `./translations/languages/all`, `/*` | either | The panel's strings |
+Each import is under `@pravahaone/payload-publication`.
+
+| Import                                                     | Runs in | Holds                                                                                                                                                         |
+| ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.`                                                        | server  | `publicationPlugin`, `publicationOptions`, `epubLocalesOf`, `PUBLICATION_KINDS`, `ACCESS_VALUES`, `PROVENANCE`, `FILE_KINDS`, `GENERATE_EPUB_TASK`, the slugs |
+| `/lib`                                                     | either  | `buildEpub`, `richTextToXhtml`, `extractHeadings`, `entryTree`, `flattenTree`, `publicationPath`                                                              |
+| `/messages`                                                | either  | `publicationMessages(locale)`, the page strings for next-intl                                                                                                 |
+| `/options`                                                 | server  | `publicationOptions` and the option types, without the rest of the plugin                                                                                     |
+| `/roles`                                                   | either  | `PUBLICATION_PERMISSIONS`, a capability name for each permission                                                                                              |
+| `/server`                                                  | server  | The readers                                                                                                                                                   |
+| `/types`                                                   | either  | `Publication`, `PublicationEntry`, `Series`, `PublicationFile`, `Biography`, `Media`                                                                          |
+| `/translations/languages/all`, `/translations/languages/*` | either  | The admin panel strings by language                                                                                                                           |
 
 Every export is listed in the [API reference](/docs/reference/api/publication).
-
-## Limits
-
-- The package draws nothing: the reader's contents, breadcrumb, navigation
-  and download link need components from your front end.
-- No fonts are embedded in the ePub; it inherits the reading app's.
-- The wall is the collections' own `access`. A plugin that replaces a
-  collection's `access` wholesale removes it without warning; one that
-  composes with `and` leaves it standing.
-
-The full options table is in the [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/publication#options).

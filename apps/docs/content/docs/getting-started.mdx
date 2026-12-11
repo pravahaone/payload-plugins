@@ -1,24 +1,34 @@
 ---
 title: "Getting started"
-description: "Add a plugin to a Payload 4 app: install it, list it in the config, answer its access permissions, then generate types and a migration."
+description: "Add a plugin to a Payload 4 app: install it, add it to the config, set its access, then generate types and a migration"
 ---
 
 A plugin goes into a Payload app the way Payload's own plugins do: add the
 package, list the plugin in `buildConfig`, and treat the result as a change
-to your schema. This page takes the translate plugin as the example and then
-shows what the larger plugins ask for beyond it.
+to your schema. This page uses the translate plugin as the example, then
+covers what the larger plugins need beyond it:
+
+1. [Install](#install)
+2. [Add it to the config](#add-it-to-the-config)
+3. [Set the access permissions](#set-the-access-permissions)
+4. [Generate types and a migration](#generate-types-and-a-migration)
+5. [Run the job queue](#run-the-job-queue)
+6. [Use it from your pages](#use-it-from-your-pages)
 
 ## Requirements
 
-- Payload 4 in the range each package's `peerDependencies` names,
-  `>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5`: the beta the plugins
-  are built and tested against or a later beta, then any release candidate
-  or release of 4, and no nightly canary or internal build. `payload`, React
-  and every `@payloadcms/*` package a plugin uses are peer dependencies, so
-  the plugin runs on your app's copies.
-- Node and a database your Payload app already supports. The plugins' own
-  integration tests run on PostgreSQL, and no other database has been
-  tested.
+- Payload 4 in the range each package's `peerDependencies` names:
+  `>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5`. That is the beta the
+  plugins are tested on or a later beta, then any release candidate or
+  release of 4, and no canary build.
+- `payload`, React and every `@payloadcms/*` package a plugin uses are peer
+  dependencies, so the plugin uses your app's copies.
+- The plugins name no database adapter. The profile, location, translate,
+  payment, donation, reservation, subscription and store plugins lock rows,
+  so they need an adapter that opens transactions: PostgreSQL does, SQLite
+  and Turso only with `transactionOptions`, MongoDB only as a replica set,
+  and Cloudflare D1 does not. Only PostgreSQL is run in this project's
+  tests.
 
 ## Install
 
@@ -26,18 +36,16 @@ shows what the larger plugins ask for beyond it.
 pnpm add @pravahaone/payload-translate
 ```
 
-The packages are on npm under `@pravahaone`. The `pnpm add` line on each
-plugin's page names the package to add.
+The packages are on npm under `@pravahaone`. Each plugin's page names the
+package to add.
 
 ## Add it to the config
 
 ```ts
 import { buildConfig } from 'payload'
 
-import {
-  googleCloudTranslate,
-  translatePlugin,
-} from '@pravahaone/payload-translate'
+import { translatePlugin } from '@pravahaone/payload-translate'
+import { googleCloudTranslate } from '@pravahaone/payload-translate/google-cloud'
 
 export default buildConfig({
   // ...
@@ -51,15 +59,15 @@ export default buildConfig({
 })
 ```
 
-A plugin reads no environment variable. Keys, secrets and choices of
-provider arrive as options, so your config decides where they come from.
+A plugin reads no environment variable. Keys, secrets and providers are
+options, so your config decides where they come from.
 
 ## Set the access permissions
 
-Most plugins have staff work in the admin panel: someone keeps the
-locations, someone keeps the donation ledger. A plugin does not know your
-roles, so it asks you through `access`: an object of functions, one per
-permission, each named for what it allows and answered from the request.
+Most plugins have staff work in the admin panel, such as managing the
+locations or entering donations. A plugin does not know your roles, so it
+asks for `access`: an object with one function per permission, each named
+for what it allows and answered from the request.
 
 ```ts
 import type { PayloadRequest } from 'payload'
@@ -77,16 +85,15 @@ locationPlugin({
 })
 ```
 
-Every permission is required and must answer at once: a plugin refuses to
-boot when one is missing or is an `async` function, and names it. Each
-plugin's types list its permissions (for example `LocationAccess`). Its
-`./roles` entry maps each permission to a capability name
-(`LOCATION_PERMISSIONS`), for an app that grants capabilities by role. See [Conventions](/docs/conventions) for the
-rest of the options every plugin shares.
+Every permission is required and must answer at once. The app stops at
+start-up, naming the permission, when one is missing or is an `async`
+function. Each plugin's types list its permissions (for example
+`LocationAccess`). See [Conventions](/docs/conventions#access-permissions)
+for more.
 
 ## Generate types and a migration
 
-After adding a plugin, regenerate your types and create a migration, as you
+After adding a plugin, generate your types and create a migration, as you
 would for a collection of your own:
 
 ```sh
@@ -95,24 +102,27 @@ pnpm payload migrate:create
 pnpm payload migrate
 ```
 
+No plugin ships a migration.
+
 ## Run the job queue
 
-Plugins that send mail or translate do part of their work in Payload's job
-queue. A plugin's page says when it needs the queue to
-run. In production, run it on a schedule or with `autoRun`, as Payload's
-[jobs documentation](https://payloadcms.com/docs/jobs-queue/overview)
-describes.
+Plugins that send email, translate or run scheduled work use Payload's
+[job queue](https://payloadcms.com/docs/jobs-queue/overview). Each
+plugin's page lists its jobs. In production, run the queue on a schedule
+or with `autoRun`, as Payload's documentation describes.
 
 ## Use it from your pages
 
-Plugins that serve a visitor (a donation form, a booking, an account page)
-expose endpoints under your API route, and most ship React hooks in a
-`./client/react` entry to call them. Those hooks use TanStack Query, so
-your page needs a `QueryClientProvider`, and they send requests through
-[shared](/docs/shared)'s client, which your page configures once with your
-API route and its language.
+Plugins that serve a visitor, such as a donation form, a booking or an
+account page, add endpoints under your API route. Most also have React
+hooks in a `./client/react` entry to call them:
 
-Strings a page shows are in each plugin's `./messages` entry, one file per
-language under the plugin's namespace, for your app to merge into its
-messages. The admin panel's strings are merged by the plugin itself, for
-the languages your config enables.
+- The hooks use TanStack Query, so your page needs a
+  `QueryClientProvider`.
+- They send requests through [shared](/docs/shared)'s client. Configure it
+  once with your API route and the page's language.
+
+The strings a page shows are in each plugin's `./messages` entry, one file
+per language under the plugin's namespace. Merge them into your app's
+messages. Each plugin adds its admin panel strings itself, for the
+languages your config enables.

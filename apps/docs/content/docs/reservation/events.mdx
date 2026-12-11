@@ -1,0 +1,247 @@
+---
+title: "Events and registrations"
+description: "Publish an event with sessions, take registrations with a waitlist, ask for a waiver, and change or cancel a booking"
+---
+
+This page covers events and the registrations people make for them. Prices
+are on [Prices and payments](/docs/reservation/payments), and tickets on
+[Tickets and check-in](/docs/reservation/tickets).
+
+## Publish an event
+
+An event is one document in `events`, however many days it runs. Fill in:
+
+| Field                 | What it is                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `sessions`            | Each with `startTime`, `endTime`, `capacity` in people and, if held elsewhere, a `place` |
+| `attendance`          | `whole-event` (every session must be chosen, the default) or `any-sessions`              |
+| `location` or `venue` | Where it is held. With the location plugin, the location; otherwise a `venue` in words   |
+| `registrationOpen`    | Whether registration is open. On by default                                              |
+| `party.askNames`      | Whether each person in a party gives a name                                              |
+| `party.countMinors`   | Whether minors take a seat                                                               |
+| `largestParty`        | The most people one registration may bring. Without it, the plugin's `largestParty`      |
+| `checkInStaff`        | The only staff who check guests in at this event, if you name any                        |
+| `links`               | Links every ticket and registration email carries                                        |
+
+Session times use the time zone of the event's location, kept in
+`startTime_tz` and `endTime_tz`. The event keeps the span of its sessions in
+its own `startTime` and `endTime`. An event with both a location and a venue
+is held at the venue and names the location as its organizer.
+`eventPlace(event)` from `/lib` gives both.
+
+Registration is open while the event is published, `registrationOpen` is on and the
+event is not over.
+
+## Take registrations
+
+A member registers with `POST /api/registrations/request`. `requestRegistration`
+from `/api` sends the same request.
+
+| Field            | What it is                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `eventId`        | Required. The event                                                                                                         |
+| `sessionIds`     | Required. The sessions chosen                                                                                               |
+| `party`          | The people who come with the registrant: `ageGroup` (`adult` or `minor`, a person under `ageOfMajority`) and `name`                                         |
+| `waiverAccepted` | Required as `true` when the event asks for a waiver                                                                         |
+| `locale`         | The language of the emails. Unknown or missing: your default locale                                                         |
+| `lodging`        | A bed with the registration. See [Offer a bed with a registration](/docs/reservation/stays#offer-a-bed-with-a-registration) |
+| `gender`         | The registrant's gender, only when a bed is asked for                                                                       |
+| `chosenAmount`   | The amount the registrant chose, for a sliding or donation price                                                            |
+| `declaredMethod` | How the registrant means to pay on arrival                                                                                  |
+| `gift`           | A donation beside the price, where the price invites one                                                                    |
+
+The member's account needs a `givenName` and a `familyName`, or the request
+is refused. A party row needs a `name` when the event sets `party.askNames`,
+asks for a waiver or offers a bed. Without names, check-in lists the
+registration as the registrant plus a count, such as `Pat Doe +2`.
+
+The answer is the registration. Its `status` is `confirmed` when the party
+fits every session it chose, and `waitlisted` when it does not. When it
+must be paid now, it carries `checkoutUrl`. Seats are counted under a row
+lock on the event, so two requests for the last seats are placed one after
+the other. A session's seats taken are the people of every `confirmed` or
+`attended` registration, minors left out unless `party.countMinors` is
+on.
+
+A member holds one registration per event. A new request reopens a
+cancelled one. A party larger than the event's `largestParty`, or the
+plugin's, is refused, the registrant counted.
+
+## Let visitors register
+
+A visitor without an account registers the same way. They add `guest`
+(`name`, `email` and an optional `phone`), and send a captcha token in the
+`x-captcha-response` header. Your `captcha.verify` checks it with the
+action `register`. Without `captcha.verify`, there is no check.
+
+The registration belongs to that email address, one per address and event.
+The visitor's emails carry a link to their ticket. With the link's key they
+can pay (`POST /api/registrations/:id/checkout`) and cancel
+(`POST /api/registrations/:id/cancel?key=`), within the same deadline as a member.
+
+## Move people off the waitlist
+
+When a registration that holds seats is cancelled, the waitlist moves in the
+same transaction. Waitlisted registrations are confirmed in the order they
+arrived, each one if it fits, and each is emailed. Publishing a change to
+the event does the same, so raising a capacity or adding a session lets
+people in. Lowering a capacity changes no registration.
+
+Staff confirm a registration past capacity with
+`POST /api/registrations/:id/approve`. Its reason is kept in `overrideReason`. A
+status changed by hand in the admin panel records no reason.
+
+## Ask staff to confirm a registration
+
+An event's price that is paid on arrival can ask staff to confirm each
+registration first (`requiresStaffConfirmation`). A member's registration that fits and owes
+money is then `pending`. It holds no seat, and the `notify.bookings`
+addresses are emailed.
+
+Three things confirm it, each counting seats under the event's lock:
+
+1. Staff vouch for it with `POST /api/registrations/:id/vouch` and a `reason`.
+2. The payments inbox allocates the agreed amount to it.
+3. Check-in staff take the agreed amount.
+
+If the event filled in the meantime, the vouch answers 409. Send
+`waitlistIfFull: true` to waitlist the registration instead. A free
+registration never waits, and a registration made at check-in is confirmed
+at once.
+
+## Ask for a waiver
+
+A waiver is one of your legal documents. A location, an event and a stay
+type each say whether a waiver is asked (`waiverRule`) and which document
+(`waiver`). Where an event or stay type names no document, its location's
+is used.
+
+- For an event, the event's setting comes before its location's. The
+  document it asks for is in `askedWaiver`.
+- For a stay, the location's rule comes before the stay type's, and the
+  stay type's document comes before the location's.
+
+The text is saved as a `waiver-snapshots` document the first time anyone
+registers for the event. From then on, the event's `waiver` cannot change.
+A stay type's waiver is saved with each stay when it is requested. Each
+acceptance records when, by whom, the language it was read in and a hash of
+the text. A request without `waiverAccepted` for an event with a waiver is
+refused.
+
+## Change or cancel a booking
+
+A registration's sessions and party change only through
+`PUT /api/registrations/:id/change`, with the whole new set (`sessionIds`, `party`,
+or both). The registration is placed again under the event's lock, its own
+seats set aside. A member's change that does not fit is refused.
+
+- Check-in staff and `manageBookings` can make any change that fits.
+- Only `manageBookings` can go past capacity or the party limit, with a
+  `reason`.
+- A session or party row that has a check-in cannot be removed until the
+  check-in is undone.
+
+The price follows the head count. A registration that grew after paying
+pays the difference. One that gave seats back moves the waitlist.
+
+A guest can change or cancel their own booking until a deadline before it
+starts. For a registration, that is the event's `selfServiceDeadlineHours`,
+else its location's, else `deadlines.selfServiceHours` (48). For a stay, it
+is the location's, else `deadlines.selfServiceHours`. Staff are never held
+to it. `withinSelfServiceWindow` from `/lib` is the same check.
+
+A cancellation emails the guest and the `notify.bookings` or `notify.stays`
+addresses for the location, except the person who cancelled.
+
+## Call off an event
+
+Tick `cancelled` on the event. Its page stays up and registration closes.
+The `reservationCancelWithEvent` job cancels every registration that holds
+or waits for a place, emails each guest and cancels any linked stay. Nobody
+moves off the waitlist. Unticking `cancelled` restores no registration.
+
+An event that has registrations cannot be deleted. Call it off instead.
+
+## Book for someone without an account
+
+Staff can book a stay or a registration for a guest who has no account.
+The booking's `guest` group holds their name, email, phone, honorific,
+contact address, language and staff notes. `bookedBy` records who made the
+booking. A booking has one occupant: a member or a guest, never both. The
+guest is emailed in their language, with no link to an account.
+
+The `reservationClearGuestContact` job runs daily at 04:10. It clears the
+email, phone and address of these guests once their booking ended
+`retention.hostedGuestContactDays` ago (365 by default). The name stays.
+
+## Publish calendar files
+
+The plugin serves iCalendar files of published events:
+
+- `GET /api/events/calendar.ics?locale=<code>`, with `&location=<slug>` for
+  one location
+- `GET /api/events/<slug>/calendar.ics?locale=<code>` for one event
+
+`calendarPath` and `eventCalendarPath` from `/lib` build the paths. A
+session is written in its location's time zone, or in UTC when it has none.
+
+## Show events on your site
+
+`eventServer` from `/server` lists upcoming published events and finds one
+by slug. `heldSeats` gives the seats taken per session. `eventPath` builds
+an event's path. `RESERVATION_PATHS` lists the pages the plugin expects:
+`/account/reservations`, `/account/registrations`, `/events/*` and `/stays/*`.
+`eventJsonLd` from `/lib` gives an event's structured data.
+
+With the content plugin, a post or an album can name an event. Once an
+event's first session has started, its admin panel shows a "Write the
+report" button. It opens a new post of the `report` kind with the event
+filled in, where your posts have that kind.
+
+## Email an event to subscribers
+
+With the [subscription plugin](/docs/subscription), list `events` among its
+collections and use two functions from `/mail`:
+
+- `eventMail` writes an event as an email. It returns `null` once the event
+  has ended, which sends nothing.
+- `registeredFor` returns the accounts and guest addresses of every
+  registration that is not cancelled.
+
+Give events a tags field first, for example through `overrides.events`.
+
+```ts
+import { eventMail, registeredFor } from '@pravahaone/payload-reservation/mail'
+import { scheduleIssue } from '@pravahaone/payload-subscription'
+
+subscriptionPlugin({
+  access,
+  collections: [
+    'posts',
+    {
+      readersOnly: true,
+      slug: 'events',
+      toIssue: (event, locale, { kind, payload }) =>
+        eventMail({ event, locale, payload, reminder: kind === 'reminder' }),
+    },
+  ],
+})
+
+// Later, from a job of your own: remind those who have not registered.
+await scheduleIssue({
+  collection: 'events',
+  except: await registeredFor({ event: event.id, payload, req }),
+  id: event.id,
+  kind: 'reminder',
+  payload,
+  req,
+})
+```
+
+`eventMail` takes the event read in one language, with its location
+populated. The subject is the title. Above the description, it says when
+the event is, in its location's time zone with the zone named and the
+dates written for your site's country. It says where the event is held,
+and adds a "Register" link while registration is open. A reminder's
+subject starts with "Reminder:". The words are in the plugin's email
+messages, under `announcement`.

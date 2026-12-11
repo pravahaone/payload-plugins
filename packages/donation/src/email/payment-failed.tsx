@@ -59,8 +59,8 @@ const DonationPaymentFailed = ({
 
 /**
  * Tells a donor that the payment for a gift they were told was on its way
- * did not clear, and that nothing was recorded or receipted; in the donor's
- * language, signed by the site, as the receipt is.
+ * did not clear, and that nothing was recorded or receipted. In English,
+ * signed by the site, as the receipt is.
  */
 export const sendDonationPaymentFailedEmail = async ({
   amountLabel,

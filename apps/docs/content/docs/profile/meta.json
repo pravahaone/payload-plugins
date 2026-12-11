@@ -1,0 +1,10 @@
+{
+  "title": "Profile",
+  "pages": [
+    "sign-in",
+    "member-details",
+    "closing-accounts",
+    "account-screens",
+    "reference"
+  ]
+}

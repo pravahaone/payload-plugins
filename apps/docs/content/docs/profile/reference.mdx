@@ -1,0 +1,80 @@
+---
+title: "Reference"
+description: "What the profile plugin installs: collections, endpoints, jobs and entry points"
+---
+
+This page lists what the plugin adds to your app. The options are in the
+[package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/profile#options).
+
+## Collections
+
+| Collection                | What it holds                                                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`                   | Your collection, changed as [What the plugin changes in users](/docs/profile#what-the-plugin-changes-in-users) describes                                     |
+| Better Auth's collections | `sessions`, `accounts`, `verifications`, `passkeys`, `twoFactors`, `rateLimits`. Only the adapter writes them. Reading and deleting need `manageCredentials` |
+| `pending-email-links`     | Links waiting to confirm an added email address                                                                                                              |
+| `user-documents`          | Private files staff upload for one member: PDF, `.docx`, JPEG, PNG or WebP. Keep them out of a public bucket                                                 |
+| `user-journal`            | The account's history. Nobody can edit or delete an entry                                                                                                    |
+| `user-notes`              | Staff notes about a person, which the person can read unless a note is marked otherwise                                                                      |
+| `user-merge-requests`     | The confirmations for merging two accounts                                                                                                                   |
+
+`overrides.<name>` changes the plugin's own collections with
+`({ defaultCollection }) => CollectionConfig`, as in Payload's ecommerce
+plugin. The names are `pendingEmailLinks`, `userDocuments`, `userJournal`,
+`userMergeRequests` and `userNotes`. The slug cannot change. The admin
+panel's strings are in the `profile` translation namespace, and each can be
+overridden in `config.i18n.translations`.
+
+## Endpoints
+
+The member's own requests are listed in
+[Account screens](/docs/profile/account-screens#use-the-hooks-and-requests).
+Better Auth's are under `/api/auth`.
+
+| Endpoint                                    | Who may call it                         | What it does                                                |
+| ------------------------------------------- | --------------------------------------- | ----------------------------------------------------------- |
+| `POST /api/users/request-email-change`      | The member                              | Starts a change to a new primary address, after the step-up |
+| `GET /api/users/export-data`                | The member                              | Downloads the member's data as JSON                         |
+| `POST /api/users/:id/erase`                 | `eraseUsers`                            | Erases the account                                          |
+| `POST /api/users/:id/memorialize`           | `memorializeUsers`                      | Memorializes the account                                    |
+| `POST /api/users/:id/reassign-records`      | `reassignUserRecords`                   | Moves the account's records to another account              |
+| `POST /api/users/:id/merge-requests`        | `mergeUsers`, `manageUserRecords`       | Starts a merge                                              |
+| `POST /api/users/:id/resend-verification`   | `writeUserRecords`, `manageUserRecords` | Sends the verification email again                          |
+| `POST /api/user-merge-requests/:id/confirm` | Each account's owner                    | Confirms one side of a merge                                |
+| `POST /api/user-merge-requests/:id/execute` | `mergeUsers`, `manageUserRecords`       | Carries out a merge both sides confirmed                    |
+
+## Jobs
+
+All tasks run on the `default` queue. See
+[Run the job queue](/docs/profile#run-the-job-queue).
+
+| Task                         | When it runs                                                                                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profileDeleteExpired`        | Daily at 03:40. Deletes expired sessions, verifications, rate-limit rows and address links, and clears expired closing, undo and merge links |
+| `profileEraseClosedAccounts` | Daily at 03:40. Warns, then erases, closed accounts whose recovery window has ended, with `recovery.eraseAfterWindow` on                     |
+| `profileClaimRecords`        | With `records`: when an account gains a verified address                                                                                     |
+| `profileClaimNewRecords`     | With `records`: every 15 minutes                                                                                                             |
+
+## Entry points
+
+Each import is under `@pravahaone/payload-profile`.
+
+| Import                                                     | Runs in | Holds                                                                                              |
+| ---------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------- |
+| `.`                                                        | server  | `profilePlugin`, `profileOptions`, `memberPolicyDefaults`, `PROFILE_PERMISSIONS`, the option types |
+| `/account`                                                 | server  | The account's life on the server: verification, merge, erasure, records                            |
+| `/agents`                                                  | server  | `agentSessionTokens`, for the MCP plugin's OAuth server                                            |
+| `/auth`                                                    | server  | The Better Auth instance and its helpers                                                           |
+| `/auth/client`                                             | browser | `authClient`, Better Auth's React client                                                           |
+| `/api`                                                     | browser | The requests, as plain functions                                                                   |
+| `/client/react`                                            | browser | The hooks over `/api` and Better Auth                                                              |
+| `/client`                                                  | admin   | The admin panel's components                                                                       |
+| `/labels`                                                  | either  | Labels for the account's records                                                                   |
+| `/lib`                                                     | either  | Helpers with no Payload instance: `authErrorMessage`, `avatarImageSrc`, `gravatarUrl`              |
+| `/messages`                                                | either  | `profileMessages(locale)`, the page strings for next-intl                                          |
+| `/options`                                                 | server  | `profileOptions` and the sign-in cookies' lifetimes (`COOKIE_DAYS`)                                |
+| `/roles`                                                   | either  | `PROFILE_PERMISSIONS`, a capability name for each permission                                       |
+| `/types`                                                   | either  | The document types: your generated types where you have them, the plugin's own otherwise           |
+| `/translations/languages/all`, `/translations/languages/*` | either  | The admin panel strings by language, and `ProfileTranslations` and `ProfileTranslationKeys`        |
+
+Every export is listed in the [API reference](/docs/reference/api/profile).

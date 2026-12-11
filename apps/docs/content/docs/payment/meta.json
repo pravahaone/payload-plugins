@@ -1,0 +1,4 @@
+{
+  "title": "Payment",
+  "pages": ["inbox", "refunds", "build-a-plugin"]
+}

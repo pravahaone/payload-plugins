@@ -1,0 +1,211 @@
+---
+title: "Payments inbox"
+description: "Read bank exports and a bank feed into the payments inbox, allocate payments and take members' payment reports"
+---
+
+The payments inbox is the `incoming-payments` collection. It holds money
+that arrived outside Stripe, read from a bank export or a bank feed, so
+staff can say what each payment was for. This page covers:
+
+- [Read a bank export into the inbox](#read-a-bank-export-into-the-inbox)
+- [Allocate a payment](#allocate-a-payment)
+- [Let members report a Zelle or check](#let-members-report-a-zelle-or-check)
+- [Read the bank account automatically](#read-the-bank-account-automatically)
+- [Run the jobs](#run-the-jobs)
+
+Users allowed by `reconcilePayments` work the inbox.
+
+## Read a bank export into the inbox
+
+A bank's activity export is read with a `BankProfile`. It says where the
+columns are, how dates are written, which rows are credits, and how to read
+the payer's name and the reference for each method. The plugin ships no
+bank's profile. Write one for each bank you read, and pass them as
+`bank.profiles`.
+
+This is the profile of the plugin's test app. Its bank writes a Zelle
+payment like this:
+
+```text
+Direction,Posted,Description,Amount,Type,Balance,Slip
+CREDIT,09/18/2026,"Zelle payment from JANE Q PUBLIC 2ZK0K9HFGHWB",150.00,P2P_CREDIT,1200.00,,
+```
+
+```ts
+import type { BankProfile } from '@pravahaone/payload-payment'
+
+export const exampleBank: BankProfile = {
+  key: 'example-bank',
+  label: 'Example Bank checking',
+  currency: 'usd',
+  // Rows before the first transaction, then the columns by position, from zero.
+  headerRows: 1,
+  columns: { direction: 0, postingDate: 1, description: 2, amount: 3, type: 4 },
+  // What the direction column says on a row of money coming in.
+  creditValue: 'CREDIT',
+  dateFormat: 'MM/DD/YYYY',
+  // The first rule a credit matches names its method. In the pattern, the
+  // first group is the payer's name and the second the reference.
+  methods: [
+    {
+      method: 'zelle',
+      types: ['P2P_CREDIT', 'P2P_FROM_OTHER_BANK'],
+      pattern: /^zelle payment from\s+(.+?)\s+([A-Za-z0-9]{10,14})$/i,
+    },
+    // A row with no reference is still a payment: the name alone.
+    {
+      method: 'zelle',
+      types: ['P2P_CREDIT', 'P2P_FROM_OTHER_BANK'],
+      pattern: /^zelle payment from\s+(.+)$/i,
+    },
+  ],
+}
+```
+
+`dateFormat` is `DD/MM/YYYY`, `MM/DD/YYYY` or `YYYY-MM-DD`. `direction` and
+`type` are optional columns, for an export that has them. Amounts are read
+in the profile's currency, so `150.00` in `usd` is 15000 cents.
+
+Staff read an export from the inbox's list, with "Read a bank export". It
+posts to `POST /api/incoming-payments/import` with `{ profile, csv }`. From
+a shell:
+
+```sh
+pnpm payload payment:import-bank-csv example-bank ./activity.csv
+```
+
+What the import keeps:
+
+- Each payment is keyed by its posting date, amount and description, so
+  reading the same file twice records nothing twice.
+- Only the cells the profile's `columns` name are kept. A balance or an
+  account number in the export is not stored.
+- Rows that are not payments are counted back to the person importing, not
+  recorded.
+- When two sources report the same money, such as an export and a bank
+  feed, they are matched on reference, amount and method within a week,
+  and the second is left out.
+
+With no profile, the inbox is still installed, for a bank feed, members'
+reports and the rows that refunds and disputes add. Its list then has no
+"Read a bank export", the import endpoint answers 400, and the command
+exits with 1.
+
+## Allocate a payment
+
+A plugin says what a payment can be for by registering allocation targets
+with `registerAllocationTargets`. Donation, reservation and store each
+register theirs. See [Build a plugin that charges](/docs/payment/build-a-plugin).
+
+For each row, the inbox first works out the payer: a confirmed pairing in
+`payer-pairings`, else the one account with that verified email. It then
+asks every target what it offers:
+
+- add to a payment someone already entered, with the same method and
+  amount within `ATTACH_WINDOW_DAYS` (5) days
+- settle something owed
+- create a new record
+
+With no known payer, a target can offer only what the amount fits.
+
+Each row's edit view has the Allocate panel. It shows who the payer is, a
+member picker, and the candidates with their shares until they add up to
+the whole. It also offers "Remember this payer", and setting the row aside
+or reopening it. Behind it:
+
+| Endpoint                                               | What it does                                                                                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/incoming-payments/:id/suggestions[?member=]` | Lists what each target offers                                                                                                                             |
+| `POST /api/incoming-payments/:id/allocate`             | Runs each target's `allocate` in one transaction, all or nothing. With `remember`, pairs the payer with the member, so the next payment matches by itself |
+| `POST /api/incoming-payments/:id/set-aside`            | Sets the row aside, with a reason                                                                                                                         |
+| `POST /api/incoming-payments/:id/reopen`               | Reopens a row set aside                                                                                                                                   |
+
+Allocating needs `reconcilePayments` and also the target's own check. A
+pairing marked `intermediary`, such as a fund sponsor or a giving platform,
+is never paired with a member, and its payments always wait for a person.
+
+An allocation cannot be undone from the inbox. Only a bank feed credit that
+the bank voids is taken back.
+
+## Let members report a Zelle or check
+
+A signed-in member can say they sent money outside Stripe: a Zelle payment
+with its transaction number, or a check with its number, date, routing
+number and the last four digits of the account. Both forms are for the
+United States. Elsewhere, publish and record such payments as
+`bank-transfer` or `other`.
+
+Reports are kept in `payment-reports`. Their member and staff can read
+them, and they are written only through these endpoints:
+
+| Endpoint                                 | Who        |
+| ---------------------------------------- | ---------- |
+| `POST /api/payment-reports/report`       | The member |
+| `POST /api/payment-reports/:id/withdraw` | The member |
+| `POST /api/payment-reports/:id/receive`  | Staff      |
+| `POST /api/payment-reports/:id/close`    | Staff      |
+
+A target takes reports through its `reports` option (`open`, `mark`,
+`purpose`). A report is a claim, not money.
+
+When a row read from the bank carries a number that exactly one open report
+carries, and the record still owes at least that amount, the inbox
+allocates it by itself. For a donation, the amount must match exactly. The
+row then names the rule in `allocatedRule`. Everything else is offered to a
+person. A record paid another way settles its open report through the
+`reportEndsWhenPaid` hook.
+
+## Read the bank account automatically
+
+`bank.feed: stripeBankFeed({ profile, days? })` reads your organization's
+own bank account through Stripe Financial Connections, with no export to
+upload. It needs:
+
+- the Stripe adapter in `processors`
+- Stripe's approval of Financial Connections for transactions
+- the webhook endpoint subscribed to
+  `financial_connections.account.refreshed_transactions`
+
+It reads only the accounts linked under the Stripe customer marked
+`OWN_ACCOUNT_METADATA`, never an account a member linked to pay. Each read
+covers the last `days` (30 by default). It runs every hour, asking Stripe
+to fetch the bank again when Stripe allows it, and after Stripe's event.
+
+The inbox's list has a "Bank feed" menu. It shows the linked accounts and
+when each was last read, "Link a bank account" (for
+`managePaymentInstructions`, in Stripe's own window) and "Read it now".
+Behind it:
+
+- `GET /api/incoming-payments/bank-feed`
+- `POST /api/incoming-payments/bank-feed/link`
+- `POST /api/incoming-payments/bank-feed/read`
+
+They answer 404 when no feed is set. `pnpm payload payment:import-bank-feed`
+reads the feed from a shell.
+
+A credit is recorded when it shows, pending or posted. If the bank voids a
+pending credit, the row is set aside. If it was already allocated, each
+target's `reverse` takes the allocation back, and a refund row tells staff
+what was undone.
+
+With a feed, a Zelle report is flagged when the feed has not shown it after
+`bank.unfoundAfterBusinessDays` business days (3 by default) while it has
+shown later money. The report gets a `notFoundAt` date, its record owes
+again, and the member is emailed to check the number. Checks are never
+flagged. Business days count Monday to Friday, and a bank holiday counts as
+a business day.
+
+## Run the jobs
+
+With a bank feed, the plugin adds two tasks to the `default` queue:
+
+| Task                        | When                              | Option                      |
+| --------------------------- | --------------------------------- | --------------------------- |
+| `paymentImportBankFeed`     | Every hour, at seven minutes past | `bank.schedule.read`        |
+| `paymentFlagUnfoundReports` | Every day at 14:45 UTC            | `bank.schedule.flagUnfound` |
+
+Schedules are cron patterns with seconds first. Payload runs the tasks only
+when your app runs its [job queue](https://payloadcms.com/docs/jobs-queue/overview),
+for example a scheduled call to `GET /api/payload-jobs/run` with a secret
+checked in `jobs.access.run`. Add `allQueues=true` when you also use the
+messaging plugin's `mail` queue.

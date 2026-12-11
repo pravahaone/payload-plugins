@@ -1,0 +1,184 @@
+---
+title: "Reservation"
+description: "Reservation plugin for Payload: events with registrations, a waitlist and tickets, and stays in rooms at your locations"
+---
+
+The reservation plugin lets people register for your events and, if you
+turn stays on, ask for a room at one of your locations. Members and
+visitors without an account can book.
+
+## Core features
+
+- An `events` collection with sessions, a capacity for each session, prices and an optional waiver
+- A `registrations` collection with one registration per person and event, confirmed when it fits and waitlisted when it does not
+- A ticket with a QR code, which you can offer for Apple Wallet and Google Wallet
+- Check-in endpoints for staff at the door, including payment taken there
+- Payment online through Stripe Checkout, or on arrival
+- Optional stays on [`payload-reserve`](https://www.npmjs.com/package/payload-reserve): rooms, stay types and stay requests a coordinator confirms
+- Calendar files for all events, one location's events or one event
+
+The guide has these pages:
+
+- This page: install the plugin, decide who does what, run the job queue
+- [Events and registrations](/docs/reservation/events): publish an event, take registrations, ask for a waiver, change or cancel a booking
+- [Prices and payments](/docs/reservation/payments): price a booking, take payment online or on arrival, handle refunds
+- [Tickets and check-in](/docs/reservation/tickets): the ticket, the emails, phone wallets, checking people in
+- [Stays](/docs/reservation/stays): rooms, stay requests, a bed with a registration
+- [Reference](/docs/reservation/reference): collections, endpoints, jobs and entry points
+
+## Installation
+
+```sh
+pnpm add @pravahaone/payload-reservation
+```
+
+`payload`, `@payloadcms/plugin-seo`, `@payloadcms/richtext-lexical`,
+`@payloadcms/translations`, `@payloadcms/ui`, `react`, `react-dom` and
+`sharp` are peer dependencies, so the plugin uses your app's copies.
+`@tanstack/react-query` is needed only for the `client/react` hooks.
+
+The plugin needs [payment](/docs/payment), which holds the Stripe adapter,
+the webhook route and the payments inbox. It refuses to start without it.
+Your config must also have an auth collection (`users`) and an upload
+collection (`media`), or name yours in `slugs`. Each plugin sets its own
+place in the order, so the order of the `plugins` list does not matter.
+
+These plugins are optional:
+
+- [Location](/docs/location): rooms and events belong to a location, and
+  times use the location's time zone. Stays need it. Without it, an event
+  has a `venue` in words and uses your admin panel's default time zone
+  (`admin.timezones.defaultTimezone`).
+- [Content](/docs/content): posts and albums gain an `event` field, and a
+  waiver is one of its legal documents.
+- `@payloadcms/plugin-seo`: events get its `meta` tab.
+- [Messaging](/docs/messaging): emails are sent after the change they
+  report is saved. Without it, they are sent at once.
+- [Donation](/docs/donation): a price paid online may invite a donation.
+- [Subscription](/docs/subscription): events can be emailed to
+  subscribers.
+
+## Basic usage
+
+This config offers events only, which is the default:
+
+```ts
+import { buildConfig } from 'payload'
+
+import { paymentPlugin } from '@pravahaone/payload-payment'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
+import { reservationPlugin } from '@pravahaone/payload-reservation'
+
+const staff = ({ req }) => Boolean(req.user?.roles?.includes('staff'))
+
+export default buildConfig({
+  // ...collections including `users` and `media`
+  plugins: [
+    paymentPlugin({
+      access: { managePaymentInstructions: staff, reconcilePayments: staff },
+      processors: [stripeAdapter({
+        secretKey: process.env.STRIPE_SECRET_KEY,
+        webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+      })],
+    }),
+    reservationPlugin({
+      access: {
+        manageBookings: staff,
+        coordinateEventsAt: staff,
+        manageEvents: staff,
+        checkInGuestsAt: staff,
+      },
+      notify: { bookings: () => ['bookings@example.com'] },
+    }),
+  ],
+})
+```
+
+To offer stays as well, see [Turn on stays](/docs/reservation/stays#turn-on-stays).
+Every option is in the
+[package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/reservation#options).
+
+Then generate your types and create a migration. No migration ships in the
+package.
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+<Callout type="warn">
+  The database adapter must support
+  [transactions](https://payloadcms.com/docs/database/transactions). The
+  plugin places each booking under a row lock, which needs one. It warns at
+  start-up when transactions are off.
+</Callout>
+
+## Decide who does what
+
+`access` holds your app's rules for staff. Each one is
+`({ req }) => boolean`. Three of them can also answer with the ids of the
+locations where they apply (`ScopedPermission`). Their names are exported
+as `RESERVATION_LOCATION_PERMISSIONS`. A guest can always read and change
+their own bookings, within the deadlines.
+
+| Permission           | What it allows                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `manageBookings`     | Change any registration or stay, past the deadlines and capacity                                 |
+| `manageEvents`       | Create and change events                                                                         |
+| `coordinateEventsAt` | At these locations: check guests in, read registrations, confirm one past capacity or by a vouch |
+| `checkInGuestsAt`    | At these locations: check guests in at events, narrowed by an event's `checkInStaff`             |
+| `confirmStays`       | Confirm a stay at any location                                                                   |
+| `coordinateStaysAt`  | At these locations: read stays, assign rooms, confirm stays, check guests in and out             |
+| `manageStaySetup`    | Manage stay types, rooms and schedules                                                           |
+| `stayWithoutCharge`  | Stay without charge. A coordinator still confirms the stay                                       |
+| `manageLocations`    | Read a location's guest contact                                                                  |
+
+Without `stays: true`, you may leave out `confirmStays`,
+`coordinateStaysAt`, `manageStaySetup` and `stayWithoutCharge`. Without the
+location plugin, you may leave out `manageLocations` too. Nobody holds a
+permission you leave out. These rules are the collections'
+[access control](https://payloadcms.com/docs/access-control/overview).
+
+`notify` lists who is emailed, as addresses. Each function gets the
+booking's location.
+
+- `bookings` hears of a registration waiting for staff and of one
+  cancelled. The check-in screen also names these people as the ones who
+  can confirm what check-in staff cannot.
+- `stays` hears of a stay to confirm, of one cancelled, and of a bed that
+  could not be booked for a registration.
+
+Return `[]` to tell nobody.
+
+## Run the job queue
+
+Reminders, expired checkouts and other follow-ups are Payload
+[jobs](https://payloadcms.com/docs/jobs-queue/overview), all on the
+`default` queue. They run only when your app runs its job queue, for
+example with a cron that calls `GET /api/payload-jobs/run`. Add
+`allQueues=true` if you use the messaging plugin's `mail` queue. The run
+endpoint admits only signed-in users of the `admin.user` collection by
+default, so a cron needs `jobs.access.run`. The jobs are listed in
+[Reference](/docs/reservation/reference#jobs).
+
+## Concepts
+
+**Events and sessions.** An event is one document however many days it
+runs. Each of its `sessions` has a start, an end and a capacity in people.
+People register for some or all sessions.
+
+**Registrations.** A registration is one person's place at an event, with
+the people who come with them (the party). It is `confirmed` when the party
+fits every session it chose, and `waitlisted` when it does not. Each
+confirmed registration has a ticket.
+
+**Stays.** A stay is a booking of a room at a location for some nights. A
+guest asks for one, and a coordinator of that location confirms it. Stays
+are `payload-reserve`'s collections, renamed.
+
+**Money.** Every booking keeps what was agreed and every payment toward it
+in its `payment` group. It is paid online when booking, or on arrival.
+
+**Guests without an account.** A visitor can register or ask for a stay
+without an account, and comes back through the link in their email. Staff
+can also book for someone without an account.

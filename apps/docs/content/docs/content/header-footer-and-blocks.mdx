@@ -1,0 +1,148 @@
+---
+title: "Header, footer and blocks"
+description: "Edit the header and footer globals, add blocks to the page builder and list any collection with the listing block"
+---
+
+This page covers what an editor arranges and what another plugin can add:
+
+- [Edit the header and footer](#edit-the-header-and-footer)
+- [Use the link and hero fields](#use-the-link-and-hero-fields)
+- [Add a block to the page builder](#add-a-block-to-the-page-builder)
+- [Show a listing of anything](#show-a-listing-of-anything)
+
+The package defines the blocks, the header and the footer. Your front end
+renders them.
+
+## Edit the header and footer
+
+The `header` global holds:
+
+- up to six `navItems`, each with an optional link and a panel of up to
+  four columns, a call to action and a widget
+- up to two `ctas`
+- `notifications`, strips above the bar that a visitor can dismiss
+
+A panel has a `layout`: `links`, `described` (the default), `tiles` or
+`feature`. Its content has one shape whichever layout is chosen, so
+changing layout loses nothing. Each layout refuses counts it does not lay
+out. The widget holds a promo card (`navPromo`) or, under `content()`, a
+listing.
+
+The `footer` global has content columns, up to three navigation groups, up
+to four utility links and up to six social links.
+
+Both globals have no versions, can be read by anyone and are changed by
+`manageHeaderAndFooter`. Saving one clears its cache tag.
+
+## Use the link and hero fields
+
+For collections you build yourself, the main entry exports the field
+factories the plugin uses:
+
+| Factory                    | Adds                                                                       |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `link()`                   | A group with a document or a URL, a label, `newTab` and appearance options |
+| `linkGroup()`              | An array of links                                                          |
+| `optionalLink()`           | A link with nothing required                                               |
+| `social()`                 | Social links                                                               |
+| `metaTab()`, `metaGroup()` | The SEO fields, as a tab or a group                                        |
+| `hero(slugs)`              | A hero: `none`, `highImpact`, `mediumImpact` or `lowImpact`                |
+| `bylineFields({ mode })`   | A byline in one of the `byline.posts` modes                                |
+
+A hero has rich text and up to two links. The impact types add a
+background image, or a video with a poster.
+
+Once every plugin has run, the last plugin `content()` adds widens every
+link and every relationship to a document with an address, to all
+collections that registered an address. So a link field names `pages` and
+`posts` in its config and gets more at start-up. That is by design: a menu
+item or a button can point at whatever another plugin made listable.
+
+## Add a block to the page builder
+
+No field lists its blocks. A block is registered into the sets it is
+offered in, and a blocks field reads a set:
+
+| Set      | Where                       | This plugin registers                                                                                                |
+| -------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `page`   | a page's `layout`           | `cta`, `content`, `mediaBlock`, `quote`, `personFacts`, `gallery`, `videoEmbed`, `documents`, `formBlock`, `listing` |
+| `post`   | a post's rich text          | `banner`, `code`, `mediaBlock`, `quote`, `gallery`, `videoEmbed`, `documents`                                        |
+| `footer` | a footer column's rich text | nothing                                                                                                              |
+| `panel`  | a header panel's widget     | `navPromo`, `listing`                                                                                                |
+
+```ts
+import { blockSet, registerBlocks } from '@pravahaone/payload-content/registries'
+
+// In your own plugin, in any order:
+registerBlocks(config, 'my-plugin', [{ block: AddressBlock, sets: ['footer'] }])
+
+// A blocks field of your own reads a set:
+const layout = { name: 'layout', type: 'blocks', blocks: blockSet(config, 'page') }
+```
+
+The block goes into Payload's `config.blocks`, so it is defined once
+however many sets offer it, and the generated types have one interface
+for it. Editors see blocks in the order they were registered.
+
+The app stops at start-up when a slug is registered twice with two
+different blocks, or when no field reads a set, which is usually a
+misspelled name. `CONTENT_BLOCKS` (`contentBlocks(slugs)` under your slugs)
+lists this plugin's own blocks.
+
+Your front end renders blocks by their slug. A block with no renderer
+draws nothing, and its content stays.
+
+## Show a listing of anything
+
+The `listing` block shows any registered collection. An editor chooses:
+
+- **what**: a collection narrowed by its filters and a date window, a
+  hand-picked selection, or the pages beneath this one
+- **how**: a view, `list`, `cards`, `timeline`, `schedule`, `calendar`,
+  `gallery`, `map` or `carousel`
+- optionally a **variant** of that view
+
+A collection is offered only the views whose parts it has, so a collection
+without a date is never offered the timeline.
+
+A plugin declares a collection with `registerListable`:
+
+```ts
+import { registerListable } from '@pravahaone/payload-content/registries'
+
+registerListable(config, [
+  {
+    collection: 'events',
+    label: 'events.listing.group',
+    fields: { title: 'title', image: 'cover', date: 'startTime' },
+    href: (locales, address, locale) => `/${locale}/events/${address}`,
+    sort: '-startTime',
+  },
+])
+```
+
+| Key            | What it is                                                                                                                                                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`        | A message key: the heading a group of items gets on the site                                                                                                                                                    |
+| `fields`       | Where an item's parts are on the document: `title` and any of `summary`, `image`, `date`, `schedule`, `coordinates`, `location` (a path to a related document's name, such as `location.name`) and `readerLink` |
+| `filters`      | The relationships or selects an editor can narrow by. `addListableFilters` adds them to a collection registered elsewhere                                                                                       |
+| `calendarHref` | A calendar to subscribe to                                                                                                                                                                                      |
+| `feed`         | An RSS feed of the collection's own                                                                                                                                                                             |
+
+A later registration for a collection replaces the earlier one.
+
+`registerListingVariants(config, view, [{ name, label, counts }])` adds
+looks to a view. The admin panel then offers the variant and refuses a
+count it does not lay out. `collection`, `view` and `variant` are stored as
+text with a select filled from the registry, so a new one needs no
+migration. The server checks the block's values against the registry.
+
+The `map` view uses OpenFreeMap's Positron and its dark style, unless the
+`map` option names others: `{ style, darkStyle }`. The default dark style
+comes only with the default style. `darkStyle: null` uses one style in both
+color schemes.
+
+`listingItems` from `./server`, or `listingItemsOf` for one registration
+with a `where` of your own, reads the items as a visitor would: in the
+page's language with the site's fallback, selecting only the mapped
+fields. `./server/listing` has the same read on its own.

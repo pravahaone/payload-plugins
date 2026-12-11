@@ -1,0 +1,177 @@
+---
+title: "Profile"
+description: "Profile plugin for Payload: Better Auth sign-in on users, member details, and closing, erasing and merging accounts"
+---
+
+The profile plugin puts [Better Auth](https://www.better-auth.com) on your
+`users` collection and adds what a member keeps about themselves. It also
+handles an account's life, from sign-up to closing and erasure.
+
+## Core features
+
+- Sign-in by password, Google, Apple, passkey, emailed link or emailed code, with optional two-step verification
+- Verified email addresses and phones, postal addresses and an optional encrypted birthdate on each account
+- Closing an account, with a recovery window, then erasure
+- Erasing, memorializing and merging accounts, done by staff
+- A journal of each step in an account's life, and a download of a member's own data
+- Staff notes and private documents about a member
+- Records your app keeps by email address, linked to the account that verifies it
+
+The guide has these pages:
+
+- This page: install the plugin, what it changes in `users`, who does the staff work
+- [Sign-in](/docs/profile/sign-in): sign-in methods, passwords, two-step verification, a captcha
+- [Member details](/docs/profile/member-details): email addresses, phones, postal addresses, birthdate, tiers, terms
+- [Close and erase accounts](/docs/profile/closing-accounts): closing, erasing, memorializing, merging, the data download
+- [Account screens](/docs/profile/account-screens): the pages your app builds, and the hooks and requests they use
+- [Reference](/docs/profile/reference): collections, endpoints, jobs and entry points
+
+## Installation
+
+```sh
+pnpm add @pravahaone/payload-profile @pravahaone/payload-fields
+```
+
+[Fields](/docs/fields) is a peer dependency. Install it at the plugin's
+version, because your app's import map loads its admin components.
+`payload`, `@payloadcms/translations` and `@payloadcms/ui` are peers too.
+[Messaging](/docs/messaging) and [shared](/docs/shared) are installed with
+the plugin.
+
+Add `messagingPlugin` to your config as well, so account emails come from
+your sender and are sent only after the change they report is saved. To
+verify phones, also install an SMS gateway, as the messaging page
+describes. Each plugin sets its own place in the order, so the order of
+the `plugins` list does not matter.
+
+<Callout type="warn">
+  The database adapter must make text ids. Set `idType: 'uuidv7'` (or
+  `'uuid'`) on Payload's PostgreSQL or SQLite adapter. With number ids, the
+  plugin refuses to start.
+</Callout>
+
+## Basic usage
+
+```ts
+import { buildConfig } from 'payload'
+
+import { messagingPlugin } from '@pravahaone/payload-messaging'
+import { profilePlugin } from '@pravahaone/payload-profile'
+
+const hasRole =
+  (...roles: string[]) =>
+  ({ req }: { req: { user: { roles?: string[] } | null } }) =>
+    Boolean(req.user?.roles?.some((role) => roles.includes(role)))
+const isAdmin = hasRole('admin')
+const isStaff = hasRole('admin', 'staff')
+
+export default buildConfig({
+  serverURL: 'https://example.com',
+  csrf: ['https://example.com'],
+  // ...
+  plugins: [
+    messagingPlugin({ site: { name: 'Example Organization' } }),
+    profilePlugin({
+      access: {
+        manageCredentials: isAdmin,
+        updateUsers: isStaff,
+        eraseUsers: isAdmin,
+        writeUserRecords: isStaff,
+        manageUserRecords: isAdmin,
+        memorializeUsers: isAdmin,
+        mergeUsers: isAdmin,
+        readUsers: isStaff,
+        reassignUserRecords: isAdmin,
+      },
+      auth: {
+        baseUrl: 'https://example.com',
+        secret: process.env.BETTER_AUTH_SECRET,
+      },
+    }),
+  ],
+})
+```
+
+The plugin reads nothing from the environment. At start-up, it logs a
+warning for a missing `auth.baseUrl` (emails would carry relative links)
+and for birthdates without an encryption key. Every option is in the
+[package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/profile#options).
+
+Then generate your types and create a migration. No migration ships in the
+package.
+
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
+```
+
+## What the plugin changes in users
+
+The plugin works on the collection with the slug `users`, and the slug is
+fixed. If your config has no `users` collection, the plugin adds a small
+one: a display name, `publicId`, `preferredLocale`, `timezone` and
+`deviceTimezone`. If it has one, the plugin changes it:
+
+- **Sign-in.** Your `auth` settings stay, with `disableLocalStrategy: true`,
+  so Payload's own password sign-in is off. Better Auth's session strategy
+  runs before any strategy you list.
+- **Origins.** A request whose `Origin` header is not in the config's
+  `csrf` list is treated as signed out. A request with no `Origin` passes.
+  An empty `csrf` list checks nothing, so set it to your site's origins.
+- **Fields.** Each field the plugin adds replaces any field of yours of
+  the same name: `email`, `emailVerified`, `name` and `image` in the same
+  place, the others after your fields. They are the name parts, `emails`, `phones`, `addresses`, the
+  birthdate, `gender`, `relationships`, the terms acceptance, the account's
+  dates (`memorializedAt`, `deathDate`, `erasedAt`,
+  `deletionRequestedAt`) and some hidden fields.
+- **Trash.** `trash` is set to `true`. Closing an account moves it to the
+  trash.
+- **Hooks and endpoints.** The plugin's hooks run after yours. An account
+  that staff keep documents for cannot be deleted. The plugin's endpoints
+  are added under `/api/users`.
+- **Admin login.** The admin panel's login view is replaced by the views of
+  `@delmaredigital/payload-better-auth`, the Better Auth adapter. Sign-up is
+  off there. Who can open the admin panel is still your collection's
+  `access.admin`.
+
+Your collection's own `read`, `create` and `update` access also stay yours.
+The `access` permissions you pass cover the plugin's fields and actions.
+With the platform's core, its rules for the collection apply beside
+yours: a request must pass both, so each can only narrow the other.
+
+## Decide who does the staff work
+
+`access` takes nine permissions, each `({ req }) => boolean`. All nine are
+required: the plugin refuses to start if one is missing. A member can
+always read and change their own account. These rules are the
+collections' [access control](https://payloadcms.com/docs/access-control/overview).
+
+| Permission            | What it allows                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `readUsers`           | Read a person's whole account                                                              |
+| `updateUsers`         | Correct another person's name, addresses and phones, but not how they sign in              |
+| `manageCredentials`   | Change how a person signs in, read and revoke their sessions, and restore a closed account |
+| `writeUserRecords`    | Write and read notes and documents about people, and resend a verification email           |
+| `manageUserRecords`   | Delete a note or a document, change a colleague's note, clear out merge requests           |
+| `mergeUsers`          | Start, carry out and cancel a merge of two accounts that belong to one person              |
+| `eraseUsers`          | Erase an account for good                                                                  |
+| `memorializeUsers`    | Memorialize the account of someone who has died                                            |
+| `reassignUserRecords` | Move one person's records to another account                                               |
+
+The plugin's access rules are its collections' and fields' own `access`.
+A plugin that replaces a collection's `access`, as `@shefing/authorization`
+does, removes them without an error, and private account details become
+readable. A plugin that adds its rules with `and`, as `@shefing/abac` and
+`@payloadcms/plugin-multi-tenant` do, keeps them.
+
+## Run the job queue
+
+The plugin's scheduled work runs as Payload
+[jobs](https://payloadcms.com/docs/jobs-queue/overview) on the `default`
+queue: removing expired sessions and links, erasing closed accounts, and
+linking records. They run only when your app runs its job queue, for
+example with a cron that calls `GET /api/payload-jobs/run`. Add
+`allQueues=true` if you use the messaging plugin's `mail` queue. The run
+endpoint admits only signed-in users of the `admin.user` collection by
+default, so a cron needs `jobs.access.run`. The jobs are listed in
+[Reference](/docs/profile/reference#jobs).

@@ -1,0 +1,116 @@
+---
+title: "Sign-in"
+description: "How members sign in through Better Auth: methods, password rules, the emails a sign-in sends, two-step verification and a captcha"
+---
+
+This page covers how members sign in and what protects their accounts.
+Sign-in, sign-up, passwords, two-step verification and passkeys are
+Better Auth's, under `/api/auth`.
+
+## Choose the sign-in methods
+
+| Method                     | Notes                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| Email and password         | The address must be verified before the account can sign in                       |
+| Google                     | Signs up and signs in, with `social.google` (`clientId`, `clientSecret`)          |
+| Apple                      | Signs in and links to an existing account, never creates one, with `social.apple` |
+| Passkey                    | A first factor once the member has added one                                      |
+| Emailed link, emailed code | Sign-in only. An unknown address gets the same answer as a known one              |
+
+Phone numbers never sign in: Better Auth's phone routes are closed. Only
+the primary email address signs in by password, link or code.
+
+## Set the password rules
+
+A new or changed password needs at least 15 characters, and is refused if
+it is on a list of common passwords. With `auth.breachedPasswords`, it is
+also refused when Have I Been Pwned knows it from a data breach. Only the
+first five characters of the password's SHA-1 are sent. If the service
+cannot be reached, the password is accepted and the failure is logged.
+
+These rules apply when a password is set, never at sign-in, so an older,
+shorter password still signs in. Passwords are hashed with scrypt (N=2^16,
+r=8, p=2). A hash made by Better Auth's default hasher still works, and is
+replaced at the next sign-in.
+
+## Know which emails go out
+
+The plugin emails the account's owner when:
+
+- someone signs up with an address that already has an account. The
+  sign-up answers as a new one would.
+- the password is changed. A reset also signs the account out everywhere.
+- a browser the account has not used before signs in. This is skipped for
+  an account under ten minutes old, and for a sign-in by emailed link,
+  emailed code or verification link.
+- a way to sign in is added: a password, a passkey, a Google or Apple
+  sign-in, or another email address. This is skipped while the account is
+  under ten minutes old.
+
+## Add two-step verification
+
+Second factors are an authenticator app (TOTP), a one-time code and backup
+codes. The code goes by email, or by text to a verified primary phone when
+the member sets `twoFactorOtpChannel: 'sms'` and an SMS gateway is
+installed. An authenticator app and a passkey prompt name your site by the
+messaging plugin's `site.name`, else by the host of Payload's `serverURL`.
+
+To add a second factor or a passkey, the account needs a verified email
+and a first factor other than its mailbox. Otherwise the server answers
+403 with `ENROLLMENT_EMAIL_UNVERIFIED` or `ENROLLMENT_NO_FIRST_FACTOR`.
+
+A change to how the account is reached or recovered needs the account's
+password, or a sign-in in the last ten minutes for an account without one.
+Better Auth's rate limits are counted in the database, so every instance of
+your app shares one allowance.
+
+### Require two factors for some accounts
+
+`auth.requireTwoFactor` is a permission like those in `access`. For an
+account it returns `true` for, an emailed link, an emailed code and a
+Google or Apple sign-in open no session. Once the person has proven the
+mailbox or provider, they are told to sign in with a password and a code,
+or with a passkey. Nothing is refused before that proof, so the sign-in
+page never shows which addresses need two factors.
+
+## Protect sign-up with a captcha
+
+`captcha` takes Better Auth's captcha options: the provider and its secret.
+It covers `/sign-up/email` unless you set `endpoints`, because the admin
+panel's login sends no token. Without it, sign-up has no captcha.
+
+## Accept other origins
+
+Better Auth accepts sign-in only from your site's origin. `auth.baseUrl`
+is that origin, and Better Auth builds its links on it. List any other
+address your site answers at, such as a preview's, in
+`auth.trustedOrigins`. When `auth.baseUrl` is set, Better Auth sends its
+own errors to `<baseUrl>/auth/error`.
+
+## Word Better Auth's errors
+
+Better Auth's error messages come in the request's language. A page's
+request sends its language in `Content-Language`, which `authClient` sets.
+Any other request uses the language Payload picks: its `payload-lng`
+cookie, then `Accept-Language`, among `i18n.supportedLanguages`.
+`auth.translations` changes a message, or adds a language Better Auth has
+no messages for, by language code and error code.
+
+## Let a person's AI agent sign in
+
+`agentSessionTokens` from `/agents` gives the two hooks that the
+[MCP plugin](https://payloadcms.com/docs/plugins/mcp)'s built-in OAuth server
+needs:
+
+```ts
+mcpPlugin({
+  // ...
+  oauth: { type: 'builtin', ...agentSessionTokens },
+})
+```
+
+When a person clicks Allow, the agent gets a Better Auth session of theirs
+that works only at `/api/mcp`. It lasts and is renewed like a browser
+session. It appears under the person's active sessions by the agent's
+name, where they can end it. A password reset, signing out everywhere and
+closing the account also end it.

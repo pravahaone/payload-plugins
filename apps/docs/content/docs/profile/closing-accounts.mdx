@@ -1,0 +1,86 @@
+---
+title: "Close and erase accounts"
+description: "Closing an account and its recovery window, erasure, memorializing, merging and reassigning records, and a member's data download"
+---
+
+This page covers how an account ends, and how staff fix two accounts that
+belong to one person.
+
+| Action           | Who                                                           | What happens                                                                             |
+| ---------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Close            | The member                                                    | The account moves to the trash. It can be restored within the recovery window            |
+| Erase            | `eraseUsers`, `POST /api/users/:id/erase`                     | Personal fields are cleared and the account stays as an empty record                     |
+| Memorialize      | `memorializeUsers`, `POST /api/users/:id/memorialize`         | Sign-in is blocked and the history is kept                                               |
+| Reassign records | `reassignUserRecords`, `POST /api/users/:id/reassign-records` | One account's records move to another. Neither account is otherwise changed              |
+| Merge            | `mergeUsers`, from the user document                          | Both mailboxes confirm, then one account's records move and the other account is deleted |
+
+## Let a member close their account
+
+The member asks with `POST /api/users/request-account-deletion`, which
+needs their password or a recent sign-in. A link to confirm is emailed, and
+it works for 24 hours. Confirming moves the account to the trash. A closed
+account cannot sign in.
+
+Before closing, `GET /api/users/account-deletion-impact` gives the counts of
+what the member holds, so your page can show what closing affects. Other
+plugins can refuse to close an account, for example while a recurring
+donation is running.
+
+A closed account keeps its email address for `recovery.windowDays` (30).
+Within that window, staff with `manageCredentials` can restore it from the
+trash, and the journal records `restored`.
+
+<Callout type="warn">
+  With `recovery.eraseAfterWindow` on, which is the default, a closed
+  account is erased once its window ends. Erasure cannot be undone. Your
+  close-account page should say so, and offer the data download first.
+</Callout>
+
+The `profileEraseClosedAccounts` job runs daily at 03:40. It emails the
+member a warning `recovery.warningDays` (7) before the erasure, and erases
+an account only that many days after its warning. `0` sends no warning. A
+memorialized account is never erased this way.
+
+## Give a member their data
+
+`GET /api/users/export-data` returns one JSON file of what the site holds
+about the signed-in member. `dataExportUrl()` from `/api` gives its URL.
+The file holds:
+
+- the account, as the member may read it
+- every record that points at the account, each read with the member's own
+  access, so staff-only fields stay out. A consent record is read whole
+- what the member sent while signed in
+- the account's history from the journal, without the staff who acted
+
+## Erase an account
+
+Erasure keeps the `users` document as an empty record, so other records
+that point at it still hold. It clears the personal fields, replaces
+`email` with a placeholder, deletes the sign-in records and notes, clears
+the journal's details and the terms acceptance, and sets `erasedAt`. An
+erased account's email address is free again at once.
+
+Another plugin that clears its own data on `erasedAt`, in the same save,
+adds a line to `req.context.erasedAlso`. The journal entry lists those
+lines. The subscription plugin, for example, adds the address to its
+do-not-mail list this way.
+
+## Memorialize an account
+
+Memorializing marks the account of someone who has died. `memorializedAt`
+blocks sign-in, the sessions are deleted and the history is kept. The
+subscription plugin unsubscribes the address. Someone who handles the
+person's affairs uses their own account, with a `handles-affairs`
+relationship.
+
+## Fix two accounts for one person
+
+**Reassign records** when a member closed an account and later signed up
+again with another address. Staff move every record from one account to
+the other. Neither account is deleted or renamed.
+
+**Merge** when both accounts are live. Staff with `mergeUsers` start the
+merge from the user document. Both mailboxes confirm by an emailed link. The
+records then move to the surviving account and the other account is
+deleted. The surviving account keeps its own tiers.

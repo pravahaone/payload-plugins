@@ -1,0 +1,82 @@
+---
+title: "Account screens"
+description: "The pages your app builds for sign-in and the account, and the hooks, requests and strings the plugin gives them"
+---
+
+The plugin ships no site pages. This page lists the pages your app builds,
+and what the plugin gives them to work with. Your pages need only
+TanStack Query for the hooks.
+
+## Build the pages the emails link to
+
+Account emails link to pages on your site, built on Payload's `serverURL`
+and the recipient's locale:
+
+| Page                                                                | What it does                                                                          |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `/<locale>/auth/verify-email`                                       | Confirms an address: a button that posts the link's token to `/api/auth/verify-email` |
+| `/<locale>/account/add-email`                                       | Confirms an added address                                                             |
+| `/<locale>/account/revert-email`                                    | Undoes a change of primary address                                                    |
+| `/<locale>/account/merge/confirm`                                   | Confirms one side of a merge                                                          |
+| `/<locale>/account/delete-account/confirm`                          | Confirms closing the account                                                          |
+| `/<locale>/login/forgot-password`, `/<locale>/login/reset-password` | Better Auth's password reset                                                          |
+
+## Use the hooks and requests
+
+Your pages use four entry points:
+
+- `/auth/client` has `authClient`, Better Auth's client, for signing in,
+  signing up, passwords, two-step verification and passkeys.
+- `/client/react` has the hooks, used inside your app's TanStack Query
+  client. `useCurrentUser()` returns the signed-in member from
+  `/api/users/me`, or `null`. `useSession()` and `signOut()` are Better
+  Auth's. `useSignInAgain` tells your page when a change needs a recent
+  sign-in.
+- `/api` has the plugin's requests as plain functions.
+- `/types` has the document types: `User`, `UserDocument` and
+  `PendingEmailLink`.
+
+| Request                            | Endpoint                                     | Answer                                              |
+| ---------------------------------- | -------------------------------------------- | --------------------------------------------------- |
+| `saveAccount(userId, changes)`     | `PATCH /api/users/:id`                       | `{ doc }`, the account as saved                     |
+| `acceptTerms()`                    | `POST /api/users/accept-terms`               | `{ version }`, the terms accepted                   |
+| `dataExportUrl()`                  | `GET /api/users/export-data`                 | The URL of the member's data download               |
+| `pendingEmailsOf(userId)`          | `GET /api/pending-email-links`               | The addresses waiting for their link                |
+| `requestAddEmail(newEmail)`        | `POST /api/users/request-add-email`          | `{ ok }`. The link is emailed                       |
+| `previewAddEmail(token)`           | `POST /api/users/preview-add-email`          | `{ ok, email, requester }`, with the address masked |
+| `confirmAddEmail(token)`           | `POST /api/users/confirm-add-email`          | `{ ok, alreadyAdded? }`                             |
+| `cancelAddEmail(address)`          | `POST /api/users/cancel-add-email`           | `{ ok }`                                            |
+| `promoteEmail(address, password)`  | `POST /api/users/promote-email`              | `{ ok, alreadyPrimary? }`                           |
+| `removeEmail(address)`             | `POST /api/users/remove-email`               | `{ ok }`                                            |
+| `revertEmail(token)`               | `POST /api/users/revert-email`               | `{ ok, alreadyReverted? }`                          |
+| `requestPhoneVerification(number)` | `POST /api/users/request-phone-verification` | `{ ok, alreadyVerified? }`. The code is texted      |
+| `verifyPhone(number, code)`        | `POST /api/users/verify-phone`               | `{ ok, alreadyVerified?, becamePrimary? }`          |
+| `promotePhone(number)`             | `POST /api/users/promote-phone`              | `{ ok, alreadyPrimary? }`                           |
+| `documentsOf(userId)`              | `GET /api/user-documents`                    | The files staff keep for the member, newest first   |
+| `deletionImpact()`                 | `GET /api/users/account-deletion-impact`     | `{ counts }`, what the member holds, by kind        |
+| `requestAccountDeletion(stepUp)`   | `POST /api/users/request-account-deletion`   | `{ ok }`. The confirmation is emailed               |
+| `confirmAccountDeletion(token)`    | `POST /api/users/confirm-account-deletion`   | `{ ok, alreadyClosed? }`                            |
+| `cancelAccountDeletion()`          | `POST /api/users/cancel-account-deletion`    | `{ ok }`                                            |
+| `confirmMerge(requestId, token)`   | `POST /api/user-merge-requests/:id/confirm`  | `{ ok, bothConfirmed, side }`                       |
+
+## Handle refusals
+
+A change returns an `Outcome` from [shared](/docs/shared):
+`{ ok: true, result }` with the server's answer, or `{ ok: false, refused }`.
+`refused` carries a message key in the `profile` namespace, which your page
+turns into words. A read returns what it read, or nothing when the server
+did not answer. A network failure throws.
+
+A change to how the account is reached or recovered throws `SignInAgain`
+when the account has no password and its sign-in is more than ten minutes
+old. This covers adding, promoting or removing an address, promoting a
+phone and asking to close the account. `useSignInAgain` catches it once for
+every form, so your app shows one sign-in dialog.
+
+## Use the plugin's strings
+
+The pages' strings are `profileMessages(locale)` from `/messages`, under the
+`profile` namespace. They are also shipped as JSON in `messages/`. Better
+Auth's refusals take their text from their `code`: `authErrorMessage` from
+`/lib` returns the message under `profile.authErrors.codes`, or your
+fallback for a code that has none.

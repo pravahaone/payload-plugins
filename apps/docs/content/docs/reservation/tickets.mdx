@@ -1,0 +1,124 @@
+---
+title: "Tickets and check-in"
+description: "The registration ticket and its emails, Apple Wallet and Google Wallet passes, and checking people in at an event"
+---
+
+This page covers what a guest receives after registering, and how staff
+check them in at the door.
+
+## Send the ticket
+
+A registration's ticket code is `RSV-<publicId>-<tag>`. The tag is an HMAC
+under a key derived from Payload's `secret`, so a code cannot be forged.
+`ticketCode` is worked out on every read. Below the QR code, the ticket
+shows a six-character `checkInCode`, unique within the event, for staff to
+type when the QR code cannot be scanned.
+
+- The QR code holds `scanPath(code)`, with no locale, so the phone that
+  scans it opens the page in its own language.
+- The emailed link is `ticketLinkPath(locale, code, key)`. Its key (`?k=`)
+  opens that one ticket without signing in. `ticketLinkKey` makes the key
+  and `verifyTicketLinkKey` checks it.
+- `GET /api/registrations/ticket/:code/qr` serves the QR code as a PNG.
+
+## Know which emails go out
+
+A registration is emailed in its guest's language when it is confirmed,
+waitlisted, moved off the waitlist and cancelled. The
+`reservationRemindRegistration` job sends a reminder
+`deadlines.reminderHoursBefore` its first session, 48 hours by default. An
+event's own `reminderHoursBefore` replaces it for that event, for example 24 for
+a day before or 168 for a week before. Changing it moves every reminder not yet
+sent.
+
+The confirmation, waitlist move and reminder carry the ticket, the
+check-in code, the waiver accepted, the event's `links` and `links.donate`.
+Times are written in the time zone of the event's location, with the zone
+named.
+
+An email that cannot be sent is logged, and the change it reports still
+stands.
+
+## Add a ticket to a phone's wallet
+
+Pass `wallet.apple`, `wallet.google` or both to offer a ticket that holds a
+place in Apple Wallet and Google Wallet:
+
+```ts
+reservationPlugin({
+  // ...
+  wallet: {
+    apple: {
+      certificate, // PEM
+      key, // PEM
+      passTypeIdentifier: 'pass.org.example.ticket',
+      teamIdentifier: 'ABCDE12345',
+    },
+    google: {
+      issuerId: '3388000000000000000',
+      serviceAccount: { clientEmail, privateKey },
+    },
+    logo: '/path/to/logo.svg',
+  },
+})
+```
+
+- Apple needs a Developer Program membership in your organization's name,
+  and a Pass Type ID certificate exported with its key. `keyPassphrase` is
+  the key's passphrase, if it has one.
+- Google needs an issuer account in the Google Pay & Wallet Console, and a
+  service account it has given access.
+- `wallet.logo` and `wallet.icon` are SVG or PNG files on disk. The icon
+  defaults to the logo.
+
+Apple's WWDR G4 intermediate certificate ships with the plugin
+(`APPLE_WWDR_G4`). For a certificate issued under another one, set
+`wallet.apple.wwdr`.
+
+| Endpoint                                            | What it does                                                     |
+| --------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET /api/registrations/ticket/:code/wallet/apple`  | Returns a signed `.pkpass`                                       |
+| `GET /api/registrations/ticket/:code/wallet/google` | Redirects to Google's save page, with the ticket in a signed JWT |
+| `GET /api/registrations/wallet/icon`                | The pass's icon                                                  |
+| `GET /api/registrations/wallet/badge/:wallet`       | Each wallet's "Add to" badge                                     |
+
+The two pass endpoints admit the ticket link's key, the owner or staff,
+and only while the registration holds a place. `walletLinks` from `/server`
+gives a page the links. A saved pass does not change after the booking
+does, so check-in refuses a cancelled ticket whatever the phone shows. The
+badges are Apple's and Google's artwork, used under their guidelines and
+not under the package's license.
+
+## Check people in
+
+Check-in is a page on your site for the staff who work it.
+`checkInEventsOf(req)` from `/server` lists the events the reader can check
+people in at. `checkInOf(req, { code, key, view })` returns what a code
+opens: an event's list, a registration's check-in screen or its ticket.
+Each returns `NotFound` to someone who may not see it. `checkInPath`,
+`eventCheckInPath` and `ticketPath` from `/lib` build the paths.
+
+Staff check guests in at an event when `checkInGuestsAt` holds at its
+location, narrowed to the event's `checkInStaff` if it names anyone. The
+location's event coordinators and `manageBookings` can always check guests
+in.
+
+| Endpoint                                            | What it does                                                                                             |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `GET /api/registrations/ticket/:code/check-in`      | Returns a registration as check-in sees it. `ticketCodeFromScan` from `/lib` reads a code from a scanner |
+| `POST /api/registrations/:id/check-in`              | Adds a `checkIns` row per person and session, with the staff member and the time                         |
+| `DELETE /api/registrations/:id/check-in/:checkInId` | Undoes one check-in                                                                                      |
+| `POST /api/registrations/:id/check-in-payment`      | Records a payment: an amount in the smallest unit, a `method` and a `reference`                          |
+| `POST /api/registrations/:id/check-in-waiver`       | Records that the guest accepted the waiver at check-in, with the staff member as witness                 |
+| `POST /api/registrations/walk-in`                   | Registers someone at the door as a guest, placed like any registration                                   |
+
+The registration's status follows its check-ins: `attended` while it has
+one, and `confirmed` again when the last is undone. A payment's `method` is
+`cash`, `check`, `card`, `zelle`, `paypal` or `other`. A check must have a
+`reference`, and more than is owed is refused.
+
+Check-in opens `checkInOpensMinutesBefore` a session: 60 minutes by
+default, or the event's own setting. Before that, the endpoint refuses. A
+registration that holds no seat is refused, with its status. Each write
+runs under the registration's row lock, so two staff members acting at once
+take turns.

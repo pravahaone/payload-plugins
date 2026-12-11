@@ -1,16 +1,22 @@
 # @pravahaone/payload-content
 
-Editorial content for a Payload 4 site: `pages` built from blocks in a
-tree with a stored path, `posts` of several kinds under `tags`,
-`legal-documents` with a version that triggers re-acceptance, the
-`header` and `footer` globals with a mega menu, notices and a promo
-card, a quick-search endpoint, and the redirects, SEO and form-builder
-integrations a site needs. Beside the plugin, a site tier for a Next.js
-app: the header and footer, rich text, the blocks, heros and listing
-views, the search UI and the staff bar, built on a headless tier of
-providers and hooks. It is a Payload plugin in the shape of the
-first-party ones: your app installs it, passes what it holds,
-and generates its own types and migrations.
+A Payload plugin for a site's editorial content: pages built from blocks,
+posts, legal documents, the header and footer, photo albums, forms, search,
+redirects and SEO. Other plugins can add blocks, listings and search
+entries to it.
+
+- `pages` in a tree, each with its full path stored, built from blocks
+- `posts` of three kinds, filed under nested `tags`, with a byline
+- `legal-documents` with versions, and a check of their text against your
+  config
+- `header` and `footer` globals, with menu panels and notices
+- Photo `albums` with access per album and per photo, and a review before
+  publishing
+- Editorial records: biographies, places, facilities, timeline entries and
+  quotes
+- Payload's form builder, redirects, search and SEO plugins, set up to work
+  with the above
+- Drafts on every collection, and one permission that decides who publishes
 
 ## Install
 
@@ -18,37 +24,29 @@ and generates its own types and migrations.
 pnpm add @pravahaone/payload-content
 ```
 
-The plugin depends on `@pravahaone/payload-fields` for the link, address
-and phone fields, on `@pravahaone/shared` for its Payload-free utilities,
-and on `@pravahaone/payload-messaging` for the mail renderers; all come
-with it. `payload` is a peer, and so are Payload's own
-`@payloadcms/plugin-form-builder`, `@payloadcms/plugin-redirects`,
+`payload`, `react` and `react-dom` are peer dependencies, and so are
+Payload's `@payloadcms/plugin-form-builder`, `@payloadcms/plugin-redirects`,
 `@payloadcms/plugin-search`, `@payloadcms/plugin-seo`,
 `@payloadcms/richtext-lexical`, `@payloadcms/transformer-sharp`,
-`@payloadcms/translations` and `@payloadcms/ui`: your app's copies,
-in the range `peerDependencies` names, at the one version Payload
-releases them at and checks at boot. `next` and `next-intl` are optional
-peers, needed by the page tier alone.
-
-The module's sections are in `@pravahaone/next/content`, the binding to
-Next.js, so an app that installs the plugin alone
-takes none of their libraries.
+`@payloadcms/translations` and `@payloadcms/ui`. `next`, `next-intl` and
+`@tanstack/react-query` are needed only by the code your Next.js pages use.
+Your app brings its upload collection (`media`) and its auth collection
+(`users`).
 
 ## Use
+
+`content()` returns a list of plugins, so spread it:
 
 ```ts
 import { buildConfig } from 'payload'
 
 import {
-  contentPlugin,
-  editorialRecords,
-  formBuilder,
-  seo,
+  content,
+  searchIndex,
   type Permission,
 } from '@pravahaone/payload-content'
 
-// Your app's own rules, written as Payload's ecommerce template writes one:
-// here, users whose `roles` hold one of these.
+// Your app's own rules: here, users whose `roles` hold one of these.
 const hasRole =
   (...roles: string[]): Permission =>
   ({ req }) =>
@@ -64,220 +62,160 @@ const isEditor = hasRole('admin', 'editor')
 export default buildConfig({
   // ...
   plugins: [
-    contentPlugin({
+    ...content({
       access: {
+        addPhotos: isEditor,
+        authorPosts: hasRole('admin', 'editor', 'author'),
         manageAlbums: isEditor,
-        manageHeaderAndFooter: isEditor,
         manageForms: isEditor,
-        updateLegalDocuments: isAdmin,
+        manageHeaderAndFooter: isEditor,
+        manageLegalDocuments: isAdmin,
         managePages: isEditor,
         managePosts: isEditor,
         manageRedirects: isEditor,
         manageTags: isEditor,
-        addPhotos: isEditor,
         publishContent: isEditor,
-        manageLegalDocuments: isAdmin,
-        authorPosts: isEditor,
         reindexSearch: isAdmin,
+        updateLegalDocuments: isAdmin,
       },
-      notify: { legal: () => ['legal@example.org'] },
+      notify: { legal: () => ['legal@example.com'] },
       preview: { secret: process.env.PREVIEW_SECRET },
-      slugs: { pages: 'sections', places: 'sites' },
     }),
-    editorialRecords({ access: { write: isEditor } }),
-    formBuilder,
-    seo,
+    searchIndex,
   ],
 })
 ```
 
-The plugin installs `pages`, `posts`, `tags`, `legal-documents`,
-`albums` and `album-photos`, the `header` and `footer` globals and the
-`/api/quick-search` and `/api/form-suggestions` endpoints,
-and merges its panel strings under the `content` translation namespace,
-each string overridable from `config.i18n.translations`. The form block
-points at `@payloadcms/plugin-form-builder`'s `forms`, the pages carry
-`@payloadcms/plugin-seo`'s meta tab, and the editorial records
-(biographies, places, facilities, timeline entries and quotes) are a plugin of
-their own,
-`editorialRecords`, installed beside it, which takes its slugs from the
-content plugin's. Every collection and global is installed under your
-app's slug where `slugs` gives one, and everything the plugin reads goes
-through that map. Nothing
-is read from the environment: an app passes its preview secret as
-`preview: { secret: process.env.PREVIEW_SECRET }`.
+`content()` lists `contentPlugin`, a last plugin that completes what
+other plugins registered, `editorialRecords`, and the `redirects`, `seo`
+and `formBuilder` integrations. Each sets its own order, so the order of
+the `plugins` list does not matter.
 
-Once every plugin has run, the plugin widens every link and every
-"addressed" relationship to the collections that have a site path
-(`registerAfterPlugins`), so a menu row or a button can point at whatever
-another plugin registered as listable. This is by design, not a
-leftover: a link field lists `pages` and `posts` in its config and more
-at boot.
-
-After installing, generate your app's types and a migration:
+Then generate your app's types and create a migration:
 
 ```sh
 pnpm payload generate:types
 pnpm payload migrate:create
 ```
 
-No migration ships in the package.
-
-## Jobs
-
-| Task                              | Queue     | When                                                                                                                                                       |
-| --------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contentDeleteExpiredSubmissions` | `default` | Daily at 03:30: deletes the submissions their forms keep no longer.                                                                                        |
-| `contentRefreshLegalDocuments`    | `default` | With `legal.policy` only, hourly at :20: drafts anew a published legal document that states a value since changed, and mails whoever keeps the legal text. |
-
-Payload runs a task only when your app runs its job queue: `GET
-/api/payload-jobs/run` on a schedule, which also queues the scheduled
-tasks, with `allQueues=true` where messaging's `mail` queue is in use.
-Payload's run endpoint admits only the panel's users by default, so a cron
-that calls it needs `jobs.access.run` (a secret it sends, checked there).
+No migration ships in the package. Two tasks run on a schedule, so run
+your app's job queue. See [Jobs](https://pravahaone.github.io/payload-plugins/docs/content#jobs).
 
 ## Options
 
-Every option but `access` and `notify` is optional; the default is what
-an unconfigured app gets.
+`access` and `notify` are required. Every other option is optional. The
+plugin reads nothing from the environment.
 
-| Option                                                                                                                                                                                                                                                  | Type                                                            | Default                                              | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `access.managePages`, `.managePosts`, `.authorPosts`, `.publishContent`, `.manageTags`, `.manageForms`, `.manageRedirects`, `.manageHeaderAndFooter`, `.updateLegalDocuments`, `.manageLegalDocuments`, `.manageAlbums`, `.addPhotos`, `.reindexSearch` | `({ req }) => boolean`                                          | required                                             | Your app's staff permissions, one per kind of work. An author changes the posts they are listed on whatever they say. Publishing a page, a post, an album or a legal document, and an editorial record where `content()` installs them, is `publishContent`'s, gated on `_status` as Payload's drafts document: without it one saves drafts, and neither changes nor removes a published one. A Pravaha site passes `fromRoles(CONTENT_PERMISSIONS)`.                                                                                                        |
-| `access.audiences`, `access.inAudience`                                                                                                                                                                                                                 | `(config) => Audience[]`, `({ audience, req }) => boolean`      | none                                                 | The groups an album or a photo may be walled to besides `public` and `member`, and whether the request's person is in one. A Pravaha site spreads `audiencesByRoles` beside its permissions.                                                                                                                                                                                                                                                                                                                                                                 |
-| `notify.legal`                                                                                                                                                                                                                                          | `({ payload, req }) => string[]`                                | required                                             | Who is told, by address, that a published legal document no longer says what is so; `() => []` tells nobody. A Pravaha site passes `holdersOf(CONTENT_PERMISSIONS.updateLegalDocuments)`.                                                                                                                                                                                                                                                                                                                                                                    |
-| `overrides.pages`, `overrides.posts`, `overrides.tags`, `overrides.legalDocuments`, `overrides.albums`, `overrides.albumPhotos`                                                                                                                         | `RecordCollectionOverride`                                      | none                                                 | `({ defaultCollection }) => CollectionConfig`, as Payload's ecommerce plugin and the reservation plugin take: the plugin's own collection in, as your app would have it out, a field or a hook added by spreading the plugin's own (`fields: [...defaultCollection.fields, { name: 'reviewedBy', type: 'text' }]`). What the override returns is the collection: one that drops a field or a hook the plugin set loses what it did. The slug stays; a renamed one is refused at boot. The editorial records' are `records.overrides`; the globals take none. |
-| `revalidate`                                                                                                                                                                                                                                            | `{ path(path), tag(tag) }`                                      | none                                                 | How your app refreshes what it cached of a page that changed: the plugin works out the paths, in every locale, and the tags, and calls these. None purges nothing. A Next.js app passes `nextRevalidate` from `@pravahaone/next/revalidate`.                                                                                                                                                                                                                                                                                                                 |
-| `albums.staticDir`                                                                                                                                                                                                                                      | `string`                                                        | Payload's own, the slug beside the working directory | Where the album photos are kept when no storage adapter claims them. Keep it outside anything the site serves as it is: a photo is read only through the file route and its wall.                                                                                                                                                                                                                                                                                                                                                                            |
-| `albums.transformer`                                                                                                                                                                                                                                    | `boolean`                                                       | `true`                                               | Whether the module adds a Sharp transformer over the album photos (re-encoded without their metadata, their variants made). Off only where your app's own transformer drives them.                                                                                                                                                                                                                                                                                                                                                                           |
-| `byline.posts`                                                                                                                                                                                                                                          | `'linked' \| 'printed' \| 'mixed'`                              | `'linked'`                                           | How a post credits its authors: `linked`, each a biography (`byline`); `printed`, names typed as they are shown (`printedByline`), with no record behind them; `mixed`, both, the printed names after the linked ones. The mode decides which fields the post has; neither is required. A site that keeps no biographies takes `printed`. `bylineNames` and `formatByline` from `./lib` read either. Changing it adds or drops a field, so it takes a migration.                                                                                             |
-| `captcha.verify`                                                                                                                                                                                                                                        | `(token, action) => Promise<{ ok, reason? }>`                   | none                                                 | Your app's captcha check on a form submission from a visitor who is not signed in, given the token and the action `form`; `ok: false` refuses. None: the challenge is not enforced. A Pravaha site passes `turnstileCaptcha(…).verify` from `@pravahaone/core/captcha`, Turnstile on `TURNSTILE_SECRET_KEY`.                                                                                                                                                                                                                                                 |
-| `legal.policy`                                                                                                                                                                                                                                          | `(config) => { features, values }`                              | none                                                 | What a legal text may promise and cover, by name: each value a setting decides, each feature a setting turns on and the document types that must cover it. With it the legal documents carry feature tags, fill the values at each save and check their text against both; without it, none of these. A Pravaha site passes `policyOf` from `@pravahaone/core/plugin`.                                                                                                                                                                                       |
-| `reservedPathOwner`                                                                                                                                                                                                                                     | `(config, path) => string \| undefined`                         | none                                                 | The module serving a site path your app keeps for it, by name: a page or a redirect cannot take that path. None reserves the module's own paths alone. A Pravaha site passes `reservedPathOwner` from `@pravahaone/core/plugin`.                                                                                                                                                                                                                                                                                                                             |
-| `site.identity`                                                                                                                                                                                                                                         | `(payload, locale) => Promise<{ name?, description?, image? }>` | none                                                 | The site's identity in a language, which a page's title, description and share image fall back to; the SEO title generator writes the name after a document's title. None, or a read that fails: the title alone, no description, no default image. A Pravaha site passes `siteIdentityOf` from `@pravahaone/core/plugin`.                                                                                                                                                                                                                                   |
-| `map`                                                                                                                                                                                                                                                   | `{ style?, darkStyle? }`                                        | OpenFreeMap's Positron and its dark style            | The listing block's base map: a style URL, and a dark one; a dark style of the default's comes only with the default style, and `darkStyle: null` draws none.                                                                                                                                                                                                                                                                                                                                                                                                |
-| `preview.secret`                                                                                                                                                                                                                                        | `string`                                                        | none                                                 | The secret a preview link carries and the preview route checks, so a draft is shown only to the panel's own link. None: preview links carry no secret and a route that requires one refuses them.                                                                                                                                                                                                                                                                                                                                                            |
-| `records`                                                                                                                                                                                                                                               | `EditorialRecordsOptions`                                       | `{}`                                                 | The editorial records' options less their access, which is the module's, and their slugs, which are `slugs`': `overrides`; `kinds`, your app's kinds of place and of facility (`{ icon, label, value }`, the label a plain string or a `content:` key your app words) in place of `PLACE_KINDS` and `FACILITY_KINDS`; and `languages`, what a name in its own script and a quote's original may be marked in (`{ label, value }`), none by default, which adds neither language field. Pass the same to `editorialRecords`.                                  |
-| `slugs`                                                                                                                                                                                                                                                 | `Partial<ContentSlugs>`                                         | `CONTENT_SLUGS`                                      | The slug of each collection and global the plugin installs, the forms' among them, and of the two collections it reaches for (`media`, `users`), where your app's differ. `editorialRecords` takes its slugs from here.                                                                                                                                                                                                                                                                                                                                      |
+| Option                                                                                                                                                                                                                                                  | Type                                                            | Default                                              | Description                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `access.managePages`, `.managePosts`, `.authorPosts`, `.publishContent`, `.manageTags`, `.manageForms`, `.manageRedirects`, `.manageHeaderAndFooter`, `.updateLegalDocuments`, `.manageLegalDocuments`, `.manageAlbums`, `.addPhotos`, `.reindexSearch` | `({ req }) => boolean`                                          | required                                             | Who may do each kind of work. Each must return `true` or `false`, not a promise. `publishContent` decides who publishes pages, posts, albums, legal documents and editorial records; without it, a person saves drafts only. See [Decide who publishes](https://pravahaone.github.io/payload-plugins/docs/content#decide-who-publishes). A Pravaha site passes `fromRoles(CONTENT_PERMISSIONS)`. |
+| `access.audiences`, `access.inAudience`                                                                                                                                                                                                                 | `(config) => Audience[]`, `({ audience, req }) => boolean`      | none                                                 | The groups an album or a photo can be restricted to besides `public` and `member`, and whether the request's person is in one. A Pravaha site passes `audiencesByRoles`.                                                                                                                                                                                                                         |
+| `notify.legal`                                                                                                                                                                                                                                          | `({ payload, req }) => string[]`                                | required                                             | The email addresses told when a published legal document no longer matches your config. Return `[]` to tell nobody. A Pravaha site passes `holdersOf(CONTENT_PERMISSIONS.updateLegalDocuments)`.                                                                                                                                                                                                 |
+| `overrides.pages`, `overrides.posts`, `overrides.tags`, `overrides.legalDocuments`, `overrides.albums`, `overrides.albumPhotos`                                                                                                                         | `RecordCollectionOverride`                                      | none                                                 | `({ defaultCollection }) => CollectionConfig`, as in Payload's ecommerce plugin. Return the collection with your changes, spreading the plugin's fields and hooks. The slug cannot change. The editorial records take `records.overrides`; the globals take none.                                                                                                                                |
+| `revalidate`                                                                                                                                                                                                                                            | `{ path(path), tag(tag) }`                                      | none                                                 | Called with each path, in every locale, and each tag to refresh when content changes. Without it, nothing is refreshed. In Next.js, call `revalidatePath` and `revalidateTag` from these.                                                                                                                                                                                                        |
+| `albums.staticDir`                                                                                                                                                                                                                                      | `string`                                                        | Payload's own, the slug beside the working directory | Where album photos are stored when no storage adapter handles them. Keep it outside any folder the site serves directly: a photo is read only through Payload's file route and its access rule.                                                                                                                                                                                                  |
+| `albums.transformer`                                                                                                                                                                                                                                    | `boolean`                                                       | `true`                                               | Whether the plugin adds a Sharp transformer that re-encodes album photos without their metadata and makes their sizes. Turn it off only if your own transformer handles them.                                                                                                                                                                                                                    |
+| `byline.posts`                                                                                                                                                                                                                                          | `'linked' \| 'printed' \| 'mixed'`                              | `'linked'`                                           | How a post credits its authors: `linked` to biographies (`byline`), `printed` as typed names (`printedByline`), or `mixed`, both. Changing it adds or removes a field, so it needs a migration.                                                                                                                                                                                                  |
+| `captcha.verify`                                                                                                                                                                                                                                        | `(token, action) => Promise<{ ok, reason? }>`                   | none                                                 | Checks a captcha on a form submission from a visitor who is not signed in. It gets the token and the action `form`, and refuses with `ok: false`. Without it, there is no captcha check. A Pravaha site passes `turnstileCaptcha(…).verify`.                                                                                                                                                     |
+| `legal.policy`                                                                                                                                                                                                                                          | `(config) => { features, values }`                              | none                                                 | The values and features your config decides, which legal documents must state and cover. With it, documents fill the values at each save and are checked against both. See [Check legal text against your config](https://pravahaone.github.io/payload-plugins/docs/content/legal-documents#check-legal-text-against-your-config).                                                               |
+| `reservedPathOwner`                                                                                                                                                                                                                                     | `(config, path) => string \| undefined`                         | none                                                 | Names the plugin that serves a path, so no page or redirect can take it. Without it, only the plugin's own paths are reserved.                                                                                                                                                                                                                                                                   |
+| `site.identity`                                                                                                                                                                                                                                         | `(payload, locale) => Promise<{ name?, description?, image? }>` | none                                                 | Your site's name, description and share image in a language. A page's title, description and share image fall back to it, and the SEO title adds the name after a document's title. Without it, the title stands alone.                                                                                                                                                                          |
+| `map`                                                                                                                                                                                                                                                   | `{ style?, darkStyle? }`                                        | OpenFreeMap's Positron and its dark style            | The listing block's map style URL, and a dark one. `darkStyle: null` uses one style for both.                                                                                                                                                                                                                                                                                                    |
+| `preview.secret`                                                                                                                                                                                                                                        | `string`                                                        | none                                                 | The secret a preview link carries, which your preview route checks. Without it, preview links carry no secret.                                                                                                                                                                                                                                                                                   |
+| `records`                                                                                                                                                                                                                                               | `EditorialRecordsOptions`                                       | `{}`                                                 | The editorial records' `overrides`, `kinds` (your kinds of place and facility) and `languages` (what a name in its own script and a quote's original are marked in; none by default, and with none those two fields are not added). Pass the same to `editorialRecords` if you list it yourself.                                                                                                 |
+| `slugs`                                                                                                                                                                                                                                                 | `Partial<ContentSlugs>`                                         | `CONTENT_SLUGS`                                      | Your slug for each collection and global the plugin installs, and for the two it reads (`media`, `users`), where they differ.                                                                                                                                                                                                                                                                    |
 
-## What an app reads
+## Example
 
-`contentOptions(payload)` is the resolved options, for a route that
-checks the preview secret, and `contentSlugsOf(payload)` the slugs the
-collections answer to; `postKindsOf(payload)` (`./server`) is the
-kinds a post may be. `CONTENT_BLOCKS` (`contentBlocks(slugs)` under an
-app's slugs) and `CONTENT_PATHS` name what the plugin offers and
-reserves; `CONTENT_PERMISSIONS` what a Pravaha site passes to `fromRoles`.
-The field factories
-(`link`, `linkGroup`, `optionalLink`, `social`, `metaGroup`, `metaTab`,
-`hero`, `bylineFields`) are for a collection your app composes itself,
-`hero` given the slugs, `bylineFields` a byline mode; `redirects`,
-`seo` and `formBuilder` are the integrations, configured, for an app to
-list beside the plugin.
+Add a field and a hook to `posts`, as the plugin's standalone test app does.
+Spread the plugin's own, so its fields and hooks keep working:
 
-Content keeps the registries other plugins write to, in the light
-`./registries` entry: `registerBlocks`
-offers a plugin's blocks in named sets (`page`, `post`, `footer`, `panel`,
-or one of its own) and `blockSet` is what a blocks field reads;
-`registerListable` and `addListableFilters` declare what the listing block
-may show and how a listing narrows (`listableOf`, `listableEntry`,
-`viewsFor` read them); `registerListingVariants` names a view's further
-looks, which an app draws in its renderers; `registerSearchable` and `registerSearchAccess`
-declare what the search index holds and which of its walls a reader
-passes (`searchableOf`, `searchAccessPassedBy`). They are kept on
-`config.custom`, so a plugin registers in any order, and `content()`'s
-closing plugin completes the listing block and checks the block sets once
-every other plugin has run.
+```ts
+content({
+  // ...
+  overrides: {
+    posts: ({ defaultCollection }) => ({
+      ...defaultCollection,
+      fields: [
+        ...defaultCollection.fields,
+        { name: 'reviewedBy', type: 'text' },
+      ],
+      hooks: {
+        ...defaultCollection.hooks,
+        beforeChange: [
+          ...(defaultCollection.hooks?.beforeChange ?? []),
+          ({ data }) => ({
+            ...data,
+            reviewedBy: data.reviewedBy?.trim() || null,
+          }),
+        ],
+      },
+    }),
+  },
+})
+```
 
-## Subpaths
+A field you add needs its own migration.
 
-| Import                                                   | Runs in | Holds                                                                                                                                                                                                                                                                   |
-| -------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-content`                            | server  | `contentPlugin`, the options, the field factories, the redirects rules, the search index plugin                                                                                                                                                                         |
-| `@pravahaone/payload-content/records`                    | server  | `editorialRecords`, its options and kinds, `facilityField`, `dateWithPrecisionField`                                                                                                                                                                                    |
-| `@pravahaone/payload-content/search`                     | server  | The index and the two queries the palette and the search page run                                                                                                                                                                                                       |
-| `@pravahaone/payload-content/registration`               | server  | What an app registering the module with its platform reads: the options, `CONTENT_PATHS`, `legalNudges`, `fillLegalFeatures`, `formRetention`                                                                                                                           |
-| `@pravahaone/payload-content/registries`                 | server  | The registries other plugins write to and read back (`registerBlocks`, `registerListable`, `registerSearchable` and their readers), without the rest of the plugin                                                                                                      |
-| `@pravahaone/payload-content/preview`                    | server  | `generatePreviewPath` on its own: the preview route's URL for a document                                                                                                                                                                                                |
-| `@pravahaone/payload-content/roles`                      | either  | `CONTENT_PERMISSIONS`: the capability that answers each permission, for a Pravaha site's `fromRoles`                                                                                                                                                                    |
-| `@pravahaone/payload-content/client`                     | admin   | The panel's row labels, the poster button, the legal policy check and the listing's registry select, by import-map path                                                                                                                                                 |
-| `@pravahaone/payload-content/rsc`                        | admin   | The legal documents' two labels, which the panel renders on the server, by import-map path                                                                                                                                                                              |
-| `@pravahaone/payload-content/email`                      | server  | The mail looks for the blocks a newsletter body may carry                                                                                                                                                                                                               |
-| `@pravahaone/payload-content/types`                      | either  | `Page`, `Post`, `Header`, `Footer`, the block and hero types: your app's generated types where it has them, the plugin's fallbacks where not                                                                                                                            |
-| `@pravahaone/payload-content/lib`                        | either  | Pure functions: the site paths (an album's among them), the feed, the search hit and its grouping, the byline's names (`bylineNames`, `formatByline`) and its modes (`bylineMode`), the structured data, the saying a quote's renderer is handed (`Saying`, `sayingOf`) |
-| `@pravahaone/payload-content/messages`                   | either  | `contentMessages(locale)`: the site tier's next-intl strings, also shipped as JSON in `messages/`                                                                                                                                                                       |
-| `@pravahaone/payload-content/api`                        | browser | The requests: `submitForm`, `exitPreview`, `quickSearch` and `pageSuggestions`, plain functions with no React                                                                                                                                                           |
-| `@pravahaone/payload-content/client/react`               | browser | The headless tier: `SiteProvider` and `useSite`, the edit target, `useQuickSearch` and `usePageSuggestions` over `./api`, no markup                                                                                                                                     |
-| `@pravahaone/payload-content/server`                     | server  | `contentServer(getPayload)`: the cached readers, the metadata, the feeds and the `Redirects` component a Next.js route mounts; the album readers, per request                                                                                                           |
-| `@pravahaone/payload-content/server/listing`             | server  | The listing block's read on its own, for the section that runs it                                                                                                                                                                                                       |
-| `@pravahaone/payload-content/server/saying`              | server  | The quote block's read of its record on its own, for the section that runs it                                                                                                                                                                                           |
-| `@pravahaone/payload-content/translations/languages/all` | either  | The panel's strings by Payload's language code (`translations`), each a Payload `Language`, and their types for an app's `useTranslation`, `ContentTranslations` and `ContentTranslationKeys`                                                                           |
-| `@pravahaone/payload-content/translations/languages/*`   | either  | One language's table (`enTranslations`, `esTranslations`, …) and its `Language` (`en`, `es`, …), to extend or reword as Payload's i18n documentation does its own                                                                                                       |
+## With other plugins
 
-An app that renamed the collections passes the same `slugs` to
-`SiteProvider`, which the links the sections draw read to tell a page from
-another document. A section in `@pravahaone/next/content` reaches the plugin
-only through the entries above, never by a relative path, so the registry
-can carry one to a site as a file; `defineRenderers({ blocks, heros,
-listingViews })` is how a site names its own renderers over the
-plugin's.
-
-## In any app
-
-The plugin asks the platform for nothing: a Pravaha site passes
-its permissions, its policy and its reserved paths as any app does, and
-core registers the rest for it. Installed with `content()`, the closing
-plugin completes the registries; `contentPlugin` alone offers its own
-blocks for each set and has no listing block, which lists what the
-modules registered. The albums' walls offer `public`, `member` and
-whatever `access.audiences` names, and their photos carry no alt text
-unless your app gives them one, as Pravaha's alt-text plugin does. The
-module re-encodes the photos with a Sharp transformer of its own
-(`pravaha-content-albums`), which strips their metadata and makes their
-variants; an app whose own transformer drives them sets
-`albums.transformer: false`. A title, a description or a share image falls back
-to the identity your app passes (`site.identity`), and further where it
-passes none. `dev/payload.config.ts` in the source tree is an app of
-its own accounts and uploads with `content()`, and
-`dev/standalone.config.ts` the plugin alone under your app's slugs; their
-suites are what the shape is held to.
-
-## Beside other access plugins
-
-The plugin's rules are its collections' and fields' own `access`: a draft is
-its editors', a page behind an audience is that audience's, and a form's
-submissions are staff's. A plugin that replaces a collection's `access`
-wholesale, as `@shefing/authorization` does, wipes them on an app that
-installs both, and silently: the site still boots, and anyone reads what was
-private. One that composes with the access already there by `and`, as
-`@shefing/abac` and `@payloadcms/plugin-multi-tenant` do, leaves them
-standing.
-
-## Documentation
-
-The guide to this plugin is [apps/docs/content/docs/content.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/content.mdx).
+- **Payload's plugins**: `content()` installs `@payloadcms/plugin-redirects`,
+  `@payloadcms/plugin-seo` and `@payloadcms/plugin-form-builder`, set up for
+  these collections. `searchIndex` installs `@payloadcms/plugin-search`
+  over every collection other plugins register as searchable.
+- **Other `@pravahaone` plugins** add blocks, listings and search entries
+  through `./registries`, as location and publication do. Reservation adds
+  an `event` field to posts and albums.
+- **Fields** (`@pravahaone/payload-fields`) is installed with the plugin
+  and holds its link, address and SEO fields.
+- **Messaging** (`@pravahaone/payload-messaging`) is installed with the
+  plugin and sends its mail.
+- **Access plugins.** The plugin's access rules are its collections' and
+  fields' own `access`. A plugin that replaces a collection's `access`, as
+  `@shefing/authorization` does, removes them without an error, and drafts
+  and private albums become readable. A plugin that adds its rules with
+  `and`, as `@shefing/abac` and `@payloadcms/plugin-multi-tenant` do, keeps
+  them.
 
 ## Tested on
 
-The Payload beta the repository builds and tests against, the lowest
-the range in `peerDependencies` accepts.
+Payload `4.0.0-beta.13`. The peer range is
+`>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5`.
+
+## Limits
+
+- The package renders nothing. Your front end renders blocks, heros,
+  listing views, the header and the footer.
+- Search matches with `like`. It is not a full-text engine.
+- A search in one language does not find a document written only in
+  another.
+- Posts have three kinds: `article`, `announcement` and `report`. There is
+  no option to add more.
+- No legal text is supplied. The documents are yours to write.
+- Album photos have no alt text field unless your app adds one.
+
+## Documentation
+
+- [Guide](https://pravahaone.github.io/payload-plugins/docs/content)
+- [Guide source](https://github.com/pravahaone/payload-plugins/tree/main/apps/docs/content/docs/content)
 
 ## Development
 
-The package is built with `swc` for JavaScript and `tsc` for
-declarations into `dist/`, which is what the tarball carries beside
-`messages/`; in the workspace every subpath resolves to `src/`. `pnpm
-build`, `pnpm check` (that the fallback still matches the dev config's
-generated file, then the types against that file, then against no
-generated file at all: `src/types.fallback.ts` is what stands in, and a
-field the code reads that it lacks fails there),
-`pnpm test:unit`, `pnpm test:int` (needs Postgres; see
-`vitest.int.config.ts`). `pnpm generate:types` writes
-`dev/payload-types.ts`, which is not committed; `pnpm generate:fallback`
-derives `src/types.fallback.ts` from it after the module's collections
-change. The `dev/` Payload apps, the scripts and the suites are not
-published.
+`pnpm build` builds `dist/` with `swc`, and the type declarations with
+`tsc`. In the workspace, every subpath resolves to `src/`.
+
+| Command                  | What it does                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| `pnpm check`             | Checks that `src/types.fallback.ts` is current, then the types with and without the generated types |
+| `pnpm test:unit`         | Runs the unit tests                                                                                 |
+| `pnpm test:int`          | Runs the integration tests; needs PostgreSQL (see `vitest.int.config.ts`)                           |
+| `pnpm generate:types`    | Writes `dev/payload-types.ts`, which is not committed                                               |
+| `pnpm generate:fallback` | Writes `src/types.fallback.ts` from it, after a collection changes                                  |
+
+`dev/payload.config.ts` is a test app with `content()`.
+`dev/standalone.config.ts` runs `contentPlugin` alone under its own slugs.
+The `dev/` apps, the scripts and the tests are not published.
 
 ## License
 
-MIT; see the repository's `LICENSE`.
+MIT. See the repository's `LICENSE.md`.

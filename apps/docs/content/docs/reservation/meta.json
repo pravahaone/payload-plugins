@@ -1,0 +1,4 @@
+{
+  "title": "Reservation",
+  "pages": ["events", "payments", "tickets", "stays", "reference"]
+}

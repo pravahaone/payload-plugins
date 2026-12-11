@@ -90,7 +90,7 @@ const DonationRefunded = ({
 /**
  * Tells a donor that a donation they were sent a receipt for was refunded:
  * in full, and the receipt no longer stands, or in part, and what it stands
- * at now. In the donor's language, signed by the site, as the receipt was.
+ * at now. In English, signed by the site, as the receipt was.
  */
 export const sendDonationRefundEmail = async ({
   donation,

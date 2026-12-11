@@ -1,0 +1,134 @@
+---
+title: "Stays"
+description: "Rooms at your locations, stay requests a coordinator confirms, a bed booked with an event registration, and checking guests in and out"
+---
+
+This page covers stays: a booking of a room at a location for some nights.
+Stays are off by default.
+
+## Turn on stays
+
+Install the [location plugin](/docs/location), pass `stays: true`, and give
+the permissions and recipients that only stays need:
+
+```ts
+reservationPlugin({
+  access: {
+    manageBookings: staff,
+    confirmStays: staff,
+    coordinateEventsAt: staff,
+    coordinateStaysAt: staff,
+    manageEvents: staff,
+    manageLocations: staff,
+    manageStaySetup: staff,
+    stayWithoutCharge: () => false,
+    checkInGuestsAt: staff,
+  },
+  notify: {
+    bookings: () => ['bookings@example.com'],
+    stays: () => ['house@example.com'],
+  },
+  stays: true,
+})
+```
+
+The plugin refuses `stays: true` without the location plugin. Stays use the
+community plugin [`payload-reserve`](https://www.npmjs.com/package/payload-reserve),
+which the plugin installs and sets up. Its collections are renamed:
+
+| Collection     | What it holds                                    |
+| -------------- | ------------------------------------------------ |
+| `stay-rooms`   | Rooms, each at a location                        |
+| `stay-types`   | What can be booked, with its price and waiver    |
+| `schedules`    | `payload-reserve`'s schedules                    |
+| `reservations` | Stays, with the party, purpose, waiver and money |
+
+Each location also gains `selfServiceDeadlineHours`, `guestContact` (whom
+its guests are told to ask) and the waiver settings.
+
+## Take stay requests
+
+Every stay type is flexible: a stay ends when the guest says it will. A
+guest can ask for at most 30 nights.
+
+| Endpoint                         | What it does                                                          |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `GET /api/reservations/houses`   | Lists the locations that take stays, with their stay types and prices |
+| `GET /api/reservations/pricing`  | Returns one stay type's price                                         |
+| `POST /api/reservations/request` | Asks for a stay at a location                                         |
+
+A request places a `pending` stay on a free room at the location. The guest
+gets an acknowledgment, and the `notify.stays` addresses are emailed.
+
+A visitor without an account can ask too, past the captcha, for a stay that
+is free or paid on arrival. They come back with
+`GET /api/reservations/:id/view?key=` and cancel with
+`POST /api/reservations/:id/cancel?key=`. The key is in their emails.
+
+With `deadlines.pendingStayHours` set, the `reservationCancelLapsedStay` job
+cancels a request nobody has confirmed after that many hours. This frees the
+room and tells the guest and the location's staff. A stay booked with a
+registration never lapses.
+
+`payload-reserve`'s own `/reserve/book`, `/reserve/cancel`, `/reserve/hold`
+and `/reserve/hold/release` endpoints are removed, because they would write
+a stay without these checks. Its read endpoints stay. Its notice period is
+set to zero, so the plugin's change deadline is the one that applies.
+
+## Confirm a stay
+
+A coordinator of the room's location, or someone with `confirmStays`,
+confirms a stay. A hook on the collection refuses the confirmation until a
+room is assigned and any waiver is accepted. `guestCount` is worked out
+from the party on every save.
+
+A stay paid `now` is paid after it is confirmed. See
+[Take payment online](/docs/reservation/payments#take-payment-online).
+
+While a member has a stay that has not ended, their account cannot be
+deleted.
+
+## Offer a bed with a registration
+
+An event's `lodging` group offers a bed at its location:
+
+| Field       | What it is                                                      |
+| ----------- | --------------------------------------------------------------- |
+| `offer`     | `none`, `optional` or `required`                                |
+| `stayTypes` | The stay types offered                                          |
+| `nights`    | `fixed` to the event's nights, or `extendable` before and after |
+| `pricing`   | A price of its own, used instead of the stay type's             |
+
+The registrant asks for a bed with `lodging: { requested: true }`, and may
+give `checkIn` and `checkOut` when nights are extendable. A visitor's bed is
+refused when it must be paid online.
+
+The registration is placed as usual, and a `pending` stay is placed on the
+first free room at the location. The stay has `purpose: 'event-attendance'`
+and a copy of the party, and the two are linked (`registrations.reservation`,
+`reservations.registration`). A registration confirmed any other way gets its bed
+from the `reservationBookLinkedStay` job. With no free room, the registration
+stands without a bed and the `notify.stays` addresses are told.
+
+Cancelling the registration cancels its stay. Cancelling the stay alone
+leaves the registration.
+
+## Check guests in and out
+
+The location's stay coordinators and `manageBookings` handle a stay's
+arrival, departure and payment. In these paths, `house` is a location that
+takes stays.
+
+| Endpoint                                            | What it does                                                           |
+| --------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET /api/reservations/house/:house?day=YYYY-MM-DD` | Who arrives, leaves and stays on that day, in the location's time zone |
+| `GET /api/reservations/:id/house`                   | One stay's sheet                                                       |
+| `POST /api/reservations/:id/house/check-in`         | Checks the guest in                                                    |
+| `POST /api/reservations/:id/house/undo-check-in`    | Undoes the check-in                                                    |
+| `POST /api/reservations/:id/house/check-out`        | Checks the guest out and marks the stay `completed`                    |
+| `POST /api/reservations/:id/house/missed`           | Marks the stay `no-show`                                               |
+| `POST /api/reservations/:id/house/payment`          | Records `{ amount, method, reference? }`                               |
+
+A payment beyond what is owed is recorded as a donation, when your app has
+a gift recorder (the donation plugin registers one) and the stay belongs to
+an account.

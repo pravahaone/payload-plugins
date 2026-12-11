@@ -1,35 +1,41 @@
 ---
 title: "Shared"
-description: "The support package the plugins build on: refusals, a small request client, ids and time zones. Not a plugin."
+description: "Helpers the Payload plugins share: a request client, refusals, time zones and plugin order"
 ---
 
-`@pravahaone/shared` is not a plugin and adds nothing to a Payload config. It
-holds the helpers the plugins of the family have in common, so each can be
-installed without the others. It comes with every package but
-[fields](/docs/fields) as a dependency, and most apps never import it. The one thing an app may need from it is the
-request client's setup, below. The exports are listed in the
-[API reference](/docs/reference/api/shared).
+`@pravahaone/shared` holds the helpers the plugins have in common, so each
+can be installed without the others. It is not a plugin and adds nothing to
+a Payload config. Every plugin but [fields](/docs/fields) installs it as a
+dependency, and most apps never import it.
 
-## Set it up
+This page covers what an app may need from it:
 
-There is nothing to install by hand: a plugin that needs it brings it. To
-import it yourself:
+- [Point the request client at your API](#point-the-request-client-at-your-api)
+- [Read a refusal](#read-a-refusal)
+- [Set the site's time zone and country](#set-the-sites-time-zone-and-country)
+- [Write without side effects](#write-without-side-effects)
+- [Place a plugin of your own](#place-a-plugin-of-your-own)
+
+## Installation
+
+A plugin that needs the package brings it. To import it yourself:
 
 ```sh
 pnpm add @pravahaone/shared
 ```
 
-`payload` (Payload 4) and `@date-fns/tz` are optional peers, needed only by
-the entries that load them.
+`payload` and `@date-fns/tz` are optional peer dependencies, needed only by
+the entries that load them. See [Entry points](#entry-points).
 
 ## Point the request client at your API
 
-The browser-side requests of the plugins (for example
-[profile](/docs/profile)'s `./api` and its hooks) go through this package's
-`send` and `read`. They call `/api` and send the browser's own language
-unless the page says otherwise. Call `configureRequests` once on the client,
-before the first request, when your config sets a different `routes.api`, or
-to have Payload and Better Auth word their answers in the page's language:
+The plugins' browser code (for example [profile](/docs/profile)'s `./api`
+and its hooks) sends its requests through this package's `send` and `read`.
+By default they call `/api` and send the browser's own language.
+
+Call `configureRequests` once in the browser, before the first request, if
+your config sets another `routes.api`, or to have Payload and Better Auth
+answer in the page's language:
 
 ```ts
 'use client'
@@ -39,37 +45,82 @@ import { configureRequests } from '@pravahaone/shared'
 configureRequests({ apiRoute: '/api', language: 'es' })
 ```
 
-`language` is the Payload language code of the page's locale; it is sent as
-`Accept-Language`, and `requestLanguage()` reads it back for another client
-to send the same. Profile's Better Auth client does.
+`language` is the Payload language code of the page's locale. It is sent as
+`Accept-Language`. `requestLanguage()` returns it, so another client can
+send the same. The setting is one for the whole page, not one per request.
 
 ## Read a refusal
 
-`send(path, method, body?)` answers an `Outcome`: `{ ok: true, result }`, or
-`{ ok: false, refused }` with the body the server refused with. A network
-failure throws. A plugin's endpoint refuses with a message key rather than a
-sentence; `refusalMessage({ body, fallback, t })` words it with the page's
-translator, or gives the fallback, and `refusalOf(body)` reads the refusal
-itself. `FormRefusal` and `formError` show a form's refusal.
+The plugins' endpoints refuse with a message key, not a sentence, so the
+page can show the refusal in its own language.
+
+- `send(path, method, body?)` returns an `Outcome`: `{ ok: true, result }`,
+  or `{ ok: false, refused }` with the body of the refusal. A network
+  failure throws.
+- `refusalMessage({ body, fallback, t })` turns the refusal into a sentence
+  with the page's translator, or returns `fallback`.
+- `refusalOf(body)` reads the refusal itself.
+- `FormRefusal` and `formError` show a form's refusal.
+
+In an endpoint of your own, `refuse(status, key, message)` from `./payload`
+builds the same kind of refusal.
+
+## Set the site's time zone and country
+
+Plugins write dates, times and amounts for people. They read two settings
+from your Payload config:
+
+| Setting                           | What it does                                                                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `admin.timezones.defaultTimezone` | The site's time zone. A time is shown in the account's zone, else the browser's, else this one, else UTC. `readerZone` and `siteZoneOf` read it. |
+| `admin.custom.country`            | An ISO 3166-1 country code, such as `GB`. Dates and amounts are written for that country: English in `GB` is written as `en-GB`.                 |
+
+`formattingLocale(language, country)` returns the locale a plugin formats
+with, and `siteCountryOf(payload)` reads the country. A shown time always
+names its zone (`formatDateTime`, `formatDateTimeRange`).
+
+## Write without side effects
+
+A seed or an import writes documents and wants nothing else to happen. Pass
+`context: { disableSideEffects: true }` to the
+[Local API](https://payloadcms.com/docs/local-api/overview). Every plugin's
+hooks then skip cache purges, machine translation, newsletter issues and
+ePub builds. A hook that must still send an email, such as a registration's
+confirmation, still sends it.
+
+Each hook also honors its own older key, which works alone:
+`disableRevalidate`, `disableAutoTranslate`, `newsletterSkip` and
+`publicationSkip`. A hook of your own reads both with
+`sideEffectsDisabled(req.context, ownKey)`.
+
+## Place a plugin of your own
+
+Each plugin sets Payload's `order`, so the order of your `plugins` list does
+not matter. `PLUGIN_ORDER` from `./payload` holds the values, so a plugin of
+your own can run before or after them:
+
+| Key         | Value | Runs                                                                                        |
+| ----------- | ----- | ------------------------------------------------------------------------------------------- |
+| `delivery`  | -60   | Messaging: the email adapter and the text-message service                                   |
+| `accounts`  | -55   | Profile: the users collection                                                               |
+| `payments`  | -50   | Payment: the Stripe customer on users, the payments inbox                                   |
+| `content`   | 0     | Content, beside plugins that set no order                                                   |
+| `onContent` | 10    | Plugins that add to content's collections: location, publication                            |
+| `onPlaces`  | 20    | Plugins that belong to a location and an account: donation, reservation, store              |
+| `onModules` | 30    | Plugins that email other plugins' documents: subscription                                   |
+| `overAll`   | 100   | Plugins that read every other plugin's collections: translate, and content's search and SEO |
+
+Content adds a last plugin at `contentClosing`, after every other, to read
+what each plugin registered.
 
 ## Entry points
 
-| Import | Needs | Holds |
-| --- | --- | --- |
-| `@pravahaone/shared` | nothing | The request client (`send`, `read`, `configureRequests`, `requestLanguage`, `Outcome`), refusals, `idOf`, `formatDateTime`, `formatDateTimeRange`, reader and site zones |
-| `./payload` | `payload` | The server's half: `refuse`, `refusalResponse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `mergeTranslations`, `PLUGIN_ORDER`, `requirePermissions`, tokens, `createStampPublicIdHook` and more |
-| `./zones` | `@date-fns/tz` | A day and a clock time in a zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`) |
+| Import                       | Needs          | Holds                                                                                                                                                                                                                 |
+| ---------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/shared`         | nothing        | The request client (`send`, `read`, `configureRequests`, `requestLanguage`, `Outcome`), refusals, `idOf`, `formatDateTime`, `formatDateTimeRange`, time zones, `formattingLocale`, `siteCountryOf`                    |
+| `@pravahaone/shared/payload` | `payload`      | `refuse`, `refusalResponse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `withOverride`, `mergeTranslations`, `PLUGIN_ORDER`, `requirePermissions`, tokens, `createStampPublicIdHook` and more |
+| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`)                                                                                                                    |
 
-The main entry imports nothing from `payload`, `node:*` or `@date-fns/tz`, so
-a browser, a headless client and a server can all load it.
-
-`PLUGIN_ORDER` is the table of Payload `order` values the plugins declare, so
-a plugin of your own can place itself relative to them: delivery
-(messaging) at -60, accounts (profile) at -55, and the plugins that cover
-every other at 100 (translate).
-
-## Limits
-
-- It is not a plugin and registers nothing.
-- `configureRequests` sets one setting for the whole page, not one per
-  request.
+The main entry imports nothing from `payload`, `node:*` or `@date-fns/tz`,
+so a browser, a headless client and a server can all load it. Every export
+is listed in the [API reference](/docs/reference/api/shared).

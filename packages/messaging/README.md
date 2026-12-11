@@ -1,17 +1,18 @@
 # @pravahaone/payload-messaging
 
-Delivery for a Payload 4 site's messages. Email is Payload's own: your app
-sets `config.email` with one of the two adapters Payload ships and the plugin
-wraps it so the sender falls back to the site's own name and address, read at
-send time. A mailing to many people goes through a bulk seam the
-transactional adapter does not cover, with the same guards in front. Text
-messages go through `@elghaied/payload-plugin-sms`'s `payload.sendSMS`,
-which your app installs beside this plugin with its gateway (below). Both
-channels have a development sink. The theme-aware mail kit every message is
-rendered with (the shell, the primitives, a rich-text renderer and
-`renderEmail`) is the `./email` entry. It is a Payload plugin in the shape
-of the first-party ones: your app installs it and passes what it
-holds; the plugin reads no environment variable.
+A Payload plugin that sends your app's email and text messages. It wraps
+the email adapter you already set in `config.email`, and gives other
+plugins one way to send.
+
+- Messages with no sender get your site's name and address
+- Mail sent from a hook waits until the write commits, then goes out with
+  retries
+- Mailings to many people go through a bulk sender (`resendBulk`, or your
+  own)
+- Addresses on reserved domains such as `example.com` are never sent to
+- Text messages through `@elghaied/payload-plugin-sms`
+- A development folder that every message is also written to
+- React components for writing messages that look like your site
 
 ## Install
 
@@ -19,36 +20,16 @@ holds; the plugin reads no environment variable.
 pnpm add @pravahaone/payload-messaging
 ```
 
-`@pravahaone/shared` comes with it; nothing of the Pravaha platform does,
-and nothing of the SMS plugin. `payload`, Payload's own
-`@payloadcms/richtext-lexical`, `react` and `react-dom` are peers, your
-app's own copies, Payload's in the range `peerDependencies` names. The
-email adapter is your app's: it installs the one it builds (Payload's
-`@payloadcms/email-resend` or `@payloadcms/email-nodemailer`) and sets
-`config.email`. An app that sends texts installs the SMS plugin too.
-
-## Text messages
-
-Messaging sends a text with `sendSms(payload, { to, body })`, which calls
-`payload.sendSMS`, the method `@elghaied/payload-plugin-sms` adds. Your app
-installs that plugin with its gateway (`twilioAdapter(…)` from
-`@elghaied/payload-plugin-sms/twilio`, which needs `twilio`; the
-development `sinkSmsAdapter(dir)`; or its own), and leaves it out where it
-has no gateway. Without it, `smsConfigured(payload)` is false and `sendSms`
-refuses, so a screen that offers texts says they are off rather than
-promising a code. Its log collection and widget stay off: a log would hold
-every one-time code sent. List it before `content`, whose legal check asks
-`smsConfigured` once at boot: a plugin listed after has not yet set
-`payload.sendSMS` then.
-
-Version 0.6.0 or later of the SMS plugin is needed: it is the first
-whose peer range names Payload 4.
+`payload`, `@payloadcms/richtext-lexical`, `react` and `react-dom` are peer
+dependencies. Install Payload's `@payloadcms/email-resend` or
+`@payloadcms/email-nodemailer` and set `config.email` as usual. To send text
+messages, also install `@elghaied/payload-plugin-sms` 0.6.0 or later, the
+first version that supports Payload 4.
 
 ## Use
 
 ```ts
-import { smsPlugin } from '@elghaied/payload-plugin-sms'
-import { twilioAdapter } from '@elghaied/payload-plugin-sms/twilio'
+import { after } from 'next/server'
 
 import { resendAdapter } from '@payloadcms/email-resend'
 import { buildConfig } from 'payload'
@@ -56,11 +37,12 @@ import { buildConfig } from 'payload'
 import { messagingPlugin, resendBulk } from '@pravahaone/payload-messaging'
 
 export default buildConfig({
-  // ...
+  serverURL: 'https://example.com',
   email: resendAdapter({ apiKey, defaultFromAddress, defaultFromName }),
   plugins: [
     messagingPlugin({
       mail: {
+        afterResponse: after,
         bulk: resendBulk({ apiKey }),
         sender: {
           address: 'hello@example.com',
@@ -69,186 +51,124 @@ export default buildConfig({
       },
       site: { name: 'Example Organization' },
     }),
-    smsPlugin({
-      adapter: twilioAdapter({ accountSid, authToken, defaultFrom }),
-      collections: { logs: false },
-      widgets: false,
-    }),
-    // ...every plugin that sends
   ],
 })
 ```
 
-The plugin reads nothing from the environment. A Pravaha site builds
-the adapters from its own in `src/adapters/delivery.ts`, reads the sender
-and the sink inline, and hands it the site as the platform keeps it,
-`mailSite(config)` from `@pravahaone/core/plugin`: the `meta` global's name
-and contact address, and the look the site's theme gives mail:
+The plugin adds no collection. It adds two job tasks,
+`messagingDeliverEmail` and `messagingDeleteFailedMail`, so generate your
+app's types and create a migration:
 
-```ts
-import { bulkMailer, emailAdapter, smsAdapter } from '@/adapters/adapters'
-
-export default buildConfig({
-  email: emailAdapter,
-  plugins: [
-    ...pravaha(config, …),
-    messagingPlugin({
-      mail: {
-        bulk: bulkMailer,
-        sender: {
-          address: process.env.EMAIL_FROM_ADDRESS,
-          name: process.env.EMAIL_FROM_NAME,
-        },
-        sink: process.env.MAIL_SINK_DIR,
-      },
-      site: mailSite(config),
-    }),
-    ...(smsAdapter
-      ? [
-          smsPlugin({
-            adapter: smsAdapter,
-            collections: { logs: false },
-            widgets: false,
-          }),
-        ]
-      : []),
-    …
-  ],
-})
+```sh
+pnpm payload generate:types
+pnpm payload migrate:create
 ```
 
-Then, in a module:
+Every link in mail is built on `serverURL`. The plugin warns at start-up
+when it is not set.
 
-```ts
+### Turn it off
+
+`messagingPlugin({ disabled: true })` keeps the two job tasks, so your
+schema and migrations do not change, and adds none of the plugin's
+behavior. Mail that other plugins send through `deliverEmail` still goes
+out, as it would without the plugin: at once through your `config.email`,
+even from inside a write that is later rolled back, and without your
+site's sender. A recipient on a reserved domain is still not sent to,
+but copies (`cc`, `bcc`) on one are no longer removed. `mail.sink` and
+`mail.bulk` still apply. Mail sent with `payload.sendEmail` directly, such
+as the form builder's, is no longer written to `mail.sink` or screened.
+Failed mail jobs are no longer deleted. Mail already queued is sent by your
+scheduled run of the job queue. Text messages go through the SMS plugin as
+before.
+
+## Options
+
+Every option is optional. The plugin reads nothing from the environment.
+
+| Option               | Type                                                | Default                               | Description                                                                                                                                                                                                                                                 |
+| -------------------- | --------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mail.afterResponse` | `(task: () => Promise<void>) => void`               | none                                  | Runs a task after the response is sent. In Next.js, pass `after` from `next/server`. Without it, mail queued inside a write waits for your scheduled run of the job queue.                                                                                  |
+| `mail.sink`          | `string`                                            | none                                  | A folder every outgoing message is also written to, one JSON file each, so a test can read the link or code in it. The files hold live sign-in links: development only. A Pravaha site refuses it in a production build unless `serverURL` is on localhost. |
+| `mail.sender`        | `{ name?, address? }`                               | `site.identity`'s, else the adapter's | Who a message is from when it names no sender. It comes before `site.identity`, because only you know which domains your provider has verified.                                                                                                             |
+| `mail.bulk`          | `BulkMailer`: `{ name, batchMax, sendBatch }`       | none                                  | What sends a mailing to many people: `resendBulk({ apiKey })`, or your own. Without it, a mailing has nowhere to go and its job says so, unless `mail.sink` is set.                                                                                         |
+| `mail.failedJobDays` | `number \| false`                                   | `30`                                  | Days a mail job that failed for good is kept, then deleted by the daily `messagingDeleteFailedMail` task. A failed job keeps only the recipient and the subject. `false` keeps it.                                                                          |
+| `messages`           | `AppMessages`: `{ email?, sms? }`                   | none                                  | Your own wording for mail and text messages, by locale and then by plugin, such as `{ email: { de: { profile: { … } } } }`. Each follows that plugin's English file. A key you leave out uses the plugin's own, else English.                               |
+| `site.identity`      | `(payload, locale) => Promise<{ name?, address? }>` | none                                  | Your site's name and contact address, read when a message is sent, so a rename reaches the next message. Used for the name when `site.name` is not set, and for the sender when `mail.sender` is not set.                                                   |
+| `site.name`          | `string`                                            | the domain of `serverURL`             | The site's name in messages. It comes before `site.identity`'s name.                                                                                                                                                                                        |
+| `site.theme`         | `MailTheme`, or `(now: Date) => MailTheme`          | `NEUTRAL_THEME`                       | The colors, heading font, corner radius and rule width of mail. A function is called at each send, so a seasonal look reaches the mail sent while it lasts.                                                                                                 |
+| `disabled`           | `boolean`                                           | `false`                               | Turns the plugin off but keeps its two job tasks, so the database schema stays the same. It then wraps no adapter, queues no mail, schedules no cleanup and gives no warning at start-up. See [Turn it off](#turn-it-off).                                  |
+
+## Example
+
+Send a message from your own code. Inside a hook, pass the hook's `req`, so
+the message waits for the write to commit:
+
+```tsx
 import { renderEmail } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  sendSms,
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 
 const context = await siteEmailContext(payload, locale)
 const { html, text } = await renderEmail(<Message context={context} />)
-await deliverEmail(payload, { to, subject, html, text })
-await sendSms(payload, { to, body })
-```
-
-A message that tells of a write, sent from a hook, passes the hook's `req`:
-
-```ts
 await deliverEmail(payload, { to, subject, html, text }, { req })
 ```
 
-The plugin adds no collection. It registers two job tasks,
-`messagingDeliverEmail` and `messagingDeleteFailedMail` (daily at 03:50, see
-`mail.failedJobDays`), which an app's `payload-jobs` schema lists, so an app
-that keeps migrations makes one when it adds the plugin.
+`Message` is your own component, built with the components of the `./email`
+entry. The [guide](https://pravahaone.github.io/payload-plugins/docs/messaging#write-a-message-with-the-kit)
+shows one.
 
-## Mail written inside a write
+## With other plugins
 
-A hook runs inside its write's transaction, before the commit. A message
-sent from one would go out for a write that may still roll back, and the
-response would wait on the provider. Given a `req` with a transaction,
-`deliverEmail` instead queues the rendered message on the `mail` queue in
-that transaction: it commits or rolls back with the write. It is sent by
-the `mail.afterResponse` option once the response is out, and by your
-app's scheduled run of the job queue otherwise, with retries either way.
-A `req` without a transaction (an endpoint after its commit, a job) and no
-`req` at all send at once, as do the sign-in mails. The message is rendered
-when it is queued, so it says what the write did.
-
-A Next app passes Next's `after`; the scheduled run calls Payload's
-`GET /api/payload-jobs/run?allQueues=true` with the cron secret. Outside a
-request (a script, a seed, a test) `after` throws, and the message waits
-for the scheduled run; `deliverQueuedMail(payload)` sends the queue at
-once, which is what a test does before reading the sink.
-
-## Options
-
-Every option is optional; the default is what an unconfigured app gets.
-
-| Option               | Type                                                | Default                               | What it is                                                                                                                                                                                                                                                                                                                                         |
-| -------------------- | --------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mail.afterResponse` | `(task: () => Promise<void>) => void`               | none                                  | Runs a task once the response to the current request is out: Next's `after`. Mail queued inside a write is sent by it; without it, the scheduled run of the job queue sends it.                                                                                                                                                                    |
-| `mail.sink`          | `string`                                            | none                                  | A directory every outbound message is also written to, one JSON file each, so a test can read the link or the code it carries. The files are live credentials: development only. A Pravaha site refuses it in a production build unless `serverURL` is on localhost.                                                                               |
-| `mail.sender`        | `{ name?, address? }`                               | `site.identity`'s, else the adapter's | Who a message comes from when it names nobody. Deliverability is infrastructure (an editor cannot know which domains are verified), so this wins over the site's own contact address.                                                                                                                                                              |
-| `mail.bulk`          | `BulkMailer`: `{ name, batchMax, sendBatch }`       | none                                  | What sends a mailing to many people at once, where the transactional adapter sends one message per call: `resendBulk({ apiKey })`, or an app's own. None: a mailing has nowhere to go and the job that sends it says so, unless the sink is on, which then stands in.                                                                              |
-| `mail.failedJobDays` | `number \| false`                                   | `30`                                  | Days a mail job that failed for good is kept, then deleted by the daily `messagingDeleteFailedMail` task. Once it has failed for good it keeps only the recipient and the subject. `false` keeps it.                                                                                                                                               |
-| `messages`           | `AppMessages`: `{ email?, sms? }`                   | none                                  | Your app's own strings for mail and text messages, by locale and then by plugin: `{ email: { de: { profile: { … } } } }`. Each is in the shape of that plugin's English file (`messages/email/en.json`, `messages/sms/en.json`, and this plugin's `messages/en.json` under `messaging`). A key you leave out reads the plugin's own, else English. |
-| `site.identity`      | `(payload, locale) => Promise<{ name?, address? }>` | none                                  | The site's name and contact address as your app keeps them, read at send time so an editor's rename reaches the next message: the name where `site.name` gives none, and the sender where `mail.sender` gives none.                                                                                                                                |
-| `site.name`          | `string`                                            | the origin's host                     | What a message says about the site it comes from, over `site.identity`'s name. Every link is built on Payload's `serverURL`, which the plugin says is missing once at init.                                                                                                                                                                        |
-| `site.theme`         | `MailTheme`, or `(now: Date) => MailTheme`          | `NEUTRAL_THEME`                       | The look mail wears: the colors as hex, serif or sans headings, the corner radius and rule width. A function is asked at each send, so a seasonal palette reaches the mail sent while it is open.                                                                                                                                                  |
-
-The site's variables are `EMAIL_ADAPTER` (`resend` or `nodemailer`;
-unset, `resend` when `RESEND_API_KEY` is set), `RESEND_API_KEY`, the
-`SMTP_*` variables (`HOST`, `PORT`, `USER`, `PASS`, `SECURE`),
-`EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `MAIL_SINK_DIR`, `SMS_PROVIDER`
-(`none`, `sink`, `twilio`), `SMS_SINK_DIR` and the `TWILIO_*` variables
-(`ACCOUNT_SID`, `AUTH_TOKEN`, `FROM` or `MESSAGING_SERVICE_SID`), read in
-its `src/adapters/delivery.ts` and by the platform's boot report; the
-plugin reads none. An adapter or gateway
-named without what it needs is refused at boot, naming the variable;
-Nodemailer in particular is never built without a host, since given none it
-would open a test account on a stranger's server.
-
-## What an app reads
-
-From `@pravahaone/payload-messaging/server`: `deliverEmail`, `deliverQueuedMail`,
-`deliverBatch`, `hasBulkTransport`, `batchMaxOf`, `siteEmailContext`,
-`emailSender`, `sendSms`, `smsConfigured`, `smsSegments`,
-`messagingOptions`, `formatMessage` and `withAppMessages`. From the root:
-`messagingOptions(payload)` (the resolved options), `MESSAGING_PLUGIN_SLUG`
-(the slug other plugins find it by), what an app passes as an option:
-`resendBulk` and the `BulkMailer` it makes, the `SiteIdentity` and
-`MailTheme` and `AppMessages` types and `NEUTRAL_THEME`, and `sinkSmsAdapter`, the SMS
-plugin's development gateway.
-
-## Subpaths
-
-| Import                                 | Runs in | Holds                                                                                                                                                    |
-| -------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-messaging`        | server  | `messagingPlugin`, the options, `resendBulk`, `sinkSmsAdapter`, the `BulkMailer`, `SiteIdentity` and `MailTheme` types, `NEUTRAL_THEME`                  |
-| `@pravahaone/payload-messaging/server` | server  | The send paths with their guards, the mail queue, the site context, the sender, `sendSms`, `smsConfigured`, `formatMessage`                              |
-| `@pravahaone/payload-messaging/email`  | server  | The mail kit: `emailTheme`, `emailKit` (the layout, the footers and the primitives, themed), `RichText`, `renderEmail`, `emailMessages`, `formatMessage` |
-
-## In an app that is not Pravaha
-
-The plugin imports nothing of the platform and tells it nothing: Pravaha's
-boot report and legal documents read its resolved options from core. The
-sender is the
-`mail.sender` option, else `site.identity`'s, else the adapter's
-defaults; the site's name the `site` option's, else the origin's host;
-the look `NEUTRAL_THEME`. `dev/standalone.config.ts` in the source tree is
-that app, with its own adapter, sender and site and no SMS plugin; its
-suite is what the shape is held to, and the packed tarball, installed into
-a bare project, sends one mail through an app's adapter
-(`pnpm check:install`).
-
-The other plugins that mail (content, donation, location, payment,
-profile, reservation, store, subscription) send through this one. Listed
-without it, they still send, at once rather than after the write commits
-and without the site's sender, and the first send says so in the log.
-
-## Documentation
-
-The guide to this plugin is [apps/docs/content/docs/messaging.mdx](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/messaging.mdx).
+- **SMS** (`@elghaied/payload-plugin-sms`) sends text messages. Add
+  `smsPlugin` with its gateway, and turn its log collection and widget off:
+  a log would hold every one-time code sent. Without it, `sendSms` throws.
+  See [Send text messages](https://pravahaone.github.io/payload-plugins/docs/messaging#send-text-messages).
+- **The other `@pravahaone` plugins** send their mail through this one.
+  Without it, or with it disabled, they still send, but at once rather
+  than after the write commits, and without your site's sender. The first
+  send says so in the log.
+- **Form builder** (`@payloadcms/plugin-form-builder`) sends with
+  `payload.sendEmail`. Its messages are also written to `mail.sink`, and
+  reserved addresses are left out.
 
 ## Tested on
 
-The Payload beta the repository builds and tests against, the lowest
-the range in `peerDependencies` accepts.
+Payload `4.0.0-beta.13`. The peer range is
+`>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5`.
+
+## Limits
+
+- The plugin sends through your adapter. It does not choose or set up a
+  provider.
+- `resendBulk` is the only bulk sender included. A Nodemailer app needs
+  its own `BulkMailer` to send mailings.
+- Mail queued inside a write goes out only through `mail.afterResponse` or
+  your scheduled run of the job queue.
+
+## Documentation
+
+- [Guide](https://pravahaone.github.io/payload-plugins/docs/messaging)
+- [Guide source](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/messaging.mdx)
 
 ## Development
 
-The package is built with `swc` for JavaScript and `tsc` for declarations
-into `dist/`, which is what the tarball carries with `messages/`; in the
-workspace every subpath resolves to `src/`. `pnpm build`, `pnpm check`,
-`pnpm test:unit` (the kit's rendering, the bulk seam, the options, the
-Nodemailer adapter against an SMTP server the suite runs),
-`pnpm test:int` (needs Postgres; see `vitest.int.config.ts`). `pnpm dev`
-starts the `react-email` preview server over `emails/`. The `dev/` Payload
-apps and the suites are not published.
+`pnpm build` builds `dist/` with `swc`, and the type declarations with
+`tsc`. In the workspace, every subpath resolves to `src/`.
+
+| Command          | What it does                                                                     |
+| ---------------- | -------------------------------------------------------------------------------- |
+| `pnpm check`     | Checks the types                                                                 |
+| `pnpm test:unit` | Runs the unit tests, including the Nodemailer adapter against a test SMTP server |
+| `pnpm test:int`  | Runs the integration tests; needs PostgreSQL (see `vitest.int.config.ts`)        |
+| `pnpm dev`       | Starts the `react-email` preview server over `emails/`                           |
+
+`dev/payload.config.ts` is a test app. `dev/standalone.config.ts` runs the
+plugin with its own adapter, sender and site and no SMS plugin. The `dev/`
+apps and the tests are not published.
 
 ## License
 
-MIT; see the repository's `LICENSE`.
+MIT. See the repository's `LICENSE.md`.

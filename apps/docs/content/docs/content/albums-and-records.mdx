@@ -1,0 +1,129 @@
+---
+title: "Albums and records"
+description: "Publish photo albums with access per album and per photo, and keep editorial records such as biographies and places"
+---
+
+This page covers:
+
+- [Publish photo albums](#publish-photo-albums): who sees what, the
+  review, and publishing
+- [Keep editorial records](#keep-editorial-records): biographies, places,
+  facilities, timeline entries and quotes
+
+## Publish photo albums
+
+An album is a published set of photos. Each photo is a document of
+`album-photos`, a private upload collection. A photo's file is served only
+through Payload's file route, which checks the photo's read access on every
+request and answers with `Cache-Control: private, no-store`.
+
+<Callout type="warn">
+  Keep `albums.staticDir` outside any folder the site serves directly.
+  Otherwise the photos can be fetched without their access check.
+</Callout>
+
+The plugin adds a Sharp transformer (`pravaha-content-albums`). It
+re-encodes each original to at most 2560 pixels a side, without its
+metadata, and makes its sizes. Set `albums.transformer: false` if your own
+transformer handles the photos.
+
+### Who sees what
+
+An album and each photo have an `access` value: `public`, `member` (anyone
+signed in), or an audience your app declares with `access.audiences`.
+`access.inAudience({ audience, req })` decides each request. Both start at
+`member`.
+
+A reader sees a photo when all of these hold:
+
+- they pass the album's access and the photo's
+- the photo is approved
+- the album is published
+
+A photo can be narrower than its album, never wider. Users allowed by
+`manageAlbums` or `addPhotos` see everything in the admin panel. An album
+and its photos follow the
+[rules for parents and children](/docs/conventions#parents-and-children).
+
+A photo is stored under a random file name, so the name it was uploaded
+with never reaches a visitor.
+
+### Review
+
+A photo starts as waiting. Whoever manages the albums records who can be
+recognized in it (`people`), and approves or withholds it. The review keeps
+who did it and when.
+
+A photographer (`addPhotos`) adds photos, and changes or removes their own
+until they are reviewed. They set neither the access nor the review.
+
+### Publishing
+
+Publishing needs `publishContent`, as for every collection here. Each time
+an album is published, the person publishing confirms that everyone who can
+be recognized agreed to be shown, with a parent's or guardian's agreement
+for any child. The confirmation is kept as `consent`: who, when, and the
+sentence as it read.
+
+- If the photos have an `alt` field, publishing also waits for alt text in
+  the default language on every approved photo. The plugin adds no alt
+  field itself.
+- A public album needs a cover that is one of its own approved, public
+  photos.
+- An album that still has photos cannot be deleted.
+
+Showing a photo in an album that is already published is a publish too.
+Approving it, or giving an approved photo a wider `access`, needs
+`publishContent` and the same confirmation, ticked on the photo. The review
+keeps who confirmed, when, and the sentence (`review.consentWording`).
+
+### Show albums
+
+`readAlbums`, `readAlbum` and `albumAwaitsSignIn` in `./server` read
+albums for a page. Render them per request, with the reader's session.
+Show the pictures from the sizes Payload generated, loaded by the reader's
+browser. Do not pass them through an image optimizer: it fetches without
+the session, and keeps what it fetched.
+
+## Keep editorial records
+
+`editorialRecords`, listed by `content()`, installs small public records
+that a visitor sees only inside something else, as a card, a mention or a
+relationship:
+
+| Collection         | What it is                                                       |
+| ------------------ | ---------------------------------------------------------------- |
+| `biographies`      | A person, never an account                                       |
+| `places`           | Somewhere a page or post mentions                                |
+| `facilities`       | What is on your organization's own grounds, with its own `hours` |
+| `timeline-entries` | A dated moment, with the person, place or location it belongs to |
+| `quotes`           | A saying, with who said it and where it is from                  |
+
+They have drafts, and anyone can read them once published. A quote is
+published only after someone has checked it against its source. Whoever works
+on pages or posts writes them, and `publishContent` publishes them.
+
+### Kinds of place and facility
+
+`places` and `facilities` are trees through Payload's `hierarchy`, each
+with a `kind`:
+
+- A place is a `building`, `campus`, `town` or `city` (`PLACE_KINDS`).
+- A facility is a `hall`, `building`, `room` or `shop` (`FACILITY_KINDS`).
+
+`records.kinds` (`{ places, facilities }`, each a list of
+`{ icon, label, value }`) replaces them. Spread the defaults to add to
+them. A stored kind that the list no longer offers must be migrated first.
+
+`facilityField()` from `./records` lets another document name a facility.
+
+### Languages
+
+`records.languages` is a list of `{ label, value }`, the value a BCP 47
+tag. It is what a biography's name in its own script and a quote's
+original can be marked in. With none, the default, those fields are not
+added: a biography has no `nameInScript` or `nameLanguage`, and a quote no
+`original` or `originalLanguage`.
+
+Pass `records.overrides` to change a collection. If you list
+`editorialRecords` yourself, pass it the same `records` options.

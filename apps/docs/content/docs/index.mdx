@@ -1,68 +1,66 @@
 ---
 title: "Payload plugins"
-description: "Plugins for Payload CMS 4 sites that take members, gifts, bookings and orders."
+description: "Plugins for Payload CMS 4: content, accounts, payments, donations, bookings, a store and more"
 ---
 
 These are plugins for [Payload CMS](https://payloadcms.com) 4, for sites
-that do more than publish: they take members, donations, event bookings,
-stays and orders, and they write to the people involved. Each plugin is a
-package a Payload config installs on its own. None needs the others'
-internals, and none needs a particular front end: what a plugin adds is
-Payload's own surface, its collections, endpoints, jobs and admin views.
+that take members, donations, event bookings, stays and orders, and send
+email to the people involved. Each plugin is a package you add to a Payload
+config on its own. None needs a particular front end: a plugin adds
+Payload's own parts, such as collections, endpoints, jobs and admin views.
 
 ## Which plugin for what
 
-| You want to                                               | Plugin                            |
-| --------------------------------------------------------- | --------------------------------- |
-| Store a name, opening hours, a phone number or an address | [fields](/docs/fields)             |
-| Send email and text messages from any plugin or your code | [messaging](/docs/messaging)       |
-| Fill a site's other languages by machine translation      | [translate](/docs/translate)       |
-| Build pages from blocks, with posts, search and forms     | [content](/docs/content)           |
-| Describe the places an organization works from            | [location](/docs/location)         |
-| Publish periodicals and other long reads, with an ePub    | [publication](/docs/publication)   |
-| Give members accounts, from sign-up to erasure            | [profile](/docs/profile)           |
-| Take card payments through Stripe                         | [payment](/docs/payment)           |
-| Run subscriptions per tag, and send mailings              | [subscription](/docs/subscription) |
-| Take one-off and recurring donations, with receipts       | [donation](/docs/donation)         |
-| Sell tickets to events and book stays                     | [reservation](/docs/reservation)   |
-| Run a shop                                                | [store](/docs/store)               |
+| You want to                                                   | Plugin                             |
+| ------------------------------------------------------------- | ---------------------------------- |
+| Store a name, opening hours, a phone number or an address     | [fields](/docs/fields)             |
+| Send email and text messages from any plugin or your code     | [messaging](/docs/messaging)       |
+| Fill a site's other languages by machine translation          | [translate](/docs/translate)       |
+| Build pages from blocks, with posts, search and forms         | [content](/docs/content)           |
+| Describe the places an organization works from                | [location](/docs/location)         |
+| Publish periodicals and other long reads, with an ePub        | [publication](/docs/publication)   |
+| Give members accounts, from sign-up to erasure                | [profile](/docs/profile)           |
+| Take payments through Stripe, and record checks and transfers | [payment](/docs/payment)           |
+| Run subscriptions per tag, and send mailings                  | [subscription](/docs/subscription) |
+| Take one-time and recurring donations, with receipts          | [donation](/docs/donation)         |
+| Sell tickets to events and book stays                         | [reservation](/docs/reservation)   |
+| Run a shop                                                    | [store](/docs/store)               |
 
-[shared](/docs/shared) is the kit the plugins build on. It is not a
-plugin, but an app that calls a plugin's endpoints from its own pages
-uses part of it.
+[Shared](/docs/shared) holds helpers the plugins have in common. It is not
+a plugin, but a page that calls a plugin's endpoints uses part of it.
 
 ## How they fit together
 
 Some plugins build on others:
 
-- **donation**, **reservation** and **store** take card payments through
-  **payment**, and refuse to boot unless its plugin is in the config.
-- **location** is optional for the same three. With it, a donation, an
-  event or an order belongs to a place, and a donation's receipt prints
+- **Donation**, **reservation** and **store** take payments through
+  **payment**, and stop at start-up without it.
+- **Location** is optional for the same three. With it, a donation, an
+  event or an order belongs to a place, and a donation's receipt shows
   that place's legal entity.
-- **content** is optional for **reservation** and **store**, and
-  **location** and **publication** build on it.
-- **messaging** sends the mail and text messages of every plugin that
-  writes to people, and **fields** supplies the address, phone and hours
-  fields several of them store.
+- **Content** is optional for **reservation** and **store**. **Location**
+  and **publication** build on it.
+- **Messaging** sends the email and text messages of every plugin that
+  writes to people. **Fields** supplies the address, phone and hours fields
+  several of them store.
 
-A site that only publishes needs **content**, and perhaps **translate**.
-One that takes donations adds **payment** and **donation**.
+A site that only publishes needs **content**, and perhaps **translate**. A
+site that takes donations adds **payment** and **donation**.
 
 ## Before you adopt
 
-- The plugins are built on Payload 4 while it is in beta. Every package is
-  tested on the beta the workspace pins, and asks for that beta or a later
-  one; [Getting started](/docs/getting-started#requirements) gives the
+- The plugins are built on Payload 4 while it is in beta. Each package is
+  tested on the beta the repository pins, and accepts that beta or a later
+  one. [Getting started](/docs/getting-started#requirements) gives the
   range.
-- The integration suites run on PostgreSQL. Other databases have not been
-  tested in this repository.
-- The repository is a pnpm workspace, and these guides write pnpm commands.
-- The packages are on npm under `@pravahaone` (`pnpm add`).
-- The strings for the admin panel, pages, mail and text messages ship in
+- The integration tests run on PostgreSQL. Other databases have not been
+  tested.
+- The packages are on npm under `@pravahaone`. These guides write pnpm
+  commands.
+- The strings for the admin panel, pages, email and text messages ship in
   English and Spanish. The Spanish is machine translation that no speaker
-  has reviewed yet. [Languages](/docs/conventions#strings-and-languages) shows how your app adds a
-  language or rewords a string.
+  has reviewed yet. [Strings and languages](/docs/conventions#strings-and-languages)
+  shows how your app adds a language or rewords a string.
 
 ## Where to start
 

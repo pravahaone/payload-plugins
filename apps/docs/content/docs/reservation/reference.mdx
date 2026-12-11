@@ -1,0 +1,94 @@
+---
+title: "Reference"
+description: "What the reservation plugin installs: collections, endpoints, jobs and entry points"
+---
+
+This page lists what the plugin adds to your app. The options are in the
+[package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/reservation#options).
+
+## Collections
+
+| Collection         | What it holds                                                       |
+| ------------------ | ------------------------------------------------------------------- |
+| `events`           | Events with sessions, prices, lodging and a waiver                  |
+| `registrations`            | Registrations: party, status, ticket, check-ins and money           |
+| `waiver-snapshots` | A waiver's text as accepted. Only with a legal documents collection |
+| `stay-rooms`       | Rooms, each at a location. Stays only                               |
+| `stay-types`       | What can be booked, with its price. Stays only                      |
+| `schedules`        | `payload-reserve`'s schedules. Stays only                           |
+| `reservations`     | Stays, with the party, purpose, waiver and money. Stays only        |
+
+The plugin also adds:
+
+- to each location: `selfServiceDeadlineHours`, `guestContact` and the
+  waiver settings, with the location plugin
+- to posts and albums: an `event` field, with the content plugin
+- to your auth collection, with stays: a hook that refuses to delete an
+  account with a stay that has not ended
+- on the payment plugin's webhook route: the Stripe events in
+  [Take payment online](/docs/reservation/payments#take-payment-online)
+- to the payments inbox: registrations and, with stays, stays as targets an
+  incoming payment can be allocated to
+- the `reservation` translation namespace. Each string can be overridden in
+  `config.i18n.translations`
+
+## Endpoints
+
+| Endpoint                                                                | Who may call it                             | What it does                                                                   |
+| ----------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------ |
+| `POST /api/registrations/request`                                               | A member, or a visitor past the captcha     | Registers for an event                                                         |
+| `PUT /api/registrations/:id/change`                                             | The owner, check-in staff, `manageBookings` | Changes the sessions or party                                                  |
+| `POST /api/registrations/:id/cancel?key=`                                       | A visitor with the ticket link's key        | Cancels their registration                                                     |
+| `POST /api/registrations/:id/checkout`                                          | The owner, or a visitor with the key        | Opens Stripe Checkout for what is due                                          |
+| `POST /api/registrations/:id/approve`                                           | `manageBookings`, an event coordinator      | Confirms past capacity, with a reason                                          |
+| `POST /api/registrations/:id/vouch`                                             | `manageBookings`, an event coordinator      | Confirms a registration waiting for staff                                      |
+| `GET /api/registrations/ticket/:code/qr`                                        | Anyone, for a code the site issued          | The ticket's QR code as a PNG                                                  |
+| `GET /api/registrations/ticket/:code/wallet/apple`                              | The owner, staff or the link's key          | An Apple Wallet pass                                                           |
+| `GET /api/registrations/ticket/:code/wallet/google`                             | The owner, staff or the link's key          | A redirect to save the ticket to Google Wallet                                 |
+| `GET /api/registrations/ticket/:code/check-in` and the other check-in endpoints | Check-in staff                              | See [Check people in](/docs/reservation/tickets#check-people-in)               |
+| `GET /api/events/calendar.ics`                                          | Anyone                                      | All published events, or one location's                                        |
+| `GET /api/events/:slug/calendar.ics`                                    | Anyone                                      | One published event                                                            |
+| `POST /api/reservations/request`                                        | A member, or a visitor past the captcha     | Asks for a stay                                                                |
+| `POST /api/reservations/:id/checkout`                                   | The owner                                   | Opens Stripe Checkout for a confirmed stay                                     |
+| `GET /api/reservations/:id/view?key=`                                   | A visitor with the key                      | Their stay                                                                     |
+| `POST /api/reservations/:id/cancel?key=`                                | A visitor with the key                      | Cancels their stay                                                             |
+| `GET /api/reservations/houses`, `/pricing`                              | Anyone                                      | The locations that take stays, and prices                                      |
+| `/api/reservations/house/…`                                             | Stay coordinators, `manageBookings`         | See [Check guests in and out](/docs/reservation/stays#check-guests-in-and-out) |
+
+## Jobs
+
+All tasks run on the `default` queue. See
+[Run the job queue](/docs/reservation#run-the-job-queue).
+
+| Task                            | When it runs                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `reservationRemindRegistration` | `deadlines.reminderHoursBefore`, or the event's own hours, before a registration's first session |
+| `reservationRemindPayment`      | `paymentReminderDays` before a booking that still owes                                           |
+| `reservationExpireCheckout`     | When a booking with money due is cancelled, to close its Stripe page                             |
+| `reservationBookLinkedStay`     | When a registration with a bed is confirmed other than by its own request                        |
+| `reservationCancelWithEvent`    | When an event is called off, to cancel its registrations                                         |
+| `reservationSyncEventTimezones` | When a location's time zone is corrected, to move its events' sessions                           |
+| `reservationCancelLapsedStay`   | With stays and `deadlines.pendingStayHours`: that many hours after a stay request                |
+| `reservationClearGuestContact`  | Daily at 04:10, to clear the contact details of guests booked by staff                           |
+
+## Entry points
+
+Each import is under `@pravahaone/payload-reservation`.
+
+| Import                      | Runs in | Holds                                                                                                                                                                                                      |
+| --------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.`                         | server  | `reservationPlugin`, `reservationOptions`, the option types, `RESERVATION_PATHS`, `RESERVATION_PERMISSIONS`, `RESERVATION_LOCATION_PERMISSIONS`, the slugs                                                 |
+| `/types`                    | either  | `Event`, `Registration`, `Reservation`, `StayRoom`, `StayType`, `WaiverSnapshot`, `User`, `Location`: your generated types where you have them, the plugin's own otherwise                                         |
+| `/lib`                      | either  | Helpers with no Payload instance: `quote`, the paths, `eventPlace`, `eventJsonLd`, `withinSelfServiceWindow`, `ticketCodeFromScan`, `icsCalendar`, `icsEvent`                                              |
+| `/server`                   | server  | `eventServer`, `heldSeats`, `placeRegistration`, `placeStay`, `readCalendar`, `checkInOf`, `checkInEventsOf`, `checkInGuestsAt`, `manageBookings`, `walletLinks`, the ticket link's key, `clearHostedGuestContact` |
+| `/mail`                     | server  | `eventMail` and `registeredFor`, without the rest of the plugin                                                                                                                                            |
+| `/api`                      | browser | Plain request functions: `requestRegistration`, `changeRegistration`, `cancelRegistration`, `cancelVisitorRegistration`, `requestStay`, `walkIn`, `checkIn`, `startCheckout` and others                    |
+| `/client/react`             | browser | TanStack Query hooks over `/api` (`useOpenEvents`, `useRegistrations`, `useStays`, …), for your app's query client                                                                                         |
+| `/client`                   | admin   | The admin components: the registration's actions and "Write the report"                                                                                                                                    |
+| `/messages`                 | either  | `reservationMessages(locale)`, the page strings for next-intl, also shipped as JSON in `messages/`                                                                                                         |
+| `/options`                  | server  | `reservationOptions` and the option types, without the rest of the plugin                                                                                                                                  |
+| `/roles`                    | either  | `RESERVATION_PERMISSIONS`, a capability name for each `access` permission                                                                                                                                  |
+| `/testing`                  | server  | `testWalletOptions()`, throwaway wallet settings for a test                                                                                                                                                |
+| `/translations/languages/*` | either  | The admin panel strings by language, and `ReservationTranslations` and `ReservationTranslationKeys`                                                                                                        |
+
+Every export is listed in the [API reference](/docs/reference/api/reservation).

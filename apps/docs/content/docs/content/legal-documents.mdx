@@ -1,0 +1,79 @@
+---
+title: "Legal documents"
+description: "Keep terms, privacy and cookie policies with versions, and check their text against your config"
+---
+
+The `legal-documents` collection holds your terms of use, privacy policy,
+cookie policy and other legal texts. This page covers:
+
+- [Keep legal documents](#keep-legal-documents)
+- [Read the version in force](#read-the-version-in-force)
+- [Write values into the text](#write-values-into-the-text)
+- [Check legal text against your config](#check-legal-text-against-your-config)
+
+No package holds legal text. The documents are yours to write.
+
+## Keep legal documents
+
+Each document has a `type`, a slug you type, a `version` and an
+`effectiveDate`. The types are `terms`, `privacy`, `cookies` and `other`,
+exported as `LEGAL_DOCUMENT_TYPES`. Only `other` can be used more than once.
+
+| Work                         | Permission             |
+| ---------------------------- | ---------------------- |
+| Create and delete a document | `manageLegalDocuments` |
+| Edit a document              | `updateLegalDocuments` |
+| Publish a document           | `publishContent`       |
+
+Everyone else reads published documents only. Legal documents keep every
+version, not Payload's last 100, so earlier text stays readable.
+
+## Read the version in force
+
+Two functions on the main entry read the published documents, for a plugin
+that records which text a person agreed to:
+
+- `publishedTermsVersion(payload)` returns the published terms document's
+  `version` and `versionId`, the id of its published version in Payload's
+  versions, or `null`. An account plugin uses it to ask members to accept
+  the terms again when they change, and to record the exact text.
+- `publishedPrivacyVersion(payload)` returns the published privacy
+  policy's `version`, or `null`. A newsletter subscription records it.
+
+A document saved and not yet published counts for neither.
+
+## Write values into the text
+
+A body states values inline, each a `legalValue` with a name. A
+`legalPlaceholder` block marks a starting text still to be written.
+
+Publishing is refused while the text holds a placeholder, or a value that
+is empty or in brackets. A draft saves as it is, and each language
+publishes on its own.
+
+## Check legal text against your config
+
+Pass `legal.policy` to check the text against your config. A policy names:
+
+- the values a setting decides
+- the features a setting turns on, with the document types that must cover
+  each (`coveredBy`)
+
+With a policy:
+
+- Each save fills every named value from your config. A body tags each
+  passage that covers a feature with `legalFeature`.
+- Each published document is checked in its sidebar
+  (`GET /api/legal-documents/policy-check`) and at start-up.
+- The `contentRefreshLegalDocuments` task runs every hour. Where a value a
+  document states has changed, it makes a new draft of the document and
+  emails `notify.legal`, once per new finding. A person reviews and
+  publishes the draft.
+
+<Callout type="info">
+  The plugin never publishes a legal document by itself. A changed value
+  only makes a new draft.
+</Callout>
+
+`legalBodyFromStarter` reads a starting text written in Markdown, keeping a
+tagged line only where its feature is on.
