@@ -16,6 +16,7 @@ import {
   routeSubmission,
   stampSubmissionLocale,
   submissionLocaleField,
+  submissionSenderField,
 } from '../forms/routing'
 import { selectWithAnswers, suggestPagesField } from '../forms/select-answers'
 import { contentSlugsOf } from '../options'
@@ -121,7 +122,11 @@ const formBuilderFor = (slugs: ContentSlugs): Plugin =>
         // A submission is what a visitor sent, and stays so.
         update: () => false,
       },
-      fields: ({ defaultFields }) => [...defaultFields, submissionLocaleField],
+      fields: ({ defaultFields }) => [
+        ...defaultFields,
+        submissionLocaleField,
+        submissionSenderField,
+      ],
       // The one thing on the site a stranger writes: guarded on the
       // collection, for every form, with no switch to forget; its language
       // recorded; and written to the staff the form routes it to, after the

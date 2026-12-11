@@ -83,7 +83,9 @@
       },
       "noMatch": "Nothing matches.",
       "openAnswer": "Open the page",
-      "mayAnswer": "These pages may already answer it:"
+      "mayAnswer": "These pages may already answer it:",
+      "sendingAs": "Sending as {name}.",
+      "senderNotRecorded": "This form does not record who sent it."
     },
     "video": {
       "play": "Play background video",

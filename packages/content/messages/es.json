@@ -83,7 +83,9 @@
       },
       "noMatch": "No hay coincidencias.",
       "openAnswer": "Abrir la página",
-      "mayAnswer": "Estas páginas quizá ya lo respondan:"
+      "mayAnswer": "Estas páginas quizá ya lo respondan:",
+      "sendingAs": "Enviando como {name}.",
+      "senderNotRecorded": "Este formulario no registra quién lo envió."
     },
     "video": {
       "play": "Reproducir el vídeo de fondo",

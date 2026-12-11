@@ -1,9 +1,11 @@
-import type {
-  CollectionAfterChangeHook,
-  CollectionBeforeChangeHook,
-  Field,
-  PayloadRequest,
-  TaskConfig,
+import {
+  createCreatedByField,
+  type CollectionAfterChangeHook,
+  type CollectionBeforeChangeHook,
+  type Field,
+  type FieldHook,
+  type PayloadRequest,
+  type TaskConfig,
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
@@ -83,6 +85,17 @@ export const formRoutingFields: Field[] = [
     ],
   },
   {
+    name: 'doNotRecordSender',
+    type: 'checkbox',
+    defaultValue: false,
+    access: { read: formsFieldLevel },
+    label: tr('content:formRoutes.doNotRecordSender'),
+    admin: {
+      description: tr('content:formRoutes.doNotRecordSenderDescription'),
+      position: 'sidebar',
+    },
+  },
+  {
     name: 'keepFor',
     type: 'select',
     // Not `required`: a form written without it (a seed, another plugin's)
@@ -103,6 +116,47 @@ export const formRoutingFields: Field[] = [
     ],
   },
 ]
+
+/**
+ * Clears the sender's account where the submission's form says not to
+ * record who sent it.
+ */
+const unlessFormHidesSender: FieldHook = async ({
+  data,
+  operation,
+  req,
+  value,
+}) => {
+  if (operation !== 'create' || !value || !data?.form) return value
+  const form = (await req.payload.findByID({
+    collection: slugOf(contentSlugsOf(req.payload), 'forms'),
+    depth: 0,
+    id: idOf(data.form),
+    overrideAccess: true,
+    req,
+    select: { doNotRecordSender: true },
+  })) as { doNotRecordSender?: boolean | null }
+  return form.doNotRecordSender ? null : value
+}
+
+/**
+ * Who sent a submission: Payload's authorship stamp, the signed-in member's
+ * account, shown to staff, kept out where the form says so, and counted
+ * among the person's records for their data export, a merge and erasure.
+ */
+export const submissionSenderField: Field = createCreatedByField({
+  overrides: {
+    custom: { includeInRecordsRegistry: true },
+    hooks: { beforeChange: [unlessFormHidesSender] },
+    label: tr('content:formRoutes.signedInAs'),
+    admin: {
+      description: tr('content:formRoutes.signedInAsDescription'),
+      hidden: false,
+      position: 'sidebar',
+      readOnly: true,
+    },
+  },
+})
 
 /** The language a submission was sent in, stamped from the request. */
 export const submissionLocaleField: Field = {

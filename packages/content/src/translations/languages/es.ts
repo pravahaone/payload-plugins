@@ -47,11 +47,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     kindDescription: 'Qué tipo es, para el icono con el que se muestra.',
     latitude: 'Latitud',
     longitude: 'Longitud',
-    'languages.bn': 'Bengalí',
-    'languages.es': 'Español',
-    'languages.fr': 'Francés',
-    'languages.hi': 'Hindi',
-    'languages.sa': 'Sánscrito',
     name: 'Nombre',
     nameInScript: 'Nombre en su propia escritura',
     nameInScriptDescription:
@@ -507,6 +502,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'La página que responde, como ruta del sitio (/store) o dirección completa. Una ruta se abre en el idioma del visitante.',
     'formRoutes.deleteRefused':
       'Este formulario tiene envíos ({{count}}), que no pueden conservarse sin él. Elimínelos antes, o conserve el formulario y quítelo de sus páginas.',
+    'formRoutes.doNotRecordSender': 'No registrar quién lo envió',
+    'formRoutes.doNotRecordSenderDescription':
+      'Un envío de un miembro con sesión iniciada queda vinculado a su cuenta, y el formulario se lo indica. Marque esta casilla para que los envíos de este formulario no queden vinculados.',
     'formRoutes.equalsDescription':
       'La respuesta que lo envía aquí: el valor de una opción, tal como lo guarda el campo.',
     'formRoutes.fieldDescription':
@@ -523,6 +521,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'El idioma de la página desde la que se envió el formulario, en el que está escrito su acuse de recibo.',
     'formRoutes.routesDescription':
       'A quién del personal se escribe cuando se envía el formulario, según lo que eligió el visitante. Se usan todas las rutas que coinciden; una ruta sin campo coincide con todos los envíos. El acuse de recibo del propio visitante es uno de los correos de arriba, enviado a la dirección que indicó.',
+    'formRoutes.signedInAs': 'Sesión iniciada como',
+    'formRoutes.signedInAsDescription':
+      'La cuenta que tenía la sesión iniciada cuando se envió. Vacío: sin sesión iniciada, o el formulario no registra quién lo envió.',
     'formRoutes.toDescription': 'Adónde va el aviso.',
     'pages.pathDescription':
       'La dirección de la página en el sitio, a partir del slug de su padre y del suyo propio. Mover o renombrar una página la cambia, y las páginas que están debajo la siguen.',

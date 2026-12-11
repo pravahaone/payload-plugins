@@ -168,6 +168,51 @@ describe('a contact form', () => {
   })
 })
 
+describe('who sent a submission', () => {
+  const sentBy = async (form: number | string) => {
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `sender-${stamp}-${String(form)}@pravaha.org`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const submission = await payload.create({
+      collection: 'form-submissions',
+      data: {
+        form,
+        submissionData: [{ field: 'message', value: 'Hello' }],
+      } as never,
+      overrideAccess: true,
+      user: { ...member, collection: 'users' } as never,
+    })
+    return { member, submission }
+  }
+
+  it('records the signed-in member, unless the form says not to', async () => {
+    const recorded = await contactForm({ routes: [] })
+    const { member, submission } = await sentBy(recorded.id)
+    const stamped = submission.createdBy as {
+      relationTo?: string
+      value?: { id?: unknown } | number | string
+    }
+    expect(stamped?.relationTo).toBe('users')
+    expect(
+      String(
+        typeof stamped?.value === 'object' ? stamped.value.id : stamped?.value,
+      ),
+    ).toBe(String(member.id))
+
+    const unrecorded = await contactForm({
+      doNotRecordSender: true,
+      routes: [],
+    })
+    const anonymous = await sentBy(unrecorded.id)
+    expect(anonymous.submission.createdBy ?? null).toBeNull()
+  })
+})
+
 describe('guiding a visitor before they write', () => {
   it('keeps an answer and a link on a select option', async () => {
     const form = await contactForm({

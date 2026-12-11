@@ -1,6 +1,7 @@
 import type { Access, CollectionConfig } from 'payload'
 
 import type { ContentTranslationKeys } from '../translations'
+import type { MarkedLanguageOption } from './languages'
 
 /** A kind of place or of facility: a stored value, a label and the Lucide icon it is shown with. */
 export type RecordKind = {
@@ -55,6 +56,8 @@ export type EditorialRecordsOptions = {
     facilities?: readonly RecordKind[]
     places?: readonly RecordKind[]
   }
+  /** What a name in its own script and a quote's original may be marked in; none adds neither field. */
+  languages?: readonly MarkedLanguageOption[]
   overrides?: {
     biographies?: RecordCollectionOverride
     facilities?: RecordCollectionOverride
@@ -83,6 +86,7 @@ export type EditorialRecordsOptions = {
 export type EditorialRecordsConfig = {
   access: Required<RecordsAccess>
   kinds: Required<NonNullable<EditorialRecordsOptions['kinds']>>
+  languages: readonly MarkedLanguageOption[]
   overrides: NonNullable<EditorialRecordsOptions['overrides']>
   slugs: Required<NonNullable<EditorialRecordsOptions['slugs']>>
 }

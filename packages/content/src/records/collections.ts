@@ -19,7 +19,6 @@ import {
   pictureField,
   readerLinkField,
 } from './fields'
-import { MARKED_LANGUAGE_OPTIONS } from './languages'
 import type { EditorialRecordsConfig } from './options'
 
 /**
@@ -118,13 +117,17 @@ export const biographies = (config: EditorialRecordsConfig): CollectionConfig =>
                 width: '60%',
               },
             },
-            {
-              ...languageField('nameLanguage', MARKED_LANGUAGE_OPTIONS, {
-                label: tr('content:nameLanguage'),
-                of: 'nameInScript',
-              }),
-              admin: { width: '40%' },
-            },
+            ...(config.languages.length > 0
+              ? [
+                  {
+                    ...languageField('nameLanguage', config.languages, {
+                      label: tr('content:nameLanguage'),
+                      of: 'nameInScript',
+                    }),
+                    admin: { width: '40%' },
+                  },
+                ]
+              : []),
           ],
         },
         dateWithPrecisionField('born', { label: tr('content:born') }),
@@ -311,13 +314,17 @@ export const quotes = (config: EditorialRecordsConfig): CollectionConfig =>
               },
               label: tr('content:quoteOriginal'),
             },
-            {
-              ...languageField('originalLanguage', MARKED_LANGUAGE_OPTIONS, {
-                label: tr('content:quoteOriginalLanguage'),
-                of: 'original',
-              }),
-              admin: { width: '30%' },
-            },
+            ...(config.languages.length > 0
+              ? [
+                  {
+                    ...languageField('originalLanguage', config.languages, {
+                      label: tr('content:quoteOriginalLanguage'),
+                      of: 'original',
+                    }),
+                    admin: { width: '30%' },
+                  },
+                ]
+              : []),
           ],
         },
         {

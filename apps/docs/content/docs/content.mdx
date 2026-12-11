@@ -454,7 +454,10 @@ a `kind`. A place is a `building`, `campus`, `town` or `city`
 (`FACILITY_KINDS`). `records.kinds` (`{ places, facilities }`, each a list
 of `{ icon, label, value }`) replaces them; spread the defaults to add to
 them. A stored kind the list no longer offers has to be migrated first. `facilityField()` from `./records` is how another document names
-a facility. Pass `records.overrides` to change a collection; pass the same
+a facility. `records.languages` (a list of `{ label, value }`, the value a
+BCP 47 tag) is what a biography's name in its own script and a quote's
+original may be marked in; with none, the default, neither language field
+is added. Pass `records.overrides` to change a collection; pass the same
 `records` options to `editorialRecords` if you list it yourself.
 
 ## Take form submissions

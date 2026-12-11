@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { monthOf, startOfPeriod } from '../src/records/dates'
 import { MARKED_LANGUAGE_OPTIONS } from '../src/records/languages'
-import { enTranslations } from '../src/translations/languages/en'
 
 describe('a date as far as it is known', () => {
   it('is kept as the first day of the period its precision names, at noon UTC', () => {
@@ -23,18 +22,7 @@ describe('a date as far as it is known', () => {
 })
 
 describe('the languages a text may be marked in', () => {
-  it('are the platform’s five, each with a label the namespace carries', () => {
-    expect(MARKED_LANGUAGE_OPTIONS.map(({ value }) => value)).toEqual([
-      'sa',
-      'hi',
-      'bn',
-      'es',
-      'fr',
-    ])
-    for (const { label } of MARKED_LANGUAGE_OPTIONS) {
-      expect(enTranslations.content, label).toHaveProperty([
-        label.replace('content:', ''),
-      ])
-    }
+  it('are none unless the site names its own', () => {
+    expect(MARKED_LANGUAGE_OPTIONS).toEqual([])
   })
 })

@@ -52,11 +52,6 @@ export const enTranslations = {
     kindDescription: 'Which kind, for the icon it is shown with.',
     latitude: 'Latitude',
     longitude: 'Longitude',
-    'languages.bn': 'Bengali',
-    'languages.es': 'Spanish',
-    'languages.fr': 'French',
-    'languages.hi': 'Hindi',
-    'languages.sa': 'Sanskrit',
     name: 'Name',
     nameInScript: 'Name in its own script',
     nameInScriptDescription:
@@ -504,6 +499,9 @@ export const enTranslations = {
       'The page that answers, as a site path (/store) or a full address. A path is opened in the visitor’s language.',
     'formRoutes.deleteRefused':
       'This form has submissions ({{count}}), which cannot be kept without it. Delete them first, or keep the form and take it off its pages.',
+    'formRoutes.doNotRecordSender': 'Do not record who sent it',
+    'formRoutes.doNotRecordSenderDescription':
+      'A submission from a signed-in member is linked to their account, and the form tells them so. Check this to keep submissions from this form unlinked.',
     'formRoutes.equalsDescription':
       'The answer that sends it here: an option’s value, as the field stores it.',
     'formRoutes.fieldDescription':
@@ -520,6 +518,9 @@ export const enTranslations = {
       'The language of the page the form was sent from, which its acknowledgment is written in.',
     'formRoutes.routesDescription':
       'Who on staff is written to when the form is sent, by what the visitor chose. Every route that matches is used; a route with no field matches every submission. The visitor’s own acknowledgment is one of the Emails above, sent to the address they gave.',
+    'formRoutes.signedInAs': 'Signed in as',
+    'formRoutes.signedInAsDescription':
+      'The account that was signed in when this was sent. Empty: not signed in, or the form does not record who sent it.',
     'formRoutes.toDescription': 'Where the notice goes.',
     'pages.pathDescription':
       'The page’s address on the site, from its parent’s and its own slug. Moving or renaming a page changes it, and the pages beneath follow.',

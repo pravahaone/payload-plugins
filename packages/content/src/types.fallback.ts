@@ -344,7 +344,7 @@ export interface BiographyUntyped {
   biography?: string | null
   earlierName?: string | null
   nameInScript?: string | null
-  nameLanguage?: ('sa' | 'hi' | 'bn' | 'es' | 'fr') | null
+  nameLanguage?: ('bn' | 'hi') | null
   born?: {
     date?: string | null
     precision?: ('day' | 'month' | 'year') | null
@@ -490,7 +490,7 @@ export interface QuoteUntyped {
   id: number | string
   text: string
   original?: string | null
-  originalLanguage?: ('sa' | 'hi' | 'bn' | 'es' | 'fr') | null
+  originalLanguage?: ('bn' | 'hi') | null
   transliteration?: string | null
   speaker?: (number | string | null) | BiographyUntyped
   translator?: string | null
@@ -585,6 +585,7 @@ export interface FormUntyped {
         id?: string | null
       }[]
     | null
+  doNotRecordSender?: boolean | null
   keepFor?: ('30' | '90' | '180' | '365' | '730' | 'forever') | null
   suggestPages?: boolean | null
   createdBy?: {

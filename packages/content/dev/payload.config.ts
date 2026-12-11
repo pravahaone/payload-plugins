@@ -189,6 +189,14 @@ export default buildConfig({
       // Both kinds of name, so the types carry both fields.
       byline: { posts: 'mixed' },
       legal: { policy: () => POLICY },
+      // Two languages a name or a quote may be marked in, so the types
+      // carry both fields.
+      records: {
+        languages: [
+          { label: 'Bengali', value: 'bn' },
+          { label: 'Hindi', value: 'hi' },
+        ],
+      },
       notify: {
         legal: async ({ payload }) => {
           const keepers = Object.keys(ROLES).filter((role) =>
