@@ -68,7 +68,7 @@ export const createLegalDocuments = (getPayload: () => Promise<Payload>) => {
   }
 
   const getPublishedTermsVersion = async (): Promise<string | null> =>
-    publishedTermsVersion(await getPayload())
+    (await publishedTermsVersion(await getPayload()))?.version ?? null
 
   return {
     getCachedLegalDocuments: (locale: string) =>

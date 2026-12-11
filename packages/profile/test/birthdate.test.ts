@@ -122,6 +122,17 @@ describe('ageStatus: three-state, never a boolean', () => {
     ).toBe('minor')
   })
 
+  it('never grants it early, wherever the member is', () => {
+    // 6 PM on 26 August in Chicago is already the 27th in UTC.
+    const eveningBefore = new Date('2026-08-27T00:00:00.000Z')
+    const born = { birthDay: 27, birthMonth: 8, birthYear: 2008 }
+    expect(ageStatus(born, 18, eveningBefore)).toBe('minor')
+    // Noon UTC is the 27th in every zone from UTC-12 to UTC+11.
+    expect(ageStatus(born, 18, new Date('2026-08-27T12:00:00.000Z'))).toBe(
+      'adult',
+    )
+  })
+
   it('is conservative when only the year is known', () => {
     // Treated as born on 31 December, so someone whose threshold birthday
     // falls later this year reads as `minor` until the year carries them over.

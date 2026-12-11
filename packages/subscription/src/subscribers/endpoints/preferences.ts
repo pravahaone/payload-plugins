@@ -1,7 +1,11 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { readJsonBody, signInRequired } from '@pravahaone/shared/payload'
+import {
+  isSiteLocale,
+  readJsonBody,
+  signInRequired,
+} from '@pravahaone/shared/payload'
 
 import { hardSuppressionOf } from '../../lib/suppress'
 import {
@@ -10,6 +14,7 @@ import {
   hashToken,
   withinResubscribeCooldown,
 } from '../../lib/tokens'
+import { subscriptionOptions } from '../../options'
 import { SUBSCRIBERS_SLUG } from '../../slugs'
 import type { Subscriber, User } from '../../types'
 import { mailLocale, stopsMail } from '../accounts'
@@ -17,6 +22,7 @@ import { flattenTag, sendConfirmationRequest } from '../confirmation-request'
 import { subscribableTags } from '../fields'
 
 type PreferencesBody = {
+  locale?: unknown
   tags?: unknown
 }
 
@@ -145,6 +151,13 @@ export const preferencesEndpoint: Endpoint = {
       !(await hardSuppressionOf({ email, payload, req }))
 
     const cooldownActive = withinResubscribeCooldown(row?.subscriptions)
+    // What the member was shown, kept with each row this save opens.
+    const shown = {
+      locale: isSiteLocale(payload, body.locale) ? body.locale : null,
+      noticeVersion:
+        (await subscriptionOptions(payload).currentNoticeVersion?.(payload)) ??
+        null,
+    }
     const added: { tag: number | string }[] = []
 
     for (const tag of activeTags) {
@@ -171,6 +184,7 @@ export const preferencesEndpoint: Endpoint = {
         status: 'pending' as const,
         requestedAt: now,
         source: 'account page',
+        ...shown,
       }
 
       if (index === -1) {

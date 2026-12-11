@@ -29,18 +29,21 @@ export type Honorific = { label: string; staffOnly?: boolean; value: string }
 
 /** How members' age is collected and acted on: legal thresholds, kept in the site's source. */
 export type MemberPolicy = {
+  /** The age of full legal capacity: below it an account is restricted (marketing consent cannot stand) and a guest counts as a child. */
+  ageOfMajority: number
   /** Whether the profile asks for a birthdate at all. Requires field-encryption keys. */
   collectBirthdate: boolean
-  /** Years of age below which an account is restricted (marketing consent cannot stand). */
-  minimumAgeYears: number
+  /** The youngest age the site accepts a member at: stated at sign-up, and a birthdate under it is refused. 13 suits a site that serves only the United States. */
+  minimumAge: number
   /** Whether a birthdate under the threshold restricts the account, or is only stored. */
   restrictMinorAccounts: boolean
 }
 
 /** The member policy where the site says nothing. */
 export const memberPolicyDefaults: MemberPolicy = {
+  ageOfMajority: 18,
   collectBirthdate: false,
-  minimumAgeYears: 18,
+  minimumAge: 16,
   restrictMinorAccounts: true,
 }
 
@@ -277,12 +280,17 @@ const checkedHonorifics = (
   return honorifics
 }
 
-/** The member policy, refusing an age threshold that is not a whole number of years. */
+/**
+ * Returns the member policy, and throws on an age that is not a whole number
+ * of years.
+ */
 const checkedMemberPolicy = (policy: MemberPolicy): MemberPolicy => {
-  if (!Number.isInteger(policy.minimumAgeYears) || policy.minimumAgeYears < 0) {
-    throw new Error(
-      `memberPolicy.minimumAgeYears: expected a whole number of years, got ${policy.minimumAgeYears}`,
-    )
+  for (const key of ['ageOfMajority', 'minimumAge'] as const) {
+    if (!Number.isInteger(policy[key]) || policy[key] < 0) {
+      throw new Error(
+        `memberPolicy.${key}: expected a whole number of years, got ${policy[key]}`,
+      )
+    }
   }
   return policy
 }

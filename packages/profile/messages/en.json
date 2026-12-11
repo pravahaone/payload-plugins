@@ -10,8 +10,8 @@
         "password": "Password"
       },
       "consent": {
-        "signup": "I accept the <terms>terms of use</terms> and have read the <privacy>privacy policy</privacy>.",
-        "signin": "By continuing you accept the <terms>terms of use</terms> and <privacy>privacy policy</privacy>."
+        "signup": "I am at least {age} years old and accept the <terms>terms of use</terms>. I have read the <privacy>privacy policy</privacy>.",
+        "signin": "By continuing you state that you are at least {age} years old and accept the <terms>terms of use</terms> and <privacy>privacy policy</privacy>."
       },
       "submit": {
         "signin": "Sign in"
@@ -149,7 +149,7 @@
         "title": "Our terms have changed",
         "description": "Please review and accept the current version. You can keep using your account in the meantime.",
         "read": "Read the terms",
-        "accept": "Accept",
+        "accept": "I am at least {age} years old and accept the terms",
         "failed": "Could not record that. Please try again.",
         "accepted": "Thank you. Your acceptance has been recorded."
       },
@@ -613,6 +613,7 @@
       "birthdateNotChangeable": "A date of birth can be added to but not changed once given. Ask us to correct it.",
       "birthdateNotCollected": "This site does not collect dates of birth.",
       "birthdateNotRemovable": "A date of birth can be added to but not removed. Ask us to change it.",
+      "birthdateUnderMinimumAge": "This site accepts members aged {age} or older.",
       "codeInvalidOrExpired": "That code is not right, or it has expired.",
       "codeNotSent": "Could not send a code just now. Try again in a minute.",
       "codeRejected": "That code was not accepted.",

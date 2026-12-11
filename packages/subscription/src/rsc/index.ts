@@ -4,4 +4,8 @@
  *
  * @packageDocumentation
  */
-export { NewsletterStatusField, ResumeIssueField } from './issue-actions'
+export {
+  NewsletterStatusField,
+  PostalAddressWarning,
+  ResumeIssueField,
+} from './issue-actions'

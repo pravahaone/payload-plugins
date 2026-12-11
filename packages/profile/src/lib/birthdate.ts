@@ -98,6 +98,9 @@ export const validateBirthdateParts = (
   return null
 }
 
+/** How far behind UTC the last zone to reach a day is: UTC-12. */
+const LAST_ZONE_OFFSET_MS = 12 * 60 * 60 * 1000
+
 /**
  * Returns the `AgeStatus` of a self-declared birthdate, an assertion and never
  * verification. A missing part is taken as late as the known parts allow (the
@@ -106,7 +109,7 @@ export const validateBirthdateParts = (
  */
 export const ageStatus = (
   parts: BirthdateParts,
-  minimumAgeYears: number,
+  ageOfMajority: number,
   now: Date = new Date(),
 ): AgeStatus => {
   // Coerced before arithmetic: a numeric string would concatenate
@@ -125,17 +128,16 @@ export const ageStatus = (
 
   // A threshold of 0 switches the restriction off; the rounding below would
   // call a year-only birthdate in the current year a minor.
-  if (minimumAgeYears <= 0) return 'adult'
+  if (ageOfMajority <= 0) return 'adult'
 
   const effectiveMonth = month ?? 12
   const effectiveDay = day ?? daysInMonth(effectiveMonth, year)
 
-  // A threshold birthday, never days / 365.25, which drifts at the boundary.
-  const thresholdBirthday = Date.UTC(
-    year + minimumAgeYears,
-    effectiveMonth - 1,
-    effectiveDay,
-  )
+  // A threshold birthday (days / 365.25 drifts), counted from when the day
+  // starts at UTC-12, so no member is an adult before their day anywhere.
+  const thresholdBirthday =
+    Date.UTC(year + ageOfMajority, effectiveMonth - 1, effectiveDay) +
+    LAST_ZONE_OFFSET_MS
 
   // A person is 18 on their eighteenth birthday.
   return thresholdBirthday <= now.getTime() ? 'adult' : 'minor'

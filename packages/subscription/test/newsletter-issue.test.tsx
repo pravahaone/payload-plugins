@@ -63,6 +63,7 @@ const SampleNewsletterIssue = ({
       src: 'https://example.org/api/media/file/lamps-1600x800.jpg',
       width: 1600,
     }}
+    postalAddress={['Example Organization', '1 River Road', 'Anytown']}
     preferencesUrl={`https://example.org/${locale}/account/newsletter`}
     preview="What happened in September, and what is coming"
     unsubscribeUrl="https://example.org/api/users/unsubscribe?token=abc"
@@ -96,6 +97,12 @@ describe('a newsletter issue', () => {
       /<img[^>]+alt="Lamps at the evening service"[^>]+width="536"/,
     )
     expect(html).toMatch(/height="268"/)
+  })
+
+  it('prints the sender’s postal address in the footer', async () => {
+    const { html, text } = await renderEmail(<SampleNewsletterIssue />)
+    expect(html).toContain('Example Organization, 1 River Road, Anytown')
+    expect(text).toContain('1 River Road, Anytown')
   })
 
   it('is table-laid and self-contained, as a mail client needs', async () => {

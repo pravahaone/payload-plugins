@@ -50,7 +50,7 @@ import { listEmailRows, updateEmailRows } from './user-emails'
  *     into it. `fieldDifferences` shows what the loser held, to grant again.
  *   - tiers: the survivor's own, as with grants; `fieldDifferences` shows
  *     the loser's, for staff to set again where they should stand.
- *   - termsAcceptedVersion/At: the earlier acceptance survives.
+ *   - termsAccepted*: the earlier acceptance survives, whole.
  *   - Postal addresses and phones: the loser's that the survivor lacks are
  *     added to it, never as its primary.
  *   - The single values in `PROFILE_FIELDS` (names, birthdate, zone,
@@ -171,28 +171,33 @@ const merge = async ({
       ? new Date(loser.termsAcceptedAt).getTime()
       : undefined
 
-    let nextTermsVersion = survivor.termsAcceptedVersion
-    let nextTermsAt = survivor.termsAcceptedAt
-
-    if (
+    // The acceptance moves whole: its version, text, language and age.
+    const earlier =
       loserTermsAtMs !== undefined &&
       (survivorTermsAtMs === undefined || loserTermsAtMs < survivorTermsAtMs)
-    ) {
-      nextTermsVersion = loser.termsAcceptedVersion
-      nextTermsAt = loser.termsAcceptedAt
-    }
+        ? loser
+        : survivor
 
-    await payload.update({
-      id: survivorId,
-      collection: 'users',
-      data: {
-        termsAcceptedAt: nextTermsAt,
-        termsAcceptedVersion: nextTermsVersion,
-      },
-      depth: 0,
-      overrideAccess: true,
-      req,
-    })
+    // A merge carries an acceptance; it journals none.
+    req.context.mergingAccounts = true
+    try {
+      await payload.update({
+        id: survivorId,
+        collection: 'users',
+        data: {
+          termsAcceptedAt: earlier.termsAcceptedAt,
+          termsAcceptedLocale: earlier.termsAcceptedLocale,
+          termsAcceptedMinimumAge: earlier.termsAcceptedMinimumAge,
+          termsAcceptedVersion: earlier.termsAcceptedVersion,
+          termsAcceptedVersionId: earlier.termsAcceptedVersionId,
+        },
+        depth: 0,
+        overrideAccess: true,
+        req,
+      })
+    } finally {
+      delete req.context.mergingAccounts
+    }
   } catch (error) {
     throw aborted('applying field-conflict rules', error)
   }

@@ -55,6 +55,7 @@ import { guardPhoneRows } from './hooks/guard-phone-rows'
 import { guardRestore, journalRestore } from './hooks/guard-restore'
 import { guardStaffHonorific } from './hooks/guard-staff-honorific'
 import { guardTwoFactorChannel } from './hooks/guard-two-factor-channel'
+import { journalTermsAcceptance } from './hooks/journal-terms-acceptance'
 import { keepAName } from './hooks/keep-a-name'
 import { keepDocuments } from './hooks/keep-documents'
 import {
@@ -111,6 +112,22 @@ const identityDate = (
     ...(readOnly ? { readOnly: true } : {}),
   },
 })
+
+/** A part of the terms acceptance, written by the server alone, as `termsAcceptedVersion` is. */
+const termsEvidence = (
+  name: string,
+  type: 'number' | 'text',
+  description: ReturnType<typeof tr>,
+): Field =>
+  ({
+    name,
+    type,
+    access: {
+      create: manageCredentialsFieldLevel,
+      update: manageCredentialsFieldLevel,
+    },
+    admin: { description, readOnly: true },
+  }) as Field
 
 /** Read and written by whoever answers for identity, and by system code. */
 const identityOnly = {
@@ -226,6 +243,7 @@ export const usersExtension =
           queueRecordClaims,
           ...(tiers.length > 0 ? [journalTiers] : []),
           journalRestore,
+          journalTermsAcceptance,
         ],
         // Collection hooks, since each reads the stored document; the phone
         // guard runs before the channel guard and before `isPrimary`'s
@@ -401,6 +419,28 @@ export const usersExtension =
               description: tr('profile:termsAcceptedAtDescription'),
               sidebar: false,
             }),
+          ],
+        },
+        // The text accepted (the published version's id), the page's
+        // language, and the minimum age the statement named.
+        {
+          type: 'row',
+          fields: [
+            termsEvidence(
+              'termsAcceptedVersionId',
+              'text',
+              tr('profile:termsAcceptedVersionIdDescription'),
+            ),
+            termsEvidence(
+              'termsAcceptedLocale',
+              'text',
+              tr('profile:termsAcceptedLocaleDescription'),
+            ),
+            termsEvidence(
+              'termsAcceptedMinimumAge',
+              'number',
+              tr('profile:termsAcceptedMinimumAgeDescription'),
+            ),
           ],
         },
         ...birthdateFields(),

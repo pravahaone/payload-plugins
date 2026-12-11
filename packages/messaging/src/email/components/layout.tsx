@@ -155,8 +155,9 @@ export const AccountFooter = ({
 }
 
 /**
- * The footer of a newsletter issue: why the reader has it, and the way out.
- * The unsubscribe link is the one a person looks for, whatever the
+ * The footer of a newsletter issue: why the reader has it, who sent it and
+ * where, and the way out. The postal address is the one anti-spam laws ask
+ * every mailing to carry. The unsubscribe link is the one a person looks for, whatever the
  * `List-Unsubscribe` header offers the mailbox; it is printed in the
  * reader's language because the footer is the one part of an issue everyone
  * has to be able to read.
@@ -164,12 +165,18 @@ export const AccountFooter = ({
 export const NewsletterFooter = ({
   email,
   messages,
+  postalAddress,
   preferencesUrl,
   site,
   theme,
   unsubscribeUrl,
 }: EmailContext & {
   email: string
+  /**
+   * The sender's name and postal address, one line each, printed on one
+   * line.
+   */
+  postalAddress?: string[]
   /** The account's subscription settings, for readers who have an account. */
   preferencesUrl?: string
   unsubscribeUrl: string
@@ -191,6 +198,9 @@ export const NewsletterFooter = ({
       <Text style={style}>
         {formatMessage(site.locale, strings.reason, { email, site: site.name })}
       </Text>
+      {postalAddress?.length ? (
+        <Text style={style}>{postalAddress.join(', ')}</Text>
+      ) : null}
       <Text style={style}>
         <Link href={unsubscribeUrl} style={linkStyle}>
           {strings.unsubscribe}

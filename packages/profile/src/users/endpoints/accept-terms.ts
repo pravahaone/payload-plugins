@@ -2,7 +2,10 @@ import type { Endpoint } from 'payload'
 
 import { refusalResponse, signInRequired } from '@pravahaone/shared/payload'
 
-import type { TermsVersionSource } from '../../auth/terms-acceptance'
+import {
+  termsAcceptance,
+  type TermsVersionSource,
+} from '../../auth/terms-acceptance'
 
 /**
  * `POST /api/users/accept-terms`: records that the signed-in user accepts the
@@ -10,6 +13,8 @@ import type { TermsVersionSource } from '../../auth/terms-acceptance'
  * member cannot forge an acceptance by editing their own record; this is the
  * one way through, and the server picks the version, reading the published
  * terms as the signup hook does: a client that could name one could name any.
+ * It records what the signup records (`termsAcceptance`), the minimum age
+ * the prompt states included.
  */
 export const acceptTermsEndpoint = (
   currentTermsVersion: TermsVersionSource,
@@ -23,9 +28,9 @@ export const acceptTermsEndpoint = (
       return signInRequired('profile.refusals.signInRequired')
     }
 
-    const version = await currentTermsVersion(payload)
+    const terms = await currentTermsVersion(payload)
 
-    if (!version) {
+    if (!terms) {
       // Nothing published to accept: a well-formed request the app cannot
       // honor, so a 409 the client does not retry, not a 500.
       return refusalResponse(
@@ -38,10 +43,7 @@ export const acceptTermsEndpoint = (
     await payload.update({
       collection: 'users',
       id: user.id,
-      data: {
-        termsAcceptedVersion: version,
-        termsAcceptedAt: new Date().toISOString(),
-      },
+      data: termsAcceptance(payload, terms, req.headers),
       depth: 0,
       overrideAccess: true,
       // The request's own transaction and context, not a new one.
@@ -49,6 +51,6 @@ export const acceptTermsEndpoint = (
     })
 
     // answer: the terms version accepted
-    return Response.json({ version })
+    return Response.json({ version: terms.version })
   },
 })

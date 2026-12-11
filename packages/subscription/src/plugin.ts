@@ -11,6 +11,7 @@ import { issues } from './collections/issues'
 import { Suppressions } from './collections/suppressions'
 import { collectDigestsTask } from './jobs/collect-digests'
 import { sendIssueTask } from './jobs/send-issue'
+import { postalAddressLines } from './lib/postal-address'
 import {
   resolveSubscriptionOptions,
   subscriptionOptionsStore,
@@ -57,6 +58,11 @@ export const subscriptionPlugin = definePlugin<SubscriptionOptions>({
     payloadConfig.onInit = async (payload) => {
       await earlier?.(payload)
       await warnWithoutTransactions(payload, 'subscription')
+      if ((await postalAddressLines(payload)).length === 0) {
+        payload.logger.warn(
+          'subscription: no postal address is set, so newsletter issues carry none; anti-spam laws ask for one (the `postalAddress` option)',
+        )
+      }
     }
     requirePermissions('subscription', SUBSCRIPTION_PERMISSIONS, options.access)
     const resolved = resolveSubscriptionOptions(options)

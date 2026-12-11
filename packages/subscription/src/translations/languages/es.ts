@@ -19,6 +19,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Por qué se detuvo el último intento. Se conserva tras una reanudación correcta.',
     'issues.lastRecipientIdDescription':
       'El id del último destinatario intentado. Borrarlo reinicia la edición desde el principio y vuelve a enviar el correo a todos.',
+    'issues.noPostalAddress':
+      'La organización no tiene una dirección postal, así que este correo no muestra ninguna. Las leyes contra el correo no deseado piden que cada envío muestre una.',
     'issues.reasonDescription':
       'Por qué se volvió a enviar, según lo indicó el miembro del personal.',
     'issues.recipientCountDescription':
@@ -114,6 +116,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'A quién se envía correo, una fila por dirección. Suscribirse crea una fila aquí, nunca una cuenta; una fila se vincula a una cuenta cuando su miembro gestiona sus envíos desde la página de la cuenta.',
     'subscribers.emailDescription':
       'Adónde van los envíos. Se guarda en minúsculas, así que una dirección es una sola fila.',
+    'subscribers.localeDescription':
+      'El idioma de la página donde la persona pidió esta suscripción.',
+    'subscribers.noticeVersionDescription':
+      'La versión de la política de privacidad que se mostró a la persona cuando pidió esta suscripción. Vacío si no había ninguna publicada.',
     'subscribers.preferredLocaleDescription':
       'El idioma de los envíos: aquel en que la persona se suscribió o confirmó. Si está vacío, el de la cuenta vinculada.',
     'subscribers.sourceDescription':

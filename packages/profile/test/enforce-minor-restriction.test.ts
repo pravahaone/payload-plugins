@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { enforceMinorRestriction } from '../src/users/hooks/enforce-minor-restriction'
 
 vi.mock('../src/account/member-policy', () => ({
-  memberPolicy: () => ({ minimumAgeYears: 13, restrictMinorAccounts: true }),
+  memberPolicy: () => ({ ageOfMajority: 13, restrictMinorAccounts: true }),
 }))
 
 const MINOR_BIRTHDATE = `${new Date().getUTCFullYear() - 5}-01-01`

@@ -1,4 +1,4 @@
-import type { CollectionSlug, PayloadRequest } from 'payload'
+import type { BasePayload, CollectionSlug, PayloadRequest } from 'payload'
 
 import type { BlockRenderer } from '@pravahaone/payload-messaging/email'
 import { defineOptionsStore } from '@pravahaone/shared/payload'
@@ -62,6 +62,9 @@ export type SubscriptionCollection =
       tagsField?: string
     }
 
+/** Who sends the mailings and where they can be written to: a name and an address, one line each. */
+type PostalAddress = { addressLines?: string[]; name?: string }
+
 /** The plugin's options, set by the site and never read from the environment. */
 export type SubscriptionOptions = {
   /** Who works the mailings and the do-not-mail list; a member keeps their own subscriptions whatever it says. */
@@ -85,8 +88,15 @@ export type SubscriptionOptions = {
   }
   /** The collections whose documents mail on first publish. */
   collections?: SubscriptionCollection[]
+  /** The version of the privacy notice a subscriber is shown, stored with each request to subscribe; none stores nothing. */
+  currentNoticeVersion?: (payload: BasePayload) => Promise<null | string>
   /** When digests go out: the hour (UTC) and, for weekly ones, the day. */
   digest?: Partial<DigestSchedule>
+  /** The organization's postal address every issue's footer prints, as anti-spam laws ask; none warns at start-up. */
+  postalAddress?: (
+    payload: BasePayload,
+    req?: PayloadRequest,
+  ) => Promise<null | PostalAddress>
   /** Where replies and the mailto unsubscribe go; the sender's own address by default. */
   replyTo?: string
   /** The site's auth collection, whose accounts a subscriber may be linked to. */
@@ -111,7 +121,9 @@ export type ResolvedSubscriptionOptions = {
     toIssue?: NonNullable<Extract<SubscriptionCollection, object>['toIssue']>
     tagsField: string
   }[]
+  currentNoticeVersion: SubscriptionOptions['currentNoticeVersion']
   digest: DigestSchedule
+  postalAddress: SubscriptionOptions['postalAddress']
   replyTo: string
   slugs: { users: CollectionSlug }
   tags: CollectionSlug
@@ -138,7 +150,9 @@ export const resolveSubscriptionOptions = (
       ? { slug: entry, tagsField: 'tags' }
       : { ...entry, tagsField: entry.tagsField ?? 'tags' },
   ),
+  currentNoticeVersion: options.currentNoticeVersion,
   digest: { ...DEFAULT_DIGEST_SCHEDULE, ...options.digest },
+  postalAddress: options.postalAddress,
   replyTo: options.replyTo?.trim() ?? '',
   slugs: { users: options.slugs?.users ?? 'users' },
   tags: options.tags ?? (DEFAULT_TAGS_SLUG as CollectionSlug),

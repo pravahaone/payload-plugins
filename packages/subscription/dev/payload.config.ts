@@ -105,6 +105,11 @@ export default buildConfig({
         resendIssues: isStaff,
       },
       collections: ['posts'],
+      currentNoticeVersion: async () => '2.1',
+      postalAddress: async () => ({
+        addressLines: ['1 River Road', 'Anytown'],
+        name: 'Example Organization',
+      }),
     }),
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-subscription-dev',

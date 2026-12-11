@@ -1,28 +1,61 @@
 import type { BasePayload } from 'payload'
 
-/**
- * Where the current terms version comes from, supplied by the site so
- * the package names no content collection.
- */
+import { memberPolicy } from '../account/member-policy'
+
+/** The terms in force: their version and the id of the published text's version. */
+export type PublishedTerms = { version: string; versionId: number | string }
+
+/** Where the terms in force come from, supplied by the site. */
 export type TermsVersionSource = (
   payload: BasePayload,
-) => Promise<string | null>
+) => Promise<null | PublishedTerms>
+
+/** The page's language a request names (`Content-Language`, else `Accept-Language`), where it is a site locale. */
+export const pageLocale = (
+  payload: BasePayload,
+  headers: Headers | null | undefined,
+): null | string => {
+  const codes = payload.config.localization
+    ? payload.config.localization.localeCodes
+    : []
+  for (const name of ['content-language', 'accept-language']) {
+    const code = headers?.get(name)?.split(',')[0]?.split(';')[0]?.trim()
+    if (!code) continue
+    if (codes.includes(code)) return code
+    const base = code.split('-')[0]!
+    if (codes.includes(base)) return base
+  }
+  return null
+}
+
+/** Returns what an acceptance records, all of it the server's. */
+export const termsAcceptance = (
+  payload: BasePayload,
+  terms: PublishedTerms,
+  headers: Headers | null | undefined,
+): Record<string, unknown> => ({
+  termsAcceptedAt: new Date().toISOString(),
+  termsAcceptedLocale: pageLocale(payload, headers),
+  termsAcceptedMinimumAge: memberPolicy(payload).minimumAge,
+  termsAcceptedVersion: terms.version,
+  termsAcceptedVersionId: String(terms.versionId),
+})
 
 /**
  * Better Auth's user `create.before` hook body, for the email sign-up form,
- * whose tick is the acceptance: the terms version and the time, both the
- * server's and never the client's.
+ * whose tick is the acceptance (`termsAcceptance`).
  * Fails open: with no published version, or a lookup that throws, the signup
  * goes on unstamped, the gap is logged, and the re-consent prompt collects it.
  */
 export const stampTermsAcceptance = async (
   payload: BasePayload,
   currentTermsVersion: TermsVersionSource,
+  headers?: Headers | null,
 ): Promise<{ data: Record<string, unknown> } | undefined> => {
   try {
-    const version = await currentTermsVersion(payload)
+    const terms = await currentTermsVersion(payload)
 
-    if (!version) {
+    if (!terms) {
       payload.logger.warn(
         'No published Terms document with a version was found, so this ' +
           'signup is UNSTAMPED. Check that a legal-documents entry with ' +
@@ -32,12 +65,7 @@ export const stampTermsAcceptance = async (
       return undefined
     }
 
-    return {
-      data: {
-        termsAcceptedVersion: version,
-        termsAcceptedAt: new Date().toISOString(),
-      },
-    }
+    return { data: termsAcceptance(payload, terms, headers) }
   } catch (error) {
     payload.logger.error({
       err: error,

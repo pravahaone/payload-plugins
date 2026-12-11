@@ -31,7 +31,10 @@ export { formBuilder } from './plugins/form-builder'
 export { redirects } from './plugins/redirects'
 export { seo } from './plugins/seo'
 export { LEGAL_DOCUMENT_TYPES } from './collections/legal-documents/collection'
-export { publishedTermsVersion } from './collections/legal-documents/terms-version'
+export {
+  publishedPrivacyVersion,
+  publishedTermsVersion,
+} from './collections/legal-documents/terms-version'
 export type { LegalPolicy } from './legal/policy'
 export { legalBodyFromStarter } from './legal/starter'
 export { bylineFields } from './fields/byline'

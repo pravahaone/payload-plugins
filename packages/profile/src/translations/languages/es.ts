@@ -64,6 +64,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Qué pasó y por qué: cómo llegó la solicitud, cómo se comprobó la identidad, quién la autorizó. Son datos personales, que se revelan en una solicitud de acceso del interesado, y se borran con la supresión mientras la entrada en sí se conserva.',
     journalDetailErasedDescription:
       'Se establece cuando se suprimieron los datos del interesado y se borró el texto libre de esta entrada. El evento y su fecha se conservan a propósito.',
+    journalEventAgeRefused:
+      'Fecha de nacimiento rechazada por ser menor que la edad mínima',
     journalEventAgeRestricted: 'Marcado por debajo del umbral de edad',
     journalEventClosed: 'Cuenta cerrada',
     journalEventClosureRequested: 'Cierre solicitado',
@@ -82,6 +84,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     journalEventRestored: 'Cuenta restaurada',
     journalEventRolesChanged: 'Roles cambiados',
     journalEventSarAnswered: 'Solicitud de acceso del interesado respondida',
+    journalEventTermsAccepted: 'Condiciones aceptadas',
     journalEventTiersChanged: 'Niveles cambiados',
     journalUserDescription: 'La cuenta a la que se refiere esta entrada.',
     localeResetFromDescription:
@@ -155,8 +158,14 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'La posición de la persona en la organización, visible para ella en su página de cuenta y para el personal, nunca para el público. Un nivel incluye los niveles superiores; para quitar uno de ellos, quite primero el nivel inferior.',
     termsAcceptedAtDescription:
       'Cuándo las aceptó. Se establece automáticamente.',
+    termsAcceptedLocaleDescription:
+      'El idioma de la página en la que se aceptaron las condiciones. Se establece automáticamente.',
+    termsAcceptedMinimumAgeDescription:
+      'La edad mínima que la persona declaró tener al aceptar. Se establece automáticamente.',
     termsAcceptedVersionDescription:
       'Versión del documento de Condiciones que aceptó este usuario. Se establece al registrarse; no se edita a mano.',
+    termsAcceptedVersionIdDescription:
+      'El id de la versión publicada del texto de las Condiciones que se aceptó. Se establece automáticamente.',
     twoFactorOtpChannelDescription:
       'Adónde se envían los códigos de un solo uso del segundo factor. El SMS es más débil que una aplicación de autenticación (duplicado de SIM); se ofrece para que un miembro sin aplicación de autenticación tenga igualmente un segundo factor.',
     twoFactorOtpChannelSms: 'Mensaje de texto (SMS) al teléfono principal',

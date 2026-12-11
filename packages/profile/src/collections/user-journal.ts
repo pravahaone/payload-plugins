@@ -84,7 +84,17 @@ export const UserJournal: CollectionConfig = {
           label: tr('profile:journalEventAgeRestricted'),
           value: 'age-restricted',
         },
+        // A birthdate under `memberPolicy.minimumAge`, refused and not stored.
+        {
+          label: tr('profile:journalEventAgeRefused'),
+          value: 'age-refused',
+        },
         { label: tr('profile:journalEventSarAnswered'), value: 'sar-answered' },
+        // One entry per acceptance, its detail the version, text, language and age.
+        {
+          label: tr('profile:journalEventTermsAccepted'),
+          value: 'terms-accepted',
+        },
         {
           label: tr('profile:journalEventTiersChanged'),
           value: 'tiers-changed',

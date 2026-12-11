@@ -93,7 +93,10 @@ export const authDatabaseHooks = ({
     },
     user: {
       create: {
-        before: async (user: unknown, route?: null | { path?: string }) => {
+        before: async (
+          user: unknown,
+          route?: null | { headers?: Headers; path?: string },
+        ) => {
           const data = (user ?? {}) as SignupData
           // A closed account still holds its address in the unique index;
           // one past its recovery window gives it up. Never blocks a signup.
@@ -112,7 +115,11 @@ export const authDatabaseHooks = ({
           // provider made accepts nothing, and the terms prompt asks it.
           const terms =
             route?.path === '/sign-up/email'
-              ? await stampTermsAcceptance(getPayload(), currentTermsVersion)
+              ? await stampTermsAcceptance(
+                  getPayload(),
+                  currentTermsVersion,
+                  route.headers,
+                )
               : undefined
           const timezone = data.timezone
             ? undefined

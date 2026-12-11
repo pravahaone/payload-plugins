@@ -256,8 +256,10 @@ export const legalDocuments = (
       ...(policy ? { beforeChange: [fillLegalValues] } : {}),
     },
     versions: {
-      // An accepted version's text stays answerable after it is superseded.
+      // An accepted version's text stays answerable after it is superseded:
+      // every version is kept (`maxPerDoc: 0`), not Payload's last 100.
       drafts: true,
+      maxPerDoc: 0,
     },
   }
 }

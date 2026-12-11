@@ -170,9 +170,17 @@ event is not over. A member registers with `POST /api/registrations/request`, na
 the sessions, the party and `waiverAccepted`. Placement runs in one
 transaction under a row lock on the event, so two requests for the last
 seats are counted one after the other. The seats held per session are the
-`guestCount` of every `confirmed` or `attended` registration attending it;
-the new registration is `confirmed` when its party fits every session it
-chose, and `waitlisted` otherwise.
+people of every `confirmed` or `attended` registration attending it,
+minors left out where the event's `party.countMinors` is off; the new
+registration is `confirmed` when its party fits every session it chose, and
+`waitlisted` otherwise.
+
+Each accompanying guest is a party row that says `adult` or `minor`. A row
+needs a `name` only where the event asks names (`party.askNames`), and
+always where it has a waiver or lodging; otherwise the desk lists the row
+by the registrant's name and its place (`Pat Doe +2`). A `gender`, one of
+the plugin's `genders`, is kept for the registrant and each row only where
+the registration asks for a bed.
 
 A member holds one registration per event, by a unique index; a cancelled
 one is reopened by the next request. A party larger than the event's

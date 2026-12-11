@@ -69,6 +69,7 @@ export const enTranslations = {
       'What happened and why: how the request arrived, how identity was checked, who authorized it. This is personal data, disclosable on a subject access request, and it is cleared on erasure while the entry itself is kept.',
     journalDetailErasedDescription:
       'Set when the subject was erased and this entry’s free text was scrubbed. The event and its date are kept deliberately.',
+    journalEventAgeRefused: 'Birthdate refused as under the minimum age',
     journalEventAgeRestricted: 'Flagged as under the age threshold',
     journalEventClosed: 'Account closed',
     journalEventClosureRequested: 'Closure requested',
@@ -87,6 +88,7 @@ export const enTranslations = {
     journalEventRestored: 'Account restored',
     journalEventRolesChanged: 'Roles changed',
     journalEventSarAnswered: 'Subject access request answered',
+    journalEventTermsAccepted: 'Terms accepted',
     journalEventTiersChanged: 'Tiers changed',
     journalUserDescription: 'The account this entry is about.',
     localeResetFromDescription:
@@ -157,8 +159,14 @@ export const enTranslations = {
     tiersDescription:
       "The person's standing with the organization, shown to them on their account page and to staff, never to the public. A tier brings the tiers above it; to take one of those away, remove the tier below it first.",
     termsAcceptedAtDescription: 'When they accepted it. Set automatically.',
+    termsAcceptedLocaleDescription:
+      'The language of the page the terms were accepted on. Set automatically.',
+    termsAcceptedMinimumAgeDescription:
+      'The minimum age the person stated they are with the acceptance. Set automatically.',
     termsAcceptedVersionDescription:
       'Version of the Terms document this user accepted. Set at signup - not edited by hand.',
+    termsAcceptedVersionIdDescription:
+      'The id of the published version of the Terms text that was accepted. Set automatically.',
     twoFactorOtpChannelDescription:
       'Where one-time codes for the second factor are sent. SMS is weaker than an authenticator app (SIM swap); offered so a member with no authenticator still has a second factor.',
     twoFactorOtpChannelSms: 'Text message (SMS) to the primary phone',

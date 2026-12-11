@@ -12,13 +12,17 @@ vi.mock('../src/account/address-claim', () => ({
 
 const create = (path: string) => {
   const hooks = authDatabaseHooks({
-    currentTermsVersion: async () => 'v3',
-    getPayload: () => ({ logger: { error: vi.fn(), warn: vi.fn() } }) as never,
+    currentTermsVersion: async () => ({ version: 'v3', versionId: 42 }),
+    getPayload: () =>
+      ({
+        config: { localization: { localeCodes: ['en', 'es'] } },
+        logger: { error: vi.fn(), warn: vi.fn() },
+      }) as never,
     options: { signup: {} } as never,
   })
   return hooks.user.create.before(
     { email: 'new@example.test', name: 'Pat Doe' },
-    { path } as never,
+    { headers: new Headers({ 'content-language': 'es' }), path } as never,
   ) as Promise<{ data: Record<string, unknown> }>
 }
 
@@ -27,6 +31,10 @@ describe('the terms on a new account', () => {
     const { data } = await create('/sign-up/email')
     expect(data.termsAcceptedVersion).toBe('v3')
     expect(data.termsAcceptedAt).toEqual(expect.any(String))
+    // The text, the page's language and the age the statement named.
+    expect(data.termsAcceptedVersionId).toBe('42')
+    expect(data.termsAcceptedLocale).toBe('es')
+    expect(data.termsAcceptedMinimumAge).toBe(16)
   })
 
   it('are left to the prompt for an account a provider made', async () => {

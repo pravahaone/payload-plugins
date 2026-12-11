@@ -170,6 +170,11 @@ email (or an account), amount, `method` and date, and a check's number in
 `externalReference`. A staff-entered row's receipt is not sent until
 someone presses send on it (`POST /api/donations/:id/send-receipt`).
 
+Every change to a donation is kept as a version, with who made it. A
+donation that was paid or receipted cannot be deleted: correct it, or
+record a refund. Only a failed donation with no receipt sent can be
+deleted.
+
 Where the site reads its bank into the payments inbox, a donation is an
 allocation target there. For a payer known to be a member, the inbox offers
 the donation already typed in for the same method and amount within a few
@@ -239,11 +244,11 @@ under, so a page can tell a withdrawn receipt from a code nobody issued. The
 ## Say who issues the receipt
 
 Without the location plugin, every receipt prints `receipt.issuer`:
-`legalName` (required), `mailingAddress`, `taxStatement`,
+`legalName` (required), `taxId`, `mailingAddress`, `taxStatement`,
 `acknowledgment`, `signatoryName`, `signatoryTitle` and `signature` (an
-image file's absolute path). Three more are the United States': `taxId`, the
-employer identification number; `taxStatus`, `us-501c3` for a 501(c)(3)
-organization or `other`; and `religiousBenefitsOnly`. With `other` and a
+image file's absolute path). Two more are the United States':
+`taxStatus`, `us-501c3` for a 501(c)(3) organization or `other`; and
+`religiousBenefitsOnly`. With `other` and a
 `taxStatement` of your own, a receipt carries your jurisdiction's wording.
 
 With the location plugin, the legal entity of the donation's location

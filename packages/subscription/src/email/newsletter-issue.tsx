@@ -29,6 +29,8 @@ export type NewsletterIssueProps = {
   heading?: string
   /** A feature image above the heading, sized to the card. */
   image?: { alt: string; height?: number; src: string; width?: number }
+  /** The sender's name and postal address, printed in the footer. */
+  postalAddress?: string[]
   preferencesUrl?: string
   /** The inbox preview line. */
   preview?: string
@@ -51,6 +53,7 @@ export const NewsletterIssue = ({
   heading,
   hrefFor,
   image,
+  postalAddress,
   preferencesUrl,
   preview,
   unsubscribeUrl,
@@ -74,6 +77,7 @@ export const NewsletterIssue = ({
           <NewsletterFooter
             email={email}
             messages={messages}
+            postalAddress={postalAddress}
             preferencesUrl={preferencesUrl}
             site={site}
             theme={theme}

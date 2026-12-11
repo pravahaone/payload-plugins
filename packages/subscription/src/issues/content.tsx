@@ -143,6 +143,7 @@ export const renderIssueMessage = async ({
   locale,
   options,
   payload,
+  postalAddress,
   preferencesUrl,
   unsubscribeUrl,
 }: {
@@ -151,6 +152,7 @@ export const renderIssueMessage = async ({
   locale: string
   options: ResolvedSubscriptionOptions
   payload: Payload
+  postalAddress?: string[]
   preferencesUrl?: string
   unsubscribeUrl?: string
 }): Promise<{ html: string; text: string }> => {
@@ -165,6 +167,7 @@ export const renderIssueMessage = async ({
       email={email}
       heading={content.subject}
       image={imageOf(content.image, context.site)}
+      postalAddress={postalAddress}
       preferencesUrl={preferencesUrl}
       preview={content.preheader}
       unsubscribeUrl={unsubscribeUrl}

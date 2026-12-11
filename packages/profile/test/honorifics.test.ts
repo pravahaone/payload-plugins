@@ -57,19 +57,23 @@ describe('the titles an app offers', () => {
 describe('the member policy', () => {
   it('is the platform’s defaults where the app says nothing', () => {
     expect(resolveProfileOptions().memberPolicy).toEqual({
+      ageOfMajority: 18,
       collectBirthdate: false,
-      minimumAgeYears: 18,
+      minimumAge: 16,
       restrictMinorAccounts: true,
     })
   })
 
   it('refuses a negative or fractional age threshold', () => {
     expect(() =>
-      resolveProfileOptions({ memberPolicy: { minimumAgeYears: -1 } }),
-    ).toThrow(/memberPolicy.minimumAgeYears/)
+      resolveProfileOptions({ memberPolicy: { ageOfMajority: -1 } }),
+    ).toThrow(/memberPolicy.ageOfMajority/)
     expect(() =>
-      resolveProfileOptions({ memberPolicy: { minimumAgeYears: 17.5 } }),
-    ).toThrow(/memberPolicy.minimumAgeYears/)
+      resolveProfileOptions({ memberPolicy: { ageOfMajority: 17.5 } }),
+    ).toThrow(/memberPolicy.ageOfMajority/)
+    expect(() =>
+      resolveProfileOptions({ memberPolicy: { minimumAge: -1 } }),
+    ).toThrow(/memberPolicy.minimumAge/)
   })
 })
 

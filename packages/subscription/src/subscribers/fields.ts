@@ -92,6 +92,33 @@ const subscriptions = (tags: CollectionSlug): Field => ({
         description: tr('subscription:subscribers.sourceDescription'),
       },
     },
+    // What the person was shown when they asked: the privacy notice's
+    // version and the language of the page.
+    {
+      type: 'row',
+      fields: [
+        {
+          name: 'noticeVersion',
+          type: 'text',
+          access: writtenByEndpoints,
+          admin: {
+            description: tr(
+              'subscription:subscribers.noticeVersionDescription',
+            ),
+            readOnly: true,
+          },
+        },
+        {
+          name: 'locale',
+          type: 'text',
+          access: writtenByEndpoints,
+          admin: {
+            description: tr('subscription:subscribers.localeDescription'),
+            readOnly: true,
+          },
+        },
+      ],
+    },
   ],
 })
 

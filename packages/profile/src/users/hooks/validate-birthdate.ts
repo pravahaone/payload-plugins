@@ -5,6 +5,7 @@ import { refuse } from '@pravahaone/shared/payload'
 import { updateUsers } from '../../access'
 import { memberPolicy } from '../../account/member-policy'
 import {
+  ageStatus,
   formatBirthdate,
   parseBirthdate,
   validateBirthdateParts,
@@ -17,7 +18,7 @@ import type { User } from '../../types'
  * collection hook, since a field `validate` sees only what a PATCH sent and
  * this compares with `originalDoc`.
  */
-export const validateBirthdate: CollectionBeforeValidateHook<User> = ({
+export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
   data,
   originalDoc,
   req,
@@ -109,6 +110,32 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = ({
         )
       }
     }
+  }
+
+  // Under the youngest age the app accepts, nothing is stored, whoever
+  // writes it, and staff are told in the journal. The entry is written
+  // outside the save's transaction, which the refusal rolls back.
+  if (ageStatus(parts, policy.minimumAge) === 'minor') {
+    if (originalDoc?.id !== undefined) {
+      await req.payload.create({
+        collection: 'user-journal',
+        data: {
+          detail:
+            `A birthdate under the minimum age of ${policy.minimumAge} was ` +
+            `given and refused; it was not stored.`,
+          event: 'age-refused',
+          user: originalDoc.id,
+        },
+        depth: 0,
+        overrideAccess: true,
+      })
+    }
+    throw refuse(
+      403,
+      'profile.refusals.birthdateUnderMinimumAge',
+      `This site accepts members aged ${policy.minimumAge} or older.`,
+      { age: policy.minimumAge },
+    )
   }
 
   // The canonical form, so `1985-3-15` and `1985-03-15` read back as one.

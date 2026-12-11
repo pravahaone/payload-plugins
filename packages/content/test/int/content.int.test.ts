@@ -808,7 +808,18 @@ describe('the terms in force', () => {
         data: { _status: 'published' } as never,
         overrideAccess: true,
       })
-      expect(await publishedTermsVersion(payload)).toBe(`draft-${stamp}`)
+      const terms = await publishedTermsVersion(payload)
+      expect(terms?.version).toBe(`draft-${stamp}`)
+      // The id of the published version row, which keeps the accepted text.
+      const { docs } = await payload.findVersions({
+        collection: 'legal-documents',
+        overrideAccess: true,
+        where: { id: { equals: terms?.versionId } },
+      })
+      expect(docs[0]?.parent).toBe(saved.id)
+      expect((docs[0]?.version as { _status?: string })?._status).toBe(
+        'published',
+      )
     } finally {
       await payload.delete({
         collection: 'legal-documents',

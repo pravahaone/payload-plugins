@@ -66,6 +66,18 @@ Prefixes are Mr, Mrs, Ms, Dr, Rev and Prof, then your own `honorifics`
 are the lists a form shares. The subpath imports nothing at run time, so a
 browser can load it.
 
+## Store a gender
+
+`genderField(genders, overrides?)` from `./gender` is an optional `gender`
+select over a list your app sets. Each option is a lowercase code and a
+label, one string or one per language. `GENDER_OPTIONS` is the list where
+your app sets none: female, male, other and prefer not to say, in English
+and Spanish. `checkedGenders(genders?)` refuses an empty list, a code that is
+not a lowercase code or is given twice, and an empty label, at boot.
+`gendersIn(genders, language)` gives the options a form shows in a
+language. Pass the same list to every plugin that asks a gender, so they
+offer the same choices.
+
 ## Store a phone number
 
 `phoneNumberField({ defaultCountry, name?, required?, unique? })` from

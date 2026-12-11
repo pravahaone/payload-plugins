@@ -108,6 +108,15 @@ export const issues = (
     ],
     fields: [
       {
+        name: 'postalAddressWarning',
+        type: 'ui',
+        admin: {
+          components: {
+            Field: '@pravahaone/payload-subscription/rsc#PostalAddressWarning',
+          },
+        },
+      },
+      {
         name: 'title',
         type: 'text',
         required: true,

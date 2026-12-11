@@ -125,6 +125,16 @@ export const subscribeEndpoint: Endpoint = {
       // mail. Read from the existing rows, so a first request always passes.
       if (withinResubscribeCooldown(subscriber?.subscriptions)) return ok()
 
+      // What the person was shown: the privacy notice's version and the
+      // page's language, kept with each row this request opens.
+      const shown = {
+        locale,
+        noticeVersion:
+          (await subscriptionOptions(payload).currentNoticeVersion?.(
+            payload,
+          )) ?? null,
+      }
+
       // Merge, never replace: someone subscribing to a second tag must
       // not have confirmed consent for the first reset to pending.
       const subscriptions = (subscriber?.subscriptions ?? []).map(flattenTag)
@@ -138,6 +148,7 @@ export const subscribeEndpoint: Endpoint = {
             status: 'pending',
             requestedAt: now,
             source,
+            ...shown,
           })
           continue
         }
@@ -151,6 +162,7 @@ export const subscribeEndpoint: Endpoint = {
           status: 'pending',
           requestedAt: now,
           source,
+          ...shown,
         }
       }
 

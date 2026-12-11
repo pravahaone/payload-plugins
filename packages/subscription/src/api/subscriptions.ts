@@ -134,14 +134,17 @@ export const heldSubscriptions = async (): Promise<HeldSubscription[]> =>
  * do-not-mail list blocks comes back in `blockedTags`.
  */
 export const savePreferences = async ({
+  locale,
   tags,
 }: {
+  /** The page's language, recorded with a new subscription. */
+  locale?: string
   tags: readonly string[]
 }): Promise<{ blockedTags: string[]; ok: boolean }> => {
   const saved = await send<{ blockedTags?: string[] }>(
     `/${SUBSCRIBERS_SLUG}/preferences`,
     'POST',
-    { tags },
+    { locale, tags },
   )
   return saved.ok
     ? { blockedTags: saved.result?.blockedTags ?? [], ok: true }

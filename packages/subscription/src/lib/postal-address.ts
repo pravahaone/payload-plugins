@@ -1,0 +1,27 @@
+import type { BasePayload, PayloadRequest } from 'payload'
+
+import { subscriptionOptions } from '../options'
+
+/**
+ * Returns the lines an issue's footer prints for its sender: the name, then
+ * the address. Empty where the `postalAddress` option is not set, gives no
+ * address, or throws; a failed read is logged and never stops a send.
+ */
+export const postalAddressLines = async (
+  payload: BasePayload,
+  req?: PayloadRequest,
+): Promise<string[]> => {
+  const read = subscriptionOptions(payload).postalAddress
+  if (!read) return []
+  try {
+    const found = await read(payload, req)
+    const lines = [found?.name, ...(found?.addressLines ?? [])]
+      .map((line) => line?.trim())
+      .filter((line): line is string => Boolean(line))
+    // A name alone is not an address.
+    return lines.length > 1 ? lines : []
+  } catch (err) {
+    payload.logger.warn({ err }, 'could not read the postal address for mail')
+    return []
+  }
+}

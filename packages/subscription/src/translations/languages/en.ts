@@ -25,6 +25,8 @@ export const enTranslations = {
       'Why the last attempt stopped. Kept after a successful resume.',
     'issues.lastRecipientIdDescription':
       'The id of the last recipient attempted. Clearing it restarts the issue from the beginning and mails everyone again.',
+    'issues.noPostalAddress':
+      'No postal address is set for the organization, so this mail carries none. Anti-spam laws ask every mailing to show one.',
     'issues.reasonDescription':
       'Why this was sent again, as the staff member gave it.',
     'issues.recipientCountDescription':
@@ -118,6 +120,10 @@ export const enTranslations = {
       'Who is mailed, one row per address. Subscribing creates a row here, never an account; a row is linked to an account once its member manages their mailings from the account page.',
     'subscribers.emailDescription':
       'Where the mailings go. Stored lowercased, so one address is one row.',
+    'subscribers.localeDescription':
+      'The language of the page where the person asked for this subscription.',
+    'subscribers.noticeVersionDescription':
+      'The version of the privacy policy the person was shown when they asked for this subscription. Empty where none was published.',
     'subscribers.preferredLocaleDescription':
       'The language the mailings come in: the one the person subscribed or confirmed in. Where it is empty, the linked account’s.',
     'subscribers.sourceDescription':

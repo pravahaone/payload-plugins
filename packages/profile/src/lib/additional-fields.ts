@@ -29,6 +29,9 @@ export const USER_ADDITIONAL_FIELDS = {
   // could claim one that does not exist. Declared so `convertToDB` lets the
   // hook's value through; `string`, as the type gates only input.
   termsAcceptedVersion: { type: 'string', input: false, required: false },
+  termsAcceptedVersionId: { type: 'string', input: false, required: false },
+  termsAcceptedLocale: { type: 'string', input: false, required: false },
+  termsAcceptedMinimumAge: { type: 'number', input: false, required: false },
   termsAcceptedAt: { type: 'string', input: false, required: false },
 
   // The `twoFactor` OTP channel (`email` | `sms`), declared so `sendOTP` in

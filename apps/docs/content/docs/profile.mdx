@@ -273,8 +273,10 @@ neither shows.
 Off unless `memberPolicy.collectBirthdate` is true, which needs
 `crypto.encryptionKeys`: the birthdate is one column encrypted with Payload's
 `encrypt` under those keys, so it cannot be searched or sorted. Without keys,
-saving a birthdate throws rather than store plaintext. Under
-`memberPolicy.minimumAgeYears` (18 unless said), and while
+saving a birthdate throws rather than store plaintext. A birthdate under
+`memberPolicy.minimumAge` (16 unless said) is refused and not stored, and a
+journal entry (`age-refused`) tells staff. Under
+`memberPolicy.ageOfMajority` (18 unless said), and while
 `restrictMinorAccounts` is true, the account gets `minorRestrictedAt` and a
 journal entry.
 
@@ -383,9 +385,15 @@ the `profile` namespace, also shipped as JSON in `messages/`. Better Auth's
 refusals are worded from their `code`: `authErrorMessage` in `./lib` returns
 the message under `profile.authErrors.codes`, or the caller's fallback for a
 code that has none. `currentTermsVersion`, a function of the Payload
-instance, says which terms a member must have accepted; it stamps an
-account the email sign-up form made (an account a provider made is asked
-by the terms prompt), and `acceptTerms()` records a newer acceptance.
+instance, says which terms a member must have accepted: their `version` and
+the id of the published version of their text (`publishedTermsVersion` in
+`@pravahaone/payload-content` answers both). It stamps an account the email
+sign-up form made (an account a provider made is asked by the terms
+prompt), and `acceptTerms()` records a newer acceptance. Each records the
+version, the text's version id, the page's language, the
+`memberPolicy.minimumAge` the statement named and the time. Each
+acceptance also adds one `terms-accepted` journal entry, so an earlier
+version's acceptance stays on record after a newer one replaces it.
 
 ## What it installs
 

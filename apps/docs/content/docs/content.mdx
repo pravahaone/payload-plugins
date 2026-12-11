@@ -259,8 +259,9 @@ repeat. Creating and deleting is `manageLegalDocuments`'s, editing is
 `updateLegalDocuments`'s, publishing is `publishContent`'s, and drafts keep superseded
 text. Everyone else reads
 published documents only. `publishedTermsVersion` is the current terms
-version, for an account plugin that asks members to accept the terms again
-when it changes.
+version and the id of its published version of the text, for an account
+plugin that asks members to accept the terms again when it changes. Legal
+documents keep every version, so that text stays readable.
 
 No package holds legal text: the documents are the organization's. A body
 states values inline, each a `legalValue` with a name, and a

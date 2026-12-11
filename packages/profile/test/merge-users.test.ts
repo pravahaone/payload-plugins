@@ -831,7 +831,7 @@ describe('mergeUsers: the loser is deleted last, and only on full success', () =
       mergeUsers({
         loserId: 'l',
         payload: payload as never,
-        req: {} as never,
+        req: { context: {} } as never,
         survivorId: 's',
       }),
     ).rejects.toMatchObject({
@@ -865,7 +865,7 @@ describe('mergeUsers: the loser is deleted last, and only on full success', () =
       await mergeUsers({
         loserId: 'l',
         payload: payload as never,
-        req: {} as never,
+        req: { context: {} } as never,
         survivorId: 's',
       })
     } catch (error) {

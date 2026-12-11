@@ -48,7 +48,7 @@ export const enforceMinorRestriction: CollectionAfterChangeHook<User> = async ({
         )
       : doc.birthdate
 
-  const status = ageStatus(parseBirthdate(stored), policy.minimumAgeYears)
+  const status = ageStatus(parseBirthdate(stored), policy.ageOfMajority)
 
   // Only `minor` acts, never `unknown`, which is most members.
   if (status !== 'minor') return doc
@@ -74,7 +74,7 @@ export const enforceMinorRestriction: CollectionAfterChangeHook<User> = async ({
     data: {
       detail:
         `Account flagged as under the configured minimum age of ` +
-        `${policy.minimumAgeYears}. Marketing consent withdrawn on every ` +
+        `${policy.ageOfMajority}. Marketing consent withdrawn on every ` +
         `tag; sign-in and data-subject rights are unaffected. Clearing ` +
         `the flag is a staff decision — record why in a second entry.`,
       event: 'age-restricted',
