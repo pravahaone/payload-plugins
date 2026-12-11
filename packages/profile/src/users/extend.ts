@@ -34,6 +34,7 @@ import { cancelAddEmailEndpoint } from './endpoints/cancel-add-email'
 import { confirmAccountDeletionEndpoint } from './endpoints/confirm-account-deletion'
 import { confirmAddEmailEndpoint } from './endpoints/confirm-add-email'
 import { eraseEndpoint } from './endpoints/erase'
+import { exportDataEndpoint } from './endpoints/export-data'
 import { memorializeEndpoint } from './endpoints/memorialize'
 import { previewAddEmailEndpoint } from './endpoints/preview-add-email'
 import { promoteEmailEndpoint } from './endpoints/promote-email'
@@ -226,6 +227,8 @@ export const usersExtension =
         requestPhoneVerificationEndpoint,
         verifyPhoneEndpoint,
         promotePhoneEndpoint,
+        // The member's own data, as one file.
+        exportDataEndpoint,
         // Self-service closure, never erasure; confirm redeems a mailed token
         // with no session.
         accountDeletionImpactEndpoint,

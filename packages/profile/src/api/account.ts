@@ -1,5 +1,5 @@
 import type { User } from '@pravahaone/payload-profile/types'
-import { send, type Outcome } from '@pravahaone/shared'
+import { api, send, type Outcome } from '@pravahaone/shared'
 
 /**
  * What a member changes on their own account in one save: any of the
@@ -25,3 +25,9 @@ export const saveAccount = (
  */
 export const acceptTerms = (): Promise<Outcome<unknown>> =>
   send('/users/accept-terms', 'POST')
+
+/**
+ * Returns where the signed-in member downloads what the app holds about them,
+ * as one JSON file.
+ */
+export const dataExportUrl = (): string => `${api()}/users/export-data`

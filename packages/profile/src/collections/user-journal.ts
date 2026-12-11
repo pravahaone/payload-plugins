@@ -48,6 +48,10 @@ export const UserJournal: CollectionConfig = {
           label: tr('profile:journalEventErasureRequested'),
           value: 'erasure-requested',
         },
+        {
+          label: tr('profile:journalEventErasureWarned'),
+          value: 'erasure-warned',
+        },
         { label: tr('profile:journalEventErased'), value: 'erased' },
         {
           label: tr('profile:journalEventEmailChanged'),

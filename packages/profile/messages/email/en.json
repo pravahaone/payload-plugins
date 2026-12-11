@@ -202,6 +202,17 @@
         "If this was not you, you can ignore this message. Nobody has gained access to the account."
       ]
     },
+    "erasureWarning": {
+      "subject": "Your account will be erased",
+      "preview": "Your account at {site} was closed on {closed}. We will erase it on {until}.",
+      "heading": "Your account will be erased",
+      "body": [
+        "Your account at {site} was closed on {closed}.",
+        "On {until} we will erase it. Your name, contact details and profile are removed, and the account can no longer be restored.",
+        "To keep your account, reply to this message or contact us before that date."
+      ],
+      "after": []
+    },
     "addedAddress": {
       "subject": "This address does not sign in here",
       "preview": "This email address is on an account at {site}, but it is not the address that account signs in with.",

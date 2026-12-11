@@ -517,7 +517,7 @@
       },
       "form": {
         "title": "Delete your account",
-        "description": "This closes your account. Your data is kept, but you and staff will not be able to use it until it's restored. For a while afterward, we can restore it if you contact us; after that, its email addresses can be used for a new account. The data stays until a staff member erases it, which you can ask us to do.",
+        "description": "This closes your account. Your data is kept, but you and staff will not be able to use it until it's restored. For a while afterward, we can restore it if you contact us. After that, we erase it, and its email addresses can be used for a new account. You can also ask us to erase it sooner.",
         "warning": "Once this is confirmed, you will be signed out and will not be able to sign back in. All of your communication, donation, and order history becomes inaccessible while your account is closed.",
         "checkingImpact": "Checking what's on your account…",
         "impactHeading": "This account currently has:",
@@ -538,9 +538,15 @@
         "invalid": "That link is no longer valid. It may have already been used, or it may have expired. Sign in and request closure again if you still want to.",
         "already": "This account was already closed.",
         "done": "Done — your account is closed.",
-        "doneDetail": "We're sorry to see you go. If you change your mind, contact us: for a while, we can restore your account. Your data is kept until a staff member erases it, which you can also ask us to do."
+        "doneDetail": "We're sorry to see you go. If you change your mind, contact us: for a while, we can restore your account. After that, we erase it, and we email you before we do."
       },
+      "downloadFirst": "Download a copy of your data first. Once your account is erased, this site no longer holds it.",
       "backToSite": "Back to the site"
+    },
+    "dataExport": {
+      "title": "Your data",
+      "description": "Download a copy of what this site holds about you, as one file.",
+      "action": "Download"
     },
     "merge": {
       "prompt": "A staff member started merging this account with another one. Confirming does not change anything by itself — nothing happens until the other account confirms too, and a staff member still reviews the merge afterward.",

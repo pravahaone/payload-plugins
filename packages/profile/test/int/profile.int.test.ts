@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { hashPassword as betterAuthHash } from 'better-auth/crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -8,6 +10,8 @@ import {
   type Payload,
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
+
+import { hashToken } from '@pravahaone/shared/payload'
 
 import config, { STAFF_DOMAIN } from '../../dev/payload.config'
 import {
@@ -402,11 +406,24 @@ describe('the bearer tokens on an account', () => {
     const armed = (await read(person.id, true)).emails?.find(
       (row) => row.address === first,
     )
-    const token = armed?.revertToken
-    expect(token).toBeTruthy()
+    // Only the token's hash is stored; the mailed token is set here.
+    expect(armed?.revertTokenHash).toMatch(/^[0-9a-f]{64}$/)
     expect(
-      (await read(person.id)).emails?.every((row) => !('revertToken' in row)),
+      (await read(person.id)).emails?.every(
+        (row) => !('revertTokenHash' in row),
+      ),
     ).toBe(true)
+    const token = `revert-${tokenStamp}`
+    await updateEmailRows({
+      mutate: (rows) =>
+        rows.map((row) =>
+          row.address === first
+            ? { ...row, revertTokenHash: hashToken(token) }
+            : row,
+        ),
+      payload,
+      userId: person.id,
+    })
 
     // Another write of the whole row set keeps it.
     await updateEmailRows({
@@ -419,14 +436,14 @@ describe('the bearer tokens on an account', () => {
     })
     expect(
       (await read(person.id, true)).emails?.find((row) => row.address === first)
-        ?.revertToken,
-    ).toBe(token)
+        ?.revertTokenHash,
+    ).toBe(hashToken(token))
 
-    expect((await redeem('/revert-email', token!)).status).toBe(200)
+    expect((await redeem('/revert-email', token)).status).toBe(200)
     const reverted = await read(person.id, true)
     expect(reverted.email).toBe(first)
     expect(
-      reverted.emails?.find((row) => row.address === first)?.revertToken ??
+      reverted.emails?.find((row) => row.address === first)?.revertTokenHash ??
         null,
     ).toBeNull()
   })
@@ -446,13 +463,135 @@ describe('the bearer tokens on an account', () => {
       req: await createPayloadRequest({ payload }),
       userId: person.id,
     })
-    expect(await read(person.id)).not.toHaveProperty('deletionToken')
-    expect((await read(person.id, true)).deletionToken).toBe(token)
+    expect(await read(person.id)).not.toHaveProperty('deletionTokenHash')
+    expect((await read(person.id, true)).deletionTokenHash).toBe(
+      hashToken(token),
+    )
 
     expect((await redeem('/confirm-account-deletion', token)).status).toBe(200)
     const closed = await read(person.id, true)
     expect(closed.deletedAt).toBeTruthy()
-    expect(closed.deletionToken ?? null).toBeNull()
+    expect(closed.deletionTokenHash ?? null).toBeNull()
+  })
+})
+
+describe('a password', () => {
+  it('is refused when short or common on sign-up, and an older hash is replaced at sign-in', async () => {
+    const auth = authOf(payload)
+    const email = `password-${Date.now().toString(36)}@example.test`
+    const refusal = (password: string) =>
+      auth.api
+        .signUpEmail({ body: { email, name: 'Password', password } })
+        .then(
+          () => undefined,
+          (error: { body?: { code?: string } }) => error.body?.code,
+        )
+    expect(await refusal('short-pass1')).toBe('PASSWORD_TOO_SHORT')
+    expect(await refusal('1q2w3e4r5t6y7u8i9o0p')).toBe('PASSWORD_COMPROMISED')
+
+    await auth.api.signUpEmail({
+      body: { email, name: 'Password', password: 'int-test-password-1' },
+    })
+    const person = (
+      await payload.find({
+        collection: 'users',
+        depth: 0,
+        overrideAccess: true,
+        where: { email: { equals: email } },
+      })
+    ).docs[0]!
+    await payload.update({
+      collection: 'users',
+      data: { emailVerified: true } as never,
+      id: person.id,
+      overrideAccess: true,
+    })
+    const credential = async () =>
+      (
+        await payload.find({
+          collection: 'accounts',
+          depth: 0,
+          overrideAccess: true,
+          showHiddenFields: true,
+          where: {
+            and: [
+              { user: { equals: person.id } },
+              { providerId: { equals: 'credential' } },
+            ],
+          },
+        })
+      ).docs[0] as { id: number | string; password?: string }
+    expect((await credential()).password).toMatch(/^scrypt\$65536\$8\$2\$/)
+
+    // A shorter password hashed by Better Auth's own hasher, as before.
+    await payload.db.updateOne({
+      collection: 'accounts',
+      data: { password: await betterAuthHash('short-pass1') },
+      id: (await credential()).id,
+    })
+    await auth.api.signInEmail({ body: { email, password: 'short-pass1' } })
+    expect((await credential()).password).toMatch(/^scrypt\$65536\$8\$2\$/)
+  })
+})
+
+describe('the daily purge', () => {
+  it('deletes expired verifications and address links, and clears an expired closure link, keeping what is live', async () => {
+    const stamp = Date.now().toString(36)
+    const past = new Date(Date.now() - 60_000).toISOString()
+    const future = new Date(Date.now() + 60 * 60_000).toISOString()
+    const person = await payload.create({
+      collection: 'users',
+      data: {
+        deletionTokenExpiresAt: past,
+        deletionTokenHash: `purge-${stamp}`,
+        email: `purge-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const verification = (identifier: string, expiresAt: string) =>
+      payload.create({
+        collection: 'verifications',
+        data: { expiresAt, identifier, value: 'v' } as never,
+        overrideAccess: true,
+      })
+    const gone = await verification(`purge-old-${stamp}`, past)
+    const kept = await verification(`purge-new-${stamp}`, future)
+    const link = await payload.create({
+      collection: 'pending-email-links',
+      data: {
+        address: `purge-second-${stamp}@example.test`,
+        owner: person.id,
+        tokenExpiresAt: past,
+        tokenHash: `purge-link-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+
+    const { purgeExpired } = await import('../../src/account/purge-expired')
+    await purgeExpired(payload)
+
+    const left = async (collection: 'pending-email-links' | 'verifications') =>
+      (
+        await payload.find({
+          collection,
+          depth: 0,
+          limit: 0,
+          overrideAccess: true,
+          pagination: false,
+        })
+      ).docs.map((doc) => doc.id)
+    expect(await left('verifications')).not.toContain(gone.id)
+    expect(await left('verifications')).toContain(kept.id)
+    expect(await left('pending-email-links')).not.toContain(link.id)
+    const after = (await payload.findByID({
+      collection: 'users',
+      id: person.id,
+      depth: 0,
+      overrideAccess: true,
+      showHiddenFields: true,
+    })) as { deletionTokenHash?: null | string }
+    expect(after.deletionTokenHash ?? null).toBeNull()
   })
 })
 
@@ -592,7 +731,7 @@ describe('promoting an address', () => {
     ).toBe(true)
     const previous = promoted.emails?.find((row) => row.address === email)
     expect(previous?.isPrimary).toBe(false)
-    expect(previous?.revertToken).toBeTruthy()
+    expect(previous?.revertTokenHash).toBeTruthy()
   })
 })
 
@@ -886,7 +1025,7 @@ describe('an erasure', () => {
       data: {
         address: `pending-${stamp}@example.test`,
         owner: member!.id,
-        token: `failing-${stamp}`,
+        tokenHash: `failing-${stamp}`,
         tokenExpiresAt: new Date(Date.now() + 60_000).toISOString(),
       } as never,
       overrideAccess: true,
@@ -933,6 +1072,8 @@ describe('an erasure', () => {
         email: `member-${eraseStamp}@example.test`,
         name: 'Erasable Member',
         password: 'int-test-password-1',
+        termsAcceptedAt: new Date().toISOString(),
+        termsAcceptedVersion: '1',
       } as never,
       overrideAccess: true,
     })
@@ -968,7 +1109,7 @@ describe('an erasure', () => {
       data: {
         address: `second-${eraseStamp}@example.test`,
         owner: member.id,
-        token: `token-${eraseStamp}`,
+        tokenHash: `token-${eraseStamp}`,
         tokenExpiresAt: new Date(Date.now() + 60_000).toISOString(),
       } as never,
       overrideAccess: true,
@@ -1030,6 +1171,8 @@ describe('an erasure', () => {
       trash: true,
     })) as unknown as Record<string, unknown>
     expect(erased.email).toBe(`deleted-${member.id}@deleted.invalid`)
+    expect(erased.termsAcceptedVersion ?? null).toBeNull()
+    expect(erased.termsAcceptedAt ?? null).toBeNull()
     for (const [collection, field] of [
       ['twoFactors', 'user'],
       ['pending-email-links', 'owner'],
@@ -1105,5 +1248,597 @@ describe('an erasure', () => {
       overrideAccess: true,
       trash: true,
     })
+  })
+})
+
+describe('erasure beyond the profile', () => {
+  it('clears the preferences and Better Auth’s pending links and codes for the person', async () => {
+    const stamp = Date.now().toString(36)
+    const email = `pending-codes-${stamp}@example.test`
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email,
+        name: 'Pending Codes',
+        password: 'int-test-password-1',
+        preferredLocale: 'es',
+        timezone: 'Europe/Madrid',
+      } as never,
+      overrideAccess: true,
+    })
+    const expiresAt = new Date(Date.now() + 60_000).toISOString()
+    // An emailed code's identifier is stored as Better Auth hashes it.
+    const hashed = (identifier: string) =>
+      createHash('sha256').update(identifier).digest('base64url')
+    const others = hashed(`sign-in-otp-x${email}`)
+    const rows = [
+      // A reset names the account; a magic link and an emailed code the address.
+      { identifier: `reset-password:${stamp}`, value: String(member.id) },
+      { identifier: `magic-${stamp}`, value: JSON.stringify({ email }) },
+      { identifier: hashed(`sign-in-otp-${email}`), value: '123456:0' },
+      // Someone else's, which stays.
+      { identifier: others, value: '654321:0' },
+    ]
+    for (const row of rows) {
+      await payload.create({
+        collection: 'verifications',
+        data: { ...row, expiresAt } as never,
+        overrideAccess: true,
+      })
+    }
+    const { eraseAccount } = await import('../../src/account/erase-account')
+    const result = await eraseAccount({
+      id: member.id,
+      payload,
+      req: await createPayloadRequest({ payload }),
+    })
+    expect(result).toEqual({ alreadyErased: false, failed: [] })
+
+    const left = await payload.find({
+      collection: 'verifications',
+      depth: 0,
+      overrideAccess: true,
+      pagination: false,
+      showHiddenFields: true,
+      where: {
+        or: [
+          { identifier: { contains: stamp } },
+          { identifier: { in: rows.map((row) => row.identifier) } },
+        ],
+      },
+    })
+    // Only someone else's stays.
+    expect(left.docs.map((row) => row.identifier)).toEqual([others])
+
+    const erased = (await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: member.id,
+      overrideAccess: true,
+      trash: true,
+    })) as { preferredLocale?: null | string; timezone?: null | string }
+    expect(erased.preferredLocale ?? null).toBeNull()
+    expect(erased.timezone ?? null).toBeNull()
+  })
+})
+
+describe('a closed account after its recovery window', () => {
+  const DAY = 24 * 60 * 60 * 1000
+
+  const closedAccount = async (closedDaysAgo: number) => {
+    const stamp = `${Date.now().toString(36)}-${closedDaysAgo}`
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `closed-${stamp}@example.test`,
+        name: 'Closed Member',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.update({
+      collection: 'users',
+      data: {
+        deletedAt: new Date(Date.now() - closedDaysAgo * DAY).toISOString(),
+      } as never,
+      id: member.id,
+      overrideAccess: true,
+    })
+    return member.id
+  }
+
+  const stateOf = async (id: number | string) => {
+    const user = (await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id,
+      overrideAccess: true,
+      trash: true,
+    })) as { erasedAt?: null | string }
+    const warned = await payload.count({
+      collection: 'user-journal',
+      overrideAccess: true,
+      where: {
+        and: [
+          { user: { equals: id } },
+          { event: { equals: 'erasure-warned' } },
+        ],
+      },
+    })
+    return { erased: Boolean(user.erasedAt), warned: warned.totalDocs }
+  }
+
+  it('is warned first, then erased once the warning days have passed', async () => {
+    const { eraseClosedAccounts } =
+      await import('../../src/account/erase-closed')
+    const recent = await closedAccount(1)
+    const nearing = await closedAccount(25)
+    const req = await createPayloadRequest({ payload })
+
+    await eraseClosedAccounts(req)
+    expect(await stateOf(recent)).toEqual({ erased: false, warned: 0 })
+    expect(await stateOf(nearing)).toEqual({ erased: false, warned: 1 })
+
+    // A run on the same day warns nobody twice.
+    await eraseClosedAccounts(req)
+    expect(await stateOf(nearing)).toEqual({ erased: false, warned: 1 })
+
+    // Past the window and the warning's days, it is erased.
+    await eraseClosedAccounts(req, Date.now() + 8 * DAY)
+    expect(await stateOf(nearing)).toEqual({ erased: true, warned: 1 })
+    expect(await stateOf(recent)).toEqual({ erased: false, warned: 0 })
+  })
+})
+
+describe('a member’s data export', () => {
+  it('answers the member’s own account and records, and refuses a visitor', async () => {
+    const { exportDataEndpoint } =
+      await import('../../src/users/endpoints/export-data')
+    const stamp = Date.now().toString(36)
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `export-${stamp}@example.test`,
+        name: 'Exporting Member',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'user-notes',
+      data: { body: 'Visible note', user: member.id } as never,
+      overrideAccess: true,
+    })
+    const staff = await payload.create({
+      collection: 'users',
+      data: {
+        email: `export-staff-${stamp}${STAFF_DOMAIN}`,
+        name: 'Staff Member',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    // Who acted is a staff account; one entry is about the person alone,
+    // the other names someone else.
+    for (const [event, detail] of [
+      ['phone-changed', 'Primary phone number changed by the account holder.'],
+      ['records-reassigned', 'Reassigned 2 record(s) to profile other-id.'],
+    ]) {
+      await payload.create({
+        collection: 'user-journal',
+        data: { detail, event, user: member.id } as never,
+        overrideAccess: true,
+        user: { ...staff, collection: 'users' } as never,
+      })
+    }
+    // An acceptance journals the person's own words of what they accepted.
+    await payload.update({
+      collection: 'users',
+      data: {
+        termsAcceptedAt: new Date().toISOString(),
+        termsAcceptedVersion: '1.0',
+      } as never,
+      id: member.id,
+      overrideAccess: true,
+    })
+
+    const visitor = await createPayloadRequest({ payload })
+    expect(
+      ((await exportDataEndpoint.handler(visitor)) as Response).status,
+    ).toBe(401)
+
+    const req = await createPayloadRequest({
+      payload,
+      user: { ...member, collection: 'users' } as never,
+    })
+    const response = (await exportDataEndpoint.handler(req)) as Response
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Disposition')).toMatch(/attachment/)
+    const body = (await response.json()) as {
+      account: { email: string }
+      history: unknown[]
+      records: Record<string, { body?: string }[]>
+    }
+    expect(body.account.email).toBe(`export-${stamp}@example.test`)
+    expect(body.records['user-notes']?.map((note) => note.body)).toEqual([
+      'Visible note',
+    ])
+    // The history, its own detail kept, another's dropped, no actor.
+    expect(body.history).toEqual([
+      {
+        at: expect.any(String),
+        detail: 'Primary phone number changed by the account holder.',
+        event: 'phone-changed',
+      },
+      { at: expect.any(String), event: 'records-reassigned' },
+      {
+        at: expect.any(String),
+        detail: 'Accepted the terms of use, version 1.0.',
+        event: 'terms-accepted',
+      },
+    ])
+    expect(JSON.stringify(body)).not.toContain(String(staff.id))
+  })
+})
+
+describe('an address written by hand', () => {
+  it('is stored in lower case, as the unique index compares it', async () => {
+    const stamp = Date.now().toString(36)
+    const person = await payload.create({
+      collection: 'users',
+      data: {
+        email: `lower-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    await updateEmailRows({
+      mutate: (rows) => [...rows, { address: `Second-${stamp}@Example.Test` }],
+      payload,
+      userId: person.id,
+    })
+    const stored = (await payload.findByID({
+      collection: 'users',
+      id: person.id,
+      depth: 0,
+      overrideAccess: true,
+    })) as { emails?: { address: string }[] }
+    expect(stored.emails?.map((row) => row.address)).toContain(
+      `second-${stamp}@example.test`,
+    )
+  })
+})
+
+describe('a terms acceptance', () => {
+  const stamp = `terms-${Date.now().toString(36)}`
+  const accepted = (version: string, versionId: string) => ({
+    termsAcceptedAt: new Date().toISOString(),
+    termsAcceptedLocale: 'es',
+    termsAcceptedMinimumAge: 16,
+    termsAcceptedVersion: version,
+    termsAcceptedVersionId: versionId,
+  })
+  const entriesOf = async (user: number | string) =>
+    (
+      await payload.find({
+        collection: 'user-journal',
+        depth: 0,
+        overrideAccess: true,
+        sort: 'createdAt',
+        where: {
+          and: [
+            { user: { equals: user } },
+            { event: { equals: 'terms-accepted' } },
+          ],
+        },
+      })
+    ).docs as { detail?: null | string; detailErased?: boolean }[]
+  const person = (name: string, data: Record<string, unknown> = {}) =>
+    payload.create({
+      collection: 'users',
+      data: {
+        email: `${name}-${stamp}@example.test`,
+        name,
+        password: 'int-test-password-1',
+        ...data,
+      } as never,
+      overrideAccess: true,
+    })
+
+  it('is journaled once each time, at sign-up and again for a newer version, never by another save', async () => {
+    const member = await person('accepting', accepted('1.0', '41'))
+    expect((await entriesOf(member.id)).map(({ detail }) => detail)).toEqual([
+      'Accepted the terms of use, version 1.0 (published text 41), on a page in es, stating an age of at least 16.',
+    ])
+    // A save that leaves the acceptance as it was journals nothing.
+    await payload.update({
+      collection: 'users',
+      data: { givenName: 'Pat' } as never,
+      id: member.id,
+      overrideAccess: true,
+    })
+    await payload.update({
+      collection: 'users',
+      data: accepted('2.0', '57') as never,
+      id: member.id,
+      overrideAccess: true,
+    })
+    const entries = await entriesOf(member.id)
+    expect(entries).toHaveLength(2)
+    expect(entries[0]!.detail).toContain('version 1.0')
+    expect(entries[1]!.detail).toContain('version 2.0')
+  })
+
+  it('is journaled for a sign-up through Better Auth, whose adapter saves through Payload', async () => {
+    const { createAuth } = await import('../../src/auth/better-auth.config')
+    const auth = createAuth(payload, async () => ({
+      version: '3.0',
+      versionId: 9,
+    }))
+    const email = `signs-up-${stamp}@example.test`
+    await auth.api.signUpEmail({
+      body: { email, name: 'Signs Up', password: 'int-test-password-1' },
+    })
+    const person = (
+      await payload.find({
+        collection: 'users',
+        depth: 0,
+        overrideAccess: true,
+        where: { email: { equals: email } },
+      })
+    ).docs[0]!
+    expect((await entriesOf(person.id)).map(({ detail }) => detail)).toEqual([
+      expect.stringContaining('version 3.0 (published text 9)'),
+    ])
+  })
+
+  it('is not journaled by a merge, which carries the loser’s entries to the survivor', async () => {
+    const survivor = await person('terms-survivor', accepted('2.0', '57'))
+    const loser = await person('terms-loser', accepted('1.0', '41'))
+    await mergeUsers({
+      loserId: String(loser.id),
+      payload,
+      req: await createPayloadRequest({ payload }),
+      survivorId: String(survivor.id),
+    })
+    const entries = await entriesOf(survivor.id)
+    expect(
+      entries.map(({ detail }) => detail?.match(/version \S+/)?.[0]),
+    ).toEqual(expect.arrayContaining(['version 2.0', 'version 1.0']))
+    expect(entries).toHaveLength(2)
+  })
+
+  it('is not journaled by an erasure, which removes the earlier entries’ detail', async () => {
+    const member = await person('terms-erased', accepted('1.0', '41'))
+    const { eraseEndpoint } = await import('../../src/users/endpoints/erase')
+    const req = await createPayloadRequest({
+      payload,
+      user: {
+        ...(await payload.create({
+          collection: 'users',
+          data: {
+            email: `terms-eraser-${stamp}${STAFF_DOMAIN}`,
+            name: 'Eraser',
+            password: 'int-test-password-1',
+          } as never,
+          overrideAccess: true,
+        })),
+        collection: 'users',
+      } as never,
+    })
+    req.routeParams = { id: String(member.id) }
+    const response = (await eraseEndpoint.handler(req)) as Response
+    expect(response.status).toBe(200)
+    const entries = await entriesOf(member.id)
+    expect(entries).toHaveLength(1)
+    expect(entries[0]!.detail ?? null).toBeNull()
+    expect(entries[0]!.detailErased).toBe(true)
+  })
+})
+
+describe('an erased account', () => {
+  it('is not restored from the trash, even by staff', async () => {
+    const { eraseAccount } = await import('../../src/account/erase-account')
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `restored-${Date.now().toString(36)}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    await eraseAccount({
+      id: member.id,
+      payload,
+      req: await createPayloadRequest({ payload }),
+    })
+    await expect(
+      payload.update({
+        collection: 'users',
+        data: { deletedAt: null } as never,
+        id: member.id,
+        overrideAccess: false,
+        trash: true,
+        user: {
+          collection: 'users',
+          email: `restorer${STAFF_DOMAIN}`,
+          id: member.id,
+        } as never,
+      }),
+    ).rejects.toThrow()
+    const stored = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: member.id,
+      overrideAccess: true,
+      trash: true,
+    })
+    expect(stored.deletedAt).toBeTruthy()
+  })
+})
+
+describe('the sign-in records in a data export', () => {
+  it('has their sign-ins, providers and passkeys, never a token or key', async () => {
+    const stamp = Date.now().toString(36)
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `export-signins-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const later = new Date(Date.now() + 60 * 60_000).toISOString()
+    await payload.create({
+      collection: 'sessions',
+      data: {
+        expiresAt: later,
+        ipAddress: '203.0.113.7',
+        token: `session-token-${stamp}`,
+        user: member.id,
+        userAgent: 'Test browser',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'accounts',
+      data: {
+        accessToken: `access-token-${stamp}`,
+        accountId: `google-${stamp}`,
+        providerId: 'google',
+        user: member.id,
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'passkeys',
+      data: {
+        counter: 0,
+        credentialID: `credential-${stamp}`,
+        deviceType: 'singleDevice',
+        name: 'Office key',
+        publicKey: `public-key-${stamp}`,
+        user: member.id,
+      } as never,
+      overrideAccess: true,
+    })
+    const endpoint = (payload.collections.users!.config.endpoints || []).find(
+      (candidate) => candidate.path === '/export-data',
+    )!
+    const req = await createPayloadRequest({ payload })
+    Object.assign(req, { user: { ...member, collection: 'users' } })
+    const text = await ((await endpoint.handler(req)) as Response).text()
+    const file = JSON.parse(text) as {
+      records: Record<string, Record<string, unknown>[]>
+    }
+
+    expect(file.records.sessions).toEqual([
+      expect.objectContaining({
+        ipAddress: '203.0.113.7',
+        userAgent: 'Test browser',
+      }),
+    ])
+    expect(file.records.accounts).toEqual([
+      expect.objectContaining({ providerId: 'google' }),
+    ])
+    expect(file.records.passkeys).toEqual([
+      expect.objectContaining({ name: 'Office key' }),
+    ])
+    for (const secret of [
+      `access-token-${stamp}`,
+      `session-token-${stamp}`,
+      `public-key-${stamp}`,
+      'int-test-password-1',
+    ]) {
+      expect(text).not.toContain(secret)
+    }
+    expect(text).not.toMatch(/scrypt\$/)
+  })
+})
+
+describe('the write that erases or memorializes an account', () => {
+  it("still carries every address the account held, for another plugin's hook", async () => {
+    const { eraseAccount } = await import('../../src/account/erase-account')
+    const stamp = Date.now().toString(36)
+    const seen: Record<string, string[]> = {}
+    const hook = ({
+      data,
+      originalDoc,
+    }: {
+      data: { erasedAt?: unknown; memorializedAt?: unknown }
+      originalDoc?: { emails?: { address: string }[]; id: unknown }
+    }) => {
+      if (originalDoc && (data.erasedAt || data.memorializedAt)) {
+        seen[String(originalDoc.id)] = (originalDoc.emails ?? []).map(
+          (row) => row.address,
+        )
+      }
+      return data
+    }
+    const hooks = payload.collections.users!.config.hooks.beforeChange
+    hooks.push(hook as never)
+    try {
+      const account = async (name: string) => {
+        const user = await payload.create({
+          collection: 'users',
+          data: {
+            email: `${name}-every-${stamp}@example.test`,
+            password: 'int-test-password-1',
+          } as never,
+          overrideAccess: true,
+        })
+        await payload.update({
+          collection: 'users',
+          data: {
+            emails: [
+              { address: user.email, isPrimary: true },
+              { address: `${name}-second-${stamp}@example.test` },
+            ],
+          } as never,
+          id: user.id,
+          overrideAccess: true,
+        })
+        return user
+      }
+      const erased = await account('erased')
+      await eraseAccount({
+        id: erased.id,
+        payload,
+        req: await createPayloadRequest({ payload }),
+      })
+      const remembered = await account('remembered')
+      const steward = await payload.create({
+        collection: 'users',
+        data: {
+          email: `steward-${stamp}${STAFF_DOMAIN}`,
+          password: 'int-test-password-1',
+        } as never,
+        overrideAccess: true,
+      })
+      const endpoint = (payload.collections.users!.config.endpoints || []).find(
+        (candidate) => candidate.path === '/:id/memorialize',
+      )!
+      const req = await createPayloadRequest({ payload })
+      Object.assign(req, {
+        data: {},
+        routeParams: { id: remembered.id },
+        user: { ...steward, collection: 'users' },
+      })
+      expect(((await endpoint.handler(req)) as Response).status).toBe(200)
+
+      for (const [user, name] of [
+        [erased, 'erased'],
+        [remembered, 'remembered'],
+      ] as const) {
+        expect(seen[String(user.id)]).toEqual(
+          expect.arrayContaining([
+            `${name}-every-${stamp}@example.test`,
+            `${name}-second-${stamp}@example.test`,
+          ]),
+        )
+      }
+    } finally {
+      hooks.splice(hooks.indexOf(hook as never), 1)
+    }
   })
 })

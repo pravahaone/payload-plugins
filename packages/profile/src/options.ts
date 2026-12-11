@@ -169,8 +169,15 @@ export type ProfileOptions = {
   recordLabels?: Readonly<Record<string, string>>
   /** Rows kept about a person, not theirs to lose, by `collection.field`: moved on a merge, never counted as held. Profile's own are among them. */
   incidentalRecords?: readonly string[]
-  /** How long an address a member gave up may be reclaimed by them, in days; 30 unless said. */
-  recovery?: { windowDays?: number }
+  /** What happens to a closed account: how long it can be restored, and its erasure after that. */
+  recovery?: {
+    /** Erase a closed account once its window ends, by a daily task; on unless said. */
+    eraseAfterWindow?: boolean
+    /** How many days before the erasure the account is mailed a warning; 7 unless said, 0 for none. */
+    warningDays?: number
+    /** How long a closed account, and the address it gave up, can be restored, in days; 30 unless said. */
+    windowDays?: number
+  }
   /** What sign-up asks for and where it lands. */
   signup?: {
     /**
@@ -232,7 +239,11 @@ export type ResolvedProfileOptions = {
   records: readonly RecordsByAddress[]
   recordLabels: Readonly<Record<string, string>>
   incidentalRecords: readonly string[]
-  recovery: { windowDays: number }
+  recovery: {
+    eraseAfterWindow: boolean
+    warningDays: number
+    windowDays: number
+  }
   signup: {
     defaultPostLoginPath: string
     defaultTimezone: string | undefined
@@ -244,13 +255,23 @@ export type ResolvedProfileOptions = {
 }
 
 const DEFAULT_RECOVERY_WINDOW_DAYS = 30
+const DEFAULT_ERASURE_WARNING_DAYS = 7
+
+/** Returns `days` if it is a finite number of zero or more, else `fallback`. */
+const daysOr = (days: number | undefined, fallback: number): number =>
+  typeof days === 'number' && Number.isFinite(days) && days >= 0
+    ? days
+    : fallback
 
 /** What a member's own documents are called among their records. */
 const OWN_RECORD_LABELS = {
   'user-documents.owner': 'profile.records.documents',
 }
 
-/** What the account keeps about a person: the journal, staff notes, a sign-in factor. */
+/**
+ * The records the plugin keeps about a person: the journal, staff notes and
+ * a sign-in factor.
+ */
 const OWN_INCIDENTAL_RECORDS = [
   'twoFactors.user',
   'user-journal.user',
@@ -338,12 +359,15 @@ export const resolveProfileOptions = (
     ...(options.incidentalRecords ?? []),
   ],
   recovery: {
-    windowDays:
-      typeof options.recovery?.windowDays === 'number' &&
-      Number.isFinite(options.recovery.windowDays) &&
-      options.recovery.windowDays >= 0
-        ? options.recovery.windowDays
-        : DEFAULT_RECOVERY_WINDOW_DAYS,
+    eraseAfterWindow: options.recovery?.eraseAfterWindow ?? true,
+    warningDays: daysOr(
+      options.recovery?.warningDays,
+      DEFAULT_ERASURE_WARNING_DAYS,
+    ),
+    windowDays: daysOr(
+      options.recovery?.windowDays,
+      DEFAULT_RECOVERY_WINDOW_DAYS,
+    ),
   },
   signup: {
     defaultPostLoginPath: options.signup?.defaultPostLoginPath ?? '',

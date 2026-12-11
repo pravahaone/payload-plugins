@@ -84,7 +84,9 @@ export const subscribersCollection = ({
       admin: {
         description: tr('subscription:subscribers.accountDescription'),
       },
-      // In the records registry: a merge carries the row to the survivor.
+      // The profile plugin's account merge moves the subscriber to the kept
+      // account, and its data export holds the consent record whole.
+      custom: { includeWholeInExport: true },
     },
     ...consentFields(tags),
   ],

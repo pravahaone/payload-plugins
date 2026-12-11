@@ -517,7 +517,7 @@
       },
       "form": {
         "title": "Eliminar tu cuenta",
-        "description": "Esto cierra tu cuenta. Tus datos se conservan, pero ni tú ni el personal podrán usarla hasta que se restaure. Durante un tiempo después, podemos restaurarla si nos contactas; pasado ese plazo, sus direcciones de correo se pueden usar para una cuenta nueva. Los datos se conservan hasta que un miembro del personal los borre, lo que puedes pedirnos.",
+        "description": "Esto cierra tu cuenta. Tus datos se conservan, pero ni tú ni el personal podrán usarla hasta que se restaure. Durante un tiempo después, podemos restaurarla si nos contactas. Pasado ese plazo, la suprimimos, y sus direcciones de correo se pueden usar para una cuenta nueva. También puedes pedirnos que la suprimamos antes.",
         "warning": "Una vez confirmado, se cerrará tu sesión y no podrás volver a iniciarla. Todo tu historial de comunicaciones, donaciones y pedidos queda inaccesible mientras tu cuenta esté cerrada.",
         "checkingImpact": "Comprobando qué hay en tu cuenta…",
         "impactHeading": "Esta cuenta tiene actualmente:",
@@ -538,9 +538,15 @@
         "invalid": "Ese enlace ya no es válido. Puede que ya se haya usado o que haya caducado. Inicia sesión y vuelve a solicitar el cierre si aún lo deseas.",
         "already": "Esta cuenta ya estaba cerrada.",
         "done": "Listo: tu cuenta está cerrada.",
-        "doneDetail": "Lamentamos que te vayas. Si cambias de opinión, contáctanos: durante un tiempo podemos restaurar tu cuenta. Tus datos se conservan hasta que un miembro del personal los borre, lo que también puedes pedirnos."
+        "doneDetail": "Lamentamos que te vayas. Si cambias de opinión, contáctanos: durante un tiempo podemos restaurar tu cuenta. Pasado ese plazo, la suprimimos, y te enviamos un correo antes."
       },
+      "downloadFirst": "Descarga primero una copia de tus datos. Cuando se suprima tu cuenta, este sitio ya no los guarda.",
       "backToSite": "Volver al sitio"
+    },
+    "dataExport": {
+      "title": "Tus datos",
+      "description": "Descarga una copia de lo que este sitio guarda sobre ti, en un solo archivo.",
+      "action": "Descargar"
     },
     "merge": {
       "prompt": "Un miembro del personal inició la fusión de esta cuenta con otra. Confirmar no cambia nada por sí solo: no ocurre nada hasta que la otra cuenta también confirme, y después un miembro del personal aún revisa la fusión.",

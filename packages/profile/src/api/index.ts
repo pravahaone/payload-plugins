@@ -6,7 +6,7 @@
  *
  * @packageDocumentation
  */
-export { acceptTerms, saveAccount } from './account'
+export { acceptTerms, dataExportUrl, saveAccount } from './account'
 export {
   cancelAccountDeletion,
   confirmAccountDeletion,

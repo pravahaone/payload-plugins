@@ -15,9 +15,11 @@ export type AuthEmailKind = keyof ProfileEmailMessages['messages']
 
 /**
  * The messages that must not say ignoring them is safe: each tells the
- * reader to act if the change was not theirs.
+ * reader to act if the change was not theirs, or that something happens
+ * unless they act.
  */
 const NOT_IGNORABLE: readonly AuthEmailKind[] = [
+  'erasureWarning',
   'newSignIn',
   'passwordChanged',
   'resetAfterUndo',

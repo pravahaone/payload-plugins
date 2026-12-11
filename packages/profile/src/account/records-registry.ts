@@ -101,13 +101,36 @@ const isPayloadInternalCollection = (slug: string): boolean =>
   slug.startsWith('payload-')
 
 /**
+ * A plugin's own reader of the records a field holds about a person, for
+ * their data export: a record they may see only in part, kept on someone
+ * else's document, which their own access leaves out
+ * (`custom: { exportWith }`). It answers the documents as the person may
+ * see them.
+ */
+export type ExportReader = (args: {
+  req: PayloadRequest
+  userId: number | string
+}) => Promise<unknown[]>
+
+/**
  * A field that points at a person: its collection, its path, and whether it
  * holds several.
  */
 export type RecordField = {
   collection: string
+  /**
+   * The plugin's reader that puts these records in the member's data export,
+   * in place of their access (`custom: { exportWith }`).
+   */
+  exportWith?: ExportReader
   field: string
   hasMany?: true
+  /**
+   * Whether the records go whole into the member's data export, past their
+   * access, as a consent record does
+   * (`custom: { includeWholeInExport: true }`).
+   */
+  whole?: true
 }
 
 /**
@@ -133,8 +156,43 @@ export const userRecordFields = (payload: Payload): RecordField[] =>
           collection: collection.slug,
           field: path,
           ...(field.hasMany ? { hasMany: true } : {}),
+          ...((field.custom as { includeWholeInExport?: boolean } | undefined)
+            ?.includeWholeInExport
+            ? { whole: true }
+            : {}),
+          ...(typeof (field.custom as { exportWith?: unknown } | undefined)
+            ?.exportWith === 'function'
+            ? {
+                exportWith: (field.custom as { exportWith: ExportReader })
+                  .exportWith,
+              }
+            : {}),
         })),
     )
+
+/**
+ * Returns the authorship stamps that are records of the person who wrote the
+ * document, marked `custom: { includeInRecordsRegistry: true }` where they are
+ * defined: a form submission a signed-in member sent. A stamp may point at any
+ * auth collection, so its path names the id inside it. Left out of
+ * `userRecordFields`, whose repointing writes a plain id; a merge leaves
+ * them, and erasure deletes them.
+ */
+export const sentRecordFields = (payload: Payload): RecordField[] =>
+  payload.config.collections.flatMap((collection) =>
+    collection.flattenedFields
+      .filter(
+        (field) =>
+          field.type === 'relationship' &&
+          isAuthorshipField(collection, field) &&
+          (field.custom as { includeInRecordsRegistry?: boolean } | undefined)
+            ?.includeInRecordsRegistry,
+      )
+      .map((field) => ({
+        collection: collection.slug,
+        field: `${field.name}.value`,
+      })),
+  )
 
 /**
  * The pairs a person holds: `userRecordFields` less the incidental ones

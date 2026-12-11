@@ -79,6 +79,7 @@ export const enTranslations = {
     journalEventEmailChanged: 'Email address changed',
     journalEventErased: 'Erased',
     journalEventErasureRequested: 'Erasure requested (Art. 17)',
+    journalEventErasureWarned: 'Warned of erasure',
     journalEventMemorialized: 'Memorialized',
     journalEventOther: 'Other',
     journalEventPhoneChanged: 'Primary phone number changed',

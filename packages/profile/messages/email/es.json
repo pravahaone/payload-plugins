@@ -204,6 +204,17 @@
         "Si no fue usted, puede ignorar este mensaje. Nadie ha obtenido acceso a la cuenta."
       ]
     },
+    "erasureWarning": {
+      "subject": "Su cuenta se va a suprimir",
+      "preview": "Su cuenta en {site} se cerró el {closed}. La suprimiremos el {until}.",
+      "heading": "Su cuenta se va a suprimir",
+      "body": [
+        "Su cuenta en {site} se cerró el {closed}.",
+        "El {until} la suprimiremos. Se eliminan su nombre, sus datos de contacto y su perfil, y la cuenta ya no se podrá restaurar.",
+        "Para conservar su cuenta, responda a este mensaje o póngase en contacto con nosotros antes de esa fecha."
+      ],
+      "after": []
+    },
     "addedAddress": {
       "subject": "Esta dirección no inicia sesión aquí",
       "preview": "Esta dirección de correo está en una cuenta de {site}, pero no es la dirección con la que esa cuenta inicia sesión.",

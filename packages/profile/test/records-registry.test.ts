@@ -95,6 +95,33 @@ describe('the records registry', () => {
     ])
   })
 
+  it("carries a module's own export reader where the field names one", () => {
+    const exportWith = () => Promise.resolve([])
+    const payload = {
+      collections: {},
+      config: {
+        collections: [
+          {
+            slug: 'bookings',
+            fields: [
+              toUsers('customer'),
+              {
+                name: 'party',
+                type: 'array',
+                fields: [toUsers('account', { exportWith })],
+              },
+            ],
+          },
+        ].map(collection),
+      },
+    } as unknown as Payload
+
+    expect(userRecordFields(payload)).toEqual([
+      { collection: 'bookings', field: 'customer' },
+      { collection: 'bookings', exportWith, field: 'party.account' },
+    ])
+  })
+
   it('leaves out the authorship stamps, which say who wrote a document', () => {
     const { payload } = makePayload({})
 

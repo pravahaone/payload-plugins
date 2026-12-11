@@ -75,6 +75,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     journalEventEmailChanged: 'Dirección de correo electrónico cambiada',
     journalEventErased: 'Datos suprimidos',
     journalEventErasureRequested: 'Supresión solicitada (art. 17)',
+    journalEventErasureWarned: 'Aviso de supresión enviado',
     journalEventMemorialized: 'Convertida en cuenta conmemorativa',
     journalEventOther: 'Otro',
     journalEventPhoneChanged: 'Número de teléfono principal cambiado',
