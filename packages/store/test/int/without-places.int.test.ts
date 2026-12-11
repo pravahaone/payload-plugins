@@ -13,7 +13,8 @@ import {
 } from 'payload'
 import { fieldAffectsData, flattenTopLevelFields } from 'payload/shared'
 
-import { paymentPlugin, stripeAdapter } from '@pravahaone/payload-payment'
+import { paymentPlugin } from '@pravahaone/payload-payment'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import { storePlugin } from '../../src'
 import { storeOptions, type StoreOptions } from '../../src/options'
@@ -79,7 +80,7 @@ const configWith = (store: Partial<StoreOptions>): Promise<SanitizedConfig> =>
           managePaymentInstructions: signedIn,
           reconcilePayments: signedIn,
         },
-        stripe: stripeAdapter({ secretKey: 'sk_test_fake' }),
+        processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
       }),
       storePlugin({
         access: storeAccess,

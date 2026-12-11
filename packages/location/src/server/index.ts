@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache'
 
-import type { CollectionSlug, Payload, TypedLocale } from 'payload'
+import type { CollectionSlug, Payload, TypedLocale, Where } from 'payload'
 
 import { listableOf } from '@pravahaone/payload-content/registries'
 import { listingItemsOf } from '@pravahaone/payload-content/server/listing'
@@ -49,7 +49,7 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
     const result = await payload.find({
       collection: LOCATIONS_SLUG,
       depth: 0,
-      limit: 100,
+      limit: 0,
       locale: locale as TypedLocale,
       pagination: false,
       select: { address: true, name: true, slug: true },
@@ -119,7 +119,7 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
     const result = await payload.find({
       collection: LOCATIONS_SLUG,
       depth: 0,
-      limit: 1000,
+      limit: 0,
       overrideAccess: false,
       pagination: false,
       select: { slug: true },
@@ -157,7 +157,9 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
    * item's title and site path come from, and a collection nobody
    * registered (a room, say) has no page to link to. Each group carries
    * the registration's label, a message key the page translates; empty
-   * groups are left out.
+   * groups are left out. A group lists at most 50 items; its `totalDocs`
+   * counts every document the visitor may read that names the location,
+   * so above 50 there are more than the group lists.
    */
   const getRelatedDocuments = async (
     location: Pick<Location, 'id'>,
@@ -174,17 +176,23 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
     })
     const groups = await Promise.all(
       related.map(async ({ entry, field }) => {
-        const items = await listingItemsOf(payload, entry, {
-          limit: 50,
-          locale,
-          where: { [field]: { equals: location.id } },
-        })
+        const where: Where = { [field]: { equals: location.id } }
+        const [items, { totalDocs }] = await Promise.all([
+          listingItemsOf(payload, entry, { limit: 50, locale, where }),
+          payload.count({
+            collection: entry.collection as CollectionSlug,
+            locale: locale as TypedLocale,
+            overrideAccess: false,
+            where: entry.where ? { and: [entry.where, where] } : where,
+          }),
+        ])
         return {
           collection: entry.collection,
           items: items.flatMap(({ href, title }) =>
             href ? [{ href, title }] : [],
           ),
           label: entry.label,
+          totalDocs,
         }
       }),
     )

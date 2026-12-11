@@ -4,15 +4,15 @@ import { getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import config, { BOOKS_DOMAIN } from '../../dev/payload.config'
+import { paymentOptions } from '../../src'
 import {
-  paymentOptions,
   registerStripeWebhooks,
   STRIPE_WEBHOOK_PATH,
   stripeConfigured,
   stripeOf,
   stripePublishableKeyOf,
   stripeWebhooksOf,
-} from '../../src'
+} from '../../src/stripe'
 
 /**
  * The plugin's shape: the options it was given held on the
@@ -49,7 +49,7 @@ describe('paymentPlugin() in its dev app', () => {
     expect(options.access.reconcilePayments(asking('a@example.org'))).toBe(
       false,
     )
-    expect(options.stripe?.name).toBe('stripe')
+    expect(options.processors.map(({ name }) => name)).toEqual(['stripe'])
   })
 
   it('reads the processor off the instance', () => {

@@ -5,14 +5,13 @@ import { createPayloadRequest, getPayload, type Payload } from 'payload'
 import config, { STAFF_DOMAIN } from '../../dev/payload.config'
 import {
   allocateIncomingPayment,
-  REFUND_STRIPE_WEBHOOKS,
   registerRefunds,
   setIncomingPaymentAside,
-  stripeWebhooksOf,
   suggestAllocations,
   type IncomingPaymentRow,
   type RefundableRecord,
 } from '../../src'
+import { REFUND_STRIPE_WEBHOOKS, stripeWebhooksOf } from '../../src/stripe'
 
 /**
  * Refunds of the modules' Stripe payments, under
@@ -92,7 +91,7 @@ const rows = async () =>
 beforeAll(async () => {
   payload = await getPayload({ config })
   registerRefunds(payload.config as never, {
-    find: async ({ paymentIntent }) => gifts(paymentIntent),
+    find: async ({ paymentId }) => gifts(paymentId),
     markRefunded: async ({ record }) => {
       marked.push(record.doc)
     },
@@ -102,7 +101,7 @@ beforeAll(async () => {
     owner: 'test.gifts',
   })
   registerRefunds(payload.config as never, {
-    find: async ({ paymentIntent }) => bookings(paymentIntent),
+    find: async ({ paymentId }) => bookings(paymentId),
     owner: 'test.bookings',
   })
   await payload.delete({

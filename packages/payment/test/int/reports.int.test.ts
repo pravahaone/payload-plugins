@@ -29,7 +29,6 @@ import {
   REPORTED_SOURCE,
   reportPayment,
   setIncomingPaymentAside,
-  stripeWebhooksOf,
   suggestAllocations,
   withdrawReport,
   type AllocationTarget,
@@ -37,6 +36,7 @@ import {
   type IncomingPaymentRow,
   type ReportedPayment,
 } from '../../src'
+import { stripeWebhooksOf } from '../../src/stripe'
 
 /**
  * Payments members report sending outside the processor, under Pravaha

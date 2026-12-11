@@ -5,22 +5,22 @@
 type QueryValue = (name: string) => null | string
 
 /**
- * The PaymentIntent a checkout comes back with when a payment method left
- * the page and succeeded; nothing on any other arrival.
+ * Returns the id of the Stripe Checkout session a page comes back with from
+ * Stripe's page, or null.
  */
-export const returnedIntentOf = (get: QueryValue): null | string =>
-  get('redirect_status') === 'succeeded' ? get('payment_intent') : null
+export const returnedSessionOf = (get: QueryValue): null | string => {
+  const session = get('session_id')
+  return session?.startsWith('cs_') ? session : null
+}
 
 /**
- * The order a payment made again comes back to, with its PaymentIntent,
- * when the payment method left the page and succeeded; nothing otherwise.
+ * Returns the order that a payment made again comes back to (its
+ * `pay-again` parameter), with its Checkout session; null otherwise.
  */
 export const returnedPaymentOf = (
   get: QueryValue,
-): null | { intent: string; order: string } => {
-  const intent = get('payment_intent')
+): null | { order: string; session: string } => {
+  const session = returnedSessionOf(get)
   const order = get('pay-again')
-  return get('redirect_status') === 'succeeded' && intent && order
-    ? { intent, order }
-    : null
+  return session && order ? { order, session } : null
 }

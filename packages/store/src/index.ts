@@ -9,7 +9,6 @@ export {
 } from './options'
 export { STORE_PERMISSIONS } from './roles'
 export {
-  ADDRESSES_SLUG,
   CARTS_SLUG,
   CATEGORIES_SLUG,
   COUPONS_SLUG,
@@ -30,7 +29,6 @@ export {
   STORE_SEGMENT,
   storePath,
 } from './lib/routes'
-export { isCustomerFieldLevel } from './access/is-customer'
 export { inventoryByLocationField } from './fields/inventory-by-location'
 export {
   IDENTIFIER_TYPE_OPTIONS,

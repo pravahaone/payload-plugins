@@ -10,7 +10,6 @@ export const VARIANT_OPTIONS_SLUG = 'variantOptions' as const
 export const CARTS_SLUG = 'carts' as const
 export const ORDERS_SLUG = 'orders' as const
 export const TRANSACTIONS_SLUG = 'transactions' as const
-export const ADDRESSES_SLUG = 'addresses' as const
 
 /** The module's own flat merchandising groups. */
 export const PRODUCT_COLLECTIONS_SLUG = 'product-collections' as const

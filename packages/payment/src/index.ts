@@ -17,34 +17,11 @@ export {
   PAYMENT_REPORTS_SLUG,
 } from './slugs'
 export {
-  STRIPE_API_VERSION,
-  stripeAdapter,
-  stripeConfigured,
-  stripeOf,
-  stripePublishableKeyOf,
-  type StripeAdapter,
-} from './stripe/adapter'
-export { adoptStripeCustomer, ensureStripeCustomer } from './stripe/customer'
-export {
-  paymentMethodOf,
-  stripePaidWith,
-  stripeResourceMissing,
-  type StripePaidWith,
-} from './stripe/paid-with'
-export {
-  registerStripeWebhooks,
-  STRIPE_WEBHOOK_PATH,
-  stripeWebhookEndpoint,
-  stripeWebhooksOf,
-  type StripeWebhookHandler,
-  type StripeWebhookHandlers,
-} from './stripe/webhooks'
-export {
   registerRefunds,
+  type PaymentDispute,
   type RefundableRecord,
   type RefundRegistration,
 } from './refunds/registry'
-export { REFUND_STRIPE_WEBHOOKS } from './refunds/webhooks'
 export {
   methodsOfferedFor,
   paymentInstructionsEndpoint,
@@ -59,11 +36,6 @@ export {
   type BankFeedReading,
   type BankFeedTransaction,
 } from './feed/bank-feed'
-export {
-  feedTransactionOf,
-  OWN_ACCOUNT_METADATA,
-  stripeBankFeed,
-} from './feed/stripe-feed'
 export { incomingPayments } from './inbox/incoming-payments'
 export {
   allocateIncomingPayment,

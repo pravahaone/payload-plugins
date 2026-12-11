@@ -21,5 +21,7 @@ export const pricingRefusal = (error: PricingError): APIError => {
       return refuse(400, 'reservation.refusals.amountTooLow', error.message)
     case 'notSet':
       return refuse(400, 'reservation.refusals.notSetUp', error.message)
+    case 'wholeUnits':
+      return refuse(400, 'reservation.refusals.wholeUnits', error.message)
   }
 }

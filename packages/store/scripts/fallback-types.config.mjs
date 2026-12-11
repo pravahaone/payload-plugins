@@ -18,17 +18,19 @@ const config = {
     'Category',
     'ProductCollection',
     'Cart',
-    'Address',
     'Order',
     'Transaction',
     'Coupon',
     'StoreSetting',
   ],
   related:
-    'User|Media|Location|PaymentReport|Product|Variant|VariantType|VariantOption|Category|ProductCollection|Cart|Address|Order|Transaction|Coupon',
+    'User|Media|Location|PaymentReport|Product|Variant|VariantType|VariantOption|Category|ProductCollection|Cart|Order|Transaction|Coupon',
   pick: {
     User: [
       'name',
+      'givenName',
+      'familyName',
+      'addresses',
       'email',
       'preferredLocale',
       'publicId',

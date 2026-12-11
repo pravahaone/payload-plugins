@@ -197,30 +197,42 @@ export const paymentField = ({
     }),
     {
       type: 'collapsible',
-      label: tr('reservation:payment.stripeLabel'),
+      label: tr('reservation:payment.processorLabel'),
       admin: { initCollapsed: true },
       fields: [
         {
-          name: 'stripeCheckoutSessionId',
+          name: 'processor',
+          access: { update: manageBookingsFieldLevel },
+          type: 'select',
+          options: [
+            {
+              label: tr('reservation:payment.processorStripe'),
+              value: 'stripe',
+            },
+          ],
+          admin: { readOnly: true },
+        },
+        {
+          name: 'checkoutId',
           access: { update: manageBookingsFieldLevel },
           type: 'text',
           index: true,
           admin: { readOnly: true },
         },
         {
-          name: 'stripePaymentIntentId',
+          name: 'paymentId',
           access: { update: manageBookingsFieldLevel },
           type: 'text',
           index: true,
           admin: { readOnly: true },
         },
         {
-          name: 'stripeProcessingPaymentIntentId',
+          name: 'processingPaymentId',
           access: { update: manageBookingsFieldLevel },
           type: 'text',
           admin: {
             description: tr(
-              'reservation:payment.stripeProcessingPaymentIntentIdDescription',
+              'reservation:payment.processingPaymentIdDescription',
             ),
             readOnly: true,
           },

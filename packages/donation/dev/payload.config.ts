@@ -10,7 +10,8 @@ import {
   organizationIdentity,
 } from '@pravahaone/payload-location'
 import { messagingPlugin } from '@pravahaone/payload-messaging'
-import { paymentPlugin, stripeAdapter } from '@pravahaone/payload-payment'
+import { paymentPlugin } from '@pravahaone/payload-payment'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 import { createStampPublicIdHook } from '@pravahaone/shared/payload'
 
 import { donationPlugin, type DonationAccess } from '../src'
@@ -113,10 +114,12 @@ export default buildConfig({
         reconcilePayments: holds(),
       },
       payee: organizationIdentity,
-      stripe: stripeAdapter({
-        secretKey: 'sk_test_fake',
-        webhookSecret: 'whsec_fake',
-      }),
+      processors: [
+        stripeAdapter({
+          secretKey: 'sk_test_fake',
+          webhookSecret: 'whsec_fake',
+        }),
+      ],
     }),
     // Before donation: a donation is for a location.
     locationPlugin({

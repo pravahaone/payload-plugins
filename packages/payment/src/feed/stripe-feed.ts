@@ -3,7 +3,7 @@ import type Stripe from 'stripe'
 import type { Payload } from 'payload'
 
 import type { BankProfile } from '../lib/bank-csv'
-import { stripeOf, stripePublishableKeyOf } from '../stripe/adapter'
+import { stripeOf, stripePublishableKeyOf } from '../stripe/client'
 import type {
   BankFeed,
   BankFeedAccount,

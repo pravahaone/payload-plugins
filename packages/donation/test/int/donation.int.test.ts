@@ -15,12 +15,13 @@ import { fieldAffectsData } from 'payload/shared'
 
 import { mainLocationOf } from '@pravahaone/payload-location'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { paymentOptions } from '@pravahaone/payload-payment'
 import {
-  paymentOptions,
   REFUND_STRIPE_WEBHOOKS,
   STRIPE_WEBHOOK_PATH,
   stripeWebhooksOf,
-} from '@pravahaone/payload-payment'
+} from '@pravahaone/payload-payment/stripe'
+import { dayInZone } from '@pravahaone/shared/zones'
 
 import config from '../../dev/payload.config'
 import { sendDonationReceiptEmail } from '../../src/email/receipt'
@@ -28,6 +29,7 @@ import { createCheckoutEndpoint } from '../../src/endpoints/create-checkout'
 import { donationLetterEndpoints } from '../../src/endpoints/letter'
 import { sendReceiptEndpoint } from '../../src/endpoints/send-receipt'
 import { donationVerifyEndpoint } from '../../src/endpoints/verify'
+import { giftYearOf } from '../../src/lib/gift-zone'
 import { coveredFeeOf } from '../../src/lib/processing-fee'
 import { donationOptions } from '../../src/options'
 import { readSignature } from '../../src/server/issuer'
@@ -1743,9 +1745,14 @@ describe('a donor may cover the processor’s fee', () => {
     // What the processor was asked for, and nothing charged.
     type Asked = {
       line_items: {
-        price_data: { recurring?: unknown; unit_amount: number }
+        price_data: {
+          product_data: { name: string }
+          recurring?: unknown
+          unit_amount: number
+        }
       }[]
       metadata: Record<string, string>
+      submit_type?: string
       payment_intent_data?: { metadata: Record<string, string> }
       subscription_data?: { metadata: Record<string, string> }
     }
@@ -1761,7 +1768,7 @@ describe('a donor may cover the processor’s fee', () => {
       },
       customers: { create: async () => ({ id: `cus_fee_${stamp}` }) },
     }
-    const adapter = paymentOptions(payload).stripe!
+    const adapter = paymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () => fake as never
     const checkout = async (body: Record<string, unknown>) => {
@@ -1783,6 +1790,11 @@ describe('a donor may cover the processor’s fee', () => {
         oneTime.line_items.map((item) => item.price_data.unit_amount),
       ).toEqual([5000, 144])
       expect(oneTime.metadata.coveredFee).toBe('144')
+      // Stripe's page names each line and says the button donates.
+      expect(
+        oneTime.line_items.map((item) => item.price_data.product_data.name),
+      ).toEqual(['Donation', 'Toward processing fees'])
+      expect(oneTime.submit_type).toBe('donate')
       expect(oneTime.payment_intent_data!.metadata.coveredFee).toBe('144')
 
       // A monthly gift pays the billing percentage too.
@@ -1796,6 +1808,28 @@ describe('a donor may cover the processor’s fee', () => {
       })
       expect(monthly.subscription_data!.metadata.coveredFee).toBe(
         String(monthlyFee),
+      )
+      expect(
+        monthly.line_items.map((item) => item.price_data.product_data.name),
+      ).toEqual(['Monthly donation', 'Toward processing fees'])
+      // Stripe offers `donate` in payment mode only.
+      expect(monthly.submit_type).toBeUndefined()
+
+      // In Spanish, the lines are the plugin's Spanish.
+      await checkout({
+        amount: 5000,
+        coverFee: true,
+        frequency: 'one-time',
+        locale: 'es',
+      })
+      expect(
+        asked
+          .at(-1)!
+          .line_items.map((item) => item.price_data.product_data.name),
+      ).toEqual(['Donación', 'Para las comisiones de pago'])
+      await checkout({ amount: 5000, frequency: 'monthly', locale: 'es' })
+      expect(asked.at(-1)!.line_items[0]!.price_data.product_data.name).toBe(
+        'Donación mensual',
       )
 
       // Unticked, the gift alone.
@@ -2042,7 +2076,7 @@ describe('a guest donates with no account', () => {
 
   it('opens a checkout for a visitor as Stripe’s guest, in the page’s language', async () => {
     const asked: Record<string, unknown>[] = []
-    const adapter = paymentOptions(payload).stripe!
+    const adapter = paymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () =>
       ({
@@ -2083,7 +2117,7 @@ describe('a guest donates with no account', () => {
       return { ok: token === 'good', reason: 'test' }
     }
     let opened = 0
-    const adapter = paymentOptions(payload).stripe!
+    const adapter = paymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () =>
       ({
@@ -2375,6 +2409,70 @@ describe('a gift’s day is the day where it was given', () => {
       timeZone: 'Mars/Olympus',
     })
     expect(nonsense.timeZone).toBe('America/Chicago')
+  })
+
+  it('keeps the day staff pick in the panel on that day where the gift was given, east of UTC+12 too', async () => {
+    const staff = await account('zone-picked-staff', ['superuser'])
+    const donor = await account('zone-picked')
+    const east = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Zone east ${stamp}`,
+        slug: `zone-east-${stamp}`,
+        timeZone: 'Pacific/Auckland',
+      } as never,
+      overrideAccess: true,
+    })
+    const typed = async (donatedAt: string) =>
+      (await payload.create({
+        collection: 'donations',
+        data: {
+          amount: 2500,
+          currency: 'usd',
+          donatedAt,
+          donor: donor.id,
+          location: east.id,
+          method: 'check',
+        } as never,
+        depth: 0,
+        overrideAccess: false,
+        user: staff,
+      })) as { donatedAt: string; id: number | string; timeZone: string }
+    const dayThere = (gift: { donatedAt: string }) =>
+      dayInZone(gift.donatedAt, 'Pacific/Auckland')
+
+    // The panel's day picker sends 31 December as 12:00 UTC, which is
+    // already 1 January in Auckland.
+    const picked = await typed('2026-12-31T12:00:00.000Z')
+    expect(dayThere(picked)).toBe('2026-12-31')
+    expect(giftYearOf(picked)).toBe(2026)
+    // A browser on a half-hour zone, such as India's, sends 11:30 UTC.
+    expect(dayThere(await typed('2026-12-31T11:30:00.000Z'))).toBe('2026-12-31')
+    // A time given with the day is kept as it is.
+    expect((await typed('2026-12-31T20:00:00.000Z')).donatedAt).toBe(
+      '2026-12-31T20:00:00.000Z',
+    )
+
+    // Another day picked later is read on Auckland's clock too.
+    const moved = (await payload.update({
+      collection: 'donations',
+      data: { donatedAt: '2026-12-30T12:00:00.000Z' } as never,
+      depth: 0,
+      id: picked.id,
+      overrideAccess: false,
+      user: staff,
+    })) as { donatedAt: string; timeZone: string }
+    expect(dayThere(moved)).toBe('2026-12-30')
+    // Saved again unchanged, it stays where it is.
+    const kept = (await payload.update({
+      collection: 'donations',
+      data: { donatedAt: moved.donatedAt, note: 'Checked.' } as never,
+      depth: 0,
+      id: picked.id,
+      overrideAccess: false,
+      user: staff,
+    })) as { donatedAt: string }
+    expect(kept.donatedAt).toBe(moved.donatedAt)
   })
 
   it('keeps the zone the donor’s browser gave at checkout, for a gift and each charge of a monthly one', async () => {

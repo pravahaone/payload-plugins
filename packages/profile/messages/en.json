@@ -438,7 +438,9 @@
         "noCountry": "No matching country.",
         "optional": "{label} (optional)",
         "noMatch": "Nothing matches.",
-        "required": "An address in {country} needs this."
+        "required": "An address in {country} needs this.",
+        "label": "Label",
+        "labelPlaceholder": "Home"
       },
       "form": {
         "failed": "Could not save that address.",

@@ -1,5 +1,5 @@
 import type { Field } from 'payload'
-import { fieldAffectsData, flattenTopLevelFields } from 'payload/shared'
+import { fieldAffectsData } from 'payload/shared'
 
 import {
   cancelOrderEndpoint,
@@ -52,7 +52,10 @@ export const ordersOverride =
       viewOrderEndpoint,
     ],
     fields: [
-      ...withBuyer(defaultCollection.fields, { required: true }),
+      ...withoutAddressGroups(
+        withBuyer(defaultCollection.fields, { required: true }),
+      ),
+      shippingAddressField,
       ...orderLinesFields(weightUnit),
       ...paymentFields(slugs.users),
       ...fulfillmentFields({ places }),
@@ -82,22 +85,60 @@ export const ordersOverride =
     versions: false,
   })
 
-/** The shipping address in the plugin's own shape: the billing address's fields under another name. */
-const shippingAddressField = (fields: Field[]): Field[] => {
-  // The plugin's billing address sits in an unnamed tab.
-  const billing = flattenTopLevelFields(fields).find(
-    (field) => fieldAffectsData(field) && field.name === 'billingAddress',
-  )
-  return billing?.type === 'group'
-    ? [
-        {
-          ...billing,
-          name: 'shippingAddress',
-          label: tr('store:orders.shippingAddress'),
-        },
-      ]
-    : []
+/** The plugin's address fields, by the key of each one's label in its translations. */
+const ADDRESS_FIELDS = {
+  title: 'addressTitle',
+  firstName: 'addressFirstName',
+  lastName: 'addressLastName',
+  company: 'addressCompany',
+  addressLine1: 'addressLine1',
+  addressLine2: 'addressLine2',
+  city: 'addressCity',
+  state: 'addressState',
+  postalCode: 'addressPostalCode',
+  country: 'addressCountry',
+  phone: 'addressPhone',
+} as const
+
+/**
+ * Where an order is shipped, in the plugin's own address fields. The
+ * plugin adds them with its address book, which the store turns off
+ * (`addresses: false`), so the module adds them to orders and
+ * transactions itself.
+ */
+const shippingAddressField: Field = {
+  name: 'shippingAddress',
+  type: 'group',
+  fields: Object.entries(ADDRESS_FIELDS).map(([name, key]) => ({
+    name,
+    type: 'text' as const,
+    label: ({ t }) => t(`plugin-ecommerce:${key}` as never),
+  })),
+  label: tr('store:orders.shippingAddress'),
 }
+
+/**
+ * The plugin's fields without its address groups (an order's
+ * `shippingAddress`, a transaction's `billingAddress`) and the tabs they
+ * leave empty: the module adds its own `shippingAddressField`. Payload
+ * 4.0.0-beta.13 adds the groups even with `addresses: false`.
+ */
+// shortcut: Payload 4.0.0-beta.13's `sanitizePluginConfig` turns `addresses: false` into an object, so the groups are added anyway, remove once Payload honors `false`.
+const withoutAddressGroups = (fields: Field[]): Field[] =>
+  fields.flatMap((field): Field[] => {
+    if (
+      field.type === 'group' &&
+      fieldAffectsData(field) &&
+      (field.name === 'shippingAddress' || field.name === 'billingAddress')
+    ) {
+      return []
+    }
+    if (field.type !== 'tabs') return [field]
+    const tabs = field.tabs
+      .map((tab) => ({ ...tab, fields: withoutAddressGroups(tab.fields) }))
+      .filter((tab) => tab.fields.length > 0)
+    return [{ ...field, tabs }]
+  })
 
 /**
  * A transaction is append-only in the store's own model; version history
@@ -112,8 +153,10 @@ export const transactionsOverride =
   ({ defaultCollection }) => ({
     ...defaultCollection,
     fields: [
-      ...withBuyer(defaultCollection.fields, { required: false }),
-      ...shippingAddressField(defaultCollection.fields),
+      ...withoutAddressGroups(
+        withBuyer(defaultCollection.fields, { required: false }),
+      ),
+      shippingAddressField,
       ...orderLinesFields(weightUnit),
       ...fulfillmentChoiceFields({ places }),
     ],
@@ -134,11 +177,3 @@ export const cartsOverride =
     ],
     versions: false,
   })
-
-/** An address-book entry has no draft workflow. */
-export const addressesOverride: EcommerceOverride = ({
-  defaultCollection,
-}) => ({
-  ...defaultCollection,
-  versions: false,
-})

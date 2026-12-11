@@ -17,11 +17,11 @@ import {
 
 import { messagingPlugin } from '@pravahaone/payload-messaging'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { paymentPlugin } from '@pravahaone/payload-payment'
 import {
-  paymentPlugin,
   stripeAdapter,
   stripeWebhooksOf,
-} from '@pravahaone/payload-payment'
+} from '@pravahaone/payload-payment/stripe'
 
 import { donationPlugin } from '../../src'
 import { donationLetterEndpoints } from '../../src/endpoints/letter'
@@ -84,7 +84,7 @@ const configWithPlugins = (
 
 const payment = paymentPlugin({
   access: { managePaymentInstructions: signedIn, reconcilePayments: signedIn },
-  stripe: stripeAdapter({ secretKey: 'sk_test_fake' }),
+  processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
 })
 
 const donation = donationPlugin({

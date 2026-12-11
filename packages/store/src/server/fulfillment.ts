@@ -8,8 +8,8 @@ import type {
 } from '../lib/fulfillment'
 import type { Fulfillment } from '../lib/pricing'
 import { storeOptions } from '../options'
-import { ADDRESSES_SLUG, LOCATIONS_SLUG } from '../slugs'
-import type { Address, StoreLocation } from '../types'
+import { LOCATIONS_SLUG } from '../slugs'
+import type { StoreLocation, User } from '../types'
 
 export {
   isFulfillmentRequest,
@@ -21,7 +21,7 @@ export {
  * the order records.
  */
 export type ResolvedFulfillment = {
-  address?: Address | ShippingAddressInput
+  address?: ShippingAddressInput
   fulfillment: Fulfillment
   location?: StoreLocation
 }
@@ -53,9 +53,39 @@ const givenAddress = (value: unknown): null | ShippingAddressInput => {
 }
 
 /**
+ * One of the addresses on the customer's profile (the profile plugin's
+ * `addresses` rows), as a parcel is sent to it: to the customer, by the
+ * name on their account. Null where the row is not theirs or lacks what a
+ * parcel needs.
+ */
+const savedAddress = (
+  customer: null | User,
+  id: string,
+): null | ShippingAddressInput => {
+  const row = (customer?.addresses ?? []).find((saved) => saved.id === id)
+  if (!customer || !row?.streetAddress || !row.city || !row.country) {
+    return null
+  }
+  return {
+    addressLine1: row.streetAddress,
+    addressLine2: row.extendedAddress || null,
+    city: row.city,
+    company: null,
+    country: row.country,
+    firstName: customer.givenName || customer.name || '',
+    lastName: customer.givenName ? customer.familyName || null : null,
+    phone: null,
+    postalCode: row.postalCode || null,
+    state: row.state || null,
+    title: null,
+  }
+}
+
+/**
  * Resolves the checkout's choice against the database: a pickup location
- * must be active and offer pickup, a saved address must be the customer's
- * own, and an address given rather than saved must name who receives it,
+ * must be active and offer pickup, a saved address must be on the
+ * customer's own profile, and an address given rather than saved must
+ * name who receives it,
  * a street, a city and a country. The destination (country and region)
  * is what the tax table is matched on and, for a shipment, what picks the
  * shipping rate. `customerId` is null for a guest, who has no saved
@@ -130,21 +160,22 @@ export const resolveFulfillment = async ({
   }
 
   if ('addressId' in request) {
-    const address = (await payload
-      .findByID({
-        collection: ADDRESSES_SLUG,
-        depth: 0,
-        disableErrors: true,
-        id: request.addressId,
-        req,
-        overrideAccess: true,
-      })
-      .catch(() => null)) as Address | null
-    const owner =
-      typeof address?.customer === 'object'
-        ? address.customer?.id
-        : address?.customer
-    if (!address || !customerId || String(owner) !== customerId) {
+    const address = customerId
+      ? savedAddress(
+          (await payload
+            .findByID({
+              collection: storeOptions(payload).slugs.users as 'users',
+              depth: 0,
+              disableErrors: true,
+              id: customerId,
+              req,
+              overrideAccess: true,
+            })
+            .catch(() => null)) as null | User,
+          request.addressId,
+        )
+      : null
+    if (!address) {
       throw refuse(
         400,
         'store.refusals.savedAddressNeeded',

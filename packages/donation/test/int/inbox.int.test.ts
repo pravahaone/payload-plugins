@@ -7,6 +7,7 @@ import {
   allocateIncomingPayment,
   allocationTargetsOf,
   giftRecorderOf,
+  importBankCsv,
   receiveReport,
   recordIncomingPayments,
   reportPayment,
@@ -18,6 +19,7 @@ import {
 import { dayInZone } from '@pravahaone/shared/zones'
 
 import config from '../../dev/payload.config'
+import { giftYearOf } from '../../src/lib/gift-zone'
 import { DONATION_DONATIONS_TARGET } from '../../src/lib/inbox'
 
 /**
@@ -282,6 +284,57 @@ describe('a donation from the payments inbox', () => {
     expect(next.candidates.map((candidate) => candidate.kind)).toEqual([
       'create',
     ])
+  })
+
+  it('names a typed donation by its day where it was made', async () => {
+    const admin = await user('east-attach-admin', {
+      grants: [{ role: 'superuser' }],
+    })
+    const donor = await user('east-attach-donor')
+    const east = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Attach east ${stamp}`,
+        slug: `inbox-attach-east-${stamp}`,
+        timeZone: 'Pacific/Auckland',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'payer-pairings',
+      data: {
+        identity: `zelle:east ${stamp}`,
+        label: `EAST ${stamp}`,
+        member: donor.id,
+      },
+      overrideAccess: true,
+    })
+    // 20:00 UTC on 9 September is 08:00 on 10 September in Auckland.
+    await payload.create({
+      collection: 'donations',
+      data: {
+        amount: 6500,
+        currency: 'usd',
+        donatedAt: '2026-09-09T20:00:00.000Z',
+        donor: donor.id,
+        location: east.id,
+        method: 'zelle',
+      } as never,
+      user: admin,
+      overrideAccess: true,
+    })
+    const payment = await arrive({
+      amount: 6500,
+      payer: { name: `EAST ${stamp}` },
+    })
+    const offer = await suggestAllocations({
+      payload,
+      payment,
+      req: await createPayloadRequest({ user: admin as never, payload }),
+    })
+    expect(
+      offer.candidates.find((candidate) => candidate.kind === 'attach')?.label,
+    ).toContain('entered for 2026-09-10')
   })
 
   it('offers a typed donation not yet matched, behind five newer ones that are', async () => {
@@ -701,5 +754,64 @@ describe('a gift its donor reports', () => {
     expect(gift?.timeZone).toBe('Pacific/Auckland')
     // The receipt and the annual letter read its day there.
     expect(dayInZone(gift!.donatedAt, 'Pacific/Auckland')).toBe(writtenOn)
+  })
+
+  it('dates a gift from a bank export on its posting day where it was given, east of UTC+12 too', async () => {
+    await methods()
+    await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `East ${stamp}`,
+        slug: `inbox-east-${stamp}`,
+        timeZone: 'Pacific/Auckland',
+      } as never,
+      overrideAccess: true,
+    })
+    const admin = await user('bank-east-admin', {
+      grants: [{ role: 'superuser' }],
+    })
+    const donor = await user('bank-east-donor')
+    const reference = `KIR${stamp}`.slice(0, 12).padEnd(12, 'k')
+    await reportPayment({
+      input: {
+        amount: 6000,
+        details: { location: `inbox-east-${stamp}` },
+        method: 'zelle',
+        reference,
+        target: DONATION_DONATIONS_TARGET,
+      },
+      req: await createPayloadRequest({ user: donor as never, payload }),
+    })
+    const { applied } = await importBankCsv({
+      csv: [
+        'Date,Description,Amount',
+        `31/12/2026,ZELLE FROM EAST DONOR REF ${reference},60.00`,
+      ].join('\n'),
+      payload,
+      profile: {
+        columns: { amount: 2, description: 1, postingDate: 0 },
+        currency: 'usd',
+        dateFormat: 'DD/MM/YYYY',
+        headerRows: 1,
+        key: `east-${stamp}`,
+        label: 'East bank',
+        methods: [{ method: 'zelle', pattern: /ZELLE FROM (.+?) REF (\w+)/ }],
+      },
+      req: await createPayloadRequest({ user: admin as never, payload }),
+    })
+    expect(applied).toHaveLength(1)
+    const [gift] = (
+      await payload.find({
+        collection: 'donations',
+        depth: 0,
+        where: { donor: { equals: donor.id } },
+        overrideAccess: true,
+      })
+    ).docs
+    expect(gift?.timeZone).toBe('Pacific/Auckland')
+    // Posted on 31 December: that day's receipt, and that year's letter.
+    expect(dayInZone(gift!.donatedAt, 'Pacific/Auckland')).toBe('2026-12-31')
+    expect(giftYearOf(gift!)).toBe(2026)
   })
 })

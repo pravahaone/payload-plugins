@@ -11,8 +11,8 @@ import { messagingOptions } from '@pravahaone/payload-messaging/server'
 import {
   allocationTargetsOf,
   paymentOptions,
-  stripeWebhooksOf,
 } from '@pravahaone/payload-payment'
+import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/standalone.config'
 import { createCheckoutEndpoint } from '../../src/endpoints/create-checkout'
@@ -172,7 +172,7 @@ describe('a signed-in donor whose app’s accounts carry no public id', () => {
       overrideAccess: true,
     })) as { id: string }
     const asked: Record<string, unknown>[] = []
-    const adapter = paymentOptions(payload).stripe!
+    const adapter = paymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () =>
       ({

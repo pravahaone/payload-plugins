@@ -3,10 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type CollectionConfig, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import {
-  allocationTargetsOf,
-  stripeWebhooksOf,
-} from '@pravahaone/payload-payment'
+import { allocationTargetsOf } from '@pravahaone/payload-payment'
+import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/standalone.config'
 import { storeOptions } from '../../src/options'
@@ -108,7 +106,6 @@ describe('storePlugin() without pravaha()', () => {
       'carts',
       'orders',
       'transactions',
-      'addresses',
       'categories',
       'product-collections',
     ]) {

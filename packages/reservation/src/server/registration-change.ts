@@ -1,6 +1,6 @@
 import { isolateObjectProperty, type PayloadRequest } from 'payload'
 
-import { stripeConfigured, stripeOf } from '@pravahaone/payload-payment'
+import { stripeConfigured, stripeOf } from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
 import {
   refuse,
@@ -267,8 +267,8 @@ export const changeRegistration = async ({
       const supersededCheckout =
         amountAgreed !== (registration.payment?.amountAgreed ?? 0) &&
         registration.payment?.status === 'due' &&
-        registration.payment.stripeCheckoutSessionId
-          ? registration.payment.stripeCheckoutSessionId
+        registration.payment.checkoutId
+          ? registration.payment.checkoutId
           : null
 
       const changed = (await keepingContext(req, () =>
@@ -281,7 +281,7 @@ export const changeRegistration = async ({
             party: nextParty,
             payment: {
               amountAgreed,
-              ...(supersededCheckout ? { stripeCheckoutSessionId: null } : {}),
+              ...(supersededCheckout ? { checkoutId: null } : {}),
             },
             sessions: snapshotSessions(selected),
             status,

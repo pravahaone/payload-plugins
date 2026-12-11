@@ -1,6 +1,6 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
-import { stripeConfigured } from '@pravahaone/payload-payment'
+import { stripeConfigured } from '@pravahaone/payload-payment/stripe'
 
 import { EXPIRE_CHECKOUT_TASK } from '../jobs/expire-checkout'
 import type { Reservation, Registration } from '../types'
@@ -17,9 +17,9 @@ export const expireCheckoutOnCancel: CollectionAfterChangeHook<
   Reservation | Registration
 > = async ({ context, doc, previousDoc, req }) => {
   const payment = doc.payment as
-    | { status?: null | string; stripeCheckoutSessionId?: null | string }
+    | { status?: null | string; checkoutId?: null | string }
     | undefined
-  const session = payment?.stripeCheckoutSessionId
+  const session = payment?.checkoutId
   if (
     !context?.checkoutClosed &&
     doc.status === 'cancelled' &&

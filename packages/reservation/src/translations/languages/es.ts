@@ -181,9 +181,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'payment.statuses.paid': 'Pagado',
     'payment.statuses.processing': 'En proceso',
     'payment.statuses.reported': 'Informado',
-    'payment.stripeLabel': 'Stripe',
-    'payment.stripeProcessingPaymentIntentIdDescription':
-      'El PaymentIntent de una forma de pago que se liquida más tarde (un débito bancario), mientras está en curso: el estado indica En proceso, y nada vuelve a pedir el dinero hasta que Stripe indique que se cobró o se devolvió.',
+    'payment.processingPaymentIdDescription':
+      'El id que el procesador da a un pago por una forma de pago que se liquida más tarde (un débito bancario), mientras está en curso: el estado indica En proceso, y nada vuelve a pedir el dinero hasta que el procesador indique que se cobró o se devolvió.',
+    'payment.processorLabel': 'Procesador',
+    'payment.processorStripe': 'Stripe',
     'pricing.amountDescription':
       'El importe fijo, o el sugerido para una escala variable o un donativo.',
     'pricing.currencyDescription':

@@ -159,6 +159,7 @@ export const enTranslations = {
     'pickup.label': 'Pay when collected',
     'pickup.description':
       'Paid when the order is collected: the payments are on the order.',
+    'transactions.checkoutSessionID': 'Stripe Checkout Session ID',
     'users.cartDescription':
       "This user's ecommerce cart(s), via the plugin's own `customer` relationship. Read-only - carts are managed through the storefront, never edited here.",
     'locations.offersPickupDescription':

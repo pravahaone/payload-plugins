@@ -24,7 +24,6 @@ import {
   paymentOptions,
   receiveReport,
   recordIncomingPayments,
-  REFUND_STRIPE_WEBHOOKS,
   reportPayment,
   SETTLE_PAID_REPORT_TASK,
   suggestAllocations,
@@ -32,6 +31,7 @@ import {
   type IncomingPaymentInput,
   type IncomingPaymentRow,
 } from '@pravahaone/payload-payment'
+import { REFUND_STRIPE_WEBHOOKS } from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
 import { dayInZone, instantInZone } from '@pravahaone/shared/zones'
 
@@ -1385,25 +1385,27 @@ describe('the endpoints', () => {
     })
     let down = true
     const options = paymentOptions(payload)
-    const adapter = options.stripe
-    options.stripe = {
-      ...adapter!,
-      client: () =>
-        ({
-          checkout: {
-            sessions: {
-              create: async () => {
-                if (down) throw new Error('Stripe is unreachable')
-                return {
-                  id: `cs_retry_${stamp}`,
-                  url: 'https://checkout.test/retry',
-                }
+    const adapters = options.processors
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: async () => {
+                  if (down) throw new Error('Stripe is unreachable')
+                  return {
+                    id: `cs_retry_${stamp}`,
+                    url: 'https://checkout.test/retry',
+                  }
+                },
+                retrieve: async () => ({ status: 'expired' }),
               },
-              retrieve: async () => ({ status: 'expired' }),
             },
-          },
-        }) as never,
-    }
+          }) as never,
+      },
+    ]
     try {
       const body = {
         eventId: priced.id,
@@ -1438,7 +1440,7 @@ describe('the endpoints', () => {
       expect(placed.status).toBe(201)
       expect(placed.body.checkoutUrl).toBe('https://checkout.test/retry')
     } finally {
-      options.stripe = adapter
+      options.processors = adapters
     }
   })
 
@@ -1466,26 +1468,28 @@ describe('the endpoints', () => {
     })
     const asked: Record<string, unknown>[] = []
     const options = paymentOptions(payload)
-    const adapter = options.stripe
-    options.stripe = {
-      ...adapter!,
-      client: () =>
-        ({
-          checkout: {
-            sessions: {
-              create: async (params: Record<string, unknown>) => {
-                asked.push(params)
-                return {
-                  id: `cs_visitor_${stamp}_${asked.length}`,
-                  url: `https://checkout.test/visitor/${asked.length}`,
-                }
+    const adapters = options.processors
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: async (params: Record<string, unknown>) => {
+                  asked.push(params)
+                  return {
+                    id: `cs_visitor_${stamp}_${asked.length}`,
+                    url: `https://checkout.test/visitor/${asked.length}`,
+                  }
+                },
+                expire: async () => ({}),
+                retrieve: async () => ({ status: 'expired' }),
               },
-              expire: async () => ({}),
-              retrieve: async () => ({ status: 'expired' }),
             },
-          },
-        }) as never,
-    }
+          }) as never,
+      },
+    ]
     try {
       const address = `paying-visitor-${stamp}@example.test`
       const placed = await call(requestRegistrationEndpoint, {
@@ -1563,7 +1567,7 @@ describe('the endpoints', () => {
       })
       expect(stranger.status).toBe(403)
     } finally {
-      options.stripe = adapter
+      options.processors = adapters
     }
   })
 
@@ -3674,26 +3678,28 @@ describe('pricing and payment', () => {
     // A processor that records what each checkout asked of it.
     const asked: Record<string, unknown>[] = []
     const options = paymentOptions(payload)
-    const adapter = options.stripe
-    options.stripe = {
-      ...adapter!,
-      client: () =>
-        ({
-          checkout: {
-            sessions: {
-              create: async (params: Record<string, unknown>) => {
-                asked.push(params)
-                return {
-                  id: `cs_gift_${stamp}_${asked.length}`,
-                  url: `https://checkout.test/${asked.length}`,
-                }
+    const adapters = options.processors
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: async (params: Record<string, unknown>) => {
+                  asked.push(params)
+                  return {
+                    id: `cs_gift_${stamp}_${asked.length}`,
+                    url: `https://checkout.test/${asked.length}`,
+                  }
+                },
+                retrieve: async () => ({ status: 'complete' }),
               },
-              retrieve: async () => ({ status: 'complete' }),
             },
-          },
-          customers: { create: async () => ({ id: `cus_gift_${stamp}` }) },
-        }) as never,
-    }
+            customers: { create: async () => ({ id: `cus_gift_${stamp}` }) },
+          }) as never,
+      },
+    ]
     type Line = { price_data: { unit_amount: number } }
     const amountsOf = (session: Record<string, unknown> | undefined) =>
       (session!.line_items as Line[]).map((line) => line.price_data.unit_amount)
@@ -3853,7 +3859,7 @@ describe('pricing and payment', () => {
       expect(refused.body.payment).toMatchObject({ gift: 0 })
       expect(amountsOf(asked[2])).toEqual([1000])
     } finally {
-      options.stripe = adapter
+      options.processors = adapters
     }
   })
 
@@ -3890,25 +3896,27 @@ describe('pricing and payment', () => {
     const asked: { line_items: { price_data: { product_data: object } }[] }[] =
       []
     const options = paymentOptions(payload)
-    const adapter = options.stripe
-    options.stripe = {
-      ...adapter!,
-      client: () =>
-        ({
-          checkout: {
-            sessions: {
-              create: async (params: (typeof asked)[number]) => {
-                asked.push(params)
-                return {
-                  id: `cs_line_${stamp}_${asked.length}`,
-                  url: `https://checkout.test/line/${asked.length}`,
-                }
+    const adapters = options.processors
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: async (params: (typeof asked)[number]) => {
+                  asked.push(params)
+                  return {
+                    id: `cs_line_${stamp}_${asked.length}`,
+                    url: `https://checkout.test/line/${asked.length}`,
+                  }
+                },
               },
             },
-          },
-          customers: { create: async () => ({ id: `cus_line_${stamp}` }) },
-        }) as never,
-    }
+            customers: { create: async () => ({ id: `cus_line_${stamp}` }) },
+          }) as never,
+      },
+    ]
     try {
       for (const event of [titled, untitled]) {
         const placed = await call(requestRegistrationEndpoint, {
@@ -3927,7 +3935,7 @@ describe('pricing and payment', () => {
         asked.map((session) => session.line_items[0]!.price_data.product_data),
       ).toEqual([{ name: `Feria ${stamp}` }, { name: untitled.title }])
     } finally {
-      options.stripe = adapter
+      options.processors = adapters
     }
   })
 
@@ -4259,8 +4267,8 @@ describe('pricing and payment', () => {
     // records what is due. The dev config has one; it is taken away for
     // the one call through the options the plugin remembered.
     const options = paymentOptions(payload)
-    const adapter = options.stripe
-    options.stripe = undefined
+    const adapters = options.processors
+    options.processors = []
     try {
       await expect(
         call(registrationCheckoutEndpoint, {
@@ -4270,7 +4278,7 @@ describe('pricing and payment', () => {
         }),
       ).resolves.toMatchObject({ status: 503 })
     } finally {
-      options.stripe = adapter
+      options.processors = adapters
     }
 
     const stripe = stripeThatPaidWith('link') as never
@@ -4295,7 +4303,7 @@ describe('pricing and payment', () => {
     await payload.update({
       collection: 'registrations',
       id: registration.id,
-      data: { payment: { stripeCheckoutSessionId: 'cs_test_1' } } as never,
+      data: { payment: { checkoutId: 'cs_test_1' } } as never,
       overrideAccess: true,
     })
     await RESERVATION_STRIPE_WEBHOOKS['checkout.session.completed']!({
@@ -4324,7 +4332,8 @@ describe('pricing and payment', () => {
         },
       ],
       status: 'paid',
-      stripePaymentIntentId: 'pi_test_1',
+      paymentId: 'pi_test_1',
+      processor: 'stripe',
     })
     // Delivered twice, recorded once.
     await RESERVATION_STRIPE_WEBHOOKS['checkout.session.completed']!({
@@ -4401,7 +4410,7 @@ describe('pricing and payment', () => {
     await payload.update({
       collection: 'registrations',
       id: unpaid.id,
-      data: { payment: { stripeCheckoutSessionId: 'cs_test_2' } } as never,
+      data: { payment: { checkoutId: 'cs_test_2' } } as never,
       overrideAccess: true,
     })
     await RESERVATION_STRIPE_WEBHOOKS['checkout.session.expired']!({
@@ -4460,7 +4469,7 @@ describe('pricing and payment', () => {
     await payload.update({
       collection: 'registrations',
       id: next.id,
-      data: { payment: { stripeCheckoutSessionId: 'cs_test_3' } } as never,
+      data: { payment: { checkoutId: 'cs_test_3' } } as never,
       overrideAccess: true,
     })
     await payload.update({
@@ -4510,7 +4519,7 @@ describe('a page paid after its registration was cancelled', () => {
       collection: 'registrations',
       id: registration.id,
       data: {
-        payment: { stripeCheckoutSessionId: 'cs_cancelled_1' },
+        payment: { checkoutId: 'cs_cancelled_1' },
       } as never,
       overrideAccess: true,
     })
@@ -4591,7 +4600,7 @@ describe('a page paid in another currency than its booking', () => {
       collection: 'registrations',
       id: registration.id,
       data: {
-        payment: { stripeCheckoutSessionId: 'cs_foreign_1' },
+        payment: { checkoutId: 'cs_foreign_1' },
       } as never,
       overrideAccess: true,
     })
@@ -4674,42 +4683,44 @@ describe('a page priced before the registration was discounted', () => {
     const closed: { held: unknown; id: string }[] = []
     let registrationId: number | string = ''
     const options = paymentOptions(payload)
-    const adapter = options.stripe
-    options.stripe = {
-      ...adapter!,
-      client: () =>
-        ({
-          checkout: {
-            sessions: {
-              create: async (params: { line_items: Line[] }) => {
-                const id = `cs_stale_${stamp}_${pages.size + 1}`
-                const page = {
-                  amount_total: params.line_items.reduce(
-                    (sum, line) => sum + line.price_data.unit_amount,
-                    0,
-                  ),
-                  id,
-                  status: 'open',
-                  url: `https://checkout.test/${id}`,
-                }
-                pages.set(id, page)
-                return page
+    const adapters = options.processors
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: async (params: { line_items: Line[] }) => {
+                  const id = `cs_stale_${stamp}_${pages.size + 1}`
+                  const page = {
+                    amount_total: params.line_items.reduce(
+                      (sum, line) => sum + line.price_data.unit_amount,
+                      0,
+                    ),
+                    id,
+                    status: 'open',
+                    url: `https://checkout.test/${id}`,
+                  }
+                  pages.set(id, page)
+                  return page
+                },
+                expire: async (id: string) => {
+                  closed.push({
+                    held: (await storedRegistration(registrationId)).payment
+                      ?.checkoutId,
+                    id,
+                  })
+                  pages.get(id)!.status = 'expired'
+                  return pages.get(id)
+                },
+                retrieve: async (id: string) => pages.get(id),
               },
-              expire: async (id: string) => {
-                closed.push({
-                  held: (await storedRegistration(registrationId)).payment
-                    ?.stripeCheckoutSessionId,
-                  id,
-                })
-                pages.get(id)!.status = 'expired'
-                return pages.get(id)
-              },
-              retrieve: async (id: string) => pages.get(id),
             },
-          },
-          customers: { create: async () => ({ id: `cus_stale_${stamp}` }) },
-        }) as never,
-    }
+            customers: { create: async () => ({ id: `cus_stale_${stamp}` }) },
+          }) as never,
+      },
+    ]
     const stale = `cs_stale_${stamp}_1`
     try {
       const placed = await call(requestRegistrationEndpoint, {
@@ -4748,7 +4759,7 @@ describe('a page priced before the registration was discounted', () => {
       expect(pages.get(fresh)?.amount_total).toBe(600)
       expect(closed).toEqual([{ held: fresh, id: stale }])
     } finally {
-      options.stripe = adapter
+      options.processors = adapters
     }
 
     // The old page was paid before it closed: the registration takes what
@@ -4858,7 +4869,7 @@ describe('a registration paid by a method that settles later', () => {
     await payload.update({
       collection: 'registrations',
       id: registration.id,
-      data: { payment: { stripeCheckoutSessionId: 'cs_debit_1' } } as never,
+      data: { payment: { checkoutId: 'cs_debit_1' } } as never,
       overrideAccess: true,
     })
     const session = (type: string, overrides: Record<string, unknown>) => ({
@@ -4900,7 +4911,7 @@ describe('a registration paid by a method that settles later', () => {
     expect((await read()).payment).toMatchObject({
       amountPaid: 0,
       status: 'processing',
-      stripeProcessingPaymentIntentId: 'pi_debit_1',
+      processingPaymentId: 'pi_debit_1',
     })
     const payAgain = await call(registrationCheckoutEndpoint, {
       body: {},
@@ -4943,7 +4954,7 @@ describe('a registration paid by a method that settles later', () => {
         },
       ],
       status: 'paid',
-      stripeProcessingPaymentIntentId: null,
+      processingPaymentId: null,
     })
 
     // A returned debit on a registration that never paid frees its seat.
@@ -4996,7 +5007,7 @@ describe('a registration paid by a method that settles later', () => {
       },
     )
     expect(await storedRegistration(other.id)).toMatchObject({
-      payment: { status: 'due', stripeProcessingPaymentIntentId: null },
+      payment: { status: 'due', processingPaymentId: null },
       status: 'cancelled',
     })
   })
@@ -5179,7 +5190,7 @@ describe('a registration paid by a method that settles later', () => {
       stripe: stripeThatPaidWith('us_bank_account') as never,
     })
     expect((await storedRegistration(registration.id)).payment).toMatchObject({
-      stripeProcessingPaymentIntentId: null,
+      processingPaymentId: null,
     })
   })
 
@@ -5211,7 +5222,7 @@ describe('a registration paid by a method that settles later', () => {
     await payload.update({
       collection: 'registrations',
       id: registration.id,
-      data: { payment: { stripeCheckoutSessionId: 'cs_debit_3' } } as never,
+      data: { payment: { checkoutId: 'cs_debit_3' } } as never,
       overrideAccess: true,
     })
     const session = (type: string, status: string) => ({
@@ -5252,8 +5263,8 @@ describe('a registration paid by a method that settles later', () => {
     expect((await storedRegistration(registration.id)).payment).toMatchObject({
       amountPaid: 1800,
       status: 'paid',
-      stripePaymentIntentId: 'pi_debit_3',
-      stripeProcessingPaymentIntentId: null,
+      paymentId: 'pi_debit_3',
+      processingPaymentId: null,
     })
   })
 
@@ -5295,7 +5306,7 @@ describe('a registration paid by a method that settles later', () => {
             amountAgreed: 4000,
             currency: 'usd',
             settlement: 'now',
-            stripeCheckoutSessionId: 'cs_stay_debit',
+            checkoutId: 'cs_stay_debit',
           },
           resource: room.id,
           service: stayType.id,
@@ -5363,7 +5374,7 @@ describe('a registration paid by a method that settles later', () => {
         payment: {
           amountPaid: 0,
           status: 'due',
-          stripeProcessingPaymentIntentId: null,
+          processingPaymentId: null,
         },
         status: 'confirmed',
       })
@@ -5389,23 +5400,25 @@ describe('a registration paid by a method that settles later', () => {
         line_items: { price_data: { product_data: object } }[]
       }[] = []
       const options = paymentOptions(payload)
-      const adapter = options.stripe
-      options.stripe = {
-        ...adapter!,
-        client: () =>
-          ({
-            checkout: {
-              sessions: {
-                create: async (params: (typeof asked)[number]) => {
-                  asked.push(params)
-                  return { id: `cs_stay_es_${stamp}`, url: 'https://x.test' }
+      const adapters = options.processors
+      options.processors = [
+        {
+          ...adapters[0]!,
+          client: () =>
+            ({
+              checkout: {
+                sessions: {
+                  create: async (params: (typeof asked)[number]) => {
+                    asked.push(params)
+                    return { id: `cs_stay_es_${stamp}`, url: 'https://x.test' }
+                  },
+                  retrieve: async () => ({ status: 'expired' }),
                 },
-                retrieve: async () => ({ status: 'expired' }),
               },
-            },
-            customers: { create: async () => ({ id: `cus_stay_${stamp}` }) },
-          }) as never,
-      }
+              customers: { create: async () => ({ id: `cus_stay_${stamp}` }) },
+            }) as never,
+        },
+      ]
       try {
         const opened = await call(reservationCheckoutEndpoint, {
           body: { locale: 'es' },
@@ -5417,7 +5430,7 @@ describe('a registration paid by a method that settles later', () => {
           name: 'Estancia',
         })
       } finally {
-        options.stripe = adapter
+        options.processors = adapters
       }
     } finally {
       mail.sink = previousSink

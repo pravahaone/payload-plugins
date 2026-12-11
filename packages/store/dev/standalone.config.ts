@@ -12,7 +12,8 @@ import {
   seo,
 } from '@pravahaone/payload-content'
 import { locationPlugin } from '@pravahaone/payload-location'
-import { paymentPlugin, stripeAdapter } from '@pravahaone/payload-payment'
+import { paymentPlugin } from '@pravahaone/payload-payment'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import { storePlugin } from '../src'
 
@@ -69,7 +70,7 @@ export default buildConfig({
         managePaymentInstructions: signedIn,
         reconcilePayments: signedIn,
       },
-      stripe: stripeAdapter({ secretKey: 'sk_test_fake' }),
+      processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
     }),
     contentPlugin({
       access: {

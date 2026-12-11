@@ -59,7 +59,7 @@
       "payment": "Pago",
       "notConfigured": "El pago aún no está configurado en este sitio.",
       "recording": "Registrando tu pedido…",
-      "authorized": "Tu tarjeta queda autorizada por el total indicado y se cobra cuando el pedido se envía o se recoge.",
+      "authorized": "Introduce tu tarjeta en la página segura de Stripe. El total indicado se retiene en tu tarjeta y se cobra cuando el pedido se envía o se recoge.",
       "needPhone": "Añade un teléfono de contacto para el envío para continuar.",
       "needChoice": "Elige cómo debe llegarte el pedido para continuar.",
       "starting": "Iniciando…",
@@ -77,11 +77,11 @@
       "emailHelp": "Adonde se envían la confirmación de tu pedido y sus novedades.",
       "name": "Nombre (opcional)",
       "needEmail": "Añade tu dirección de correo para continuar.",
-      "needCheck": "Completa la verificación de arriba para continuar."
+      "needCheck": "Completa la verificación de arriba para continuar.",
+      "line": "Pedido",
+      "numberedLine": "Pedido {number}"
     },
     "address": {
-      "saveFailed": "No se pudo guardar esa dirección.",
-      "loading": "Cargando tus direcciones…",
       "saved": "Dirección guardada",
       "addNew": "Añadir una dirección nueva",
       "firstName": "Nombre",
@@ -89,12 +89,11 @@
       "company": "Empresa (opcional)",
       "phone": "Teléfono (opcional)",
       "saveToProfile": "Guardar también esta dirección en mi perfil",
-      "cancel": "Cancelar",
       "saving": "Guardando…",
-      "save": "Guardar dirección",
       "profileSaveFailed": "La dirección se guardó para este pedido, pero no se pudo añadir a tu perfil.",
       "use": "Usar esta dirección",
-      "change": "Cambiar dirección"
+      "change": "Cambiar dirección",
+      "useSaved": "Usar una dirección guardada"
     },
     "fulfillment": {
       "how": "¿Cómo quieres recibir tu pedido?",
@@ -106,23 +105,6 @@
       "contactPhoneOptional": "Teléfono de contacto (opcional)",
       "phoneHelpShip": "Para el transportista, y para nosotros si hay alguna duda sobre el paquete.",
       "phoneHelpPickup": "Por si hay alguna duda sobre tu pedido."
-    },
-    "pay": {
-      "failed": "No se pudo completar el pago.",
-      "processing": "El pago todavía se está procesando. Registraremos el pedido cuando se complete.",
-      "paying": "Pagando…",
-      "submit": "Pagar {total}",
-      "errors": {
-        "authentication": "Tu banco no pudo confirmar el pago. Inténtalo de nuevo o usa otra tarjeta.",
-        "declined": "Tu tarjeta fue rechazada. Prueba con otra tarjeta o consulta a tu banco.",
-        "expired": "Esta tarjeta ha caducado. Prueba con otra tarjeta.",
-        "incomplete": "Revisa los datos de pago de arriba.",
-        "incorrectCvc": "El código de seguridad de la tarjeta no es correcto.",
-        "incorrectNumber": "El número de tarjeta no es correcto.",
-        "incorrectZip": "El código postal no coincide con la tarjeta.",
-        "insufficientFunds": "La tarjeta no tiene fondos suficientes. Prueba con otra tarjeta.",
-        "processing": "No se pudo procesar la tarjeta en este momento. Inténtalo de nuevo en un momento."
-      }
     },
     "summary": {
       "refusals": {
@@ -237,7 +219,6 @@
       "cancelledUnpaid": "El pedido {number} está cancelado. No se ha cobrado nada."
     },
     "records": {
-      "addresses": "{count, plural, one {# dirección guardada} other {# direcciones guardadas}}",
       "carts": "{count, plural, one {# carrito} other {# carritos}}",
       "orders": "{count, plural, one {# pedido} other {# pedidos}}",
       "transactions": "{count, plural, one {# pago} other {# pagos}}"
@@ -263,7 +244,8 @@
       "signInRequired": "Inicia sesión para hacer esto.",
       "payAtPickupNeedsPickup": "Solo un pedido que recoges puede pagarse al recogerlo.",
       "emailNeeded": "Indica la dirección de correo a la que se envía tu pedido.",
-      "captcha": "La verificación falló. Completa el desafío e inténtalo de nuevo."
+      "captcha": "La verificación falló. Completa el desafío e inténtalo de nuevo.",
+      "paymentPageFailed": "Stripe no devolvió una página de pago."
     }
   }
 }

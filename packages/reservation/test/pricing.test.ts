@@ -67,6 +67,34 @@ describe('quote', () => {
     expect(acceptedGift(99_999_000, on)).toBe(0)
   })
 
+  it('refuses a chosen amount or a gift in ISK that is not a whole number of krónur', () => {
+    // Stripe counts ISK in hundredths but refuses any that are not 00.
+    const sliding = {
+      currency: 'isk',
+      invitesGift: true,
+      minimum: 100000,
+      mode: 'sliding' as const,
+      settlement: 'now' as const,
+      unit: 'per-party' as const,
+    }
+    expect(quote(sliding, { chosen: 150000, guestCount: 1 })).toBe(150000)
+    expect(() => quote(sliding, { chosen: 150050, guestCount: 1 })).toThrow(
+      expect.objectContaining({ problem: 'wholeUnits' }),
+    )
+    expect(() =>
+      quote(
+        { ...sliding, mode: 'donation' },
+        { chosen: 150050, guestCount: 1 },
+      ),
+    ).toThrow(expect.objectContaining({ problem: 'wholeUnits' }))
+    const on = { amountAgreed: 150000, gifts: true, pricing: sliding }
+    expect(acceptedGift(50000, on)).toBe(50000)
+    expect(acceptedGift(50050, on)).toBe(0)
+    expect(
+      quote({ ...sliding, currency: 'usd' }, { chosen: 150050, guestCount: 1 }),
+    ).toBe(150050)
+  })
+
   it('multiplies a price per session by the sessions a registration holds', () => {
     const fixed = { amount: 1000, mode: 'fixed' as const }
     // Two people at two of an event's sessions.

@@ -590,9 +590,10 @@ export interface ReservationUntyped {
           id?: string | null
         }[]
       | null
-    stripeCheckoutSessionId?: string | null
-    stripePaymentIntentId?: string | null
-    stripeProcessingPaymentIntentId?: string | null
+    processor?: 'stripe' | null
+    checkoutId?: string | null
+    paymentId?: string | null
+    processingPaymentId?: string | null
   }
   freeStay?: boolean | null
   checkedInAt?: string | null
@@ -1286,9 +1287,10 @@ export interface RegistrationUntyped {
           id?: string | null
         }[]
       | null
-    stripeCheckoutSessionId?: string | null
-    stripePaymentIntentId?: string | null
-    stripeProcessingPaymentIntentId?: string | null
+    processor?: 'stripe' | null
+    checkoutId?: string | null
+    paymentId?: string | null
+    processingPaymentId?: string | null
   }
   waiver?: {
     accepted?: boolean | null

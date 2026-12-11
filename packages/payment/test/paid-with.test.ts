@@ -1,7 +1,8 @@
 import Stripe from 'stripe'
 import { describe, expect, it } from 'vitest'
 
-import { paymentMethodOf, stripePaidWith } from '../src/stripe/paid-with'
+import { paymentMethodOf } from '../src/stripe/method'
+import { stripePaidWith } from '../src/stripe/paid-with'
 
 const charge = (type: string, card?: { brand: string; last4: string }) => ({
   created: 1_700_000_000,

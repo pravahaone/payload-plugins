@@ -14,7 +14,10 @@ import { importBankCsvCommand } from './cli/import-bank-csv'
 import { readBankFeedCommand } from './cli/read-bank-feed'
 import { queueBankFeedRead, readBankFeedTask } from './feed/bank-feed'
 import { stripeCustomerField } from './fields/stripe-customer'
-import { erasePayerRecords } from './inbox/erase-with-member'
+import {
+  deletePayerRecordsWithMember,
+  erasePayerRecords,
+} from './inbox/erase-with-member'
 import { incomingPayments } from './inbox/incoming-payments'
 import { payerPairings } from './inbox/payer-pairings'
 import { paymentInstructions } from './instructions/global'
@@ -124,6 +127,7 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
               beforeDelete: [
                 ...(collection.hooks?.beforeDelete ?? []),
                 deleteMemberReports,
+                deletePayerRecordsWithMember,
               ],
             },
             fields: [
@@ -137,11 +141,12 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
         : collection,
     )
     registerStripeWebhooks(payloadConfig, 'payment', REFUND_STRIPE_WEBHOOKS)
+    const stripe = resolved.processors.find(({ name }) => name === 'stripe')
     const feed = resolved.bank.feed
     if (feed) {
-      if (feed.processor === 'stripe' && !resolved.stripe) {
+      if (feed.processor === 'stripe' && !stripe) {
         throw new Error(
-          'payment: the bank feed reads through Stripe, and no Stripe adapter is configured. Pass `stripe: stripeAdapter({ secretKey, … })` too.',
+          'payment: the bank feed reads through Stripe, and no Stripe adapter is configured. List `stripeAdapter({ secretKey, … })` in `processors` too.',
         )
       }
       payloadConfig.jobs = {
@@ -167,7 +172,7 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
       paymentInstructionsEndpoint,
       // The route is mounted only with an adapter: without one there is
       // nothing to verify a signature with, and no plugin can have charged.
-      ...(resolved.stripe ? [stripeWebhookEndpoint(resolved.stripe)] : []),
+      ...(stripe ? [stripeWebhookEndpoint(stripe)] : []),
     ]
     const cli = payloadConfig.cli || {}
     payloadConfig.cli = {

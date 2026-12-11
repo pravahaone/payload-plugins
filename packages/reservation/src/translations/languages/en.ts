@@ -190,9 +190,10 @@ export const enTranslations = {
     'payment.statuses.paid': 'Paid',
     'payment.statuses.processing': 'Processing',
     'payment.statuses.reported': 'Reported',
-    'payment.stripeLabel': 'Stripe',
-    'payment.stripeProcessingPaymentIntentIdDescription':
-      'The payment intent of a method that settles later (a bank debit), while it is in flight: the status reads Processing, and nothing asks for the money again until Stripe says it cleared or was returned.',
+    'payment.processingPaymentIdDescription':
+      'The processor’s id for a payment by a method that settles later (a bank debit), while it is in flight: the status reads Processing, and nothing asks for the money again until the processor says it cleared or was returned.',
+    'payment.processorLabel': 'Processor',
+    'payment.processorStripe': 'Stripe',
     'pricing.amountDescription':
       'The fixed amount, or the suggested one for a sliding scale or a donation.',
     'pricing.currencyDescription': 'ISO 4217, lowercase, as Stripe spells it.',

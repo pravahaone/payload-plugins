@@ -1,25 +1,20 @@
 /*
  * Document types of the location module, resolved through Payload's
- * `GeneratedTypes` augmentation (`ResolveDocument`, below): a site's own
+ * `GeneratedTypes` augmentation (shared's `ResolveDocument`): a site's own
  * generated types where it has them, `dev/payload-types.ts` inside this
  * package, and the untyped fallbacks below, carrying the fields the
  * module's code reads, in a site that has generated none. Types only.
  */
-import type { GeneratedTypes, JsonObject, TypeWithID } from 'payload'
+import type { JsonObject, TypeWithID } from 'payload'
 
 import type { PostalAddressRow } from '@pravahaone/payload-fields/address'
 import type { HoursRow } from '@pravahaone/payload-fields/hours'
+import type { ResolveDocument } from '@pravahaone/shared/payload'
 
 /** A document of a collection the site brings, untyped. */
 type UntypedDocument = JsonObject & TypeWithID
 
 /** The site's generated type for a collection, or the module's fallback where it has none. */
-type ResolveDocument<Slug extends string, Fallback> = GeneratedTypes extends {
-  collections: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
-
 /** A row of `locations.phones`, as the header prints it. */
 type LocationPhoneRow = {
   id?: null | string
@@ -65,4 +60,9 @@ export type RelatedDocuments = {
   items: { href: string; title: string }[]
   /** next-intl message key, from the collection's listable registration. */
   label: string
+  /**
+   * How many documents the visitor may read name the location; `items`
+   * holds at most 50 of them, and leaves out any with no address.
+   */
+  totalDocs: number
 }

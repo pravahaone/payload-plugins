@@ -1,14 +1,19 @@
-import type Stripe from 'stripe'
-
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import type { PayloadRequest } from 'payload'
 import { email as checkEmail } from 'payload/shared'
 
-import { ensureStripeCustomer, stripeOf } from '@pravahaone/payload-payment'
+import { ensureStripeCustomer } from '@pravahaone/payload-payment/stripe'
 import { isZoneName } from '@pravahaone/shared'
-import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
+import {
+  defaultLocaleOf,
+  isSiteLocale,
+  lockRow,
+  refuse,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import type { ShippingAddressInput } from '../lib/fulfillment'
+import { checkoutPath } from '../lib/routes'
 import {
   isFulfillmentRequest,
   resolveFulfillment,
@@ -17,9 +22,10 @@ import {
 } from '../server/fulfillment'
 import { quoteCart } from '../server/quote'
 import { CARTS_SLUG } from '../slugs'
-import type { Address, Cart, Transaction, User } from '../types'
+import type { Cart, Transaction, User } from '../types'
 import { holdCoupon } from './coupon-hold'
-import { itemsOf, linesOf } from './lines'
+import { storeStripe } from './hold'
+import { itemsOf, linesOf, stripeLineOf } from './lines'
 import { resolveRevenueLocation } from './revenue-location'
 
 /**
@@ -35,13 +41,6 @@ export type InitiateRequest = {
   /** The zone the buyer's browser reports, which a guest's mail reads its times on. */
   timeZone?: null | string
 }
-
-/** A PaymentIntent the customer has not paid yet can be repriced in place. */
-const REPRICEABLE: ReadonlySet<Stripe.PaymentIntent.Status> = new Set([
-  'requires_payment_method',
-  'requires_confirmation',
-  'requires_action',
-])
 
 const requestOf = (data: unknown): InitiateRequest => {
   const body = (data ?? {}) as Partial<InitiateRequest>
@@ -174,7 +173,7 @@ const guestOf = (
 }
 
 /** The address as the order and transaction freeze it, without its own id and owner. */
-const shippingAddressOf = (address: Address | ShippingAddressInput) => ({
+const shippingAddressOf = (address: ShippingAddressInput) => ({
   title: address.title,
   firstName: address.firstName,
   lastName: address.lastName,
@@ -190,9 +189,10 @@ const shippingAddressOf = (address: Address | ShippingAddressInput) => ({
 
 /**
  * The transaction already opened for this cart and not yet paid, if one
- * is: a customer who changes their mind about the delivery or the coupon
- * reprices the same PaymentIntent rather than leaving one pending row per
- * attempt. The cart is the checkout's own, an account's or a guest's.
+ * is: a customer who comes back from Stripe's page and changes the
+ * delivery or the coupon reprices the same transaction rather than leaving
+ * one pending row per attempt. The cart is the checkout's own, an
+ * account's or a guest's.
  */
 const pendingTransactionOf = async (
   req: PayloadRequest,
@@ -209,6 +209,7 @@ const pendingTransactionOf = async (
         { cart: { equals: cartId } },
         { paymentMethod: { equals: 'stripe' } },
         { status: { equals: 'pending' } },
+        { order: { exists: false } },
       ],
     },
     overrideAccess: true,
@@ -217,16 +218,17 @@ const pendingTransactionOf = async (
 }
 
 /**
- * The module's `initiatePayment`: prices the cart
- * exactly as the estimate did (the fulfillment, the coupon, the rules),
- * and opens a PaymentIntent for the order's total, not the cart's
- * subtotal, on the account's Stripe customer, as a hold the fulfillment
- * captures. The transaction it records
- * carries everything the order will: the items, the lines, the delivery
- * and the contact, so the order can be written from it alone when Stripe
- * reports the payment before the browser does. A cart that cannot be
- * completed as chosen (a line without a price, a parcel no rate carries,
- * a shipment without a phone) is refused before Stripe is asked.
+ * The module's `initiatePayment`: prices the cart exactly as the estimate
+ * did (the fulfillment, the coupon, the rules), and opens a Stripe
+ * Checkout session for the order's total, not the cart's subtotal, on the
+ * account's Stripe customer, as a hold the fulfillment captures. The
+ * transaction it records carries everything the order will: the items, the
+ * lines, the delivery and the contact, so the order can be written from it
+ * alone when Stripe reports the payment before the browser does. The
+ * session and its PaymentIntent name the transaction in their metadata,
+ * which is how the payment finds it. A cart that cannot be completed as
+ * chosen (a line without a price, a parcel no rate carries, a shipment
+ * without a phone) is refused before Stripe is asked.
  */
 export const initiateStorePayment =
   (currencyCode: string): PaymentAdapter['initiatePayment'] =>
@@ -275,6 +277,10 @@ export const initiateStorePayment =
         'There is nothing to charge for this order.',
       )
     }
+    const locale = isSiteLocale(req.payload, request.locale)
+      ? request.locale
+      : defaultLocaleOf(req.payload)
+    const checkoutUrl = `${req.payload.config.serverURL}${checkoutPath(locale)}`
 
     // The coupon's hold and the transaction that carries it are written
     // together, under the cart's lock: a second checkout of the cart waits
@@ -285,59 +291,39 @@ export const initiateStorePayment =
         cartId,
         entered: Boolean(request.coupon?.trim()),
       })
-      // An account pays as its Stripe customer; a guest as nobody's, the
-      // order's own address carrying its mail.
+      // An account pays as its Stripe customer; a guest as Stripe's guest,
+      // at the address the order's mail goes to.
       const stripeCustomerId = user
         ? await ensureStripeCustomer({ payload: req.payload, req, user })
         : undefined
-      const stripe = stripeOf(req.payload)
+      const stripe = storeStripe.client(req.payload)
       // Whose revenue an order is: the location that
       // hands it over when it is collected, the main location, which ships,
       // when it is shipped. Said on the payment, with how it is received,
-      // where the back office splits one treasury by location. A
-      // repriced hold is relabelled with it, so a change of mind before
-      // paying is followed.
+      // where the back office splits one treasury by location.
       const revenueLocation = await resolveRevenueLocation(
         req.payload,
         fulfillment.method === 'pickup' ? location : null,
         req,
       )
-      const metadata = {
-        cartID: cartId,
-        customer: user?.publicId ?? '',
-        fulfillment: fulfillment.method,
-        paymentType: 'store',
-        ...(revenueLocation ? { location: revenueLocation } : {}),
-      }
 
+      // A session already paid keeps its transaction for its order; one
+      // left open is closed before its transaction is reused. One Stripe
+      // cannot answer for may be paid, so nothing is changed.
       const pending = await pendingTransactionOf(req, transactionsSlug, cartId)
-      let intent: Stripe.PaymentIntent | undefined
-      if (pending?.stripe?.paymentIntentID) {
-        const current = await stripe.paymentIntents
-          .retrieve(pending.stripe.paymentIntentID)
-          .catch(() => null)
-        if (current && REPRICEABLE.has(current.status)) {
-          intent = await stripe.paymentIntents.update(current.id, {
-            amount: total,
-            metadata,
-          })
-        }
-      }
-      if (!intent) {
-        // A hold, not a charge: captured when the order ships or is
-        // collected, or by the job on the sixth day.
-        intent = await stripe.paymentIntents.create({
-          amount: total,
-          automatic_payment_methods: { enabled: true },
-          capture_method: 'manual',
-          currency: currencyCode.toLowerCase(),
-          ...(stripeCustomerId ? { customer: stripeCustomerId } : {}),
-          metadata,
-        })
-      }
-
+      const previous = pending?.stripe?.checkoutSessionID
+        ? await stripe.checkout.sessions
+            .retrieve(pending.stripe.checkoutSessionID)
+            .catch(() => {
+              throw refuse(
+                502,
+                'store.refusals.paymentPageFailed',
+                'Stripe did not return a payment page.',
+              )
+            })
+        : null
       const record = {
-        amount: intent.amount,
+        amount: total,
         cart: cartId,
         contactPhone: request.contactPhone || undefined,
         currency: currencyCode.toUpperCase() as Transaction['currency'],
@@ -351,31 +337,101 @@ export const initiateStorePayment =
         pickupLocation: location?.id,
         shippingAddress: address ? shippingAddressOf(address) : undefined,
         status: 'pending' as const,
-        stripe: { customerID: stripeCustomerId, paymentIntentID: intent.id },
+        stripe: {
+          checkoutSessionID: null,
+          customerID: stripeCustomerId,
+          paymentIntentID: null,
+        },
       }
-      if (pending && pending.stripe?.paymentIntentID === intent.id) {
-        await req.payload.update({
-          collection: transactionsSlug as 'transactions',
-          data: record,
-          depth: 0,
-          id: pending.id,
-          req,
-          overrideAccess: true,
-        })
-      } else {
-        await req.payload.create({
-          collection: transactionsSlug as 'transactions',
-          data: record,
-          depth: 0,
-          req,
-          overrideAccess: true,
-        })
-      }
+      // The page left open is closed before its transaction is reused: one
+      // paid in between cannot be closed, and keeps its transaction.
+      const closed =
+        previous?.status === 'open'
+          ? await stripe.checkout.sessions.expire(previous.id).then(
+              () => true,
+              () => false,
+            )
+          : previous?.status !== 'complete'
+      const transaction = (
+        pending && closed
+          ? await req.payload.update({
+              collection: transactionsSlug as 'transactions',
+              data: record,
+              depth: 0,
+              id: pending.id,
+              req,
+              overrideAccess: true,
+            })
+          : await req.payload.create({
+              collection: transactionsSlug as 'transactions',
+              data: record,
+              depth: 0,
+              req,
+              overrideAccess: true,
+            })
+      ) as Transaction
 
+      const metadata = {
+        cartID: cartId,
+        customer: user?.publicId ?? '',
+        fulfillment: fulfillment.method,
+        paymentType: 'store',
+        transactionID: String(transaction.id),
+        ...(revenueLocation ? { location: revenueLocation } : {}),
+      }
+      const session = await stripe.checkout.sessions.create({
+        cancel_url: checkoutUrl,
+        ...(user && stripeCustomerId
+          ? {
+              ...(user.publicId ? { client_reference_id: user.publicId } : {}),
+              customer: stripeCustomerId,
+              saved_payment_method_options: {
+                payment_method_save: 'enabled' as const,
+              },
+            }
+          : { customer_email: buyer.customerEmail ?? undefined }),
+        line_items: [
+          {
+            price_data: {
+              currency: currencyCode.toLowerCase(),
+              product_data: { name: await stripeLineOf(req.payload, locale) },
+              unit_amount: total,
+            },
+            quantity: 1,
+          },
+        ],
+        metadata,
+        mode: 'payment',
+        // A hold, not a charge: captured when the order ships or is
+        // collected, or by the job on the sixth day.
+        payment_intent_data: { capture_method: 'manual', metadata },
+        success_url: `${checkoutUrl}?session_id={CHECKOUT_SESSION_ID}`,
+      })
+      if (!session.url) {
+        throw refuse(
+          502,
+          'store.refusals.paymentPageFailed',
+          'Stripe did not return a payment page.',
+        )
+      }
+      await req.payload.update({
+        collection: transactionsSlug as 'transactions',
+        data: {
+          stripe: {
+            checkoutSessionID: session.id,
+            customerID: stripeCustomerId,
+            paymentIntentID: null,
+          },
+        },
+        depth: 0,
+        id: transaction.id,
+        req,
+        overrideAccess: true,
+      })
       return {
-        clientSecret: intent.client_secret ?? '',
         message: 'Payment initiated',
-        paymentIntentID: intent.id,
+        sessionID: session.id,
+        url: session.url,
       }
     })
   }

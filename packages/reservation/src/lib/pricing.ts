@@ -1,4 +1,4 @@
-import { stripeMinimumOf } from '@pravahaone/payload-payment/lib'
+import { chargeStepOf, stripeMinimumOf } from '@pravahaone/payload-payment/lib'
 
 export const PRICING_MODES = [
   { label: 'Free', value: 'free' },
@@ -138,6 +138,7 @@ export type PricingProblem =
   | 'amountNeeded'
   | 'belowMinimum'
   | 'notSet'
+  | 'wholeUnits'
 
 /**
  * A price that cannot be quoted. `quote` runs on the page and on the server,
@@ -204,6 +205,13 @@ export const quote = (
   if (!isAmount(chosen)) {
     throw new PricingError('amountNeeded', 'Choose an amount.')
   }
+  // Stripe charges ISK and UGX in whole units only.
+  if (pricing?.currency && chosen % chargeStepOf(pricing.currency) !== 0) {
+    throw new PricingError(
+      'wholeUnits',
+      'Choose an amount in whole units of the currency.',
+    )
+  }
   if (mode === 'sliding') {
     const minimum = pricing?.minimum ?? 0
     const maximum = pricing?.maximum
@@ -267,7 +275,8 @@ const MOST_ONE_PAYMENT = 99_999_999
 
 /**
  * The gift a booking carries beside its price: a whole amount in the
- * smallest currency unit, where the price invites one, the site
+ * smallest currency unit that Stripe charges (`chargeStepOf`), where the
+ * price invites one, the site
  * records gifts (the plugin's `gifts`), and the booking costs something and
  * is paid now, since the gift is charged on the booking's own Stripe page.
  * Anything else is no gift. Never part of what the booking agrees to.
@@ -289,6 +298,7 @@ export const acceptedGift = (
   return typeof raw === 'number' &&
     Number.isInteger(raw) &&
     raw > 0 &&
+    raw % chargeStepOf(pricing.currency ?? '') === 0 &&
     raw + amountAgreed <= MOST_ONE_PAYMENT
     ? raw
     : 0

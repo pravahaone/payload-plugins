@@ -1,9 +1,11 @@
-/*
- * The module's document types through Payload's `GeneratedTypes`
- * augmentation: a site's generated types where it has
- * them, `types.fallback.ts` where it has none. Types only.
+/**
+ * The plugin's document types through Payload's `GeneratedTypes`
+ * augmentation: the app's generated types where it has them, else the
+ * plugin's fallback types (`types.fallback.ts`). Types only.
+ *
+ * @packageDocumentation
  */
-import type { GeneratedTypes } from 'payload'
+import type { ResolveDocument } from '@pravahaone/shared/payload'
 
 import type {
   PendingEmailLinkUntyped,
@@ -14,13 +16,7 @@ import type {
   UserUntyped,
 } from './types.fallback'
 
-/** The site's generated type for a slug, else the fallback (the ecommerce plugin's construction). */
-type ResolveDocument<Slug extends string, Fallback> = GeneratedTypes extends {
-  collections: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
-
+/** A document of the `users` collection. */
 export type User = ResolveDocument<'users', UserUntyped>
 export type UserDocument = ResolveDocument<
   'user-documents',

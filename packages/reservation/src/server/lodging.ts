@@ -675,7 +675,7 @@ export const syncLinkedStayNights = async ({
     await holdStayInRoom({ guestCount: stay.guestCount ?? 1, req, stay: moved })
     const paid =
       (stay.payment?.amountPaid ?? 0) > 0 ||
-      Boolean(stay.payment?.stripeProcessingPaymentIntentId) ||
+      Boolean(stay.payment?.processingPaymentId) ||
       Boolean(stay.freeStay)
     // A price that cannot be quoted again (its chosen amount since changed)
     // keeps the amount agreed, for staff to revisit.

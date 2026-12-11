@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { buildConfig } from 'payload'
 
-import { paymentPlugin, stripeAdapter } from '../src'
+import { paymentPlugin } from '../src'
+import { stripeAdapter } from '../src/stripe'
 import { EXAMPLE_BANK } from './bank'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -48,7 +49,7 @@ export default buildConfig({
       },
       bank: { profiles: [EXAMPLE_BANK] },
       slugs: { media: 'images' as never, users: 'accounts' as never },
-      stripe: stripeAdapter({ secretKey: 'sk_test_fake' }),
+      processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
     }),
   ],
   secret: 'standalone',

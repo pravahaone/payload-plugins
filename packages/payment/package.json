@@ -35,6 +35,7 @@
     "./messages": "./src/messages.ts",
     "./options": "./src/resolved-options.ts",
     "./roles": "./src/roles.ts",
+    "./stripe": "./src/stripe/index.ts",
     "./types": "./src/types.ts",
     "./translations/languages/all": "./src/translations/index.ts",
     "./translations/languages/*": "./src/translations/languages/*.ts"
@@ -83,6 +84,11 @@
         "import": "./dist/roles.js",
         "default": "./dist/roles.js"
       },
+      "./stripe": {
+        "types": "./dist/stripe/index.d.ts",
+        "import": "./dist/stripe/index.js",
+        "default": "./dist/stripe/index.js"
+      },
       "./types": {
         "types": "./dist/types.d.ts",
         "import": "./dist/types.js",
@@ -127,8 +133,7 @@
     "@stripe/stripe-js": "catalog:",
     "croner": "catalog:",
     "csv-parse": "catalog:",
-    "date-fns": "catalog:",
-    "stripe": "catalog:"
+    "date-fns": "catalog:"
   },
   "devDependencies": {
     "@payloadcms/db-postgres": "catalog:payload",
@@ -147,6 +152,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
+    "stripe": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
@@ -155,10 +161,14 @@
     "@payloadcms/ui": "catalog:peers",
     "@tanstack/react-query": "catalog:peers",
     "payload": "catalog:peers",
-    "react": "catalog:peers"
+    "react": "catalog:peers",
+    "stripe": "catalog:peers"
   },
   "peerDependenciesMeta": {
     "@tanstack/react-query": {
+      "optional": true
+    },
+    "stripe": {
       "optional": true
     }
   },

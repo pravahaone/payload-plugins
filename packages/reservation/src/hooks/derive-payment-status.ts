@@ -10,7 +10,7 @@ type Payment = {
   amountPaid?: null | number
   entries?: { amount: number }[] | null
   report?: unknown
-  stripeProcessingPaymentIntentId?: null | string
+  processingPaymentId?: null | string
 }
 
 /**
@@ -26,7 +26,7 @@ export const paymentStatusOf = (
   const paid = payment?.amountPaid ?? 0
   if (agreed <= 0) return paid > 0 ? 'paid' : 'none'
   if (paid >= agreed) return 'paid'
-  if (payment?.stripeProcessingPaymentIntentId) return 'processing'
+  if (payment?.processingPaymentId) return 'processing'
   if (payment?.report) return 'reported'
   return 'due'
 }

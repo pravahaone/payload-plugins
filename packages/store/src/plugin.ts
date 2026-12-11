@@ -1,12 +1,12 @@
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
-import { definePlugin } from 'payload'
+import { definePlugin, type CollectionConfig, type Config } from 'payload'
 
 import {
   PAYMENT_PLUGIN_SLUG,
   registerAllocationTargets,
   registerRefunds,
-  registerStripeWebhooks,
 } from '@pravahaone/payload-payment'
+import { registerStripeWebhooks } from '@pravahaone/payload-payment/stripe'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
@@ -20,19 +20,16 @@ import {
 import {
   asCart,
   asCatalogList,
-  asCustomersOwn,
   asOrders,
   asProduct,
   asTransactions,
   canManage,
   draftsOrPublished,
-  isCustomerFieldLevel,
   ordersFieldLevel,
 } from './access/predicates'
 import { categories } from './collections/categories'
 import { coupons } from './collections/coupons'
 import {
-  addressesOverride,
   cartsOverride,
   ordersOverride,
   transactionsOverride,
@@ -179,10 +176,14 @@ export const storePlugin = definePlugin<StoreOptions>({
       ],
     }
 
+    // A collection of the site's own may be called `addresses` too.
+    const ownAddresses = (payloadConfig.collections ?? []).find(
+      ({ slug }) => slug === 'addresses',
+    )
     const configured = ecommercePlugin({
       // The plugin has one "admin" for every collection it makes. Here that
       // is whoever keeps the store's rules, which is what
-      // its carts, addresses and the writing of a transaction fall to; the
+      // its carts and the writing of a transaction fall to; the
       // collections with a job of their own (products, orders) get their
       // rules from the overrides below. Each function asks the
       // site's permissions.
@@ -193,7 +194,6 @@ export const storePlugin = definePlugin<StoreOptions>({
         // plugin's customers.
         isDocumentOwner: ({ req }) =>
           req.user ? { customer: { equals: req.user.id } } : false,
-        isCustomer: isCustomerFieldLevel,
         publicAccess: () => true,
         // An order's list of transactions: whoever works orders.
         adminOnlyFieldAccess: ordersFieldLevel,
@@ -202,9 +202,9 @@ export const storePlugin = definePlugin<StoreOptions>({
       // One identity record: the plugin's customer collection is the site's
       // auth collection.
       customers: { slug: slugs.users },
-      addresses: {
-        addressesCollectionOverride: asCustomersOwn(addressesOverride),
-      },
+      // One address book: a member ships to an address on their profile,
+      // or one given at checkout, as a guest does.
+      addresses: false,
       // A guest shops as the ecommerce plugin has it: a cart opened with no
       // account carries a secret, and its order carries the address the guest
       // gives.
@@ -237,8 +237,50 @@ export const storePlugin = definePlugin<StoreOptions>({
       payments: { paymentMethods },
     })(payloadConfig)
     // The plugin may hand its config back asynchronously.
+    const finish = (config: Config) =>
+      guardPaymentEndpoints(paymentMethods)(
+        withoutAddressBook(config, ownAddresses),
+      )
     return configured instanceof Promise
-      ? configured.then(guardPaymentEndpoints(paymentMethods))
-      : guardPaymentEndpoints(paymentMethods)(configured)
+      ? configured.then(finish)
+      : finish(configured)
+  },
+})
+
+/**
+ * The config without the ecommerce plugin's `addresses` collection and its
+ * entry in the generated types, which Payload 4.0.0-beta.13 adds even with
+ * `addresses: false`; a site's own collection of that name (`kept`) stays.
+ */
+// shortcut: Payload 4.0.0-beta.13's `sanitizePluginConfig` turns `addresses: false` into an object, so the collection is added anyway, remove once Payload honors `false`.
+const withoutAddressBook = (
+  config: Config,
+  kept: CollectionConfig | undefined,
+): Config => ({
+  ...config,
+  collections: (config.collections ?? []).filter(
+    (collection) => collection.slug !== 'addresses' || collection === kept,
+  ),
+  typescript: {
+    ...config.typescript,
+    schema: [
+      ...(config.typescript?.schema ?? []),
+      // shortcut: the same Payload bug lists `addresses` in the generated types, remove with the filter above.
+      ({ jsonSchema }) => {
+        const listed = jsonSchema.properties?.ecommerce?.properties
+          ?.collections as
+          | undefined
+          | { properties?: Record<string, unknown>; required?: unknown }
+        if (!kept && listed?.properties) {
+          delete listed.properties.addresses
+          if (Array.isArray(listed.required)) {
+            listed.required = listed.required.filter(
+              (slug) => slug !== 'addresses',
+            )
+          }
+        }
+        return jsonSchema
+      },
+    ],
   },
 })

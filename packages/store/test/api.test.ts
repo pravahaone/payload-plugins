@@ -91,27 +91,29 @@ describe('the requests', () => {
     expect(calls[0]!.init).toMatchObject({ method: 'POST' })
 
     calls.length = 0
-    vi.stubGlobal(
-      'fetch',
-      answer(200, { clientSecret: 'cs', paymentIntentID: 'pi' }),
-    )
-    expect(await payAgain('4')).toEqual({
+    const page = 'https://checkout.stripe.com/c/pay/cs_test_1'
+    vi.stubGlobal('fetch', answer(200, { url: page }))
+    expect(await payAgain('4', 'es')).toEqual({
       ok: true,
-      result: { clientSecret: 'cs', paymentIntentID: 'pi' },
+      result: { url: page },
     })
     expect(calls[0]!.url).toMatch(/\/api\/orders\/4\/pay-again$/)
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ locale: 'es' })
 
     calls.length = 0
     const refusal = { errors: [{ message: 'Already paid.' }] }
     vi.stubGlobal('fetch', answer(409, refusal))
-    expect(await markPaid(4, 'pi')).toEqual({ ok: false, refused: refusal })
+    expect(await markPaid(4, 'cs_test_1')).toEqual({
+      ok: false,
+      refused: refusal,
+    })
     expect(calls[0]!.url).toMatch(/\/api\/orders\/4\/paid$/)
     expect(calls[0]!.init).toMatchObject({
       headers: { 'Content-Type': 'application/json' },
       method: 'POST',
     })
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
-      paymentIntentID: 'pi',
+      sessionID: 'cs_test_1',
     })
   })
 

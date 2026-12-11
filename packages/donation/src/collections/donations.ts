@@ -19,6 +19,7 @@ import { groupLabel, tr } from '../translations/labels'
 import type { Donation } from '../types'
 import { currencyOptions } from './currency'
 import {
+  dayWhereGiven,
   defaultToMainLocation,
   donationLocationField,
   readZoneWhereGiven,
@@ -131,6 +132,7 @@ export const donations = ({
       partyFromDonor,
       ...(places ? [defaultToMainLocation] : []),
       zoneWhereGiven,
+      dayWhereGiven,
       keepReceiptCoherent,
       ...(places ? [stampReceiptingEntity] : []),
     ],

@@ -7,7 +7,7 @@ import {
   registerStripeWebhooks,
   stripeAdapter,
   stripeWebhookEndpoint,
-} from '../src'
+} from '../src/stripe'
 
 const SECRET = 'whsec_test'
 

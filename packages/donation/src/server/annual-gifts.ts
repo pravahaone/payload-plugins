@@ -1,10 +1,7 @@
 import type { PayloadRequest } from 'payload'
 
-import {
-  isOrganizationsOwn,
-  receiptingEntityIdOf,
-} from '../collections/donation-receipt'
 import { giftYearOf } from '../lib/gift-zone'
+import { isOrganizationsOwn, receiptingEntityIdOf } from '../lib/receipt'
 import type { Donation } from '../types'
 
 /**

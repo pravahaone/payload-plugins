@@ -103,36 +103,46 @@ export const cancelOrderEndpoint: Endpoint = {
 }
 
 /**
- * `POST /api/orders/:id/pay-again`: opens the payment a customer makes
- * again after their hold declined, and answers with what the Payment
- * Element needs.
+ * The `POST /api/orders/:id/pay-again` endpoint, which opens the payment a
+ * customer makes again after their hold declined and answers with the
+ * Stripe Checkout page to send them to, which returns to the order in
+ * `locale`.
  */
 export const payAgainEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/pay-again',
   handler: async (req) => {
     const order = await ownOrder(req)
-    // answer: what the Payment Element needs, the intent's id and secret, for the order's own customer
-    return Response.json(await openPayAgain({ order, req }))
+    const body = await readJsonBody<{ key?: unknown; locale?: unknown }>(req)
+    // answer: the Stripe Checkout page's address, for the order's own customer
+    return Response.json(
+      await openPayAgain({
+        key: typeof body?.key === 'string' ? body.key : null,
+        locale: body?.locale,
+        order,
+        req,
+      }),
+    )
   },
 }
 
 /**
- * `POST /api/orders/:id/paid`: the browser reports the payment it made
- * again; the server checks it with Stripe and records it, once.
+ * The `POST /api/orders/:id/paid` endpoint, by which the browser reports the
+ * Checkout session it paid again in; the server checks it with Stripe and
+ * records it once.
  */
 export const paidAgainEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/paid',
   handler: async (req) => {
     const order = await ownOrder(req)
-    const body = await readJsonBody<{ paymentIntentID?: unknown }>(req)
-    const paymentIntentId = body?.paymentIntentID
-    if (typeof paymentIntentId !== 'string' || !paymentIntentId) {
+    const body = await readJsonBody<{ sessionID?: unknown }>(req)
+    const sessionId = body?.sessionID
+    if (typeof sessionId !== 'string' || !sessionId.startsWith('cs_')) {
       // server-string: a request no page sends
-      throw new APIError('A PaymentIntent is required.', 400)
+      throw new APIError('A Checkout session is required.', 400)
     }
-    const outcome = await confirmPayAgain({ order, paymentIntentId, req })
+    const outcome = await confirmPayAgain({ order, req, sessionId })
     // answer: whether the payment was recorded
     return Response.json({ outcome })
   },

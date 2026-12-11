@@ -12,15 +12,15 @@ import {
   formatMessage,
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
+import { recordIncomingPayments } from '@pravahaone/payload-payment'
 import {
   adoptStripeCustomer,
   ensureStripeCustomer,
-  recordIncomingPayments,
   stripeConfigured,
   stripeOf,
   stripePaidWith,
   type StripeWebhookHandlers,
-} from '@pravahaone/payload-payment'
+} from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
 import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
@@ -171,9 +171,9 @@ export const createBookingCheckout = async ({
   // the booking changed is closed once its replacement is stored, so its
   // expiry is never read as this booking's.
   let stale: null | string = null
-  if (payment.stripeCheckoutSessionId) {
+  if (payment.checkoutId) {
     const open = await stripe.checkout.sessions
-      .retrieve(payment.stripeCheckoutSessionId)
+      .retrieve(payment.checkoutId)
       .catch(() => null)
     if (open?.status === 'open' && open.url) {
       if (open.amount_total === amount + gift) return open.url
@@ -298,7 +298,7 @@ export const createBookingCheckout = async ({
     collection,
     id: booking.id,
     context: { skipLinkedStay: true, ...skippingHooksOf(collection) },
-    data: { payment: { stripeCheckoutSessionId: session.id } },
+    data: { payment: { checkoutId: session.id, processor: 'stripe' } },
     depth: 0,
     overrideAccess: true,
     req: isolateObjectProperty(req, 'context'),
@@ -347,8 +347,8 @@ const intentOf = (session: Stripe.Checkout.Session): null | string =>
 type StoredPayment = {
   entries?: { reference?: null | string }[] | null
   status?: null | string
-  stripePaymentIntentId?: null | string
-  stripeProcessingPaymentIntentId?: null | string
+  paymentId?: null | string
+  processingPaymentId?: null | string
 }
 
 /**
@@ -381,7 +381,7 @@ const recorded = (
   payment: null | StoredPayment | undefined,
   paymentIntentId: string,
 ): boolean =>
-  payment?.stripePaymentIntentId === paymentIntentId ||
+  payment?.paymentId === paymentIntentId ||
   Boolean(
     payment?.entries?.some((entry) => entry.reference === paymentIntentId),
   )
@@ -482,9 +482,10 @@ const recordPaidSession = async (
                 }),
               }
             : {}),
-          stripeCheckoutSessionId: session.id,
-          stripePaymentIntentId: paymentIntentId,
-          stripeProcessingPaymentIntentId: null,
+          checkoutId: session.id,
+          paymentId: paymentIntentId,
+          processingPaymentId: null,
+          processor: 'stripe',
         },
       } as never,
       depth: 0,
@@ -528,8 +529,9 @@ const markProcessing = async (
       },
       data: {
         payment: {
-          stripeCheckoutSessionId: session.id,
-          stripeProcessingPaymentIntentId: paymentIntentId,
+          checkoutId: session.id,
+          processingPaymentId: paymentIntentId,
+          processor: 'stripe',
         },
       },
       depth: 0,
@@ -553,9 +555,8 @@ const clearProcessing = async (
   await onLockedBooking(req, booking, async (doc) => {
     const payment = doc.payment as StoredPayment
     if (
-      !payment?.stripeProcessingPaymentIntentId ||
-      (paymentIntentId &&
-        payment.stripeProcessingPaymentIntentId !== paymentIntentId)
+      !payment?.processingPaymentId ||
+      (paymentIntentId && payment.processingPaymentId !== paymentIntentId)
     ) {
       return
     }
@@ -566,7 +567,7 @@ const clearProcessing = async (
         skipLinkedStay: true,
         ...skippingHooksOf(booking.collection),
       },
-      data: { payment: { stripeProcessingPaymentIntentId: null } },
+      data: { payment: { processingPaymentId: null } },
       depth: 0,
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
@@ -651,7 +652,7 @@ const releaseUnpaidSeat = async (
     req,
   })
   if (
-    registration.payment?.stripeCheckoutSessionId !== session.id ||
+    registration.payment?.checkoutId !== session.id ||
     registration.payment?.status !== 'due' ||
     (registration.payment.amountPaid ?? 0) > 0 ||
     registration.status === 'cancelled'

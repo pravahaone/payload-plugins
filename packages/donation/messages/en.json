@@ -150,6 +150,11 @@
     "taxStatus": {
       "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Contributions are tax-deductible to the extent allowed by law.",
       "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Contributions are tax-deductible to the extent allowed by law."
+    },
+    "checkout": {
+      "line": "Donation",
+      "monthlyLine": "Monthly donation",
+      "feeLine": "Toward processing fees"
     }
   }
 }

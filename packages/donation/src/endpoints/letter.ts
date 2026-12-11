@@ -4,10 +4,8 @@ import { idOf } from '@pravahaone/shared'
 import { requireUser } from '@pravahaone/shared/payload'
 
 import { readDonations } from '../access/predicates'
-import {
-  isOrganizationsOwn,
-  receiptingEntityOf,
-} from '../collections/donation-receipt'
+import { receiptingEntityOf } from '../collections/donation-receipt'
+import { isOrganizationsOwn } from '../lib/receipt'
 import { annualGiftsOf } from '../server/annual-gifts'
 import {
   readIssuerById,

@@ -16,10 +16,8 @@ import {
   deliverQueuedMail,
   messagingOptions,
 } from '@pravahaone/payload-messaging/server'
-import {
-  allocationTargetsOf,
-  stripeWebhooksOf,
-} from '@pravahaone/payload-payment'
+import { allocationTargetsOf } from '@pravahaone/payload-payment'
+import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/standalone.config'
 import { requestRegistrationEndpoint } from '../../src/endpoints/registration-request'

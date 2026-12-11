@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Payload } from 'payload'
 
 import { EXAMPLE_BANK } from '../dev/bank'
-import { stripeBankFeed } from '../src'
+import { stripeBankFeed } from '../src/stripe'
 
 const NOW = Date.now()
 
@@ -25,7 +25,9 @@ const payloadOver = (
     config: {
       custom: {
         'pravaha.payment': {
-          stripe: { client: () => client, publishableKey },
+          processors: [
+            { client: () => client, name: 'stripe', publishableKey },
+          ],
         },
       },
     },

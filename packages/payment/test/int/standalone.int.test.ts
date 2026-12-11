@@ -4,7 +4,8 @@ import { getPayload, type CollectionConfig, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import config from '../../dev/standalone.config'
-import { paymentOptions, STRIPE_WEBHOOK_PATH, stripeOf } from '../../src'
+import { paymentOptions } from '../../src'
+import { STRIPE_WEBHOOK_PATH, stripeOf } from '../../src/stripe'
 
 /**
  * The plugin in a site that is not Pravaha: no registry on the config, the

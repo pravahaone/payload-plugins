@@ -7,7 +7,7 @@ import type { PayloadRequest } from 'payload'
 import {
   stripePaidWith,
   type StripePaidWith,
-} from '@pravahaone/payload-payment'
+} from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
 import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
@@ -30,10 +30,10 @@ import { scheduleHold, staffFor, storeStripe, tellStaff } from './hold'
 import { mailLinesOf, orderNumberOf } from './lines'
 
 /**
- * Serializes the confirmation of one payment: the transaction's row is
- * taken for the request's transaction, so the browser's `confirmOrder` and
- * Stripe's `payment_intent.succeeded`, arriving together, write one order
- * between them (`lockRow`).
+ * Serializes the confirmation of one payment: the transaction is locked for
+ * the request's database transaction (`lockRow`), so the browser's
+ * `confirmOrder` and Stripe's webhook for the hold, arriving together, write
+ * one order between them.
  */
 export const lockTransaction = (
   req: PayloadRequest,
@@ -135,19 +135,40 @@ export const isPaymentMismatch = (error: unknown): boolean =>
   (error.data as null | { refusal?: { key?: string } })?.refusal?.key ===
     PAYMENT_MISMATCH
 
-/** The transaction that opened a PaymentIntent, or nothing when the intent is not the store's. */
+/**
+ * The transaction a PaymentIntent pays, or nothing when the intent is not
+ * the store's: the one it is recorded on, else the one its metadata names
+ * (`transactionID`), which a Checkout session's intent carries before the
+ * order records it.
+ */
 export const transactionOfIntent = async (
   req: PayloadRequest,
-  paymentIntentId: string,
+  paymentIntent: Pick<Stripe.PaymentIntent, 'id' | 'metadata'>,
 ): Promise<Transaction | undefined> => {
   const found = await req.payload.findOne({
     collection: TRANSACTIONS_SLUG,
     depth: 0,
     req,
-    where: { 'stripe.paymentIntentID': { equals: paymentIntentId } },
+    where: { 'stripe.paymentIntentID': { equals: paymentIntent.id } },
     overrideAccess: true,
   })
-  return (found as null | Transaction) ?? undefined
+  if (found) return found as Transaction
+  const named = paymentIntent.metadata?.transactionID
+  if (paymentIntent.metadata?.paymentType !== 'store' || !named) {
+    return undefined
+  }
+  const transaction = (await req.payload.findByID({
+    collection: TRANSACTIONS_SLUG,
+    depth: 0,
+    disableErrors: true,
+    id: named,
+    req,
+    overrideAccess: true,
+  })) as null | Transaction
+  // A PaymentIntent another payment already took is not this one's.
+  return transaction && !transaction.stripe?.paymentIntentID
+    ? transaction
+    : undefined
 }
 
 /**
@@ -206,7 +227,10 @@ export const recordOrder = async ({
       if (current.status !== 'failed') {
         await req.payload.update({
           collection: TRANSACTIONS_SLUG,
-          data: { status: 'failed' },
+          data: {
+            status: 'failed',
+            stripe: { ...current.stripe, paymentIntentID: paymentIntent.id },
+          },
           depth: 0,
           id: current.id,
           req,
@@ -276,6 +300,14 @@ export const recordOrder = async ({
         data: {
           order: order.id,
           status: order.payment?.status === 'paid' ? 'succeeded' : 'pending',
+          ...(paymentIntent.id
+            ? {
+                stripe: {
+                  ...current.stripe,
+                  paymentIntentID: paymentIntent.id,
+                },
+              }
+            : {}),
         },
         depth: 0,
         id: current.id,
@@ -444,23 +476,36 @@ export const orderKeyFor = (
 ): { orderKey?: string } =>
   order.customer ? {} : { orderKey: orderLinkKey(req.payload.secret, order.id) }
 
+/** The PaymentIntent a Checkout session opened, read with its charge. */
+export const intentOfSession = (
+  session: Pick<Stripe.Checkout.Session, 'payment_intent'>,
+): null | Stripe.PaymentIntent =>
+  typeof session.payment_intent === 'object' ? session.payment_intent : null
+
 /**
- * The module's `confirmOrder`: the browser reports
- * the PaymentIntent it confirmed; the server asks Stripe, never the
+ * The module's `confirmOrder`: the browser comes back from Stripe's page
+ * with the Checkout session's id; the server asks Stripe, never the
  * browser, whether the hold stands, and records the order from the
- * transaction that opened it. The transaction must be the signed-in
+ * transaction that opened the session, or answers the order Stripe's
+ * webhook recorded first. The transaction must be the signed-in
  * customer's own, or a guest's whose cart's secret the request holds.
  */
 export const confirmStoreOrder: PaymentAdapter['confirmOrder'] = async ({
   data,
   req,
 }) => {
-  const paymentIntentId = data.paymentIntentID
-  if (typeof paymentIntentId !== 'string' || !paymentIntentId) {
+  const sessionId = data.sessionID
+  if (typeof sessionId !== 'string' || !sessionId.startsWith('cs_')) {
     // server-string: a request no page sends
-    throw new APIError('A PaymentIntent is required.', 400)
+    throw new APIError('A Checkout session is required.', 400)
   }
-  const transaction = await transactionOfIntent(req, paymentIntentId)
+  const transaction = (await req.payload.findOne({
+    collection: TRANSACTIONS_SLUG,
+    depth: 0,
+    req,
+    where: { 'stripe.checkoutSessionID': { equals: sessionId } },
+    overrideAccess: true,
+  })) as null | Transaction
   if (!transaction || !(await placesOrder(req, transaction, data))) {
     throw refuse(
       404,
@@ -468,27 +513,43 @@ export const confirmStoreOrder: PaymentAdapter['confirmOrder'] = async ({
       'No payment was started for this cart.',
     )
   }
-  const stripe = storeStripe.client(req.payload)
-  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
-    expand: ['latest_charge'],
+  const answer = (order: Order) => ({
+    message: 'Order confirmed',
+    orderID: order.id,
+    ...orderKeyFor(req, order),
+    transactionID: transaction.id,
   })
-  if (!isHeldOrPaid(paymentIntent.status)) {
+  // Stripe's webhook for the hold may have recorded the order already.
+  const recorded = idOf(transaction.order)
+  if (recorded) {
+    return answer(
+      (await req.payload.findByID({
+        collection: ORDERS_SLUG,
+        depth: 0,
+        id: recorded,
+        req,
+        overrideAccess: true,
+      })) as Order,
+    )
+  }
+  const stripe = storeStripe.client(req.payload)
+  const session = await stripe.checkout.sessions.retrieve(sessionId, {
+    expand: ['payment_intent.latest_charge'],
+  })
+  const paymentIntent = intentOfSession(session)
+  if (!paymentIntent || !isHeldOrPaid(paymentIntent.status)) {
     throw refuse(
       402,
       'store.refusals.paymentIncomplete',
       'The payment has not completed.',
     )
   }
-  const order = await recordOrder({
-    payment: await paymentSummaryOf(stripe, paymentIntent),
-    paymentIntent,
-    req,
-    transaction,
-  })
-  return {
-    message: 'Order confirmed',
-    orderID: order.id,
-    ...orderKeyFor(req, order),
-    transactionID: transaction.id,
-  }
+  return answer(
+    await recordOrder({
+      payment: await paymentSummaryOf(stripe, paymentIntent),
+      paymentIntent,
+      req,
+      transaction,
+    }),
+  )
 }

@@ -13,11 +13,8 @@ import {
 } from 'payload'
 
 import { content } from '@pravahaone/payload-content'
-import {
-  allocationTargetsOf,
-  paymentPlugin,
-  stripeAdapter,
-} from '@pravahaone/payload-payment'
+import { allocationTargetsOf, paymentPlugin } from '@pravahaone/payload-payment'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import { reservationPlugin } from '../../src'
 import { reservationRefunds } from '../../src/server/refunds'
@@ -119,7 +116,7 @@ beforeAll(async () => {
             managePaymentInstructions: signedIn,
             reconcilePayments: signedIn,
           },
-          stripe: stripeAdapter({ secretKey: 'sk_test_fake' }),
+          processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
         }),
         // The content module as a site installs it, its listing block
         // included, which builds what the plugin registers to list; all
@@ -317,9 +314,9 @@ describe('reservationPlugin() in an app that asks for no stays', () => {
   it('finds no stay paid by a refunded payment', async () => {
     await expect(
       reservationRefunds.find({
-        paymentIntent: `pi_unknown_${stamp}`,
+        paymentId: `pi_unknown_${stamp}`,
+        processor: 'stripe',
         req: await createPayloadRequest({ payload }),
-        stripe: {} as never,
       }),
     ).resolves.toEqual([])
   })

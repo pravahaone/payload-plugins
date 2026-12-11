@@ -1,6 +1,6 @@
 import type { TaskConfig } from 'payload'
 
-import { stripeOf } from '@pravahaone/payload-payment'
+import { stripeOf } from '@pravahaone/payload-payment/stripe'
 
 /** The slug of the task that expires a cancelled booking's Stripe checkout. */
 export const EXPIRE_CHECKOUT_TASK = 'reservationExpireCheckout'

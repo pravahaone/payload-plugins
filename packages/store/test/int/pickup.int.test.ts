@@ -174,24 +174,21 @@ describe('an order paid when collected', () => {
       false,
     )
     // Whatever a page sent, a shipment is not placed unpaid.
-    const address = await payload.create({
-      collection: 'addresses',
-      data: {
-        addressLine1: '1 State St',
-        city: 'Springfield',
-        country: 'US',
-        customer: customer.id,
-        firstName: 'Ada',
-        lastName: 'Customer',
-        postalCode: '60601',
-        state: 'IL',
-      } as never,
-      overrideAccess: true,
-    })
     const req = await createPayloadRequest({ user: customer as never, payload })
     req.data = {
       contactPhone: '+13125550100',
-      fulfillment: { method: 'ship', addressId: String(address.id) },
+      fulfillment: {
+        address: {
+          addressLine1: '1 State St',
+          city: 'Springfield',
+          country: 'US',
+          firstName: 'Ada',
+          lastName: 'Customer',
+          postalCode: '60601',
+          state: 'IL',
+        },
+        method: 'ship',
+      },
     }
     await expect(
       adapter.initiatePayment({

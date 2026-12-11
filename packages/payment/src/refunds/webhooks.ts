@@ -7,31 +7,34 @@ import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 
 import { recordRefund } from '../inbox/inbox'
 import { formatAmount } from '../lib/format-amount'
-import { paymentMethodOf } from '../stripe/paid-with'
+import { paymentMethodOf } from '../stripe/method'
 import type { StripeWebhookHandlers } from '../stripe/webhooks'
 import {
   refundsOf,
+  type PaymentDispute,
   type RefundableRecord,
   type RefundRegistration,
 } from './registry'
 
-/** The inbox's source for what Stripe reports of refunds. */
-const STRIPE_REFUND_SOURCE = 'stripe'
+/**
+ * The inbox's source for what Stripe reports of refunds, and the processor
+ * name a plugin's hooks are given.
+ */
+const STRIPE = 'stripe'
 
 type Found = { record: RefundableRecord; registration: RefundRegistration }
 
 /** Every module's records the payment paid for. */
 const recordsOf = async (
-  paymentIntent: string,
+  paymentId: string,
   req: PayloadRequest,
-  stripe: Stripe,
 ): Promise<Found[]> => {
   const found: Found[] = []
   for (const registration of refundsOf(req.payload)) {
     for (const record of await registration.find({
-      paymentIntent,
+      paymentId,
+      processor: STRIPE,
       req,
-      stripe,
     })) {
       found.push({ record, registration })
     }
@@ -123,7 +126,13 @@ const settleRefunds = async (
       ? found.filter(({ registration }) => registration[hook])
       : []
   for (const { record, registration } of marked) {
-    await registration[hook]!({ paymentIntent, record, refunded, req })
+    await registration[hook]!({
+      paymentId: paymentIntent,
+      processor: STRIPE,
+      record,
+      refunded,
+      req,
+    })
   }
   return { marked, theirs }
 }
@@ -149,7 +158,7 @@ const handleChargeRefunded: StripeWebhookHandlers[string] = async ({
   const charge = event.data.object as Stripe.Charge
   const paymentIntent = idOf(charge.payment_intent)
   if (!paymentIntent) return
-  const found = await recordsOf(paymentIntent, req, stripe)
+  const found = await recordsOf(paymentIntent, req)
   if (found.length === 0) return
   const locale = formattingLocale('en', siteCountryOf(req.payload))
 
@@ -200,7 +209,7 @@ const handleChargeRefunded: StripeWebhookHandlers[string] = async ({
       reverses: reversesOf(found),
     },
     req,
-    source: STRIPE_REFUND_SOURCE,
+    source: STRIPE,
   })
 }
 
@@ -219,7 +228,7 @@ const handleRefundFailed: StripeWebhookHandlers[string] = async ({
   const refund = event.data.object as Stripe.Refund
   const paymentIntent = idOf(refund.payment_intent)
   if (!paymentIntent) return
-  const found = await recordsOf(paymentIntent, req, stripe)
+  const found = await recordsOf(paymentIntent, req)
   if (found.length === 0) return
   const locale = formattingLocale('en', siteCountryOf(req.payload))
 
@@ -246,7 +255,7 @@ const handleRefundFailed: StripeWebhookHandlers[string] = async ({
       reverses: reversesOf(found),
     },
     req,
-    source: STRIPE_REFUND_SOURCE,
+    source: STRIPE,
   })
 }
 
@@ -256,6 +265,18 @@ const handleRefundFailed: StripeWebhookHandlers[string] = async ({
  */
 const holdsNoMoney = (status: string): boolean =>
   status.startsWith('warning_') || status === 'prevented'
+
+/** Returns a Stripe dispute as a plugin's hooks are given it. */
+const disputeOf = (dispute: Stripe.Dispute): PaymentDispute => {
+  const due = dispute.evidence_details?.due_by
+  return {
+    amount: dispute.amount,
+    currency: dispute.currency,
+    ...(due ? { dueBy: new Date(due * 1000).toISOString() } : {}),
+    id: dispute.id,
+    reason: dispute.reason,
+  }
+}
 
 /** Returns a dispute as a memo opens with it. */
 const disputedOf = (dispute: Stripe.Dispute, locale: string): string =>
@@ -296,14 +317,15 @@ const raiseDispute = async (
       reverses: reversesOf(found),
     },
     req,
-    source: STRIPE_REFUND_SOURCE,
+    source: STRIPE,
   })
   if (!raised || step === 'inquiry') return
   for (const { record, registration } of found) {
     await registration.tellOfDispute?.({
-      dispute,
+      dispute: disputeOf(dispute),
       inbox: raised.id,
-      paymentIntent,
+      paymentId: paymentIntent,
+      processor: STRIPE,
       record,
       req,
       step,
@@ -331,7 +353,7 @@ const handleDispute: StripeWebhookHandlers[string] = async (args) => {
   const sent = event.data.object as Stripe.Dispute
   const paymentIntent = idOf(sent.payment_intent)
   if (!paymentIntent) return
-  const found = await recordsOf(paymentIntent, req, stripe)
+  const found = await recordsOf(paymentIntent, req)
   if (found.length === 0) return
   const dispute = await stripe.disputes.retrieve(sent.id)
   const locale = formattingLocale('en', siteCountryOf(req.payload))
@@ -362,7 +384,8 @@ const handleDispute: StripeWebhookHandlers[string] = async (args) => {
   for (const { record, registration } of marked) {
     await registration[hook]!({
       amount: dispute.amount,
-      paymentIntent,
+      paymentId: paymentIntent,
+      processor: STRIPE,
       reason: dispute.reason,
       record,
       req,

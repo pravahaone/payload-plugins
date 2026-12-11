@@ -8,7 +8,7 @@ import type {
 } from '@pravahaone/payload-payment'
 import { attachWindow, formatAmount } from '@pravahaone/payload-payment/lib'
 import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
-import { instantInZone } from '@pravahaone/shared/zones'
+import { dayInZone, instantInZone } from '@pravahaone/shared/zones'
 
 import { manageDonations } from '../access/predicates'
 import {
@@ -16,6 +16,7 @@ import {
   zoneOfPlace,
 } from '../collections/donation-location'
 import { isDonationCurrency } from '../lib/currency'
+import { giftZoneOf } from '../lib/gift-zone'
 import { DONATION_DONATIONS_TARGET } from '../lib/inbox'
 import { donationOptions } from '../options'
 import { DONATIONS_SLUG, LOCATIONS_SLUG } from '../slugs'
@@ -24,7 +25,12 @@ import type { Location } from '../types.fallback'
 import { recordCounterGift } from './counter-gift'
 import { sendReceiptNow } from './receipt-now'
 
-const day = (value: string): string => value.slice(0, 10)
+/** A donation's day where it was made, as the receipt and the letter read it. */
+const givenOn = ({
+  donatedAt,
+  timeZone,
+}: Pick<Donation, 'donatedAt' | 'timeZone'>): string =>
+  dayInZone(donatedAt, giftZoneOf({ timeZone }, 'UTC'))
 
 /**
  * A gift a member reports sending by Zelle or check: no record yet, for
@@ -112,7 +118,7 @@ export const donationsTarget: AllocationTarget = {
         amount: payment.amount,
         doc: String(donation.id),
         kind: 'attach',
-        label: `Donation of ${formatAmount(donation.amount, donation.currency, formattingLocale('en', siteCountryOf(payload)))} entered for ${day(donation.donatedAt)}`,
+        label: `Donation of ${formatAmount(donation.amount, donation.currency, formattingLocale('en', siteCountryOf(payload)))} entered for ${givenOn({ donatedAt: donation.donatedAt, timeZone: donation.timeZone })}`,
         member,
         target: DONATION_DONATIONS_TARGET,
         why: 'member',
@@ -198,7 +204,9 @@ export const donationsTarget: AllocationTarget = {
               location ?? (await donationLocationOrMain(req, null)),
             ),
           ).toISOString()
-        : payment.receivedAt,
+        : // A bank export's posting day comes at noon UTC; the ledger
+          // moves it to noon where the gift was given (`dayWhereGiven`).
+          payment.receivedAt,
       reference: payment.reference,
       req,
     })
@@ -229,6 +237,6 @@ export const donationsTarget: AllocationTarget = {
       req,
     })) as Donation | null
     if (!donation?.receiptSent) return null
-    return `its receipt (${donation.publicId ?? String(donation.id)}, ${day(donation.donatedAt)}) already sent to the donor`
+    return `its receipt (${donation.publicId ?? String(donation.id)}, ${givenOn(donation)}) already sent to the donor`
   },
 }

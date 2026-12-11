@@ -296,7 +296,8 @@
         "aboveMaximum": "Elige un importe de {amount} como máximo.",
         "amountNeeded": "Elige un importe.",
         "belowMinimum": "Elige un importe de {amount} como mínimo.",
-        "notSet": "Este precio aún no se ha fijado."
+        "notSet": "Este precio aún no se ha fijado.",
+        "wholeUnits": "Elige un importe entero, sin decimales."
       }
     },
     "stays": {
@@ -512,6 +513,7 @@
       "amountNeeded": "Elige un importe.",
       "amountTooHigh": "Ese importe supera el máximo que permite este precio.",
       "amountTooLow": "Ese importe es inferior al mínimo que permite este precio.",
+      "wholeUnits": "Esta moneda solo se paga en unidades enteras. Elige un importe sin decimales.",
       "bookingNotFound": "No se pudo encontrar esa reserva.",
       "cancelOnlyHere": "Aquí solo se puede cancelar. Cambia tus acompañantes o tus sesiones desde tu página de inscripciones.",
       "checkInAfterFirstSession": "Llega a más tardar el día de la primera sesión a la que asistas.",

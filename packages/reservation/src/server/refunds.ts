@@ -26,11 +26,11 @@ const BOOKINGS = [
 
 const bookingsPaidBy = async (
   req: PayloadRequest,
-  paymentIntent: string,
+  paymentId: string,
 ): Promise<RefundableRecord[]> => {
   const records: RefundableRecord[] = []
   for (const { collection, noun } of BOOKINGS) {
-    // A site without stays has no stays to have paid for.
+    // An app without stays has no stays collection.
     if (!(collection in req.payload.collections)) continue
     const { docs } = await req.payload.find({
       collection,
@@ -38,13 +38,13 @@ const bookingsPaidBy = async (
       overrideAccess: true,
       pagination: false,
       req,
-      where: { 'payment.entries.reference': { equals: paymentIntent } },
+      where: { 'payment.entries.reference': { equals: paymentId } },
     })
     for (const booking of docs as Booking[]) {
-      // The array query matches the booking; what this payment paid toward
-      // it is the entries that name the payment.
+      // The query matches the booking; what this payment paid toward it is
+      // the sum of the entries that name the payment.
       const amount = (booking.payment?.entries ?? [])
-        .filter((entry) => entry.reference === paymentIntent)
+        .filter((entry) => entry.reference === paymentId)
         .reduce((sum, entry) => sum + entry.amount, 0)
       records.push({
         amount,
@@ -65,6 +65,6 @@ const bookingsPaidBy = async (
  * and every refund of one is raised in the payments inbox for a person.
  */
 export const reservationRefunds: RefundRegistration = {
-  find: ({ paymentIntent, req }) => bookingsPaidBy(req, paymentIntent),
+  find: ({ paymentId, req }) => bookingsPaidBy(req, paymentId),
   owner: 'reservation',
 }

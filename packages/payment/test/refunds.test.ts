@@ -2,11 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { Config, PayloadRequest } from 'payload'
 
-import {
-  REFUND_STRIPE_WEBHOOKS,
-  registerRefunds,
-  type RefundableRecord,
-} from '../src'
+import { registerRefunds, type RefundableRecord } from '../src'
+import { REFUND_STRIPE_WEBHOOKS } from '../src/stripe'
 
 /**
  * The refund and dispute route over stand-ins: a module that keeps its own
@@ -23,6 +20,8 @@ const held = new Map<string, RefundableRecord[]>()
 let asked: string[]
 /** What the module was asked to tell its people of a dispute. */
 let told: string[]
+/** What the module was last told a dispute and its payment were. */
+let toldOf: unknown
 let rows: Row[]
 /** Whether the module that marks its own holds the record as disputed. */
 let disputed: boolean
@@ -38,7 +37,7 @@ const of = (paymentIntent: string, collection: string) =>
 const request = (): PayloadRequest => {
   const config = { custom: {} } as unknown as Config
   registerRefunds(config, {
-    find: async ({ paymentIntent }) => of(paymentIntent, 'gifts'),
+    find: async ({ paymentId }) => of(paymentId, 'gifts'),
     markDisputed: async ({ amount, reason, record }) => {
       disputed = true
       asked.push(`disputed ${record.doc} ${amount} ${reason}`)
@@ -50,8 +49,16 @@ const request = (): PayloadRequest => {
       asked.push(`refunded ${record.doc}`)
     },
     owner: 'test.gifts',
-    tellOfDispute: async ({ dispute, inbox, record, step }) => {
+    tellOfDispute: async ({
+      dispute,
+      inbox,
+      paymentId,
+      processor,
+      record,
+      step,
+    }) => {
       told.push(`${step} ${record.doc} ${dispute.id} row ${inbox}`)
+      toldOf = { dispute, paymentId, processor }
     },
     unmarkDisputed: async ({ record }) => {
       disputed = false
@@ -59,7 +66,7 @@ const request = (): PayloadRequest => {
     },
   })
   registerRefunds(config, {
-    find: async ({ paymentIntent }) => of(paymentIntent, 'bookings'),
+    find: async ({ paymentId }) => of(paymentId, 'bookings'),
     owner: 'test.bookings',
   })
   return {
@@ -170,6 +177,7 @@ beforeEach(() => {
   held.clear()
   asked = []
   told = []
+  toldOf = undefined
   rows = []
   disputed = false
   now = undefined
@@ -393,6 +401,17 @@ describe('the refund and dispute route', () => {
     await deliver('charge.dispute.created', dispute('needs_response'))
     await deliver('charge.dispute.funds_withdrawn', dispute('needs_response'))
     expect(told).toEqual(['created g1 dp_test row 1'])
+    expect(toldOf).toEqual({
+      dispute: {
+        amount: 2500,
+        currency: 'usd',
+        dueBy: '2026-10-11T16:00:00.000Z',
+        id: 'dp_test',
+        reason: 'product_not_received',
+      },
+      paymentId: 'pi_test',
+      processor: 'stripe',
+    })
 
     await deliver('charge.dispute.closed', dispute('lost'))
     await deliver('charge.dispute.funds_reinstated', dispute('lost'))

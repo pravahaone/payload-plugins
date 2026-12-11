@@ -17,6 +17,7 @@ export { mergeTranslations } from './merge-translations'
 export { withOverride, type CollectionOverride } from './override'
 export { PLUGIN_ORDER } from './plugin-order'
 export { labelHelpers } from './labels'
+export type { ResolveDocument, ResolveGlobal } from './resolve-types'
 export { publishedWhere } from './published-where'
 export {
   readJsonBody,

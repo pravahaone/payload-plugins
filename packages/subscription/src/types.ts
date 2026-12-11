@@ -1,16 +1,12 @@
-/*
- * Document types of the subscription module, resolved through Payload's
- * `GeneratedTypes` augmentation rather than a generated file of this
- * package: a site's `payload-types.ts` describes these collections
- * with whatever its other modules add, and the module's code must accept
- * exactly that shape. Inside this package, `dev/payload-types.ts` provides
- * the augmentation; in a site, its own generated types do; in a site
- * that has generated none, the fallbacks in `types.fallback.ts` stand in
- * (`ResolveDocument` below, the ecommerce plugin's construction).
+/**
+ * The document types of the plugin's collections and of those it reads. Each
+ * is the app's generated type, with whatever its other plugins add, else the
+ * fallback in `types.fallback.ts` where the app has generated none. Types
+ * only: nothing here runs, and nothing here imports a file that does.
  *
- * Types only: nothing here runs, and nothing here imports a file that does.
+ * @packageDocumentation
  */
-import type { GeneratedTypes } from 'payload'
+import type { ResolveDocument } from '@pravahaone/shared/payload'
 
 import type {
   IssueUntyped,
@@ -20,21 +16,21 @@ import type {
   UserUntyped,
 } from './types.fallback'
 
-/** The site's generated type for a slug, else the fallback. */
-type ResolveDocument<Slug extends string, Fallback> = GeneratedTypes extends {
-  collections: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
-
+/** One send of a document or a digest: what went out, to whom, and how far. */
 export type Issue = ResolveDocument<'issues', IssueUntyped>
-/** An address the module mails: its consent record, its tokens and the account it is linked to. */
+/**
+ * An address the plugin mails: its subscriptions, its tokens and the account
+ * it is linked to.
+ */
 export type Subscriber = ResolveDocument<'subscribers', SubscriberUntyped>
 /** An address that is not mailed. */
 export type Suppression = ResolveDocument<'suppressions', SuppressionUntyped>
-/** The tag people subscribe to, with the group the module adds. */
+/** The tag people subscribe to, with the group the plugin adds. */
 export type Tag = ResolveDocument<'tags', TagUntyped>
-/** The site's auth collection, as the module reads it: the address, the language and the stamps that stop mail. */
+/**
+ * An account of the app's auth collection, as the plugin reads it: the
+ * address, the language and the dates that stop mail.
+ */
 export type User = ResolveDocument<'users', UserUntyped>
 
 /** One row of a subscriber's per-tag consent record. */

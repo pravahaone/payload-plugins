@@ -544,23 +544,30 @@ describe('an order', () => {
 })
 
 describe('the fulfillment', () => {
-  it("resolves the customer's own address or a pickup location to a destination the tax table matches", async () => {
+  it("resolves an address on the customer's profile or a pickup location to a destination the tax table matches", async () => {
     const customer = await createUser(['member'])
     const other = await createUser(['member'])
-    const address = await payload.create({
-      collection: 'addresses',
+    // The one address book is the profile's: a labeled row on the account.
+    const profile = (await payload.update({
+      collection: 'users',
       data: {
-        addressLine1: '1 State St',
-        city: 'Springfield',
-        country: 'US',
-        customer: customer.id,
-        firstName: 'Ada',
-        lastName: 'Customer',
-        postalCode: '60601',
-        state: 'IL',
+        addresses: [
+          {
+            city: 'Springfield',
+            country: 'US',
+            label: 'Home',
+            postalCode: '60601',
+            state: 'IL',
+            streetAddress: '1 State St',
+          },
+        ],
+        familyName: 'Customer',
+        givenName: 'Ada',
       } as never,
+      id: customer.id,
       overrideAccess: true,
-    })
+    })) as unknown as { addresses: { id: string }[] }
+    const address = profile.addresses[0]!
     const location = await payload.create({
       collection: 'locations',
       data: {
@@ -597,7 +604,13 @@ describe('the fulfillment', () => {
       country: 'US',
       region: 'IL',
     })
-    expect(shipped.address).toMatchObject({ id: address.id })
+    expect(shipped.address).toMatchObject({
+      addressLine1: '1 State St',
+      city: 'Springfield',
+      firstName: 'Ada',
+      lastName: 'Customer',
+      postalCode: '60601',
+    })
     await expect(
       resolveFulfillment({
         customerId: other.id,

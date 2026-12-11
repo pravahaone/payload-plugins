@@ -7,7 +7,8 @@ import { buildConfig } from 'payload'
 
 import { locationPlugin } from '@pravahaone/payload-location'
 import { messagingPlugin } from '@pravahaone/payload-messaging'
-import { paymentPlugin, stripeAdapter } from '@pravahaone/payload-payment'
+import { paymentPlugin } from '@pravahaone/payload-payment'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import { donationPlugin } from '../src'
 
@@ -65,7 +66,7 @@ export default buildConfig({
         reconcilePayments: signedIn,
       },
       slugs: { media: 'pictures' as never, users: 'accounts' as never },
-      stripe: stripeAdapter({ secretKey: 'sk_test_fake' }),
+      processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
     }),
     locationPlugin({
       access: {

@@ -8,8 +8,8 @@ import {
   PAYMENT_PLUGIN_SLUG,
   registerAllocationTargets,
   registerRefunds,
-  registerStripeWebhooks,
 } from '@pravahaone/payload-payment'
+import { registerStripeWebhooks } from '@pravahaone/payload-payment/stripe'
 import {
   mergeTranslations,
   PLUGIN_ORDER,

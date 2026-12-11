@@ -6,7 +6,9 @@ import {
   giftYearOf,
   giftZoneOf,
   isDonationCurrency,
+  isOrganizationsOwn,
   isRecurringDonationStatus,
+  receiptingEntityIdOf,
 } from '../src/lib'
 
 describe('donation lib', () => {
@@ -32,5 +34,18 @@ describe('donation lib', () => {
     expect(giftZoneOf({ timeZone: undefined }, 'Europe/London')).toBe(
       'Europe/London',
     )
+  })
+
+  it('names the legal entity that receipts a gift', () => {
+    const byLocation = (location: unknown) =>
+      location === 2 ? '6' : location === undefined ? '5' : null
+    expect(receiptingEntityIdOf({ receiptingEntity: 7 }, byLocation)).toBe('7')
+    expect(receiptingEntityIdOf({ location: 2 }, byLocation)).toBe('6')
+    expect(receiptingEntityIdOf({}, byLocation)).toBe('5')
+    expect(receiptingEntityIdOf({ location: 3 }, byLocation)).toBeNull()
+    const fund = { location: 2, receiptedBy: 'donor-advised-fund' }
+    expect(isOrganizationsOwn(fund)).toBe(false)
+    expect(receiptingEntityIdOf(fund, byLocation)).toBeNull()
+    expect(isOrganizationsOwn({ receiptedBy: 'organization' })).toBe(true)
   })
 })

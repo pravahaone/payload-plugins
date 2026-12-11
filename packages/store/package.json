@@ -132,6 +132,8 @@
     "@pravahaone/payload-payment": "workspace:^",
     "@pravahaone/shared": "workspace:^",
     "jsbarcode": "^3.12.3",
+    "lib-address": "catalog:",
+    "libphonenumber-js": "catalog:",
     "qrcode": "catalog:",
     "stripe": "catalog:"
   },

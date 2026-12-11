@@ -1,19 +1,14 @@
 /*
  * Document types of the store module, resolved through Payload's
  * `GeneratedTypes` augmentation rather than a generated file of this
- * package: a site's `payload-types.ts` describes these collections
- * with whatever its other modules add, and the module's code must accept
- * exactly that shape. Inside this package, `dev/payload-types.ts` provides
- * the augmentation; in a site, its own generated types do; in a site
- * that has generated none, the fallbacks in `types.fallback.ts` stand in
- * (`ResolveDocument` and `ResolveGlobal`, below).
- *
+ * package (shared's `ResolveDocument` and `ResolveGlobal`): a site's
+ * generated types where it has them, `dev/payload-types.ts` inside this
+ * package, the fallbacks in `types.fallback.ts` where neither exists.
  * Types only: nothing here runs, and nothing here imports a file that does.
  */
-import type { GeneratedTypes } from 'payload'
+import type { ResolveDocument, ResolveGlobal } from '@pravahaone/shared/payload'
 
 import type {
-  AddressUntyped,
   CartUntyped,
   CategoryUntyped,
   CouponUntyped,
@@ -31,19 +26,7 @@ import type {
 } from './types.fallback'
 
 /** The site's generated type for a collection, or the module's fallback where it has none. */
-type ResolveDocument<Slug extends string, Fallback> = GeneratedTypes extends {
-  collections: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
-
 /** The site's generated type for a global, or the module's fallback where it has none. */
-type ResolveGlobal<Slug extends string, Fallback> = GeneratedTypes extends {
-  globals: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
-
 export type Product = ResolveDocument<'products', ProductUntyped>
 export type Variant = ResolveDocument<'variants', VariantUntyped>
 export type VariantType = ResolveDocument<'variantTypes', VariantTypeUntyped>
@@ -54,7 +37,6 @@ export type VariantOption = ResolveDocument<
 export type Cart = ResolveDocument<'carts', CartUntyped>
 export type Order = ResolveDocument<'orders', OrderUntyped>
 export type Transaction = ResolveDocument<'transactions', TransactionUntyped>
-export type Address = ResolveDocument<'addresses', AddressUntyped>
 export type ProductCollection = ResolveDocument<
   'product-collections',
   ProductCollectionUntyped

@@ -1,10 +1,36 @@
+import type { Payload } from 'payload'
+
+import {
+  formatMessage,
+  siteEmailContext,
+} from '@pravahaone/payload-messaging/server'
 import { idOf } from '@pravahaone/shared'
 
 import { orderNumberOf } from '../lib/orders'
 import type { Quote } from '../lib/pricing'
+import { storeMessages, type StoreMessages } from '../messages'
 import type { Cart, Coupon, Order } from '../types'
 
 export { orderNumberOf }
+
+/**
+ * Returns the order's line on Stripe's page, in the language of the page the
+ * customer came from: "Order", or "Order 1042" once it has a number. The
+ * app's name is a value the app's own wording may use.
+ */
+export const stripeLineOf = async (
+  payload: Payload,
+  locale: string,
+  number?: string,
+): Promise<string> => {
+  const { site } = await siteEmailContext(payload, locale)
+  const strings = ((await storeMessages(locale)) as StoreMessages).store
+    .checkout
+  return formatMessage(locale, number ? strings.numberedLine : strings.line, {
+    number: number ?? '',
+    site: site.name,
+  })
+}
 
 /** The `lines` group an order and its transaction carry, from a quote. */
 export type OrderLines = NonNullable<Order['lines']>

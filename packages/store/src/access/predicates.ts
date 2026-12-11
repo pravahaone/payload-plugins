@@ -14,8 +14,6 @@ import { publishedWhere } from '@pravahaone/shared/payload'
 import { storeOptions, type StoreAccess } from '../options'
 import type { Product } from '../types'
 
-export { isCustomerFieldLevel } from './is-customer'
-
 /** What a check needs of a request: whose it is, and the config whose permission answers. */
 type Req = Pick<PayloadRequest, 'payload' | 'user'>
 
@@ -95,9 +93,6 @@ const ownerOr =
 /** An order is read by its customer and by whoever manages orders. */
 const ordersOrOwn: Access = ownerOr('manageOrders', 'manageStoreSettings')
 
-/** A cart or a saved address is its customer's, and whoever manages the store's settings reads and corrects them all. */
-const customersOwn: Access = ownerOr('manageStoreSettings')
-
 /**
  * A cart is its customer's, a guest's by the secret the ecommerce plugin
  * handed them when they opened it (`?secret=`, or the request's context as
@@ -133,9 +128,6 @@ const cartCustomerFieldLevel: FieldAccess = ({ data, doc, req }) => {
     (had !== undefined && id === (had ? String(idOf(had as string)) : null))
   )
 }
-
-/** Any signed-in account may open a cart or save an address; the row is theirs from then on. */
-const signedIn: Access = ({ req }) => Boolean(req.user)
 
 /** The fields whoever manages the inventory may change on a product or a variant. */
 const STOCK_FIELDS: readonly string[] = ['inventoryByLocation']
@@ -245,28 +237,6 @@ export const asCatalogList =
         delete: canCatalog,
         read: anyone,
         update: canCatalog,
-      },
-    }
-  }
-
-/**
- * A cart or a saved address: opened by any signed-in account, then its
- * customer's alone, with whoever manages the store's settings reaching them all.
- * The same rule the ecommerce plugin composes from its `access` hooks,
- * written here so it is declared for what it is.
- */
-export const asCustomersOwn =
-  (override: Override): Override =>
-  (args) => {
-    const collection = override(args)
-    return {
-      ...collection,
-      access: {
-        ...collection.access,
-        create: signedIn,
-        delete: customersOwn,
-        read: customersOwn,
-        update: customersOwn,
       },
     }
   }

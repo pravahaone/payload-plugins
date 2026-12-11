@@ -151,6 +151,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'pickup.label': 'Pagar al recoger',
     'pickup.description':
       'Se paga al recoger el pedido: los pagos están en el pedido.',
+    'transactions.checkoutSessionID': 'ID de la sesión de Stripe Checkout',
     'users.cartDescription':
       'Los carritos de este usuario, mediante la relación `customer` propia del plugin. Solo lectura: los carritos se gestionan desde la tienda, nunca se editan aquí.',
     'locations.offersPickupDescription':

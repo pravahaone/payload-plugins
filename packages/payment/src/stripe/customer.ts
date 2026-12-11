@@ -1,7 +1,7 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import { paymentOptions } from '../options'
-import { stripeOf } from './adapter'
+import { stripeOf } from './client'
 
 type Account = {
   email?: null | string

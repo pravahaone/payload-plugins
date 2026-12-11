@@ -5,7 +5,7 @@
  */
 export { buildCategoryTree, type CategoryNode } from './category-tree'
 export { currencyFor } from './currency'
-export { returnedIntentOf, returnedPaymentOf } from './payment-return'
+export { returnedPaymentOf, returnedSessionOf } from './payment-return'
 export { priceFieldsOf, priceOf } from './price'
 export {
   checkoutPath,
@@ -27,4 +27,3 @@ export {
 export { PICKUP_PAYMENT_METHOD } from './hold'
 export { IDENTIFIER_TYPE_OPTIONS } from './identifiers'
 export { orderNumberOf } from './orders'
-export { paymentErrorKey } from './payment-errors'

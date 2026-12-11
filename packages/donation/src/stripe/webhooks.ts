@@ -4,17 +4,19 @@ import type { PayloadRequest, Where } from 'payload'
 import { email as checkEmail } from 'payload/shared'
 
 import {
-  adoptStripeCustomer,
   INCOMING_PAYMENTS_SLUG,
   recordIncomingPayments,
   recordRefund,
+} from '@pravahaone/payload-payment'
+import { formatAmount } from '@pravahaone/payload-payment/lib'
+import {
+  adoptStripeCustomer,
   stripePaidWith,
   stripeResourceMissing,
   type StripePaidWith,
   type StripeWebhookHandler,
   type StripeWebhookHandlers,
-} from '@pravahaone/payload-payment'
-import { formatAmount } from '@pravahaone/payload-payment/lib'
+} from '@pravahaone/payload-payment/stripe'
 import {
   formattingLocale,
   idOf,

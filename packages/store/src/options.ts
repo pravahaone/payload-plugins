@@ -50,7 +50,7 @@ export type StoreAccess = {
   manageProducts: Permission
   /** Changes the stock counts. */
   manageInventory: Permission
-  /** Manages the store's settings, coupons, shipping, and anyone's carts and addresses. */
+  /** Manages the store's settings, coupons, shipping, and anyone's carts. */
   manageStoreSettings: Permission
   /** Reads, fulfills, settles and refunds orders. */
   manageOrders: Permission
@@ -70,7 +70,7 @@ export type WeightUnit = 'g' | 'oz'
  * plugin beneath is not re-exposed; `overrides` reaches the store's own.
  */
 export type StoreOptions = {
-  /** Who works the store; a customer keeps their own carts, addresses and orders whatever it says. */
+  /** Who works the store; a customer keeps their own carts and orders whatever it says. */
   access: StoreAccess
   captcha?: {
     /**

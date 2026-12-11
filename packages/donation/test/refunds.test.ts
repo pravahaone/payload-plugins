@@ -4,10 +4,8 @@ import type { PayloadRequest } from 'payload'
 
 import { emailTheme } from '@pravahaone/payload-messaging/email'
 import { deliverEmail } from '@pravahaone/payload-messaging/server'
-import {
-  REFUND_STRIPE_WEBHOOKS,
-  registerRefunds,
-} from '@pravahaone/payload-payment'
+import { registerRefunds } from '@pravahaone/payload-payment'
+import { REFUND_STRIPE_WEBHOOKS } from '@pravahaone/payload-payment/stripe'
 import { derivePublicId } from '@pravahaone/shared/payload'
 
 import { sendReceiptEndpoint } from '../src/endpoints/send-receipt'
@@ -23,6 +21,10 @@ import {
   computeDonationVerificationCode,
 } from '../src/server/verification-code'
 import { donationRefunds } from '../src/stripe/refunds'
+
+/** The Stripe client the event is handled with, which the module reads an invoice through too. */
+let stripe: unknown
+vi.mock('../src/stripe/client', () => ({ getStripeClient: () => stripe }))
 
 vi.mock('@pravahaone/payload-messaging/server', async (original) => ({
   ...(await original<typeof import('@pravahaone/payload-messaging/server')>()),
@@ -111,8 +113,8 @@ const request = (over: Record<string, unknown> = {}): PayloadRequest => {
   registerRefunds(config as never, donationRefunds)
   // A booking the gift `pi_shared` was given beside.
   registerRefunds(config as never, {
-    find: async ({ paymentIntent }) =>
-      paymentIntent === 'pi_shared'
+    find: async ({ paymentId }) =>
+      paymentId === 'pi_shared'
         ? [
             {
               amount: 2000,
@@ -214,37 +216,39 @@ const deliver = (
   type: string,
   object: Record<string, unknown>,
   previous?: Record<string, unknown>,
-) =>
-  REFUND_STRIPE_WEBHOOKS[type]!({
+) => {
+  stripe = {
+    charges: {
+      retrieve: async (id: string) => {
+        if (unreachable) throw new Error('Stripe is unreachable')
+        const paymentIntent = id.slice('ch_'.length)
+        const paid = paidBy(paymentIntent)
+        return {
+          amount: paid,
+          amount_refunded: wentBack(paymentIntent),
+          refunded: wentBack(paymentIntent) === paid,
+          refunds: { data: refunds[paymentIntent], has_more: false },
+        }
+      },
+    },
+    disputes: {
+      retrieve: async () => {
+        if (unreachable) throw new Error('Stripe is unreachable')
+        return { ...object, status: disputeNow ?? object.status }
+      },
+    },
+    invoicePayments: invoices,
+  }
+  return REFUND_STRIPE_WEBHOOKS[type]!({
     event: {
       created: 1790870400,
       data: { object, ...(previous ? { previous_attributes: previous } : {}) },
       type,
     } as never,
     req: request(),
-    stripe: {
-      charges: {
-        retrieve: async (id: string) => {
-          if (unreachable) throw new Error('Stripe is unreachable')
-          const paymentIntent = id.slice('ch_'.length)
-          const paid = paidBy(paymentIntent)
-          return {
-            amount: paid,
-            amount_refunded: wentBack(paymentIntent),
-            refunded: wentBack(paymentIntent) === paid,
-            refunds: { data: refunds[paymentIntent], has_more: false },
-          }
-        },
-      },
-      disputes: {
-        retrieve: async () => {
-          if (unreachable) throw new Error('Stripe is unreachable')
-          return { ...object, status: disputeNow ?? object.status }
-        },
-      },
-      invoicePayments: invoices,
-    } as never,
+    stripe: stripe as never,
   })
+}
 
 /** `charge.refunded` for a payment of $10.00, as sent when `so` had gone back. */
 const chargeRefunded = (so: number, paymentIntent = 'pi_1') =>

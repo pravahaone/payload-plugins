@@ -8,6 +8,7 @@ import {
 
 import { idOf } from '@pravahaone/shared'
 
+import { isOrganizationsOwn, type DonationReceipt } from '../lib/receipt'
 import { readIssuerById, readIssuer } from '../server/issuer'
 import { readLegalEntity } from '../server/places'
 import { LEGAL_ENTITIES_SLUG } from '../slugs'
@@ -46,33 +47,10 @@ const OTHER_RECEIPTERS: Record<string, string> = {
   'giving-platform': 'a giving platform',
 }
 
-/** What of a donation says who receipts it; every part may be absent on an old row. */
-export type DonationReceipt = {
-  location?: unknown
-  receiptedBy?: null | string
-  receiptedByName?: null | string
-  receiptingEntity?: unknown
-}
-
-/** True if the organization itself receipts the donation. */
-export const isOrganizationsOwn = (donation: DonationReceipt): boolean =>
-  !donation.receiptedBy || donation.receiptedBy === 'organization'
-
 /**
- * The id of the legal entity that receipts a donation: the one entered, else
- * the donation's location's by `entityIdOf` (`readIssuersByLocation`). `null`
- * for a donation somebody else receipts, and on a site with no entity on file.
+ * Returns the legal entity that receipts a donation, as the record, by the
+ * rule of `receiptingEntityIdOf`.
  */
-export const receiptingEntityIdOf = (
-  donation: DonationReceipt,
-  entityIdOf: (location: unknown) => null | string,
-): null | string =>
-  isOrganizationsOwn(donation)
-    ? (idOf(donation.receiptingEntity)?.toString() ??
-      entityIdOf(donation.location))
-    : null
-
-/** The same, as the record, for one donation. */
 export const receiptingEntityOf = async (
   payload: Payload,
   donation: DonationReceipt,

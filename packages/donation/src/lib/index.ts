@@ -11,5 +11,10 @@ export {
   isRecurringDonationRunning,
   isRecurringDonationStatus,
 } from './recurring-status'
+export {
+  isOrganizationsOwn,
+  receiptingEntityIdOf,
+  type DonationReceipt,
+} from './receipt'
 export { STAMP_HEIGHT, STAMP_WIDTH } from './signature-stamp-dimensions'
 export { standingAmountOf } from './standing-amount'

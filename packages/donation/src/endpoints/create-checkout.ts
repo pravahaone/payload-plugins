@@ -2,8 +2,12 @@ import type Stripe from 'stripe'
 
 import type { Endpoint } from 'payload'
 
-import { ensureStripeCustomer } from '@pravahaone/payload-payment'
+import {
+  formatMessage,
+  siteEmailContext,
+} from '@pravahaone/payload-messaging/server'
 import { minorUnitsOf } from '@pravahaone/payload-payment/lib'
+import { ensureStripeCustomer } from '@pravahaone/payload-payment/stripe'
 import { isZoneName } from '@pravahaone/shared'
 import {
   readJsonBody,
@@ -14,6 +18,7 @@ import {
 
 import { coveredFeeOf } from '../lib/processing-fee'
 import { donationPath } from '../lib/routes'
+import { donationMessages, type DonationMessages } from '../messages'
 import { donationOptions } from '../options'
 import { readMainLocation } from '../server/places'
 import { processingFeeRates } from '../server/processing-fee'
@@ -137,10 +142,11 @@ export const createCheckoutEndpoint: Endpoint = {
         : undefined
     // None chosen is the main location's, said here too so every payment at
     // the processor names its location.
-    const donationLocation = places
-      ? (chosen?.slug ??
-        (await readMainLocation(req.payload, req).catch(() => null))?.slug)
-      : undefined
+    const main =
+      places && !chosen?.slug
+        ? await readMainLocation(req.payload, req).catch(() => null)
+        : null
+    const donationLocation = places ? (chosen?.slug ?? main?.slug) : undefined
     const donationFor: Record<string, string> = {
       paymentType: DONATION_PAYMENT_TYPE,
       ...(donationLocation ? { location: donationLocation } : {}),
@@ -174,14 +180,17 @@ export const createCheckoutEndpoint: Endpoint = {
       },
       quantity: 1,
     })
+    const lines = await lineNames(
+      req.payload,
+      locale,
+      chosen?.name ?? main?.name,
+    )
     const lineItems = [
       lineItem(
-        frequency === 'monthly' ? 'Monthly donation' : 'Donation',
+        frequency === 'monthly' ? lines.monthlyLine : lines.line,
         amount,
       ),
-      ...(coveredFee > 0
-        ? [lineItem('Toward processing fees', coveredFee)]
-        : []),
+      ...(coveredFee > 0 ? [lineItem(lines.feeLine, coveredFee)] : []),
     ]
 
     try {
@@ -218,6 +227,8 @@ export const createCheckoutEndpoint: Endpoint = {
           ...(isZoneName(body?.timeZone) ? { timeZone: body.timeZone } : {}),
         },
         mode: frequency === 'monthly' ? 'subscription' : 'payment',
+        // Stripe offers `donate` in payment mode only.
+        ...(frequency === 'monthly' ? {} : { submit_type: 'donate' as const }),
         ...(frequency === 'monthly'
           ? {
               subscription_data: {
@@ -250,4 +261,28 @@ export const createCheckoutEndpoint: Endpoint = {
       )
     }
   },
+}
+
+/**
+ * Returns the line names on Stripe's page, in the language of the page the
+ * donor came from, with the app's name and the location's name as values the
+ * wording may use.
+ */
+const lineNames = async (
+  payload: Parameters<typeof siteEmailContext>[0],
+  locale: string,
+  place: unknown,
+): Promise<DonationMessages['donation']['checkout']> => {
+  const { site } = await siteEmailContext(payload, locale)
+  const strings = ((await donationMessages(locale)) as DonationMessages)
+    .donation.checkout
+  const values = {
+    place: typeof place === 'string' ? place : '',
+    site: site.name,
+  }
+  return {
+    feeLine: formatMessage(locale, strings.feeLine, values),
+    line: formatMessage(locale, strings.line, values),
+    monthlyLine: formatMessage(locale, strings.monthlyLine, values),
+  }
 }

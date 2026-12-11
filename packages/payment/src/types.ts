@@ -4,7 +4,7 @@
  * them (`dev/payload-types.ts` inside this package), the fallbacks in
  * `types.fallback.ts` where not. Types only: nothing here runs.
  */
-import type { GeneratedTypes } from 'payload'
+import type { ResolveDocument, ResolveGlobal } from '@pravahaone/shared/payload'
 
 import type {
   IncomingPaymentUntyped,
@@ -13,18 +13,6 @@ import type {
   PaymentReportUntyped,
   UserUntyped,
 } from './types.fallback'
-
-type ResolveDocument<Slug extends string, Fallback> = GeneratedTypes extends {
-  collections: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
-
-type ResolveGlobal<Slug extends string, Fallback> = GeneratedTypes extends {
-  globals: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
 
 /** A payment in the inbox, waiting to be allocated. */
 export type IncomingPayment = ResolveDocument<

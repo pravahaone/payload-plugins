@@ -8,7 +8,7 @@ import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import { mainLocationOf } from '@pravahaone/payload-location'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import { REFUND_STRIPE_WEBHOOKS } from '@pravahaone/payload-payment'
+import { REFUND_STRIPE_WEBHOOKS } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/payload.config'
 import { cancelOrderEndpoint } from '../../src/endpoints/orders'
@@ -23,7 +23,9 @@ import {
   remindStaff,
   storeStripe,
 } from '../../src/payments/hold'
+import { orderNumberOf } from '../../src/payments/lines'
 import { confirmPayAgain, openPayAgain } from '../../src/payments/pay-again'
+import { storeStripeAdapter } from '../../src/payments/stripe'
 import { STORE_STRIPE_WEBHOOKS } from '../../src/payments/webhooks'
 import { resolveBuyer } from '../../src/server/buyer'
 import type { Order, Transaction } from '../../src/types'
@@ -47,11 +49,51 @@ type Mail = { subject: string; text: string; to: string }
 const calls: string[] = []
 let declineCapture = false
 let captureUnanswered = false
+let sessionsUnanswered = false
+/** The old page is paid just as a new checkout closes it: Stripe refuses to expire it. */
+let paidAsItCloses = false
 let capturedBefore = false
 let intents = 0
 const fakeIntents = new Map<string, Record<string, unknown>>()
+let sessions = 0
+const fakeSessions = new Map<string, Record<string, unknown>>()
+/** Stripe's Checkout sessions, as the fake answers them. */
+const fakeSessionsApi = {
+  create: async (params: Record<string, unknown>) => {
+    const id = `cs_test_${stamp}_${++sessions}`
+    const session = {
+      ...params,
+      id,
+      payment_intent: null,
+      status: 'open',
+      url: `https://checkout.stripe.com/c/pay/${id}`,
+    }
+    fakeSessions.set(id, session)
+    calls.push(`session:${id}`)
+    return session
+  },
+  expire: async (id: string) => {
+    calls.push(`expire:${id}`)
+    if (paidAsItCloses) {
+      Object.assign(fakeSessions.get(id) ?? {}, { status: 'complete' })
+      throw Object.assign(new Error('This session is complete.'), {
+        type: 'StripeInvalidRequestError',
+      })
+    }
+    return Object.assign(fakeSessions.get(id) ?? { id }, { status: 'expired' })
+  },
+  retrieve: async (id: string) => {
+    if (sessionsUnanswered) {
+      throw Object.assign(new Error('Request timed out'), {
+        type: 'StripeConnectionError',
+      })
+    }
+    return fakeSessions.get(id) ?? null
+  },
+}
 const fakeStripe = {
   charges: { retrieve: async () => null },
+  checkout: { sessions: fakeSessionsApi },
   paymentIntents: {
     cancel: async (id: string) => {
       calls.push(`cancel:${id}`)
@@ -76,24 +118,6 @@ const fakeStripe = {
         )
       }
       return { id, status: 'succeeded' }
-    },
-    create: async (params: {
-      amount: number
-      metadata?: Record<string, string>
-      allowed_payment_method_types?: string[]
-    }) => {
-      const id = `pi_again_${stamp}_${++intents}`
-      const intent = {
-        amount: params.amount,
-        metadata: params.metadata,
-        allowed_payment_method_types: params.allowed_payment_method_types,
-        client_secret: `${id}_secret`,
-        id,
-        status: 'requires_payment_method',
-      }
-      fakeIntents.set(id, intent)
-      calls.push(`create:${id}`)
-      return intent
     },
     retrieve: async (id: string) =>
       fakeIntents.get(id) ?? {
@@ -189,6 +213,28 @@ const readTransaction = (id: number | string) =>
     id,
     overrideAccess: true,
   }) as Promise<Transaction>
+
+/** The session a Stripe Checkout page is for, from its address. */
+const sessionIdOf = (url: string) => url.split('/').at(-1)!
+
+/** The customer pays on Stripe's page: the session completes with an intent in `status`. */
+const paySession = (id: string, status: string) => {
+  const session = fakeSessions.get(id)!
+  const [line] = session.line_items as {
+    price_data: { unit_amount: number }
+  }[]
+  const intent = {
+    amount: line!.price_data.unit_amount,
+    currency: 'usd',
+    id: `pi_session_${stamp}_${++intents}`,
+    latest_charge: null,
+    metadata: (session.payment_intent_data as { metadata: object }).metadata,
+    status,
+  }
+  fakeIntents.set(intent.id, intent)
+  Object.assign(session, { payment_intent: intent, status: 'complete' })
+  return intent
+}
 
 /** A hold placed for a customer: the transaction Stripe confirmed, recorded as an order. */
 const placeHold = async (customer: User) => {
@@ -417,7 +463,7 @@ describe('the capture', () => {
 
   it('that declines leaves the order unpaid, refuses the shipment, and is paid again from the account', async () => {
     const customer = await createUser(['member'])
-    const { intentId, order, transaction } = await placeHold(customer)
+    const { order, transaction } = await placeHold(customer)
     const before = mails().length
     declineCapture = true
     try {
@@ -460,44 +506,56 @@ describe('the capture', () => {
       /no longer/,
     )
 
-    // Paying again: a new intent, charged at once, on a second transaction.
+    // Paying again: a Checkout page, charged at once, on a second
+    // transaction, coming back to the member's orders.
     const req = await createPayloadRequest({ user: customer as never, payload })
-    const opened = await openPayAgain({ order: declined, req })
-    expect(opened.paymentIntentID).toMatch(/^pi_again_/)
-    expect(opened.paymentIntentID).not.toBe(intentId)
+    const opened = await openPayAgain({ locale: 'en', order: declined, req })
+    const sessionId = sessionIdOf(opened.url)
+    const session = fakeSessions.get(sessionId)!
     // The payment says what it is and whose revenue, for the back office's
     // split: a shipped order is the main location's.
     const main = await mainLocationOf(payload)
-    expect(fakeIntents.get(opened.paymentIntentID)?.metadata).toEqual({
+    expect(session.metadata).toEqual({
       customer: expect.any(String),
       fulfillment: 'ship',
       orderID: String(order.id),
       paymentType: 'store',
+      transactionID: expect.any(String),
       ...(main?.slug ? { location: main.slug } : {}),
     })
+    expect(
+      (session.payment_intent_data as { metadata: object }).metadata,
+    ).toEqual(session.metadata)
     // A card alone: a debit that settles days later would outlive the order.
+    expect(session.allowed_payment_method_types).toEqual(['card'])
+    // Stripe's page names the order by its number, in the page's language.
     expect(
-      fakeIntents.get(opened.paymentIntentID)?.allowed_payment_method_types,
-    ).toEqual(['card'])
-    // Opened again before it is paid, the same intent is shown.
+      (session.line_items as { price_data: { product_data: object } }[])[0]!
+        .price_data.product_data,
+    ).toEqual({ name: `Order ${orderNumberOf(order.id)}` })
+    expect(session.success_url).toBe(
+      `${payload.config.serverURL}/en/account/orders?pay-again=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
+    )
+    // Opened again before it is paid, the same page is shown.
     expect(
-      (await openPayAgain({ order: await readOrder(order.id), req }))
-        .paymentIntentID,
-    ).toBe(opened.paymentIntentID)
+      (
+        await openPayAgain({
+          locale: 'en',
+          order: await readOrder(order.id),
+          req,
+        })
+      ).url,
+    ).toBe(opened.url)
     const withSecond = await readOrder(order.id)
     expect(withSecond.transactions).toHaveLength(2)
 
-    fakeIntents.set(opened.paymentIntentID, {
-      id: opened.paymentIntentID,
-      latest_charge: null,
-      status: 'succeeded',
-    })
+    const again = paySession(sessionId, 'succeeded')
     const at = mails().length
     expect(
       await confirmPayAgain({
         order: withSecond,
-        paymentIntentId: opened.paymentIntentID,
         req: await createPayloadRequest({ user: customer as never, payload }),
+        sessionId,
       }),
     ).toBe('paid')
     const paid = await readOrder(order.id)
@@ -505,10 +563,20 @@ describe('the capture', () => {
     expect(paid.payment?.payAgainBy).toBeFalsy()
     expect(mailsTo(customer.email, at)[0]?.subject).toMatch(/is paid/)
     expect(mailsTo(admin.email, at)[0]?.subject).toMatch(/paid again/)
+    const second = await readTransaction(
+      withSecond.transactions!.at(-1) as never,
+    )
+    expect(second.stripe?.paymentIntentID).toBe(again.id)
     // The webhook for the same payment adds nothing.
     await STORE_STRIPE_WEBHOOKS['payment_intent.succeeded']!({
       event: {
-        data: { object: { id: opened.paymentIntentID, status: 'succeeded' } },
+        data: {
+          object: {
+            id: again.id,
+            metadata: again.metadata,
+            status: 'succeeded',
+          },
+        },
       } as never,
       req: await createPayloadRequest({ payload }),
       stripe: fakeStripe,
@@ -587,18 +655,25 @@ describe('the capture', () => {
     }
     // A payment opened to pay it again, and made: the order waits for its webhook.
     const req = await createPayloadRequest({ user: customer as never, payload })
-    const opened = await openPayAgain({ order: await readOrder(order.id), req })
-    const intent = fakeIntents.get(opened.paymentIntentID)!
-    intent.status = 'succeeded'
+    const opened = await openPayAgain({
+      locale: 'en',
+      order: await readOrder(order.id),
+      req,
+    })
+    const sessionId = sessionIdOf(opened.url)
+    const intent = paySession(sessionId, 'succeeded')
     expect(await lapseOrder(payload, String(order.id))).toBe('skipped')
     expect((await readOrder(order.id)).status).not.toBe('cancelled')
 
-    // Not made: it is cancelled before the order lapses.
-    intent.status = 'requires_payment_method'
+    // Not made: its page is closed before the order lapses.
+    Object.assign(fakeSessions.get(sessionId)!, {
+      payment_intent: null,
+      status: 'open',
+    })
     calls.length = 0
     const before = mails().length
     expect(await lapseOrder(payload, String(order.id))).toBe('lapsed')
-    expect(calls).toEqual([`cancel:${opened.paymentIntentID}`])
+    expect(calls).toEqual([`expire:${sessionId}`])
     const transactionId = (await readOrder(order.id)).transactions!.at(-1)!
     expect((await readTransaction(transactionId as never)).status).toBe(
       'cancelled',
@@ -616,8 +691,9 @@ describe('the capture', () => {
               amount: intent.amount,
               amount_received: intent.amount,
               currency: 'usd',
-              id: opened.paymentIntentID,
+              id: intent.id,
               latest_charge: null,
+              metadata: intent.metadata,
               status: 'succeeded',
             },
           },
@@ -630,7 +706,7 @@ describe('the capture', () => {
       collection: 'incoming-payments',
       depth: 0,
       overrideAccess: true,
-      where: { reference: { equals: opened.paymentIntentID } },
+      where: { reference: { equals: intent.id } },
     })
     expect(raised.docs).toMatchObject([{ amount: intent.amount }])
     expect((await readOrder(order.id)).status).toBe('cancelled')
@@ -849,6 +925,106 @@ describe("Stripe's word", () => {
   })
 })
 
+describe("the checkout's payment", () => {
+  it('opens a Stripe Checkout page that holds the total, and a second start closes the first', async () => {
+    const location = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Desk ${stamp}`,
+        offersPickup: true,
+      } as never,
+      overrideAccess: true,
+    })
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: product.id, quantity: 1 }] } as never,
+      overrideAccess: true,
+    })
+    const buyer = `buyer-${stamp}@example.test`
+    const initiate = async () => {
+      const req = await createPayloadRequest({ payload })
+      req.data = {
+        customerEmail: buyer,
+        fulfillment: {
+          method: 'pickup',
+          pickupLocationId: String(location.id),
+        },
+        locale: 'es',
+      }
+      return (await storeStripeAdapter('USD').initiatePayment({
+        data: { cart },
+        req,
+        transactionsSlug: 'transactions',
+      } as never)) as unknown as { sessionID: string; url: string }
+    }
+
+    const first = await initiate()
+    const session = fakeSessions.get(first.sessionID)!
+    expect(first.url).toBe(session.url)
+    expect(session).toMatchObject({
+      customer_email: buyer,
+      mode: 'payment',
+      payment_intent_data: { capture_method: 'manual' },
+      success_url: `${payload.config.serverURL}/es/store/checkout?session_id={CHECKOUT_SESSION_ID}`,
+    })
+    const { transactionID } = session.metadata as { transactionID: string }
+    const transaction = await readTransaction(transactionID)
+    expect(transaction).toMatchObject({
+      status: 'pending',
+      stripe: { checkoutSessionID: first.sessionID },
+    })
+    const [line] = session.line_items as {
+      price_data: { product_data: { name: string }; unit_amount: number }
+    }[]
+    expect(line!.price_data.unit_amount).toBe(transaction.amount)
+    // Stripe's page names the line in the language the checkout was in.
+    expect(line!.price_data.product_data.name).toBe('Pedido')
+
+    // Back from Stripe's page, the customer starts again: the same
+    // transaction, a new page, and the first one closed.
+    calls.length = 0
+    const second = await initiate()
+    // A page paid just as a new start closes it keeps its transaction, and
+    // the new page takes a new one.
+    paidAsItCloses = true
+    const third = await initiate().finally(() => {
+      paidAsItCloses = false
+    })
+    const thirdTransaction = (
+      fakeSessions.get(third.sessionID)!.metadata as { transactionID: string }
+    ).transactionID
+    expect(thirdTransaction).not.toBe(transactionID)
+    expect(
+      (await readTransaction(transactionID)).stripe?.checkoutSessionID,
+    ).toBe(second.sessionID)
+    expect(second.sessionID).not.toBe(first.sessionID)
+    expect(calls).toContain(`expire:${first.sessionID}`)
+    expect(
+      (
+        fakeSessions.get(second.sessionID)!.metadata as {
+          transactionID: string
+        }
+      ).transactionID,
+    ).toBe(transactionID)
+    expect(
+      (await readTransaction(transactionID)).stripe?.checkoutSessionID,
+    ).toBe(second.sessionID)
+
+    // Stripe cannot say whether the open page was paid: nothing is
+    // changed, and the customer is asked to try again.
+    sessionsUnanswered = true
+    try {
+      await expect(initiate()).rejects.toMatchObject({ status: 502 })
+    } finally {
+      sessionsUnanswered = false
+    }
+    expect(
+      (await readTransaction(transactionID)).stripe?.checkoutSessionID,
+    ).toBe(second.sessionID)
+  })
+})
+
 describe("the browser's confirm", () => {
   it("is the plugin's route with the store's handler: the hold recorded once as the customer's own, anyone else refused", async () => {
     const customer = await createUser(['member'])
@@ -867,14 +1043,6 @@ describe("the browser's confirm", () => {
       } as never,
       overrideAccess: true,
     })
-    const intentId = `pi_confirm_${stamp}_${++intents}`
-    fakeIntents.set(intentId, {
-      amount: 2400,
-      currency: 'usd',
-      id: intentId,
-      latest_charge: null,
-      status: 'requires_capture',
-    })
     const transaction = (await payload.create({
       collection: 'transactions',
       data: {
@@ -888,28 +1056,49 @@ describe("the browser's confirm", () => {
         lines: { subtotal: 2000, total: 2400 },
         paymentMethod: 'stripe',
         status: 'pending',
-        stripe: { customerID: 'cus_test', paymentIntentID: intentId },
+        stripe: { customerID: 'cus_test' },
       } as never,
       overrideAccess: true,
     })) as Transaction
+    const { id: sessionId } = await fakeSessionsApi.create({
+      line_items: [{ price_data: { unit_amount: 2400 } }],
+      payment_intent_data: {
+        metadata: {
+          paymentType: 'store',
+          transactionID: String(transaction.id),
+        },
+      },
+    })
+    await payload.update({
+      collection: 'transactions',
+      data: { stripe: { checkoutSessionID: sessionId } } as never,
+      id: transaction.id,
+      overrideAccess: true,
+    })
 
     const call = async (user: null | User) => {
       const req = await createPayloadRequest({
         user: (user ?? undefined) as never,
         payload,
       })
-      req.data = { paymentIntentID: intentId }
+      req.data = { sessionID: sessionId }
       const response = (await route!.handler(req)) as Response
       return { body: await response.json(), status: response.status }
     }
     expect((await call(null)).status).toBe(404)
     expect((await call(other)).status).toBe(404)
+    // Back from Stripe's page before paying, nothing is recorded.
+    expect((await call(customer)).status).toBe(402)
+    const intent = paySession(sessionId, 'requires_capture')
     const confirmed = await call(customer)
     expect(confirmed.status).toBe(200)
     expect(String(confirmed.body.transactionID)).toBe(String(transaction.id))
     const order = await readOrder(confirmed.body.orderID)
     expect(order.payment?.status).toBe('authorized')
-    expect((await readTransaction(transaction.id)).status).toBe('pending')
+    expect(await readTransaction(transaction.id)).toMatchObject({
+      status: 'pending',
+      stripe: { checkoutSessionID: sessionId, paymentIntentID: intent.id },
+    })
     // Confirmed again, the same order answers.
     expect(String((await call(customer)).body.orderID)).toBe(String(order.id))
   })
@@ -925,16 +1114,8 @@ describe("the browser's confirm", () => {
       data: { items: [{ product: product.id, quantity: 1 }] } as never,
       overrideAccess: true,
     })) as { id: string; secret: string }
-    const intentId = `pi_guest_${stamp}_${++intents}`
-    fakeIntents.set(intentId, {
-      amount: 2400,
-      currency: 'usd',
-      id: intentId,
-      latest_charge: null,
-      status: 'requires_capture',
-    })
     const guestEmail = `guest-${stamp}@example.test`
-    await payload.create({
+    const transaction = await payload.create({
       collection: 'transactions',
       data: {
         amount: 2400,
@@ -950,13 +1131,38 @@ describe("the browser's confirm", () => {
         paymentMethod: 'stripe',
         preferredLocale: 'es',
         status: 'pending',
-        stripe: { paymentIntentID: intentId },
       } as never,
       overrideAccess: true,
     })
+    const { id: sessionId } = await fakeSessionsApi.create({
+      line_items: [{ price_data: { unit_amount: 2400 } }],
+      payment_intent_data: {
+        metadata: {
+          paymentType: 'store',
+          transactionID: String(transaction.id),
+        },
+      },
+    })
+    await payload.update({
+      collection: 'transactions',
+      data: { stripe: { checkoutSessionID: sessionId } } as never,
+      id: transaction.id,
+      overrideAccess: true,
+    })
+    // Stripe's word on the hold, by the intent's metadata, records the
+    // order before the guest is back on the site.
+    const intent = paySession(sessionId, 'requires_capture')
+    await STORE_STRIPE_WEBHOOKS['payment_intent.amount_capturable_updated']!({
+      event: { data: { object: intent } } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: fakeStripe,
+    })
+    const recorded = await readTransaction(transaction.id)
+    expect(recorded.order).toBeTruthy()
+    expect(recorded.stripe?.paymentIntentID).toBe(intent.id)
     const confirm = async (secret?: string) => {
       const req = await createPayloadRequest({ payload })
-      req.data = { paymentIntentID: intentId, ...(secret ? { secret } : {}) }
+      req.data = { sessionID: sessionId, ...(secret ? { secret } : {}) }
       const response = (await route.handler(req)) as Response
       return { body: await response.json(), status: response.status }
     }
@@ -965,6 +1171,7 @@ describe("the browser's confirm", () => {
     const placed = await confirm(cart.secret)
     expect(placed.status).toBe(200)
     expect(placed.body.orderKey).toEqual(expect.any(String))
+    expect(String(placed.body.orderID)).toBe(String(recorded.order))
     const order = await readOrder(placed.body.orderID)
     expect(order).toMatchObject({
       customerEmail: guestEmail,

@@ -7,6 +7,7 @@ import {
 } from 'payload'
 
 import { idOf, isZoneName, siteZoneOf } from '@pravahaone/shared'
+import { instantInZone } from '@pravahaone/shared/zones'
 
 import { donationOptions } from '../options'
 import { readMainLocation } from '../server/places'
@@ -134,6 +135,56 @@ export const zoneWhereGiven: CollectionBeforeValidateHook<Donation> = async ({
   return {
     ...data,
     timeZone: await zoneOfPlace(req, data.location ?? originalDoc?.location),
+  }
+}
+
+/**
+ * A date that stands for a day with no time of its own: Payload's day
+ * picker sends the picked day at 12:00 UTC, or at 11:30 or 11:15 UTC from
+ * a browser on a half- or quarter-hour zone (it drops the fraction of the
+ * hour), and a bank export's posting day arrives at 12:00 UTC.
+ */
+const NOON_UTC_DAY = /^(\d{4}-\d{2}-\d{2})T(?:12:00|11:30|11:15):00\.000Z$/
+
+/** The day a date written as a day stands for; nothing for a time of day. */
+const writtenDayOf = (value: unknown): null | string => {
+  if (typeof value !== 'string' && !(value instanceof Date)) return null
+  const at = new Date(value)
+  if (Number.isNaN(at.getTime())) return null
+  return NOON_UTC_DAY.exec(at.toISOString())?.[1] ?? null
+}
+
+/**
+ * A day written for a gift, typed in the panel or posted in a bank export,
+ * is stored as noon on that day in the gift's zone (`zoneWhereGiven`, which
+ * runs first). Kept at noon UTC, it is already the next day east of
+ * UTC+12, and the next tax year on 31 December. A day left as it was, and
+ * the processor's own record of a charge, are not moved.
+ */
+export const dayWhereGiven: CollectionBeforeValidateHook<Donation> = async ({
+  data,
+  operation,
+  originalDoc,
+  req,
+}) => {
+  if (!data || (operation === 'create' && data.processorReference)) return data
+  const day = writtenDayOf(data.donatedAt)
+  if (!day) return data
+  if (
+    originalDoc?.donatedAt &&
+    new Date(originalDoc.donatedAt).getTime() ===
+      new Date(data.donatedAt!).getTime()
+  ) {
+    return data
+  }
+  const zone = isZoneName(data.timeZone)
+    ? data.timeZone
+    : isZoneName(originalDoc?.timeZone)
+      ? originalDoc.timeZone
+      : await zoneOfPlace(req, data.location ?? originalDoc?.location)
+  return {
+    ...data,
+    donatedAt: instantInZone(day, '12:00', zone).toISOString(),
   }
 }
 

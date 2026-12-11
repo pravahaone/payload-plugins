@@ -37,7 +37,7 @@ export type Payee = {
 }
 
 /**
- * The plugin's options, set by the site: the processor
+ * The plugin's options, set by the site: each processor
  * is an adapter carrying its own keys, which a site builds from wherever it
  * keeps them.
  */
@@ -77,10 +77,11 @@ export type PaymentOptions = {
   /** The accounts that pay and hold the processor's customer, and the uploads a Zelle code's image is. */
   slugs?: { media?: CollectionSlug; users?: CollectionSlug }
   /**
-   * The card processor, `stripeAdapter({ secretKey, webhookSecret, … })`;
-   * absent, nothing charges and the webhook route is not mounted.
+   * The payment processors, `[stripeAdapter({ secretKey, webhookSecret, … })]`,
+   * each listed once; none, and nothing charges and the webhook route is
+   * not mounted.
    */
-  stripe?: StripeAdapter
+  processors?: StripeAdapter[]
 }
 
 /** Every option with its default applied. */
@@ -95,8 +96,8 @@ export type ResolvedPaymentOptions = {
   currency: string
   overrides: NonNullable<PaymentOptions['overrides']>
   payee: PaymentOptions['payee']
+  processors: readonly StripeAdapter[]
   slugs: { media: CollectionSlug; users: CollectionSlug }
-  stripe: StripeAdapter | undefined
 }
 
 const currencyCodeOf = (code: string | undefined): string => {
@@ -118,6 +119,22 @@ const businessDaysOf = (days: number | undefined): number => {
     )
   }
   return days
+}
+
+/** The processors as listed; one listed twice is refused at boot. */
+const processorsOf = (
+  listed: readonly StripeAdapter[] = [],
+): readonly StripeAdapter[] => {
+  const names = new Set<string>()
+  for (const { name } of listed) {
+    if (names.has(name)) {
+      throw new Error(
+        `payment: processors lists ${name} more than once. List each processor once.`,
+      )
+    }
+    names.add(name)
+  }
+  return listed
 }
 
 /**
@@ -165,11 +182,11 @@ export const resolvePaymentOptions = (
   currency: currencyCodeOf(options.currency),
   overrides: options.overrides ?? {},
   payee: options.payee,
+  processors: processorsOf(options.processors),
   slugs: {
     media: options.slugs?.media ?? ('media' as CollectionSlug),
     users: options.slugs?.users ?? 'users',
   },
-  stripe: options.stripe,
 })
 
 const KEY = 'pravaha.payment'

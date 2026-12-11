@@ -629,7 +629,7 @@ describe('an erased member', () => {
     })
     const del = vi.fn(async () => ({ deleted: true }))
     const client = vi
-      .spyOn(paymentOptions(payload).stripe!, 'client')
+      .spyOn(paymentOptions(payload).processors[0]!, 'client')
       .mockReturnValue({ customers: { del } } as never)
     try {
       await payload.update({
@@ -653,6 +653,54 @@ describe('an erased member', () => {
       collection: 'payer-pairings',
       overrideAccess: true,
       where: { member: { equals: erasable.id } },
+    })
+    expect(pairings.totalDocs).toBe(0)
+  })
+})
+
+describe('a deleted member', () => {
+  it('loses the pairings of their name and the customer Stripe keeps for them, as an erased one does', async () => {
+    const deletable = (await payload.create({
+      collection: 'users',
+      data: {
+        email: 'inbox-deleted@example.org',
+        password: 'inbox-password-1',
+      },
+      overrideAccess: true,
+    })) as { id: string }
+    await payload.db.updateOne({
+      collection: 'users',
+      data: { stripeCustomerId: 'cus_deleted' },
+      id: deletable.id,
+    })
+    await payload.create({
+      collection: 'payer-pairings',
+      data: {
+        identity: 'zelle:deleted member',
+        label: 'DELETED MEMBER',
+        member: deletable.id,
+        method: 'zelle',
+      },
+      overrideAccess: true,
+    })
+    const del = vi.fn(async () => ({ deleted: true }))
+    const client = vi
+      .spyOn(paymentOptions(payload).processors[0]!, 'client')
+      .mockReturnValue({ customers: { del } } as never)
+    try {
+      await payload.delete({
+        collection: 'users',
+        id: deletable.id,
+        overrideAccess: true,
+      })
+    } finally {
+      client.mockRestore()
+    }
+    expect(del).toHaveBeenCalledWith('cus_deleted')
+    const pairings = await payload.count({
+      collection: 'payer-pairings',
+      overrideAccess: true,
+      where: { identity: { equals: 'zelle:deleted member' } },
     })
     expect(pairings.totalDocs).toBe(0)
   })

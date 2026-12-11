@@ -296,7 +296,8 @@
         "aboveMaximum": "Choose an amount of at most {amount}.",
         "amountNeeded": "Choose an amount.",
         "belowMinimum": "Choose an amount of at least {amount}.",
-        "notSet": "This price has not been set yet."
+        "notSet": "This price has not been set yet.",
+        "wholeUnits": "Choose a whole amount, with nothing after the decimal point."
       }
     },
     "stays": {
@@ -512,6 +513,7 @@
       "amountNeeded": "Choose an amount.",
       "amountTooHigh": "That amount is above the most this price allows.",
       "amountTooLow": "That amount is below the least this price allows.",
+      "wholeUnits": "This currency is paid in whole units only. Choose an amount with nothing after the decimal point.",
       "bookingNotFound": "That booking could not be found.",
       "cancelOnlyHere": "Only a cancellation can be made here. Change your party or your sessions from your registrations page.",
       "checkInAfterFirstSession": "Arrive no later than the day of the first session you attend.",

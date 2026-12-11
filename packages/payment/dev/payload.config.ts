@@ -6,7 +6,8 @@ import { buildConfig } from 'payload'
 
 import { messagingPlugin } from '@pravahaone/payload-messaging'
 
-import { paymentPlugin, stripeAdapter, stripeBankFeed } from '../src'
+import { paymentPlugin } from '../src'
+import { stripeAdapter, stripeBankFeed } from '../src/stripe'
 import { EXAMPLE_BANK } from './bank'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -74,10 +75,12 @@ export default buildConfig({
         feed: stripeBankFeed({ profile: EXAMPLE_BANK }),
         profiles: [EXAMPLE_BANK],
       },
-      stripe: stripeAdapter({
-        secretKey: 'sk_test_fake',
-        webhookSecret: 'whsec_fake',
-      }),
+      processors: [
+        stripeAdapter({
+          secretKey: 'sk_test_fake',
+          webhookSecret: 'whsec_fake',
+        }),
+      ],
     }),
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-payment-dev',

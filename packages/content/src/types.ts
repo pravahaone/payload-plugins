@@ -1,13 +1,16 @@
-/*
- * Document types of the content module, resolved through Payload's
- * `GeneratedTypes` augmentation: a site's generated types where it has
- * them, with whatever its other modules add, `dev/payload-types.ts` inside
- * this package, the fallbacks in `types.fallback.ts` where neither exists
- * (`ResolveDocument`/`ResolveGlobal` below). The block
- * and hero types are read off whichever won. Types only: nothing here runs.
+/**
+ * The plugin's document types, resolved through Payload's `GeneratedTypes`
+ * augmentation (shared's `ResolveDocument` and `ResolveGlobal`): the app's
+ * generated types where it has them, `dev/payload-types.ts` inside this
+ * package, else the fallbacks in `types.fallback.ts`. The block and hero
+ * types are read off whichever applies.
+ *
+ * @packageDocumentation
  */
 import type { FormSubmission } from '@payloadcms/plugin-form-builder/types'
-import type { TypeWithID, GeneratedTypes } from 'payload'
+import type { TypeWithID } from 'payload'
+
+import type { ResolveDocument, ResolveGlobal } from '@pravahaone/shared/payload'
 
 import type {
   AlbumPhotoUntyped,
@@ -26,18 +29,6 @@ import type {
   TimelineEntryUntyped,
   TagUntyped,
 } from './types.fallback'
-
-type ResolveDocument<Slug extends string, Fallback> = GeneratedTypes extends {
-  collections: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
-
-type ResolveGlobal<Slug extends string, Fallback> = GeneratedTypes extends {
-  globals: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
 
 export type Page = ResolveDocument<'pages', PageUntyped>
 export type Post = ResolveDocument<'posts', PostUntyped>

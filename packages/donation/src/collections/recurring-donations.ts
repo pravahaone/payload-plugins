@@ -84,7 +84,6 @@ export const recurringDonations = ({
       unique: true,
       index: true,
       admin: {
-        condition: (data) => data?.processor === 'stripe',
         description: tr(
           'donation:recurringDonations.processorReferenceDescription',
         ),

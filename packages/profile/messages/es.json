@@ -438,7 +438,9 @@
         "noCountry": "Ningún país coincide.",
         "optional": "{label} (opcional)",
         "noMatch": "No hay coincidencias.",
-        "required": "Hace falta para una dirección en {country}."
+        "required": "Hace falta para una dirección en {country}.",
+        "label": "Etiqueta",
+        "labelPlaceholder": "Casa"
       },
       "form": {
         "failed": "No se pudo guardar esa dirección.",

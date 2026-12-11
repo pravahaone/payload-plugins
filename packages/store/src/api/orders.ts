@@ -102,25 +102,23 @@ export const cancelOrder = (
 
 /**
  * Open the payment a customer makes again after their hold declined, a
- * guest by its link's `key`; the answer is what the card form needs.
+ * guest by its link's `key`; the answer is the Stripe page to go to, which
+ * returns to the order in `locale`.
  */
 export const payAgain = (
   orderId: number | string,
+  locale: string,
   key?: string,
-): Promise<Outcome<{ clientSecret?: string; paymentIntentID?: string }>> =>
-  send(
-    `/${ORDERS_SLUG}/${orderId}/pay-again`,
-    'POST',
-    key ? { key } : undefined,
-  )
+): Promise<Outcome<{ url?: string }>> =>
+  send(`/${ORDERS_SLUG}/${orderId}/pay-again`, 'POST', { key, locale })
 
 /**
- * Report the payment made again, by the intent the card form confirmed;
- * the server checks it with the processor and records it once.
+ * Reports the payment made again, by the Checkout session Stripe's page
+ * returned with; the server checks it with Stripe and records it once.
  */
 export const markPaid = (
   orderId: number | string,
-  paymentIntentID: string,
+  sessionID: string,
   key?: string,
 ): Promise<Outcome<{ outcome: string }>> =>
-  send(`/${ORDERS_SLUG}/${orderId}/paid`, 'POST', { key, paymentIntentID })
+  send(`/${ORDERS_SLUG}/${orderId}/paid`, 'POST', { key, sessionID })

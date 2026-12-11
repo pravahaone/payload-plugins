@@ -154,6 +154,8 @@ catalogs:
     react-dom: ^19.3.1
     # Payload's transformer-sharp pins 0.35.5, so a site may have that one.
     sharp: ^0.35.5
+    # The Stripe adapter's SDK, which a site installs when it charges through Stripe.
+    stripe: ^23.3.0
     tailwindcss: ^4.3.3
   # Payload is pinned to one prerelease build across every package that
   # consumes it: a beta, or a per-commit `internal` build of `main` when one

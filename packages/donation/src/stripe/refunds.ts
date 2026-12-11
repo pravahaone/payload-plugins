@@ -17,6 +17,7 @@ import { donationOptions } from '../options'
 import { recipientOf } from '../server/recipient'
 import { DONATIONS_SLUG } from '../slugs'
 import type { Donation } from '../types'
+import { getStripeClient } from './client'
 
 const byReference = async (
   req: PayloadRequest,
@@ -162,11 +163,11 @@ const tellDonor = async (
  * payment is raised for a person, who enters what went back of the gift.
  */
 export const donationRefunds: RefundRegistration = {
-  find: async ({ paymentIntent, req, stripe }) => {
-    const direct = await byReference(req, paymentIntent)
+  find: async ({ paymentId, processor, req }) => {
+    const direct = await byReference(req, paymentId)
     const record = recordOf(formattingLocale('en', siteCountryOf(req.payload)))
-    if (direct.length > 0) return direct.map(record)
-    const invoice = await invoiceOf(stripe, paymentIntent)
+    if (direct.length > 0 || processor !== 'stripe') return direct.map(record)
+    const invoice = await invoiceOf(getStripeClient(req.payload), paymentId)
     return invoice ? (await byReference(req, invoice)).map(record) : []
   },
   markDisputed: async ({ record, req }) => {
@@ -183,7 +184,7 @@ export const donationRefunds: RefundRegistration = {
   },
   owner: 'donation',
   tellOfDispute: async ({ dispute, inbox, record, req, step }) => {
-    const due = step === 'created' && dispute.evidence_details?.due_by
+    const due = step === 'created' && dispute.dueBy
     // In a write of its own, as a failed payment's: a notice that fails is
     // logged, and Stripe is answered all the same.
     await withTransaction(req, async () => {
@@ -198,7 +199,7 @@ export const donationRefunds: RefundRegistration = {
         currency: donation.currency,
         dispute: {
           amountLabel: formatAmount(dispute.amount, dispute.currency, locale),
-          dueAt: due ? new Date(due * 1000).toISOString() : null,
+          dueAt: due || null,
           givenAt: donation.donatedAt,
           givenWith: donation.givenWith,
           inboxId: inbox,

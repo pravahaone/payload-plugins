@@ -21,7 +21,8 @@ import {
   organizationIdentity,
 } from '@pravahaone/payload-location'
 import { messagingPlugin } from '@pravahaone/payload-messaging'
-import { paymentPlugin, stripeAdapter } from '@pravahaone/payload-payment'
+import { paymentPlugin } from '@pravahaone/payload-payment'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 import { profilePlugin, type ProfileAccess } from '@pravahaone/payload-profile'
 import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
 
@@ -238,10 +239,12 @@ export const appPlugins = ({
         reconcilePayments: holds(),
       },
       payee: organizationIdentity,
-      stripe: stripeAdapter({
-        secretKey: 'sk_test_fake',
-        webhookSecret: 'whsec_fake',
-      }),
+      processors: [
+        stripeAdapter({
+          secretKey: 'sk_test_fake',
+          webhookSecret: 'whsec_fake',
+        }),
+      ],
     }),
   ],
   content({

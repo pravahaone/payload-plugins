@@ -1088,3 +1088,82 @@ describe('the first locations', () => {
     }
   })
 })
+
+describe('more rows than one read used to hold', () => {
+  it('lists every active location, past 1000, for the footer and for static generation', async () => {
+    const made: string[] = []
+    for (let at = 0; at < 1001; at += 1) {
+      const slug = `many-${at}-${stamp}`
+      await payload.create({
+        collection: 'locations',
+        data: { name: `Many ${at} ${stamp}`, slug } as never,
+        overrideAccess: true,
+      })
+      made.push(slug)
+    }
+
+    const listed = (await server.getLocations('en')).map(({ slug }) => slug)
+    expect(made.filter((slug) => !listed.includes(slug))).toEqual([])
+    const slugs = await server.getActiveLocationSlugs()
+    expect(made.filter((slug) => !slugs.includes(slug))).toEqual([])
+  }, 600_000)
+
+  it('says how many documents name a location when it lists only some', async () => {
+    const busy = await payload.create({
+      collection: 'locations',
+      data: { name: `Busy ${stamp}`, slug: `busy-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    for (let at = 0; at < 51; at += 1) {
+      await payload.create({
+        collection: 'posts',
+        data: {
+          _status: 'published',
+          content: {
+            root: {
+              children: [
+                {
+                  children: [
+                    { format: 0, text: 'News.', type: 'text', version: 1 },
+                  ],
+                  direction: null,
+                  format: '',
+                  indent: 0,
+                  type: 'paragraph',
+                  version: 1,
+                },
+              ],
+              direction: null,
+              format: '',
+              indent: 0,
+              type: 'root',
+              version: 1,
+            },
+          },
+          location: busy.id,
+          slug: `busy-news-${at}-${stamp}`,
+          title: `Busy news ${at} ${stamp}`,
+        } as never,
+        overrideAccess: true,
+      })
+    }
+
+    // A draft names it too, and is not the visitor's to count.
+    await payload.create({
+      collection: 'posts',
+      data: {
+        _status: 'draft',
+        location: busy.id,
+        slug: `busy-draft-${stamp}`,
+        title: `Busy draft ${stamp}`,
+      } as never,
+      draft: true,
+      overrideAccess: true,
+    })
+
+    const [posts] = await server.getRelatedDocuments({ id: busy.id }, 'en')
+    expect(posts!.collection).toBe('posts')
+    expect(posts!.items).toHaveLength(50)
+    expect(posts!.totalDocs).toBe(51)
+  }, 120_000)
+})

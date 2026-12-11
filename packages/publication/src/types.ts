@@ -1,16 +1,4 @@
-/*
- * Document types of the publication module, resolved through Payload's
- * `GeneratedTypes` augmentation rather than a generated file of this
- * package: a site's `payload-types.ts` describes these collections
- * with whatever its other modules add, and the module's code must accept
- * exactly that shape. Inside this package, `dev/payload-types.ts` provides
- * the augmentation; in a site, its own generated types do; in a site
- * that has generated none, the fallbacks in `types.fallback.ts` stand in
- * (`ResolveDocument`, below).
- *
- * Types only: nothing here runs, and nothing here imports a file that does.
- */
-import type { GeneratedTypes } from 'payload'
+import type { ResolveDocument } from '@pravahaone/shared/payload'
 
 import type {
   BiographyUntyped,
@@ -20,27 +8,25 @@ import type {
   SeriesUntyped,
 } from './types.fallback'
 
-/** The site's generated type for a collection, or the module's fallback where it has none. */
-type ResolveDocument<Slug extends string, Fallback> = GeneratedTypes extends {
-  collections: { [K in Slug]: infer Doc }
-}
-  ? Doc
-  : Fallback
-
+/**
+ * A publication as the app's generated types describe it, with whatever its
+ * other plugins add, or the plugin's own type where the app has generated
+ * none.
+ */
 export type Publication = ResolveDocument<'publications', PublicationUntyped>
+/** An entry of a publication, resolved the same way. */
 export type PublicationEntry = ResolveDocument<
   'publication-entries',
   PublicationEntryUntyped
 >
-/**
- * A series of publications, as the site's types describe it.
- */
+/** A series of entries across publications, resolved the same way. */
 export type Series = ResolveDocument<'series', SeriesUntyped>
+/** A download of a publication, resolved the same way. */
 export type PublicationFile = ResolveDocument<
   'publication-files',
   PublicationFileUntyped
 >
-/** The site's upload collection, as the content module types it: a cover is drawn by its `Media` section. */
+/** A document of the app's upload collection, typed by the content plugin. */
 export type { Media } from '@pravahaone/payload-content/types'
 /** A biography a byline names, resolved the same way. */
 export type Biography = ResolveDocument<'biographies', BiographyUntyped>

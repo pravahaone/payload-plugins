@@ -18,11 +18,11 @@ import {
 import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import {
-  isOrganizationsOwn,
   otherReceipterName,
   receiptingEntityOf,
 } from '../collections/donation-receipt'
 import { giftZoneOf } from '../lib/gift-zone'
+import { isOrganizationsOwn } from '../lib/receipt'
 import { standingAmountOf } from '../lib/standing-amount'
 import { acknowledgmentOf, readTaxStatement } from '../server/places'
 import { LOCATIONS_SLUG } from '../slugs'

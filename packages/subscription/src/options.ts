@@ -115,7 +115,7 @@ export type SubscriptionOptions = {
     payload: BasePayload,
     req?: PayloadRequest,
   ) => Promise<null | PostalAddress>
-  /** Where replies and the mailto unsubscribe go; the sender's own address by default. */
+  /** Where replies go; the sender's own address by default. */
   replyTo?: string
   /** The site's auth collection, whose accounts a subscriber may be linked to. */
   slugs?: { users?: CollectionSlug }

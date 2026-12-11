@@ -1,10 +1,7 @@
 import type { Description, Field, SelectFieldValidation } from 'payload'
 
-import {
-  currencyOptions,
-  stripeConfigured,
-  wholeAmount,
-} from '@pravahaone/payload-payment'
+import { chargeableAmount, currencyOptions } from '@pravahaone/payload-payment'
+import { stripeConfigured } from '@pravahaone/payload-payment/stripe'
 
 import { tr } from '../translations/labels'
 import {
@@ -103,7 +100,8 @@ export const pricingField = ({
           {
             name: 'amount',
             type: 'number',
-            validate: wholeAmount,
+            // The currency is the select beside it, in this group.
+            validate: chargeableAmount(),
             min: 0,
             admin: {
               description: tr('reservation:pricing.amountDescription'),
@@ -112,6 +110,7 @@ export const pricingField = ({
           {
             name: 'minimum',
             type: 'number',
+            validate: chargeableAmount(),
             min: 0,
             admin: {
               condition: (_data, siblingData) =>
@@ -123,6 +122,7 @@ export const pricingField = ({
           {
             name: 'maximum',
             type: 'number',
+            validate: chargeableAmount(),
             min: 0,
             admin: {
               condition: (_data, siblingData) =>

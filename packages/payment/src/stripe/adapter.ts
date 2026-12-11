@@ -1,24 +1,18 @@
 import Stripe from 'stripe'
 
-import type { Config, Payload, SanitizedConfig } from 'payload'
-
-import { paymentOptions } from '../options'
-
 /**
- * The Stripe API version every module's calls go out on: the installed SDK's
- * pin, which its types describe, so the two cannot drift. A site's
- * webhook endpoint is created on it (the boot report and the deployment guide
- * name it), and it moves with the catalog's `stripe` major.
+ * The Stripe API version every call goes out on: the installed SDK's pin,
+ * which its types describe. A site's webhook endpoint is created on it.
  */
 export const STRIPE_API_VERSION: string = Stripe.API_VERSION
 
 /**
- * The processor as the plugin holds it: `plugin-ecommerce`'s adapter shape,
- * less the orders methods (each module charges in its own flow). `client()`
+ * `plugin-ecommerce`'s adapter shape, less the orders methods; `client()`
  * builds a client per call, so nothing reaches Stripe before a charge does.
  */
 export type StripeAdapter = {
   name: 'stripe'
+  apiVersion: string
   /** A client on the secret key, identified to Stripe as this site. */
   client: () => Stripe
   /** The key a page mounts Stripe.js with; none where no page collects a card. */
@@ -43,6 +37,7 @@ export const stripeAdapter = ({
   webhookSecret,
 }: StripeAdapterArgs): StripeAdapter => ({
   name: 'stripe',
+  apiVersion: Stripe.API_VERSION,
   client: () =>
     new Stripe(secretKey, {
       apiVersion: Stripe.API_VERSION,
@@ -57,24 +52,3 @@ export const stripeAdapter = ({
   ...(publishableKey ? { publishableKey } : {}),
   ...(webhookSecret ? { webhookSecret } : {}),
 })
-
-type Source = Config | Payload | SanitizedConfig
-
-/** Whether the site can charge through Stripe at all. */
-export const stripeConfigured = (source: Source): boolean =>
-  Boolean(paymentOptions(source).stripe)
-
-/** The site's Stripe client; throws where none is configured, the last guard behind `stripeConfigured`. */
-export const stripeOf = (source: Source): Stripe => {
-  const adapter = paymentOptions(source).stripe
-  if (!adapter) {
-    throw new Error(
-      'payment: no Stripe adapter is configured: pass `stripe: stripeAdapter({ secretKey, … })` to the payment plugin.',
-    )
-  }
-  return adapter.client()
-}
-
-/** The key a page mounts Stripe.js with, or nothing where none was given. */
-export const stripePublishableKeyOf = (source: Source): string | undefined =>
-  paymentOptions(source).stripe?.publishableKey

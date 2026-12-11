@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { stripeWebhooksOf } from '@pravahaone/payload-payment'
+import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/payload.config'
 
@@ -56,14 +56,25 @@ describe('the store', () => {
       'carts',
       'orders',
       'transactions',
-      'addresses',
       'categories',
       'product-collections',
     ]) {
       expect(collections()[slug], slug).toBeDefined()
     }
+    // One address book, the profile's: the plugin's own is off, and an
+    // order and its transaction keep the address they ship to.
+    expect(collections().addresses).toBeUndefined()
+    for (const slug of ['orders', 'transactions']) {
+      expect(
+        collections()[slug]!.config.fields.some(
+          (field) =>
+            fieldAffectsData(field) && field.name === 'shippingAddress',
+        ),
+        slug,
+      ).toBe(true)
+    }
     expect(payload.collections.products!.config.versions?.drafts).toBeTruthy()
-    for (const slug of ['orders', 'transactions', 'carts', 'addresses']) {
+    for (const slug of ['orders', 'transactions', 'carts']) {
       expect(collections()[slug]!.config.versions, slug).toBeFalsy()
     }
     const fieldNames = (slug: string) =>
@@ -187,38 +198,6 @@ describe('the store', () => {
     ).toBe(guest.id)
   })
 
-  it("deletes an erased account's saved addresses, and no one else's", async () => {
-    const [erased, kept] = [await createUser([]), await createUser([])]
-    for (const customer of [erased, kept]) {
-      await payload.create({
-        collection: 'addresses',
-        data: {
-          addressLine1: '1 Main St',
-          city: 'Anytown',
-          country: 'US',
-          customer: customer.id,
-        } as never,
-        overrideAccess: true,
-      })
-    }
-    await payload.update({
-      collection: 'users',
-      data: { erasedAt: new Date().toISOString() } as never,
-      id: erased.id,
-      overrideAccess: true,
-    })
-    const left = async (customer: User) =>
-      (
-        await payload.count({
-          collection: 'addresses',
-          overrideAccess: true,
-          where: { customer: { equals: customer.id } },
-        })
-      ).totalDocs
-    expect(await left(erased)).toBe(0)
-    expect(await left(kept)).toBe(1)
-  })
-
   it('survives the plugin decrementing a flat stock the product does not have', async () => {
     // The plugin's confirm-order endpoint runs this exact write after every
     // order; the flat `inventory` was replaced by per-location stock.
@@ -248,6 +227,33 @@ describe('the store', () => {
     expect(
       (after as unknown as Record<string, unknown>).inventory,
     ).toBeUndefined()
+  })
+
+  it('finds a transaction by its Stripe intent or session through an index, and lets one intent pay one transaction', async () => {
+    const { rows } = (await payload.db.drizzle.execute(
+      `select indexdef from pg_indexes where tablename = 'transactions'`,
+    )) as unknown as { rows: { indexdef: string }[] }
+    const defs = rows.map((row) => row.indexdef)
+    expect(defs).toContainEqual(
+      expect.stringMatching(/UNIQUE INDEX .*\(stripe_payment_intent_i_d\)/),
+    )
+    expect(defs).toContainEqual(
+      expect.stringMatching(/INDEX .*\(stripe_checkout_session_i_d\)/),
+    )
+    const paid = (intent: string) =>
+      payload.create({
+        collection: 'transactions',
+        data: {
+          amount: 1000,
+          currency: 'USD',
+          paymentMethod: 'stripe',
+          status: 'pending',
+          stripe: { paymentIntentID: intent },
+        } as never,
+        overrideAccess: true,
+      })
+    await paid(`pi_once_${stamp}`)
+    await expect(paid(`pi_once_${stamp}`)).rejects.toThrow()
   })
 
   it('reads the catalog for the facet chosen, a category with all beneath it', async () => {

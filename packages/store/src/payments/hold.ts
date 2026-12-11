@@ -6,8 +6,8 @@ import {
   type PayloadRequest,
 } from 'payload'
 
-import { stripeOf } from '@pravahaone/payload-payment'
 import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
+import { stripeOf } from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
 import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
@@ -410,9 +410,9 @@ export const remindStaff = async (
 
 /**
  * The lapse job's work: cancel an order whose declined hold was never paid
- * again. Each payment opened to pay it again is cancelled first, so none
- * can be made after; one already made keeps the order, for its webhook to
- * record. A cancel Stripe refuses is thrown, and the retry reads again.
+ * again. Each payment opened to pay it again is cancelled first, its
+ * Checkout session expired, so none can be made after; one already made
+ * keeps the order, for its webhook to record. A cancel Stripe refuses is thrown, and the retry reads again.
  */
 export const lapseOrder = async (
   payload: Payload,
@@ -432,11 +432,21 @@ export const lapseOrder = async (
   const stripe = storeStripe.client(payload)
   for (const transaction of opened as Transaction[]) {
     const intentId = transaction.stripe?.paymentIntentID
-    if (!intentId) continue
-    const intent = await stripe.paymentIntents.retrieve(intentId)
-    if (intent.status === 'succeeded') return 'skipped'
-    if (intent.status !== 'canceled') {
-      await stripe.paymentIntents.cancel(intentId)
+    const sessionId = transaction.stripe?.checkoutSessionID
+    if (intentId) {
+      const intent = await stripe.paymentIntents.retrieve(intentId)
+      if (intent.status === 'succeeded') return 'skipped'
+      if (intent.status !== 'canceled') {
+        await stripe.paymentIntents.cancel(intentId)
+      }
+    } else if (sessionId) {
+      const session = await stripe.checkout.sessions.retrieve(sessionId)
+      if (session.status === 'complete') return 'skipped'
+      if (session.status === 'open') {
+        await stripe.checkout.sessions.expire(sessionId)
+      }
+    } else {
+      continue
     }
     await updateTransaction(payload, transaction.id, 'cancelled')
   }

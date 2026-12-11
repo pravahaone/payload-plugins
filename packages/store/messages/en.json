@@ -59,7 +59,7 @@
       "payment": "Payment",
       "notConfigured": "Payment is not set up for this app yet.",
       "recording": "Recording your order…",
-      "authorized": "Your card is authorized for the total above and charged when the order ships or is collected.",
+      "authorized": "You enter your card on Stripe’s secure page. The total above is held on your card and charged when the order ships or is collected.",
       "needPhone": "Add a contact phone for the shipment to continue.",
       "needChoice": "Choose how the order should reach you to continue.",
       "starting": "Starting…",
@@ -77,11 +77,11 @@
       "emailHelp": "Where your order confirmation and its updates are sent.",
       "name": "Name (optional)",
       "needEmail": "Add your email address to continue.",
-      "needCheck": "Complete the check above to continue."
+      "needCheck": "Complete the check above to continue.",
+      "line": "Order",
+      "numberedLine": "Order {number}"
     },
     "address": {
-      "saveFailed": "Could not save that address.",
-      "loading": "Loading your addresses…",
       "saved": "Saved address",
       "addNew": "Add a new address",
       "firstName": "First name",
@@ -89,12 +89,11 @@
       "company": "Company (optional)",
       "phone": "Phone (optional)",
       "saveToProfile": "Also save this address to my profile",
-      "cancel": "Cancel",
       "saving": "Saving…",
-      "save": "Save address",
       "profileSaveFailed": "The address is saved for this order, but it could not be added to your profile.",
       "use": "Use this address",
-      "change": "Change address"
+      "change": "Change address",
+      "useSaved": "Use a saved address"
     },
     "fulfillment": {
       "how": "How would you like to receive your order?",
@@ -106,23 +105,6 @@
       "contactPhoneOptional": "Contact phone (optional)",
       "phoneHelpShip": "For the carrier, and for us if there is a question about the parcel.",
       "phoneHelpPickup": "In case there is a question about your order."
-    },
-    "pay": {
-      "failed": "The payment could not be completed.",
-      "processing": "The payment is still being processed. We will record the order once it completes.",
-      "paying": "Paying…",
-      "submit": "Pay {total}",
-      "errors": {
-        "authentication": "Your bank could not confirm the payment. Try again, or use another card.",
-        "declined": "Your card was declined. Try another card, or ask your bank why.",
-        "expired": "This card has expired. Try another card.",
-        "incomplete": "Check the payment details above.",
-        "incorrectCvc": "The card’s security code is not right.",
-        "incorrectNumber": "The card number is not right.",
-        "incorrectZip": "The postal code does not match the card.",
-        "insufficientFunds": "The card does not have enough funds. Try another card.",
-        "processing": "The card could not be processed just now. Try again in a moment."
-      }
     },
     "summary": {
       "refusals": {
@@ -237,7 +219,6 @@
       "cancelledUnpaid": "Order {number} is cancelled. Nothing was charged."
     },
     "records": {
-      "addresses": "{count, plural, one {# saved address} other {# saved addresses}}",
       "carts": "{count, plural, one {# cart} other {# carts}}",
       "orders": "{count, plural, one {# order} other {# orders}}",
       "transactions": "{count, plural, one {# payment} other {# payments}}"
@@ -263,7 +244,8 @@
       "signInRequired": "Sign in to do this.",
       "payAtPickupNeedsPickup": "Only an order you collect can be paid when you collect it.",
       "emailNeeded": "Give the email address your order is sent to.",
-      "captcha": "Verification failed. Please complete the challenge and try again."
+      "captcha": "Verification failed. Please complete the challenge and try again.",
+      "paymentPageFailed": "Stripe did not return a payment page."
     }
   }
 }

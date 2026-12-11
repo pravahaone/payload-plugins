@@ -150,6 +150,11 @@
     "taxStatus": {
       "us501c3": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita.",
       "us501c3WithEin": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3) (EIN {taxId}). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita."
+    },
+    "checkout": {
+      "line": "Donación",
+      "monthlyLine": "Donación mensual",
+      "feeLine": "Para las comisiones de pago"
     }
   }
 }

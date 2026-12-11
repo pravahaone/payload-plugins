@@ -96,7 +96,11 @@ const PLANS = {
     `,
   },
   '@pravahaone/payload-payment': {
-    needs: { './client/react': ['@tanstack/react-query'] },
+    // The main entry loads without `stripe`; the Stripe adapter needs it.
+    needs: {
+      './client/react': ['@tanstack/react-query'],
+      './stripe': ['stripe'],
+    },
     types: ['./types'],
   },
   '@pravahaone/payload-profile': {

@@ -52,7 +52,7 @@ export const requoteStay: CollectionBeforeChangeHook<Reservation> = async ({
   // keeps the current price.
   if (
     (payment.amountPaid ?? 0) > 0 ||
-    payment.stripeProcessingPaymentIntentId ||
+    payment.processingPaymentId ||
     payment.discountReason
   ) {
     return data

@@ -5,9 +5,9 @@ import type { PayloadRequest } from 'payload'
 import {
   recordIncomingPayments,
   type RefundRegistration,
-  type StripeWebhookHandlers,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
+import type { StripeWebhookHandlers } from '@pravahaone/payload-payment/stripe'
 import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 
 import { orderCurrencyOf } from '../options'
@@ -113,7 +113,7 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
   }) => {
     const paymentIntent = event.data.object as Stripe.PaymentIntent
     if (!isHeldOrPaid(paymentIntent.status)) return
-    const transaction = await transactionOfIntent(req, paymentIntent.id)
+    const transaction = await transactionOfIntent(req, paymentIntent)
     if (!transaction) return
     await recordFromWebhook({
       payment: await paymentSummaryOf(stripe, paymentIntent),
@@ -125,7 +125,7 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
 
   'payment_intent.succeeded': async ({ event, req, stripe }) => {
     const paymentIntent = event.data.object as Stripe.PaymentIntent
-    const transaction = await transactionOfIntent(req, paymentIntent.id)
+    const transaction = await transactionOfIntent(req, paymentIntent)
     if (!transaction) return
     const orderId = idOf(transaction.order)
     if (orderId) {
@@ -133,7 +133,12 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
       // the order's state tells which, and each is recorded once.
       const payment = await paymentSummaryOf(stripe, paymentIntent)
       if (
-        (await recordPayAgain({ payment, req, transaction })) === 'skipped' &&
+        (await recordPayAgain({
+          payment,
+          paymentIntentId: paymentIntent.id,
+          req,
+          transaction,
+        })) === 'skipped' &&
         (await paidOnStripe(req, paymentIntent.id)) === 'skipped'
       ) {
         await raiseUnrecorded(req, paymentIntent, {
@@ -168,8 +173,8 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
  * is not kept.
  */
 export const storeRefunds: RefundRegistration = {
-  find: async ({ paymentIntent, req }) => {
-    const found = await orderOfIntent(req.payload, paymentIntent)
+  find: async ({ paymentId, req }) => {
+    const found = await orderOfIntent(req.payload, paymentId)
     if (!found) return []
     const { order, transaction } = found
     const amount = transaction.amount ?? order.amount ?? 0
@@ -183,8 +188,8 @@ export const storeRefunds: RefundRegistration = {
       },
     ]
   },
-  markRefunded: async ({ paymentIntent, req }) => {
-    await refundedOnStripe(req, paymentIntent)
+  markRefunded: async ({ paymentId, req }) => {
+    await refundedOnStripe(req, paymentId)
   },
   owner: 'store',
 }
