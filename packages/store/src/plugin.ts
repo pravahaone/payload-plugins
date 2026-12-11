@@ -44,6 +44,7 @@ import {
   variantTypesOverride,
 } from './collections/variants'
 import { storeSettings } from './globals/store-settings'
+import { deleteAbandonedCheckoutsTask } from './jobs/abandoned-checkouts'
 import { captureHoldTask, lapseOrderTask, remindStaffTask } from './jobs/hold'
 import { locationsStore } from './locations/extend'
 import {
@@ -169,6 +170,7 @@ export const storePlugin = definePlugin<StoreOptions>({
         captureHoldTask as never,
         remindStaffTask as never,
         lapseOrderTask as never,
+        deleteAbandonedCheckoutsTask as never,
       ],
     }
 

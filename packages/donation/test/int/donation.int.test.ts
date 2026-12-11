@@ -114,11 +114,12 @@ afterAll(async () => {
 })
 
 describe('donation()', () => {
-  it('installs the ledger and the recurring pointer, unversioned', () => {
-    for (const slug of ['donations', 'recurring-donations'] as const) {
-      expect(payload.collections[slug], slug).toBeDefined()
-      expect(payload.collections[slug]!.config.versions, slug).toBeFalsy()
-    }
+  it('installs the ledger, versioned, and the recurring pointer, unversioned', () => {
+    expect(payload.collections.donations?.config.versions).toBeTruthy()
+    expect(payload.collections['recurring-donations']).toBeDefined()
+    expect(
+      payload.collections['recurring-donations']!.config.versions,
+    ).toBeFalsy()
   })
 
   it('leaves the legal identity to the location module’s legal entities', () => {
@@ -1075,12 +1076,15 @@ describe('who reaches the ledger', () => {
     })
     expect(corrected.amount).toBe(4500)
 
-    await payload.delete({
-      collection: 'donations',
-      id: entered.id,
-      overrideAccess: false,
-      user: recorder as never,
-    })
+    // Paid, it is corrected or refunded, never deleted.
+    await expect(
+      payload.delete({
+        collection: 'donations',
+        id: entered.id,
+        overrideAccess: false,
+        user: recorder as never,
+      }),
+    ).rejects.toThrow(/cannot be deleted/)
   })
 
   const ask = async (
@@ -2580,5 +2584,116 @@ describe('a Stripe gift whose donor is in doubt', () => {
       `in_next_${stamp}:unrecorded`,
       `sub_nobody_${stamp}:no-donor`,
     ])
+  })
+})
+
+describe('a donation that was paid or receipted', () => {
+  it('is not deleted by staff, keeps its versions, and a failed one goes', async () => {
+    const donor = await account('kept-donor')
+    const recorder = await account('kept-recorder', ['donation:recorder'])
+    const paid = await donationFor(donor)
+    await expect(
+      payload.delete({
+        collection: 'donations',
+        id: paid.id,
+        overrideAccess: false,
+        user: recorder as never,
+      }),
+    ).rejects.toThrow(/cannot be deleted/)
+
+    const versions = async () =>
+      (
+        await payload.findVersions({
+          collection: 'donations',
+          overrideAccess: true,
+          where: { parent: { equals: paid.id } },
+        })
+      ).totalDocs
+    const before = await versions()
+    await payload.update({
+      collection: 'donations',
+      id: paid.id,
+      data: { amount: 3000 } as never,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    expect(await versions()).toBe(before + 1)
+
+    const failed = await donationFor(donor, undefined, { status: 'failed' })
+    await payload.delete({
+      collection: 'donations',
+      id: failed.id,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    await payload.delete({
+      collection: 'donations',
+      id: paid.id,
+      overrideAccess: true,
+    })
+  })
+
+  it('is not deleted once the processor took it, even marked failed and unreceipted', async () => {
+    const donor = await account('taken-donor')
+    const recorder = await account('taken-recorder', ['donation:recorder'])
+    const taken = await donationFor(donor, undefined, {
+      method: 'card',
+      processorReference: `pi_taken_${stamp}`,
+      receiptSent: true,
+    })
+    await payload.update({
+      collection: 'donations',
+      id: taken.id,
+      data: {
+        processorReference: null,
+        receiptSent: false,
+        status: 'failed',
+      } as never,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    await expect(
+      payload.delete({
+        collection: 'donations',
+        id: taken.id,
+        overrideAccess: false,
+        user: recorder as never,
+      }),
+    ).rejects.toThrow(/cannot be deleted/)
+    expect(
+      await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id: taken.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({
+      processorReference: `pi_taken_${stamp}`,
+      receiptSent: true,
+    })
+  })
+})
+
+describe('a donation moved to another account', () => {
+  it('is no longer read by the account it was moved from, in any version', async () => {
+    const was = await account('moved-from')
+    const now = await account('moved-to')
+    const recorder = await account('moved-recorder', ['donation:recorder'])
+    const gift = await donationFor(was)
+    await payload.update({
+      collection: 'donations',
+      data: { donor: now.id } as never,
+      id: gift.id,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    await expect(
+      payload.findVersions({
+        collection: 'donations',
+        overrideAccess: false,
+        user: was as never,
+        where: { parent: { equals: gift.id } },
+      }),
+    ).rejects.toThrow(/not allowed/)
   })
 })

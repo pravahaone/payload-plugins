@@ -35,7 +35,15 @@ const at =
  */
 export default buildConfig({
   collections: [
-    { slug: 'users', auth: true, fields: [{ name: 'name', type: 'text' }] },
+    {
+      slug: 'users',
+      auth: true,
+      // `erasedAt` as an account plugin writes it on erasure.
+      fields: [
+        { name: 'name', type: 'text' },
+        { name: 'erasedAt', type: 'date' },
+      ],
+    },
     {
       slug: 'media',
       fields: [{ name: 'alt', type: 'text' }],

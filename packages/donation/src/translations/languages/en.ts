@@ -22,6 +22,8 @@ export const enTranslations = {
       'Of the amount, what the donor added to cover the processor’s fee, in the same unit. Part of the donation and of its receipt; kept apart only for reporting.',
     'donations.currencyDescription':
       'ISO 4217, lowercase, as the processor writes it.',
+    'donations.deleteRefused':
+      'This donation was paid or a receipt was sent, so it cannot be deleted. Correct it, or record a refund.',
     'donations.donatedAtDescription':
       'The date the donation was made, not the date it was entered. The annual letter counts by this date.',
     'donations.donorDescription':

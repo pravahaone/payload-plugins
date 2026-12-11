@@ -139,9 +139,10 @@ A message that tells of a write, sent from a hook, passes the hook's `req`:
 await deliverEmail(payload, { to, subject, html, text }, { req })
 ```
 
-The plugin adds no collection. It registers one job task,
-`messagingDeliverEmail`, which an app's `payload-jobs` schema lists, so an
-app that keeps migrations makes one when it adds the plugin.
+The plugin adds no collection. It registers two job tasks,
+`messagingDeliverEmail` and `messagingDeleteFailedMail` (daily at 03:50, see
+`mail.failedJobDays`), which an app's `payload-jobs` schema lists, so an app
+that keeps migrations makes one when it adds the plugin.
 
 ## Mail written inside a write
 
@@ -172,6 +173,7 @@ Every option is optional; the default is what an unconfigured app gets.
 | `mail.sink`          | `string`                                            | none                                  | A directory every outbound message is also written to, one JSON file each, so a test can read the link or the code it carries. The files are live credentials: development only.                                                                                                                                                                   |
 | `mail.sender`        | `{ name?, address? }`                               | `site.identity`'s, else the adapter's | Who a message comes from when it names nobody. Deliverability is infrastructure (an editor cannot know which domains are verified), so this wins over the site's own contact address.                                                                                                                                                              |
 | `mail.bulk`          | `BulkMailer`: `{ name, batchMax, sendBatch }`       | none                                  | What sends a mailing to many people at once, where the transactional adapter sends one message per call: `resendBulk({ apiKey })`, or an app's own. None: a mailing has nowhere to go and the job that sends it says so, unless the sink is on, which then stands in.                                                                              |
+| `mail.failedJobDays` | `number \| false`                                   | `30`                                  | Days a mail job that failed for good is kept, then deleted by the daily `messagingDeleteFailedMail` task. Once it has failed for good it keeps only the recipient and the subject. `false` keeps it.                                                                                                                                               |
 | `messages`           | `AppMessages`: `{ email?, sms? }`                   | none                                  | Your app's own strings for mail and text messages, by locale and then by plugin: `{ email: { de: { profile: { … } } } }`. Each is in the shape of that plugin's English file (`messages/email/en.json`, `messages/sms/en.json`, and this plugin's `messages/en.json` under `messaging`). A key you leave out reads the plugin's own, else English. |
 | `site.identity`      | `(payload, locale) => Promise<{ name?, address? }>` | none                                  | The site's name and contact address as your app keeps them, read at send time so an editor's rename reaches the next message: the name where `site.name` gives none, and the sender where `mail.sender` gives none.                                                                                                                                |
 | `site.name`          | `string`                                            | the origin's host                     | What a message says about the site it comes from, over `site.identity`'s name. Every link is built on Payload's `serverURL`, which the plugin says is missing once at init.                                                                                                                                                                        |

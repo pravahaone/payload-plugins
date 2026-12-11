@@ -42,6 +42,7 @@ import {
   notifyStaffOfCancellation,
 } from '../hooks/notify-registration'
 import { lockEventOnRelease, promoteWaitlist } from '../hooks/promote-waitlist'
+import { refuseDeletingPaidBooking } from '../hooks/refuse-deleting-paid'
 import { settleReportWhenPaid } from '../hooks/report-ends-when-paid'
 import { resolveRegistrationDeadlineHours } from '../hooks/resolve-deadline'
 import { spanSessions } from '../hooks/span-sessions'
@@ -192,6 +193,7 @@ export const registrations = ({
       stampRegistrationPublicId,
       settleReportWhenPaid,
     ],
+    beforeDelete: [refuseDeletingPaidBooking],
   },
   indexes: [
     { fields: ['event', 'customer'], unique: true },

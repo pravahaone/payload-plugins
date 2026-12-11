@@ -13,6 +13,7 @@ import { importBankCsvCommand } from './cli/import-bank-csv'
 import { readBankFeedCommand } from './cli/read-bank-feed'
 import { queueBankFeedRead, readBankFeedTask } from './feed/bank-feed'
 import { stripeCustomerField } from './fields/stripe-customer'
+import { erasePayerRecords } from './inbox/erase-with-member'
 import { incomingPayments } from './inbox/incoming-payments'
 import { payerPairings } from './inbox/payer-pairings'
 import { paymentInstructions } from './instructions/global'
@@ -113,6 +114,10 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
             ...collection,
             hooks: {
               ...collection.hooks,
+              beforeChange: [
+                ...(collection.hooks?.beforeChange ?? []),
+                erasePayerRecords,
+              ],
               beforeDelete: [
                 ...(collection.hooks?.beforeDelete ?? []),
                 deleteMemberReports,

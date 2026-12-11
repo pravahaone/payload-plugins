@@ -239,6 +239,8 @@ export const enTranslations = {
     'registrations.customerLabel': 'Member',
     'registrations.checkInCodeDescription':
       'Six characters the desk types when the QR cannot be scanned; unique within the event.',
+    'bookings.deleteRefused':
+      'This booking has a payment recorded, so it cannot be deleted. Cancel it, and refund it where money is owed back.',
     'registrations.endTimeDescription': 'The latest session attended; derived.',
     'registrations.guestCountDescription':
       'Derived from the party list above: this requester and everyone listed. Not edited by hand.',

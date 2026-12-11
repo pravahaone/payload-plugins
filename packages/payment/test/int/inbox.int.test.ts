@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
@@ -8,6 +16,7 @@ import {
   allocateIncomingPayment,
   allocationTargetsOf,
   importBankCsv,
+  paymentOptions,
   registerAllocationTargets,
   setIncomingPaymentAside,
   suggestAllocations,
@@ -593,5 +602,58 @@ describe('who may', () => {
         user: adminUser as never,
       }),
     ).rejects.toThrow()
+  })
+})
+
+describe('an erased member', () => {
+  it('loses the pairings of their name and the customer Stripe keeps for them', async () => {
+    const erasable = (await payload.create({
+      collection: 'users',
+      data: { email: 'inbox-erased@example.org', password: 'inbox-password-1' },
+      overrideAccess: true,
+    })) as { id: string }
+    await payload.db.updateOne({
+      collection: 'users',
+      data: { stripeCustomerId: 'cus_erased' },
+      id: erasable.id,
+    })
+    await payload.create({
+      collection: 'payer-pairings',
+      data: {
+        identity: 'zelle:erased member',
+        label: 'ERASED MEMBER',
+        member: erasable.id,
+        method: 'zelle',
+      },
+      overrideAccess: true,
+    })
+    const del = vi.fn(async () => ({ deleted: true }))
+    const client = vi
+      .spyOn(paymentOptions(payload).stripe!, 'client')
+      .mockReturnValue({ customers: { del } } as never)
+    try {
+      await payload.update({
+        collection: 'users',
+        data: { erasedAt: new Date().toISOString() } as never,
+        id: erasable.id,
+        overrideAccess: true,
+      })
+    } finally {
+      client.mockRestore()
+    }
+    expect(del).toHaveBeenCalledWith('cus_erased')
+    const after = (await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: erasable.id,
+      overrideAccess: true,
+    })) as { stripeCustomerId?: null | string }
+    expect(after.stripeCustomerId ?? null).toBeNull()
+    const pairings = await payload.count({
+      collection: 'payer-pairings',
+      overrideAccess: true,
+      where: { member: { equals: erasable.id } },
+    })
+    expect(pairings.totalDocs).toBe(0)
   })
 })

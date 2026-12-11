@@ -35,6 +35,8 @@ export type MessagingOptions = {
     afterResponse?: (task: () => Promise<void>) => void
     /** What sends a mailing to many at once: `resendBulk({ apiKey })` or a site's own; without one, only the sink. */
     bulk?: BulkMailer
+    /** Days a message that failed for good is kept (who it was for and its subject), then deleted; 30 unless said, `false` to keep. */
+    failedJobDays?: false | number
     /** Who a message comes from where it names none; else the `site.identity`'s name and address. */
     sender?: { address?: string; name?: string }
     /** A directory every message is also written to as JSON, for tests; it holds live credentials, so development only. */
@@ -58,6 +60,7 @@ export type ResolvedMessagingOptions = {
   mail: {
     afterResponse: ((task: () => Promise<void>) => void) | undefined
     bulk: BulkMailer | undefined
+    failedJobDays: false | number
     sender: { address: string | undefined; name: string | undefined }
     sink: string | undefined
   }
@@ -70,6 +73,8 @@ export type ResolvedMessagingOptions = {
   }
 }
 
+const DEFAULT_FAILED_JOB_DAYS = 30
+
 /** The options with their defaults. */
 export const resolveMessagingOptions = (
   options: MessagingOptions = {},
@@ -77,6 +82,7 @@ export const resolveMessagingOptions = (
   mail: {
     afterResponse: options.mail?.afterResponse,
     bulk: options.mail?.bulk,
+    failedJobDays: options.mail?.failedJobDays ?? DEFAULT_FAILED_JOB_DAYS,
     sender: {
       address: options.mail?.sender?.address?.trim() || undefined,
       name: options.mail?.sender?.name?.trim() || undefined,

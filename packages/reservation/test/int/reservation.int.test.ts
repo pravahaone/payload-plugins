@@ -1755,3 +1755,22 @@ describe("a confirmed stay's guest coordinator", () => {
     }
   })
 })
+
+describe('hosted guests’ contact details', () => {
+  it('are cleared by a daily task a year after the booking ends', async () => {
+    const task = (payload.config.jobs.tasks ?? []).find(
+      (candidate) => candidate.slug === 'reservationClearGuestContact',
+    )
+    expect(task?.schedule?.[0]?.cron).toBe('0 10 4 * * *')
+    const { reservationOptions } = await import('../../src/options')
+    expect(reservationOptions(payload).retention.hostedGuestContactDays).toBe(
+      365,
+    )
+    const handled = (await (
+      task!.handler as (args: unknown) => Promise<{ output: unknown }>
+    )({ input: {}, req: await createPayloadRequest({ payload }) })) as {
+      output: { cleared: number }
+    }
+    expect(handled.output.cleared).toBeGreaterThanOrEqual(0)
+  })
+})

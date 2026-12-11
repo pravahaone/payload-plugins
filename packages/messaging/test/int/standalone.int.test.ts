@@ -283,3 +283,68 @@ describe('a message written inside a write', () => {
     expect(await queued()).toHaveLength(0)
   })
 })
+
+describe('a mail job that failed for good', () => {
+  it('keeps only who it was for and its subject, and is deleted once kept long enough', async () => {
+    const { deleteFailedMail, deliverEmailTask } =
+      await import('../../src/jobs/deliver-email')
+    const req = await createPayloadRequest({ payload })
+    const job = (await payload.jobs.queue({
+      input: {
+        html: '<p>A reset link</p>',
+        subject: 'Failing',
+        text: 'A reset link',
+        to: 'failing@real.tld',
+      },
+      overrideAccess: true,
+      task: DELIVER_EMAIL_TASK as never,
+    } as never)) as { id: number | string; input: unknown }
+    const input = { ...(job.input as Record<string, unknown>) }
+
+    // An attempt that may still be retried keeps the message.
+    await deliverEmailTask.onFail!({
+      input,
+      job,
+      req,
+      taskStatus: { totalTried: 2 } as never,
+    } as never)
+    expect(input.html).toBe('<p>A reset link</p>')
+
+    await deliverEmailTask.onFail!({
+      input,
+      job,
+      req,
+      taskStatus: { totalTried: 5 } as never,
+    } as never)
+    expect(input).toEqual({ subject: 'Failing', to: 'failing@real.tld' })
+    const kept = await payload.findByID({
+      collection: 'payload-jobs',
+      depth: 0,
+      id: job.id,
+      overrideAccess: true,
+    })
+    expect(kept.input).toEqual({ subject: 'Failing', to: 'failing@real.tld' })
+
+    await payload.db.updateOne({
+      collection: 'payload-jobs',
+      data: { hasError: true, processing: false },
+      id: job.id,
+    })
+    await deleteFailedMail(req)
+    expect(
+      await payload.count({
+        collection: 'payload-jobs',
+        overrideAccess: true,
+        where: { id: { equals: job.id } },
+      }),
+    ).toMatchObject({ totalDocs: 1 })
+    await deleteFailedMail(req, Date.now() + 31 * 86_400_000)
+    expect(
+      await payload.count({
+        collection: 'payload-jobs',
+        overrideAccess: true,
+        where: { id: { equals: job.id } },
+      }),
+    ).toMatchObject({ totalDocs: 0 })
+  })
+})

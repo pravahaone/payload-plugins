@@ -70,6 +70,7 @@ import {
 import { notifyStayCancelled } from './hooks/notify-stay-cancelled'
 import { notifyStayChanged } from './hooks/notify-stay-changed'
 import { notifyStayConfirmed } from './hooks/notify-stay-confirmed'
+import { refuseDeletingPaidBooking } from './hooks/refuse-deleting-paid'
 import { refuseWhileStaying } from './hooks/refuse-while-staying'
 import { settleReportWhenPaid } from './hooks/report-ends-when-paid'
 import { requoteStay } from './hooks/requote-stay'
@@ -78,6 +79,7 @@ import { stampCheckOut } from './hooks/stamp-check-out'
 import { stampStayLocation } from './hooks/stamp-stay-location'
 import { stampWaiverAcceptedAt } from './hooks/stamp-waiver'
 import { cancelWithEventTask } from './jobs/cancel-with-event'
+import { clearGuestContactTask } from './jobs/clear-guest-contact'
 import { expireCheckoutTask } from './jobs/expire-checkout'
 import { followZoneTask } from './jobs/follow-zone'
 import { lapseStayTask, queueStayLapse } from './jobs/lapse-stay'
@@ -594,6 +596,7 @@ const stays = (
             notifyStayCancelled as never,
             settleReportWhenPaid as never,
           ],
+          beforeDelete: [refuseDeletingPaidBooking],
         },
       },
     },
@@ -746,6 +749,7 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
       tasks: [
         ...(payloadConfig.jobs?.tasks ?? []),
         cancelWithEventTask as never,
+        clearGuestContactTask as never,
         followZoneTask as never,
         expireCheckoutTask as never,
         linkedStayTask as never,

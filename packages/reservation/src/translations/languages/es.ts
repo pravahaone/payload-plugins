@@ -234,6 +234,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'registrations.customerLabel': 'Miembro',
     'registrations.checkInCodeDescription':
       'Seis caracteres que la recepción escribe cuando no se puede escanear el QR; único dentro del evento.',
+    'bookings.deleteRefused':
+      'Esta reserva tiene un pago registrado, por lo que no se puede eliminar. Cancélela y reembólsela cuando se deba devolver dinero.',
     'registrations.endTimeDescription':
       'La última sesión a la que se asiste; derivado.',
     'registrations.guestCountDescription':

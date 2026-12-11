@@ -17,6 +17,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Parte del importe que el donante añadió para cubrir la comisión del procesador de pagos, en la misma unidad. Forma parte de la donación y de su recibo; se separa solo para los informes.',
     'donations.currencyDescription':
       'ISO 4217, en minúsculas, como la escribe el procesador de pagos.',
+    'donations.deleteRefused':
+      'Esta donación se pagó o se envió un recibo, por lo que no se puede eliminar. Corríjala o registre un reembolso.',
     'donations.donatedAtDescription':
       'La fecha en que se hizo la donación, no la fecha en que se introdujo. La carta anual cuenta por esta fecha.',
     'donations.donorDescription':

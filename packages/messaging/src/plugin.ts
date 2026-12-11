@@ -3,7 +3,7 @@ import { definePlugin, type Config } from 'payload'
 import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
 
 import { withSender } from './delivery/sender'
-import { deliverEmailTask } from './jobs/deliver-email'
+import { deleteFailedMailTask, deliverEmailTask } from './jobs/deliver-email'
 import {
   messagingOptionsStore,
   resolveMessagingOptions,
@@ -40,7 +40,11 @@ export const messagingPlugin = definePlugin<MessagingOptions | undefined>({
     installEmail(payloadConfig)
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
-      tasks: [...(payloadConfig.jobs?.tasks ?? []), deliverEmailTask as never],
+      tasks: [
+        ...(payloadConfig.jobs?.tasks ?? []),
+        deliverEmailTask as never,
+        deleteFailedMailTask as never,
+      ],
     }
     return payloadConfig
   },

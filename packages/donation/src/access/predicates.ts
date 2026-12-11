@@ -54,7 +54,15 @@ export const donationsAccess = (
     return own
   }
   const manage: Access = ({ req }) => manageDonations(req)
-  return { create: manage, delete: manage, read, update: manage }
+  // A row's history is staff's: an account a gift was moved away from
+  // would still match its earlier versions.
+  return {
+    create: manage,
+    delete: manage,
+    read,
+    readVersions: ({ req }) => readDonations(req),
+    update: manage,
+  }
 }
 
 /** A field beside a donation that its donor never reads: the internal note. */

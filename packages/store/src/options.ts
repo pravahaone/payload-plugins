@@ -124,6 +124,13 @@ export type StoreOptions = {
   slugs?: { media?: CollectionSlug; users?: CollectionSlug }
   /** How the site refreshes what it cached of a page that changed, by path and by tag; none purges nothing. */
   revalidate?: Revalidate
+  /** How long data that is not a record is kept. */
+  retention?: {
+    /** Days a checkout that was never paid keeps the buyer's details, and a cart never ordered is kept, then each is deleted; 30 unless said, `false` to keep. */
+    abandonedCheckoutDays?: false | number
+    /** Days the link in a guest's order mail opens the order, from when it was placed; 90 unless said, `false` for no end. */
+    guestOrderLinkDays?: false | number
+  }
   /**
    * The one unit weights and shipping bands are entered in, never converted.
    * @default 'g'
@@ -143,6 +150,10 @@ export type ResolvedStoreOptions = {
   places: boolean
   /** Whether the site runs `@payloadcms/plugin-seo`, whose `meta` group a product then carries. */
   seo: boolean
+  retention: {
+    abandonedCheckoutDays: false | number
+    guestOrderLinkDays: false | number
+  }
   revalidate: Revalidate | undefined
   slugs: { media: CollectionSlug; users: CollectionSlug }
   weightUnit: WeightUnit
@@ -171,6 +182,10 @@ export const resolveStoreOptions = (
   payAtPickup: options.payAtPickup ?? false,
   // The plugin reads these two off the site's collections and plugins.
   places: true,
+  retention: {
+    abandonedCheckoutDays: options.retention?.abandonedCheckoutDays ?? 30,
+    guestOrderLinkDays: options.retention?.guestOrderLinkDays ?? 90,
+  },
   revalidate: options.revalidate,
   seo: true,
   slugs: {

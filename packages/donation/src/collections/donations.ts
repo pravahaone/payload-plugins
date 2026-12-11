@@ -1,4 +1,9 @@
-import { createCreatedByField, type CollectionConfig } from 'payload'
+import {
+  APIError,
+  createCreatedByField,
+  type CollectionBeforeDeleteHook,
+  type CollectionConfig,
+} from 'payload'
 
 import { PAYMENT_METHOD_OPTIONS } from '@pravahaone/payload-payment/lib'
 import { createStampPublicIdHook } from '@pravahaone/shared/payload'
@@ -27,6 +32,36 @@ import {
 const stampDonationPublicId = createStampPublicIdHook<Donation>({
   collection: 'donations',
 })
+
+/**
+ * A donation that was paid or receipted is not deleted by a person: it is
+ * corrected, or refunded. Only a row that failed, sent no receipt and was
+ * not taken by the processor goes; neither the receipt's mark nor the
+ * processor's reference can be changed through the API. Code a site runs
+ * without a signed-in person (a seed) may still clear one.
+ */
+const refuseDeletingPaidDonation: CollectionBeforeDeleteHook = async ({
+  id,
+  req,
+}) => {
+  if (!req.user) return
+  const donation = (await req.payload.findByID({
+    collection: 'donations',
+    depth: 0,
+    id,
+    overrideAccess: true,
+    req,
+    select: { processorReference: true, receiptSent: true, status: true },
+  })) as Pick<Donation, 'processorReference' | 'receiptSent' | 'status'>
+  if (
+    donation.processorReference ||
+    donation.receiptSent ||
+    donation.status !== 'failed'
+  ) {
+    // server-string: staff — donations are deleted from the admin panel
+    throw new APIError(req.t('donation:donations.deleteRefused' as never), 409)
+  }
+}
 
 /**
  * The ledger: one row per donation, whatever the rail, never a rolled-up
@@ -82,6 +117,7 @@ export const donations = ({
       ...(places ? [stampReceiptingEntity] : []),
     ],
     afterChange: [stampDonationPublicId],
+    beforeDelete: [refuseDeletingPaidDonation],
   },
   fields: [
     {
@@ -201,6 +237,8 @@ export const donations = ({
       name: 'processorReference',
       type: 'text',
       unique: true,
+      // Written by the processor's webhook alone.
+      access: { update: () => false },
       // A copy is not the processor's charge.
       hooks: { beforeDuplicate: [() => undefined] },
       admin: {
@@ -262,11 +300,14 @@ export const donations = ({
       name: 'receiptSent',
       type: 'checkbox',
       defaultValue: false,
+      // Set by the code that sends the receipt, never cleared by a person.
+      access: { update: () => false },
       admin: {
         description: tr('donation:donations.receiptSentDescription'),
       },
     },
   ],
   timestamps: true,
-  versions: false,
+  // Every change leaves a version, with who made it.
+  versions: true,
 })

@@ -7,10 +7,11 @@ import { resolveMessagingOptions } from '../src/options'
 import { messagingPlugin } from '../src/plugin'
 
 describe('resolveMessagingOptions()', () => {
-  it('defaults to no bulk mailer, no sender and no sink', () => {
+  it('defaults to no bulk mailer, no sender and no sink, and keeps failed mail 30 days', () => {
     const resolved = resolveMessagingOptions()
     expect(resolved.mail).toEqual({
       bulk: undefined,
+      failedJobDays: 30,
       sender: { address: undefined, name: undefined },
       sink: undefined,
     })

@@ -1016,6 +1016,19 @@ describe("the browser's confirm", () => {
     })
     expect((await opened(placed.body.orderKey)).status).toBe(200)
 
+    // The link stops opening the order once the site's days have passed.
+    await payload.db.updateOne({
+      collection: 'orders',
+      data: { createdAt: new Date(Date.now() - 91 * 86_400_000).toISOString() },
+      id: order.id,
+    })
+    expect((await opened(placed.body.orderKey)).status).toBe(404)
+    await payload.db.updateOne({
+      collection: 'orders',
+      data: { createdAt: order.createdAt },
+      id: order.id,
+    })
+
     const cancel = async (key: string) => {
       const req = await createPayloadRequest({ payload })
       req.routeParams = { id: String(order.id) }

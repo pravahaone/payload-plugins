@@ -4,6 +4,7 @@ import type { Endpoint, PayloadRequest } from 'payload'
 import { idOf } from '@pravahaone/shared'
 import { readJsonBody, refuse } from '@pravahaone/shared/payload'
 
+import { storeOptions } from '../options'
 import { cancelOrder } from '../payments/hold'
 import { confirmPayAgain, openPayAgain } from '../payments/pay-again'
 import { verifyOrderLinkKey } from '../server/order-link'
@@ -17,9 +18,19 @@ const readOrderKey = async (req: PayloadRequest): Promise<unknown> =>
     ? undefined
     : (await readJsonBody<{ key?: unknown }>(req).catch(() => null))?.key)
 
+/** Whether a guest's link to an order still opens it (`retention.guestOrderLinkDays`). */
+const linkStillOpens = (req: PayloadRequest, order: Order): boolean => {
+  const days = storeOptions(req.payload).retention.guestOrderLinkDays
+  return (
+    days === false ||
+    Date.now() < new Date(order.createdAt).getTime() + days * 86_400_000
+  )
+}
+
 /**
  * The order in the route, which must be the signed-in customer's, or one
- * opened by the key its guest's mail carried, which
+ * opened by the key its guest's mail carried, for as long as the site lets a
+ * link open it, which
  * still opens it once an account has claimed it: the key proves the mail
  * was received, before a claim and after. Staff act on orders from the
  * admin, under the collection's own access. Anything else is not found,
@@ -40,11 +51,12 @@ const ownOrder = async (req: PayloadRequest): Promise<Order> => {
   const owner =
     Boolean(order) &&
     ((req.user && String(idOf(order?.customer)) === String(req.user.id)) ||
-      verifyOrderLinkKey(
+      (verifyOrderLinkKey(
         req.payload.secret,
         String(order?.id),
         await readOrderKey(req),
-      ))
+      ) &&
+        linkStillOpens(req, order!)))
   if (!order || !owner) {
     throw refuse(404, 'store.refusals.orderNotFound', 'Order not found.')
   }

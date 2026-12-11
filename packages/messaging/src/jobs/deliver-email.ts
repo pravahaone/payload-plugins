@@ -1,7 +1,17 @@
-import type { TaskConfig } from 'payload'
+import type { PayloadRequest, TaskConfig } from 'payload'
 
 import { sendEmailNow, type OutboundEmail } from '../delivery/deliver'
 import { DELIVER_EMAIL_TASK } from '../delivery/mail-queue'
+import { messagingOptions } from '../options'
+
+/** How many times a refused message is tried again. */
+const ATTEMPTS = 5
+
+/** Returns what a failed mail job keeps: who it was for and its subject. */
+const keptOfFailed = ({ subject, to }: Partial<OutboundEmail>) => ({
+  subject,
+  to,
+})
 
 /**
  * Send one message queued with the write it tells of (`deliverEmail` with
@@ -31,9 +41,86 @@ export const deliverEmailTask: TaskConfig<{
       ],
     },
   ],
-  retries: { attempts: 5, backoff: { delay: 30_000, type: 'exponential' } },
+  retries: {
+    attempts: ATTEMPTS,
+    backoff: { delay: 30_000, type: 'exponential' },
+  },
   handler: async ({ input, req: { payload } }) => {
     await sendEmailNow(payload, input)
     return { output: {} }
   },
+  // After the last attempt the message itself goes: from the job's input,
+  // from the earlier attempts' log entries, and from the entry Payload is
+  // about to write for this one, which shares `input`.
+  onFail: async ({ input, job, req, taskStatus }) => {
+    if ((taskStatus?.totalTried ?? 0) < ATTEMPTS) return
+    const kept = keptOfFailed(input as Partial<OutboundEmail>)
+    const message = input as Record<string, unknown>
+    for (const key of Object.keys(message)) {
+      if (!(key in kept)) delete message[key]
+    }
+    await req.payload.db.updateOne({
+      collection: 'payload-jobs',
+      data: {
+        input: kept,
+        log: (job.log ?? []).map((entry) => ({
+          ...entry,
+          input: keptOfFailed((entry.input ?? {}) as Partial<OutboundEmail>),
+        })),
+      },
+      id: job.id,
+      req,
+    })
+  },
+}
+
+/** The task that deletes mail jobs that failed for good. */
+const DELETE_FAILED_MAIL_TASK = 'messagingDeleteFailedMail'
+
+/**
+ * Deletes the mail jobs that failed for good once `mail.failedJobDays` have
+ * passed since their last attempt (30 by default; `false` keeps them), and
+ * returns how many it deleted.
+ */
+export const deleteFailedMail = async (
+  req: PayloadRequest,
+  now: number = Date.now(),
+): Promise<number> => {
+  const days = messagingOptions(req.payload).mail.failedJobDays
+  if (days === false) return 0
+  const { docs } = await req.payload.delete({
+    collection: 'payload-jobs',
+    overrideAccess: true,
+    req,
+    where: {
+      and: [
+        { taskSlug: { equals: DELIVER_EMAIL_TASK } },
+        { hasError: { equals: true } },
+        {
+          updatedAt: {
+            less_than: new Date(now - days * 86_400_000).toISOString(),
+          },
+        },
+      ],
+    },
+  })
+  return docs.length
+}
+
+/**
+ * The `messagingDeleteFailedMail` task, which runs {@link deleteFailedMail}
+ * once a day (cron `0 50 3 * * *`) on the `default` queue.
+ */
+export const deleteFailedMailTask: TaskConfig<{
+  input: Record<string, never>
+  output: { deleted: number }
+}> = {
+  slug: DELETE_FAILED_MAIL_TASK,
+  inputSchema: [],
+  outputSchema: [{ name: 'deleted', type: 'number' }],
+  retries: 0,
+  schedule: [{ cron: '0 50 3 * * *', queue: 'default' }],
+  handler: async ({ req }) => ({
+    output: { deleted: await deleteFailedMail(req) },
+  }),
 }

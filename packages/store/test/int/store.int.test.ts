@@ -491,3 +491,102 @@ describe('who reaches the store', () => {
     await payload.find({ collection: 'transactions', ...actingAs(fulfillment) })
   })
 })
+
+describe('a checkout nobody finished', () => {
+  it('is deleted once the site’s days have passed, unless it was paid', async () => {
+    const { createPayloadRequest } = await import('payload')
+    const { deleteAbandonedCheckouts } =
+      await import('../../src/jobs/abandoned-checkouts')
+    const attempt = async (status: string) =>
+      (await payload.create({
+        collection: 'transactions',
+        data: {
+          amount: 1200,
+          currency: 'USD',
+          customerEmail: `abandoned-${status}@example.org`,
+          status,
+        } as never,
+        overrideAccess: true,
+      })) as { id: number | string }
+    const abandoned = await attempt('pending')
+    const paid = await attempt('succeeded')
+    const reopened = await attempt('pending')
+    const req = await createPayloadRequest({ payload })
+    const exists = async (id: number | string) =>
+      (
+        await payload.count({
+          collection: 'transactions',
+          overrideAccess: true,
+          where: { id: { equals: id } },
+        })
+      ).totalDocs === 1
+
+    await deleteAbandonedCheckouts(req)
+    expect(await exists(abandoned.id)).toBe(true)
+
+    // Left 31 days ago; other suites' checkouts in this database are new.
+    const started = new Date(Date.now() - 31 * 86_400_000).toISOString()
+    for (const { id } of [abandoned, paid]) {
+      await payload.db.updateOne({
+        collection: 'transactions',
+        data: { createdAt: started, updatedAt: started },
+        id,
+      })
+    }
+    // Started as long ago, and opened again on Stripe's page today.
+    await payload.db.updateOne({
+      collection: 'transactions',
+      data: { createdAt: started, updatedAt: new Date().toISOString() },
+      id: reopened.id,
+    })
+    await deleteAbandonedCheckouts(req)
+    expect(await exists(abandoned.id)).toBe(false)
+    expect(await exists(paid.id)).toBe(true)
+    expect(await exists(reopened.id)).toBe(true)
+  })
+
+  it('takes a cart left as long with it, unless a checkout of it is still open', async () => {
+    const { createPayloadRequest } = await import('payload')
+    const { deleteAbandonedCheckouts } =
+      await import('../../src/jobs/abandoned-checkouts')
+    const cart = async () =>
+      (await payload.create({
+        collection: 'carts',
+        data: { items: [] } as never,
+        overrideAccess: true,
+      })) as { id: number | string }
+    const left = await cart()
+    const checkingOut = await cart()
+    const fresh = await cart()
+    await payload.create({
+      collection: 'transactions',
+      data: {
+        amount: 1200,
+        cart: checkingOut.id,
+        currency: 'USD',
+        status: 'pending',
+      } as never,
+      overrideAccess: true,
+    })
+    const long = new Date(Date.now() - 31 * 86_400_000).toISOString()
+    for (const { id } of [left, checkingOut]) {
+      await payload.db.updateOne({
+        collection: 'carts',
+        data: { updatedAt: long },
+        id,
+      })
+    }
+    await deleteAbandonedCheckouts(await createPayloadRequest({ payload }))
+    const exists = async (id: number | string) =>
+      (
+        await payload.count({
+          collection: 'carts',
+          overrideAccess: true,
+          where: { id: { equals: id } },
+        })
+      ).totalDocs === 1
+    expect(await exists(left.id)).toBe(false)
+    expect(await exists(checkingOut.id)).toBe(true)
+    expect(await exists(fresh.id)).toBe(true)
+  })
+})
