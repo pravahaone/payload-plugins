@@ -105,20 +105,21 @@ export const biographies = (config: EditorialRecordsConfig): CollectionConfig =>
           localized: true,
           admin: { description: tr('content:earlierNameDescription') },
         },
-        {
-          type: 'row',
-          fields: [
-            {
-              name: 'nameInScript',
-              type: 'text',
-              label: tr('content:nameInScript'),
-              admin: {
-                description: tr('content:nameInScriptDescription'),
-                width: '60%',
-              },
-            },
-            ...(config.languages.length > 0
-              ? [
+        // Only with languages to mark it in: unmarked, it is never shown.
+        ...(config.languages.length > 0
+          ? [
+              {
+                type: 'row' as const,
+                fields: [
+                  {
+                    name: 'nameInScript',
+                    type: 'text' as const,
+                    label: tr('content:nameInScript'),
+                    admin: {
+                      description: tr('content:nameInScriptDescription'),
+                      width: '60%',
+                    },
+                  },
                   {
                     ...languageField('nameLanguage', config.languages, {
                       label: tr('content:nameLanguage'),
@@ -126,10 +127,10 @@ export const biographies = (config: EditorialRecordsConfig): CollectionConfig =>
                     }),
                     admin: { width: '40%' },
                   },
-                ]
-              : []),
-          ],
-        },
+                ],
+              },
+            ]
+          : []),
         dateWithPrecisionField('born', { label: tr('content:born') }),
         dateWithPrecisionField('died', { label: tr('content:died') }),
         {
@@ -301,21 +302,22 @@ export const quotes = (config: EditorialRecordsConfig): CollectionConfig =>
           localized: true,
           required: true,
         },
-        {
-          type: 'row',
-          fields: [
-            {
-              name: 'original',
-              type: 'textarea',
-              admin: {
-                description: tr('content:quoteOriginalDescription'),
-                rows: 4,
-                width: '70%',
-              },
-              label: tr('content:quoteOriginal'),
-            },
-            ...(config.languages.length > 0
-              ? [
+        // Only with languages to mark it in: unmarked, it is never shown.
+        ...(config.languages.length > 0
+          ? [
+              {
+                type: 'row' as const,
+                fields: [
+                  {
+                    name: 'original',
+                    type: 'textarea' as const,
+                    admin: {
+                      description: tr('content:quoteOriginalDescription'),
+                      rows: 4,
+                      width: '70%',
+                    },
+                    label: tr('content:quoteOriginal'),
+                  },
                   {
                     ...languageField('originalLanguage', config.languages, {
                       label: tr('content:quoteOriginalLanguage'),
@@ -323,10 +325,10 @@ export const quotes = (config: EditorialRecordsConfig): CollectionConfig =>
                     }),
                     admin: { width: '30%' },
                   },
-                ]
-              : []),
-          ],
-        },
+                ],
+              },
+            ]
+          : []),
         {
           name: 'transliteration',
           type: 'textarea',

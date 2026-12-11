@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { LabelFunction, OptionObject, SelectField } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { places } from '../src/records/collections'
+import { biographies, places, quotes } from '../src/records/collections'
 import { FACILITY_KINDS, iconOfKind, PLACE_KINDS } from '../src/records/kinds'
 import { sanitizeOptions } from '../src/records/plugin'
 import { enTranslations } from '../src/translations/languages/en'
@@ -103,5 +103,36 @@ describe('the options', () => {
         typeof sanitizeOptions
       >[0]),
     ).toThrow('`access.write` is required')
+  })
+})
+
+describe('the marked-language fields', () => {
+  const names = (fields: unknown) =>
+    JSON.stringify(fields).match(/"name":"\w+"/g) ?? []
+  const write = () => false
+
+  it('are added only where the site lists languages', () => {
+    const none = sanitizeOptions({ access: { write } })
+    expect(names(biographies(none).fields)).not.toContain(
+      '"name":"nameInScript"',
+    )
+    expect(names(quotes(none).fields)).not.toContain('"name":"original"')
+
+    const listed = sanitizeOptions({
+      access: { write },
+      languages: [{ label: 'Français', value: 'fr' }],
+    })
+    expect(names(biographies(listed).fields)).toEqual(
+      expect.arrayContaining([
+        '"name":"nameInScript"',
+        '"name":"nameLanguage"',
+      ]),
+    )
+    expect(names(quotes(listed).fields)).toEqual(
+      expect.arrayContaining([
+        '"name":"original"',
+        '"name":"originalLanguage"',
+      ]),
+    )
   })
 })
