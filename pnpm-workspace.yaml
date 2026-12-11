@@ -27,6 +27,7 @@ catalog:
   # Libraries more than one workspace declares, so a bump is one edit and no
   # two packages drift apart (next-intl, eslint and prettier had).
   '@base-ui/react': ^1.9.0
+  '@google-cloud/translate': ^10.4.0
   '@icons-pack/react-simple-icons': ^13.16.0
   '@marsidev/react-turnstile': ^1.7.0
   '@swc/cli': ^0.8.2
@@ -122,6 +123,8 @@ catalogs:
   # `canary` and takes up again at the first release candidate.
   peers:
     '@date-fns/tz': ^1.5.0
+    # Only a site that translates through Google installs it.
+    '@google-cloud/translate': ^10.4.0
     # Payload's own packages are peers: Payload releases them together and
     # `payload` refuses to boot when they differ, so a module takes the
     # site's copy rather than pinning a second one. Its translations are

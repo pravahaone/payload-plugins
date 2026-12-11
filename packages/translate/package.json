@@ -29,6 +29,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client/index.ts",
+    "./google-cloud": "./src/provider/google-cloud.ts",
     "./translations/languages/all": "./src/translations/index.ts",
     "./translations/languages/*": "./src/translations/languages/*.ts"
   },
@@ -45,6 +46,11 @@
         "types": "./dist/client/index.d.ts",
         "import": "./dist/client/index.js",
         "default": "./dist/client/index.js"
+      },
+      "./google-cloud": {
+        "types": "./dist/provider/google-cloud.d.ts",
+        "import": "./dist/provider/google-cloud.js",
+        "default": "./dist/provider/google-cloud.js"
       },
       "./translations/languages/all": {
         "types": "./dist/translations/index.d.ts",
@@ -76,11 +82,11 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@google-cloud/translate": "^10.4.0",
     "@pravahaone/shared": "workspace:^",
     "entities": "^9.0.0"
   },
   "devDependencies": {
+    "@google-cloud/translate": "catalog:",
     "@payloadcms/db-postgres": "catalog:payload",
     "@payloadcms/richtext-lexical": "catalog:payload",
     "@payloadcms/translations": "catalog:payload",
@@ -99,10 +105,16 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "@google-cloud/translate": "catalog:peers",
     "@payloadcms/translations": "catalog:peers",
     "@payloadcms/ui": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@google-cloud/translate": {
+      "optional": true
+    }
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1"

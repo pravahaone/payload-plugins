@@ -324,6 +324,12 @@ const WITHDRAWN = {
 const sendReceipt = (id: number) =>
   sendReceiptEndpoint.handler(request({ routeParams: { id: String(id) } }))
 
+/** The refusal to receipt a gift that no longer stands. */
+const NOT_COMPLETED = {
+  message: 'This donation was not completed.',
+  status: 422,
+}
+
 const mails = () =>
   vi.mocked(deliverEmail).mock.calls.map(([, message]) => message)
 
@@ -495,7 +501,7 @@ describe('a refund of a gift paid alone', () => {
   it('is refused a receipt once refunded, and sends none', async () => {
     await refunded(1000)
     vi.mocked(deliverEmail).mockReset()
-    expect((await sendReceipt(1)).status).toBe(422)
+    await expect(sendReceipt(1)).rejects.toMatchObject(NOT_COMPLETED)
     expect(deliverEmail).not.toHaveBeenCalled()
   })
 
@@ -523,7 +529,7 @@ describe('a dispute of a gift paid alone', () => {
     expect(tables['incoming-payments']).toHaveLength(1)
     expect(await verify(receiptCode())).toEqual(WITHDRAWN)
     expect(await verify(letterCode())).toMatchObject({ donationCount: 1 })
-    expect((await sendReceipt(1)).status).toBe(422)
+    await expect(sendReceipt(1)).rejects.toMatchObject(NOT_COMPLETED)
   })
 
   it('puts it back when the dispute is won, at what stood before', async () => {
@@ -624,15 +630,33 @@ describe('a dispute of a gift paid alone', () => {
 describe('a receipt whose gift no longer stands', () => {
   it('is told apart from a code nobody issued, and from a gift that never completed', async () => {
     const unknown = computeDonationVerificationCode('another secret', '1')
-    expect(await verify(unknown)).toEqual({
-      error: 'That donation no longer exists.',
-      valid: false,
+    await expect(verify(unknown)).rejects.toMatchObject({
+      message: 'That donation no longer exists.',
+      status: 404,
     })
     Object.assign(gift(), { status: 'failed' })
-    expect(await verify(receiptCode())).toEqual({
-      error: 'That donation was not completed.',
-      valid: false,
+    await expect(verify(receiptCode())).rejects.toMatchObject({
+      message: 'That donation was not completed.',
+      status: 404,
     })
+  })
+})
+
+describe('a receipt sent by staff', () => {
+  it('is refused for a donation that does not exist', async () => {
+    await expect(sendReceipt(99)).rejects.toMatchObject({
+      message: 'Donation not found.',
+      status: 404,
+    })
+  })
+
+  it('fails with the database rather than saying the donation is not there', async () => {
+    const req = request({ routeParams: { id: '1' } })
+    const fault = new Error('the connection was lost')
+    req.payload.findByID = async () => {
+      throw fault
+    }
+    await expect(sendReceiptEndpoint.handler(req)).rejects.toBe(fault)
   })
 })
 
@@ -769,11 +793,11 @@ describe('a gift won back after the year has turned', () => {
         totals: [{ amount: '$20.00', currency: 'usd' }],
         year: 2026,
       })
-      expect(
-        await verify(
+      await expect(
+        verify(
           computeAnnualLetterVerificationCode(SECRET, String(DONOR), 2027),
         ),
-      ).toMatchObject({ valid: false })
+      ).rejects.toMatchObject({ status: 404 })
     } finally {
       vi.useRealTimers()
     }

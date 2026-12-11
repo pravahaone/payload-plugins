@@ -47,8 +47,10 @@ describe('the billing portal', () => {
 
   it('asks for the plan the page names, among the donor’s own', async () => {
     const req = requestOver([], { id: 12 })
-    const answer = await createPortalEndpoint.handler(req)
-    expect(answer.status).toBe(404)
+    await expect(createPortalEndpoint.handler(req)).rejects.toMatchObject({
+      data: { refusal: { key: 'donation.refusals.noRecurringDonation' } },
+      status: 404,
+    })
     expect(vi.mocked(req.payload.find).mock.calls[0]?.[0].where).toEqual({
       and: [
         { donor: { equals: 7 } },

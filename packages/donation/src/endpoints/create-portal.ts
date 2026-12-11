@@ -2,8 +2,8 @@ import type { Endpoint } from 'payload'
 
 import {
   readJsonBody,
-  refusalResponse,
-  signInRequired,
+  refuse,
+  requireUser,
   defaultLocaleOf,
   isSiteLocale,
 } from '@pravahaone/shared/payload'
@@ -22,11 +22,7 @@ export const createPortalEndpoint: Endpoint = {
   method: 'post',
   path: '/portal',
   handler: async (req) => {
-    if (!req.user) {
-      return signInRequired('donation.refusals.signInRequired', {
-        field: 'error',
-      })
-    }
+    const user = requireUser(req, 'donation.refusals.signInRequired')
 
     const body = await readJsonBody<{ id?: unknown; locale?: unknown }>(req)
     const locale = isSiteLocale(req.payload, body?.locale)
@@ -49,7 +45,7 @@ export const createPortalEndpoint: Endpoint = {
         sort: '-createdAt',
         where: {
           and: [
-            { donor: { equals: req.user.id } },
+            { donor: { equals: user.id } },
             { processor: { equals: 'stripe' } },
             ...(id === null ? [] : [{ id: { equals: id } }]),
           ],
@@ -58,11 +54,10 @@ export const createPortalEndpoint: Endpoint = {
     ).docs as RecurringDonation[]
     const recurring = docs.find(({ status }) => status === 'active') ?? docs[0]
     if (!recurring?.processorReference) {
-      return refusalResponse(
+      throw refuse(
         404,
         'donation.refusals.noRecurringDonation',
         'No recurring donation found for your account.',
-        { field: 'error' },
       )
     }
 
@@ -87,11 +82,10 @@ export const createPortalEndpoint: Endpoint = {
         msg: 'recurring-donations/portal: failed to create a Stripe Billing Portal session',
       })
 
-      return refusalResponse(
+      throw refuse(
         502,
         'donation.refusals.portalNotOpened',
         'Could not open the billing portal. Please try again.',
-        { field: 'error' },
       )
     }
   },

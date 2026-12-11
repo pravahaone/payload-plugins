@@ -35,17 +35,23 @@ export const messagingPlugin = definePlugin<MessagingOptions | undefined>({
   plugin: ({ config: payloadConfig, options = {} }) => {
     const resolved = resolveMessagingOptions(options)
     messagingOptionsStore.remember(payloadConfig, resolved)
-    warnOfNoServerUrl(payloadConfig)
-
-    installEmail(payloadConfig)
+    // Task slugs are the values of the `payload-jobs` collection's
+    // `taskSlug`, so a disabled plugin keeps both tasks, the cleanup
+    // unscheduled, and the schema stays the same.
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
       tasks: [
         ...(payloadConfig.jobs?.tasks ?? []),
         deliverEmailTask as never,
-        deleteFailedMailTask as never,
+        (resolved.disabled
+          ? { ...deleteFailedMailTask, schedule: undefined }
+          : deleteFailedMailTask) as never,
       ],
     }
+    if (resolved.disabled) return payloadConfig
+
+    warnOfNoServerUrl(payloadConfig)
+    installEmail(payloadConfig)
     return payloadConfig
   },
 })

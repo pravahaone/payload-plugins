@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { createPayloadRequest, getPayload, type Payload } from 'payload'
+import {
+  APIError,
+  createPayloadRequest,
+  getPayload,
+  type Endpoint,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import { mainLocationOf } from '@pravahaone/payload-location'
@@ -64,6 +71,22 @@ const stripeThatPaidWith = (type: string) => ({
     }),
   },
 })
+
+/** An endpoint's answer, a thrown refusal answered as Payload's REST layer does. */
+const answerOf = async (
+  endpoint: Endpoint,
+  req: PayloadRequest,
+): Promise<Response> => {
+  try {
+    return await endpoint.handler(req)
+  } catch (error) {
+    if (!(error instanceof APIError)) throw error
+    return Response.json(
+      { errors: [{ data: error.data, message: error.message }] },
+      { status: error.status },
+    )
+  }
+}
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -1101,8 +1124,7 @@ describe('who reaches the ledger', () => {
     })
     Object.assign(req, { searchParams: new URLSearchParams(query) })
     req.routeParams = routeParams
-    const response = (await endpoint.handler(req)) as Response
-    return response.status
+    return (await answerOf(endpoint, req)).status
   }
 
   it('hands a donation’s verification code to its donor and to whoever reads every donation, and to nobody else', async () => {
@@ -1131,6 +1153,15 @@ describe('who reaches the ledger', () => {
       403,
     )
   })
+
+  it('answers staff 404 for a receipt of a donation that is not there', async () => {
+    const recorder = await account('missing-recorder', ['donation:recorder'])
+    for (const id of ['999999999', 'not-an-id']) {
+      expect(
+        await ask(sendReceiptEndpoint, recorder, { routeParams: { id } }),
+      ).toBe(404)
+    }
+  })
 })
 
 describe('a donation is for a location, and its letters are its legal entity’s', () => {
@@ -1150,7 +1181,7 @@ describe('a donation is for a location, and its letters are its legal entity’s
       payload,
     })
     Object.assign(req, { searchParams: new URLSearchParams(query) })
-    const response = (await endpoint.handler(req)) as Response
+    const response = await answerOf(endpoint, req)
     return {
       body: (await response.json()) as Record<string, unknown>,
       status: response.status,
@@ -1784,12 +1815,9 @@ describe('a donor may cover the processor’s fee', () => {
       // The currency is the plugin's: a body that names another opens
       // nothing, and one that names the same is taken.
       const before = asked.length
-      const foreign = await checkout({
-        amount: 2500,
-        currency: 'jpy',
-        frequency: 'one-time',
-      })
-      expect(foreign.status).toBe(400)
+      await expect(
+        checkout({ amount: 2500, currency: 'jpy', frequency: 'one-time' }),
+      ).rejects.toMatchObject({ status: 400 })
       expect(asked).toHaveLength(before)
       expect(
         (
@@ -2088,12 +2116,12 @@ describe('a guest donates with no account', () => {
       return createCheckoutEndpoint.handler(req)
     }
     try {
-      const refused = await checkout()
-      expect(refused.status).toBe(403)
-      expect(await refused.json()).toMatchObject({
-        refusal: { key: 'donation.refusals.captcha' },
-      })
-      expect((await checkout('bad')).status).toBe(403)
+      const refused = {
+        data: { refusal: { key: 'donation.refusals.captcha' } },
+        status: 403,
+      }
+      await expect(checkout()).rejects.toMatchObject(refused)
+      await expect(checkout('bad')).rejects.toMatchObject(refused)
       expect(opened).toBe(0)
       expect((await checkout('good')).status).toBe(200)
       expect((await checkout(undefined, user)).status).toBe(200)

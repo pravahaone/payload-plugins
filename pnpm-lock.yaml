@@ -196,6 +196,10 @@ snapshots:
 			"default": {
 				"@date-fns/tz": "1.5.0",
 				"@elghaied/payload-plugin-sms": "0.6.0",
+				"@google-cloud/translate": {
+					"specifier": "^10.4.0",
+					"version": "10.4.0",
+				},
 				"@noble/hashes": "2.5.0",
 				"@stripe/stripe-js": {
 					"specifier": "^10.5.0",
@@ -797,10 +801,7 @@ snapshots:
 
 		"packages/translate": {
 			"dependencies": {
-				"@google-cloud/translate": {
-					"specifier": "^10.4.0",
-					"version": "10.4.0",
-				},
+
 				"@pravahaone/shared": "workspace:^",
 				"entities": {
 					"specifier": "^9.0.0",
@@ -808,6 +809,7 @@ snapshots:
 				},
 			},
 			"devDependencies": {
+				"@google-cloud/translate": "catalog:",
 				"@payloadcms/db-postgres": "catalog:payload",
 				"@payloadcms/richtext-lexical": "catalog:payload",
 				"@payloadcms/translations": "catalog:payload",

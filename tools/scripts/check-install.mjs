@@ -91,7 +91,7 @@ const PLANS = {
       const sent = []
       const adapter = () => ({ defaultFromAddress: 'adapter@example.com', defaultFromName: 'Adapter', name: 'app', sendEmail: async (message) => { sent.push(message) } })
       const config = await messagingPlugin({ mail: { sender: { address: 'notices@example.com', name: 'Example Organization' } } })({ collections: [], email: adapter, plugins: [] })
-      await (await config.email)({ payload: { collections: {}, config } }).sendEmail({ subject: 'Hello', text: 'Hello', to: 'reader@example.com' })
+      await (await config.email)({ payload: { collections: {}, config } }).sendEmail({ subject: 'Hello', text: 'Hello', to: 'reader@real.tld' })
       if (sent[0]?.from !== 'Example Organization <notices@example.com>') throw new Error('sent ' + JSON.stringify(sent))
     `,
   },
@@ -116,7 +116,9 @@ const PLANS = {
     needs: { './client/react': ['@tanstack/react-query'] },
     types: ['./types'],
   },
-  '@pravahaone/payload-translate': {},
+  '@pravahaone/payload-translate': {
+    needs: { './google-cloud': ['@google-cloud/translate'] },
+  },
   '@pravahaone/shared': {
     needs: { './payload': ['payload'], './zones': ['@date-fns/tz'] },
   },

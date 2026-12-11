@@ -18,8 +18,12 @@ const RUN_PASSES = 4
 /** Set on a request's context once a run is asked for after its response. */
 const RUN_ASKED = 'pravaha.messaging.mailRunAsked'
 
-/** Whether the queue's task is on the config: it is wherever the plugin is. */
+/**
+ * Whether a write's mail waits on the queue: wherever the plugin is and is
+ * not disabled.
+ */
 export const mailIsQueued = (payload: BasePayload): boolean =>
+  !messagingOptions(payload).disabled &&
   Boolean(
     payload.config.jobs?.tasks?.some(
       (task) => task.slug === DELIVER_EMAIL_TASK,

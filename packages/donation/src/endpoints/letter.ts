@@ -1,6 +1,7 @@
-import type { Endpoint, PayloadRequest } from 'payload'
+import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
+import { requireUser } from '@pravahaone/shared/payload'
 
 import { readDonations } from '../access/predicates'
 import {
@@ -48,73 +49,56 @@ type LetterIdentity =
       year: number
     }
 
-type IdentityResult =
-  | { error: string; ok: false; status: number }
-  | { identity: LetterIdentity; ok: true }
-
+/** Returns the letter the request asks for, or throws why it may not have it. */
 const resolveLetterIdentity = async (
   req: PayloadRequest,
-): Promise<IdentityResult> => {
+): Promise<LetterIdentity> => {
   const params = req.searchParams
   const type = params.get('type')
 
   if (type === 'donation') {
     const id = params.get('id')
-    if (!id) return { error: 'Missing id.', ok: false, status: 400 }
+    if (!id) throw new APIError('Missing id.', 400)
 
-    let donation: Donation
-    try {
-      // Read as the module's type: a site with no generated types gets the
-      // fallback rather than Payload's untyped document.
-      donation = (await req.payload.findByID({
-        id,
-        collection: 'donations',
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })) as Donation
-    } catch {
-      return { error: 'Donation not found.', ok: false, status: 404 }
-    }
+    // Read as the plugin's type: an app with no generated types gets the
+    // fallback type rather than Payload's untyped document.
+    const donation = (await req.payload.findByID({
+      id,
+      collection: 'donations',
+      depth: 0,
+      disableErrors: true,
+      overrideAccess: true,
+      req,
+    })) as Donation | null
+    if (!donation) throw new APIError('Donation not found.', 404)
 
     const isOwner =
       Boolean(req.user) && String(idOf(donation.donor)) === String(req.user?.id)
 
     if (!isOwner && !readDonations(req)) {
-      return { error: 'Not authorized.', ok: false, status: 403 }
+      throw new APIError('Not authorized.', 403)
     }
 
     // A receipt, with its verification code and stamp, is for a donation
     // that completed.
     if (donation.status !== 'completed') {
-      return {
-        error: 'This donation was not completed.',
-        ok: false,
-        status: 422,
-      }
+      throw new APIError('This donation was not completed.', 422)
     }
 
     // A donation a giving platform or a donor-advised fund receipts has no
     // receipt of ours to stamp or verify.
     if (!isOrganizationsOwn(donation)) {
-      return {
-        error: 'This donation is receipted by someone else.',
-        ok: false,
-        status: 422,
-      }
+      throw new APIError('This donation is receipted by someone else.', 422)
     }
 
     return {
-      identity: {
-        donationId: String(donation.id),
-        // The entity entered on the donation, else its location's.
-        entity: await receiptingEntityOf(req.payload, donation, {
-          depth: 1,
-          req,
-        }),
-        type: 'donation',
-      },
-      ok: true,
+      donationId: String(donation.id),
+      // The entity entered on the donation, else its location's.
+      entity: await receiptingEntityOf(req.payload, donation, {
+        depth: 1,
+        req,
+      }),
+      type: 'donation',
     }
   }
 
@@ -122,14 +106,12 @@ const resolveLetterIdentity = async (
     // The signed-in user's own id, never a query parameter: whoever reads
     // every donation must still not fetch another donor's annual code or
     // stamp by naming them.
-    if (!req.user) {
-      return { error: 'Sign in required.', ok: false, status: 401 }
-    }
+    const user = requireUser(req, 'donation.refusals.signInRequired')
 
     const yearParam = params.get('year')
     const year = yearParam ? Number.parseInt(yearParam, 10) : Number.NaN
     if (!Number.isInteger(year)) {
-      return { error: 'Invalid year.', ok: false, status: 400 }
+      throw new APIError('Invalid year.', 400)
     }
 
     // Which legal entity's letter: named by id, because a donor who donated to
@@ -141,7 +123,7 @@ const resolveLetterIdentity = async (
     if (entityParam) {
       entity = await readIssuerById(req.payload, entityParam, { depth: 1, req })
       if (!entity) {
-        return { error: 'Unknown legal entity.', ok: false, status: 400 }
+        throw new APIError('Unknown legal entity.', 400)
       }
     } else {
       entity = await readIssuer(req.payload, null, { depth: 1, req })
@@ -150,26 +132,19 @@ const resolveLetterIdentity = async (
     // A letter exists only for a year the donor donated in: without this any
     // account could draw the signatory's stamp, and a code that verifies.
     const gifts = await annualGiftsOf(req, {
-      donorId: req.user.id,
+      donorId: user.id,
       entityId: entity ? String(entity.id) : null,
       entityIdOf: (await readIssuersByLocation(req.payload, req)).entityIdOf,
       year,
     })
     if (gifts.length === 0) {
-      return {
-        error: 'No completed donation that year.',
-        ok: false,
-        status: 404,
-      }
+      throw new APIError('No completed donation that year.', 404)
     }
 
-    return {
-      identity: { donorId: String(req.user.id), entity, type: 'annual', year },
-      ok: true,
-    }
+    return { donorId: String(user.id), entity, type: 'annual', year }
   }
 
-  return { error: 'Unknown or missing type.', ok: false, status: 400 }
+  throw new APIError('Unknown or missing type.', 400)
 }
 
 const codeForIdentity = (secret: string, identity: LetterIdentity): string =>
@@ -184,13 +159,9 @@ const codeForIdentity = (secret: string, identity: LetterIdentity): string =>
 
 const donationLetterCodeEndpoint: Endpoint = {
   handler: async (req) => {
-    const result = await resolveLetterIdentity(req)
-    if (!result.ok) {
-      return Response.json({ error: result.error }, { status: result.status })
-    }
-
+    const identity = await resolveLetterIdentity(req)
     return Response.json(
-      { code: codeForIdentity(req.payload.secret, result.identity) },
+      { code: codeForIdentity(req.payload.secret, identity) },
       { headers: { 'Cache-Control': 'private, no-store' } },
     )
   },
@@ -200,12 +171,8 @@ const donationLetterCodeEndpoint: Endpoint = {
 
 const signatureStampEndpoint: Endpoint = {
   handler: async (req) => {
-    const result = await resolveLetterIdentity(req)
-    if (!result.ok) {
-      return Response.json({ error: result.error }, { status: result.status })
-    }
-
-    const { entity } = result.identity
+    const identity = await resolveLetterIdentity(req)
+    const { entity } = identity
     let signatureBuffer: Buffer = Buffer.alloc(0)
     try {
       signatureBuffer = await readSignature(req.payload, entity)
@@ -217,7 +184,7 @@ const signatureStampEndpoint: Endpoint = {
     }
 
     const png = await renderSignatureStamp({
-      code: codeForIdentity(req.payload.secret, result.identity),
+      code: codeForIdentity(req.payload.secret, identity),
       signatoryName: entity?.signatoryName ?? null,
       signatoryTitle: entity?.signatoryTitle ?? null,
       signatureBuffer,
@@ -245,9 +212,7 @@ const signatureStampEndpoint: Endpoint = {
  */
 const letterIdentitiesEndpoint: Endpoint = {
   handler: async (req) => {
-    if (!req.user) {
-      return Response.json({ error: 'Sign in required.' }, { status: 401 })
-    }
+    requireUser(req, 'donation.refusals.signInRequired')
     const { entities, entityIdOf, locations } = await readIssuersByLocation(
       req.payload,
       req,

@@ -19,7 +19,7 @@
     "check:fonts": {},
     "check:rtl": {},
     "lint": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "check:types"]
     },
     "lint:fix": {
       "cache": false

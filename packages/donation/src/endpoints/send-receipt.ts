@@ -1,4 +1,4 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { manageDonations } from '../access/predicates'
 import { sendDonationReceiptEmail } from '../email/receipt'
@@ -22,44 +22,30 @@ export const sendReceiptEndpoint: Endpoint = {
     const id = routeParams?.id as string | undefined
 
     if (!manageDonations(req)) {
-      return Response.json(
-        {
-          error:
-            'Only whoever keeps the ledger of donations may send a receipt.',
-        },
-        { status: 403 },
+      throw new APIError(
+        'Only whoever keeps the ledger of donations may send a receipt.',
+        403,
       )
     }
 
-    if (!id) {
-      return Response.json({ error: 'Missing donation id.' }, { status: 400 })
-    }
+    if (!id) throw new APIError('Missing donation id.', 400)
 
-    let donation: Donation
-
-    try {
-      // Read as the module's type: a site with no generated types gets the
-      // fallback rather than Payload's untyped document.
-      donation = (await payload.findByID({
-        collection: 'donations',
-        id: String(id),
-        depth: 1,
-        overrideAccess: true,
-        req,
-      })) as Donation
-    } catch {
-      // findByID throws for a missing id rather than returning null, so
-      // catching is how this answers 404.
-      return Response.json({ error: 'Donation not found.' }, { status: 404 })
-    }
+    // Read as the plugin's type: an app with no generated types gets the
+    // fallback type rather than Payload's untyped document.
+    const donation = (await payload.findByID({
+      collection: 'donations',
+      id: String(id),
+      depth: 1,
+      disableErrors: true,
+      overrideAccess: true,
+      req,
+    })) as Donation | null
+    if (!donation) throw new APIError('Donation not found.', 404)
 
     // As the receipt's download is: a gift that was refunded, is under
     // dispute or never completed has no receipt to send.
     if (donation.status !== 'completed') {
-      return Response.json(
-        { error: 'This donation was not completed.' },
-        { status: 422 },
-      )
+      throw new APIError('This donation was not completed.', 422)
     }
 
     try {
@@ -74,10 +60,9 @@ export const sendReceiptEndpoint: Endpoint = {
         donationId: String(id),
         msg: 'send-receipt: failed to send the donation receipt email',
       })
-
-      return Response.json(
-        { error: 'Failed to send the receipt email. See the server log.' },
-        { status: 502 },
+      throw new APIError(
+        'Failed to send the receipt email. See the server log.',
+        502,
       )
     }
 

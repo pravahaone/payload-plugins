@@ -7,7 +7,7 @@ import { minorUnitsOf } from '@pravahaone/payload-payment/lib'
 import { isZoneName } from '@pravahaone/shared'
 import {
   readJsonBody,
-  refusalResponse,
+  refuse,
   defaultLocaleOf,
   isSiteLocale,
 } from '@pravahaone/shared/payload'
@@ -68,11 +68,10 @@ export const createCheckoutEndpoint: Endpoint = {
           msg: 'donations/checkout: a visitor refused by captcha',
           reason: checked.reason,
         })
-        return refusalResponse(
+        throw refuse(
           403,
           'donation.refusals.captcha',
           'Verification failed. Please complete the challenge and try again.',
-          { field: 'error' },
         )
       }
     }
@@ -96,11 +95,10 @@ export const createCheckoutEndpoint: Endpoint = {
       (typeof body.currency !== 'string' ||
         body.currency.toLowerCase() !== currency)
     ) {
-      return refusalResponse(
+      throw refuse(
         400,
         'donation.refusals.checkoutNotStarted',
         `Donations here are taken in ${currency.toUpperCase()}.`,
-        { field: 'error' },
       )
     }
     const frequency = body?.frequency === 'monthly' ? 'monthly' : 'one-time'
@@ -110,11 +108,10 @@ export const createCheckoutEndpoint: Endpoint = {
 
     // A major unit of the currency at least: a dollar, a yen, a dinar.
     if (!Number.isInteger(amount) || amount < minorUnitsOf(currency)) {
-      return refusalResponse(
+      throw refuse(
         400,
         'donation.refusals.amountTooSmall',
         'That amount is below the smallest donation this site can take.',
-        { field: 'error' },
       )
     }
 
@@ -246,11 +243,10 @@ export const createCheckoutEndpoint: Endpoint = {
         msg: 'donations/checkout: failed to create a Stripe Checkout Session',
       })
 
-      return refusalResponse(
+      throw refuse(
         502,
         'donation.refusals.checkoutNotStarted',
         'Could not start checkout. Please try again.',
-        { field: 'error' },
       )
     }
   },

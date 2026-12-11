@@ -171,8 +171,8 @@ export const waysToDonate = async ({
 /**
  * Start a card donation: the processor's hosted checkout, whose URL is the
  * answer, with the zone the browser gives from, which the gift's day is
- * read in. A refusal comes back as the body the endpoint wrote, for the
- * page to word.
+ * read in. A refusal comes back as Payload's error body, for the page to
+ * word.
  */
 export const startCheckout = async (args: {
   amount: number
@@ -297,13 +297,18 @@ export const letterLogo = async (): Promise<null | LetterLogo> => {
   return read<LetterLogo>('/donation-letters/logo')
 }
 
-/** What the verification page shows for a printed code: valid or not, and the record when valid. */
+/**
+ * Fetches what the verification page shows for a printed code: valid or not,
+ * and the record when valid. A refused code (a code nobody issued) is not
+ * valid.
+ */
 export const verifyLetterCode = async (
   code: string,
 ): Promise<Record<string, unknown> & { valid: boolean }> => {
   const response = await fetch(
     `${api()}/donation-letters/verify?code=${encodeURIComponent(code)}`,
   )
+  if (!response.ok) return { valid: false }
   return (await response.json()) as Record<string, unknown> & {
     valid: boolean
   }

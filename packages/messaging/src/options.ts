@@ -29,6 +29,12 @@ export type AppMessages = {
  * is Payload's own `config.email`.
  */
 export type MessagingOptions = {
+  /**
+   * Whether the plugin is off. Its job tasks stay, so the schema stays the
+   * same, and other plugins' mail goes at once through `config.email`.
+   * @default false
+   */
+  disabled?: boolean
   /** Outbound mail beyond the send itself. */
   mail?: {
     /** Runs a task after the response is sent, Next's `after`; without it the job queue's scheduled run sends mail. */
@@ -57,6 +63,7 @@ export type MessagingOptions = {
 
 /** Every option with its default applied. */
 export type ResolvedMessagingOptions = {
+  disabled: boolean
   mail: {
     afterResponse: ((task: () => Promise<void>) => void) | undefined
     bulk: BulkMailer | undefined
@@ -79,6 +86,7 @@ const DEFAULT_FAILED_JOB_DAYS = 30
 export const resolveMessagingOptions = (
   options: MessagingOptions = {},
 ): ResolvedMessagingOptions => ({
+  disabled: options.disabled ?? false,
   mail: {
     afterResponse: options.mail?.afterResponse,
     bulk: options.mail?.bulk,

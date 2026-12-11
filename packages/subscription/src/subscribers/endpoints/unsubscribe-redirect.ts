@@ -5,17 +5,15 @@ import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 import { UNSUBSCRIBE_PATH } from '../../paths'
 
 /**
- * `GET /api/subscribers/unsubscribe`: redirect a person to the unsubscribe page.
+ * The `GET /api/subscribers/unsubscribe` endpoint, which redirects a person
+ * to the unsubscribe page. `List-Unsubscribe` carries one HTTPS address: a
+ * mailbox provider's one-click unsubscribe posts to it, and a person whose
+ * mail client shows the header as a link opens it, and would otherwise get a
+ * `404` and might report the mail as spam instead.
  *
- * The `List-Unsubscribe` header carries one https URI, and two callers hit
- * it: a mailbox provider doing one-click POSTs it (the POST handler), and
- * a person whose client renders the header as a link GETs it. Without this
- * the second gets a 404 or 405, an unsubscribe link that appears broken,
- * which is what makes someone press "report spam" instead.
- *
- * A GET here only redirects. Mail scanners and link previews issue GETs on
- * every URL in a message; acting would unsubscribe people who never
- * clicked. Acting on load is safe on the page, where a person is present.
+ * It only redirects: mail scanners and link previews open every link in a
+ * message, and acting would unsubscribe people who never clicked. The page
+ * must not act on load either, since some scanners run it.
  */
 export const unsubscribeRedirectEndpoint: Endpoint = {
   method: 'get',

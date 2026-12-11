@@ -5,7 +5,10 @@ import type { BatchRequest, BatchResult } from './bulk/types'
 import { mailIsQueued, queueEmail } from './mail-queue'
 import { sinkMail } from './sink'
 
-/** The Payloads already told that the plugin is missing, so a site hears it once. */
+/**
+ * The Payload instances already warned that the plugin is missing or
+ * disabled, so that an app hears it once.
+ */
 const warned = new WeakSet<BasePayload>()
 
 /** Domains reserved as permanently unroutable (RFC 2606 / 6761). */
@@ -69,8 +72,11 @@ export const deliverEmail = async (
 ): Promise<void> => {
   if (!mailIsQueued(payload) && !warned.has(payload)) {
     warned.add(payload)
+    const why = messagingOptions(payload).disabled
+      ? 'is disabled'
+      : 'is not among the plugins'
     payload.logger.warn(
-      "messaging: messagingPlugin is not among the plugins, so mail is sent at once rather than after its write commits, and without the site's sender.",
+      `messaging: messagingPlugin ${why}, so mail is sent at once rather than after its write commits, and without the site's sender.`,
     )
   }
   if (req?.transactionID && mailIsQueued(payload)) {

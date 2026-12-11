@@ -1,4 +1,10 @@
-import type { CollectionSlug, Endpoint, Payload, PayloadRequest } from 'payload'
+import {
+  APIError,
+  type CollectionSlug,
+  type Endpoint,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 
 import { siteEmailContext } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
@@ -18,7 +24,7 @@ import {
 import type { Donation, User } from '../types'
 import type { LegalEntity } from '../types.fallback'
 
-// server-strings: unread — the verify page words every answer itself and reads only `valid` and `withdrawn`
+// server-strings: unread — the verify page words every answer itself, and reads a refusal as not valid
 
 /** Whether the site's accounts keep the `publicId` an annual code spells. */
 const keepsPublicIds = (payload: Payload, users: CollectionSlug): boolean =>
@@ -77,18 +83,12 @@ export const donationVerifyEndpoint: Endpoint = {
   handler: async (req) => {
     const code = req.searchParams.get('code')
     if (!code) {
-      return Response.json(
-        { error: 'Missing code.', valid: false },
-        { status: 400 },
-      )
+      throw new APIError('Missing code.', 400)
     }
 
     const parsed = parseVerificationCode(code)
     if (!parsed) {
-      return Response.json(
-        { error: 'Not a recognized verification code.', valid: false },
-        { status: 404 },
-      )
+      throw new APIError('Not a recognized verification code.', 404)
     }
 
     // The name a letter is verified under is its legal entity's;
@@ -126,10 +126,7 @@ export const donationVerifyEndpoint: Endpoint = {
       )
 
       if (!donation) {
-        return Response.json(
-          { error: 'That donation no longer exists.', valid: false },
-          { status: 404 },
-        )
+        throw new APIError('That donation no longer exists.', 404)
       }
 
       // A receipt for a gift that was refunded or is under dispute was
@@ -148,10 +145,7 @@ export const donationVerifyEndpoint: Endpoint = {
 
       // A gift that never completed has no receipt.
       if (donation.status !== 'completed') {
-        return Response.json(
-          { error: 'That donation was not completed.', valid: false },
-          { status: 404 },
-        )
+        throw new APIError('That donation was not completed.', 404)
       }
 
       return Response.json({
@@ -215,10 +209,7 @@ export const donationVerifyEndpoint: Endpoint = {
     }
 
     if (!donor) {
-      return Response.json(
-        { error: 'That donor no longer exists.', valid: false },
-        { status: 404 },
-      )
+      throw new APIError('That donor no longer exists.', 404)
     }
 
     // Counted again here, never trusted from the code: it proves the

@@ -1,18 +1,22 @@
 import type { Config } from 'payload'
 import { deepMergeSimple } from 'payload/shared'
 
+import type { PayloadFieldsOptions } from './options'
 import { reencryptCommand } from './reencrypt-command'
 import { translations } from './translations'
 
+export type { PayloadFieldsOptions } from './options'
+
 /**
- * The fields' panel strings, merged into each language the site enabled
- * (English where a language has none), the site's own values winning, as
- * Payload's plugins merge theirs, and the `fields:reencrypt` command. A
- * plugin that builds a collection on these
- * fields installs it; installing it twice changes nothing.
+ * Returns the plugin that merges the fields' admin panel strings into each
+ * language the app enables, under the app's own values, and adds the
+ * `fields:reencrypt` command; with `disabled`, the strings alone.
+ * Installing it twice changes nothing.
+ * @example
+ * plugins: [payloadFields()]
  */
 export const payloadFields =
-  () =>
+  (options: PayloadFieldsOptions = {}) =>
   (config: Config): Config => {
     // Plugins run before sanitizing, so no `supportedLanguages` means `en`.
     // The shared package's `mergeTranslations` rule, repeated here: this
@@ -32,10 +36,16 @@ export const payloadFields =
       ...config.i18n,
       translations: deepMergeSimple(ours, config.i18n?.translations ?? {}),
     }
-    const cli = config.cli || {}
+    // The labels read the strings, so a disabled plugin keeps them, and
+    // `cli: false` turns Payload's CLI off, which the command must not undo.
+    if (options.disabled || config.cli === false) return config
+
     config.cli = {
-      ...cli,
-      commands: { 'fields:reencrypt': reencryptCommand, ...cli.commands },
+      ...config.cli,
+      commands: {
+        'fields:reencrypt': reencryptCommand,
+        ...config.cli?.commands,
+      },
     }
     return config
   }
