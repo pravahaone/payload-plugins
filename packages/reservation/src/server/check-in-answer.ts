@@ -147,7 +147,7 @@ export const checkInRegistration = (
       ageGroup: row.ageGroup,
       gender: row.gender ?? null,
       id: String(row.id),
-      name: row.name,
+      name: row.name ?? '',
       needsBed: Boolean(row.needsBed),
     })),
     payment: {
@@ -407,10 +407,9 @@ export const checkInRows = async ({
                 (registration.payment?.amountAgreed ?? 0) -
                   (registration.payment?.amountPaid ?? 0),
               ),
-        party: (registration.party ?? []).map((row) => ({
-          minor: row.ageGroup === 'minor',
-          name: row.name,
-        })),
+        party: attendeesOf(registration)
+          .filter((attendee) => !attendee.registrant)
+          .map(({ minor, name }) => ({ minor, name })),
         paymentStatus: registration.payment?.status ?? 'none',
         reported: reportedOf(registration.payment?.report),
         sessions: (registration.sessions ?? []).map(

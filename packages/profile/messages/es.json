@@ -263,6 +263,7 @@
         "honorific": "Tratamiento",
         "suffix": "Sufijo",
         "pronouns": "Pronombres",
+        "gender": "Género",
         "notSpecified": "Sin especificar",
         "save": "Guardar",
         "bothRequired": "Indica tanto el nombre como los apellidos.",

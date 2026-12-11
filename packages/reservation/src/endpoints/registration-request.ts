@@ -9,7 +9,7 @@ import { readAsCaller } from '../read-as-caller'
 import { createBookingCheckout } from '../server/checkout'
 import { lodgingPricing, type LodgingRequest } from '../server/lodging'
 import { requireNamesOnFile } from '../server/names'
-import { validateParty } from '../server/party'
+import { genderOf, validateParty } from '../server/party'
 import {
   placeRegistration,
   registrationOpen,
@@ -45,6 +45,7 @@ export const requestRegistrationEndpoint: Endpoint = {
       chosenAmount?: unknown
       declaredMethod?: unknown
       eventId?: number | string
+      gender?: unknown
       gift?: unknown
       guest?: unknown
       locale?: unknown
@@ -113,6 +114,7 @@ export const requestRegistrationEndpoint: Endpoint = {
         ? body.declaredMethod
         : null,
       event,
+      gender: genderOf(req.payload, body?.gender),
       gift: body?.gift,
       guest,
       lodging: {
@@ -127,7 +129,7 @@ export const requestRegistrationEndpoint: Endpoint = {
         requested: Boolean(lodging?.requested),
       },
       locale,
-      party: validateParty(party),
+      party: validateParty(req.payload, party),
       req,
       sessionIds,
       waiverAccepted: body?.waiverAccepted === true,

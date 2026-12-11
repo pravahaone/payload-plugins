@@ -31,6 +31,13 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'eventField.description':
       'El evento al que se refiere, si lo hay: una crónica de él, o una noticia previa. Aparece en la página de ese evento.',
     'eventField.label': 'Evento',
+    'events.askNames': 'Pedir el nombre de cada persona',
+    'events.askNamesDescription':
+      'Si no, una inscripción indica solo cuántos adultos y cuántos menores de edad vienen. Los nombres se piden siempre cuando el evento pide una exención o tiene alojamiento.',
+    'events.countMinors': 'Contar a los menores de edad para el aforo',
+    'events.countMinorsDescription':
+      'Si está desactivado, un menor de edad no ocupa plaza; las inscripciones siguen mostrando cuántos menores vienen, para las comidas.',
+    'events.partyLabel': 'Grupo',
     'events.attendanceDescription':
       'Si una inscripción debe abarcar todas las sesiones o puede elegir cualquiera de ellas.',
     'events.cancelledDescription':
@@ -40,7 +47,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'events.capacityHeld':
       'La sesión «{{session}}» conserva su aforo mientras haya inscripciones ({{count}}) que ocupen o esperen una plaza en ella.',
     'events.capacityDescription':
-      'Personas, contando al solicitante y su grupo. Necesario mientras el evento admite inscripciones.',
+      'Personas, contando al solicitante y su grupo; también a los menores de edad, salvo que el evento indique no contarlos. Necesario mientras el evento admite inscripciones.',
     'events.collectionDescription':
       'Algo a lo que la gente se inscribe. Una fila por evento, una sesión por cada día o franja en que se celebra, cada una con su propio aforo.',
     'events.deleteRefused':
@@ -140,12 +147,11 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'party.description':
       'Todas las personas que acompañan al solicitante en esta reserva; el propio solicitante se registra aparte y no debe repetirse aquí.',
     'party.genderLabel': 'Género',
-    'party.genders.female': 'Femenino',
-    'party.genders.male': 'Masculino',
-    'party.genders.other': 'Otro',
-    'party.genders.preferNotToSay': 'Prefiero no decirlo',
     'party.minorUnder': 'Menor (de menos de {{age}})',
     'party.nameLabel': 'Nombre completo',
+    'party.requesterGenderDescription':
+      'El género de la persona para quien es la reserva; solo se pide cuando incluye alojamiento, para asignar las habitaciones.',
+    'party.requesterGenderLabel': 'Género de la persona que reserva',
     'payment.amountAgreedDescription':
       'Lo que el invitado acordó pagar, al reservar o según lo cambió el personal.',
     'payment.amountPaidDescription':

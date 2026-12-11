@@ -7,8 +7,9 @@ import type {
 import { idOf } from '@pravahaone/shared'
 import { refuse } from '@pravahaone/shared/payload'
 
+import { seatsOf } from '../lib/capacity'
 import { SEAT_HOLDING_STATUSES } from '../lib/registration-status'
-import { reasonPastLargestParty } from '../server/party'
+import { reasonPastLargestParty, requireNames } from '../server/party'
 import {
   fits,
   heldSeats,
@@ -100,6 +101,7 @@ export const holdCreateToPlacement: CollectionBeforeValidateHook<
     (data.sessions ?? []).map((row) => row.session),
   )
   const guestCount = (data.party?.length ?? 0) + 1
+  await requireNames(req, event, data.party ?? [])
   const overrideReason =
     reasonPastLargestParty({
       event,
@@ -138,7 +140,7 @@ export const holdCreateToPlacement: CollectionBeforeValidateHook<
       event,
       await heldSeats({ event, payload: req.payload, req }),
       selected.map((session) => session.id ?? ''),
-      guestCount,
+      seatsOf(event, data.party),
     )
   ) {
     // server-string: only staff reach this; a member's request is waitlisted

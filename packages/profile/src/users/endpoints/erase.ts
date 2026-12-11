@@ -122,6 +122,7 @@ export const eraseEndpoint: Endpoint = {
             honorificPrefix: null,
             honorificSuffix: null,
             pronouns: null,
+            gender: null,
             image: null,
             familyName: null,
             // `mirrorPrimaryEmail` skips the tombstone, so `emails` stays empty.
@@ -282,7 +283,7 @@ export const eraseEndpoint: Endpoint = {
               // What this endpoint did, then what other modules' hooks on
               // the scrub's write say they did; a rerun names only its own.
               detail: [
-                'Erased under GDPR Article 17. Name, birthdate, email ' +
+                'Erased under GDPR Article 17. Name, gender, birthdate, email ' +
                   'addresses, postal addresses, phones and relationships ' +
                   'cleared; handle replaced; credentials, the second factor, ' +
                   'unconfirmed addresses and staff notes deleted; earlier ' +

@@ -1,5 +1,6 @@
 import { isolateObjectProperty, type PayloadRequest } from 'payload'
 
+import { seatsOf } from '../lib/capacity'
 import { awaitsVouch } from '../lib/pricing'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
@@ -70,7 +71,7 @@ export const promoteWaitlistFor = async ({
   let promoted = 0
   for (const candidate of waitlisted.docs as Registration[]) {
     const sessionIds = (candidate.sessions ?? []).map((s) => s.session)
-    const guests = candidate.guestCount ?? 1
+    const guests = seatsOf(event, candidate.party)
     if (!fits(event, held, sessionIds, guests)) continue
 
     // Where the price asks for a vouch, a freed place is offered as a free

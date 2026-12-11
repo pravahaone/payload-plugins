@@ -50,6 +50,7 @@
       "allEvents": "All events",
       "printList": "Print attendance list",
       "inOfExpected": "{checkedIn} of {expected} in",
+      "adultsAndMinors": "{adults, plural, one {# adult} other {# adults}}, {minors, plural, one {# minor} other {# minors}}",
       "search": "Find a name or a desk code",
       "searchHint": "Name, party member, email or desk code",
       "open": "Open",
@@ -227,14 +228,9 @@
       "minor": "Minor",
       "minorUnder": "Minor (under {age})",
       "gender": "Gender",
-      "genders": {
-        "unsaid": "Prefer not to say",
-        "female": "Female",
-        "male": "Male",
-        "other": "Other"
-      },
       "bed": "Bed",
       "remove": "Remove",
+      "incompleteAgeGroup": "Choose an age group for every accompanying guest, or remove that row.",
       "incomplete": "Every accompanying guest needs a name and an age group, or remove that row."
     },
     "common": {
@@ -547,6 +543,7 @@
       },
       "eventNotOpen": "This event is not open for registration.",
       "full": "There is no room for one more. Ask at the desk.",
+      "ageGroupNeeded": "Every accompanying guest needs an age group.",
       "guestDetailsNeeded": "Every accompanying guest needs a name and an age group.",
       "lodgingNeeded": "This event includes a stay, so lodging dates are needed.",
       "noRoom": "No room is free at this location for those dates.",

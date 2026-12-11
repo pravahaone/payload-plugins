@@ -5,6 +5,10 @@ import {
   fieldIsPresentationalOnly,
 } from 'payload/shared'
 
+import {
+  genderField,
+  type GenderOption,
+} from '@pravahaone/payload-fields/gender'
 import type { HonorificOption } from '@pravahaone/payload-fields/name'
 
 import { manageCredentialsFieldLevel } from '../access'
@@ -156,6 +160,7 @@ export const usersExtension =
   ({
     contact,
     currentTermsVersion,
+    genders,
     honorifics,
     locales,
     tiers = [],
@@ -166,6 +171,7 @@ export const usersExtension =
       google: { apiKey?: string; uspsCass?: boolean }
     }
     currentTermsVersion: TermsVersionSource
+    genders: readonly GenderOption[]
     honorifics: readonly HonorificOption[]
     locales: readonly string[]
     /** The app's tiers; with none, the collection has no `tiers` field. */
@@ -337,6 +343,11 @@ export const usersExtension =
         },
         // The avatar is `image`, then Gravatar, then the identicon.
         ...nameGroup(honorifics),
+        // Optional, never required; the app's `genders`, shared with bookings.
+        genderField(genders, {
+          label: tr('profile:gender'),
+          admin: { description: tr('profile:genderDescription') },
+        }),
         // Which terms were accepted, and when, never a bare boolean. A newer
         // version shows as a badge on the avatar, never a blocking page.
         {

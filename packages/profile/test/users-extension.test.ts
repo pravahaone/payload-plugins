@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest'
 
 import type { AuthStrategy, CollectionConfig, Config } from 'payload'
 
+import { GENDER_OPTIONS } from '@pravahaone/payload-fields/gender'
+
 import { usersExtension } from '../src/users/extend'
 
 const extend = (auth: CollectionConfig['auth']) =>
   usersExtension({
     contact: { defaultCountry: 'US', google: {} },
     currentTermsVersion: () => undefined,
+    genders: GENDER_OPTIONS,
     honorifics: [],
     locales: ['en'],
   } as never)({

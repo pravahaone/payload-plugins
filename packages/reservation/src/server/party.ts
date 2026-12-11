@@ -1,26 +1,50 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 
 import { refuse } from '@pravahaone/shared/payload'
 
 import { reservationOptions } from '../options'
+import type { Event, Registration } from '../types'
+import { eventAskedWaiver } from './waiver'
+
+/** A gender code as the site's generated types know them: one of its `genders`. */
+export type Gender = NonNullable<
+  NonNullable<Registration['party']>[number]['gender']
+>
 
 /** A guest row as a request form sends it, checked field by field. */
 export type PartyInput = {
   ageGroup: 'adult' | 'minor'
-  gender?: 'female' | 'male' | 'other' | 'prefer-not-to-say'
+  /** One of the site's genders (`genders`). */
+  gender?: Gender
   /** The row's id when the form edits an existing party; absent for a new row. */
   id?: string
-  name: string
+  /** Absent where the booking asks numbers only. */
+  name?: string
   needsBed?: boolean
 }
 
+/** One of the site's genders, else nothing: a code the site does not offer is dropped. */
+export const genderOf = (
+  payload: Payload,
+  value: unknown,
+): Gender | undefined =>
+  typeof value === 'string' &&
+  reservationOptions(payload).genders.some((option) => option.value === value)
+    ? (value as Gender)
+    : undefined
+
 /**
- * The party a request names, each row with a name and an age group, the
- * gender when given, whether the guest needs a bed, and the row's id when
- * it edits a row that exists (so check-in rows keep pointing at it).
- * Anything else the form sent is dropped.
+ * The party a request names, each row with an age group, the name where
+ * given (`names` requires one), the gender when it is one of the site's,
+ * whether the guest needs a bed, and the row's id when it edits a row that
+ * exists (so check-in rows keep pointing at it). Anything else the form
+ * sent is dropped.
  */
-export const validateParty = (party: unknown): PartyInput[] =>
+export const validateParty = (
+  payload: Payload,
+  party: unknown,
+  { names = false }: { names?: boolean } = {},
+): PartyInput[] =>
   (Array.isArray(party) ? party : []).map(
     (member: {
       ageGroup?: string
@@ -29,34 +53,70 @@ export const validateParty = (party: unknown): PartyInput[] =>
       name?: string
       needsBed?: unknown
     }) => {
+      const name = typeof member?.name === 'string' ? member.name.trim() : ''
       if (
-        !member?.name ||
-        (member.ageGroup !== 'adult' && member.ageGroup !== 'minor')
+        (names && !name) ||
+        (member?.ageGroup !== 'adult' && member?.ageGroup !== 'minor')
       ) {
-        throw refuse(
-          400,
-          'reservation.refusals.guestDetailsNeeded',
-          'Every accompanying guest needs a name and an age group.',
-        )
+        throw names
+          ? refuse(
+              400,
+              'reservation.refusals.guestDetailsNeeded',
+              'Every accompanying guest needs a name and an age group.',
+            )
+          : refuse(
+              400,
+              'reservation.refusals.ageGroupNeeded',
+              'Every accompanying guest needs an age group.',
+            )
       }
-      const gender =
-        member.gender === 'female' ||
-        member.gender === 'male' ||
-        member.gender === 'other' ||
-        member.gender === 'prefer-not-to-say'
-          ? member.gender
-          : undefined
       return {
         ageGroup: member.ageGroup,
-        gender,
+        gender: genderOf(payload, member.gender),
         ...(typeof member.id === 'string' && member.id
           ? { id: member.id }
           : {}),
-        name: member.name,
+        ...(name ? { name } : {}),
         needsBed: Boolean(member.needsBed),
       }
     },
   )
+
+/**
+ * Returns whether a registration names each person in its party: where the
+ * event asks (`party.askNames`), and always where it has a waiver or lodging.
+ */
+const eventAsksNames = async (
+  req: PayloadRequest,
+  event: Pick<
+    Event,
+    'id' | 'location' | 'lodging' | 'party' | 'waiver' | 'waiverRule'
+  >,
+): Promise<boolean> =>
+  Boolean(event.party?.askNames) ||
+  (event.lodging?.offer ?? 'none') !== 'none' ||
+  Boolean(await eventAskedWaiver(req, event))
+
+/**
+ * Refuses a party with a member who has no name, where the event asks for
+ * names.
+ */
+export const requireNames = async (
+  req: PayloadRequest,
+  event: Parameters<typeof eventAsksNames>[1],
+  party: readonly { name?: null | string }[],
+): Promise<void> => {
+  if (
+    party.some((row) => !row.name?.trim()) &&
+    (await eventAsksNames(req, event))
+  ) {
+    throw refuse(
+      400,
+      'reservation.refusals.guestDetailsNeeded',
+      'Every accompanying guest needs a name and an age group.',
+    )
+  }
+}
 
 /**
  * Returns the most people one registration at an event may bring: its own

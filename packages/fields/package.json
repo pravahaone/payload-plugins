@@ -33,6 +33,7 @@
     "./data-url": "./src/data-url.ts",
     "./data-url/client": "./src/client/data-url/index.ts",
     "./encrypted": "./src/encrypted.ts",
+    "./gender": "./src/gender.ts",
     "./hours": "./src/hours.ts",
     "./name": "./src/name.ts",
     "./phone": "./src/phone.ts",
@@ -84,6 +85,11 @@
         "types": "./dist/encrypted.d.ts",
         "import": "./dist/encrypted.js",
         "default": "./dist/encrypted.js"
+      },
+      "./gender": {
+        "types": "./dist/gender.d.ts",
+        "import": "./dist/gender.js",
+        "default": "./dist/gender.js"
       },
       "./hours": {
         "types": "./dist/hours.d.ts",

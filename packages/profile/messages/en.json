@@ -263,6 +263,7 @@
         "honorific": "Title",
         "suffix": "Suffix",
         "pronouns": "Pronouns",
+        "gender": "Gender",
         "notSpecified": "Not specified",
         "save": "Save",
         "bothRequired": "Please give both a first and a last name.",

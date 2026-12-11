@@ -97,6 +97,7 @@ const PROFILE_FIELDS = [
   'honorificPrefix',
   'honorificSuffix',
   'pronouns',
+  'gender',
   'birthdate',
   'image',
   'timezone',

@@ -17,6 +17,8 @@ export const USER_ADDITIONAL_FIELDS = {
   honorificPrefix: { type: 'string', input: true, required: false },
   honorificSuffix: { type: 'string', input: true, required: false },
   pronouns: { type: 'string', input: true, required: false },
+  // One of the app's genders, which the users collection's select checks.
+  gender: { type: 'string', input: true, required: false },
 
   // `input: true` though the signup form sends neither; the account page
   // writes both through Payload, whose `select` fields validate them.

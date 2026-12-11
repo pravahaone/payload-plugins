@@ -18,7 +18,7 @@ import { currencyOf, LONGEST_STAY_NIGHTS, reservationOptions } from '../options'
 import { readAsCaller } from '../read-as-caller'
 import { housesTakingStays } from '../server/houses'
 import { requireNamesOnFile } from '../server/names'
-import { validateParty } from '../server/party'
+import { genderOf, validateParty } from '../server/party'
 import { pricingRefusal } from '../server/pricing-refusal'
 import { notifyStayRequested } from '../server/stay-notifications'
 import { placeStay } from '../server/stay-placement'
@@ -53,6 +53,7 @@ export const requestReservationEndpoint: Endpoint = {
       chosenAmount?: unknown
       declaredMethod?: unknown
       endTime?: string
+      gender?: unknown
       gift?: unknown
       guest?: unknown
       locale?: unknown
@@ -130,9 +131,10 @@ export const requestReservationEndpoint: Endpoint = {
       ? purpose
       : undefined
 
-    const validatedParty = validateParty(party).map(
-      ({ ageGroup, gender, name }) => ({ ageGroup, gender, name }),
-    )
+    // A stay always names each person in its party.
+    const validatedParty = validateParty(req.payload, party, {
+      names: true,
+    }).map(({ ageGroup, gender, name }) => ({ ageGroup, gender, name }))
 
     // With several stay types, the stay takes the first until its coordinator
     // chooses when confirming (`requoteStay`), and a price the guest would
@@ -200,6 +202,7 @@ export const requestReservationEndpoint: Endpoint = {
     const reservation = await placeStay({
       data: {
         ...(user ? { customer: user.id } : { guest }),
+        gender: genderOf(req.payload, body?.gender) ?? null,
         party: validatedParty,
         payment: {
           amountAgreed,

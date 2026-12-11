@@ -5,6 +5,7 @@ import { APIError, isolateObjectProperty, type PayloadRequest } from 'payload'
 import { idOf } from '@pravahaone/shared'
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
+import { seatsOf } from '../lib/capacity'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
 import { fits, heldSeats, lockEvent } from './registration-placement'
@@ -100,7 +101,12 @@ export const confirmWaitingRegistration = async ({
     const sessionIds = (registration.sessions ?? []).map(
       (session) => session.session,
     )
-    const room = fits(event, held, sessionIds, registration.guestCount ?? 1)
+    const room = fits(
+      event,
+      held,
+      sessionIds,
+      seatsOf(event, registration.party),
+    )
     if (!room && !waitlistIfFull) throw new APIError(FULL_FOR_VOUCH, 409)
 
     const confirmed = (await payload.update({

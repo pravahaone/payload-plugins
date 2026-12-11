@@ -43,7 +43,7 @@ import {
 import { eventField } from './fields/event-field'
 import { freeStayField } from './fields/free-stay'
 import { guestContactField } from './fields/guest-contact'
-import { guestPartyField } from './fields/guest-party'
+import { guestPartyField, requesterGenderField } from './fields/guest-party'
 import { bookedByField, HOSTED_GUEST_ROWS } from './fields/hosted-guest'
 import { stayPurposeOptions } from './fields/options'
 import { paymentField } from './fields/payment'
@@ -115,6 +115,7 @@ import { everyLanguage, tr } from './translations/labels'
 
 /** The detail fields a guest may edit only before the self-service deadline. */
 const GUEST_EDITABLE_DETAILS = [
+  'gender',
   'purpose',
   'purposeOther',
   'reference',
@@ -232,6 +233,7 @@ const stays = (
   {
     access,
     currency,
+    genders,
     gifts,
     ageOfMajority,
     slugs,
@@ -448,7 +450,8 @@ const stays = (
             },
           },
           bookedByField(slugs.users),
-          guestPartyField({ ageOfMajority }),
+          guestPartyField({ ageOfMajority, genders, names: true }),
+          requesterGenderField(genders),
           {
             name: 'purpose',
             type: 'select',

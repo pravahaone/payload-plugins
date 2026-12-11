@@ -107,7 +107,7 @@ export const walkInEndpoint: Endpoint = {
           typeof guest?.phone === 'string' ? guest.phone.trim() || null : null,
       },
       locale,
-      party: validateParty(body?.party),
+      party: validateParty(req.payload, body?.party),
       partyReason: typeof body?.reason === 'string' ? body.reason : undefined,
       placedByStaff: true,
       req,

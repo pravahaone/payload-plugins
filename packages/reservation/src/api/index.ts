@@ -24,6 +24,7 @@ export {
   type StayRow,
 } from './stays'
 export {
+  asksNames,
   cancelRegistration,
   cancelVisitorRegistration,
   changeRegistration,

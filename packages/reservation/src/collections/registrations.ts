@@ -23,7 +23,7 @@ import {
 import { cancelVisitorRegistrationEndpoint } from '../endpoints/visitor-registration'
 import { walkInEndpoint } from '../endpoints/walk-in'
 import { checkInsField } from '../fields/check-ins'
-import { guestPartyField } from '../fields/guest-party'
+import { guestPartyField, requesterGenderField } from '../fields/guest-party'
 import { bookedByField, hostedGuestField } from '../fields/hosted-guest'
 import { registrationStatusOptions } from '../fields/options'
 import { paymentField } from '../fields/payment'
@@ -126,6 +126,7 @@ const LODGING_FIELDS: Field[] = [
  */
 export const registrations = ({
   currency,
+  genders,
   links,
   ageOfMajority,
   slugs,
@@ -318,8 +319,11 @@ export const registrations = ({
     },
     guestPartyField({
       ageOfMajority,
+      genders,
+      names: false,
       rowFields: stays ? [NEEDS_BED] : [],
     }),
+    requesterGenderField(genders),
     {
       name: 'guestCount',
       type: 'number',

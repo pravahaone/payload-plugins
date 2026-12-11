@@ -4,6 +4,11 @@ import { isSupportedCountry, type CountryCode } from 'libphonenumber-js'
 import type { CollectionConfig, PayloadRequest, Where } from 'payload'
 
 import {
+  checkedGenders,
+  gendersIn,
+  type GenderOption,
+} from '@pravahaone/payload-fields/gender'
+import {
   HONORIFIC_PREFIX_OPTIONS,
   honorificPrefixOptions,
   type HonorificOption,
@@ -144,6 +149,12 @@ export type ProfileOptions = {
    */
   crypto?: { encryptionKeys?: readonly string[] }
   /**
+   * The genders a member may give on their profile, the built-in four
+   * (`GENDER_OPTIONS`) where not said. Pass the reservation plugin the same
+   * list, so a booking offers what the profile does.
+   */
+  genders?: readonly GenderOption[]
+  /**
    * Titles a person may be addressed by beyond the built-in ones (Mr, Mrs,
    * Ms, Dr, Rev, Prof), offered after them in the order given. A code the
    * plugin already has, or one given twice, is refused at boot. One marked
@@ -223,6 +234,7 @@ export type ResolvedProfileOptions = {
   captcha: CaptchaOptions | undefined
   overrides: NonNullable<ProfileOptions['overrides']>
   crypto: { encryptionKeys: readonly string[] }
+  genders: readonly GenderOption[]
   honorifics: readonly Honorific[]
   memberPolicy: MemberPolicy
   records: readonly RecordsByAddress[]
@@ -314,6 +326,7 @@ export const resolveProfileOptions = (
   captcha: options.captcha,
   overrides: options.overrides ?? {},
   crypto: { encryptionKeys: options.crypto?.encryptionKeys ?? [] },
+  genders: checkedGenders(options.genders),
   honorifics: checkedHonorifics(options.honorifics),
   memberPolicy: checkedMemberPolicy({
     ...memberPolicyDefaults,
@@ -373,3 +386,13 @@ export const honorificPrefixOptionsOf = (
   source: ProfileOptionsSource,
 ): HonorificOption[] =>
   honorificPrefixOptions(profileOptions(source).honorifics)
+
+/**
+ * Returns the genders a member may give, labeled in `locale`, for the account
+ * page.
+ */
+export const gendersOf = (
+  source: ProfileOptionsSource,
+  locale: string,
+): { label: string; value: string }[] =>
+  gendersIn(profileOptions(source).genders, locale)

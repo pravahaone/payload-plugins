@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CollectionConfig, Config, Field } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
+import { GENDER_OPTIONS } from '@pravahaone/payload-fields/gender'
+
 import { journalTiers, tiersField } from '../src/fields/tiers'
 import {
   checkedTiers,
@@ -94,6 +96,7 @@ const extend = (tiers: typeof TIERS | [] = []) =>
   usersExtension({
     contact: { defaultCountry: 'US', google: {} },
     currentTermsVersion: () => undefined,
+    genders: GENDER_OPTIONS,
     honorifics: [],
     locales: ['en'],
     tiers,

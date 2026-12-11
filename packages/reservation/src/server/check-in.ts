@@ -25,7 +25,7 @@ import { confirmWaitingRegistration, lockRegistrationToSettle } from './vouch'
 /** The attendee id of the registrant themselves, beside the party rows' own ids. */
 export const REGISTRANT = 'registrant'
 
-/** One person a registration brings: the registrant, or a named party row. */
+/** One person a registration brings: the registrant, or a party row. */
 export type Attendee = {
   id: string
   /** A party row under the age an adult starts at. */
@@ -46,21 +46,23 @@ export const registrantName = (registration: Registration): string => {
     .join(' ')
 }
 
-/** Everyone a registration brings, the registrant first, in the order the desk lists them. */
-export const attendeesOf = (registration: Registration): Attendee[] => [
-  {
-    id: REGISTRANT,
-    minor: false,
-    name: registrantName(registration),
-    registrant: true,
-  },
-  ...(registration.party ?? []).map((row) => ({
-    id: String(row.id),
-    minor: row.ageGroup === 'minor',
-    name: row.name,
-    registrant: false,
-  })),
-]
+/**
+ * Returns everyone a registration brings, the registrant first, in the order
+ * the check-in desk lists them. A party member with no name, where the event
+ * asks for numbers only, is named by the registrant and position: `Pat Doe +2`.
+ */
+export const attendeesOf = (registration: Registration): Attendee[] => {
+  const registrant = registrantName(registration)
+  return [
+    { id: REGISTRANT, minor: false, name: registrant, registrant: true },
+    ...(registration.party ?? []).map((row, index) => ({
+      id: String(row.id),
+      minor: row.ageGroup === 'minor',
+      name: row.name || `${registrant} +${index + 1}`,
+      registrant: false,
+    })),
+  ]
+}
 
 /**
  * How long before a session the desk may check people in for it, in

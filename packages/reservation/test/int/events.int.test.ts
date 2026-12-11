@@ -84,7 +84,11 @@ import { scanPath } from '../../src/lib/routes'
 import { parseTicketCode } from '../../src/lib/ticket'
 import { reservationOptions } from '../../src/options'
 import { bookingRevenueMetadata } from '../../src/server/booking-location'
-import { checkInAttendees, REGISTRANT } from '../../src/server/check-in'
+import {
+  attendeesOf,
+  checkInAttendees,
+  REGISTRANT,
+} from '../../src/server/check-in'
 import {
   checkInAnswer,
   checkInRegistration,
@@ -10039,5 +10043,92 @@ describe('a payment its member reports', () => {
     ).rejects.toMatchObject({
       data: { refusal: { key: 'payment.refusals.reportNotFound' } },
     })
+  })
+})
+
+describe('a registration with a payment recorded', () => {
+  it('is not deleted by staff; one without a payment is', async () => {
+    const event = await createEvent({ capacity: 9 })
+    const paid = await register(await createUser([]), event)
+    await payload.update({
+      collection: 'registrations',
+      id: paid.id,
+      data: {
+        payment: {
+          entries: [{ amount: 500, method: 'zelle', reference: 'Z-9' }],
+        },
+      } as never,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    await expect(
+      payload.delete({
+        collection: 'registrations',
+        id: paid.id,
+        overrideAccess: false,
+        user: admin as never,
+      }),
+    ).rejects.toThrow(/cannot be deleted/)
+
+    const unpaid = await register(await createUser([]), event)
+    await payload.delete({
+      collection: 'registrations',
+      id: unpaid.id,
+      overrideAccess: false,
+      user: admin as never,
+    })
+  })
+})
+
+describe('an event that asks numbers only', () => {
+  it('takes a party without names, counts minors only where it says, and checks each in by place', async () => {
+    const event = await createEvent({ capacity: 2, sessions: 1 })
+    const numbers = (await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        party: { countMinors: false },
+        waiver: null,
+        waiverRule: 'none',
+      } as never,
+      overrideAccess: true,
+    })) as Event
+    const member = await createUser([])
+    const placed = await call(requestRegistrationEndpoint, {
+      body: {
+        eventId: numbers.id,
+        // Gender is for a bed: none is asked here, so none is kept.
+        party: [{ ageGroup: 'minor', gender: 'female' }, { ageGroup: 'minor' }],
+        sessionIds: sessionIds(numbers),
+      },
+      user: member,
+    })
+    expect(placed.status).toBe(201)
+    // Two minors take no seat: the registrant alone fills one of two.
+    expect(placed.body.status).toBe('confirmed')
+    const stored = await storedRegistration(placed.body.id)
+    expect(stored.party?.map((row) => row.gender ?? null)).toEqual([null, null])
+    const held = await heldSeats({ event: numbers, payload })
+    expect(held.get(sessionIds(numbers)[0]!)).toBe(1)
+    const names = attendeesOf(stored as never).map(({ name }) => name)
+    expect(names[1]).toMatch(/ \+1$/)
+    expect(names[2]).toMatch(/ \+2$/)
+
+    // Asking names again refuses a row without one.
+    await payload.update({
+      collection: 'events',
+      id: numbers.id,
+      data: { party: { askNames: true } } as never,
+      overrideAccess: true,
+    })
+    const nameless = await call(requestRegistrationEndpoint, {
+      body: {
+        eventId: numbers.id,
+        party: [{ ageGroup: 'adult' }],
+        sessionIds: sessionIds(numbers),
+      },
+      user: await createUser([]),
+    })
+    expect(nameless.status).toBe(400)
   })
 })

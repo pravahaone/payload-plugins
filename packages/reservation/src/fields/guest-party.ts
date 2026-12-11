@@ -1,25 +1,37 @@
 import type { ArrayField, Field, LabelFunction } from 'payload'
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
+import {
+  genderField,
+  type GenderOption,
+} from '@pravahaone/payload-fields/gender'
+
 import { tr } from '../translations/labels'
 
 /**
  * Everyone accompanying the requester on a booking, one row each: name,
  * adult or minor against the site's age of majority, and gender for
- * room allocation. The requester is the booking's `customer` and never a
- * row here; `deriveGuestCount` counts the rows plus one. Shared by every
- * collection that books people in, so a stay and an registration describe a party
- * the same way. `rowFields` are appended to every row for what one
- * booking kind asks of a guest; `overrides` deep-merge over the generated
- * field.
+ * room allocation, from the site's genders. The requester is the booking's
+ * `customer` and never a row here; `deriveGuestCount` counts the rows plus
+ * one. Shared by every collection that books people in, so a stay and a
+ * registration describe a party the same way. A name is required where `names`
+ * says so: a stay always, a registration where its event asks
+ * (`eventAsksNames`), which the request checks. `rowFields` are appended
+ * to every row for what one booking kind asks of a guest; `overrides`
+ * deep-merge over the generated field.
  */
 export const guestPartyField = ({
   ageOfMajority,
+  genders,
+  names,
   overrides = {},
   rowFields = [],
 }: {
   /** The app's age of majority; `0` labels the groups without a number. */
   ageOfMajority: number
+  genders: readonly GenderOption[]
+  /** Whether every party member needs a name. */
+  names: boolean
   overrides?: Partial<ArrayField>
   rowFields?: Field[]
 }): Field => {
@@ -38,7 +50,7 @@ export const guestPartyField = ({
         name: 'name',
         type: 'text',
         label: tr('reservation:party.nameLabel'),
-        required: true,
+        required: names,
       },
       {
         name: 'ageGroup',
@@ -62,23 +74,21 @@ export const guestPartyField = ({
           },
         ],
       },
-      {
-        name: 'gender',
-        type: 'select',
-        label: tr('reservation:party.genderLabel'),
-        options: [
-          { label: tr('reservation:party.genders.female'), value: 'female' },
-          { label: tr('reservation:party.genders.male'), value: 'male' },
-          { label: tr('reservation:party.genders.other'), value: 'other' },
-          {
-            label: tr('reservation:party.genders.preferNotToSay'),
-            value: 'prefer-not-to-say',
-          },
-        ],
-      },
+      genderField(genders, { label: tr('reservation:party.genderLabel') }),
       ...rowFields,
     ],
   }
 
   return deepMergeWithSourceArrays(generated, overrides)
 }
+
+/**
+ * The gender field of the person the booking is for (the member, or a hosted
+ * guest), from the app's genders: asked only where the booking includes
+ * lodging, for room allocation, as each party member's is.
+ */
+export const requesterGenderField = (genders: readonly GenderOption[]): Field =>
+  genderField(genders, {
+    label: tr('reservation:party.requesterGenderLabel'),
+    admin: { description: tr('reservation:party.requesterGenderDescription') },
+  })

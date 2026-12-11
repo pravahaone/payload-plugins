@@ -481,6 +481,35 @@ export const events = ({
                 step: 1,
               },
             },
+            // What a registration asks of each person in a party; numbers
+            // (adults and children) unless names are asked.
+            {
+              name: 'party',
+              type: 'group',
+              label: tr('reservation:events.partyLabel'),
+              fields: [
+                {
+                  name: 'askNames',
+                  type: 'checkbox',
+                  defaultValue: false,
+                  label: tr('reservation:events.askNames'),
+                  admin: {
+                    description: tr('reservation:events.askNamesDescription'),
+                  },
+                },
+                {
+                  name: 'countMinors',
+                  type: 'checkbox',
+                  defaultValue: true,
+                  label: tr('reservation:events.countMinors'),
+                  admin: {
+                    description: tr(
+                      'reservation:events.countMinorsDescription',
+                    ),
+                  },
+                },
+              ],
+            },
             {
               name: 'checkInOpensMinutesBefore',
               type: 'number',

@@ -87,52 +87,64 @@ export function DataURLInput({
     reader.readAsDataURL(file)
   }
 
+  const failed = Boolean(refusal) || showError
+  // As Payload's own fields: the error inside the wrap, its id on the input.
+  const errorID = failed
+    ? `field-error-${path.replace(/\./g, '__')}`
+    : undefined
+
   return (
-    <div className="field-type">
+    <div
+      className={['field-type', failed && 'error'].filter(Boolean).join(' ')}
+    >
       <FieldLabel
         htmlFor={inputID}
         label={field.label}
         path={path}
         required={field.required}
       />
-      <FieldError
-        message={refusal ?? errorMessage}
-        path={path}
-        showError={Boolean(refusal) || showError}
-      />
-      {value ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a data URL in the panel; nothing for next/image to resize
-        <img
-          alt={t('payload-fields:dataURLPreview')}
-          src={value}
-          style={{ display: 'block', marginBottom: '0.5rem', maxHeight: 160 }}
+      <div className="field-type__wrap">
+        <FieldError
+          id={errorID}
+          message={refusal ?? errorMessage}
+          path={path}
+          showError={failed}
         />
-      ) : null}
-      <input
-        accept={mimeTypes.join(',')}
-        aria-invalid={Boolean(refusal) || showError || undefined}
-        aria-required={field.required || undefined}
-        disabled={disabled}
-        id={inputID}
-        onChange={(event) => {
-          void choose(event.target.files?.[0])
-          event.target.value = ''
-        }}
-        title={t('payload-fields:dataURLChoose')}
-        type="file"
-      />
-      {value && !disabled ? (
-        <Button
-          buttonStyle="secondary"
-          onClick={() => {
-            setRefusal(null)
-            setValue(null)
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a data URL in the panel; nothing for next/image to resize
+          <img
+            alt={t('payload-fields:dataURLPreview')}
+            src={value}
+            style={{ display: 'block', marginBottom: '0.5rem', maxHeight: 160 }}
+          />
+        ) : null}
+        <input
+          accept={mimeTypes.join(',')}
+          aria-describedby={errorID}
+          aria-invalid={failed || undefined}
+          aria-required={field.required || undefined}
+          disabled={disabled}
+          id={inputID}
+          onChange={(event) => {
+            void choose(event.target.files?.[0])
+            event.target.value = ''
           }}
-          size="medium"
-        >
-          {t('payload-fields:dataURLRemove')}
-        </Button>
-      ) : null}
+          title={t('payload-fields:dataURLChoose')}
+          type="file"
+        />
+        {value && !disabled ? (
+          <Button
+            buttonStyle="secondary"
+            onClick={() => {
+              setRefusal(null)
+              setValue(null)
+            }}
+            size="medium"
+          >
+            {t('general:remove')}
+          </Button>
+        ) : null}
+      </div>
       <FieldDescription description={field.admin?.description} path={path} />
     </div>
   )

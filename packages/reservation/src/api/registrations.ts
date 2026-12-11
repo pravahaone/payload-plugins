@@ -28,6 +28,8 @@ export type OpenEvent = {
     pricing?: null | Pricing
     stayTypes?: null | (number | string | { id: number | string })[]
   }
+  /** What the event asks of each person in a party; names are asked also where it has a waiver or lodging. */
+  party?: null | { askNames?: boolean | null; countMinors?: boolean | null }
   pricing?: null | Pricing
   sessions: EventSession[]
   title: string
@@ -83,6 +85,8 @@ export type RegistrationRequest = {
         chosenAmount?: null | number
         requested: true
       }
+  /** The registrant's gender, one of the site's, sent where a bed is asked for. */
+  gender?: string
   party: PartyMemberInput[]
   sessionIds: string[]
   waiverAccepted: boolean
@@ -109,7 +113,7 @@ export type WalkInRequest = {
   eventId: number | string
   guest: { email?: string; name: string; phone?: string }
   locale: string
-  party: { ageGroup: string; name: string }[]
+  party: { ageGroup: string; name?: string }[]
   /** Why a party larger than the event allows is let in; recorded on it. */
   reason?: string
   sessionIds: string[]
@@ -227,3 +231,17 @@ export const recordCheckInWaiver = (
   { locale }: { locale: string },
 ): Promise<Outcome<CheckInRegistration>> =>
   send(`${base}/${id}/check-in-waiver`, 'POST', { locale })
+
+/**
+ * Whether a registration for the event names each person in its party:
+ * where the event asks, and always where it has a waiver or lodging. The
+ * server holds the same rule (`eventAsksNames`).
+ */
+export const asksNames = (event: {
+  askedWaiver?: unknown
+  lodging?: null | { offer?: null | string }
+  party?: null | { askNames?: boolean | null }
+}): boolean =>
+  Boolean(event.party?.askNames) ||
+  (event.lodging?.offer ?? 'none') !== 'none' ||
+  Boolean(event.askedWaiver)

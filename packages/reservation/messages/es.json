@@ -50,6 +50,7 @@
       "allEvents": "Todos los eventos",
       "printList": "Imprimir lista de asistencia",
       "inOfExpected": "{checkedIn} de {expected} presentes",
+      "adultsAndMinors": "{adults, plural, one {# adulto} other {# adultos}}, {minors, plural, one {# menor} other {# menores}}",
       "search": "Buscar un nombre o un código de mostrador",
       "searchHint": "Nombre, acompañante, correo o código de mostrador",
       "open": "Abrir",
@@ -227,14 +228,9 @@
       "minor": "Menor",
       "minorUnder": "Menor (de menos de {age})",
       "gender": "Género",
-      "genders": {
-        "unsaid": "Prefiero no decirlo",
-        "female": "Femenino",
-        "male": "Masculino",
-        "other": "Otro"
-      },
       "bed": "Cama",
       "remove": "Quitar",
+      "incompleteAgeGroup": "Elige un grupo de edad para cada acompañante, o quita esa fila.",
       "incomplete": "Cada acompañante necesita un nombre y un grupo de edad; si no, quita esa fila."
     },
     "common": {
@@ -547,6 +543,7 @@
       },
       "eventNotOpen": "Este evento no está abierto a inscripciones.",
       "full": "No hay sitio para una persona más. Pregunta en recepción.",
+      "ageGroupNeeded": "Cada acompañante necesita un grupo de edad.",
       "guestDetailsNeeded": "Cada acompañante necesita un nombre y un grupo de edad.",
       "lodgingNeeded": "Este evento incluye una estancia, así que hacen falta las fechas de alojamiento.",
       "noRoom": "No hay ninguna habitación libre en este lugar para esas fechas.",

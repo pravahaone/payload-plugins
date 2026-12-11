@@ -14,6 +14,7 @@ import {
   checkInGuestsAt,
 } from '../access/predicates'
 import { resolveRegistrationDeadlineHours } from '../hooks/resolve-deadline'
+import { seatsOf } from '../lib/capacity'
 import {
   awaitsVouch,
   PricingError,
@@ -25,7 +26,7 @@ import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
 import { REGISTRANT } from './check-in'
 import { syncLinkedStayNights } from './lodging'
-import { reasonPastLargestParty, type PartyInput } from './party'
+import { reasonPastLargestParty, requireNames, type PartyInput } from './party'
 import { promoteWaitlistFor, PROMOTION_REASONS } from './promotion'
 import {
   fits,
@@ -158,6 +159,7 @@ export const changeRegistration = async ({
       )
       const nextParty = party ?? (registration.party ?? []).map(bareRow)
       const guestCount = nextParty.length + 1
+      if (party) await requireNames(req, event, party)
 
       // Nothing that has a check-in can be removed.
       const keptSessions = new Set(selected.map((session) => session.id ?? ''))
@@ -188,7 +190,8 @@ export const changeRegistration = async ({
         for (const attended of registration.sessions ?? []) {
           held.set(
             attended.session,
-            (held.get(attended.session) ?? 0) - (registration.guestCount ?? 1),
+            (held.get(attended.session) ?? 0) -
+              seatsOf(event, registration.party),
           )
         }
       }
@@ -196,7 +199,7 @@ export const changeRegistration = async ({
         event,
         held,
         selected.map((session) => session.id ?? ''),
-        guestCount,
+        seatsOf(event, nextParty),
       )
       const amountAgreed = requote(event, registration, {
         guestCount,
@@ -335,7 +338,7 @@ const bareRow = (
   ageGroup: row.ageGroup,
   gender: row.gender ?? undefined,
   id: String(row.id),
-  name: row.name,
+  name: row.name ?? undefined,
   needsBed: Boolean(row.needsBed),
 })
 

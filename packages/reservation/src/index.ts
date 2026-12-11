@@ -10,6 +10,7 @@ export {
   WAIVER_SNAPSHOTS_SLUG,
 } from './slugs'
 export {
+  reservationGendersOf,
   reservationOptions,
   type AppleWalletOptions,
   type Permission,

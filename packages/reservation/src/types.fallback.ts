@@ -209,6 +209,7 @@ export interface ReservationUntyped {
         id?: string | null
       }[]
     | null
+  gender?: ('female' | 'male' | 'other' | 'prefer-not-to-say') | null
   purpose?:
     | (
         | 'personal-retreat'
@@ -307,6 +308,10 @@ export interface EventUntyped {
   selfServiceDeadlineHours?: number | null
   checkInStaff?: (number | string | UserUntyped)[] | null
   largestParty?: number | null
+  party?: {
+    askNames?: boolean | null
+    countMinors?: boolean | null
+  }
   checkInOpensMinutesBefore?: number | null
   waiverRule?: ('ask' | 'none') | null
   waiver?: (number | string | null) | LegalDocument
@@ -405,13 +410,14 @@ export interface RegistrationUntyped {
   endTime?: string | null
   party?:
     | {
-        name: string
+        name?: string | null
         ageGroup: 'adult' | 'minor'
         gender?: ('female' | 'male' | 'other' | 'prefer-not-to-say') | null
         needsBed?: boolean | null
         id?: string | null
       }[]
     | null
+  gender?: ('female' | 'male' | 'other' | 'prefer-not-to-say') | null
   guestCount?: number | null
   lodging?: {
     requested?: boolean | null

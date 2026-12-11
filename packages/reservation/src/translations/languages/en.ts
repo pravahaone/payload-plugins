@@ -42,6 +42,13 @@ export const enTranslations = {
     'eventField.description':
       'The event this is about, if any: a report of it, or a story ahead of it. It is listed on that event’s page.',
     'eventField.label': 'Event',
+    'events.askNames': 'Ask for the name of each person',
+    'events.askNamesDescription':
+      'Otherwise a registration gives only how many adults and minors come. Names are always asked where the event has a waiver or lodging.',
+    'events.countMinors': 'Count minors toward capacity',
+    'events.countMinorsDescription':
+      'Off, a minor takes no seat; the registrations still show how many minors come, for meals.',
+    'events.partyLabel': 'Party',
     'events.attendanceDescription':
       'Whether a registration must cover every session, or may pick any of them.',
     'events.cancelledDescription':
@@ -51,7 +58,7 @@ export const enTranslations = {
     'events.capacityHeld':
       'The session “{{session}}” keeps its capacity while registrations ({{count}}) hold or wait for a place at it.',
     'events.capacityDescription':
-      'People, the requester and party counted. Needed while the event takes registrations.',
+      'People, the requester and party counted; minors too unless the event says not to count them. Needed while the event takes registrations.',
     'events.collectionDescription':
       'Something people register for. One row per event, one session per day or slot it runs, each with its own capacity.',
     'events.deleteRefused':
@@ -149,12 +156,11 @@ export const enTranslations = {
     'party.description':
       'Everyone accompanying the requester on this booking - the requester themselves is tracked separately and should not be repeated here.',
     'party.genderLabel': 'Gender',
-    'party.genders.female': 'Female',
-    'party.genders.male': 'Male',
-    'party.genders.other': 'Other',
-    'party.genders.preferNotToSay': 'Prefer not to say',
     'party.minorUnder': 'Minor (under {{age}})',
     'party.nameLabel': 'Full name',
+    'party.requesterGenderDescription':
+      'The gender of the person the booking is for, asked only where it includes lodging, for room allocation.',
+    'party.requesterGenderLabel': 'Gender of the person booking',
     'payment.amountAgreedDescription':
       'What the guest agreed to pay, at booking or as staff changed it.',
     'payment.amountPaidDescription':

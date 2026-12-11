@@ -14,3 +14,16 @@ export const partyFits = (
       session.capacity === null ||
       session.held + guestCount <= session.capacity,
   )
+
+/**
+ * The seats a party takes against capacity, the registrant counted: every
+ * row, or the adults alone where the event does not count minors
+ * (`party.countMinors`).
+ */
+export const seatsOf = (
+  event: { party?: null | { countMinors?: boolean | null } },
+  party: null | readonly { ageGroup?: null | string }[] | undefined,
+): number =>
+  (event.party?.countMinors === false
+    ? (party ?? []).filter((row) => row.ageGroup !== 'minor').length
+    : (party ?? []).length) + 1

@@ -55,6 +55,9 @@ export const enTranslations = {
       'Set by Better Auth when the address is confirmed, or by the provider on social sign-in.',
     erasedAtDescription:
       'Set by POST /api/users/:id/erase. Its presence means the personal fields on this row have been scrubbed and the row is a tombstone.',
+    gender: 'Gender',
+    genderDescription:
+      'As this person gives it. Optional; used where a booking includes lodging.',
     group: 'People',
     imageDescription:
       'Avatar URL supplied by the social provider. Not a Payload upload.',

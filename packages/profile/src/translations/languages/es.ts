@@ -50,6 +50,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'La establece Better Auth cuando se confirma la dirección, o el proveedor en el inicio de sesión social.',
     erasedAtDescription:
       'Lo establece POST /api/users/:id/erase. Su presencia significa que los campos personales de esta fila se han borrado y que la fila queda solo como marcador.',
+    gender: 'Género',
+    genderDescription:
+      'Como esta persona lo indica. Opcional; se usa cuando una reserva incluye alojamiento.',
     group: 'Personas',
     imageDescription:
       'URL del avatar facilitada por el proveedor social. No es un archivo subido a Payload.',

@@ -206,7 +206,11 @@ export const lodgingFor = (
 const stayingParty = (registration: Pick<Registration, 'party'>) =>
   (registration.party ?? [])
     .filter((member) => member.needsBed)
-    .map(({ ageGroup, gender, name }) => ({ ageGroup, gender, name }))
+    .map(({ ageGroup, gender, name }) => ({
+      ageGroup,
+      gender,
+      name: name ?? undefined,
+    }))
 
 /**
  * Returns the price of a bed booked with an event: the event's own lodging
@@ -320,6 +324,7 @@ export const ensureLinkedStay = async ({
             guest: registration.guest,
           }
         : { customer: customerId }),
+      gender: registration.gender ?? null,
       party: stayingParty(registration),
       payment: {
         amountAgreed,

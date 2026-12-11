@@ -31,9 +31,11 @@ export type StayLocation = {
 /** An accompanying guest, as a booking form holds it and the account's lists read it: `''` where nothing is chosen yet. */
 export type PartyMember = {
   ageGroup: '' | 'adult' | 'minor'
-  gender: '' | 'female' | 'male' | 'other' | 'prefer-not-to-say'
+  /** One of the site's genders' codes. */
+  gender: string
   /** The stored row's id; absent for a guest not saved yet. */
   id?: null | string
+  /** `''` where the booking asks numbers only. */
   name: string
   needsBed?: boolean
 }
@@ -87,7 +89,7 @@ export type PartyMemberInput = {
   gender?: null | string
   /** The stored row's id, for a change that keeps it. */
   id?: null | string
-  name: string
+  name?: string
   needsBed?: boolean | null
 }
 
@@ -96,6 +98,8 @@ export type StayRequest = {
   chosenAmount?: null | number
   declaredMethod?: string
   endTime: string
+  /** The gender of the person staying, one of the site's, for room allocation. */
+  gender?: string
   /** A gift beside the price, in the smallest unit, where the price invites one. */
   gift?: number
   locationId: number | string

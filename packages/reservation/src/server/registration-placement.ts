@@ -9,7 +9,7 @@ import {
 import type { PaymentMethod } from '@pravahaone/payload-payment/lib'
 import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
-import { partyFits } from '../lib/capacity'
+import { partyFits, seatsOf } from '../lib/capacity'
 import { acceptedGift, awaitsVouch, PricingError, quote } from '../lib/pricing'
 import {
   SEAT_HOLDING_STATUSES,
@@ -19,7 +19,7 @@ import { currencyOf, reservationOptions } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, EventSession, Registration } from '../types'
 import { lodgingFor, type LodgingRequest } from './lodging'
-import { reasonPastLargestParty } from './party'
+import { reasonPastLargestParty, requireNames, type Gender } from './party'
 import { pricingRefusal } from './pricing-refusal'
 import { eventTimeZone } from './time-zone'
 import { eventAskedWaiver } from './waiver'
@@ -66,7 +66,7 @@ export const heldSeats = async ({
   payload,
   req,
 }: {
-  event: Pick<Event, 'id' | 'sessions'>
+  event: Pick<Event, 'id' | 'party' | 'sessions'>
   payload: Payload
   /** The request whose transaction the count joins, when there is one. */
   req?: PayloadRequest
@@ -81,7 +81,7 @@ export const heldSeats = async ({
     overrideAccess: true,
     pagination: false,
     req,
-    select: { guestCount: true, sessions: true },
+    select: { party: { ageGroup: true }, sessions: true },
     where: {
       and: [
         { event: { equals: event.id } },
@@ -91,24 +91,22 @@ export const heldSeats = async ({
   })
   for (const registration of holding.docs as Pick<
     Registration,
-    'guestCount' | 'sessions'
+    'party' | 'sessions'
   >[]) {
+    const seats = seatsOf(event, registration.party)
     for (const attended of registration.sessions ?? []) {
-      held.set(
-        attended.session,
-        (held.get(attended.session) ?? 0) + (registration.guestCount ?? 1),
-      )
+      held.set(attended.session, (held.get(attended.session) ?? 0) + seats)
     }
   }
   return held
 }
 
-/** Whether a party fits every session it asks for, given the seats held. */
+/** Whether a party taking `seats` (`seatsOf`) fits every session it asks for, given the seats held. */
 export const fits = (
   event: Pick<Event, 'sessions'>,
   held: Map<string, number>,
   sessionIds: readonly string[],
-  guestCount: number,
+  seats: number,
 ): boolean =>
   partyFits(
     sessionIds.map((sessionId) => {
@@ -121,7 +119,7 @@ export const fits = (
         held: held.get(sessionId) ?? 0,
       }
     }),
-    guestCount,
+    seats,
   )
 
 /**
@@ -185,6 +183,7 @@ export const placeRegistration = async ({
   customerId,
   declaredMethod,
   event,
+  gender,
   gift,
   guest,
   locale,
@@ -204,6 +203,8 @@ export const placeRegistration = async ({
   /** How the guest said they will pay a registration settled on arrival, if they said. */
   declaredMethod?: null | PaymentMethod
   event: Event
+  /** The registrant's gender, one of the site's; kept only where a bed is asked for. */
+  gender?: Gender
   /**
    * The gift the guest adds beside the price, in the smallest unit, where
    * the price invites one (`acceptedGift` decides; anything else is none).
@@ -242,6 +243,7 @@ export const placeRegistration = async ({
       'The waiver must be accepted to register for this event.',
     )
   }
+  await requireNames(req, event, party)
   if (!customerId && !guest?.name) {
     // server-string: the walk-in endpoint refuses a nameless guest first
     throw new APIError('A registration needs a member or a named guest.', 400)
@@ -317,7 +319,7 @@ export const placeRegistration = async ({
       })
     const status: RegistrationStatus = overrideReason
       ? 'confirmed'
-      : !fits(event, held, sessionIds, guestCount)
+      : !fits(event, held, sessionIds, seatsOf(event, party))
         ? 'waitlisted'
         : waits
           ? 'pending'
@@ -327,9 +329,13 @@ export const placeRegistration = async ({
       customer: customerId ?? null,
       event: event.id,
       guest: customerId ? undefined : guest,
+      // Gender is for room allocation, kept only where a bed is asked for.
+      gender: lodgingData.requested ? (gender ?? null) : null,
       lodging: lodgingData,
       overrideReason: overrideReason ?? pastLargest ?? null,
-      party,
+      party: lodgingData.requested
+        ? party
+        : party.map((row) => ({ ...row, gender: undefined })),
       payment: {
         // A reopened registration keeps its payment entries and what was paid.
         amountAgreed,

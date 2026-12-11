@@ -45,6 +45,11 @@ export default buildConfig({
   make, titles by their labels; `honorificPrefixOptions`,
   `HONORIFIC_SUFFIX_OPTIONS` and `honorificLabel` are the lists a form or
   a reader shares. It imports nothing at run time, so a browser takes it.
+- `genderField(genders, overrides?)`: an optional `gender` select over
+  your app's list, each option a lowercase code and a label (one string or
+  one per language); `GENDER_OPTIONS` is female, male, other and prefer not
+  to say in English and Spanish, and `checkedGenders` refuses a bad list
+  at boot.
 - `phoneNumberField({ defaultCountry, name?, required?, unique? })`: a
   text field that stores a number as E.164 (`+442079460958`) on every write
   path: one without a `+` resolves against `defaultCountry()`, read on each
