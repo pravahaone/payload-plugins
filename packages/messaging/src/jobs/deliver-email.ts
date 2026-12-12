@@ -4,8 +4,11 @@ import { sendEmailNow, type OutboundEmail } from '../delivery/deliver'
 import { DELIVER_EMAIL_TASK } from '../delivery/mail-queue'
 import { messagingOptions } from '../options'
 
-/** How many times a refused message is tried again. */
-const ATTEMPTS = 5
+/**
+ * How many times a refused message is tried again: twelve tries over about
+ * seventeen hours, longer than a provider's usual outage.
+ */
+const ATTEMPTS = 11
 
 /** Returns what a failed mail job keeps: who it was for and its subject. */
 const keptOfFailed = ({ subject, to }: Partial<OutboundEmail>) => ({
@@ -18,7 +21,9 @@ const keptOfFailed = ({ subject, to }: Partial<OutboundEmail>) => ({
  * the write's `req`), once that write has committed. The message is
  * rendered when it is queued, so it says what the write did, whatever has
  * changed since. A provider that refuses it is asked again, later each
- * time; a recipient on a reserved domain is logged, not retried.
+ * time; a recipient on a reserved domain is logged, not retried. At least
+ * once: a run stopped between the provider's answer and the job's end
+ * sends the message again, since the single send carries no idempotency key.
  */
 export const deliverEmailTask: TaskConfig<{
   input: OutboundEmail
@@ -40,6 +45,7 @@ export const deliverEmailTask: TaskConfig<{
       fields: [
         { name: 'content', type: 'textarea', required: true },
         { name: 'contentType', type: 'text', required: true },
+        { name: 'encoding', type: 'text' },
         { name: 'filename', type: 'text', required: true },
       ],
     },

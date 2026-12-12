@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   commitTransaction,
@@ -230,6 +230,95 @@ describe('a message written inside a write', () => {
     }
   })
 
+  /** Messages queued by a script, with no response to follow. */
+  const backlog = async (count: number, subject: string) => {
+    const req = await writing()
+    for (let index = 0; index < count; index += 1) {
+      await deliverEmail(
+        payload,
+        { subject, text: 'A line.', to: `backlog-${index}@real.tld` },
+        { req },
+      )
+    }
+    await commitTransaction(req)
+  }
+
+  it('sends what a request queued after its response, whatever else waits', async () => {
+    recorded.mail.length = 0
+    const mail = messagingOptions(payload).mail
+    const previous = mail.afterResponse
+    try {
+      mail.afterResponse = () => {
+        throw new Error('`after` was called outside a request scope.')
+      }
+      await backlog(60, 'Older')
+      const asked: (() => Promise<void>)[] = []
+      mail.afterResponse = (task) => {
+        asked.push(task)
+      }
+      const req = await writing()
+      await deliverEmail(
+        payload,
+        { subject: 'Yours', text: 'A line.', to: 'own@real.tld' },
+        { req },
+      )
+      await commitTransaction(req)
+      await asked[0]!()
+      expect(recorded.mail.map((message) => message.to)).toContain(
+        'own@real.tld',
+      )
+    } finally {
+      mail.afterResponse = previous
+      await deliverQueuedMail(payload)
+    }
+  })
+
+  it('sends the whole queue when asked at once, however long', async () => {
+    recorded.mail.length = 0
+    const mail = messagingOptions(payload).mail
+    const previous = mail.afterResponse
+    mail.afterResponse = () => {
+      throw new Error('`after` was called outside a request scope.')
+    }
+    try {
+      await backlog(260, 'Many')
+      await deliverQueuedMail(payload)
+      expect(recorded.mail).toHaveLength(260)
+      expect(await queued()).toHaveLength(0)
+    } finally {
+      mail.afterResponse = previous
+    }
+  })
+
+  it('stops once its time budget is spent, leaving the rest queued for the next run', async () => {
+    recorded.mail.length = 0
+    const mail = messagingOptions(payload).mail
+    const previous = mail.afterResponse
+    mail.afterResponse = () => {
+      throw new Error('`after` was called outside a request scope.')
+    }
+    const now = Date.now.bind(Date)
+    // A provider slow enough that one pass of fifty spends the budget.
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockImplementation(
+        () => now() + (recorded.mail.length >= 50 ? 61_000 : 0),
+      )
+    try {
+      await backlog(60, 'Slow')
+      await deliverQueuedMail(payload)
+      expect(recorded.mail).toHaveLength(50)
+      clock.mockRestore()
+      recorded.mail.length = 0
+      await deliverQueuedMail(payload)
+      expect(recorded.mail).toHaveLength(10)
+      expect(await queued()).toHaveLength(0)
+    } finally {
+      clock.mockRestore()
+      mail.afterResponse = previous
+    }
+  })
+
   it('is never sent for a write rolled back', async () => {
     recorded.mail.length = 0
     const req = await writing()
@@ -310,11 +399,14 @@ describe('a mail job that failed for good', () => {
     } as never)
     expect(input.html).toBe('<p>A reset link</p>')
 
+    // The last attempt: as many tries as the task allows retries.
     await deliverEmailTask.onFail!({
       input,
       job,
       req,
-      taskStatus: { totalTried: 5 } as never,
+      taskStatus: {
+        totalTried: (deliverEmailTask.retries as { attempts: number }).attempts,
+      } as never,
     } as never)
     expect(input).toEqual({ subject: 'Failing', to: 'failing@real.tld' })
     const kept = await payload.findByID({

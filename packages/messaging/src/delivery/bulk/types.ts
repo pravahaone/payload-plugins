@@ -1,6 +1,13 @@
 /** One message, to a single address (see `BulkMailer.sendBatch`). */
 export type BatchMessage = {
   html: string
+  /**
+   * What a report of a refused message names it by, in place of its
+   * address, such as `subscriber 17`. Logs keep it, so it holds no personal
+   * data. Without it, a message is named by its place in what reached the
+   * provider, after the reserved recipients are taken out.
+   */
+  label?: string
   subject: string
   tags?: { name: string; value: string }[]
   text: string
@@ -23,12 +30,21 @@ export type BatchRequest = {
   replyTo: string
 }
 
-/** A chunk's outcome: `accepted` in request order; `error` when the whole call failed, as single rejections are rare. */
+/**
+ * A chunk's outcome: `accepted` in request order, without any message the
+ * provider refused on its own; `error` when the whole call failed, which
+ * stops the mailing.
+ */
 export type BatchResult = {
   accepted: string[]
   error?: string
   /** Seconds to wait before retrying, when the failure was rate limiting. */
   retryAfterSeconds?: number
+  /**
+   * What the caller logs about a chunk: the messages the provider refused,
+   * or a chunk counted as sent that it cannot be sure of.
+   */
+  warning?: string
 }
 
 /**

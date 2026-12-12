@@ -320,6 +320,7 @@ snapshots:
 			"payload": {
 				"@payloadcms/db-postgres": "4.0.0-beta.13",
 				"@payloadcms/email-nodemailer": "4.0.0-beta.13",
+				"@payloadcms/email-resend": "4.0.0-beta.13",
 				"@payloadcms/plugin-ecommerce": "4.0.0-beta.13",
 				"@payloadcms/plugin-form-builder": "4.0.0-beta.13",
 				"@payloadcms/plugin-redirects": "4.0.0-beta.13",
@@ -530,6 +531,7 @@ snapshots:
 				"@elghaied/payload-plugin-sms": "catalog:",
 				"@payloadcms/db-postgres": "catalog:payload",
 				"@payloadcms/email-nodemailer": "catalog:payload",
+				"@payloadcms/email-resend": "catalog:payload",
 				"@payloadcms/richtext-lexical": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
@@ -4624,6 +4626,17 @@ snapshots:
 			},
 			"dependencies": {
 				"nodemailer": "10.1.1",
+			},
+		},
+
+		"@payloadcms/email-resend@4.0.0-beta.13": {
+			"integrity": "sha512-NClLi1Sr1yjOALYC3xjLbqvShDQLItnDLlcqaxcmYX8KQ1PpBKDWQ9n9zi0Tygbjtavvq7BpEahTBw1kUOVMGg==",
+			"engines": {"node": "^24.22.3 || >=26.13.1"},
+			"peerDependencies": {
+				"payload": {
+					"specifier": "4.0.0-beta.13",
+					"version": "4.0.0-beta.13",
+				},
 			},
 		},
 

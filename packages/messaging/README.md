@@ -147,6 +147,8 @@ Payload `4.0.0-beta.13`. The peer range is
   its own `BulkMailer` to send mailings.
 - Mail queued inside a write goes out only through `mail.afterResponse` or
   your scheduled run of the job queue.
+- Queued mail is sent at least once: a run stopped between the provider's
+  answer and the end of its job sends the message again.
 
 ## Documentation
 

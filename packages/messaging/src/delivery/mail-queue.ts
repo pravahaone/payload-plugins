@@ -12,11 +12,15 @@ export const DELIVER_EMAIL_TASK = 'messagingDeliverEmail'
 /** The most queued messages one pass of a run claims. */
 const RUN_LIMIT = 50
 
-/** The most passes one run makes; what is left waits for the scheduled run. */
-const RUN_PASSES = 4
+/**
+ * How long one call sends before it stops after the pass in progress,
+ * inside a serverless function's time limit; what is left stays queued for
+ * the site's scheduled run of Payload's jobs.
+ */
+const WALL_CLOCK_BUDGET_MS = 60_000
 
-/** Set on a request's context once a run is asked for after its response. */
-const RUN_ASKED = 'pravaha.messaging.mailRunAsked'
+/** On a request's context: the ids of the messages it queued, once a run is asked for after its response. */
+const QUEUED_HERE = 'pravaha.messaging.mailQueuedHere'
 
 /**
  * Whether a write's mail waits on the queue: wherever the plugin is and is
@@ -48,19 +52,32 @@ export const queueEmail = async (
   } as never)
   // The job's id, never the message, so a run that does not claim it is seen.
   payload.logger.info({ jobID: job.id, msg: 'messaging: mail queued' })
-  runAfterResponse(payload, req)
+  runAfterResponse(payload, req, job.id)
 }
 
 /**
- * Ask the site to send the queue once the response is out. Outside a
- * request the site's `after` throws, and the scheduled run sends it.
+ * Asks the app to send what the request queued once the response is out,
+ * and only that: a backlog left by others waits for the scheduled run and
+ * neither delays these messages nor stretches the run past a serverless
+ * function's time limit. Outside a request the app's `after` throws, and the
+ * scheduled run sends it.
  */
-const runAfterResponse = (payload: BasePayload, req: PayloadRequest): void => {
+const runAfterResponse = (
+  payload: BasePayload,
+  req: PayloadRequest,
+  id: number | string,
+): void => {
   const { afterResponse } = messagingOptions(payload).mail
-  if (!afterResponse || req.context?.[RUN_ASKED]) return
+  if (!afterResponse) return
+  const asked = req.context?.[QUEUED_HERE] as (number | string)[] | undefined
+  if (asked) {
+    asked.push(id)
+    return
+  }
+  const ids = [id]
   try {
-    afterResponse(() => deliverQueuedMail(payload))
-    if (req.context) req.context[RUN_ASKED] = true
+    afterResponse(() => deliverQueuedMail(payload, { ids }))
+    if (req.context) req.context[QUEUED_HERE] = ids
   } catch (error) {
     // Logged, since inside a request this is a fault: its mail waits for the
     // next run.
@@ -72,28 +89,46 @@ const runAfterResponse = (payload: BasePayload, req: PayloadRequest): void => {
 }
 
 /**
- * Send what the `mail` queue holds, one message after another, the oldest
- * first, until it is empty or the run has made its passes. A message the
- * provider refuses waits out its backoff and is tried again by a later
- * run. Safe beside the scheduled run: Payload leases each job to one
- * runner.
+ * Sends what the `mail` queue holds, one message after another, the oldest
+ * first, until nothing due is left or the time budget is spent; given `ids`,
+ * only those messages. A message the provider refuses waits out its backoff
+ * and is tried again by a later run. Safe beside the scheduled run: Payload
+ * leases each job to one runner. Delivery is at least once: a run stopped
+ * after the provider took a message but before its job was marked done sends
+ * it again.
  */
 export const deliverQueuedMail = async (
   payload: BasePayload,
+  { ids }: { ids?: readonly (number | string)[] } = {},
 ): Promise<void> => {
+  // A message tried once in this call waits out its backoff, so a pass that
+  // claims only those has nothing new: the queue is done for now.
+  const tried = new Set<string>()
+  const startedAt = Date.now()
+  let sent = 0
   try {
-    for (let pass = 0; pass < RUN_PASSES; pass += 1) {
+    for (;;) {
       const { jobStatus, noJobsRemaining } = await payload.jobs.run({
         limit: RUN_LIMIT,
         overrideAccess: true,
         queue: MAIL_QUEUE,
         sequential: true,
+        ...(ids ? { where: { id: { in: [...ids] } } } : {}),
       })
-      payload.logger.info({
-        jobIDs: Object.keys(jobStatus ?? {}),
-        msg: 'messaging: mail run',
-      })
-      if (noJobsRemaining) break
+      const ran = Object.keys(jobStatus ?? {})
+      payload.logger.info({ jobIDs: ran, msg: 'messaging: mail run' })
+      if (noJobsRemaining || ran.every((id) => tried.has(id))) break
+      for (const id of ran) tried.add(id)
+      sent += Object.values(jobStatus ?? {}).filter(
+        (result) => result?.status === 'success',
+      ).length
+      if (Date.now() - startedAt >= WALL_CLOCK_BUDGET_MS) {
+        payload.logger.info({
+          msg: `messaging: ${sent} queued message(s) sent before the time budget ran out; the scheduled run sends the rest`,
+          sent,
+        })
+        break
+      }
     }
   } catch (error) {
     payload.logger.error({

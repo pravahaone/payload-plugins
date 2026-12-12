@@ -33,12 +33,36 @@ const isUndeliverable = (to: string): boolean => {
   return UNDELIVERABLE.some((suffix) => address.endsWith(suffix))
 }
 
-/** A file sent with a message, its content as text. */
+/**
+ * A file sent with a message: `content` is base64 of its bytes, with
+ * `encoding: 'base64'`. Without `encoding`, a `text/` type's content is read
+ * as the text itself and any other type's as base64.
+ */
 type EmailAttachment = {
   content: string
   contentType: string
+  encoding?: 'base64'
   filename: string
 }
+
+/**
+ * Returns an attachment as base64 with `encoding: 'base64'`, since Nodemailer
+ * reads a string as text unless told and Resend reads it as base64.
+ */
+const asBase64 = ({
+  content,
+  contentType,
+  encoding,
+  filename,
+}: EmailAttachment): Required<EmailAttachment> => ({
+  content:
+    encoding === 'base64' || !contentType.startsWith('text/')
+      ? content
+      : Buffer.from(content, 'utf8').toString('base64'),
+  contentType,
+  encoding: 'base64',
+  filename,
+})
 
 /** One transactional message: the text part is what every message must have. */
 export type OutboundEmail = {
@@ -94,7 +118,8 @@ export const deliverEmail = async (
 
 /**
  * The send itself. The sink is written first, whatever happens next; a
- * reserved recipient is logged with the body and returned, never thrown.
+ * reserved recipient is logged and returned, never thrown, with the body
+ * only where the sink is set: the body holds sign-in links and codes.
  */
 export const sendEmailNow = async (
   payload: BasePayload,
@@ -113,17 +138,18 @@ export const sendEmailNow = async (
   sinkMail(payload, { html, subject, text, to })
 
   if (isUndeliverable(to)) {
+    const development = Boolean(messagingOptions(payload).mail.sink)
     payload.logger.info(
       { subject, to },
-      'Skipping email: the recipient domain is reserved as undeliverable (RFC 2606 / 6761). Body follows.',
+      `Skipping email: the recipient domain is reserved as undeliverable (RFC 2606 / 6761).${development ? ' Body follows.' : ''}`,
     )
-    payload.logger.info({ text }, 'Email body (not sent)')
+    if (development) payload.logger.info({ text }, 'Email body (not sent)')
 
     return
   }
 
   const message = {
-    attachments,
+    attachments: attachments?.map(asBase64),
     ...(bcc ? { bcc } : {}),
     ...(cc ? { cc } : {}),
     ...(from ? { from } : {}),

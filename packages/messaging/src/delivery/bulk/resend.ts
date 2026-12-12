@@ -1,4 +1,9 @@
-import type { BatchRequest, BatchResult, BulkMailer } from './types'
+import type {
+  BatchMessage,
+  BatchRequest,
+  BatchResult,
+  BulkMailer,
+} from './types'
 
 const BATCH_URL = 'https://api.resend.com/emails/batch'
 
@@ -28,6 +33,44 @@ const listHeaders = (
 })
 
 /**
+ * Returns the `name` of a Resend error body, such as
+ * `invalid_idempotent_request`.
+ */
+const errorNameOf = (body: string): unknown => {
+  try {
+    return (JSON.parse(body) as { name?: unknown }).name
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Returns how a report names message `index`: the caller's label, never the
+ * address.
+ */
+const nameOf = (messages: BatchMessage[], index: number): string =>
+  messages[index]?.label ?? `message ${index}`
+
+/**
+ * Returns Resend's own words with each address of the chunk replaced by its
+ * message's name, since the caller logs them and Resend may quote one. The
+ * longest go first, so one address inside another leaves no part behind.
+ */
+const withoutAddresses = (text: string, messages: BatchMessage[]): string =>
+  messages
+    .map(({ to }, index) => ({ index, to }))
+    .filter(({ to }) => to)
+    .sort((a, b) => b.to.length - a.to.length)
+    .reduce(
+      (said, { index, to }) =>
+        said.replace(
+          new RegExp(to.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+          () => nameOf(messages, index),
+        ),
+      text,
+    )
+
+/**
  * Returns Resend as the bulk mailer, through its batch endpoint and not
  * Broadcasts, since consent is kept in Payload. Resend keeps an idempotency
  * key for 24 hours, so a send resumed later relies on the mailing's own
@@ -51,6 +94,9 @@ export const resendBulk = ({ apiKey }: { apiKey: string }): BulkMailer => ({
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
           'Idempotency-Key': idempotencyKey,
+          // Resend's default, `strict`, fails the whole request for one
+          // invalid email; `permissive` creates the rest and lists the refused.
+          'x-batch-validation': 'permissive',
         },
         body: JSON.stringify(
           messages.map((message) => ({
@@ -81,22 +127,71 @@ export const resendBulk = ({ apiKey }: { apiKey: string }): BulkMailer => ({
 
       if (!response.ok) {
         const body = await response.text().catch(() => '')
+        const conflict = response.status === 409 ? errorNameOf(body) : undefined
+        // An earlier request under this key is still being sent: wait for
+        // it, then ask again with the same key.
+        if (conflict === 'concurrent_idempotent_requests') {
+          return {
+            accepted: [],
+            error: 'an earlier request under this key is still in progress',
+            retryAfterSeconds: 30,
+          }
+        }
+        // The key was used with another body: an earlier request under it
+        // went through, and the chunk has changed since (someone in it
+        // unsubscribed). The chunk is counted as sent, and the caller logs it.
+        if (conflict === 'invalid_idempotent_request') {
+          return {
+            accepted: messages.map((message) => message.to),
+            warning: `Resend took an earlier request under the key ${idempotencyKey}; this chunk is counted as sent`,
+          }
+        }
 
         return {
           accepted: [],
-          error: `resend ${response.status}: ${body.slice(0, 500)}`,
+          error: `resend ${response.status}: ${withoutAddresses(body, messages).slice(0, 500)}`,
           // Resend's own failure is retried on the same key; a 4xx is ours.
           ...(response.status >= 500 ? { retryAfterSeconds: 60 } : {}),
         }
       }
 
-      // Resend returns `data` positionally: entry n corresponds to message n.
-      const payload = (await response.json()) as { data?: { id?: string }[] }
+      // In permissive mode `data` lists only the emails created, so the
+      // refused are found by their request index in `errors`.
+      const payload = (await response.json()) as {
+        data?: { id?: string }[]
+        errors?: { index: number; message: string }[]
+      }
+      if (!payload.errors) {
+        // No `errors`: entry n of `data` is message n.
+        return {
+          accepted: messages
+            .filter((_, index) => Boolean(payload.data?.[index]?.id))
+            .map((message) => message.to),
+        }
+      }
+      const refused = new Set(payload.errors.map(({ index }) => index))
       const accepted = messages
-        .filter((_, index) => Boolean(payload.data?.[index]?.id))
+        .filter((_, index) => !refused.has(index))
         .map((message) => message.to)
+      // The first few reasons only: a chunk holds up to 100 messages. Each
+      // is named by its label, so no reader's address reaches the log.
+      const reasons = payload.errors
+        .slice(0, 5)
+        .map(
+          ({ index, message }) =>
+            `${nameOf(messages, index)}: ${withoutAddresses(message, messages)}`,
+        )
+        .join('; ')
+      const count = `${refused.size} of ${messages.length} messages`
 
-      return { accepted }
+      // Every message refused is a fault of the request (its sender, say),
+      // not of the addresses: the mailing stops rather than walk the list.
+      if (accepted.length === 0 && messages.length > 1) {
+        return { accepted, error: `resend refused ${count}: ${reasons}` }
+      }
+      if (refused.size === 0) return { accepted }
+
+      return { accepted, warning: `Resend refused ${count}: ${reasons}` }
     } catch (error) {
       // Retryable: the request may have succeeded with the response lost,
       // and the idempotency key makes a retry safe.

@@ -79,6 +79,7 @@
     "@elghaied/payload-plugin-sms": "catalog:",
     "@payloadcms/db-postgres": "catalog:payload",
     "@payloadcms/email-nodemailer": "catalog:payload",
+    "@payloadcms/email-resend": "catalog:payload",
     "@payloadcms/richtext-lexical": "catalog:payload",
     "@pravahaone/oxlint-config": "workspace:*",
     "@pravahaone/typescript-config": "workspace:*",

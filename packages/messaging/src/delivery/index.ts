@@ -11,6 +11,7 @@ export {
   type DeliverOptions,
   type OutboundEmail,
 } from './deliver'
+export { afterAnswer } from './after-answer'
 export { deliverQueuedMail } from './mail-queue'
 export { siteEmailContext } from './context'
 export { emailSender } from './sender'

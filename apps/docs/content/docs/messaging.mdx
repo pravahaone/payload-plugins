@@ -105,9 +105,16 @@ sends one message:
 1. It writes the message to `mail.sink`, if set.
 2. If the address is on a reserved domain (`.invalid`, `.test`, `.example`,
    `.localhost`, `example.com`, `example.net` or `example.org`), it logs the
-   message instead of sending it. A bounce from such an address would hurt
-   delivery to every real recipient.
+   recipient and subject instead of sending it, and the text too where
+   `mail.sink` is set. A bounce from such an address would hurt delivery to
+   every real recipient.
 3. Otherwise it calls `payload.sendEmail`.
+
+An attachment is `{ filename, contentType, content, encoding: 'base64' }`,
+with `content` the file's bytes in base64. Without `encoding`, the content of
+a `text/` type is read as the text itself, and any other type's as base64.
+Every attachment reaches your adapter as base64 with `encoding: 'base64'`,
+which Payload's Nodemailer and Resend adapters both read as bytes.
 
 A message another plugin sends with `payload.sendEmail` directly, such as a
 notification from Payload's form builder, passes through the same wrapped
@@ -143,8 +150,9 @@ job) or without a `req`, it sends at once.
 
 The queue is sent two ways:
 
-- `mail.afterResponse` runs `deliverQueuedMail` once the response is out,
-  once per request. In Next.js, pass `after` from `next/server`.
+- `mail.afterResponse` sends the messages a request queued once its
+  response is out, and only those, so a backlog neither delays them nor
+  keeps the function running. In Next.js, pass `after` from `next/server`.
 - Your app's scheduled run of the job queue,
   `GET /api/payload-jobs/run?allQueues=true`, sends what a request did not,
   and retries a message the provider refused. A message is tried up to twelve
@@ -153,12 +161,30 @@ The queue is sent two ways:
   `admin.user` collection, so a scheduled call needs `jobs.access.run`.
 
 Outside a request (a script, a seed, a test) `after` throws and the message
-waits for the scheduled run; `deliverQueuedMail(payload)` sends the queue at
-once, which is what a test calls before reading the sink.
+waits for the scheduled run; `deliverQueuedMail(payload)` sends everything
+due in the queue at once, which is what a test calls before reading the
+sink. It stops after 60 seconds, and the scheduled run sends what is left.
+
+So a request's own mail goes right after its response. Everything else,
+retries included, is sent by your scheduler through Payload's job run.
+
+`afterAnswer(payload, task, msg)` from `./server` runs any task the same
+way: after the response with `mail.afterResponse`, before it without. A
+failure is logged with `msg` and never thrown. A route that answers alike
+whatever the address uses it for the work only some addresses cause.
+Payload's run takes 10 jobs a call unless the scheduler's URL carries
+`limit`, and runs them side by side. A site that expects bursts of mail
+gives the `mail` queue a call of its own, `?queue=mail&limit=10`, beside
+the one for every queue, rather than a `limit` past what the provider
+accepts at once.
 
 Queued mail goes out only by these two. A plugin listed without messaging
 still sends, but at once rather than after the commit, and without the
 site's sender. It says so in the log.
+
+A queued message is sent at least once. If a run stops after the provider
+took a message but before its job was marked done, a later run sends it
+again.
 
 A message that failed twelve times keeps only its recipient and subject. The
 daily `messagingDeleteFailedMail` task, at 03:50, deletes it after
@@ -177,7 +203,16 @@ at most `batchMaxOf(payload)` messages a chunk. Each message carries its own
 `List-Unsubscribe`, `List-Unsubscribe-Post`, `List-Id` and
 `Precedence: bulk` headers bulk mail needs. A mailer reports rate limiting as
 retryable rather than throwing, so the caller resends the same chunk with the
-same idempotency key. Without a mailer, the sink is the only delivery. With
+same idempotency key. When Resend answers that an earlier request under the
+key is still in progress, `resendBulk` reports that as retryable too. When
+the key was already used with another body, an earlier request went through,
+so the chunk is counted as sent and the result carries a `warning` for the
+caller to log. `resendBulk` asks Resend to check each message on its own
+(`x-batch-validation: permissive`): a message Resend refuses, such as one to
+an address it does not accept, is left out of `accepted` and named in the
+`warning`, and the rest of the chunk goes out. When Resend refuses every
+message of a chunk of two or more, the result is an `error`, since the fault
+is then in the request. Without a mailer, the sink is the only delivery. With
 neither, the chunk is refused. `hasBulkTransport(payload)` lets a job check
 before it starts.
 
@@ -304,7 +339,7 @@ clients that drop buttons.
 | Import                          | Runs in | Holds                                                                                                                                                                                                                       |
 | ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@pravahaone/payload-messaging` | server  | `messagingPlugin`, `messagingOptions`, `MESSAGING_PLUGIN_SLUG`, `resendBulk`, `sinkSmsAdapter`, `NEUTRAL_THEME`, the option types                                                                                           |
-| `./server`                      | server  | `deliverEmail`, `deliverQueuedMail`, `deliverBatch`, `hasBulkTransport`, `batchMaxOf`, `siteEmailContext`, `emailSender`, `sendSms`, `smsConfigured`, `smsSegments`, `messagingOptions`, `formatMessage`, `withAppMessages` |
+| `./server`                      | server  | `afterAnswer`, `deliverEmail`, `deliverQueuedMail`, `deliverBatch`, `hasBulkTransport`, `batchMaxOf`, `siteEmailContext`, `emailSender`, `sendSms`, `smsConfigured`, `smsSegments`, `messagingOptions`, `formatMessage`, `withAppMessages` |
 | `./email`                       | server  | The kit: `emailKit`, `emailTheme`, `renderEmail`, `RichText`, `emailMessages`, `formatMessage`                                                                                                                              |
 
 `messagingOptions(payload)` returns the resolved options. Every export is
