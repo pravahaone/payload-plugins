@@ -207,17 +207,18 @@ const PROFILE_PERMISSIONS: readonly (keyof ProfileAccess)[] = [
 ]
 
 /**
- * The site's plugin entries in the order it lists them, each factory's own
- * plugins kept together; with stays unless `stays` is false.
+ * Returns the dev app's plugin entries in order, each factory's own plugins
+ * kept together: with stays unless `stays` is false, and with this plugin's
+ * `disabled` when given.
  */
 export const appPlugins = ({
+  disabled,
   stays = true,
-}: { stays?: boolean } = {}): Plugin[][] => [
-  // Delivery, with nothing to deliver through: a suite that reads mail
-  // names the sink on the options it finds on the config.
+}: { disabled?: boolean; stays?: boolean } = {}): Plugin[][] => [
+  // Mail with no transport: a suite that reads mail sets the sink on the
+  // messaging options it finds on the config.
   [messagingPlugin({ site: { name: 'Example Organization' } })],
-  // The claim by address, so a booking at an account's address becomes
-  // the account's.
+  // Links a booking made at an account's email address to that account.
   [
     profilePlugin({
       access: Object.fromEntries(
@@ -230,9 +231,9 @@ export const appPlugins = ({
     }),
   ],
   [grants()],
-  // A processor the suites never reach: the keys are fakes, and every
-  // test that charges stands a fake client in. With an adapter present the
-  // flows that need one run, and the webhook route is mounted.
+  // The keys are fakes and never reach Stripe: every test that charges
+  // replaces the client. With an adapter present, the flows that need one
+  // run and the webhook route is mounted.
   [
     paymentPlugin({
       access: {
@@ -293,6 +294,7 @@ export const appPlugins = ({
       // records as related to them.
       relatedPeople,
       stays,
+      ...(disabled === undefined ? {} : { disabled }),
     }),
   ],
   [searchIndex],

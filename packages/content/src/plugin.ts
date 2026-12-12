@@ -227,7 +227,7 @@ export const contentPlugin = definePlugin<ContentOptions>({
     ]
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      ...own.map(staffOnlyAuthorship),
+      ...own.map((config) => staffOnlyAuthorship(config)),
     ]
     // The `access` selects offer every audience, which the app finishes
     // declaring only once every plugin has run.

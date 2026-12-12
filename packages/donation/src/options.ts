@@ -100,6 +100,13 @@ export type DonationOptions = {
    * the payments inbox, never recorded. Default `usd`.
    */
   currency?: string
+  /**
+   * Whether the plugin adds only its collections and fields, so the database
+   * schema stays the same, and none of its endpoints, Stripe events,
+   * receipts, payments inbox targets or hooks on the app's collections.
+   * @default false
+   */
+  disabled?: boolean
   /** The annual letter and the receipt PDF. */
   letter?: {
     /**

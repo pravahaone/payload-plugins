@@ -261,6 +261,14 @@ export type ReservationOptions = StaysChoice & {
   /** The site-wide hours; each defaults as `Deadlines` says. */
   deadlines?: Partial<Deadlines>
   /**
+   * Whether the plugin adds its collections, fields and tasks alone, so the
+   * database schema stays the same. It still clears guests' contact details
+   * and an erased account's links, and does nothing else: no routes, mail,
+   * other jobs' work, panels or other hooks on the app's collections.
+   * @default false
+   */
+  disabled?: boolean
+  /**
    * Whether a price paid now may invite a gift, charged with the booking and
    * recorded by a module that reads the session's `giftAmount`; without one
    * the gift is recorded nowhere. Default: whether `@pravahaone/payload-donation` is

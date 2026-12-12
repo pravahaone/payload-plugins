@@ -441,6 +441,24 @@ describe('a member reports a payment', () => {
     expect(await read(admin.id)).toBe(1)
   })
 
+  it('shows who made and changed it to staff, never to its member', async () => {
+    const report = await zelle(member.id, 'b1', 'CTIabcdefghi')
+    const read = async (id: string) =>
+      (await payload.findByID({
+        collection: 'payment-reports',
+        depth: 0,
+        id: report.id,
+        overrideAccess: false,
+        req: await reqAs(id),
+        user: await userOf(id),
+      })) as unknown as Record<string, unknown>
+    const own = await read(member.id)
+    expect(own.id).toBe(report.id)
+    expect(own).not.toHaveProperty('createdBy')
+    expect(own).not.toHaveProperty('updatedBy')
+    expect(await read(admin.id)).toHaveProperty('createdBy')
+  })
+
   it('is taken back by its member alone, and the record owes again', async () => {
     const report = await zelle(member.id, 'b1', 'CTIabcdefghi')
     expect(

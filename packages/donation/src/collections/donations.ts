@@ -306,12 +306,12 @@ export const donations = ({
         description: tr('donation:donations.noteDescription'),
       },
     },
-    // Who entered the row, not who donated: Payload's authorship stamp, shown,
-    // set from the signed-in staff member and refused from a client, so no
-    // row is entered under a colleague's name. Empty for a row the
-    // processor's webhook wrote.
+    // Who entered the donation, not who donated: set from the signed-in staff
+    // member and refused from a client. Empty where the webhook recorded it.
     createCreatedByField({
       overrides: {
+        // Staff only, as every authorship field: a donor never reads it.
+        access: { read: readDonationsFieldLevel },
         admin: {
           description: tr('donation:donations.enteredByDescription'),
           hidden: false,

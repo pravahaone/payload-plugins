@@ -6,6 +6,7 @@ import {
   PLUGIN_ORDER,
   requireCollections,
   requirePermissions,
+  staffOnlyAuthorship,
   warnWithoutTransactions,
   withOverride,
 } from '@pravahaone/shared/payload'
@@ -28,6 +29,7 @@ import {
   type PaymentOptions,
 } from './options'
 import { REFUND_STRIPE_WEBHOOKS } from './refunds/webhooks'
+import { reportsStaff } from './reports/access'
 import { deleteMemberReports } from './reports/delete-with-member'
 import { flagUnfoundReportsTask } from './reports/not-found'
 import { paymentReports } from './reports/payment-reports'
@@ -91,15 +93,19 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
         payerPairings(resolved),
         resolved.overrides.payerPairings,
       ),
-      await withOverride(
-        'payment',
-        paymentReports(resolved),
-        resolved.overrides.paymentReports,
+      // A member reads their own reports: the stamps are staff's.
+      staffOnlyAuthorship(
+        await withOverride(
+          'payment',
+          paymentReports(resolved),
+          resolved.overrides.paymentReports,
+        ),
+        reportsStaff,
       ),
     ]
     payloadConfig.globals = [
       ...(payloadConfig.globals ?? []),
-      paymentInstructions(resolved),
+      staffOnlyAuthorship(paymentInstructions(resolved)),
     ]
     payloadConfig.jobs = {
       ...payloadConfig.jobs,

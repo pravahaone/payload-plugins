@@ -248,6 +248,8 @@ export const registrations = ({
     },
     hostedGuestField(() => country),
     bookedByField(slugs.users),
+    // The ticket's codes are the module's (`stampCheckInCode`,
+    // `stampRegistrationPublicId`); a request names neither.
     {
       type: 'row',
       fields: [
@@ -255,7 +257,7 @@ export const registrations = ({
           name: 'publicId',
           type: 'text',
           index: true,
-          access: { update: () => false },
+          access: { create: () => false, update: () => false },
           admin: {
             description: tr('reservation:registrations.publicIdDescription'),
             readOnly: true,
@@ -266,7 +268,7 @@ export const registrations = ({
           type: 'text',
           label: tr('reservation:registrations.checkInCodeLabel'),
           index: true,
-          access: { update: () => false },
+          access: { create: () => false, update: () => false },
           admin: {
             description: tr('reservation:registrations.checkInCodeDescription'),
             readOnly: true,
@@ -367,10 +369,12 @@ export const registrations = ({
     paymentField({ currency, users: slugs.users }),
     ...(waivers ? [waiverAcceptanceField(slugs.users)] : []),
     checkInsField(slugs.users),
+    // Stamped by the reminder task when it queues the email, with access
+    // overridden; a request sends none.
     {
       name: 'reminderSentAt',
       type: 'date',
-      access: { update: () => false },
+      access: { create: () => false, update: () => false },
       admin: {
         description: tr('reservation:registrations.reminderSentAtDescription'),
         readOnly: true,
@@ -386,10 +390,16 @@ export const registrations = ({
         },
       },
     },
+    // Written by the vouch endpoint with access overridden, never by a
+    // request.
     {
       name: 'vouch',
       type: 'group',
-      access: { read: readsBookingInternals },
+      access: {
+        create: () => false,
+        read: readsBookingInternals,
+        update: () => false,
+      },
       admin: {
         description: tr('reservation:registrations.vouchDescription'),
         readOnly: true,

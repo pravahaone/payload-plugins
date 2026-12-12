@@ -9,6 +9,7 @@ export {
   defineOptionsStore,
   type OptionsSource,
 } from './options-store'
+export { staffOnlyAuthorship, staffOnlyAuthorshipOf } from './authorship'
 export { throwOnBulkErrors } from './bulk'
 export {
   createLinkKey,

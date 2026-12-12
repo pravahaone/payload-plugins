@@ -11333,6 +11333,83 @@ describe('a ticket in a wallet', () => {
   })
 })
 
+describe('who made or changed a registration', () => {
+  it('is shown to staff, never to the member whose registration it is', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const member = await createUser([])
+    const registration = await register(member, event)
+    const staff = await createUser(['reservation:bookings'])
+    const read = async (user: User) =>
+      (await payload.findByID({
+        collection: 'registrations',
+        depth: 0,
+        id: registration.id,
+        overrideAccess: false,
+        user: user as never,
+      })) as unknown as Record<string, unknown>
+    const own = await read(member)
+    expect(own.id).toBe(registration.id)
+    expect(own).not.toHaveProperty('createdBy')
+    expect(own).not.toHaveProperty('updatedBy')
+    expect(await read(staff)).toHaveProperty('createdBy')
+  })
+})
+
+describe('what the module records on a registration', () => {
+  it('is never written by a staff request', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const staff = await createUser(['reservation:bookings'])
+    const created = await payload.create({
+      collection: 'registrations',
+      data: {
+        bookedBy: admin.id,
+        checkInCode: 'AAAAAA',
+        customer: (await createUser([])).id,
+        event: event.id,
+        party: [],
+        publicId: 'AAAAAAAAAAAAAAAA',
+        reminderSentAt: '2020-01-01T00:00:00.000Z',
+        sessions: sessionIds(event).map((session) => ({ session })),
+        waiver: { accepted: true },
+      } as never,
+      depth: 0,
+      overrideAccess: false,
+      user: staff as never,
+    })
+    const forged = {
+      at: '2020-01-01T00:00:00.000Z',
+      by: admin.id,
+      reason: 'Known to the house',
+    }
+    await payload.update({
+      collection: 'registrations',
+      id: created.id,
+      data: { vouch: forged } as never,
+      depth: 0,
+      overrideAccess: false,
+      user: staff as never,
+    })
+    const stored = await storedRegistration(created.id)
+    expect({
+      bookedBy: stored.bookedBy,
+      checkInCode: stored.checkInCode === 'AAAAAA',
+      publicId: stored.publicId === 'AAAAAAAAAAAAAAAA',
+      reminderSentAt: stored.reminderSentAt ?? null,
+      vouch: {
+        at: stored.vouch?.at ?? null,
+        by: stored.vouch?.by ?? null,
+        reason: stored.vouch?.reason ?? null,
+      },
+    }).toEqual({
+      bookedBy: staff.id,
+      checkInCode: false,
+      publicId: false,
+      reminderSentAt: null,
+      vouch: { at: null, by: null, reason: null },
+    })
+  })
+})
+
 describe('an event published in one language only', () => {
   it('takes registrations from a reader of that language, and of no other', async () => {
     const event = await createEvent({ status: 'draft' })

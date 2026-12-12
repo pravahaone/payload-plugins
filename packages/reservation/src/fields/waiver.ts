@@ -10,12 +10,10 @@ import { WAIVER_SNAPSHOTS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
 
 /**
- * The waiver document a location, an event or a stay type names: for a
- * location, the one its events and stay types ask where they name none
- * of their own. Its wording is frozen
- * onto the booking's parent the first time it is booked; a change of
- * terms is a new event, never an edit to a document past registrants
- * read.
+ * The `waiver` field: the waiver document a location, an event or a stay type
+ * names; a location's applies to its events and stay types that name none. Its
+ * wording is frozen at the first booking (per event, or once per wording for
+ * stays), so new terms for an event need a new event.
  */
 export const waiverField = ({
   description,
@@ -23,9 +21,9 @@ export const waiverField = ({
   validate,
 }: {
   description: Description
-  /** The collection the waiver documents live in: content's legal documents. */
+  /** The waiver documents' collection: the content plugin's legal documents. */
   documents: CollectionSlug
-  /** What the panel says of the document named, where the owner has a rule for it. */
+  /** Validates the named document, where its owner has a rule for it. */
   validate?: RelationshipFieldSingleValidation
 }): Field => ({
   name: 'waiver',
@@ -38,8 +36,8 @@ export const waiverField = ({
 })
 
 /**
- * Whether a waiver is asked of what is booked here: `ask`, `none`, or
- * nothing to follow the next (`askedWaiver`).
+ * The `waiverRule` field: whether a waiver is asked of what is booked here,
+ * `ask` or `none`; empty to follow the next level (`askedWaiver`).
  */
 export const waiverRuleField = (description: Description): Field => ({
   name: 'waiverRule',
@@ -54,16 +52,17 @@ export const waiverRuleField = (description: Description): Field => ({
 })
 
 /**
- * The frozen wording a booking refers to: a row of `waiver-snapshots`,
- * written by the module when the booking is placed and never edited. A
- * stay booked with an event points at the event's row.
+ * The `waiverSnapshot` field: the frozen wording a booking refers to, a
+ * `waiver-snapshots` document the plugin writes with `overrideAccess` when the
+ * booking is placed and never edits. A stay booked with an event points at the
+ * event's snapshot; a request sets none.
  */
 export const waiverSnapshotLinkField = (): Field => ({
   name: 'waiverSnapshot',
   type: 'relationship',
   relationTo: WAIVER_SNAPSHOTS_SLUG,
   index: true,
-  access: { update: () => false },
+  access: { create: () => false, update: () => false },
   admin: {
     description: tr('reservation:waiver.snapshotDescription'),
     readOnly: true,
@@ -71,11 +70,10 @@ export const waiverSnapshotLinkField = (): Field => ({
 })
 
 /**
- * A booking's acceptance of its waiver: the flag the guest turns on, and
- * the stamps the module writes when it does: when, by whom (the guest, or
- * for a hosted booking the staff member acting for them), in which
- * language it was read, and the hash of the wording read. A member may
- * turn the flag on; the stamps are the module's.
+ * The `waiver` group: a booking's acceptance of its waiver. The guest sets the
+ * flag, and the plugin records when, by whom (the guest, or for a hosted
+ * booking the staff member acting for them), in which language it was read, and
+ * the hash of the wording read.
  */
 export const waiverAcceptanceField = (users: CollectionSlug): Field => ({
   name: 'waiver',

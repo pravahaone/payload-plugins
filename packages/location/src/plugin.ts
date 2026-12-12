@@ -14,6 +14,7 @@ import {
   mergeTranslations,
   PLUGIN_ORDER,
   requirePermissions,
+  staffOnlyAuthorship,
   withOverride,
 } from '@pravahaone/shared/payload'
 
@@ -88,20 +89,26 @@ export const locationPlugin = definePlugin<LocationOptions>({
 
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      await withOverride(
-        'location',
-        locations(resolved, payloadConfig),
-        resolved.overrides.locations,
+      staffOnlyAuthorship(
+        await withOverride(
+          'location',
+          locations(resolved, payloadConfig),
+          resolved.overrides.locations,
+        ),
       ),
-      await withOverride(
-        'location',
-        legalEntities(resolved),
-        resolved.overrides.legalEntities,
+      staffOnlyAuthorship(
+        await withOverride(
+          'location',
+          legalEntities(resolved),
+          resolved.overrides.legalEntities,
+        ),
       ),
-      await withOverride(
-        'location',
-        activities(resolved, payloadConfig),
-        resolved.overrides.activities,
+      staffOnlyAuthorship(
+        await withOverride(
+          'location',
+          activities(resolved, payloadConfig),
+          resolved.overrides.activities,
+        ),
       ),
     ]
     const { onInit } = payloadConfig

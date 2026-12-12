@@ -267,6 +267,45 @@ describe('who keeps locations and legal entities', () => {
       overrideAccess: true,
     })
 
+  it('shows who made a location and a legal entity to staff, never to a visitor or a member', async () => {
+    const administrator = await account('stamp-admin', [
+      'location:administrator',
+    ])
+    const member = await account('stamp-member')
+    const entity = await payload.create({
+      collection: 'legal-entities',
+      data: { taxId: '98-7654321', legalName: `Stamped ${stamp}` } as never,
+      overrideAccess: false,
+      user: administrator as never,
+    })
+    const place = await payload.create({
+      collection: 'locations',
+      data: { name: `Stamped ${stamp}`, slug: `stamped-${stamp}` } as never,
+      overrideAccess: false,
+      user: administrator as never,
+    })
+    for (const [collection, id] of [
+      ['legal-entities', entity.id],
+      ['locations', place.id],
+    ] as const) {
+      const read = async (user?: unknown) =>
+        (await payload.findByID({
+          collection,
+          depth: 0,
+          id,
+          overrideAccess: false,
+          user: user as never,
+        })) as unknown as Record<string, unknown>
+      for (const reader of [undefined, member]) {
+        const shown = await read(reader)
+        expect(shown.id, collection).toBe(id)
+        expect(shown, collection).not.toHaveProperty('createdBy')
+        expect(shown, collection).not.toHaveProperty('updatedBy')
+      }
+      expect(await read(administrator), collection).toHaveProperty('createdBy')
+    }
+  })
+
   it('lets the locations administrator write both, and an account holder neither', async () => {
     const administrator = await account('loc-admin', ['location:administrator'])
     const member = await account('loc-member')

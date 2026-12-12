@@ -1,6 +1,13 @@
 import { payloadReserve } from 'payload-reserve'
 
-import { definePlugin, type Config, type Field, type Plugin } from 'payload'
+import {
+  definePlugin,
+  type CollectionConfig,
+  type Config,
+  type Field,
+  type Plugin,
+  type TaskConfig,
+} from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import {
@@ -16,6 +23,8 @@ import {
   PLUGIN_ORDER,
   requirePermissions,
   requireRecipients,
+  staffOnlyAuthorship,
+  staffOnlyAuthorshipOf,
   warnWithoutTransactions,
   withOverride,
 } from '@pravahaone/shared/payload'
@@ -90,6 +99,7 @@ import { stampCheckOut } from './hooks/stamp-check-out'
 import { stampStayLocation } from './hooks/stamp-stay-location'
 import { stampWaiverAcceptedAt } from './hooks/stamp-waiver'
 import { tellLinkedGuests } from './hooks/tell-linked-guests'
+import { stampRegistrationPublicId } from './hooks/ticket'
 import { cancelWithEventTask } from './jobs/cancel-with-event'
 import { clearGuestContactTask } from './jobs/clear-guest-contact'
 import { expireCheckoutTask } from './jobs/expire-checkout'
@@ -136,13 +146,12 @@ const GUEST_EDITABLE_DETAILS = [
 ] as const
 
 /**
- * What booking needs of a location. It names nobody to a job: who
- * coordinates or works the desk there is the site's grant to say. `selfServiceDeadlineHours` is the
- * location's override of the self-service deadline for every booking at it,
- * `guestContact` whom its stays' guests are told to ask, and `waiverRule`
- * and `waiver` whether a waiver is asked of what is booked there and the
- * document its events and stay types ask where they name none. A corrected
- * `timeZone` moves the sessions of its events (`followZoneOnCorrection`).
+ * Adds the fields booking needs to the `locations` collection:
+ * `selfServiceDeadlineHours`, the location's override of the self-service
+ * deadline; `guestContact`, whom its stays' guests are told to contact; and
+ * `waiverRule` and `waiver`, the waiver its events and stay types ask for where
+ * they name none. It names no staff: the app's permissions say who coordinates
+ * or checks guests in there.
  */
 const locationFields = (
   payloadConfig: Config,
@@ -175,9 +184,21 @@ const locationFields = (
   payloadConfig.collections = (payloadConfig.collections ?? []).map(
     (collection) =>
       collection.slug === LOCATIONS_SLUG
+        ? { ...collection, fields: [...collection.fields, ...fields] }
+        : collection,
+  )
+}
+
+/**
+ * Adds the hook that moves a location's events when its `timeZone` is
+ * corrected.
+ */
+const followLocationZones = (payloadConfig: Config): void => {
+  payloadConfig.collections = (payloadConfig.collections ?? []).map(
+    (collection) =>
+      collection.slug === LOCATIONS_SLUG
         ? {
             ...collection,
-            fields: [...collection.fields, ...fields],
             hooks: {
               ...collection.hooks,
               afterChange: [
@@ -254,6 +275,7 @@ const stays = (
     waivers,
   }: ResolvedReservationOptions,
   payloadConfig: Config,
+  disabled: boolean,
 ): Plugin =>
   payloadReserve({
     // Typed a string, but only ever set as each collection's `admin.group`,
@@ -265,6 +287,17 @@ const stays = (
     // on its own `allowGuestBooking`.
     allowGuestBooking: true,
     cancellationNoticePeriod: 0,
+    // A disabled plugin shows no calendar and no field that asks the
+    // plugin's routes, which it does not mount.
+    ...(disabled && {
+      components: {
+        availabilityOverview: false,
+        availabilityTimeField: false,
+        calendarView: false,
+        customerField: false,
+        dashboardWidget: false,
+      },
+    }),
     // A schedule holds every stay to one day's hours, which a stay of
     // nights never fits, and only a member's own request was held to it:
     // a room's schedule has no say over stays.
@@ -517,9 +550,12 @@ const stays = (
                     ),
                   },
                 },
+                // Stamped by `stampWaiverAcceptedAt` when the flag turns on;
+                // field access drops a sent value before that hook runs.
                 {
                   name: 'waiverAcceptedAt',
                   type: 'date',
+                  access: { create: () => false, update: () => false },
                   admin: {
                     description: tr(
                       'reservation:stays.waiverAcceptedAtDescription',
@@ -531,7 +567,11 @@ const stays = (
                   name: 'waiverAcceptedBy',
                   type: 'relationship',
                   relationTo: slugs.users,
-                  access: { read: readsBookingInternals, update: () => false },
+                  access: {
+                    create: () => false,
+                    read: readsBookingInternals,
+                    update: () => false,
+                  },
                   admin: {
                     description: tr(
                       'reservation:stays.waiverAcceptedByDescription',
@@ -672,12 +712,6 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
   slug: RESERVATION_PLUGIN_SLUG,
   order: PLUGIN_ORDER.onPlaces,
   plugin: async ({ config: payloadConfig, options, plugins }) => {
-    // A row lock refuses where no transaction opens; said at boot.
-    const { onInit: earlier } = payloadConfig
-    payloadConfig.onInit = async (payload) => {
-      await earlier?.(payload)
-      await warnWithoutTransactions(payload, 'reservation')
-    }
     if (!plugins[PAYMENT_PLUGIN_SLUG]) {
       throw new Error(
         'reservation: the plugin needs `paymentPlugin` among the plugins, which holds the card processor: its adapter, the account’s customer and the webhook route, and the payments inbox.',
@@ -729,6 +763,9 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     )
     reservationOptionsStore.remember(payloadConfig, resolved)
     requireAppCollections(payloadConfig, resolved)
+    const disabled = options.disabled === true
+    const own = (collection: CollectionConfig) =>
+      disabled ? inert(collection) : collection
 
     if (places) locationFields(payloadConfig, resolved)
     const { users } = resolved.slugs
@@ -739,54 +776,54 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     }
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      await withOverride(
-        'reservation',
-        events(resolved),
-        resolved.overrides.events,
+      staffOnlyAuthorship(
+        await withOverride(
+          'reservation',
+          own(events(resolved)),
+          resolved.overrides.events,
+        ),
       ),
-      await withOverride(
-        'reservation',
-        registrations(resolved),
-        resolved.overrides.registrations,
+      // A member may change their own registration: the stamps are staff's.
+      staffOnlyAuthorship(
+        await withOverride(
+          'reservation',
+          own(registrations(resolved)),
+          resolved.overrides.registrations,
+        ),
+        BOOKING_STAFF,
       ),
       ...(resolved.waivers
         ? [
             await withOverride(
               'reservation',
-              waiverSnapshots(resolved.slugs.legalDocuments),
+              own(waiverSnapshots(resolved.slugs.legalDocuments)),
               resolved.overrides.waiverSnapshots,
             ),
           ]
         : []),
     ]
-    // The payment plugin's, in any site: the processor's events on its
-    // route, and a registration or a stay as a target of its inbox.
-    registerStripeWebhooks(
-      payloadConfig,
-      'reservation',
-      RESERVATION_STRIPE_WEBHOOKS,
-    )
-    registerRefunds(payloadConfig, reservationRefunds)
-    registerAllocationTargets(
-      payloadConfig,
-      resolved.stays
-        ? reservationAllocationTargets
-        : reservationAllocationTargets.filter(
-            (target) => target.key !== STAYS_TARGET,
-          ),
-    )
+    // A task's slug is a value of Payload's jobs table, and a scheduled one
+    // adds its stats global, so a disabled plugin keeps its tasks, inert but
+    // for the clearing of guests' contact details, which are still held.
+    const tasks = [
+      cancelWithEventTask,
+      clearGuestContactTask,
+      followZoneTask,
+      expireCheckoutTask,
+      linkedStayTask,
+      remindTask(resolved.links),
+      remindPaymentTask(resolved.links),
+      ...(resolved.stays ? [lapseStayTask] : []),
+    ] as unknown as TaskConfig[]
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
       tasks: [
         ...(payloadConfig.jobs?.tasks ?? []),
-        cancelWithEventTask as never,
-        clearGuestContactTask as never,
-        followZoneTask as never,
-        expireCheckoutTask as never,
-        linkedStayTask as never,
-        remindTask(resolved.links) as never,
-        remindPaymentTask(resolved.links) as never,
-        ...(resolved.stays ? [lapseStayTask as never] : []),
+        ...tasks.map((task) =>
+          disabled && task !== (clearGuestContactTask as unknown)
+            ? inertTask(task)
+            : task,
+        ),
       ],
     }
     mergeTranslations(payloadConfig, translations)
@@ -796,8 +833,11 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     )
     if (content) addEventField(payloadConfig, resolved)
     fitWriteReport(payloadConfig, resolved, content)
-    // An account's erasure clears the guest rows that link to it.
-    payloadConfig.collections = payloadConfig.collections.map((collection) =>
+    let config = payloadConfig
+    if (resolved.stays) config = await withStays(config, resolved, disabled)
+    // An account's erasure clears the guest rows that link to it, which a
+    // disabled plugin still holds.
+    config.collections = (config.collections ?? []).map((collection) =>
       collection.slug === resolved.slugs.users
         ? {
             ...collection,
@@ -811,35 +851,144 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
           }
         : collection,
     )
-    if (!resolved.stays) return payloadConfig
+
+    // A disabled plugin still adds its collections and fields, so the
+    // database schema stays the same, as in Payload's plugin template.
+    if (disabled) return config
+
+    // A row lock refuses where no transaction opens; said at boot.
+    const { onInit: earlier } = config
+    config.onInit = async (payload) => {
+      await earlier?.(payload)
+      await warnWithoutTransactions(payload, 'reservation')
+    }
+    if (places) followLocationZones(config)
+    // The payment plugin's, in any site: the processor's events on its
+    // route, and a registration or a stay as a target of its inbox.
+    registerStripeWebhooks(config, 'reservation', RESERVATION_STRIPE_WEBHOOKS)
+    registerRefunds(config, reservationRefunds)
+    registerAllocationTargets(
+      config,
+      resolved.stays
+        ? reservationAllocationTargets
+        : reservationAllocationTargets.filter(
+            (target) => target.key !== STAYS_TARGET,
+          ),
+    )
     // An account is the site's; that it is not deleted from under a stay
-    // still holding a room is this module's to guard.
-    payloadConfig.collections = payloadConfig.collections.map((collection) =>
-      collection.slug === resolved.slugs.users
-        ? {
-            ...collection,
-            hooks: {
-              ...collection.hooks,
-              beforeDelete: [
-                ...(collection.hooks?.beforeDelete ?? []),
-                refuseWhileStaying,
-              ],
-            },
-          }
-        : collection,
-    )
-    const usersHad = topLevelNames(payloadConfig, resolved.slugs.users)
-    return withoutReserveFields(
-      withoutReserveWrites(
-        await withStayOverrides(
-          await stays(resolved, payloadConfig)(payloadConfig),
-          resolved.overrides,
-        ),
-      ),
-      { users: resolved.slugs.users, usersHad },
-    )
+    // still holding a room is this plugin's to guard.
+    if (resolved.stays) {
+      config.collections = (config.collections ?? []).map((collection) =>
+        collection.slug === resolved.slugs.users
+          ? {
+              ...collection,
+              hooks: {
+                ...collection.hooks,
+                beforeDelete: [
+                  ...(collection.hooks?.beforeDelete ?? []),
+                  refuseWhileStaying,
+                ],
+              },
+            }
+          : collection,
+      )
+    }
+    return config
   },
 })
+
+/**
+ * Adds the stays plugin's collections, with this plugin's fields and the
+ * site's overrides. Disabled, the stays plugin runs on a copy of the config
+ * whose routes, start-up step and admin panel are dropped: its collections,
+ * the fields it adds to the accounts and its panel strings are kept.
+ */
+const withStays = async (
+  payloadConfig: Config,
+  resolved: ResolvedReservationOptions,
+  disabled: boolean,
+): Promise<Config> => {
+  const usersHad = topLevelNames(payloadConfig, resolved.slugs.users)
+  const reserve = stays(resolved, payloadConfig, disabled)
+  let reserved: Config
+  if (disabled) {
+    const { collections, i18n } = await reserve({
+      ...payloadConfig,
+      admin: undefined,
+      endpoints: [],
+      onInit: undefined,
+    })
+    reserved = {
+      ...payloadConfig,
+      collections: (collections ?? []).map((collection) =>
+        collection.slug in STAY_OVERRIDES ? inert(collection) : collection,
+      ),
+      i18n,
+    }
+  } else {
+    reserved = await reserve(payloadConfig)
+  }
+  const added = withoutReserveFields(
+    withoutReserveWrites(await withStayOverrides(reserved, resolved.overrides)),
+    { users: resolved.slugs.users, usersHad },
+  )
+  return {
+    ...added,
+    collections: staffOnlyAuthorshipOf(
+      added.collections,
+      [RESERVATIONS_SLUG],
+      BOOKING_STAFF,
+    ),
+  }
+}
+
+/**
+ * The hooks after a write that a disabled plugin keeps: each restamps only
+ * the plugin's own rows. The others mail, charge, queue a job or give a
+ * waitlisted guest a place.
+ */
+const KEPT_WHEN_DISABLED: ReadonlySet<unknown> = new Set([
+  followRoomLocation,
+  stampRegistrationPublicId,
+])
+
+/**
+ * Returns one of the plugin's collections as a disabled plugin adds it: no
+ * endpoint, each panel that acts through one hidden, and only the hooks
+ * after a write in `KEPT_WHEN_DISABLED`. The hooks before a write and on a
+ * read stay: they keep a row valid and hide what a reader may not see.
+ */
+const inert = (collection: CollectionConfig): CollectionConfig => ({
+  ...collection,
+  endpoints: [],
+  fields: collection.fields.map((field) =>
+    field.type === 'ui'
+      ? { ...field, admin: { ...field.admin, disabled: true } }
+      : field,
+  ),
+  hooks: {
+    ...collection.hooks,
+    afterChange: collection.hooks?.afterChange?.filter((hook) =>
+      KEPT_WHEN_DISABLED.has(hook),
+    ),
+    afterDelete: collection.hooks?.afterDelete?.filter((hook) =>
+      KEPT_WHEN_DISABLED.has(hook),
+    ),
+  },
+})
+
+/**
+ * Returns a task as a disabled plugin keeps it: registered, and doing
+ * nothing, so a job queued before the plugin was disabled sends no mail
+ * and changes no booking.
+ */
+const inertTask = (task: TaskConfig): TaskConfig => ({
+  ...task,
+  handler: () => ({ output: {} }),
+})
+
+/** Who reads a booking's authorship stamps: staff who keep or coordinate bookings. */
+const BOOKING_STAFF = canFieldLevel('manageBookings', 'coordinateEventsAt')
 
 /** The names of a collection's top-level fields that hold data. */
 const topLevelNames = (config: Config, slug: string): Set<string> =>

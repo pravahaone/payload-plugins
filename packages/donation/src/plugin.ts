@@ -1,4 +1,4 @@
-import { definePlugin } from 'payload'
+import { definePlugin, type CollectionConfig } from 'payload'
 
 import {
   PAYMENT_INSTRUCTIONS_SLUG,
@@ -13,6 +13,7 @@ import {
   PLUGIN_ORDER,
   requirePermissions,
   requireRecipients,
+  staffOnlyAuthorship,
   warnWithoutTransactions,
   withOverride,
 } from '@pravahaone/shared/payload'
@@ -82,12 +83,6 @@ export const donationPlugin = definePlugin<DonationOptions>({
   slug: DONATION_PLUGIN_SLUG,
   order: PLUGIN_ORDER.onPlaces,
   plugin: async ({ config: payloadConfig, options, plugins }) => {
-    // A row lock refuses where no transaction opens; said at boot.
-    const { onInit: earlier } = payloadConfig
-    payloadConfig.onInit = async (payload) => {
-      await earlier?.(payload)
-      await warnWithoutTransactions(payload, 'donation')
-    }
     if (!plugins[PAYMENT_PLUGIN_SLUG]) {
       throw new Error(
         'donation: the plugin needs `paymentPlugin` among the plugins, which holds the card processor: its adapter, the account’s customer and the webhook route, the payments inbox and the ways to pay.',
@@ -107,27 +102,27 @@ export const donationPlugin = definePlugin<DonationOptions>({
     donationOptionsStore.remember(payloadConfig, resolved)
     mergeTranslations(payloadConfig, translations)
 
+    // The endpoints take a card payment, open the billing portal and send a
+    // receipt; a disabled plugin's collections only hold their rows.
+    const inert = (collection: CollectionConfig): CollectionConfig =>
+      options.disabled ? { ...collection, endpoints: [] } : collection
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      await withOverride(
-        'donation',
-        donations(resolved),
-        resolved.overrides.donations,
+      staffOnlyAuthorship(
+        await withOverride(
+          'donation',
+          inert(donations(resolved)),
+          resolved.overrides.donations,
+        ),
       ),
-      await withOverride(
-        'donation',
-        recurringDonations(resolved),
-        resolved.overrides.recurringDonations,
+      staffOnlyAuthorship(
+        await withOverride(
+          'donation',
+          inert(recurringDonations(resolved)),
+          resolved.overrides.recurringDonations,
+        ),
       ),
     ]
-    payloadConfig.endpoints = [
-      ...(payloadConfig.endpoints ?? []),
-      ...donationLetterEndpoints,
-      donationVerifyEndpoint,
-      logoEndpoint(resolved.letter.logo),
-    ]
-    // A legal entity is the location module's; that a donation may name one
-    // as its receipter is this module's to guard.
     if (
       places &&
       !payloadConfig.collections.some(
@@ -138,6 +133,42 @@ export const donationPlugin = definePlugin<DonationOptions>({
         `donation: no collection with slug "${LEGAL_ENTITIES_SLUG}" beside "${LOCATIONS_SLUG}"; list the plugin that adds it before this one.`,
       )
     }
+    if (
+      !payloadConfig.globals?.some(
+        ({ slug }) => slug === PAYMENT_INSTRUCTIONS_SLUG,
+      )
+    ) {
+      throw new Error(
+        `donation: no global with slug "${PAYMENT_INSTRUCTIONS_SLUG}"; list the plugin that adds it before this one.`,
+      )
+    }
+    // The ways to give that are not ways to pay (a few words of the
+    // organization's own, and a PayPal link by location) are kept with the
+    // payment plugin's ways to pay, so one place says where money is sent.
+    payloadConfig.globals = payloadConfig.globals.map((global) =>
+      global.slug === PAYMENT_INSTRUCTIONS_SLUG
+        ? { ...global, fields: [...global.fields, ...givingFields(places)] }
+        : global,
+    )
+
+    // A disabled plugin keeps its collections and fields, so the database
+    // schema stays the same for migrations, and adds none of what follows.
+    if (options.disabled) return payloadConfig
+
+    // A row lock refuses where no transaction opens; said at boot.
+    const { onInit: earlier } = payloadConfig
+    payloadConfig.onInit = async (payload) => {
+      await earlier?.(payload)
+      await warnWithoutTransactions(payload, 'donation')
+    }
+    payloadConfig.endpoints = [
+      ...(payloadConfig.endpoints ?? []),
+      ...donationLetterEndpoints,
+      donationVerifyEndpoint,
+      logoEndpoint(resolved.letter.logo),
+    ]
+    // A legal entity is the location module's; that a donation may name one
+    // as its receipter is this module's to guard.
     payloadConfig.collections = payloadConfig.collections.map((collection) =>
       collection.slug === LEGAL_ENTITIES_SLUG
         ? {
@@ -173,28 +204,12 @@ export const donationPlugin = definePlugin<DonationOptions>({
         : collection,
     )
     // The payment plugin's, in any site: the processor's events on its
-    // route, a donation as a target of its inbox, and the ways to give that
-    // are not ways to pay (a few words of the organization's own, and a
-    // PayPal link by location), kept with its ways to pay, so one place
-    // says where money is sent.
+    // route, refunds and disputes, a donation as a target of its inbox, and
+    // a gift given in person.
     registerStripeWebhooks(payloadConfig, 'donation', donationStripeWebhooks)
     registerRefunds(payloadConfig, donationRefunds)
     registerAllocationTargets(payloadConfig, [donationsTarget])
     registerGiftRecorder(payloadConfig, recordCounterGift)
-    if (
-      !payloadConfig.globals?.some(
-        ({ slug }) => slug === PAYMENT_INSTRUCTIONS_SLUG,
-      )
-    ) {
-      throw new Error(
-        `donation: no global with slug "${PAYMENT_INSTRUCTIONS_SLUG}"; list the plugin that adds it before this one.`,
-      )
-    }
-    payloadConfig.globals = payloadConfig.globals.map((global) =>
-      global.slug === PAYMENT_INSTRUCTIONS_SLUG
-        ? { ...global, fields: [...global.fields, ...givingFields(places)] }
-        : global,
-    )
 
     // Where the site has locations, a donation needs one, and one with none
     // assigned takes the main one: a site with no location cannot record a

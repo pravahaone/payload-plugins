@@ -1,4 +1,4 @@
-import type { Access, PayloadRequest, Where } from 'payload'
+import type { Access, FieldAccess, PayloadRequest, Where } from 'payload'
 
 import { reconcilePayments } from '../inbox/access'
 import { allocationTargetsOf, type AllocationTarget } from '../inbox/registry'
@@ -21,6 +21,11 @@ const reportTargetsFor = (req: Req): AllocationTarget[] =>
 export const looksAfterReport = (req: Req, target: string): boolean =>
   reconcilePayments(req) ||
   reportTargetsFor(req).some((candidate) => candidate.key === target)
+
+/** Staff of reports, for a field a member never reads: the inbox, or a module's records. */
+export const reportsStaff: FieldAccess = ({ req }) =>
+  Boolean(req.user) &&
+  (reconcilePayments(req) || reportTargetsFor(req).length > 0)
 
 /**
  * A member reads their own reports; whoever works the inbox reads every

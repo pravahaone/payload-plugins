@@ -94,7 +94,7 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
     ]
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      ...own.map(staffOnlyAuthorship),
+      ...own.map((config) => staffOnlyAuthorship(config)),
     ]
     payloadConfig.jobs = {
       ...payloadConfig.jobs,

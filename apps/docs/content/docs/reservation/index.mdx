@@ -115,6 +115,16 @@ pnpm payload migrate:create
   start-up when transactions are off.
 </Callout>
 
+`disabled: true` keeps the collections, their fields, the fields the plugin
+adds to your accounts and locations, and the jobs' tasks, so the database
+schema stays the same. The plugin then mounts no endpoints, sends no mail,
+and adds no admin calendar or start-up check. Its jobs do nothing, except
+the daily one that clears guests' contact details after
+`retention.hostedGuestContactDays`. On your accounts it keeps only the hook
+that clears an erased account's links from other bookings, and it adds no
+hooks to your locations. Its own collections keep the hooks that check a
+write, so staff can still read and correct bookings.
+
 ## Decide who does what
 
 `access` holds your app's rules for staff. Each one is

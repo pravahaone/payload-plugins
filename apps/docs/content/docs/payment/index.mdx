@@ -139,6 +139,14 @@ enabled in your Stripe Dashboard for each session's mode, currency and
 amount. A flow that holds an amount to capture later uses a card, since
 only a card can be held.
 
+To let a payer abroad pay in their own currency, turn on Adaptive Pricing
+in the Stripe Dashboard. Stripe Checkout then shows them the amount in
+their currency, and they pay in it. A donation is still recorded and
+receipted in the site's currency and amount. Stripe adds its conversion
+cost to the payer's price, not to your organization's fee. Adaptive Pricing
+does not apply to a payment with a hold (`capture_method: manual`), so not
+to a store order that holds a card.
+
 ## Handle refunds and disputes
 
 When Stripe reports a refund or a dispute, the plugin marks the records the
@@ -153,9 +161,12 @@ charges. Two accounts can never share one: the field is unique, because the
 webhooks find an account by its customer.
 
 When the [profile](/docs/profile) plugin erases an account, this plugin
-deletes the account's payer pairings and its Stripe customer in the same
-write. Stripe keeps the past payments as its own records. Deleting an
-account deletes its payment reports.
+deletes the account's payer pairings in the same write, and its Stripe
+customer once no other plugin's check can refuse that write: Stripe cannot
+bring a deleted customer back, and deleting one cancels its subscriptions.
+Stripe keeps the past payments as its own records. Deleting an account
+deletes its payment reports, its payer pairings and its Stripe customer
+the same way.
 
 ## Publish payment instructions
 

@@ -84,7 +84,10 @@ donation. A donor can always read their own. `notify.failedPayments` lists
 the email addresses told when a payment fails or a donation is disputed.
 Return `[]` to tell nobody. `receipt.issuer` is only for an app without the
 location plugin. With the location plugin, the plugin refuses to start if
-it is set. Every option is in the
+it is set. `disabled: true` keeps the collections and fields, so the
+database schema stays the same, and turns off the rest: the endpoints, the
+Stripe event handlers, the receipts and the hooks on your collections.
+Every option is in the
 [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/donation#options).
 
 Then generate your types and create a migration. No migration ships in the
@@ -200,20 +203,36 @@ cancel it.
 
 ## Let donors cover the processing fee
 
-The `payment-instructions` global gains a `processingFee` group:
+The donate page offers a donor a box, unticked, to add the processor's fee to
+their donation. The `processingFee` option sets the rates:
 
-| Field              | Default | What it is                                            |
-| ------------------ | ------- | ----------------------------------------------------- |
-| `offered`          | `true`  | Whether the give page offers it                       |
-| `percent`          | `2.9`   | Percent of the whole charge                           |
-| `fixed`            | `30`    | Added to every charge, in the smallest unit           |
-| `recurringPercent` | `0.7`   | Added for a recurring donation, percent of the charge |
+| Rate               | Default | What it is                                                               |
+| ------------------ | ------- | ------------------------------------------------------------------------ |
+| `percent`          | `2.9`   | Percent of the whole charge, from 0 to 20                                |
+| `fixed`            | `30`    | Added to every charge, a whole amount in the smallest unit of `currency` |
+| `recurringPercent` | `0.7`   | Added for a recurring donation, percent of the charge, from 0 to 20      |
 
-The defaults are Stripe's standard card rate and its Billing percentage.
+The defaults are Stripe's standard card rate and its Billing percentage, and
+a rate left out keeps its default. Give the rates your Stripe account shows,
+such as its nonprofit rate once it is granted. `processingFee: false` does
+not offer the fee. A rate out of range stops the app at start.
+
+```ts
+donationPlugin({
+  // …
+  processingFee: { fixed: 30, percent: 2.2, recurringPercent: 0.7 },
+})
+```
+
 When the donor checks the box (`coverFee: true`), the server works out the
-fee at these rates and never takes it from the form. Stripe Checkout shows
-it as a separate line. The donation's `amount` and its receipt include the
-fee, and `coveredFee` holds the fee alone for reporting.
+fee at these rates and never takes it from the form. Where the fee is not
+offered, a checkout that asks for it is refused with 400. Stripe Checkout
+shows the fee as a separate line. The donation's `amount` and its receipt
+include the fee, and `coveredFee` holds the fee alone for reporting.
+
+The fee covers these rates only. A bank debit costs less to take. A card
+that costs more, such as one issued in another country, leaves the
+difference with your organization.
 
 ## Handle a failed payment
 
@@ -288,9 +307,9 @@ global:
 
 `GET /api/donations/ways-to-donate?locale=&for=<location slug>` returns all
 of it to anyone. It adds the payment methods offered for donations, the
-processing-fee rates when the fee is offered, and the tax statement of the
-location's legal entity. `waysToDonate` from the `api` entry makes the
-request.
+rates of the `processingFee` option when the fee is offered, and the tax
+statement of the location's legal entity. `waysToDonate` from the `api` entry
+makes the request.
 
 ## Send receipts and the annual letter
 
@@ -308,6 +327,10 @@ are built in the donor's browser from what the plugin's endpoints return. They a
 [Endpoints](#endpoints). The annual letter totals a donor's completed
 donations for a year, after refunds. There is one letter per legal entity,
 and each verifies its own donations only.
+
+The page that builds them can draw them in the site's own typefaces,
+which `letter.fonts` lists: a name or an address outside Latin-1 needs
+one, since the built-in Helvetica has Latin-1 only.
 
 A donation counts toward the year of its date in the time zone it was
 given in. That is the `timeZone` on the document, read with `giftYearOf`
@@ -424,7 +447,7 @@ so and link to the donations page.
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `donations`                   | One document per donation, with versions. Donors read their own, not their versions. `readDonations` reads all. `manageDonations` writes. |
 | `recurring-donations`         | Each recurring donation's Stripe state, written by the webhook. Same access as `donations`.                            |
-| `payment-instructions` fields | `processingFee`, `givingIntroduction`, `givingWays` and, with locations, `paypalByLocation`.                           |
+| `payment-instructions` fields | `givingIntroduction`, `givingWays` and, with locations, `paypalByLocation`.                                            |
 | Endpoints                     | Listed under [Endpoints](#endpoints).                                                                                  |
 | Stripe events                 | On the payment plugin's webhook route, listed under [Subscribe to the Stripe events](#subscribe-to-the-stripe-events). |
 | Payment registrations         | A refund registration, a payments inbox target and a gift recorder.                                                    |

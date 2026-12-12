@@ -65,13 +65,21 @@ export const hostedGuestField = (defaultCountry: () => string): Field => ({
   ],
 })
 
-/** Who made the booking: the member for their own, the staff member for a hosted one. */
+/**
+ * Who made the booking: the member for their own, the staff member for a
+ * hosted one. Stamped from the acting user (`stampBookedBy`); a request
+ * names nobody, and only the module's own writes copy it.
+ */
 export const bookedByField = (users: CollectionSlug): Field => ({
   name: 'bookedBy',
   type: 'relationship',
   relationTo: users,
   index: true,
-  access: { read: readsBookingInternals, update: () => false },
+  access: {
+    create: () => false,
+    read: readsBookingInternals,
+    update: () => false,
+  },
   admin: {
     description: tr('reservation:hostedGuest.bookedByDescription'),
     readOnly: true,

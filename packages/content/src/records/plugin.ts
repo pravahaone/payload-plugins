@@ -134,7 +134,7 @@ export const editorialRecords = definePlugin<EditorialRecordsOptions>({
     ]
     config.collections = [
       ...(config.collections ?? []),
-      ...own.map(staffOnlyAuthorship),
+      ...own.map((config) => staffOnlyAuthorship(config)),
     ]
     // As Payload's plugins merge their strings: each language the app
     // enabled (none means `en`), English where one has none, the app's own

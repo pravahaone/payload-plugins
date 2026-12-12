@@ -74,7 +74,7 @@ const sameGuest = (a: unknown, b: unknown): boolean => {
   )
 }
 
-/** A guest group with every row cleared, for a booking attached to an account. */
+/** A guest group with every field cleared, for a booking with an account. */
 const NO_GUEST: Guest = {
   address: NO_ADDRESS,
   email: null,
@@ -84,11 +84,15 @@ const NO_GUEST: Guest = {
   phone: null,
 }
 
-/** Whether a guest group names anyone. */
+/** Returns whether a guest group names anyone. */
 const hasGuest = (guest: null | Guest | undefined): boolean =>
   Boolean(guest?.name || guest?.email || guest?.phone)
 
-/** Who made the booking, stamped once on create from the acting user. */
+/**
+ * Sets `bookedBy` once, on create, to the acting user. A value already present
+ * came from the plugin's own write with `overrideAccess` (a hosted
+ * registration's bed); field access drops one a request sends.
+ */
 export const stampBookedBy: CollectionBeforeValidateHook<
   Reservation | Registration
 > = ({ data, operation, req }) => {

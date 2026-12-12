@@ -1168,6 +1168,37 @@ describe('who reaches the ledger', () => {
     ).rejects.toThrow(/email/i)
   })
 
+  it('shows who entered a donation to the recorder, never to its donor', async () => {
+    const donor = await account('stamped-donor')
+    const recorder = await account('stamps-recorder', ['donation:recorder'])
+    const entered = await payload.create({
+      collection: 'donations',
+      data: {
+        amount: 3000,
+        currency: 'usd',
+        donatedAt: new Date().toISOString(),
+        donor: donor.id,
+        method: 'cash',
+        status: 'completed',
+      } as never,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    const read = async (user: unknown) =>
+      (await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id: entered.id,
+        overrideAccess: false,
+        user: user as never,
+      })) as unknown as Record<string, unknown>
+    const own = await read(donor)
+    expect(own.amount).toBe(3000)
+    expect(own).not.toHaveProperty('createdBy')
+    expect(own).not.toHaveProperty('updatedBy')
+    expect(await read(recorder)).toHaveProperty('createdBy')
+  })
+
   it('shows nothing to a person whose job is elsewhere', async () => {
     const donor = await account('elsewhere-donor')
     // A role of the site's that answers none of the module's permissions.

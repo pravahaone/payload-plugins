@@ -1952,3 +1952,101 @@ describe('hosted guests’ contact details', () => {
     expect(handled.output.cleared).toBeGreaterThanOrEqual(0)
   })
 })
+
+describe('what a stay records of its waiver and its booking', () => {
+  const FORGED = '2020-01-01T00:00:00.000Z'
+  const at = (hours: number) => ({
+    endTime: new Date(Date.now() + (hours + 24) * HOUR).toISOString(),
+    startTime: new Date(Date.now() + hours * HOUR).toISOString(),
+  })
+
+  it('keeps the moment the waiver was accepted from its member', async () => {
+    const accepted = await payload.create({
+      collection: 'reservations',
+      data: stay(at(6000)) as never,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const stamped = accepted.waiverAcceptedAt
+    expect(stamped).toBeTruthy()
+    const rewritten = await payload.update({
+      collection: 'reservations',
+      id: accepted.id,
+      data: { waiverAcceptedAt: FORGED } as never,
+      depth: 0,
+      overrideAccess: false,
+      user: member as never,
+    })
+    expect(rewritten.waiverAcceptedAt).toBe(stamped)
+
+    // A stay never accepted takes no date either.
+    const open = await payload.create({
+      collection: 'reservations',
+      data: stay({ ...at(6100), waiverAccepted: false }) as never,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const dated = await payload.update({
+      collection: 'reservations',
+      id: open.id,
+      data: { waiverAcceptedAt: FORGED } as never,
+      depth: 0,
+      overrideAccess: false,
+      user: member as never,
+    })
+    expect(dated.waiverAcceptedAt ?? null).toBeNull()
+
+    // Turning the flag on still stamps the moment.
+    const before = Date.now()
+    const turnedOn = await payload.update({
+      collection: 'reservations',
+      id: open.id,
+      data: { waiverAccepted: true, waiverAcceptedAt: FORGED } as never,
+      depth: 0,
+      overrideAccess: false,
+      user: member as never,
+    })
+    expect(
+      new Date(turnedOn.waiverAcceptedAt!).getTime(),
+    ).toBeGreaterThanOrEqual(before)
+  })
+
+  it('keeps who booked it and the waiver record from the staff member who creates it', async () => {
+    const { freezeWaiver } = await import('../../src/server/waiver')
+    const stayType = await payload.findByID({
+      collection: 'stay-types',
+      depth: 0,
+      id: stayTypeId,
+      overrideAccess: true,
+    })
+    const snapshot = await freezeWaiver(
+      await createPayloadRequest({ payload }),
+      stayType.waiver as number | string,
+    )
+    const created = await payload.create({
+      collection: 'reservations',
+      data: stay({
+        ...at(6200),
+        bookedBy: admin.id,
+        waiverAccepted: false,
+        waiverAcceptedAt: FORGED,
+        waiverAcceptedBy: admin.id,
+        waiverSnapshot: snapshot.id,
+      }) as never,
+      depth: 0,
+      overrideAccess: false,
+      user: coordinator as never,
+    })
+    expect({
+      bookedBy: created.bookedBy,
+      waiverAcceptedAt: created.waiverAcceptedAt ?? null,
+      waiverAcceptedBy: created.waiverAcceptedBy ?? null,
+      waiverSnapshot: created.waiverSnapshot ?? null,
+    }).toEqual({
+      bookedBy: coordinator.id,
+      waiverAcceptedAt: null,
+      waiverAcceptedBy: null,
+      waiverSnapshot: null,
+    })
+  })
+})
