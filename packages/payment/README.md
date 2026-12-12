@@ -157,8 +157,8 @@ from the inbox's list, or you run
 
 ## Tested on
 
-Payload `4.0.0-beta.13`. The peer range is
-`>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5`.
+Payload `4.0.0-beta.14`. The peer range is
+`>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5`.
 
 ## Limits
 

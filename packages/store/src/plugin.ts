@@ -249,10 +249,10 @@ export const storePlugin = definePlugin<StoreOptions>({
 
 /**
  * The config without the ecommerce plugin's `addresses` collection and its
- * entry in the generated types, which Payload 4.0.0-beta.13 adds even with
+ * entry in the generated types, which Payload 4.0.0-beta.14 adds even with
  * `addresses: false`; a site's own collection of that name (`kept`) stays.
  */
-// shortcut: Payload 4.0.0-beta.13's `sanitizePluginConfig` turns `addresses: false` into an object, so the collection is added anyway, remove once Payload honors `false`.
+// shortcut: Payload 4.0.0-beta.14's `sanitizePluginConfig` turns `addresses: false` into an object, so the collection is added anyway, remove once Payload honors `false`.
 const withoutAddressBook = (
   config: Config,
   kept: CollectionConfig | undefined,

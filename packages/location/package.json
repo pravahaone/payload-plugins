@@ -124,7 +124,6 @@
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
-    "@typescript/native": "catalog:",
     "next": "catalog:",
     "payload": "catalog:payload",
     "rimraf": "catalog:",

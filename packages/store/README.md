@@ -5,13 +5,17 @@ and adds what a shop needs around it: pricing on the server, a card hold
 charged when the order ships, pickup at a location, and the customer's
 orders.
 
-- Products with variants, an image gallery, identifiers (ISBN, UPC, ASIN) and a scan code
-- Stock kept per location, and a nested `categories` tree beside flat `product-collections`
-- Volume discounts, coupons, shipping by weight and country, and tax by destination, in one `store-settings` global
-- A cart for a signed-in customer or a guest, priced on the server before payment
+- Products with variants, an image gallery, identifiers (ISBN, UPC, ASIN), a scan code and a compare-at price for a sale
+- Stock kept per location, and taken by each order for items with `trackStock` on
+- A nested `categories` tree beside flat `product-collections`
+- Optional CSV import and export of the catalog through Payload's import-export plugin, matched on a unique `sku`
+- An export of the orders for the books: tax, shipping, discounts and totals by date
+- Volume discounts, coupons, shipping by weight and country, and tax by destination and tax class, added to prices or included in them, in one `store-settings` global
+- A cart for a signed-in customer or a guest, priced on the server before payment, and a note to the store at checkout
 - Payment on Stripe Checkout: the card is held, then charged when the order ships or is collected
 - Pickup at a location, and optionally payment when the order is collected
 - The customer's orders, with cancel and pay again; a guest's order opened by a link in their email
+- Staff refunds from the order in the admin panel, whole or in part
 - The emails each step sends
 
 ## Install
@@ -28,7 +32,8 @@ The repository's README explains how to
 `@payloadcms/richtext-lexical`, `@payloadcms/translations`,
 `@payloadcms/ui` and `react` are peer dependencies, so the plugin uses
 your app's copies. Keep all of Payload's packages at the same version.
-`@tanstack/react-query` is needed only for the `client/react` hooks.
+`@tanstack/react-query` is needed only for the `client/react` hooks, and
+`@payloadcms/plugin-import-export` only for the `/import-export` entry.
 `@pravahaone/payload-payment`, `@pravahaone/payload-messaging`,
 `@pravahaone/payload-fields` and `@pravahaone/shared` are installed with
 the plugin.
@@ -97,20 +102,21 @@ explains.
 `access` and `notify` are required. Every other option is optional. The
 plugin reads nothing from the environment.
 
-| Option                                                                               | Type                                          | Default          | Description                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------------------------------------------ | --------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `captcha.verify`                                                                     | `(token, action) => Promise<{ ok, reason? }>` | none             | Checks a captcha before a guest's payment opens. It gets the token the checkout sends and the action `checkout`, and refuses the payment with `ok: false`. Signed-in customers are not checked. Without it, there is no captcha check. A Pravaha site passes `turnstileCaptcha(…).verify`. |
-| `currency`                                                                           | `string`                                      | `USD`            | The one currency the store sells in, as a three-letter ISO 4217 code. Prices are whole numbers in its smallest unit, so `1250` is 12.50.                                                                                                                                                   |
-| `weightUnit`                                                                         | `'g' \| 'oz'`                                 | `'g'`            | The unit product weights and shipping bands are entered in. Weights are never converted.                                                                                                                                                                                                   |
-| `payAtPickup`                                                                        | `boolean`                                     | `false`          | Lets an order collected at a location be paid when it is collected, by any means, as staff record. Shipped orders are always paid by card. Needs the location plugin.                                                                                                                      |
-| `access.manageProducts`, `.manageInventory`, `.manageOrders`, `.manageStoreSettings` | `({ req }) => boolean`                        | required         | Who may edit products, change stock counts, work orders, and edit the store's settings, coupons and anyone's carts. A customer can always read and change their own carts and orders. Each must return `true` or `false`. A Pravaha site passes `fromRoles(STORE_PERMISSIONS)`.            |
-| `notify.orders`                                                                      | `({ payload, req }) => string[]`              | required         | The email addresses told of an order to fulfill, a hold to charge and a card payment that does not match its order. Return `[]` to tell nobody. A Pravaha site passes `holdersOf(STORE_PERMISSIONS.manageOrders)`.                                                                         |
-| `overrides.categories`, `overrides.productCollections`, `overrides.coupons`          | `CollectionOverride`                          | none             | `({ defaultCollection }) => CollectionConfig`, as in Payload's ecommerce plugin. Return the collection with your changes. The slug cannot change. The ecommerce plugin's own collections are not overridable here.                                                                         |
-| `overrides.storeSettings`                                                            | `GlobalOverride`                              | none             | `({ defaultGlobal }) => GlobalConfig` for the `store-settings` global.                                                                                                                                                                                                                     |
-| `slugs.users`, `slugs.media`                                                         | `string`                                      | `users`, `media` | Your auth collection, whose accounts are the customers, and your upload collection, which product images come from.                                                                                                                                                                        |
-| `revalidate`                                                                         | `{ path(path), tag(tag) }`                    | none             | Your app's cache purge functions. The plugin works out which pages changed, in every locale, and calls them. Without it, nothing is purged. A Next.js app can pass `nextRevalidate` from `@pravahaone/next/revalidate`.                                                                    |
-| `retention.abandonedCheckoutDays`                                                    | `number \| false`                             | `30`             | Days a checkout that was never paid keeps the buyer's details, and a cart never ordered is kept, before a daily job deletes them. `false` keeps them.                                                                                                                                      |
-| `retention.guestOrderLinkDays`                                                       | `number \| false`                             | `90`             | Days the link in a guest's order email opens the order, counted from when it was placed. `false` sets no end.                                                                                                                                                                              |
+| Option                                                                               | Type                                           | Default          | Description                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `captcha.verify`                                                                     | `(token, action) => Promise<{ ok, reason? }>`  | none             | Checks a captcha before a guest's payment opens. It gets the token the checkout sends and the action `checkout`, and refuses the payment with `ok: false`. Signed-in customers are not checked. Without it, there is no captcha check. A Pravaha site passes `turnstileCaptcha(…).verify`. |
+| `currency`                                                                           | `string`                                       | `USD`            | The one currency the store sells in, as a three-letter ISO 4217 code. Prices are whole numbers in its smallest unit, so `1250` is 12.50.                                                                                                                                                   |
+| `currentTermsVersion`                                                                | `(payload) => Promise<PublishedTerms \| null>` | none             | The terms of use in force: their `version` and the id of the published text (`versionId`). While it returns them, every order needs the buyer's tick (`acceptedTerms: true`) and records the version accepted. The content plugin's `publishedTermsVersion` returns both.                  |
+| `weightUnit`                                                                         | `'g' \| 'oz'`                                  | `'g'`            | The unit product weights and shipping bands are entered in. Weights are never converted.                                                                                                                                                                                                   |
+| `payAtPickup`                                                                        | `boolean`                                      | `false`          | Lets an order collected at a location be paid when it is collected, by any means, as staff record. Shipped orders are always paid by card. Needs the location plugin.                                                                                                                      |
+| `access.manageProducts`, `.manageInventory`, `.manageOrders`, `.manageStoreSettings` | `({ req }) => boolean`                         | required         | Who may edit products, change stock counts, work orders, and edit the store's settings, coupons and anyone's carts. A customer can always read and change their own carts and orders. Each must return `true` or `false`. A Pravaha site passes `fromRoles(STORE_PERMISSIONS)`.            |
+| `notify.orders`                                                                      | `({ payload, req }) => string[]`               | required         | The email addresses told of an order to fulfill, a hold to charge and a card payment that does not match its order. Return `[]` to tell nobody. A Pravaha site passes `holdersOf(STORE_PERMISSIONS.manageOrders)`.                                                                         |
+| `overrides.categories`, `overrides.productCollections`, `overrides.coupons`          | `CollectionOverride`                           | none             | `({ defaultCollection }) => CollectionConfig`, as in Payload's ecommerce plugin. Return the collection with your changes. The slug cannot change. The ecommerce plugin's own collections are not overridable here.                                                                         |
+| `overrides.storeSettings`                                                            | `GlobalOverride`                               | none             | `({ defaultGlobal }) => GlobalConfig` for the `store-settings` global.                                                                                                                                                                                                                     |
+| `slugs.users`, `slugs.media`                                                         | `string`                                       | `users`, `media` | Your auth collection, whose accounts are the customers, and your upload collection, which product images come from.                                                                                                                                                                        |
+| `revalidate`                                                                         | `{ path(path), tag(tag) }`                     | none             | Your app's cache purge functions. The plugin works out which pages changed, in every locale, and calls them. Without it, nothing is purged. A Next.js app can pass `nextRevalidate` from `@pravahaone/next/revalidate`.                                                                    |
+| `retention.abandonedCheckoutDays`                                                    | `number \| false`                              | `30`             | Days a checkout that was never paid keeps the buyer's details, and a cart never ordered is kept, before a daily job deletes them. `false` keeps them.                                                                                                                                      |
+| `retention.guestOrderLinkDays`                                                       | `number \| false`                              | `90`             | Days the link in a guest's order email opens the order, counted from when it was placed. `false` sets no end.                                                                                                                                                                              |
 
 ## Example
 
@@ -159,6 +165,11 @@ The other fields `initiate` takes are in
   after the change they report is saved.
 - **SEO** (`@payloadcms/plugin-seo`): where your app runs it, a product
   carries its `meta` group.
+- **Import-export** (`@payloadcms/plugin-import-export`): optional. Add
+  it with `storeImportExport()` from `/import-export`, after the store:
+  `Object.assign(importExportPlugin(storeImportExport()), { order: 100 })`.
+  See
+  [Import and export the catalog](https://pravahaone.github.io/payload-plugins/docs/store#import-and-export-the-catalog).
 - **Access plugins.** The plugin's access rules are its collections' and
   fields' own `access`. A plugin that replaces a collection's `access`, as
   `@shefing/authorization` does, removes them without an error, and
@@ -167,23 +178,30 @@ The other fields `initiate` takes are in
 
 ## Tested on
 
-Payload `4.0.0-beta.13`. The peer range is
-`>=4.0.0-beta.13 <4.0.0-canary || >=4.0.0-rc.0 <5`.
+Payload `4.0.0-beta.14`. The peer range is
+`>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5`.
 
 ## Limits
 
 - One currency per store.
 - Online payment goes through Stripe Checkout only. A payment made again
   after a decline is by card only.
-- Stock is not enforced: nothing is reserved or decremented, and staff
-  correct an oversold item by hand.
+- Stock is taken when an order is placed, not when an item is added to a
+  cart. A shipment draws on the locations in the order they are listed.
 - Weights are never converted between units.
+- Shipping is not taxed. Tax is the platform's own table, not Stripe Tax.
+- A spreadsheet names images, variant options and stock locations by id.
+  Upload the images to the media library first.
+- An import runs in the request that uploads it, not as a job. Split a
+  very large file.
 - An order whose total is zero cannot be placed.
 - An order cannot be edited. A change is a cancel and a new order.
 - Payment at pickup needs the location plugin. Shipped orders are always
   paid by card.
 - A failed refund is for a person to correct, since what the order was
   before is not kept.
+- A refund from the admin panel is for a card payment. Money taken at
+  pickup is given back by hand.
 - Without a job runner, holds are not charged and staff are not reminded.
 - A saved profile address ships to the account holder's name. Another
   recipient or a company is entered as a new address at checkout.

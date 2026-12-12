@@ -69,7 +69,6 @@
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
-    "@typescript/native": "catalog:",
     "payload": "catalog:payload",
     "rimraf": "catalog:",
     "typescript": "catalog:",

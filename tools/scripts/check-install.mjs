@@ -172,6 +172,12 @@ const run = (command, args, cwd) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 
+/**
+ * The newest TypeScript 6.0 release: the workspace builds with 7, and a site
+ * that stays on 6.0 must read the declarations too.
+ */
+const TYPESCRIPT_6 = '6.0.3'
+
 /** The version of `name` the package is built and tested against. */
 const builtAgainst = (dir, name) =>
   JSON.parse(
@@ -390,11 +396,11 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
         `declarations infer a fallback type where an app has its own; write the return type: ${collapsed.join(', ')}`,
       )
     }
-    // A site may run either TypeScript the workspace has: 7, its `tsc`, or
-    // 6.0, whose API editors and tools still load, at the newest 6.0 release.
+    // A site may compile with the TypeScript the workspace builds with, or
+    // stay on 6.0.
     for (const typescript of [
-      `typescript@${builtAgainst(dir, '@typescript/native')}`,
-      `typescript@~${builtAgainst(dir, 'typescript')}`,
+      `typescript@${builtAgainst(dir, 'typescript')}`,
+      `typescript@${TYPESCRIPT_6}`,
     ]) {
       npm(typescript)
       const trace = run(

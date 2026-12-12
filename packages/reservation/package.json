@@ -157,7 +157,6 @@
     "passkit-generator": "3.7.1",
     "payload-reserve": "catalog:",
     "qrcode": "catalog:",
-    "stripe": "catalog:",
     "timezones-ical-library": "catalog:"
   },
   "devDependencies": {
@@ -179,13 +178,13 @@
     "@types/qrcode": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@typescript/native": "catalog:",
     "fflate": "catalog:",
     "payload": "catalog:payload",
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
     "sharp": "catalog:",
+    "stripe": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
@@ -200,7 +199,8 @@
     "payload": "catalog:peers",
     "react": "catalog:peers",
     "react-dom": "catalog:peers",
-    "sharp": "catalog:peers"
+    "sharp": "catalog:peers",
+    "stripe": "catalog:peers"
   },
   "peerDependenciesMeta": {
     "@pravahaone/payload-content": {

@@ -97,7 +97,6 @@
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
-    "@typescript/native": "catalog:",
     "payload": "catalog:payload",
     "react": "catalog:",
     "rimraf": "catalog:",

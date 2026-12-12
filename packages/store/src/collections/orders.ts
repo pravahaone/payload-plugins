@@ -127,9 +127,9 @@ const shippingAddressField: Field = {
  * The plugin's fields without its address groups (an order's
  * `shippingAddress`, a transaction's `billingAddress`) and the tabs they
  * leave empty: the module adds its own `shippingAddressField`. Payload
- * 4.0.0-beta.13 adds the groups even with `addresses: false`.
+ * 4.0.0-beta.14 adds the groups even with `addresses: false`.
  */
-// shortcut: Payload 4.0.0-beta.13's `sanitizePluginConfig` turns `addresses: false` into an object, so the groups are added anyway, remove once Payload honors `false`.
+// shortcut: Payload 4.0.0-beta.14's `sanitizePluginConfig` turns `addresses: false` into an object, so the groups are added anyway, remove once Payload honors `false`.
 const withoutAddressGroups = (fields: Field[]): Field[] =>
   fields.flatMap((field): Field[] => {
     if (

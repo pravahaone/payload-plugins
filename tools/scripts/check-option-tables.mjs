@@ -13,7 +13,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+// TypeScript 6.0's compiler API, which 7.1 does not export as `typescript`;
+// move to 7.1's `typescript/ast` once that API is final.
+import ts from 'typescript-6'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
