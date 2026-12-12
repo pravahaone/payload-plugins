@@ -221,10 +221,10 @@ The addresses `notify.failedPayments` returns are emailed once for each
 failed payment.
 
 A one-time donation can fail after checkout, for example when a bank debit
-is returned. The donor is emailed that nothing was recorded. A line is added
-to the payments inbox, for staff to match by hand. The staff email gives the
-donor, the amount, when the donation was started, Stripe's reference and a
-link to the inbox line.
+is returned. The donor is emailed, in their language, that nothing was
+recorded. A line is added to the payments inbox, for staff to match by
+hand. The staff email gives the donor, the amount, when the donation was
+started, Stripe's reference and a link to the inbox line.
 
 When a charge of a recurring donation fails, nothing is recorded and no
 inbox line is added. Staff are emailed on the first attempt only, not on
@@ -390,7 +390,15 @@ receipt, the annual letter and the verify endpoint all show that amount.
   money. Like a refund, this takes it off letters. It stays `disputed` if
   the dispute is lost, and returns to its earlier status if it is won.
 
-A donor who was sent a receipt is emailed what a refund leaves of it.
+A donor who was sent a receipt is emailed what a refund leaves of it, in
+their language, with its amounts and date written as that language
+writes them.
+
+The refund email and the email of a payment that did not go through take
+their words from the plugin's `messages/email/<locale>.json`, in English
+and Spanish. To add a language or reword one, give the messaging
+plugin's `messages` option `email.<locale>.donation`, in the shape of
+`messages/email/en.json`.
 
 When a dispute opens, and again when it is won or lost, the addresses
 `notify.failedPayments` returns are emailed. The email gives the donor, the

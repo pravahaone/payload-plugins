@@ -1,0 +1,29 @@
+{
+  "refund": {
+    "full": {
+      "subject": "Your donation to {site} was refunded",
+      "preview": "Your donation of {amount} was refunded",
+      "heading": "Your donation was refunded",
+      "body": "Your donation of {amount} on {date} has been refunded in full, to the card or account it came from. The receipt we sent you for it no longer stands, and the donation is not part of your annual letter."
+    },
+    "part": {
+      "subject": "Part of your donation to {site} was refunded",
+      "preview": "{refunded} of your donation of {amount} was refunded",
+      "heading": "Part of your donation was refunded",
+      "body": "{refunded} of your donation of {amount} on {date} has been refunded, to the card or account it came from. The receipt we sent you for it now stands at {standing}, and that is what your annual letter counts."
+    },
+    "account": "Your donations are listed any time in {link}.",
+    "accountLink": "your account",
+    "unexpected": "If you did not expect this refund, reply to this email."
+  },
+  "paymentFailed": {
+    "subject": "Your donation to {site} did not go through",
+    "preview": "Your donation of {amount} did not go through",
+    "heading": "Your donation did not go through",
+    "body": "The payment for your donation of {amount} was returned by your bank. No donation was recorded, and no receipt will be sent for it.",
+    "again": "You can {link}, with a card or another method. If you think this is a mistake, reply to this email.",
+    "againLink": "donate again"
+  },
+  "greeting": "Dear {name},",
+  "signOff": "With thanks,"
+}

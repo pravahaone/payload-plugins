@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import Stripe from 'stripe'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import {
@@ -503,6 +504,7 @@ describe('the ledger', () => {
         givenWith: 'Stay',
         givenWithValue: 8000,
       })
+      await payload.jobs.run({ allQueues: true, overrideAccess: true })
       const receipt = readdirSync(sinkDir)
         .map(
           (file) =>
@@ -722,6 +724,73 @@ describe('a monthly gift as Stripe holds it', () => {
   })
 })
 
+describe('a monthly gift Stripe no longer knows', () => {
+  const handlers = () =>
+    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+      .handlers
+  /** Stripe, answering that the subscription does not exist. */
+  const forgetting = () =>
+    ({
+      ...stripeThatPaidWith('card'),
+      subscriptions: {
+        retrieve: async () => {
+          throw new Stripe.errors.StripeInvalidRequestError({
+            code: 'resource_missing',
+            message: 'No such subscription',
+            type: 'invalid_request_error',
+          })
+        },
+      },
+    }) as never
+
+  it('is written from what the events carry', async () => {
+    const subscription = `sub_missing_${stamp}`
+    const deliver = async (type: string, object: Record<string, unknown>) =>
+      handlers()[type]!({
+        event: { data: { object }, type } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: forgetting(),
+      })
+    await deliver('checkout.session.completed', {
+      amount_total: 1800,
+      currency: 'usd',
+      customer: `cus_missing_${stamp}`,
+      customer_details: {
+        email: `missing-${stamp}@example.test`,
+        name: 'Mo Missing',
+      },
+      metadata: { paymentType: 'donation' },
+      mode: 'subscription',
+      subscription,
+    })
+    const pointer = async () =>
+      (
+        await payload.find({
+          collection: 'recurring-donations',
+          depth: 0,
+          overrideAccess: true,
+          where: { processorReference: { equals: subscription } },
+        })
+      ).docs[0]
+    expect(await pointer()).toMatchObject({ status: 'active' })
+    await deliver('customer.subscription.updated', {
+      canceled_at: null,
+      id: subscription,
+      status: 'past_due',
+    })
+    expect(await pointer()).toMatchObject({ status: 'past_due' })
+    await deliver('customer.subscription.deleted', {
+      canceled_at: 1_790_000_000,
+      id: subscription,
+      status: 'canceled',
+    })
+    expect(await pointer()).toMatchObject({
+      canceledAt: new Date(1_790_000_000 * 1000).toISOString(),
+      status: 'canceled',
+    })
+  })
+})
+
 describe('a refund through Stripe', () => {
   const sinkDir = mkdtempSync(join(tmpdir(), 'donation-refund-'))
   const mails = () =>
@@ -770,6 +839,8 @@ describe('a refund through Stripe', () => {
       stripe: {
         charges: { retrieve: async () => now },
         disputes: { retrieve: async () => now },
+        // The payment lookup also asks which invoice a payment paid.
+        invoicePayments: { list: async () => ({ data: [] }) },
       } as never,
     })
   const statusOf = async (id: number | string) =>
@@ -782,6 +853,71 @@ describe('a refund through Stripe', () => {
       })
     ).status
 
+  it('records a gift refunded before its checkout was recorded as refunded, and sends no receipt', async () => {
+    messagingOptions(payload).mail.sink = sinkDir
+    const address = `late-refund-${stamp}@example.test`
+    const paymentIntent = `pi_late_${stamp}`
+    const now = {
+      ...refunded(paymentIntent).data.object,
+      created: 1_700_000_000,
+      disputed: false,
+      payment_method_details: { type: 'card' },
+      refunds: {
+        data: [{ amount: 2500, status: 'succeeded' }],
+        has_more: false,
+      },
+    }
+    const stripe = {
+      charges: { retrieve: async () => now },
+      disputes: { list: async () => ({ data: [] }) },
+      invoicePayments: { list: async () => ({ data: [] }) },
+      paymentIntents: {
+        retrieve: async () => ({ id: paymentIntent, latest_charge: now }),
+      },
+    }
+    const adapter = paymentOptions(payload).processors[0]!
+    const client = adapter.client
+    adapter.client = () => stripe as never
+    try {
+      // The refund's own event comes first and finds no gift.
+      await deliver('charge.refunded', refunded(paymentIntent), now)
+      await stripeWebhooksOf(payload).find(
+        (entry) => entry.owner === 'donation',
+      )!.handlers['checkout.session.completed']!({
+        event: {
+          data: {
+            object: {
+              amount_total: 2500,
+              currency: 'usd',
+              customer_details: { email: address, name: 'Lee Late' },
+              metadata: { paymentType: 'donation' },
+              mode: 'payment',
+              payment_intent: paymentIntent,
+              payment_status: 'paid',
+            },
+          },
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: stripe as never,
+      })
+    } finally {
+      adapter.client = client
+    }
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
+    const { docs } = await payload.find({
+      collection: 'donations',
+      depth: 0,
+      overrideAccess: true,
+      where: { processorReference: { equals: paymentIntent } },
+    })
+    expect(docs[0]).toMatchObject({
+      receiptSent: false,
+      refundedAmount: 2500,
+      status: 'refunded',
+    })
+    expect(mails().filter((mail) => mail.to === address)).toEqual([])
+  })
+
   it('marks a gift refunded in full and tells its donor the receipt no longer stands, and takes it back when the refund fails', async () => {
     messagingOptions(payload).mail.sink = sinkDir
     const donor = await account('refunded-donor')
@@ -792,6 +928,9 @@ describe('a refund through Stripe', () => {
     })
     await deliver('charge.refunded', refunded(`pi_refund_${stamp}`))
     expect(await statusOf(gift.id)).toBe('refunded')
+    // Queued with the refund's write, and sent by the mail queue's run.
+    expect(mails().filter((mail) => mail.to === donor.email)).toEqual([])
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
     const told = mails().filter((mail) => mail.to === donor.email)
     expect(told.map((mail) => mail.subject)).toEqual([
       expect.stringMatching(/was refunded/),
@@ -857,6 +996,7 @@ describe('a refund through Stripe', () => {
       ),
     )
     expect(await statusOf(gift.id)).toBe('refunded')
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
     expect(mails().filter((mail) => mail.to === donor.email)).toHaveLength(1)
   })
 
@@ -1790,6 +1930,9 @@ describe('a donor may cover the processor’s fee', () => {
         oneTime.line_items.map((item) => item.price_data.unit_amount),
       ).toEqual([5000, 144])
       expect(oneTime.metadata.coveredFee).toBe('144')
+      // Only what the webhook reads: the account is the session's reference.
+      expect(oneTime.metadata).not.toHaveProperty('donorId')
+      expect(oneTime.metadata).not.toHaveProperty('frequency')
       // Stripe's page names each line and says the button donates.
       expect(
         oneTime.line_items.map((item) => item.price_data.product_data.name),
@@ -2199,6 +2342,9 @@ describe('a guest donates with no account', () => {
       receiptSent: true,
     })
     expect(gift?.donor ?? null).toBeNull()
+    // Queued with the row, and sent by the mail queue's run.
+    expect(mailsTo(address)).toEqual([])
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
     const [receipt] = mailsTo(address)
     expect(receipt?.subject).toMatch(/Thank you for your donation/)
     // No account to point at: the mail is the record.
@@ -2259,6 +2405,7 @@ describe('a guest donates with no account', () => {
       preferredLocale: 'es',
       receiptSent: true,
     })
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
     expect(mailsTo(address)).toHaveLength(1)
   })
 

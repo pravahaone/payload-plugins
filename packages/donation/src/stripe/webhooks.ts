@@ -4,6 +4,7 @@ import type { PayloadRequest, Where } from 'payload'
 import { email as checkEmail } from 'payload/shared'
 
 import {
+  applyRefundsAndDisputes,
   INCOMING_PAYMENTS_SLUG,
   recordIncomingPayments,
   recordRefund,
@@ -267,6 +268,12 @@ const coveredFeeFromMetadata = (
  * already anticipates this: a webhook-created row is the one case that
  * does NOT wait for staff to press "send receipt."
  *
+ * One transaction holds the row, what already went back of the charge (a
+ * refund or dispute whose own event came before the row, found nothing and
+ * will not come again) and the receipt, which messaging queues with the
+ * row: a gift that no longer stands is not receipted, and a failure
+ * anywhere leaves nothing for Stripe's retry to skip.
+ *
  * Idempotent by `processorReference`: Stripe can redeliver the same
  * webhook event, and this must not double-count a donation or double-send a
  * receipt.
@@ -281,6 +288,7 @@ async function createDonationFromCharge({
   location,
   paidWith,
   party,
+  paymentId,
   req,
   timeZone,
 }: {
@@ -300,8 +308,13 @@ async function createDonationFromCharge({
    * What paid and when, read from the charge: the payment plugin's method and
    * the processor's name for it.
    */
-  paidWith: Pick<StripePaidWith, 'method' | 'paidAt' | 'processorMethod'>
+  paidWith: Pick<
+    StripePaidWith,
+    'amountRefunded' | 'disputed' | 'method' | 'paidAt' | 'processorMethod'
+  >
   party: GiftParty
+  /** The processor's id of the payment, which its refunds and disputes name. */
+  paymentId?: string
   req: PayloadRequest
   /** Where the donor donated from, as their browser said at checkout; none is the location's. */
   timeZone?: null | string
@@ -309,7 +322,7 @@ async function createDonationFromCharge({
   // A charge recorded already is not recorded again. Two deliveries that
   // race past the find meet the unique `processorReference`: the second
   // create fails, Stripe retries it, and the retry finds the first.
-  const donation = await withTransaction(req, async () => {
+  await withTransaction(req, async () => {
     const existing = await req.payload.findOne({
       collection: 'donations',
       depth: 0,
@@ -318,12 +331,12 @@ async function createDonationFromCharge({
       select: {},
       where: { processorReference: { equals: processorReference } },
     })
-    if (existing) return null
+    if (existing) return
     const where = await donationLocationOrMain(req, location)
 
     // Read as the plugin's type: an app with no generated types gets the
     // fallback type rather than Payload's untyped document.
-    return (await req.payload.create({
+    let donation = (await req.payload.create({
       collection: 'donations',
       data: {
         amount,
@@ -350,10 +363,23 @@ async function createDonationFromCharge({
       overrideAccess: true,
       req,
     })) as Donation
+    if (paymentId && (paidWith.amountRefunded || paidWith.disputed)) {
+      await applyRefundsAndDisputes({
+        paymentId,
+        processor: STRIPE_PROCESSOR,
+        req,
+      })
+      donation = (await req.payload.findByID({
+        collection: 'donations',
+        depth: 1,
+        id: donation.id,
+        overrideAccess: true,
+        req,
+      })) as Donation
+    }
+    if (donation.status !== 'completed') return
+    await sendReceiptNow({ donation, req, source: 'donations webhook' })
   })
-  if (!donation) return
-
-  await sendReceiptNow({ donation, req, source: 'donations webhook' })
 }
 
 /**
@@ -407,6 +433,7 @@ async function recordOneTimeDonationFromSession(
     location: await locationFromMetadata(session.metadata, req),
     paidWith: await stripePaidWith(stripe, session.payment_intent),
     party,
+    paymentId: session.payment_intent,
     req,
     timeZone: session.metadata?.timeZone,
   })
@@ -459,7 +486,11 @@ const handleCheckoutSessionCompleted: StripeWebhookHandler = async ({
 
     // An update may have come before this event, so the recurring donation
     // starts as Stripe holds the subscription now.
-    const current = await stripe.subscriptions.retrieve(subscriptionId)
+    const current = await subscriptionNow(stripe, subscriptionId, req, {
+      canceled_at: null,
+      id: subscriptionId,
+      status: 'active',
+    })
     const amount = session.amount_total ?? 0
     const currency = await takenCurrencyOf(session.currency, req, {
       amount,
@@ -610,6 +641,7 @@ const handleInvoicePaid: StripeWebhookHandler = async ({
   })
   if (!currency) return
 
+  const paidWith = await invoicePaidWith(stripe, invoice)
   await createDonationFromCharge({
     amount: invoice.amount_paid,
     // The fee the donor covers per charge, where this charge is the one they
@@ -622,13 +654,14 @@ const handleInvoicePaid: StripeWebhookHandler = async ({
     processorReference: invoice.id,
     // Every charge is for the recurring donation's location.
     location: idOf(row.location),
-    paidWith: await invoicePaidWith(stripe, invoice),
+    paidWith,
     party: {
       ...(linked ? { donor: linked.donor } : {}),
       email: linked?.email || row.email,
       name: linked?.name || row.name,
       preferredLocale: row.preferredLocale,
     },
+    paymentId: paidWith.paymentId,
     req,
     // Each charge is dated where the donor donated from when they began it.
     timeZone: row.timeZone,
@@ -645,7 +678,7 @@ const handleInvoicePaid: StripeWebhookHandler = async ({
 const invoicePaidWith = async (
   stripe: Stripe,
   invoice: Stripe.Invoice,
-): Promise<StripePaidWith> => {
+): Promise<StripePaidWith & { paymentId?: string }> => {
   let payment = invoice.payments?.data[0]?.payment
   if (!payment) {
     const listed = await stripe.invoicePayments
@@ -659,7 +692,7 @@ const invoicePaidWith = async (
   const intent = payment?.payment_intent
   const intentId = typeof intent === 'string' ? intent : intent?.id
   return intentId
-    ? stripePaidWith(stripe, intentId)
+    ? { ...(await stripePaidWith(stripe, intentId)), paymentId: intentId }
     : { method: 'other', paidAt: new Date().toISOString() }
 }
 
@@ -738,7 +771,8 @@ const handleCheckoutSessionAsyncPaymentFailed: StripeWebhookHandler = async ({
     })
     if (raised && party) {
       await sendDonationPaymentFailedEmail({
-        amountLabel,
+        amount,
+        currency,
         ...(await recipientOf(req, party)),
         payload: req.payload,
         req,
@@ -778,14 +812,11 @@ const handleCheckoutSessionAsyncPaymentFailed: StripeWebhookHandler = async ({
 }
 
 /**
- * `invoice.payment_failed`: a charge of a recurring donation that did not
- * go through, its first included. Nothing was recorded for it, as
- * `invoice.paid` never came, and there is no money to match, so no line is
- * raised. Whom the site's `notify.failedPayments` names are mailed, on the
- * invoice's first attempt alone: Stripe tries a charge again and sends this
- * event for each failure, counting them in `attempt_count`. The donor is
- * Stripe's to write to. An invoice no recurring donation points at is
- * another module's.
+ * Handles `invoice.payment_failed` for a recurring donation's charge, the
+ * first included. Nothing was recorded and there is no money to match, so no
+ * payments inbox line is raised. `notify.failedPayments` is emailed on the
+ * invoice's first attempt only, once however often Stripe delivers the event;
+ * Stripe writes to the donor. An invoice of no recurring donation is skipped.
  */
 const handleInvoicePaymentFailed: StripeWebhookHandler = async ({
   event,
@@ -805,6 +836,9 @@ const handleInvoicePaymentFailed: StripeWebhookHandler = async ({
   if (!row) return
 
   const reference = invoice.id
+  // Stripe may deliver the same failure again: the staff are told once.
+  const notified = `donation:payment-failed:${reference}`
+  if (await req.payload.kv.get(notified)) return
   req.payload.logger.warn({
     msg: 'donations webhook: a charge of a recurring donation failed. No donation was recorded for this invoice.',
     reference,
@@ -837,6 +871,7 @@ const handleInvoicePaymentFailed: StripeWebhookHandler = async ({
       reference,
       req,
     })
+    await req.payload.kv.set(notified, true)
   }).catch((error: unknown) => {
     req.payload.logger.error({
       err: error,
@@ -855,7 +890,7 @@ const heldNow = async (
   event: Stripe.Event,
   req: PayloadRequest,
   stripe: Stripe,
-): Promise<null | Stripe.Subscription> => {
+): Promise<Awaited<ReturnType<typeof subscriptionNow>> | null> => {
   const { id } = event.data.object as Stripe.Subscription
   const row = await req.payload.findOne({
     collection: 'recurring-donations',
@@ -865,7 +900,36 @@ const heldNow = async (
     select: {},
     where: { processorReference: { equals: id } },
   })
-  return row ? stripe.subscriptions.retrieve(id) : null
+  return row
+    ? subscriptionNow(stripe, id, req, event.data.object as Stripe.Subscription)
+    : null
+}
+
+/**
+ * A subscription as Stripe holds it now. One Stripe says does not exist
+ * is taken as `sent` says, the event's own, since reading it again will
+ * not change; any other failed read throws, and Stripe delivers again.
+ */
+const subscriptionNow = async (
+  stripe: Stripe,
+  id: string,
+  req: PayloadRequest,
+  sent: Pick<Stripe.Subscription, 'canceled_at' | 'id' | 'status'> &
+    Partial<Pick<Stripe.Subscription, 'ended_at'>>,
+): Promise<
+  Pick<Stripe.Subscription, 'canceled_at' | 'id' | 'status'> &
+    Partial<Pick<Stripe.Subscription, 'ended_at'>>
+> => {
+  try {
+    return await stripe.subscriptions.retrieve(id)
+  } catch (error) {
+    if (!stripeResourceMissing(error)) throw error
+    req.payload.logger.warn({
+      msg: 'donations webhook: Stripe does not know the subscription; the recurring donation is written from the event.',
+      subscriptionId: id,
+    })
+    return sent
+  }
 }
 
 /**

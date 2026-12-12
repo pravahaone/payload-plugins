@@ -217,8 +217,6 @@ export const createCheckoutEndpoint: Endpoint = {
         ...signedIn,
         line_items: lineItems,
         metadata: {
-          ...(user?.publicId ? { donorId: user.publicId } : {}),
-          frequency,
           // The language the gift's mail is in where no account says.
           locale,
           ...donationFor,

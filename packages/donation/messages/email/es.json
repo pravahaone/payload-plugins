@@ -1,0 +1,29 @@
+{
+  "refund": {
+    "full": {
+      "subject": "Se reembolsó su donación a {site}",
+      "preview": "Se reembolsó su donación de {amount}",
+      "heading": "Se reembolsó su donación",
+      "body": "Su donación de {amount} del {date} se ha reembolsado por completo, a la tarjeta o la cuenta de la que salió. El recibo que le enviamos por ella ya no es válido, y la donación no forma parte de su carta anual."
+    },
+    "part": {
+      "subject": "Se reembolsó parte de su donación a {site}",
+      "preview": "Se reembolsaron {refunded} de su donación de {amount}",
+      "heading": "Se reembolsó parte de su donación",
+      "body": "Se han reembolsado {refunded} de su donación de {amount} del {date}, a la tarjeta o la cuenta de la que salió. El recibo que le enviamos por ella queda ahora en {standing}, y eso es lo que cuenta su carta anual."
+    },
+    "account": "Sus donaciones aparecen en todo momento en {link}.",
+    "accountLink": "su cuenta",
+    "unexpected": "Si no esperaba este reembolso, responda a este correo."
+  },
+  "paymentFailed": {
+    "subject": "Su donación a {site} no se completó",
+    "preview": "Su donación de {amount} no se completó",
+    "heading": "Su donación no se completó",
+    "body": "Su banco devolvió el pago de su donación de {amount}. No se registró ninguna donación, y no se enviará ningún recibo por ella.",
+    "again": "Puede {link}, con una tarjeta u otro método. Si cree que se trata de un error, responda a este correo.",
+    "againLink": "donar de nuevo"
+  },
+  "greeting": "Estimado/a {name}:",
+  "signOff": "Con agradecimiento,"
+}

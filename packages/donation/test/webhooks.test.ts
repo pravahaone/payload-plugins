@@ -70,6 +70,13 @@ const requestOver = (rows: Row[], notify?: DonationOptions['notify']) => {
       },
       db: {},
       find: async (query: Query) => ({ docs: matching(query) }),
+      kv: (() => {
+        const kept = new Map<string, unknown>()
+        return {
+          get: async (key: string) => kept.get(key) ?? null,
+          set: async (key: string, value: unknown) => void kept.set(key, value),
+        }
+      })(),
       findOne: async (query: Query) => matching(query)[0] ?? null,
       logger: { error: vi.fn(), warn: vi.fn() },
     },
@@ -273,6 +280,17 @@ describe('a charge of a recurring donation that fails', () => {
     ]) {
       expect(message.text).toContain(said)
     }
+  })
+
+  it('does not tell them again when Stripe delivers the failure again', async () => {
+    const req = requestOver(rows, staff)
+    for (let delivery = 0; delivery < 2; delivery += 1) {
+      await donationStripeWebhooks['invoice.payment_failed']!({
+        event: failed(1),
+        req,
+      } as never)
+    }
+    expect(deliverEmail).toHaveBeenCalledOnce()
   })
 
   it('does not tell them again when a later attempt fails', async () => {

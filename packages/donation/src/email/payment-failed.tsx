@@ -3,6 +3,7 @@ import { formatAdminURL } from 'payload/shared'
 
 import {
   emailKit,
+  formatMessage,
   renderEmail,
   type EmailContext,
   type Fact,
@@ -12,6 +13,7 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { INCOMING_PAYMENTS_SLUG } from '@pravahaone/payload-payment'
+import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
   formattingLocale,
@@ -22,34 +24,54 @@ import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { donationPath } from '../lib/routes'
 import { RECURRING_DONATIONS_SLUG } from '../slugs'
+import {
+  donationEmailMessages,
+  richMessage,
+  type DonationEmailMessages,
+} from './messages'
 
 const DonationPaymentFailed = ({
   amountLabel,
   context,
   donorName,
   donateUrl,
+  words,
 }: {
   amountLabel: string
   context: EmailContext
   donorName: string
   donateUrl: string
+  words: DonationEmailMessages
 }) => {
   const { Heading, Layout, Link, Paragraph } = emailKit(context)
+  const locale = context.site.locale
+  const copy = words.paymentFailed
   return (
-    <Layout preview={`Your donation of ${amountLabel} did not go through`}>
-      <Heading>Your donation did not go through</Heading>
-      <Paragraph>Dear {donorName},</Paragraph>
+    <Layout
+      preview={formatMessage(locale, copy.preview, { amount: amountLabel })}
+    >
+      <Heading>{copy.heading}</Heading>
       <Paragraph>
-        The payment for your donation of <strong>{amountLabel}</strong> was
-        returned by your bank. No donation was recorded, and no receipt will be
-        sent for it.
+        {formatMessage(locale, words.greeting, { name: donorName })}
       </Paragraph>
       <Paragraph>
-        You can <Link href={donateUrl}>give again</Link>, with a card or another
-        method. If you think this is a mistake, reply to this email.
+        {richMessage(
+          locale,
+          copy.body,
+          {},
+          { amount: <strong>{amountLabel}</strong> },
+        )}
+      </Paragraph>
+      <Paragraph>
+        {richMessage(
+          locale,
+          copy.again,
+          {},
+          { link: <Link href={donateUrl}>{copy.againLink}</Link> },
+        )}
       </Paragraph>
       <Paragraph style={{ margin: 0 }}>
-        With thanks,
+        {words.signOff}
         <br />
         {context.site.name}
       </Paragraph>
@@ -59,18 +81,21 @@ const DonationPaymentFailed = ({
 
 /**
  * Tells a donor that the payment for a gift they were told was on its way
- * did not clear, and that nothing was recorded or receipted. In English,
- * signed by the site, as the receipt is.
+ * did not clear, and that nothing was recorded or receipted. In the donor's
+ * language, its amount too, signed with the app's name.
  */
 export const sendDonationPaymentFailedEmail = async ({
-  amountLabel,
+  amount,
+  currency,
   donorEmail,
   donorMailLocale,
   donorName,
   payload,
   req,
 }: {
-  amountLabel: string
+  /** What the gift was for, in the currency's smallest unit. */
+  amount: number
+  currency: string
   donorEmail: string
   donorMailLocale?: string | null
   donorName: string
@@ -85,13 +110,19 @@ export const sendDonationPaymentFailedEmail = async ({
     ? donorMailLocale
     : defaultLocaleOf(payload)
   const context = await siteEmailContext(payload, locale)
+  const words = donationEmailMessages(locale, context.messages)
 
   const { html, text } = await renderEmail(
     <DonationPaymentFailed
-      amountLabel={amountLabel}
+      amountLabel={formatAmount(
+        amount,
+        currency,
+        formattingLocale(locale, siteCountryOf(payload)),
+      )}
       context={context}
       donorName={donorName}
       donateUrl={`${payload.config.serverURL}${donationPath(locale, 'donate')}`}
+      words={words}
     />,
   )
 
@@ -99,7 +130,9 @@ export const sendDonationPaymentFailedEmail = async ({
     payload,
     {
       html,
-      subject: `Your donation to ${context.site.name} did not go through`,
+      subject: formatMessage(locale, words.paymentFailed.subject, {
+        site: context.site.name,
+      }),
       text,
       to: donorEmail,
     },
@@ -293,11 +326,13 @@ const Notice = ({
 }
 
 /**
- * Tells the staff the site's `notify.failedPayments` names that a payment
- * did not go through, or that the donor's bank disputed one, in the site's
- * default language as the panel is. A one-time gift's: what a person needs
- * to match it by hand (who gave, how much, when it was begun, the
- * processor's reference) and a link to its line in the payments inbox. A
+ * Tells the staff the app's `notify.failedPayments` names that a payment
+ * did not go through, or that the donor's bank disputed one. The notice is
+ * in English, its dates and amounts too, whatever the app's locales; only
+ * the site name and the footer the messaging plugin adds follow the app's
+ * default locale. A one-time gift's: what a person needs to match it by
+ * hand (who donated, how much, when it was begun, the processor's reference)
+ * and a link to its line in the payments inbox. A
  * recurring donation's charge: whose, how much, when it failed and is next
  * tried, and a link to the recurring donation. A dispute, opened or
  * settled: whose gift, how much of it and why, when a response is due,

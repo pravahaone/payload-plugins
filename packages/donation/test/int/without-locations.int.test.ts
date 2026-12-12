@@ -222,6 +222,7 @@ describe('a receipt where the app has no locations', () => {
     ).docs
     expect(gift).toMatchObject({ email: address, receiptSent: true })
     expect(gift).not.toHaveProperty('location')
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
     const [mail] = readdirSync(sink).map(
       (file) =>
         JSON.parse(readFileSync(join(sink, file), 'utf8')) as {

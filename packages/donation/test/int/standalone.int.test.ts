@@ -151,6 +151,7 @@ describe('a guest’s gift in an app with no accounts of Pravaha’s', () => {
       name: 'Gail Guest',
       receiptSent: true,
     })
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
     const sent = readdirSync(sink).map(
       (file) =>
         JSON.parse(readFileSync(join(sink, file), 'utf8')) as { to: string },

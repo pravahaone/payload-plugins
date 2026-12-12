@@ -122,7 +122,10 @@ const settle = async (
     return found
   })
 
-/** Tells a donor who was sent a receipt what a refund left of it. */
+/**
+ * Tells a donor who was sent a receipt what a refund left of it, in the
+ * refund's own write, so the messaging plugin queues the email with it.
+ */
 const tellDonor = async (
   req: PayloadRequest,
   before: Donation | null,
@@ -134,6 +137,7 @@ const tellDonor = async (
       donation: { ...before, refundedAmount: refunded },
       ...(await recipientOf(req, before)),
       payload: req.payload,
+      req,
     })
   } catch (error) {
     req.payload.logger.error({
@@ -173,15 +177,17 @@ export const donationRefunds: RefundRegistration = {
   markDisputed: async ({ record, req }) => {
     await settle(req, record.doc, { disputed: true })
   },
-  markPartRefunded: async ({ record, refunded, req }) => {
-    const before = await settle(req, record.doc, { refunded })
-    await tellDonor(req, before, Math.min(refunded, record.amount))
-  },
-  markRefunded: async ({ record, req }) => {
-    // All of it: the write keeps it to what the row holds as charged.
-    const before = await settle(req, record.doc, { refunded: Infinity })
-    await tellDonor(req, before, before?.amount ?? 0)
-  },
+  markPartRefunded: async ({ record, refunded, req }) =>
+    withTransaction(req, async () => {
+      const before = await settle(req, record.doc, { refunded })
+      await tellDonor(req, before, Math.min(refunded, record.amount))
+    }),
+  markRefunded: async ({ record, req }) =>
+    withTransaction(req, async () => {
+      // All of it: the write keeps it to what the row holds as charged.
+      const before = await settle(req, record.doc, { refunded: Infinity })
+      await tellDonor(req, before, before?.amount ?? 0)
+    }),
   owner: 'donation',
   tellOfDispute: async ({ dispute, inbox, record, req, step }) => {
     const due = step === 'created' && dispute.dueBy

@@ -1,7 +1,8 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 
 import {
   emailKit,
+  formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
@@ -20,6 +21,11 @@ import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 import { giftZoneOf } from '../lib/gift-zone'
 import { standingAmountOf } from '../lib/standing-amount'
 import type { Donation } from '../types'
+import {
+  donationEmailMessages,
+  richMessage,
+  type DonationEmailMessages,
+} from './messages'
 
 const DonationRefunded = ({
   accountUrl,
@@ -28,6 +34,7 @@ const DonationRefunded = ({
   datedAtLabel,
   donorName,
   part,
+  words,
 }: {
   /** Where the donor's account lists their gifts; none for a guest's. */
   accountUrl?: string
@@ -37,49 +44,54 @@ const DonationRefunded = ({
   donorName: string
   /** For a partial refund: the refunded and remaining amounts, formatted. */
   part?: { refundedLabel: string; standingLabel: string }
+  words: DonationEmailMessages
 }) => {
   const { Heading, Layout, Link, Paragraph } = emailKit(context)
+  const locale = context.site.locale
+  const copy = part ? words.refund.part : words.refund.full
+  const values = {
+    amount: amountLabel,
+    date: datedAtLabel,
+    refunded: part?.refundedLabel ?? '',
+    standing: part?.standingLabel ?? '',
+  }
   return (
-    <Layout
-      preview={
-        part
-          ? `${part.refundedLabel} of your donation of ${amountLabel} was refunded`
-          : `Your donation of ${amountLabel} was refunded`
-      }
-    >
-      <Heading>
-        {part
-          ? 'Part of your donation was refunded'
-          : 'Your donation was refunded'}
-      </Heading>
-      <Paragraph>Dear {donorName},</Paragraph>
-      {part ? (
-        <Paragraph>
-          <strong>{part.refundedLabel}</strong> of your donation of{' '}
-          {amountLabel} on {datedAtLabel} has been refunded, to the card or
-          account it came from. The receipt we sent you for it now stands at{' '}
-          <strong>{part.standingLabel}</strong>, and that is what your annual
-          letter counts.
-        </Paragraph>
-      ) : (
-        <Paragraph>
-          Your donation of <strong>{amountLabel}</strong> on {datedAtLabel} has
-          been refunded in full, to the card or account it came from. The
-          receipt we sent you for it no longer stands, and the donation is not
-          part of your annual letter.
-        </Paragraph>
-      )}
+    <Layout preview={formatMessage(locale, copy.preview, values)}>
+      <Heading>{copy.heading}</Heading>
+      <Paragraph>
+        {formatMessage(locale, words.greeting, { name: donorName })}
+      </Paragraph>
+      <Paragraph>
+        {richMessage(
+          locale,
+          copy.body,
+          { date: datedAtLabel },
+          part
+            ? {
+                amount: amountLabel,
+                refunded: <strong>{part.refundedLabel}</strong>,
+                standing: <strong>{part.standingLabel}</strong>,
+              }
+            : { amount: <strong>{amountLabel}</strong> },
+        )}
+      </Paragraph>
       <Paragraph>
         {accountUrl ? (
           <>
-            Your donations are listed any time in{' '}
-            <Link href={accountUrl}>your account</Link>.{' '}
+            {richMessage(
+              locale,
+              words.refund.account,
+              {},
+              {
+                link: <Link href={accountUrl}>{words.refund.accountLink}</Link>,
+              },
+            )}{' '}
           </>
         ) : null}
-        If you did not expect this refund, reply to this email.
+        {words.refund.unexpected}
       </Paragraph>
       <Paragraph style={{ margin: 0 }}>
-        With thanks,
+        {words.signOff}
         <br />
         {context.site.name}
       </Paragraph>
@@ -90,7 +102,8 @@ const DonationRefunded = ({
 /**
  * Tells a donor that a donation they were sent a receipt for was refunded:
  * in full, and the receipt no longer stands, or in part, and what it stands
- * at now. In English, signed by the site, as the receipt was.
+ * at now. In the donor's language, its amounts and date too, signed with
+ * the app's name.
  */
 export const sendDonationRefundEmail = async ({
   donation,
@@ -99,6 +112,7 @@ export const sendDonationRefundEmail = async ({
   donorName,
   donorTimeZone,
   payload,
+  req,
 }: {
   donation: Pick<
     Donation,
@@ -115,10 +129,16 @@ export const sendDonationRefundEmail = async ({
   /** The donor's zone as `readerZoneOf` reads it, a gift's date's where it names none; else the site's. */
   donorTimeZone?: null | string
   payload: Payload
+  /**
+   * The request of the write the refund is recorded in: inside its
+   * transaction, the email is queued with it.
+   */
+  req?: PayloadRequest
 }): Promise<void> => {
-  // The body is written in English: its dates and amounts too, in the
-  // site's country.
-  const formatAs = formattingLocale('en', siteCountryOf(payload))
+  const locale = isSiteLocale(payload, donorMailLocale)
+    ? donorMailLocale
+    : defaultLocaleOf(payload)
+  const formatAs = formattingLocale(locale, siteCountryOf(payload))
   const amountLabel = formatAmount(donation.amount, donation.currency, formatAs)
   const standing = standingAmountOf(donation)
   const part = standing
@@ -139,10 +159,8 @@ export const sendDonationRefundEmail = async ({
       readerZoneOf(payload, { timezone: donorTimeZone }),
     ),
   }).format(new Date(donation.donatedAt))
-  const locale = isSiteLocale(payload, donorMailLocale)
-    ? donorMailLocale
-    : defaultLocaleOf(payload)
   const context = await siteEmailContext(payload, locale)
+  const words = donationEmailMessages(locale, context.messages)
 
   const { html, text } = await renderEmail(
     <DonationRefunded
@@ -156,15 +174,22 @@ export const sendDonationRefundEmail = async ({
       datedAtLabel={datedAtLabel}
       donorName={donorName}
       part={part}
+      words={words}
     />,
   )
 
-  await deliverEmail(payload, {
-    html,
-    subject: part
-      ? `Part of your donation to ${context.site.name} was refunded`
-      : `Your donation to ${context.site.name} was refunded`,
-    text,
-    to: donorEmail,
-  })
+  await deliverEmail(
+    payload,
+    {
+      html,
+      subject: formatMessage(
+        locale,
+        (part ? words.refund.part : words.refund.full).subject,
+        { site: context.site.name },
+      ),
+      text,
+      to: donorEmail,
+    },
+    { req },
+  )
 }
