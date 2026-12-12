@@ -28,7 +28,8 @@ donation is running.
 
 A closed account keeps its email address for `recovery.windowDays` (30).
 Within that window, staff with `manageCredentials` can restore it from the
-trash, and the journal records `restored`.
+trash, and the journal records `restored`. An erased account cannot be
+restored.
 
 <Callout type="warn">
   With `recovery.eraseAfterWindow` on, which is the default, a closed
@@ -51,7 +52,16 @@ The file holds:
 - every record that points at the account, each read with the member's own
   access, so staff-only fields stay out. A consent record is read whole
 - what the member sent while signed in
+- their sign-ins (address and browser), linked providers and passkey
+  names, without a token or a key
 - the account's history from the journal, without the staff who acted
+
+A collection the member may not read is left out, and the server log says
+which. Mark its relationship field `custom: { includeWholeInExport: true }`
+to export it whole. A record the member may see only in part, kept on
+someone else's document, names its own reader instead:
+`custom: { exportWith: ({ req, userId }) => docs }` on the field. The
+export adds what that function returns, as it returns it.
 
 ## Erase an account
 
@@ -77,8 +87,10 @@ relationship.
 ## Fix two accounts for one person
 
 **Reassign records** when a member closed an account and later signed up
-again with another address. Staff move every record from one account to
-the other. Neither account is deleted or renamed.
+again with another address. Staff move every record the person holds
+from one account to the other, in one transaction. The account's own
+journal, notes and second factor stay. Neither account is deleted or
+renamed.
 
 **Merge** when both accounts are live. Staff with `mergeUsers` start the
 merge from the user document. Both mailboxes confirm by an emailed link. The

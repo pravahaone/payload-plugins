@@ -2,6 +2,7 @@ import type { Payload, TaskConfig, Where } from 'payload'
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
+import { liftAgeRestrictions } from './age-restrictions'
 import { invitationsOf } from './relationship-invitations'
 import { updateEmailRows } from './user-emails'
 
@@ -13,8 +14,10 @@ const RATE_LIMIT_KEPT_MS = 1000 * 60 * 60 * 24
 /**
  * Deletes what has expired: Better Auth's sessions, verifications and
  * rate-limit rows, the pending address links and the expired invitations to
- * record a relationship, with the address each was sent to; and clears the hash of
- * every expired closure, undo and merge link. Better Auth deletes an expired
+ * record a relationship, with the address each was sent to; clears the hash of
+ * every expired closure, undo and merge link; marks expired a merge request
+ * a side can no longer confirm; and lifts a minor's restriction once they
+ * are of age. Better Auth deletes an expired
  * row only when it next reads it. Returns how many rows it touched.
  */
 export const purgeExpired = async (payload: Payload): Promise<number> => {
@@ -76,6 +79,22 @@ export const purgeExpired = async (payload: Payload): Promise<number> => {
     })
     throwOnBulkErrors(merges)
     touched += merges.docs.length
+    // A side that did not confirm in time leaves the request expired.
+    const dead = await payload.update({
+      collection: 'user-merge-requests',
+      data: { status: 'expired' },
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { status: { equals: 'pending' } },
+          { [`${side}ConfirmedAt`]: { exists: false } },
+          { [`${side}TokenExpiresAt`]: { less_than: now } },
+        ],
+      },
+    })
+    throwOnBulkErrors(dead)
+    touched += dead.docs.length
   }
 
   // The undo link lives on an address row, so each account is written
@@ -137,6 +156,8 @@ export const purgeExpired = async (payload: Payload): Promise<number> => {
     })
     touched += 1
   }
+
+  touched += await liftAgeRestrictions(payload)
 
   return touched
 }

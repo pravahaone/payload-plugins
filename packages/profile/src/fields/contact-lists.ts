@@ -1,6 +1,7 @@
 import type {
   ArrayField,
   FieldAccess,
+  PayloadRequest,
   TextFieldSingleValidation,
 } from 'payload'
 
@@ -12,10 +13,6 @@ import {
 } from '@pravahaone/payload-fields/address'
 import { phoneFields } from '@pravahaone/payload-fields/phone'
 
-import {
-  ADDRESS_FIELD_SENTENCES,
-  PHONE_FIELD_SENTENCES,
-} from '../lib/field-sentences'
 import { tr } from '../translations/labels'
 
 type Rows = Record<
@@ -27,26 +24,33 @@ type Rows = Record<
 const labelKey = (label: unknown): string =>
   typeof label === 'string' ? label.trim().toLowerCase() : ''
 
+/**
+ * A refusal in the request's language. In English it is the sentence in
+ * `field-sentences.ts`, which a page asks for and maps to its own words.
+ */
+const refusal = (req: PayloadRequest, key: string): string =>
+  req.t(`profile:${key}` as never)
+
 /** A row's label, unique within its array; an empty one never collides. */
 const uniqueLabel =
-  (array: string, taken: string): TextFieldSingleValidation =>
-  (value, { data }) =>
+  (array: string): TextFieldSingleValidation =>
+  (value, { data, req }) =>
     !labelKey(value) ||
     ((data as Rows)?.[array] ?? []).filter(
       (row) => labelKey(row.label) === labelKey(value),
     ).length < 2 ||
-    taken
+    refusal(req, 'contact.labelTaken')
 
 /** At most one primary row in the array; none is allowed. */
 const onePrimary = (
   array: string,
-  sentence: string,
+  taken: string,
   value: unknown,
-  data: unknown,
+  { data, req }: { data: unknown; req: PayloadRequest },
 ): string | true =>
   !value ||
   ((data as Rows)?.[array] ?? []).filter((row) => row.isPrimary).length < 2 ||
-  sentence
+  refusal(req, taken)
 
 /**
  * A member's postal addresses, one labeled row each with Google's search
@@ -76,10 +80,7 @@ export const addressesField = ({
             // Optional: the member's form neither collects nor shows one.
             name: 'label',
             type: 'text',
-            validate: uniqueLabel(
-              'addresses',
-              ADDRESS_FIELD_SENTENCES.labelTaken,
-            ),
+            validate: uniqueLabel('addresses'),
             admin: { width: '25%' },
           },
           ...addressFields({ defaultCountry: () => defaultCountry }),
@@ -92,12 +93,12 @@ export const addressesField = ({
               width: '10%',
               description: tr('profile:contact.addressPrimaryDescription'),
             },
-            validate: (value, { data }) =>
+            validate: (value, options) =>
               onePrimary(
                 'addresses',
-                ADDRESS_FIELD_SENTENCES.onePrimary,
+                'contact.addressOnePrimary',
                 value,
-                data,
+                options,
               ),
           },
           ...placeIdFields(),
@@ -150,7 +151,7 @@ export const phonesField = ({
         {
           name: 'label',
           type: 'text',
-          validate: uniqueLabel('phones', PHONE_FIELD_SENTENCES.labelTaken),
+          validate: uniqueLabel('phones'),
           admin: { width: '25%' },
         },
         // The E.164 hook runs before the write, so the index sees one shape.
@@ -172,15 +173,10 @@ export const phonesField = ({
             width: '10%',
             description: tr('profile:contact.phonePrimaryDescription'),
           },
-          validate: (value, { data, siblingData }) =>
-            value && !(siblingData as { verified?: boolean })?.verified
-              ? PHONE_FIELD_SENTENCES.primaryNeedsVerified
-              : onePrimary(
-                  'phones',
-                  PHONE_FIELD_SENTENCES.onePrimary,
-                  value,
-                  data,
-                ),
+          validate: (value, options) =>
+            value && !(options.siblingData as { verified?: boolean })?.verified
+              ? refusal(options.req, 'contact.phonePrimaryNeedsVerified')
+              : onePrimary('phones', 'contact.phoneOnePrimary', value, options),
         },
       ],
     },

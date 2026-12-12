@@ -2,6 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { removeEmailEndpoint } from '../src/users/endpoints/remove-email'
 
+// The stand-in Payload keeps no transaction and locks no row; that the
+// writes take one is the integration suite's to show.
+vi.mock('@pravahaone/shared/payload', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@pravahaone/shared/payload')>()),
+  lockRow: async () => undefined,
+  withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
+}))
+
 // Removing an address deletes its row, and an email change's undo link
 // lives on the row of the address it was mailed to. An address is a way in,
 // so removing one takes a recent sign-in, and the provider sign-in that

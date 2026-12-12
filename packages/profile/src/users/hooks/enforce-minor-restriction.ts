@@ -1,4 +1,4 @@
-import type { CollectionAfterChangeHook } from 'payload'
+import type { BasePayload, CollectionAfterChangeHook } from 'payload'
 
 import { decryptValue, isEncrypted } from '@pravahaone/payload-fields/encrypted'
 
@@ -6,6 +6,22 @@ import { memberPolicy } from '../../account/member-policy'
 import { ageStatus, parseBirthdate } from '../../lib/birthdate'
 import { profileOptions } from '../../options'
 import type { User } from '../../types'
+
+/**
+ * Returns a stored birthdate as text: decrypted where it is the field's
+ * ciphertext.
+ */
+export const plainBirthdate = (
+  payload: BasePayload,
+  value: null | string | undefined,
+): null | string | undefined =>
+  isEncrypted(value)
+    ? decryptValue(
+        value,
+        payload,
+        profileOptions(payload).crypto.encryptionKeys,
+      )
+    : value
 
 /**
  * Sets `minorRestrictedAt` and journals it when a saved birthdate falls under
@@ -39,16 +55,10 @@ export const enforceMinorRestriction: CollectionAfterChangeHook<User> = async ({
 
   // The field's `afterRead` normally decrypts first; ciphertext is decrypted
   // here in case Payload's order changes.
-  const stored =
-    typeof doc.birthdate === 'string' && isEncrypted(doc.birthdate)
-      ? decryptValue(
-          doc.birthdate,
-          payload,
-          profileOptions(payload).crypto.encryptionKeys,
-        )
-      : doc.birthdate
-
-  const status = ageStatus(parseBirthdate(stored), policy.ageOfMajority)
+  const status = ageStatus(
+    parseBirthdate(plainBirthdate(payload, doc.birthdate)),
+    policy.ageOfMajority,
+  )
 
   // Only `minor` acts, never `unknown`, which is most members.
   if (status !== 'minor') return doc
@@ -75,8 +85,8 @@ export const enforceMinorRestriction: CollectionAfterChangeHook<User> = async ({
       detail:
         `Account flagged as under the configured minimum age of ` +
         `${policy.ageOfMajority}. Marketing consent withdrawn on every ` +
-        `tag; sign-in and data-subject rights are unaffected. Clearing ` +
-        `the flag is a staff decision — record why in a second entry.`,
+        `tag; sign-in and data-subject rights are unaffected. The flag ` +
+        `lifts once the account reaches that age.`,
       event: 'age-restricted',
       user: doc.id,
     },

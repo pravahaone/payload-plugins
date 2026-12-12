@@ -3,8 +3,10 @@ import type { Endpoint } from 'payload'
 import { idOf } from '@pravahaone/shared'
 import {
   hashToken,
+  lockRow,
   readJsonBody,
   refusalResponse,
+  withTransaction,
 } from '@pravahaone/shared/payload'
 
 import { completeMerge } from '../../account/merge-flow'
@@ -24,6 +26,9 @@ import type { UserMergeRequest } from '../../types'
  * a GET, so an email scanner fetching the link cannot confirm a merge; the
  * page at `/account/merge/confirm` asks for a click first.
  */
+/** Thrown where the link names no merge request. */
+const NO_REQUEST = new Error('No merge request has that id.')
+
 export const confirmMergeRequestEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/confirm',
@@ -45,98 +50,103 @@ export const confirmMergeRequestEndpoint: Endpoint = {
     const token = typeof body.token === 'string' ? body.token : ''
     if (!token) return invalid()
 
-    let mergeRequest: UserMergeRequest
-    try {
-      mergeRequest = (await payload.findByID({
+    // The row is taken first, so a confirmation of the other side made at
+    // the same moment is read here once it has committed, never written over.
+    const confirmed = await withTransaction(req, async () => {
+      await lockRow(req, {
+        collection: 'user-merge-requests',
         id: String(id),
-        collection: 'user-merge-requests',
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })) as UserMergeRequest
-    } catch {
-      return invalid()
-    }
-
-    if (
-      mergeRequest.status !== 'pending' &&
-      mergeRequest.status !== 'confirmed'
-    ) {
-      // Completed, cancelled, or expired: nothing left to confirm.
-      return invalid()
-    }
-
-    // Self-healing expiry, same reasoning as `requestMergeEndpoint`'s
-    // duplicate check: nothing sweeps this collection on a schedule, so a
-    // `pending` row whose not-yet-confirmed side's token is already dead
-    // would otherwise sit forever looking "in progress" to staff even though
-    // clicking either remaining link can no longer do anything. Whoever
-    // clicks a dead link is what flips it.
-    if (isMergeRequestDead(mergeRequest)) {
-      await payload.update({
-        id: mergeRequest.id,
-        collection: 'user-merge-requests',
-        data: { status: 'expired' },
-        depth: 0,
-        overrideAccess: true,
-        req,
+      }).catch(() => {
+        throw NO_REQUEST
       })
-      return invalid()
-    }
+      let mergeRequest: UserMergeRequest
+      try {
+        mergeRequest = (await payload.findByID({
+          id: String(id),
+          collection: 'user-merge-requests',
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })) as UserMergeRequest
+      } catch {
+        return invalid()
+      }
 
-    const now = Date.now()
+      if (
+        mergeRequest.status !== 'pending' &&
+        mergeRequest.status !== 'confirmed'
+      ) {
+        // Completed, cancelled, or expired: nothing left to confirm.
+        return invalid()
+      }
 
-    const tokenHash = hashToken(token)
+      // A side's link ran out before it confirmed; the daily purge marks the
+      // request expired.
+      if (isMergeRequestDead(mergeRequest)) return invalid()
 
-    const survivorTokenValid =
-      mergeRequest.survivorTokenHash &&
-      tokenHash === mergeRequest.survivorTokenHash &&
-      mergeRequest.survivorTokenExpiresAt &&
-      new Date(mergeRequest.survivorTokenExpiresAt).getTime() > now
+      const now = Date.now()
 
-    const loserTokenValid =
-      mergeRequest.loserTokenHash &&
-      tokenHash === mergeRequest.loserTokenHash &&
-      mergeRequest.loserTokenExpiresAt &&
-      new Date(mergeRequest.loserTokenExpiresAt).getTime() > now
+      const tokenHash = hashToken(token)
 
-    if (!survivorTokenValid && !loserTokenValid) return invalid()
+      const survivorTokenValid =
+        mergeRequest.survivorTokenHash &&
+        tokenHash === mergeRequest.survivorTokenHash &&
+        mergeRequest.survivorTokenExpiresAt &&
+        new Date(mergeRequest.survivorTokenExpiresAt).getTime() > now
 
-    const side: 'loser' | 'survivor' = survivorTokenValid ? 'survivor' : 'loser'
+      const loserTokenValid =
+        mergeRequest.loserTokenHash &&
+        tokenHash === mergeRequest.loserTokenHash &&
+        mergeRequest.loserTokenExpiresAt &&
+        new Date(mergeRequest.loserTokenExpiresAt).getTime() > now
 
-    // Idempotent: clicking an already-confirmed link again reports the
-    // current state rather than erroring.
-    const alreadyConfirmed =
-      side === 'survivor'
-        ? Boolean(mergeRequest.survivorConfirmedAt)
-        : Boolean(mergeRequest.loserConfirmedAt)
+      if (!survivorTokenValid && !loserTokenValid) return invalid()
 
-    const survivorConfirmedAt =
-      side === 'survivor'
-        ? new Date().toISOString()
-        : mergeRequest.survivorConfirmedAt
-    const loserConfirmedAt =
-      side === 'loser'
-        ? new Date().toISOString()
-        : mergeRequest.loserConfirmedAt
+      const side: 'loser' | 'survivor' = survivorTokenValid
+        ? 'survivor'
+        : 'loser'
 
-    const bothConfirmed =
-      Boolean(survivorConfirmedAt) && Boolean(loserConfirmedAt)
+      // Idempotent: clicking an already-confirmed link again reports the
+      // current state rather than erroring.
+      const alreadyConfirmed =
+        side === 'survivor'
+          ? Boolean(mergeRequest.survivorConfirmedAt)
+          : Boolean(mergeRequest.loserConfirmedAt)
 
-    if (!alreadyConfirmed) {
-      await payload.update({
-        id: mergeRequest.id,
-        collection: 'user-merge-requests',
-        data: {
-          loserConfirmedAt,
-          status: bothConfirmed ? 'confirmed' : 'pending',
-          survivorConfirmedAt,
-        },
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })
-    }
+      const survivorConfirmedAt =
+        side === 'survivor'
+          ? new Date().toISOString()
+          : mergeRequest.survivorConfirmedAt
+      const loserConfirmedAt =
+        side === 'loser'
+          ? new Date().toISOString()
+          : mergeRequest.loserConfirmedAt
+
+      const bothConfirmed =
+        Boolean(survivorConfirmedAt) && Boolean(loserConfirmedAt)
+
+      if (!alreadyConfirmed) {
+        await payload.update({
+          id: mergeRequest.id,
+          collection: 'user-merge-requests',
+          data: {
+            loserConfirmedAt,
+            status: bothConfirmed ? 'confirmed' : 'pending',
+            survivorConfirmedAt,
+          },
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+      }
+
+      return { bothConfirmed, mergeRequest, side }
+    }).catch((error: unknown) => {
+      if (error === NO_REQUEST) return invalid()
+      throw error
+    })
+    if (confirmed instanceof Response) return confirmed
+    const { bothConfirmed, mergeRequest, side } = confirmed
 
     // A merge the member started runs once both have confirmed; a failed
     // run leaves the request `confirmed`, for staff to run again.
@@ -154,6 +164,7 @@ export const confirmMergeRequestEndpoint: Endpoint = {
           req,
           survivorId,
         })
+        // answer: which side confirmed and that the merge ran, naming no account
         return Response.json({ bothConfirmed, merged: true, ok: true, side })
       } catch (error) {
         payload.logger.error(
@@ -163,6 +174,7 @@ export const confirmMergeRequestEndpoint: Endpoint = {
       }
     }
 
+    // answer: which side confirmed and whether both have, naming no account
     return Response.json({ bothConfirmed, ok: true, side })
   },
 }

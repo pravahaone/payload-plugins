@@ -5,12 +5,17 @@ export const esTranslations: PluginDefaultTranslationsObject = {
   profile: {
     birthdateDescription:
       'Opcional; una vez indicada, la fecha completa: año, mes y día. Un registro antiguo puede tener solo una parte, que el personal puede corregir o borrar aquí. Se guarda cifrada: aquí no se puede buscar, ordenar ni filtrar, y una copia de seguridad de la base de datos no la expone. Un administrador aún puede leerla.',
+    'contact.addressOnePrimary': 'Solo una dirección puede ser la principal',
     'contact.addressPrimary': 'Principal',
     'contact.addressPrimaryDescription':
       'Se usa para los envíos postales y las cartas fiscales.',
+    'contact.labelTaken': 'La etiqueta debe ser única',
+    'contact.phoneOnePrimary': 'Solo un número puede ser el principal',
     'contact.phonePrimary': 'Principal',
     'contact.phonePrimaryDescription':
       'El que se usa cuando solo se puede mostrar un número.',
+    'contact.phonePrimaryNeedsVerified':
+      'Solo un número verificado puede ser el principal',
     'contact.verificationRequestedAtDescription':
       'Cuándo se pidió un código por última vez: el tiempo de espera entre solicitudes se basa en esto.',
     'contact.verifiedDescription':
@@ -56,6 +61,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     group: 'Personas',
     imageDescription:
       'URL del avatar facilitada por el proveedor social. No es un archivo subido a Payload.',
+    imageRefused:
+      'Un avatar debe ser una foto de perfil de Google o un archivo de imagen.',
     journalCreatedByDescription:
       'Quién lo hizo: la cuenta con la sesión iniciada cuando se registró. Vacío para un cambio hecho desde una consola o un webhook, o mediante un enlace enviado por correo electrónico.',
     journalDescription:
@@ -67,10 +74,11 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     journalEventAgeRefused:
       'Fecha de nacimiento rechazada por ser menor que la edad mínima',
     journalEventAgeRestricted: 'Marcado por debajo del umbral de edad',
+    journalEventAgeRestrictionLifted: 'Restricción por edad levantada',
     journalEventClosed: 'Cuenta cerrada',
     journalEventClosureRequested: 'Cierre solicitado',
     journalEventDescription:
-      'Un vocabulario fijo en lugar de texto libre, para que el historial se pueda filtrar y un evento signifique lo mismo en toda la instalación.',
+      'Un vocabulario fijo en lugar de texto libre, para que el historial se pueda filtrar y un evento signifique lo mismo en toda la instalación. El personal solo puede añadir «Otro»; el sistema escribe todos los demás eventos.',
     journalEventEmailAdded: 'Dirección de correo electrónico añadida',
     journalEventEmailChanged: 'Dirección de correo electrónico cambiada',
     journalEventErased: 'Datos suprimidos',
@@ -117,7 +125,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     mergeSurvivorEmailSnapshotDescription:
       'La dirección principal de la cuenta que se conserva, en el momento de la solicitud. Se guarda incluso después de rellenar `survivor`, para que el registro siga siendo legible si esa cuenta se elimina más tarde o cambia de dirección.',
     minorRestrictedAtDescription:
-      'Se establece automáticamente cuando una fecha de nacimiento sitúa a esta persona por debajo del umbral de edad de la instalación: se retira el consentimiento de marketing y se marca la cuenta. NO bloquea el inicio de sesión, y no se borra sola al alcanzar la edad: la borra una persona, para que quede constancia de quién decidió que se pueden volver a enviar correos a la cuenta.',
+      'Se establece automáticamente cuando una fecha de nacimiento sitúa a esta persona por debajo del umbral de edad de la instalación: se retira el consentimiento de marketing y se marca la cuenta. NO bloquea el inicio de sesión. Se borra una vez al día cuando la persona alcanza el umbral de edad, con una entrada en el historial.',
     nameDescription:
       'Se compone del nombre y los apellidos cuando cualquiera de ellos está definido. Better Auth exige este campo y lo escribe directamente en el registro social, por eso se guarda en lugar de ser virtual.',
     noteAuthorDescription:

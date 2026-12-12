@@ -58,11 +58,9 @@ export const startMerge = async ({
   })) as UserMergeRequest | null
 
   if (existingRequest) {
-    // Self-healing expiry, not a refusal. A `pending` request whose
-    // unconfirmed side's token has died can never reach `confirmed`, and
-    // nothing sweeps this collection on a schedule, so without this check
-    // a merge between the same two accounts would stay blocked forever by
-    // a link nobody can click. Mark it `expired` and start a fresh one.
+    // A `pending` request whose unconfirmed side's link has run out can
+    // never reach `confirmed`. The daily purge marks it expired; a new
+    // request between the same accounts does not wait for it.
     if (!isMergeRequestDead(existingRequest)) {
       return { existingMergeRequestId: existingRequest.id }
     }

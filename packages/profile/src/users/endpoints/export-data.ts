@@ -14,6 +14,7 @@ import {
  */
 const OWN_DETAIL = new Set([
   'age-restricted',
+  'age-restriction-lifted',
   'closed',
   'closure-requested',
   'email-added',

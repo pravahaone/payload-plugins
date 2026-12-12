@@ -1,4 +1,9 @@
-import type { CollectionConfig, Field, Plugin } from 'payload'
+import type {
+  CollectionConfig,
+  Field,
+  Plugin,
+  TextFieldSingleValidation,
+} from 'payload'
 import {
   deepMergeWithCombinedArrays,
   fieldAffectsData,
@@ -80,6 +85,24 @@ import { mirrorPrimaryPhone } from './hooks/mirror-primary-phone'
 import { mirrorRelationshipInverse } from './hooks/mirror-relationship-inverse'
 import { prepareCreatedAccount } from './hooks/prepare-created-account'
 import { validateBirthdate } from './hooks/validate-birthdate'
+
+/**
+ * Returns whether an avatar may be stored: Google's profile photo, which the
+ * sign-in writes, or an image carried in the value itself. Any other URL would
+ * have each reader's browser call a server of the member's choosing.
+ */
+const isAvatarSource = (value: string): boolean => {
+  if (/^data:image\/(?:jpeg|png|webp);base64,/.test(value)) return true
+  try {
+    const url = new URL(value)
+    return (
+      url.protocol === 'https:' &&
+      url.hostname.endsWith('.googleusercontent.com')
+    )
+  } catch {
+    return false
+  }
+}
 
 /**
  * Returns a field's own name, a `ui` field's included: what one field puts in
@@ -414,6 +437,12 @@ export const usersExtension =
         {
           name: 'image',
           type: 'text',
+          validate: ((value, { req }) =>
+            !value ||
+            isAvatarSource(value) ||
+            req.t(
+              'profile:imageRefused' as never,
+            )) satisfies TextFieldSingleValidation,
           admin: {
             description: tr('profile:imageDescription'),
           },

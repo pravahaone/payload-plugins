@@ -522,7 +522,8 @@
       },
       "form": {
         "title": "Eliminar tu cuenta",
-        "description": "Esto cierra tu cuenta. Tus datos se conservan, pero ni tú ni el personal podrán usarla hasta que se restaure. Durante un tiempo después, podemos restaurarla si nos contactas. Pasado ese plazo, la suprimimos, y sus direcciones de correo se pueden usar para una cuenta nueva. También puedes pedirnos que la suprimamos antes.",
+        "description": "Esto cierra tu cuenta. Una vez cerrada, la cuenta no se puede usar. Conservamos sus datos durante un tiempo breve después. Si cambias de opinión, contáctanos enseguida e intentaremos restaurarla. Pasado ese plazo, la cuenta se suprime por completo, y sus direcciones de correo se pueden usar para crear una cuenta nueva. También puedes pedirnos que la suprimamos antes.",
+        "descriptionKept": "Esto cierra tu cuenta. Una vez cerrada, la cuenta no se puede usar. Si cambias de opinión, contáctanos enseguida: durante un tiempo breve después, intentaremos restaurarla. Pasado ese plazo, ya no se puede restaurar, y sus direcciones de correo se pueden usar para crear una cuenta nueva. Tus datos se conservan hasta que nos pidas que los suprimamos.",
         "warning": "Una vez confirmado, se cerrará tu sesión y no podrás volver a iniciarla. Todo tu historial de comunicaciones, donaciones y pedidos queda inaccesible mientras tu cuenta esté cerrada.",
         "checkingImpact": "Comprobando qué hay en tu cuenta…",
         "impactHeading": "Esta cuenta tiene actualmente:",
@@ -543,7 +544,8 @@
         "invalid": "Ese enlace ya no es válido. Puede que ya se haya usado o que haya caducado. Inicia sesión y vuelve a solicitar el cierre si aún lo deseas.",
         "already": "Esta cuenta ya estaba cerrada.",
         "done": "Listo: tu cuenta está cerrada.",
-        "doneDetail": "Lamentamos que te vayas. Si cambias de opinión, contáctanos: durante un tiempo podemos restaurar tu cuenta. Pasado ese plazo, la suprimimos, y te enviamos un correo antes."
+        "doneDetail": "Lamentamos que te vayas. Si cambias de opinión, contáctanos: durante un tiempo podemos restaurar tu cuenta. Pasado ese plazo, la suprimimos, y te enviamos un correo antes.",
+        "doneDetailKept": "Lamentamos que te vayas. Si cambias de opinión, contáctanos: durante un tiempo podemos restaurar tu cuenta."
       },
       "downloadFirst": "Descarga primero una copia de tus datos. Cuando se suprima tu cuenta, este sitio ya no los guarda.",
       "backToSite": "Volver al sitio"

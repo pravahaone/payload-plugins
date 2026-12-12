@@ -1,4 +1,10 @@
-import type { Payload, PayloadRequest } from 'payload'
+import {
+  createPayloadRequest,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
+
+import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
 import type { User } from '../types'
 
@@ -80,11 +86,14 @@ export const listEmailRows = async ({
 }
 
 /**
- * Read-modify-write of one profile's `emails` in one `users` update, since
- * Payload patches no single array row; `req` joins the caller's transaction.
- * `mutate` returning the same array or `undefined` skips the write, and
- * `extra` rides in the same update (`users.email` with `isPrimary`). Access
- * is overridden: callers are system code that has already authorized.
+ * Rewrites one profile's `emails` in one `users` update, since Payload updates
+ * no single array row; `req` joins the caller's transaction, and without one a
+ * transaction of its own is started. The row is taken before it is read, so two
+ * writes to one account's addresses wait for each other instead of one losing
+ * the other's row. `mutate` returning the same array or `undefined` skips the
+ * write, and `extra` is written in the same update (`users.email` with
+ * `isPrimary`). Access is overridden: callers are system code that has already
+ * authorized.
  */
 export const updateEmailRows = async ({
   extra,
@@ -99,23 +108,27 @@ export const updateEmailRows = async ({
   req?: PayloadRequest
   userId: number | string
 }): Promise<UserEmailRow[]> => {
-  const current = await listEmailRows({ payload, req, userId })
-  const next = mutate(current)
+  const writing = req ?? (await createPayloadRequest({ payload }))
+  return withTransaction(writing, async () => {
+    await lockRow(writing, { collection: 'users', id: userId })
+    const current = await listEmailRows({ payload, req: writing, userId })
+    const next = mutate(current)
 
-  if (next === undefined || (next === current && !extra)) return current
+    if (next === undefined || (next === current && !extra)) return current
 
-  const data: Record<string, unknown> = { ...(extra ?? {}) }
-  if (next !== current) data.emails = next
+    const data: Record<string, unknown> = { ...(extra ?? {}) }
+    if (next !== current) data.emails = next
 
-  await payload.update({
-    collection: 'users',
-    id: userId,
-    data,
-    depth: 0,
-    trash: true,
-    overrideAccess: true,
-    req,
+    await payload.update({
+      collection: 'users',
+      id: userId,
+      data,
+      depth: 0,
+      trash: true,
+      overrideAccess: true,
+      req: writing,
+    })
+
+    return next
   })
-
-  return next
 }

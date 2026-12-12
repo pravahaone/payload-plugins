@@ -31,7 +31,7 @@ export const birthdateFields = (): Field[] => [
   ),
   {
     // That a restriction was applied, an act and the one queryable thing
-    // about age. Turning 18 does not clear it; staff do, with a journal entry.
+    // about age. The daily purge clears it once the person is of age.
     name: 'minorRestrictedAt',
     type: 'date',
     access: {

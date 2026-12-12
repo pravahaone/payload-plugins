@@ -204,6 +204,7 @@ export interface UserJournalUntyped {
     | 'memorialized'
     | 'records-reassigned'
     | 'age-restricted'
+    | 'age-restriction-lifted'
     | 'age-refused'
     | 'sar-answered'
     | 'terms-accepted'

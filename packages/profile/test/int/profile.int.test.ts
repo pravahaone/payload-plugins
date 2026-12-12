@@ -1751,6 +1751,255 @@ describe('a relationship to a closed account', () => {
   })
 })
 
+describe('reassigning records between profiles', () => {
+  const stamp = Date.now().toString(36)
+  const person = (name: string) =>
+    payload.create({
+      collection: 'users',
+      data: {
+        email: `${name}-reassign-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+  const document = (owner: number | string, name: string) =>
+    payload.create({
+      collection: 'user-documents',
+      data: { owner, title: name } as never,
+      file: {
+        data: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+          'base64',
+        ),
+        mimetype: 'image/png',
+        name: `${name}-${stamp}.png`,
+        size: 68,
+      },
+      overrideAccess: true,
+    })
+  const reassign = async (fromId: number | string, toUserId: unknown) => {
+    const staff = await person(`staff-${Math.random().toString(36).slice(2)}`)
+    await payload.update({
+      collection: 'users',
+      data: { email: `boss-${staff.id}${STAFF_DOMAIN}` } as never,
+      id: staff.id,
+      overrideAccess: true,
+    })
+    const req = await createPayloadRequest({ payload })
+    Object.assign(req, {
+      data: { reason: 'one person, two profiles', toUserId },
+      routeParams: { id: fromId },
+      user: {
+        ...staff,
+        collection: 'users',
+        email: `boss-${staff.id}${STAFF_DOMAIN}`,
+      },
+    })
+    const endpoint = (payload.collections.users!.config.endpoints || []).find(
+      (candidate) => candidate.path === '/:id/reassign-records',
+    )!
+    return (await endpoint.handler(req)) as Response
+  }
+  const count = (collection: 'twoFactors' | 'user-journal', user: unknown) =>
+    payload
+      .count({
+        collection,
+        overrideAccess: true,
+        where: { user: { equals: user } },
+      })
+      .then(({ totalDocs }) => totalDocs)
+
+  it("moves what the person holds, and leaves the account's journal and second factor", async () => {
+    const from = await person('from')
+    const to = await person('to')
+    await payload.create({
+      collection: 'twoFactors',
+      data: { backupCodes: 'codes', secret: 'secret', user: from.id } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'user-journal',
+      data: { event: 'closed', user: from.id } as never,
+      overrideAccess: true,
+    })
+    const held = await document(from.id, 'kept')
+
+    expect((await reassign(from.id, to.id)).status).toBe(200)
+
+    const moved = await payload.findByID({
+      collection: 'user-documents',
+      depth: 0,
+      id: held.id,
+      overrideAccess: true,
+    })
+    expect(String(moved.owner)).toBe(String(to.id))
+    expect(await count('twoFactors', from.id)).toBe(1)
+    expect(await count('twoFactors', to.id)).toBe(0)
+    const closedOnTo = await payload.count({
+      collection: 'user-journal',
+      overrideAccess: true,
+      where: {
+        and: [{ user: { equals: to.id } }, { event: { equals: 'closed' } }],
+      },
+    })
+    expect(closedOnTo.totalDocs).toBe(0)
+  })
+
+  it('keeps nothing moved when a later step fails', async () => {
+    const from = await person('from-fails')
+    const to = await person('to-fails')
+    const held = await document(from.id, 'stays')
+    const create = payload.create.bind(payload)
+    const spy = vi
+      .spyOn(payload, 'create')
+      .mockImplementation(((args: { collection: string }) =>
+        args.collection === 'user-journal'
+          ? Promise.reject(new Error('the journal is down'))
+          : create(args as never)) as never)
+    try {
+      expect((await reassign(from.id, to.id)).status).toBe(500)
+    } finally {
+      spy.mockRestore()
+    }
+    const stayed = await payload.findByID({
+      collection: 'user-documents',
+      depth: 0,
+      id: held.id,
+      overrideAccess: true,
+    })
+    expect(String(stayed.owner)).toBe(String(from.id))
+  })
+})
+
+describe('a journal entry staff add', () => {
+  it('may be "other" and nothing the system writes, and is never marked erased', async () => {
+    const stamp = Date.now().toString(36)
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `journaled-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const staff = {
+      collection: 'users',
+      email: `registrar-${stamp}${STAFF_DOMAIN}`,
+      id: member.id,
+    }
+    const add = (data: Record<string, unknown>) =>
+      payload.create({
+        collection: 'user-journal',
+        data: { user: member.id, ...data } as never,
+        overrideAccess: false,
+        user: staff as never,
+      })
+
+    for (const event of ['erased', 'erasure-warned', 'terms-accepted']) {
+      await expect(add({ event })).rejects.toThrow()
+    }
+    const note = await add({
+      detail: 'Called about a lost card.',
+      detailErased: true,
+      event: 'other',
+    })
+    expect(note).toMatchObject({ detailErased: false, event: 'other' })
+  })
+})
+
+describe("an account's avatar", () => {
+  it("is Google's profile photo or an image in the value, never another server's address", async () => {
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `avatar-${Date.now().toString(36)}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    // Better Auth's `/update-user` writes past access, so validation decides.
+    const set = (image: string) =>
+      payload.update({
+        collection: 'users',
+        data: { image } as never,
+        id: member.id,
+        overrideAccess: true,
+      })
+    await expect(set('https://tracker.example/pixel.gif')).rejects.toThrow()
+    await expect(
+      set('http://lh3.googleusercontent.com/a/photo'),
+    ).rejects.toThrow()
+    for (const image of [
+      'https://lh3.googleusercontent.com/a/photo=s96-c',
+      'data:image/png;base64,iVBORw0KGgo=',
+    ]) {
+      expect((await set(image)).image).toBe(image)
+    }
+  })
+})
+
+describe('a merge confirmed from both links at the same moment', () => {
+  it('keeps both confirmations and is confirmed', async () => {
+    const stamp = Date.now().toString(36)
+    const confirm = async (id: number | string, token: string) => {
+      const endpoint = (
+        payload.collections['user-merge-requests']!.config.endpoints || []
+      ).find((candidate) => candidate.path === '/:id/confirm')!
+      const req = await createPayloadRequest({ payload })
+      Object.assign(req, { data: { token }, routeParams: { id }, user: null })
+      return (await endpoint.handler(req)) as Response
+    }
+    const later = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    for (const round of [1, 2, 3]) {
+      const [survivor, loser] = await Promise.all(
+        ['stays', 'goes'].map((side) =>
+          payload.create({
+            collection: 'users',
+            data: {
+              email: `${side}-${round}-both-${stamp}@example.test`,
+              password: 'int-test-password-1',
+            } as never,
+            overrideAccess: true,
+          }),
+        ),
+      )
+      const request = await payload.create({
+        collection: 'user-merge-requests',
+        data: {
+          loser: loser!.id,
+          loserEmailSnapshot: loser!.email,
+          loserTokenExpiresAt: later,
+          loserTokenHash: hashToken(`loser-${round}-${stamp}`),
+          status: 'pending',
+          survivor: survivor!.id,
+          survivorEmailSnapshot: survivor!.email,
+          survivorTokenExpiresAt: later,
+          survivorTokenHash: hashToken(`survivor-${round}-${stamp}`),
+        } as never,
+        overrideAccess: true,
+      })
+      const answers = await Promise.all([
+        confirm(request.id, `survivor-${round}-${stamp}`),
+        confirm(request.id, `loser-${round}-${stamp}`),
+      ])
+      expect(answers.map((answer) => answer.status)).toEqual([200, 200])
+      const stored = (await payload.findByID({
+        collection: 'user-merge-requests',
+        depth: 0,
+        id: request.id,
+        overrideAccess: true,
+      })) as {
+        loserConfirmedAt?: null | string
+        status: string
+        survivorConfirmedAt?: null | string
+      }
+      expect(stored.survivorConfirmedAt).toBeTruthy()
+      expect(stored.loserConfirmedAt).toBeTruthy()
+      expect(stored.status).toBe('confirmed')
+    }
+  })
+})
+
 describe('an erased account', () => {
   it('is not restored from the trash, even by staff', async () => {
     const { eraseAccount } = await import('../../src/account/erase-account')
@@ -1789,6 +2038,180 @@ describe('an erased account', () => {
       trash: true,
     })
     expect(stored.deletedAt).toBeTruthy()
+  })
+})
+
+describe("two writes to an account's addresses at once", () => {
+  it('keep both rows', async () => {
+    const stamp = Date.now().toString(36)
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `rows-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const added = (address: string) =>
+      updateEmailRows({
+        mutate: (rows) => [...rows, { address, isPrimary: false }],
+        payload,
+        userId: member.id,
+      })
+    await Promise.all([
+      added(`first-${stamp}@example.test`),
+      added(`second-${stamp}@example.test`),
+      added(`third-${stamp}@example.test`),
+    ])
+    const stored = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: member.id,
+      overrideAccess: true,
+    })
+    expect(
+      (stored.emails ?? []).map((row: { address: string }) => row.address),
+    ).toEqual(
+      expect.arrayContaining([
+        `first-${stamp}@example.test`,
+        `second-${stamp}@example.test`,
+        `third-${stamp}@example.test`,
+      ]),
+    )
+  })
+})
+
+describe('a merge request a side did not confirm in time', () => {
+  it('is marked expired by the daily purge, and one still open is not', async () => {
+    const stamp = Date.now().toString(36)
+    const past = new Date(Date.now() - 60_000).toISOString()
+    const future = new Date(Date.now() + 60 * 60_000).toISOString()
+    const users = await Promise.all(
+      ['a', 'b', 'c', 'd'].map((name) =>
+        payload.create({
+          collection: 'users',
+          data: {
+            email: `merge-purge-${name}-${stamp}@example.test`,
+            password: 'int-test-password-1',
+          } as never,
+          overrideAccess: true,
+        }),
+      ),
+    )
+    const request = (
+      survivor: { email: string; id: number | string },
+      loser: { email: string; id: number | string },
+      loserTokenExpiresAt: string,
+    ) =>
+      payload.create({
+        collection: 'user-merge-requests',
+        data: {
+          loser: loser.id,
+          loserEmailSnapshot: loser.email,
+          loserTokenExpiresAt,
+          loserTokenHash: `l-${loser.id}`,
+          status: 'pending',
+          survivor: survivor.id,
+          survivorConfirmedAt: past,
+          survivorEmailSnapshot: survivor.email,
+          survivorTokenExpiresAt: past,
+          survivorTokenHash: `s-${survivor.id}`,
+        } as never,
+        overrideAccess: true,
+      })
+    const dead = await request(users[0]!, users[1]!, past)
+    const open = await request(users[2]!, users[3]!, future)
+
+    const { purgeExpired } = await import('../../src/account/purge-expired')
+    await purgeExpired(payload)
+
+    const status = async (id: number | string) =>
+      (
+        (await payload.findByID({
+          collection: 'user-merge-requests',
+          depth: 0,
+          id,
+          overrideAccess: true,
+        })) as { status: string }
+      ).status
+    expect(await status(dead.id)).toBe('expired')
+    expect(await status(open.id)).toBe('pending')
+  })
+})
+
+describe("a minor's restriction", () => {
+  it('is lifted by the daily purge once the account is of age, and kept until then', async () => {
+    const { profileOptions } = await import('../../src/options')
+    const options = profileOptions(payload)
+    const keys = options.crypto.encryptionKeys as string[]
+    keys.push('k'.repeat(32))
+    options.memberPolicy.collectBirthdate = true
+    try {
+      const stamp = Date.now().toString(36)
+      const born = (years: number) => {
+        const day = new Date()
+        day.setUTCFullYear(day.getUTCFullYear() - years)
+        day.setUTCDate(day.getUTCDate() - 1)
+        return day.toISOString().slice(0, 10)
+      }
+      const account = async (name: string, birthdate: string) => {
+        const user = await payload.create({
+          collection: 'users',
+          data: {
+            email: `${name}-age-${stamp}@example.test`,
+            password: 'int-test-password-1',
+          } as never,
+          overrideAccess: true,
+        })
+        await payload.update({
+          collection: 'users',
+          data: { birthdate } as never,
+          id: user.id,
+          overrideAccess: true,
+        })
+        return user
+      }
+      const grown = await account('grown', born(19))
+      // Restricted when the birthdate was given, two years ago.
+      await payload.update({
+        collection: 'users',
+        data: { minorRestrictedAt: new Date().toISOString() } as never,
+        id: grown.id,
+        overrideAccess: true,
+      })
+      const young = await account('young', born(17))
+      const restrictedAt = async (id: number | string) =>
+        (
+          (await payload.findByID({
+            collection: 'users',
+            depth: 0,
+            id,
+            overrideAccess: true,
+          })) as { minorRestrictedAt?: null | string }
+        ).minorRestrictedAt ?? null
+      expect(await restrictedAt(young.id)).toBeTruthy()
+
+      const { purgeExpired } = await import('../../src/account/purge-expired')
+      await purgeExpired(payload)
+
+      expect(await restrictedAt(grown.id)).toBeNull()
+      expect(await restrictedAt(young.id)).toBeTruthy()
+      const lifted = await payload.find({
+        collection: 'user-journal',
+        overrideAccess: true,
+        where: {
+          and: [
+            { user: { equals: grown.id } },
+            { event: { equals: 'age-restriction-lifted' } },
+          ],
+        },
+      })
+      expect(lifted.docs).toHaveLength(1)
+      expect(lifted.docs[0]!.detail).not.toContain(born(19).slice(0, 4))
+    } finally {
+      keys.pop()
+      options.memberPolicy.collectBirthdate = false
+    }
   })
 })
 

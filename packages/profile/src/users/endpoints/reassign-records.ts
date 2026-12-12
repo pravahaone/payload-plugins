@@ -1,11 +1,11 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody } from '@pravahaone/shared/payload'
+import { readJsonBody, withTransaction } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
 import {
+  heldRecordFields,
   repointRecords,
-  userRecordFields,
 } from '../../account/records-registry'
 
 // server-strings: staff — an admin reassigns records from the admin panel
@@ -23,22 +23,19 @@ import {
  * records; this endpoint is that reassignment tool.
  *
  * Not a merge. The two profile rows are untouched: neither is deleted,
- * renamed, or given the other's identity fields. Only the relationship
- * fields the registry tracks (every `relationTo: 'users'` field not excluded
- * via `custom.excludeFromRecordsRegistry`) are repointed from the FROM
- * profile to the TO profile, collection by collection. Reassignment grants
- * nothing and collapses nothing.
+ * renamed, or given the other's identity fields. Only the records a person
+ * holds (`heldRecordFields`) are repointed from the FROM profile to the TO
+ * profile, collection by collection. The account's own journal, staff
+ * notes and second factor stay where they are. Reassignment grants nothing
+ * and collapses nothing.
  *
  * Derived from the same registry `hasAnyProfileRecords` uses, so the two
  * cannot drift as collections are added: a collection this scans is exactly
  * one whose records the reclaim refusal gate treats as "this profile has
  * something to lose", and this endpoint is the tool that clears that gate.
  *
- * Sequential, not `Promise.all`: a partially reassigned set of records (some
- * collections moved, one failed partway) is a bad state for staff to be in
- * without knowing where it stopped. Each collection's bulk update is awaited
- * in turn; the first failure aborts the loop and the response names the step
- * that failed.
+ * One transaction: a failure at any collection, or at the journal, keeps
+ * nothing moved, and the response names the step that failed.
  *
  * `reason` is required and logged, as for any staff action that overrides an
  * ordinary boundary. It is written into a `user-journal` entry on both
@@ -102,97 +99,98 @@ export const reassignRecordsEndpoint: Endpoint = {
     let step = 'looking up the source profile'
 
     try {
-      // `trash: true`: the FROM profile is usually closed (that is the regret
-      // scenario), so it must stay visible here.
-      const fromUser = await payload.findByID({
-        collection: 'users',
-        id: String(fromId),
-        depth: 0,
-        overrideAccess: true,
-        trash: true,
-        req,
-      })
-
-      step = 'looking up the destination profile'
-
-      // No `trash: true` here, deliberately: the destination must be a live
-      // profile. If it is only in the trash, this lookup throws Payload's
-      // not-found error, which is the right outcome, because reassigning
-      // records onto a closed profile recreates the lockout this tool exists
-      // to resolve.
-      const toUser = await payload.findByID({
-        collection: 'users',
-        id: toId,
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })
-
-      step = 'scanning the records registry'
-
-      const fields = userRecordFields(payload).filter(
-        ({ collection }) =>
-          !requestedCollections || requestedCollections.includes(collection),
-      )
-
-      const reassigned: { collection: string; count: number; field: string }[] =
-        []
-
-      for (const record of fields) {
-        const { collection, field } = record
-        step = `reassigning ${collection}.${field}`
-        const count = await repointRecords(
-          payload,
-          record,
-          String(fromId),
-          toId,
+      return await withTransaction(req, async () => {
+        // `trash: true`: the profile records move from is usually closed.
+        const fromUser = await payload.findByID({
+          collection: 'users',
+          id: String(fromId),
+          depth: 0,
+          overrideAccess: true,
+          trash: true,
           req,
+        })
+
+        step = 'looking up the destination profile'
+
+        // No `trash: true`: records move only to a live profile, so a closed
+        // one throws Payload's not-found error here.
+        const toUser = await payload.findByID({
+          collection: 'users',
+          id: toId,
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+
+        step = 'scanning the records registry'
+
+        const fields = heldRecordFields(payload).filter(
+          ({ collection }) =>
+            !requestedCollections || requestedCollections.includes(collection),
         )
-        if (count > 0) reassigned.push({ collection, count, field })
-      }
 
-      step = 'writing the audit trail'
+        const reassigned: {
+          collection: string
+          count: number
+          field: string
+        }[] = []
 
-      const totalCount = reassigned.reduce((sum, row) => sum + row.count, 0)
-      const summary =
-        reassigned.length > 0
-          ? reassigned
-              .map((row) => `${row.count} ${row.collection}.${row.field}`)
-              .join(', ')
-          : 'nothing found to move'
+        for (const record of fields) {
+          const { collection, field } = record
+          step = `reassigning ${collection}.${field}`
+          const count = await repointRecords(
+            payload,
+            record,
+            String(fromId),
+            toId,
+            req,
+          )
+          if (count > 0) reassigned.push({ collection, count, field })
+        }
 
-      await payload.create({
-        collection: 'user-journal',
-        data: {
-          detail: `Reassigned ${totalCount} record(s) to profile ${toId} (${summary}). Reason: ${reason}`,
-          event: 'records-reassigned',
-          user: fromUser.id,
-        },
-        depth: 0,
-        overrideAccess: true,
-        req,
+        step = 'writing the audit trail'
+
+        const totalCount = reassigned.reduce((sum, row) => sum + row.count, 0)
+        const summary =
+          reassigned.length > 0
+            ? reassigned
+                .map((row) => `${row.count} ${row.collection}.${row.field}`)
+                .join(', ')
+            : 'nothing found to move'
+
+        await payload.create({
+          collection: 'user-journal',
+          data: {
+            detail: `Reassigned ${totalCount} record(s) to profile ${toId} (${summary}). Reason: ${reason}`,
+            event: 'records-reassigned',
+            user: fromUser.id,
+          },
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+
+        await payload.create({
+          collection: 'user-journal',
+          data: {
+            detail: `Received ${totalCount} record(s) reassigned from profile ${String(fromId)} (${summary}). Reason: ${reason}`,
+            event: 'records-reassigned',
+            user: toUser.id,
+          },
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+
+        payload.logger.info({
+          fromUserId: fromId,
+          msg: 'Reassigned records between profiles',
+          reassigned,
+          toUserId: toId,
+        })
+
+        return Response.json({ ok: true, reassigned })
       })
-
-      await payload.create({
-        collection: 'user-journal',
-        data: {
-          detail: `Received ${totalCount} record(s) reassigned from profile ${String(fromId)} (${summary}). Reason: ${reason}`,
-          event: 'records-reassigned',
-          user: toUser.id,
-        },
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })
-
-      payload.logger.info({
-        fromUserId: fromId,
-        msg: 'Reassigned records between profiles',
-        reassigned,
-        toUserId: toId,
-      })
-
-      return Response.json({ ok: true, reassigned })
     } catch (error) {
       payload.logger.error({
         err: error,

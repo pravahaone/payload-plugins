@@ -53,7 +53,9 @@ Without keys, saving a birthdate fails rather than store it unencrypted.
 - A birthdate under `memberPolicy.minimumAge` (16) is refused and not
   stored. A journal entry (`age-refused`) tells staff.
 - Under `memberPolicy.ageOfMajority` (18), while `restrictMinorAccounts` is
-  `true`, the account gets `minorRestrictedAt` and a journal entry.
+  `true`, the account gets `minorRestrictedAt` and a journal entry. The
+  daily purge task clears it once the person reaches that age, with an
+  `age-restriction-lifted` journal entry.
 
 Sign-up asks the person to state they are at least `minimumAge`. 13 suits
 a site that serves only the United States.

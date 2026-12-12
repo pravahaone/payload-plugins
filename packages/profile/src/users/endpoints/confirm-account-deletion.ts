@@ -6,6 +6,7 @@ import {
   refusalResponse,
 } from '@pravahaone/shared/payload'
 
+import { clearAccountDeletionRequest } from '../../account/account-deletion'
 import { undoLinkLive } from '../../account/email-change-revert'
 
 /**
@@ -74,19 +75,7 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
     // (a second click, or a mail client that fetched it).
     if (owner.deletedAt) {
       if (owner.deletionTokenHash || owner.deletionTokenExpiresAt) {
-        await payload.update({
-          collection: 'users',
-          id: owner.id,
-          data: {
-            deletionRequestedAt: null,
-            deletionTokenHash: null,
-            deletionTokenExpiresAt: null,
-          },
-          depth: 0,
-          trash: true,
-          overrideAccess: true,
-          req,
-        })
+        await clearAccountDeletionRequest({ payload, req, userId: owner.id })
       }
 
       return Response.json({ alreadyClosed: true, ok: true })

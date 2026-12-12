@@ -523,6 +523,7 @@
       "form": {
         "title": "Delete your account",
         "description": "This closes your account. Your data is kept, but you and staff will not be able to use it until it's restored. For a while afterward, we can restore it if you contact us. After that, we erase it, and its email addresses can be used for a new account. You can also ask us to erase it sooner.",
+        "descriptionKept": "This closes your account. Your data is kept, but you and staff will not be able to use it until it's restored. For a while afterward, we can restore it if you contact us. After that, its email addresses can be used for a new account. You can ask us to erase your data.",
         "warning": "Once this is confirmed, you will be signed out and will not be able to sign back in. All of your communication, donation, and order history becomes inaccessible while your account is closed.",
         "checkingImpact": "Checking what's on your account…",
         "impactHeading": "This account currently has:",
@@ -543,7 +544,8 @@
         "invalid": "That link is no longer valid. It may have already been used, or it may have expired. Sign in and request closure again if you still want to.",
         "already": "This account was already closed.",
         "done": "Done — your account is closed.",
-        "doneDetail": "We're sorry to see you go. If you change your mind, contact us: for a while, we can restore your account. After that, we erase it, and we email you before we do."
+        "doneDetail": "We're sorry to see you go. If you change your mind, contact us: for a while, we can restore your account. After that, we erase it, and we email you before we do.",
+        "doneDetailKept": "We're sorry to see you go. If you change your mind, contact us: for a while, we can restore your account."
       },
       "downloadFirst": "Download a copy of your data first. Once your account is erased, this site no longer holds it.",
       "backToSite": "Back to the site"

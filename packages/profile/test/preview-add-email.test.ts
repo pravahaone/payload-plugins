@@ -5,6 +5,14 @@ import { hashToken } from '@pravahaone/shared/payload'
 import { confirmAddEmailEndpoint } from '../src/users/endpoints/confirm-add-email'
 import { previewAddEmailEndpoint } from '../src/users/endpoints/preview-add-email'
 
+// The stand-in Payload keeps no transaction and locks no row; that the
+// writes take one is the integration suite's to show.
+vi.mock('@pravahaone/shared/payload', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@pravahaone/shared/payload')>()),
+  lockRow: async () => undefined,
+  withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
+}))
+
 // The page a mailed link opens shows who asked before anything is
 // confirmed, and learns nothing from a link that is not live.
 

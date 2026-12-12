@@ -198,9 +198,7 @@ export const sentRecordFields = (payload: Payload): RecordField[] =>
  * The pairs a person holds: `userRecordFields` less the incidental ones
  * (`incidentalRecords`), such as the journal every closure writes to.
  */
-export const heldRecordFields = (
-  payload: Payload,
-): { collection: string; field: string }[] => {
+export const heldRecordFields = (payload: Payload): RecordField[] => {
   const incidental = new Set(profileOptions(payload).incidentalRecords)
   return userRecordFields(payload).filter(
     ({ collection, field }) => !incidental.has(`${collection}.${field}`),

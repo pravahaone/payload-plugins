@@ -12,11 +12,16 @@ export const enTranslations = {
   profile: {
     birthdateDescription:
       'Optional; once given, the full date: year, month and day. An older record may hold only part of one, which staff can correct or clear here. Stored encrypted: it cannot be searched, sorted or filtered here, and a database backup does not expose it. An admin can still read it.',
+    'contact.addressOnePrimary': 'Only one address can be marked primary',
     'contact.addressPrimary': 'Primary',
     'contact.addressPrimaryDescription': 'Used for mailings and tax letters.',
+    'contact.labelTaken': 'Label must be unique',
+    'contact.phoneOnePrimary': 'Only one number can be marked primary',
     'contact.phonePrimary': 'Primary',
     'contact.phonePrimaryDescription':
       'The one used when only one number can be shown.',
+    'contact.phonePrimaryNeedsVerified':
+      'Only a verified number can be marked primary',
     'contact.verificationRequestedAtDescription':
       'When a code was last requested - the request cooldown keys on this.',
     'contact.verifiedDescription':
@@ -61,6 +66,7 @@ export const enTranslations = {
     group: 'People',
     imageDescription:
       'Avatar URL supplied by the social provider. Not a Payload upload.',
+    imageRefused: 'An avatar must be a Google profile photo or an image file.',
     journalCreatedByDescription:
       'Who did this: the account signed in when it was recorded. Empty for a change made from a shell or a webhook, or through a link sent by email.',
     journalDescription:
@@ -71,10 +77,11 @@ export const enTranslations = {
       'Set when the subject was erased and this entry’s free text was scrubbed. The event and its date are kept deliberately.',
     journalEventAgeRefused: 'Birthdate refused as under the minimum age',
     journalEventAgeRestricted: 'Flagged as under the age threshold',
+    journalEventAgeRestrictionLifted: 'Age restriction lifted',
     journalEventClosed: 'Account closed',
     journalEventClosureRequested: 'Closure requested',
     journalEventDescription:
-      'A fixed vocabulary rather than free text, so the trail is filterable and one event means one thing across a whole app.',
+      'A fixed vocabulary rather than free text, so the trail is filterable and one event means one thing across a whole app. Staff can add only “Other”; the system writes every other event.',
     journalEventEmailAdded: 'Email address added',
     journalEventEmailChanged: 'Email address changed',
     journalEventErased: 'Erased',
@@ -120,7 +127,7 @@ export const enTranslations = {
     mergeSurvivorEmailSnapshotDescription:
       "The survivor's primary address at request time. Kept even after `survivor` is populated, so the record stays readable if that account is later itself deleted or changes address.",
     minorRestrictedAtDescription:
-      'Set automatically when a birthdate puts this person under the app’s age threshold: marketing consent is withdrawn and the account is flagged. It does NOT block sign-in, and it does not clear itself when they come of age — a human clears it, so there is a record of who decided the account may be mailed again.',
+      'Set automatically when a birthdate puts this person under the app’s age threshold: marketing consent is withdrawn and the account is flagged. It does NOT block sign-in. It is cleared once a day after they reach the age threshold, with a journal entry.',
     nameDescription:
       'Composed from first and last name when either is set. Better Auth requires this field and writes it directly on social sign-up, which is why it is stored rather than virtual.',
     noteAuthorDescription: 'Set automatically from the signed-in staff member.',

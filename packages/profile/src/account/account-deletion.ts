@@ -69,6 +69,8 @@ export const clearAccountDeletionRequest = async ({
     depth: 0,
     overrideAccess: true,
     req,
+    // The account may already be closed.
+    trash: true,
   })
 }
 

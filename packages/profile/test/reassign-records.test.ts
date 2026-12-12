@@ -8,7 +8,7 @@ import {
   type Mock,
 } from 'vitest'
 
-import { userRecordFields } from '../src/account/records-registry'
+import { heldRecordFields } from '../src/account/records-registry'
 import { reassignRecordsEndpoint } from '../src/users/endpoints/reassign-records'
 import { payloadWith, testPermissions, type TestUser } from './options'
 
@@ -16,7 +16,7 @@ import { payloadWith, testPermissions, type TestUser } from './options'
 const basePayload = payloadWith({ access: testPermissions })
 
 // The staff tool that moves every record a closed or regretted profile owns
-// onto a live one, one registry field at a time. `userRecordFields` is
+// onto a live one, one registry field at a time. `heldRecordFields` is
 // mocked: it reads the Payload config, which is not this file's to exercise.
 // What is: who is refused, how each field moves, what is logged, and that a
 // failure partway stops the loop rather than continuing past it.
@@ -24,10 +24,10 @@ const basePayload = payloadWith({ access: testPermissions })
 // The scan is the test's; the repoint is the module's own.
 vi.mock('../src/account/records-registry', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/account/records-registry')>()),
-  userRecordFields: vi.fn(),
+  heldRecordFields: vi.fn(),
 }))
 
-const mockedUserRecordFields = userRecordFields as unknown as Mock
+const mockedHeldRecordFields = heldRecordFields as unknown as Mock
 
 type MockUser = TestUser & { id: string }
 
@@ -65,6 +65,8 @@ const makeReq = ({
 
   const payload = {
     ...basePayload,
+    // No transaction here: the database's is the integration suite's.
+    db: {},
     findByID,
     update,
     create,
@@ -88,7 +90,7 @@ const jsonOf = async (response: Response) =>
   (await response.json()) as Record<string, unknown>
 
 beforeEach(() => {
-  mockedUserRecordFields.mockReturnValue([
+  mockedHeldRecordFields.mockReturnValue([
     { collection: 'donations', field: 'donor' },
     { collection: 'reservations', field: 'customer' },
   ])
@@ -282,8 +284,8 @@ describe('reassignRecordsEndpoint: a failure partway through', () => {
       'the response must name WHICH step failed, mirroring eraseEndpoint.ts',
     ).toContain('reassigning reservations')
 
-    // The first collection's update ran and stays (the tool is sequential,
-    // with no transaction), but no journal entry is written for either.
+    // The first collection's update ran inside the transaction, which the
+    // failure rolls back; no journal entry is written for either.
     expect(update).toHaveBeenCalledTimes(2)
     expect(create).not.toHaveBeenCalled()
   })

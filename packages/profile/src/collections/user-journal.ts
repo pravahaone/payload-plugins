@@ -88,6 +88,11 @@ export const UserJournal: CollectionConfig = {
           label: tr('profile:journalEventAgeRestricted'),
           value: 'age-restricted',
         },
+        // The daily purge, once the account reaches the age threshold.
+        {
+          label: tr('profile:journalEventAgeRestrictionLifted'),
+          value: 'age-restriction-lifted',
+        },
         // A birthdate under `memberPolicy.minimumAge`, refused and not stored.
         {
           label: tr('profile:journalEventAgeRefused'),
@@ -105,6 +110,9 @@ export const UserJournal: CollectionConfig = {
         },
         { label: tr('profile:journalEventOther'), value: 'other' },
       ],
+      // Staff write only `other`; every other event is the system's, which
+      // writes with access overridden.
+      access: { create: ({ data }) => data?.event === 'other' },
       admin: {
         description: tr('profile:journalEventDescription'),
       },
@@ -134,6 +142,7 @@ export const UserJournal: CollectionConfig = {
       // access overridden.
       name: 'detailErased',
       type: 'checkbox',
+      access: { create: () => false },
       defaultValue: false,
       admin: {
         description: tr('profile:journalDetailErasedDescription'),

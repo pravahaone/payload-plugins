@@ -55,6 +55,7 @@ vi.mock('@pravahaone/shared/payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pravahaone/shared/payload')>()),
   confirmationExpiry: vi.fn(),
   createToken: vi.fn(),
+  lockRow: async () => undefined,
   withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
 }))
 
@@ -450,8 +451,8 @@ describe('confirmMergeRequestEndpoint: refusals', () => {
   })
 })
 
-describe('confirmMergeRequestEndpoint: the stale-request self-heal', () => {
-  it('⚠️ self-heals a dead pending request to expired instead of leaving it stuck forever', async () => {
+describe('confirmMergeRequestEndpoint: a dead request', () => {
+  it('⚠️ is refused, and left for the daily purge to mark expired', async () => {
     const dead = pendingMergeRequest({
       survivorConfirmedAt: null,
       // Never confirmed, and the token already expired.
@@ -467,13 +468,7 @@ describe('confirmMergeRequestEndpoint: the stale-request self-heal', () => {
     const response = await callConfirm(req)
 
     expect(response.status).toBe(400)
-    expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        collection: 'user-merge-requests',
-        data: { status: 'expired' },
-        id: 'merge-req-1',
-      }),
-    )
+    expect(update).not.toHaveBeenCalled()
   })
 })
 

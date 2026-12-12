@@ -10,10 +10,11 @@ import { userRecordFields } from '../src/account/records-registry'
 // `userRecordFields` is mocked, as in `reassign-records.test.ts`: it reads
 // the Payload config, which is not this file's to exercise.
 
-// The fake store keeps no transaction; that the steps share one is the
-// integration suite's to show.
+// The fake store keeps no transaction and locks no row; that the steps
+// share one is the integration suite's to show.
 vi.mock('@pravahaone/shared/payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pravahaone/shared/payload')>()),
+  lockRow: async () => undefined,
   withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
 }))
 

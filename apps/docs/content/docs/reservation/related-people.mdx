@@ -54,16 +54,24 @@ admin panel.
 
 ## What the linked guest sees
 
-The linked person reads the booking through the collection's own access.
-An `afterRead` hook reduces what they read to:
+The linked person does not read the booking through the collections:
+their read access leaves it out. A where clause may name any field that
+has no read access of its own, so a reader the collection let in could ask
+about the money or the check-in code one question at a time. They read it
+from `GET /api/registrations/linked` and `GET /api/reservations/linked`, which find
+the bookings whose party links to the signed-in account, past access, with
+a fixed `select`, and answer only:
 
-| Field                                   | What it is                         |
-| --------------------------------------- | ---------------------------------- |
-| `event` or `location`                   | The event, or the stay's location  |
-| `sessions`, `startTime`, `endTime`      | When                               |
-| `status`                                | The booking's status               |
-| `party`                                 | Their own row only                 |
-| `registeredBy`                          | The name of the member who made it |
+| Field                  | What it is                                                       |
+| ---------------------- | ---------------------------------------------------------------- |
+| `event` or `location`  | The event's title and place, or the stay's place: name and zone |
+| `startTime`, `endTime` | When                                                             |
+| `sessions`             | A registration's sessions: their times and labels                |
+| `status`               | The booking's status                                             |
+| `party`                | Their own row only                                               |
+| `registeredBy`         | The name of the member who made it                               |
+
+A booking the signed-in member made is not among them.
 
 The member who made the booking and staff read it whole. Only they change
 it: the linked guest's writes are refused by the collections' `update` and
@@ -84,8 +92,9 @@ once a day for each person and booking, and the booking does not change.
 The `account` field points at your users collection, so a records registry
 such as the profile plugin's finds it:
 
-- A data export lists the bookings the person is linked to, read with their
-  own access, so reduced as above.
+- A data export lists the bookings the person is linked to, as above. The
+  `account` field names the reader for it (`custom.exportWith`), since the
+  person's own access leaves these bookings out.
 - An account merge moves the link to the account that remains.
 - An erasure, which sets `erasedAt` on the account, clears the link. The
   row keeps its name.

@@ -3,13 +3,6 @@ import type { BasePayload } from 'payload'
 import { sendAuthMessage } from '../auth/auth-mail'
 import { emailLocaleFor, preferredLocaleOf } from '../email/context'
 
-/*
- * Mail for `user-merge-requests`. Each side's token is core's `createToken`,
- * its own type, never another link's, and valid for core's confirmation
- * window: longer than account deletion's day, since the mail may reach an
- * address its owner checks rarely.
- */
-
 /** The fields `isMergeRequestDead` reads, from a whole document or a subset. */
 type MergeRequestExpiryFields = {
   loserConfirmedAt?: null | string
@@ -20,10 +13,10 @@ type MergeRequestExpiryFields = {
 }
 
 /**
- * Whether a `pending` request can never be confirmed: a side that has not
- * confirmed holds an expired token. Nothing expires a request on a schedule,
- * so a caller that finds one dead marks it `expired`. Always `false` for any
- * other status.
+ * Returns whether a `pending` request can never be confirmed: a side that has
+ * not confirmed holds an expired token. The daily purge marks such a request
+ * `expired`; until it runs, this tells a dead one. Always `false` for any other
+ * status.
  */
 export const isMergeRequestDead = (
   request: MergeRequestExpiryFields,

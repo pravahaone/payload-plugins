@@ -5,6 +5,14 @@ import { hashToken } from '@pravahaone/shared/payload'
 import { resetMailKind } from '../src/account/email-change-revert'
 import { revertEmailEndpoint } from '../src/users/endpoints/revert-email'
 
+// The stand-in Payload keeps no transaction and locks no row; that the
+// writes take one is the integration suite's to show.
+vi.mock('@pravahaone/shared/payload', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@pravahaone/shared/payload')>()),
+  lockRow: async () => undefined,
+  withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
+}))
+
 // The undo link is for "this was not me": redeeming it leaves whoever made
 // the change no way back in.
 
