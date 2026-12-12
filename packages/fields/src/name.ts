@@ -1,5 +1,6 @@
 import type { Field } from 'payload'
 
+import { cleanText } from './clean-text'
 import type { FieldsTranslationKeys } from './translations'
 import { tr } from './translations/labels'
 
@@ -109,12 +110,10 @@ const inPanel = (options: readonly HonorificOption[]) =>
     value,
   }))
 
-const trimmed = {
-  beforeValidate: [
-    ({ value }: { value?: unknown }) =>
-      typeof value === 'string' ? value.trim() : value,
-  ],
-}
+const cleaned = { beforeValidate: [cleanText] }
+
+/** The longest name part stored. */
+const NAME_PART_LENGTH = 100
 
 /**
  * The five parts in two rows, the titles offering the built-in ones and then
@@ -130,14 +129,16 @@ export const nameFields = ({
       {
         name: 'givenName',
         type: 'text',
+        maxLength: NAME_PART_LENGTH,
         label: tr('payload-fields:givenName'),
-        hooks: trimmed,
+        hooks: cleaned,
       },
       {
         name: 'familyName',
         type: 'text',
+        maxLength: NAME_PART_LENGTH,
         label: tr('payload-fields:familyName'),
-        hooks: trimmed,
+        hooks: cleaned,
       },
     ],
   },
@@ -155,8 +156,9 @@ export const nameFields = ({
       {
         name: 'additionalName',
         type: 'text',
+        maxLength: NAME_PART_LENGTH,
         label: tr('payload-fields:additionalName'),
-        hooks: trimmed,
+        hooks: cleaned,
       },
       // Generational suffixes and credentials alike, as schema.org has it.
       {

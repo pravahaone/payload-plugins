@@ -8,7 +8,7 @@ import type {
   TextFieldSingleValidation,
 } from 'payload'
 
-import { DAYS } from '@pravahaone/payload-fields/hours'
+import { DAYS, isClockTime } from '@pravahaone/payload-fields/hours'
 
 import { anyone, can } from '../access'
 import { WEEKS_OF_MONTH } from '../lib/occurrences'
@@ -16,15 +16,17 @@ import type { ResolvedLocationOptions } from '../options'
 import { ACTIVITIES_SLUG, LOCATIONS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
 
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
-
-/** A time as HH:MM on a 24-hour clock, required or not. */
+/**
+ * Returns a validator for a time as HH:MM on a 24-hour clock, required or
+ * not. A badly written time gets the hours field's message, so the rule is
+ * worded once.
+ */
 const aTime =
   (required: boolean): TextFieldSingleValidation =>
   (value, { req }) =>
     !value
       ? !required || req.t('location:activityTimeRequired' as never)
-      : TIME.test(value) || req.t('location:activityTime' as never)
+      : isClockTime(value) || req.t('payload-fields:hoursTime' as never)
 
 /**
  * The months a row of times may name for the span it applies in, labeled in

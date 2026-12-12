@@ -10,10 +10,17 @@ import { text } from 'payload/shared'
 
 import { tr } from './translations/labels'
 
-/** What the number field refuses a number with; a page maps it back to its own words. */
+/**
+ * What the number field refuses a number with, in English: a page asks in
+ * English and maps it to its own words; the admin panel shows its own
+ * language.
+ */
 export const INVALID_PHONE_NUMBER = 'Invalid phone number'
 
-/** A valid number as the library reads it, resolved against `country` without a `+`; `undefined` otherwise. */
+/**
+ * Returns a valid number as the library reads it, resolved against `country`
+ * where it has no `+`; undefined otherwise.
+ */
 const parsePhone = (
   value: string,
   country: string,
@@ -30,9 +37,9 @@ const parsePhone = (
 }
 
 /**
- * A number as E.164 (`+13125550134`), however it was written: one without a
- * `+` resolves against `country` (ISO 3166-1 alpha-2), one with it on its
- * own; `undefined` where it is not a valid number.
+ * Returns a number as E.164 (`+13125550134`), however it was written: one
+ * without a `+` resolves against `country` (ISO 3166-1 alpha-2), one with it on
+ * its own; `undefined` where it is not a valid number.
  */
 export const normalizePhoneNumber = (
   value: string,
@@ -80,7 +87,7 @@ export const phoneNumberField = ({
     !value
       ? text(value, options)
       : isValidPhoneNumber(value, defaultCountry() as CountryCode) ||
-        INVALID_PHONE_NUMBER,
+        options.req.t('payload-fields:invalidPhoneNumber' as never),
   hooks: {
     // A Local API write may skip `validate`; what does not parse stays as
     // typed, for `validate` to refuse.

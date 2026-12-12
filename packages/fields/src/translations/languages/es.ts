@@ -29,6 +29,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Opcional. Al elegir una sugerencia se rellenan los campos de abajo. También puede escribir la dirección a mano.',
     addressSearchLabel: 'Buscar una dirección',
     addressState: 'Estado / provincia',
+    addressStateUnknown: 'No es un estado ni una provincia del país.',
     addressStreet: 'Dirección',
     addressStreetPlaceholder: 'Calle Mayor 1234',
     addressSuggests: 'Google sugiere: {{address}}',
@@ -54,6 +55,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     honorificPrefix: 'Tratamiento',
     honorificSuffix: 'Sufijo',
     hours: 'Horario',
+    hoursBothTimes: 'Indique la hora de apertura y la de cierre, o ninguna.',
     hoursCloses: 'Cierra',
     hoursDays: 'Días',
     hoursNote: 'Nota',
@@ -62,6 +64,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Una fila indica los días que cubre y el horario; una nota dice para qué es la fila.',
     hoursTime:
       'Una hora se escribe como HH:MM, en formato de 24 horas: 09:30, 17:00.',
+    invalidPhoneNumber: 'Número de teléfono no válido',
+    invalidPostalCode: 'Código postal no válido',
     phoneCountry: 'País',
     phoneCountryDescription:
       'Se toma del número al guardar; un número de otro país se escribe con + y su prefijo.',

@@ -17,15 +17,8 @@ import type {
   FieldsTranslationKeys,
   FieldsTranslations,
 } from '../../translations'
+import { placeAddress, type AddressComponent } from './place-address'
 import { siblingPath } from './sibling-path'
-
-// What this reads off a Places API (New) `Place`, and no more of
-// `@types/google.maps`: the script is loaded without an npm dependency.
-type AddressComponent = {
-  longText?: string
-  shortText?: string
-  types?: string[]
-}
 
 type LatLng = { lat: () => number; lng: () => number }
 
@@ -43,13 +36,6 @@ type PlaceAutocompleteElement = HTMLElement & {
 // Six decimals, the step the latitude and longitude inputs take: about ten
 // centimeters, finer than any address needs.
 const coordinate = (degrees: number): number => Math.round(degrees * 1e6) / 1e6
-
-function getComponent(
-  components: AddressComponent[] | undefined,
-  type: string,
-): AddressComponent | undefined {
-  return components?.find((component) => component.types?.includes(type))
-}
 
 /** The search above an address's fields, with the browser key the site gave its adapter. */
 export function AddressSearchField({
@@ -92,27 +78,13 @@ export function AddressSearchField({
               fields: ['addressComponents', 'id', 'location'],
             })
 
-            const components = place.addressComponents
-            const streetNumber = getComponent(
-              components,
-              'street_number',
-            )?.longText
-            const route = getComponent(components, 'route')?.longText
-            const street = [streetNumber, route].filter(Boolean).join(' ')
-            const city =
-              getComponent(components, 'locality')?.longText ||
-              getComponent(components, 'postal_town')?.longText ||
-              ''
-            const state =
-              getComponent(components, 'administrative_area_level_1')
-                ?.shortText || ''
-            const zip = getComponent(components, 'postal_code')?.longText || ''
-            const country = getComponent(components, 'country')?.shortText
+            const { city, country, postalCode, state, streetAddress } =
+              await placeAddress(place.addressComponents)
 
             dispatchFields({
               type: 'UPDATE',
               path: siblingPath(path, 'streetAddress'),
-              value: street,
+              value: streetAddress,
             })
             dispatchFields({
               type: 'UPDATE',
@@ -127,7 +99,7 @@ export function AddressSearchField({
             dispatchFields({
               type: 'UPDATE',
               path: siblingPath(path, 'postalCode'),
-              value: zip,
+              value: postalCode,
             })
             if (country) {
               dispatchFields({

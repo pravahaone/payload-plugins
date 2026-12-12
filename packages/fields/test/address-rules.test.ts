@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { addressRules, isPostalCodeValid } from '../src/address-rules'
+import {
+  addressRules,
+  isPostalCodeValid,
+  subdivisionKey,
+} from '../src/address-rules'
 
 describe('addressRules', () => {
   it('reads a US address as street, city, state and ZIP, all required', () => {
@@ -59,5 +63,17 @@ describe('isPostalCodeValid', () => {
   it('leaves an empty value and a country without a pattern alone', () => {
     expect(isPostalCodeValid('US', '')).toBe(true)
     expect(isPostalCodeValid('AE', 'anything')).toBe(true)
+  })
+})
+
+describe('subdivisionKey', () => {
+  it('matches a code or the name the metadata lists, ignoring case', () => {
+    expect(subdivisionKey('US', 'il')).toBe('IL')
+    expect(subdivisionKey('US', 'illinois')).toBe('IL')
+  })
+
+  it('matches the name in the country’s own script where the metadata lists that', () => {
+    expect(subdivisionKey('JP', '東京都')).toBe('13')
+    expect(subdivisionKey('JP', 'Tokyo')).toBeUndefined()
   })
 })

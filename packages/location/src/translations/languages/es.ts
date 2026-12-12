@@ -20,8 +20,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     activityRepeats: 'Se repite',
     activitySeasonBoth:
       'Indique los dos meses de la temporada, o ninguno para todos los meses.',
-    activityTime:
-      'Una hora se escribe como HH:MM, en formato de 24 horas: 07:30, 19:00.',
     activityTimeRequired: 'Indique la hora de inicio.',
     activityTimes: 'Horarios',
     activityTimesDescription:

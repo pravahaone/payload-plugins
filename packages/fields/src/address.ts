@@ -1,13 +1,21 @@
 import type {
   Field,
   FieldAccess,
+  FieldHook,
   RowField,
   TextFieldSingleValidation,
   UIField,
 } from 'payload'
+import { text } from 'payload/shared'
 
-import { isPostalCodeValid } from './address-rules'
-import { countryLabel, countryOptions } from './countries'
+import {
+  addressRules,
+  isPostalCodeValid,
+  subdivisionKey,
+  type AddressPart,
+} from './address-rules'
+import { cleanText } from './clean-text'
+import { COUNTRY_CODES, countryLabel } from './countries'
 import { everyLanguage, tr } from './translations/labels'
 
 export {
@@ -20,6 +28,7 @@ export {
 export {
   addressRules,
   isPostalCodeValid,
+  subdivisionKey,
   type AddressPart,
 } from './address-rules'
 export {
@@ -29,16 +38,84 @@ export {
   type CountryCode,
 } from './countries'
 
-/** What the postal code field refuses a postal code with; a page maps it back to its own words. */
+/**
+ * What the postal code field refuses a postal code with, in English: a page
+ * asks in English and maps it to its own words; the admin panel shows its
+ * own language.
+ */
 export const INVALID_POSTAL_CODE = 'Invalid postal code'
 
+/** A row of `addressFields()` as a hook or validator sees it. */
+type AddressRow = Partial<
+  Record<AddressPart | 'country' | 'extendedAddress', null | string>
+>
+
 /**
- * A postal address as flat sibling fields named as schema.org/PostalAddress
- * names its parts (`streetAddress`, `extendedAddress`, `city`, `state`,
- * `postalCode`, `country`), one shape for every country: the server holds
- * only the postal code's pattern for the row's country, or `defaultCountry()`'s
- * where it names none, and the country defaults to it per document. Spread
- * into an array's row or a named group.
+ * The parts a person fills in; the country always has a default, so it is not
+ * one.
+ */
+const FILLED_PARTS = [
+  'streetAddress',
+  'extendedAddress',
+  'city',
+  'state',
+  'postalCode',
+] as const
+
+/**
+ * Returns a validator that runs Payload's own check of a part, then its
+ * country's rules, refusing: a part the
+ * country requires, left empty in a row with any part filled; a state that
+ * is not one of those the country lists; a postal code not written the way
+ * the country writes them.
+ */
+const partCheck =
+  (
+    part: AddressPart,
+    defaultCountry: () => string,
+  ): TextFieldSingleValidation =>
+  (value, options) => {
+    const own = text(value, options)
+    if (own !== true) return own
+    const row = (options.siblingData ?? {}) as AddressRow
+    const country = row.country || defaultCountry()
+    const rules = addressRules(country)
+    const given = value?.trim() ?? ''
+    if (!given) {
+      const filled = FILLED_PARTS.some((name) => row[name]?.trim())
+      return filled && rules.required.includes(part)
+        ? options.req.t('validation:required')
+        : true
+    }
+    // A name is taken as its code: a save turns it into the code before
+    // this runs, and the admin panel checks what was typed.
+    if (
+      part === 'state' &&
+      rules.subdivisions.length > 0 &&
+      !subdivisionKey(country, given)
+    ) {
+      return options.req.t('payload-fields:addressStateUnknown' as never)
+    }
+    if (part === 'postalCode' && !isPostalCodeValid(country, given)) {
+      return options.req.t('payload-fields:invalidPostalCode' as never)
+    }
+    return true
+  }
+
+/**
+ * Returns a postal address as flat sibling fields, one shape for every
+ * country. `streetAddress`, `extendedAddress` and `postalCode` are
+ * schema.org/PostalAddress's names; `city`, `state` and `country` are the
+ * names Stripe's address and Payload's ecommerce address use, written as
+ * schema.org's `addressLocality`, `addressRegion` and `addressCountry` where
+ * structured data is written.
+ *
+ * Every write is held to the country's rules, the row's own or
+ * `defaultCountry()`'s where it names none: a row with any part filled has
+ * every part the country requires, a state is stored as the code of one the
+ * country lists (a name is turned into its code), and a postal code is written
+ * the country's way, in capitals. An empty row saves. The country defaults to
+ * `defaultCountry()` per document. Spread into an array's row or a named group.
  */
 export const addressFields = ({
   defaultCountry,
@@ -48,6 +125,9 @@ export const addressFields = ({
   {
     name: 'streetAddress',
     type: 'text',
+    maxLength: 200,
+    hooks: { beforeValidate: [cleanText] },
+    validate: partCheck('streetAddress', defaultCountry),
     label: tr('payload-fields:addressStreet'),
     admin: {
       placeholder: everyLanguage(
@@ -60,6 +140,8 @@ export const addressFields = ({
     // Google's search and validation leave it alone.
     name: 'extendedAddress',
     type: 'text',
+    maxLength: 200,
+    hooks: { beforeValidate: [cleanText] },
     label: tr('payload-fields:addressExtended'),
     admin: {
       placeholder: everyLanguage(
@@ -70,28 +152,46 @@ export const addressFields = ({
   {
     name: 'city',
     type: 'text',
+    maxLength: 100,
+    hooks: { beforeValidate: [cleanText] },
+    validate: partCheck('city', defaultCountry),
     label: tr('payload-fields:addressCity'),
     admin: { width: '15%' },
   },
   {
     name: 'state',
     type: 'text',
+    maxLength: 100,
+    hooks: {
+      beforeValidate: [cleanText],
+      beforeChange: [
+        ({ siblingData, value }) =>
+          typeof value === 'string' && value
+            ? (subdivisionKey(
+                (siblingData as AddressRow).country || defaultCountry(),
+                value,
+              ) ?? value)
+            : value,
+      ],
+    },
+    validate: partCheck('state', defaultCountry),
     label: tr('payload-fields:addressState'),
     admin: { width: '10%' },
   },
   {
     name: 'postalCode',
     type: 'text',
+    maxLength: 20,
+    hooks: {
+      beforeValidate: [cleanText],
+      beforeChange: [
+        ({ value }) =>
+          typeof value === 'string' ? value.toUpperCase() : value,
+      ],
+    },
+    validate: partCheck('postalCode', defaultCountry),
     label: tr('payload-fields:addressPostalCode'),
-    // `siblingData` holds the row's own country.
-    validate: ((value, { siblingData }) =>
-      !value ||
-      isPostalCodeValid(
-        (siblingData as { country?: string })?.country || defaultCountry(),
-        value,
-      ) ||
-      INVALID_POSTAL_CODE) satisfies TextFieldSingleValidation,
-    admin: { placeholder: '12345', width: '15%' },
+    admin: { width: '15%' },
   },
   {
     name: 'country',
@@ -99,8 +199,8 @@ export const addressFields = ({
     label: tr('payload-fields:addressCountry'),
     // A function, so Payload reads the default per document.
     defaultValue: () => defaultCountry(),
-    // In English order, which the stored enum keeps; named in the panel's language.
-    options: countryOptions('en').map(({ value }) => ({
+    // The stored enum's order, fixed; named in the admin panel's language.
+    options: COUNTRY_CODES.map((value) => ({
       label: ({ i18n }) => countryLabel(value, i18n.language),
       value,
     })),
@@ -150,18 +250,48 @@ export const coordinatesField = (): RowField => ({
 const CLIENT = '@pravahaone/payload-fields/address/client'
 
 /**
- * The verdict is staff's, from the action in the panel: never written by
- * the account whose own record holds the address.
+ * Lets a signed-in user write the verdict, except on their own record: the
+ * verdict is staff's, from the action in the admin panel. A record of
+ * another collection is never the user's own, whatever its id.
  */
-const notOwnRecord: FieldAccess = ({ id, req }) =>
-  Boolean(req.user) && String(req.user!.id) !== String(id)
+const notOwnRecord: FieldAccess = ({ collection, id, req }) =>
+  Boolean(req.user) &&
+  !(
+    collection?.slug === req.user!.collection &&
+    String(req.user!.id) === String(id)
+  )
+
+/** The parts of an address a verdict was reached for. */
+const VERDICT_PARTS = [...FILLED_PARTS, 'country'] as const
+
+/**
+ * Drops a verdict the save carries unchanged once the address it was
+ * reached for has changed: a member may change the address but not the
+ * verdict, so Payload would keep the stored one beside a new address.
+ */
+const dropStaleVerdict: FieldHook = ({
+  previousSiblingDoc,
+  siblingData,
+  value,
+}) => {
+  const before = (previousSiblingDoc ?? {}) as Record<string, unknown>
+  const after = siblingData as Record<string, unknown>
+  const checkedAt = (row: Record<string, unknown>) =>
+    row.addressValidationCheckedAt
+      ? new Date(row.addressValidationCheckedAt as string).getTime()
+      : null
+  const moved = VERDICT_PARTS.some(
+    (part) => (after[part] ?? '') !== (before[part] ?? ''),
+  )
+  return moved && checkedAt(after) === checkedAt(before) ? null : value
+}
 
 /**
  * Google's lookup and Address Validation for an address, with the site's browser key handed to the admin components as
  * `clientProps`; without a key both render nothing. `search` goes above the
  * address's fields, `columns` beside them (the verdict and when it was
- * reached, hidden, stamped only by the action), `check` below them. Nothing
- * here gates a save.
+ * reached, hidden, stamped only by the action and cleared when the address
+ * changes after it), `check` below them. Nothing here gates a save.
  */
 export const googleAddressValidation = ({
   apiKey,
@@ -188,12 +318,14 @@ export const googleAddressValidation = ({
       name: 'addressValidationStatus',
       type: 'text',
       access: { create: notOwnRecord, update: notOwnRecord },
+      hooks: { beforeChange: [dropStaleVerdict] },
       admin: { hidden: true },
     },
     {
       name: 'addressValidationCheckedAt',
       type: 'date',
       access: { create: notOwnRecord, update: notOwnRecord },
+      hooks: { beforeChange: [dropStaleVerdict] },
       admin: { hidden: true },
     },
   ],

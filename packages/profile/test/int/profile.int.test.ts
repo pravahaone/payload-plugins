@@ -2380,3 +2380,158 @@ describe('the write that erases or memorializes an account', () => {
     }
   })
 })
+
+describe('a name part or an address part', () => {
+  it('is stored without control or direction characters, and refused past its length', async () => {
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `parts-${Date.now().toString(36)}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const save = (data: Record<string, unknown>) =>
+      payload.update({
+        collection: 'users',
+        data: data as never,
+        id: member.id,
+        overrideAccess: true,
+      })
+    const named = await save({
+      familyName: 'Doe',
+      givenName: ' Ana\u202E\nMaria ',
+    })
+    expect(named.givenName).toBe('Ana Maria')
+    await expect(save({ givenName: 'a'.repeat(101) })).rejects.toThrow()
+    await expect(
+      save({
+        addresses: [
+          {
+            city: 'Eastfield',
+            country: 'US',
+            postalCode: '43004',
+            state: 'OH',
+            streetAddress: 'a'.repeat(201),
+          },
+        ],
+      }),
+    ).rejects.toThrow()
+    await expect(
+      save({
+        addresses: [
+          {
+            country: 'AG',
+            postalCode: '1'.repeat(21),
+            streetAddress: '1 Main',
+          },
+        ],
+      }),
+    ).rejects.toThrow()
+  })
+})
+
+describe('an address written outside the member’s page', () => {
+  it("is held to its country's rules: the state as its code, every required part, the postal code in capitals", async () => {
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `address-rules-${Date.now().toString(36)}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const save = (address: Record<string, unknown>) =>
+      payload.update({
+        collection: 'users',
+        data: { addresses: [address] } as never,
+        id: member.id,
+        overrideAccess: true,
+      })
+    const saved = await save({
+      city: 'Springfield',
+      country: 'US',
+      postalCode: '62701',
+      state: 'Illinois',
+      streetAddress: '1 State St',
+    })
+    expect(saved.addresses?.[0]).toMatchObject({ state: 'IL' })
+    const british = await save({
+      city: 'Eastfield',
+      country: 'GB',
+      postalCode: ' ab1 2xy',
+      streetAddress: '12 Station Road',
+    })
+    expect(british.addresses?.[0]).toMatchObject({ postalCode: 'AB1 2XY' })
+    await expect(
+      save({ country: 'US', postalCode: '62701', streetAddress: '1 State St' }),
+    ).rejects.toThrow()
+    await expect(
+      save({
+        city: 'Springfield',
+        country: 'US',
+        postalCode: '62701',
+        state: 'Atlantis',
+        streetAddress: '1 State St',
+      }),
+    ).rejects.toThrow()
+  })
+})
+
+describe("an address's verdict", () => {
+  it('is cleared when the member changes the address after it, and kept otherwise', async () => {
+    const stamp = Date.now().toString(36)
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `verdict-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const home = {
+      city: 'Springfield',
+      country: 'US',
+      postalCode: '62701',
+      state: 'IL',
+      streetAddress: '1 State St',
+    }
+    const stamped = await payload.update({
+      collection: 'users',
+      data: {
+        addresses: [
+          {
+            ...home,
+            addressValidationCheckedAt: new Date().toISOString(),
+            addressValidationStatus: 'confirmed',
+          },
+        ],
+      } as never,
+      id: member.id,
+      overrideAccess: true,
+    })
+    const rowId = stamped.addresses![0]!.id
+    const asMember = (address: Record<string, unknown>) =>
+      payload.update({
+        collection: 'users',
+        data: { addresses: [{ id: rowId, ...address }] } as never,
+        id: member.id,
+        overrideAccess: false,
+        user: { ...member, collection: 'users' } as never,
+      })
+    const verdict = async () =>
+      (
+        (await payload.findByID({
+          collection: 'users',
+          depth: 0,
+          id: member.id,
+          overrideAccess: true,
+        })) as { addresses?: { addressValidationStatus?: null | string }[] }
+      ).addresses?.[0]?.addressValidationStatus ?? null
+
+    await asMember({ ...home, label: 'Home' })
+    expect(await verdict()).toBe('confirmed')
+    await asMember({ ...home, streetAddress: '2 State St' })
+    expect(await verdict()).toBeNull()
+  })
+})

@@ -77,6 +77,10 @@ schema.org's Person as sibling fields in two rows, none required:
 
 - Titles are Mr, Mrs, Ms, Dr, Rev and Prof, then your own `honorifics`
   (`{ value, label }`). Suffixes are Jr, Sr and PhD.
+- Each text part is at most 100 characters. A control character, such as
+  a line break, becomes a space, a character that reverses the text
+  direction is removed, and the text is stored in Unicode's composed form
+  (NFC).
 - `composeName(parts, prefixes?)` writes the full name the parts make.
 - `honorificPrefixOptions`, `HONORIFIC_SUFFIX_OPTIONS` and `honorificLabel`
   give the same lists to a form.
@@ -107,7 +111,9 @@ the same choices.
 
 - A number without a `+` is read in the country `defaultCountry()` returns.
   The function is called on each write.
-- A number that does not parse is refused with `INVALID_PHONE_NUMBER`.
+- A number that does not parse is refused. The refusal's English text is
+  `INVALID_PHONE_NUMBER`, so your page can map it to its own words. The
+  admin panel shows it in its own language.
 - `unique` makes the field unique and indexed.
 - The field is named `number` unless you pass `name`.
 
@@ -124,17 +130,35 @@ typed with its `+`.
 ## Store a postal address
 
 `addressFields({ defaultCountry })` from `./address` adds a postal address
-as sibling fields with schema.org's PostalAddress names: `streetAddress`,
-`extendedAddress`, `city`, `state`, `postalCode` and `country`. Use it in an
-array row or a named group.
+as sibling fields: `streetAddress`, `extendedAddress`, `city`, `state`,
+`postalCode` and `country`. Three are schema.org's PostalAddress names
+(`streetAddress`, `extendedAddress`, `postalCode`). `city`, `state` and
+`country` are the names Stripe's and Payload's ecommerce addresses use,
+written as `addressLocality`, `addressRegion` and `addressCountry` where
+structured data is written. Use it in an array row or a named group.
 
-- The postal code must match the country's pattern, from Google's address
-  data through `lib-address`. Otherwise it is refused with
-  `INVALID_POSTAL_CODE`.
-- The country select names each country in the admin panel's language.
-- `placeIdFields()` and `coordinatesField()` add what a map link needs.
+Every save is held to the country's rules, from Google's address data
+through `lib-address`, whoever writes it:
 
-The same path exports `addressRules`, `isPostalCodeValid`, the country list
+- A row with any part filled must have every part its country requires.
+  The country does not count, since it always has a default, so an empty
+  row saves.
+- Where the country lists its states or provinces, `state` is stored as
+  one of their codes. A name is turned into its code (`Illinois` becomes
+  `IL`). The name is the one Google's data lists, which for some countries
+  is in their own script (`東京都`, not `Tokyo`). Anything else is refused.
+- The postal code must match the country's pattern, and is stored in
+  capitals. The refusal's English text is `INVALID_POSTAL_CODE`.
+- The street lines are at most 200 characters, the city and the state 100,
+  and the postal code 20. A control character becomes a space, a character
+  that reverses the text direction is removed, and the text is stored in
+  Unicode's composed form (NFC).
+
+The country select names each country in the admin panel's language.
+`placeIdFields()` and `coordinatesField()` add what a map link needs.
+
+The same path exports `addressRules`, `isPostalCodeValid`, `subdivisionKey`
+(a state's code from its name), the country list
 (`COUNTRY_CODES`, `countryLabel`, `countryOptions`), and helpers that print
 an address and its map links (`addressLines`, `formatAddressLine`,
 `appleMapsUrl`, `googleMapsUrl`). `./countries` holds the country list
@@ -151,7 +175,8 @@ is stored (`IL`).
 components to place around the address fields:
 
 - `search`, Google's place search, above them
-- `columns`, the verdict and when it was given (hidden), beside them
+- `columns`, the verdict and when it was given (hidden), beside them. A
+  save that changes the address after the verdict clears it.
 - `check`, a "Validate address" button, below them
 
 The browser API key is passed to the components as `clientProps`. Without a
@@ -165,7 +190,10 @@ hook (`useAddressFormat`, `subdivisionKey` and others),
 
 `hoursField({ description? })` from `./hours` is an `hours` array. Each row
 has `days` (schema.org's day names, `DAYS`), `opens` and `closes` as `HH:MM`
-on a 24-hour clock, and a localized `note`. `HoursRow` is the type of a row.
+on a 24-hour clock, and a localized `note`. A row has both times or
+neither, so a row with only a note, such as "by appointment", is kept.
+`HoursRow` is the type of a row. `isClockTime(value)` is the field's check
+of a time, for any other time of day you store as `HH:MM` text.
 
 ## Add SEO fields
 
@@ -203,13 +231,16 @@ out. The SEO plugin finds the fields and generates their values.
 To rotate a key:
 
 1. Put the new key first in `keys`, and keep the old one after it.
-2. Run `pnpm payload fields:reencrypt`. `payloadFields()` adds the command.
+2. Once every instance of your app runs with the new key first, run
+   `pnpm payload fields:reencrypt`. `payloadFields()` adds the command.
+   Run it again until it writes nothing.
 3. Remove the old key.
 
 `fields:reencrypt` writes every encrypted field at the top level of a
 collection again under the first key, straight to the database. It skips
-versions, globals, and fields inside groups or arrays. It reports any value
-no key opens and leaves it as it is.
+a value already under the first key, and leaves a value that was changed
+while it ran. It skips versions, globals, and fields inside groups or
+arrays. It reports any value no key opens and leaves it as it is.
 
 `encryptValue`, `decryptValue` and `isEncrypted` do the same work in a hook
 of your own.
@@ -258,7 +289,7 @@ Spanish, and other languages get English.
 | `./phone`, `./phone/client`                                  | `phoneNumberField`, `phoneFields`, `normalizePhoneNumber`, `formatPhoneDisplay`; `PhoneRowLabel`          |
 | `./address`, `./address/client`, `./address/react`           | `addressFields`, `googleAddressValidation` and helpers; the admin components; the hooks for your own form |
 | `./countries`                                                | `COUNTRY_CODES`, `countryLabel`, `countryOptions`                                                         |
-| `./hours`                                                    | `hoursField`, `DAYS`                                                                                      |
+| `./hours`                                                    | `hoursField`, `DAYS`, `isClockTime`                                                                       |
 | `./seo`                                                      | `metaTab`, `metaGroup`                                                                                    |
 | `./encrypted`                                                | `encryptedField`, `encryptValue`, `decryptValue`, `isEncrypted`                                           |
 | `./data-url`, `./data-url/client`                            | `dataURLField`, `bytesOf`; `DataURLInput`                                                                 |

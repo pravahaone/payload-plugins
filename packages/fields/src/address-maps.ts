@@ -1,5 +1,7 @@
 import { getCountryData } from 'lib-address/lite'
 
+import { addressRules } from './address-rules'
+
 /** What a map link or printed address reads of any `addressFields()` row. */
 export type PostalAddressRow = {
   appleMapsAuid?: null | string
@@ -26,6 +28,22 @@ const layoutOf = (country: null | string | undefined): string => {
 }
 
 /**
+ * The countries whose post writes a state as stored: a code ("IL"), or in
+ * Hong Kong the district's English name.
+ */
+const STATE_AS_STORED = new Set(['AU', 'BR', 'CA', 'HK', 'IT', 'US'])
+
+/** Returns the state as the post writes it: a listed key becomes its name. */
+const stateLine = (row: PostalAddressRow): null | string | undefined => {
+  const country = row.country?.toUpperCase()
+  if (!row.state || !country || STATE_AS_STORED.has(country)) return row.state
+  return (
+    addressRules(country).subdivisions.find(({ key }) => key === row.state)
+      ?.name ?? row.state
+  )
+}
+
+/**
  * One line of a layout with the row's parts in it: a separator is kept only
  * between two parts that are there, and a token the row has no part for
  * (the name, the organization, a sorting code) is left out.
@@ -34,7 +52,7 @@ const fillLine = (line: string, row: PostalAddressRow): string => {
   const values: Record<string, null | string | undefined> = {
     A: [row.streetAddress, row.extendedAddress].filter(Boolean).join(', '),
     C: row.city,
-    S: row.state,
+    S: stateLine(row),
     Z: row.postalCode,
   }
   let out = ''
@@ -52,9 +70,11 @@ const fillLine = (line: string, row: PostalAddressRow): string => {
 
 /**
  * Returns a printed address as its country orders it, one entry a line:
- * "123 Main St / Springfield, IL 62701" in the United States, "10
- * Downing St / London / SW1A 2AA" in the United Kingdom. A line alone with
- * the street prints the street and the unit on lines of their own.
+ * "123 Main St / Springfield, IL 62701" in the United States, "12 Example
+ * Road / Exampleton / ZE9 9ZZ" in the United Kingdom. A listed state is
+ * written by its name, or as stored where the post writes it so (AU, BR,
+ * CA, HK, IT, US). A line alone with the street prints the street and the
+ * unit on lines of their own.
  */
 export function addressLines(row: PostalAddressRow): string[] {
   return layoutOf(row.country)

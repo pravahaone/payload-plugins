@@ -9,25 +9,35 @@ import type {
 } from 'payload'
 import { text, textarea } from 'payload/shared'
 
-// Payload's `encrypt` under keys the site passes, never `PAYLOAD_SECRET`, so
-// the two rotate apart. It keeps the value from whoever reads a backup or the
-// database, not from whoever runs the site or can write to the database: an
-// envelope is not bound to its row.
-
-/** Below this a key is a password, not 32 random bytes; HKDF does not stretch it. */
+/**
+ * The shortest encryption key accepted: below it a key is a password, not 32
+ * random bytes, and HKDF does not stretch it.
+ */
 export const SHORTEST_ENCRYPTION_KEY = 32
 
-/** The site's keys, read on each call: the first writes, every one reads. */
+/**
+ * A function that returns the app's keys, never `PAYLOAD_SECRET`, so that the
+ * two rotate apart; read on each call. The first encrypts, every one
+ * decrypts.
+ */
 export type EncryptionKeys = (payload: BasePayload) => readonly string[]
 
-/** Whether a stored value is the envelope `encryptValue` writes. */
+/** Returns whether a stored value is the envelope `encryptValue` writes. */
 export const isEncrypted = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith('v1:')
 
 /**
- * Encrypts under the first key; throws without one, or with a short one,
- * rather than store plaintext. Any string is encrypted, one that looks like
- * an envelope too, so a caller cannot hand in an envelope to be opened.
+ * The block a value is padded to, so that a value's length shows only
+ * roughly in its ciphertext.
+ */
+const PADDED_TO = 16
+
+/**
+ * Encrypts a value with Payload's `encrypt` under the first key; throws
+ * without one, or with a short one, rather than store plaintext. Any string
+ * is encrypted, one that looks like an envelope too, so a caller cannot hand
+ * in an envelope to be opened. The value is padded with NUL characters to a
+ * whole block, so the envelope does not tell `1985` from `1985-03-15`.
  */
 export const encryptValue = (
   value: string,
@@ -45,13 +55,14 @@ export const encryptValue = (
       `The first encryption key is shorter than ${SHORTEST_ENCRYPTION_KEY} characters; make one with openssl rand -base64 32.`,
     )
   }
-  return payload.encrypt(value, { secret })
+  const padding = (PADDED_TO - (value.length % PADDED_TO)) % PADDED_TO
+  return payload.encrypt(value + '\0'.repeat(padding), { secret })
 }
 
 /**
- * The plaintext, or `null` if no key opens it: a bad row never fails a read.
- * Anything but an envelope is `null` too, never handed to Payload's
- * unauthenticated legacy cipher.
+ * Returns the plaintext, or null if no key decrypts it, so that a bad row
+ * never fails a read. Anything but an envelope is null too, never handed to
+ * Payload's unauthenticated legacy cipher.
  */
 export const decryptValue = (
   value: unknown,
@@ -61,7 +72,7 @@ export const decryptValue = (
   if (!isEncrypted(value)) return null
   for (const secret of keys) {
     try {
-      return payload.decrypt(value, { secret })
+      return payload.decrypt(value, { secret }).replace(/\0+$/, '')
     } catch {
       // Not this key.
     }
@@ -73,16 +84,21 @@ const isEmpty = (value: unknown) =>
   value === null || value === undefined || value === ''
 
 /**
- * A `text` or `textarea` field whose value is stored as Payload's `v1:`
- * envelope under the site's `keys`. The field's own `validate` (Payload's,
- * where it sets none) and hooks see plaintext: the encrypting hook runs
- * after its `beforeChange` hooks, the decrypting one before its `afterRead`
- * hooks, and since Payload validates after `beforeChange`, `validate`
- * decrypts what it is handed. Empty stays `null`, but a stored value no key
- * opens, which reads as empty, is kept by a save rather than cleared, so a
- * key put back reads it again. Since ciphertext is random, a field with
- * `index`, `unique`, `hasMany` or `localized` is refused, and the panel offers
- * no column, filter or group-by on it.
+ * Returns a `text` or `textarea` field whose value is stored as Payload's
+ * `v1:` envelope under the app's `keys`. This keeps the value from whoever
+ * reads a backup or the database, not from whoever runs the app or can write
+ * to the database: an envelope is not bound to its row.
+ *
+ * The field's own `validate` (Payload's, where it sets none) and hooks see
+ * plaintext: the encrypting hook runs after its `beforeChange` hooks, the
+ * decrypting one before its `afterRead` hooks, and since Payload validates
+ * after `beforeChange`, `validate` decrypts what it is handed. Empty stays
+ * null, but a stored value no key decrypts, which reads as empty, is kept by
+ * a save rather than cleared, so a key put back reads it again.
+ *
+ * Since ciphertext is random, a field with
+ * `index`, `unique`, `hasMany` or `localized` is refused, and the admin panel
+ * offers no column, filter or group-by on it.
  */
 export const encryptedField: {
   (field: TextField, options: { keys: EncryptionKeys }): TextField

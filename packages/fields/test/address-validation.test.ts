@@ -95,3 +95,32 @@ describe('USPS CASS on the Google check', () => {
     expect(await validate(US)).toEqual({ status: 'confirmed' })
   })
 })
+
+describe('the state in Google’s suggestion', () => {
+  const suggesting = (administrativeArea: string, regionCode: string) => ({
+    address: {
+      postalAddress: {
+        addressLines: ['1 Main Street'],
+        administrativeArea,
+        locality: 'Springfield',
+        postalCode: '62701',
+        regionCode,
+      },
+    },
+    verdict: { addressComplete: false },
+  })
+
+  it('is the code of the subdivision Google names, in any language the data has', async () => {
+    const validate = await load(false)
+    stubGoogle(suggesting('Tokyo', 'JP'))
+    expect(
+      await validate({ ...US, country: 'JP', postalCode: '', state: '13' }),
+    ).toMatchObject({ suggested: { state: '13' } })
+  })
+
+  it('stays the person’s own where Google names none the country lists', async () => {
+    const validate = await load(false)
+    stubGoogle(suggesting('Atlantis', 'US'))
+    expect(await validate(US)).toMatchObject({ suggested: { state: 'IL' } })
+  })
+})

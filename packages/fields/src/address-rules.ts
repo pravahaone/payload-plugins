@@ -87,3 +87,22 @@ export const isPostalCodeValid = (country: string, value: string): boolean => {
   const { postalPattern } = addressRules(country)
   return postalPattern ? postalPattern.test(trimmed) : true
 }
+
+/**
+ * Returns the code of the state or province `text` names, among those the
+ * country lists: by its code, or by the one name Google's address metadata
+ * gives it, ignoring case. That name is in the country's own script where
+ * the country writes one (`東京都` for Japan, not `Tokyo`). `undefined` when
+ * the country lists none or none matches.
+ */
+export const subdivisionKey = (
+  country: string,
+  text: string,
+): string | undefined => {
+  const wanted = text.trim().toLowerCase()
+  if (!wanted) return undefined
+  return addressRules(country).subdivisions.find(
+    ({ key, name }) =>
+      key.toLowerCase() === wanted || name.toLowerCase() === wanted,
+  )?.key
+}

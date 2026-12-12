@@ -31,6 +31,7 @@ export const enTranslations = {
       'Optional. Selecting a suggestion fills in the fields below. You can still type an address by hand instead.',
     addressSearchLabel: 'Search for an address',
     addressState: 'State / province',
+    addressStateUnknown: 'This is not a state or province of the country.',
     addressStreet: 'Street address',
     addressStreetPlaceholder: '12 Station Road',
     addressSuggests: 'Google suggests: {{address}}',
@@ -56,6 +57,7 @@ export const enTranslations = {
     honorificPrefix: 'Title',
     honorificSuffix: 'Suffix',
     hours: 'Hours',
+    hoursBothTimes: 'Give both the opening and the closing time, or neither.',
     hoursCloses: 'Closes',
     hoursDays: 'Days',
     hoursNote: 'Note',
@@ -63,6 +65,8 @@ export const enTranslations = {
     hoursRowDescription:
       'A row names the days it covers and the hours; a note says what the row is for.',
     hoursTime: 'A time is written as HH:MM, in 24 hours: 09:30, 17:00.',
+    invalidPhoneNumber: 'Invalid phone number',
+    invalidPostalCode: 'Invalid postal code',
     phoneCountry: 'Country',
     phoneCountryDescription:
       'Set from the number on save; a number from another country is typed with + and its code.',

@@ -75,7 +75,8 @@ describe('reencryptFields', () => {
     expect(updateOne).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: 'things',
-        data: { secret: `v1:${NEW}:a` },
+        // Padded to a block: `a` and its NUL characters.
+        data: { secret: expect.stringMatching(new RegExp(`^v1:${NEW}:a\0*$`)) },
       }),
     )
   })

@@ -27,7 +27,6 @@ export const enTranslations = {
     activityRepeats: 'Repeats',
     activitySeasonBoth:
       'Give both months of the season, or neither for every month.',
-    activityTime: 'A time is written as HH:MM, in 24 hours: 07:30, 19:00.',
     activityTimeRequired: 'Give the time it starts.',
     activityTimes: 'Times',
     activityTimesDescription:

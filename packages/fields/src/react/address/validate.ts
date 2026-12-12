@@ -9,7 +9,7 @@ import { loadGoogleMapsScript } from './load-google-maps-script'
  * suggestion for the person to choose.
  */
 
-/** An address in this package's field names, schema.org's rather than Google's. */
+/** An address in `addressFields()`'s names, not Google's. */
 export type AddressInput = {
   country: string
   city: string
@@ -137,12 +137,15 @@ export async function validateAddress(
     // street, any remainder the second line.
     const returnedLines = postal?.addressLines ?? []
     // The suggested state back as the form stores it: the code of the
-    // subdivision Google named, where the country lists them.
+    // subdivision Google named, where the country lists them. A name it
+    // does not list would be refused on save, so the person's own stays.
     const country = postal?.regionCode || input.country
     await loadAddressFormat(country)
     const state = postal?.administrativeArea
       ? (subdivisionKey(country, postal.administrativeArea) ??
-        postal.administrativeArea)
+        (addressRules(country).subdivisions.length > 0
+          ? input.state
+          : postal.administrativeArea))
       : input.state
     const suggested: AddressInput = {
       streetAddress: returnedLines[0] || input.streetAddress,

@@ -79,6 +79,10 @@ that returns an ISO country code, read on each write:
 | `encryptedField`          | `./encrypted` | The `text` or `textarea` field to wrap, and `keys` (required)                                  |
 | `dataURLField`            | `./data-url`  | `name` (required), `label`, `required`, `mimeTypes`, `maxBytes` (default 128 KiB), `normalize` |
 
+`./hours` also exports `isClockTime(value)`, the hours field's own check:
+whether a value is a time written as `HH:MM` on a 24-hour clock. Use it
+for any other time of day you store as text.
+
 The [guide](https://pravahaone.github.io/payload-plugins/docs/fields) shows
 each field's stored shape and validation.
 
@@ -98,7 +102,8 @@ const signature = encryptedField(dataURLField({ name: 'signature' }), {
 ```
 
 To rotate the key, put the new key first and run
-`pnpm payload fields:reencrypt`. Then remove the old key.
+`pnpm payload fields:reencrypt` until it writes nothing. Then remove the old
+key.
 
 ## With other plugins
 

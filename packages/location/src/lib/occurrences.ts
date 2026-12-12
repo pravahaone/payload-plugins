@@ -1,5 +1,5 @@
 import type { ListableOccurrence } from '@pravahaone/payload-content/registries'
-import { DAYS } from '@pravahaone/payload-fields/hours'
+import { DAYS, isClockTime } from '@pravahaone/payload-fields/hours'
 import { dayInZone, instantInZone } from '@pravahaone/shared/zones'
 
 /** A day an activity may repeat on, by the name a location's hours store. */
@@ -38,8 +38,6 @@ export type TimeRow = {
 
 /** A calendar day as numbers: the month is 1–12. */
 type Day = { day: number; month: number; year: number }
-
-const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/
 
 const pad = (value: number): string => String(value).padStart(2, '0')
 
@@ -133,10 +131,9 @@ export const occurrencesOf = (
     }
     if (!fallsOn(repeats, day)) continue
     for (const row of times ?? []) {
-      if (!row.start || !TIME.test(row.start) || !holdsIn(row, day.month))
-        continue
+      if (!isClockTime(row.start) || !holdsIn(row, day.month)) continue
       occurrences.push({
-        ...(row.end && TIME.test(row.end)
+        ...(isClockTime(row.end)
           ? {
               // An end at or before the start is the next morning's.
               end: instantAt(

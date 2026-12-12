@@ -15,9 +15,29 @@ export const DAYS = [
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
-/** A time as HH:MM on a 24-hour clock, or nothing. */
-const aTime: TextFieldSingleValidation = (value, { req }) =>
-  !value || TIME.test(value) ? true : req.t('payload-fields:hoursTime' as never)
+/**
+ * Returns whether a value is a time of day as HH:MM on a 24-hour clock, as the
+ * hours field stores it: a clock's reading with no date, so it never moves
+ * with daylight saving.
+ * @example
+ * isClockTime('09:30') // true
+ */
+export const isClockTime = (value: unknown): value is string =>
+  typeof value === 'string' && TIME.test(value)
+
+/**
+ * A time as HH:MM on a 24-hour clock, or nothing; and a row has both its
+ * times or neither, so a row with only a note stays.
+ */
+const aTime: TextFieldSingleValidation = (value, { req, siblingData }) => {
+  if (value && !isClockTime(value)) {
+    return req.t('payload-fields:hoursTime' as never)
+  }
+  const { closes, opens } = (siblingData ?? {}) as HoursRow
+  return Boolean(opens) === Boolean(closes)
+    ? true
+    : req.t('payload-fields:hoursBothTimes' as never)
+}
 
 /** A row of the hours field, as a document carries it. */
 export type HoursRow = {

@@ -9,6 +9,8 @@ import {
   phoneFields,
   phoneNumberField,
 } from '../src/phone'
+import { enTranslations as en } from '../src/translations/languages/en'
+import { esTranslations as es } from '../src/translations/languages/es'
 
 describe('a phone number', () => {
   it('is E.164 however it was written, against the default country without a `+`', () => {
@@ -26,14 +28,32 @@ describe('a phone number', () => {
   })
 })
 
+/** A request read in English, as a page asks. */
+const req = {
+  t: (key: string) =>
+    en['payload-fields'][
+      key.split(':')[1] as keyof (typeof en)['payload-fields']
+    ],
+}
+
 describe('the number field', () => {
   const field = phoneNumberField({ defaultCountry: () => 'US', unique: true })
   const validate = field.validate as TextFieldSingleValidation
   const [toE164] = field.hooks!.beforeChange as FieldHook[]
 
   it('refuses what is not a number and stores what is as E.164', () => {
-    expect(validate('(312) 555-0134', {} as never)).toBe(true)
-    expect(validate('555', {} as never)).toBe(INVALID_PHONE_NUMBER)
+    expect(validate('(312) 555-0134', { req } as never)).toBe(true)
+    expect(validate('555', { req } as never)).toBe(INVALID_PHONE_NUMBER)
+    // The panel reads its own language.
+    const inSpanish = {
+      t: (key: string) =>
+        key.endsWith('invalidPhoneNumber')
+          ? es['payload-fields'].invalidPhoneNumber
+          : key,
+    }
+    expect(validate('555', { req: inSpanish } as never)).toBe(
+      'Número de teléfono no válido',
+    )
     expect(toE164?.({ value: '(312) 555-0134' } as never)).toBe('+13125550134')
     expect(toE164?.({ value: '555' } as never)).toBe('555')
   })

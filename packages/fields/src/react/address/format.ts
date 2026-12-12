@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import {
   addressRules,
+  subdivisionKey as listedSubdivisionKey,
   type AddressRules,
   type Subdivision,
 } from '../../address-rules'
@@ -161,11 +162,7 @@ export const subdivisionKey = (
       key.toLowerCase() === wanted ||
       Object.values(name).some((value) => value?.toLowerCase() === wanted),
   )
-  if (byName) return byName.key
-  return addressRules(code).subdivisions.find(
-    ({ key, name }) =>
-      key.toLowerCase() === wanted || name.toLowerCase() === wanted,
-  )?.key
+  return byName ? byName.key : listedSubdivisionKey(code, text)
 }
 
 /**

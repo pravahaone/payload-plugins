@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Config, TextField } from 'payload'
 
 import { payloadFields } from '../src'
-import { hoursField } from '../src/hours'
+import { hoursField, isClockTime } from '../src/hours'
 
 const t = (key: string) => key
 
@@ -20,6 +20,30 @@ describe('a row of hours', () => {
     expect(check('')).toBe(true)
     expect(check('9:30')).toBe('payload-fields:hoursTime')
     expect(check('24:00')).toBe('payload-fields:hoursTime')
+  })
+
+  it('has both its times or neither, so a row with only a note stays', () => {
+    const closes = (row as { fields: TextField[] }).fields[1]!
+    const checkRow = (field: TextField, row: Record<string, string>) =>
+      (field.validate as (value: unknown, options: unknown) => unknown)(
+        row[field.name],
+        { req: { t }, siblingData: row },
+      )
+    const half = { days: 'Sunday', opens: '09:00' }
+    expect(checkRow(opens, half)).toBe('payload-fields:hoursBothTimes')
+    expect(checkRow(closes, half)).toBe('payload-fields:hoursBothTimes')
+    expect(checkRow(closes, { ...half, closes: '17:00' })).toBe(true)
+    expect(checkRow(opens, { note: 'By appointment' })).toBe(true)
+  })
+})
+
+describe('isClockTime', () => {
+  it('takes HH:MM on a 24-hour clock and nothing else', () => {
+    expect(isClockTime('00:00')).toBe(true)
+    expect(isClockTime('23:59')).toBe(true)
+    for (const value of ['24:00', '7:30', '07:60', '', null, 930]) {
+      expect(isClockTime(value)).toBe(false)
+    }
   })
 })
 

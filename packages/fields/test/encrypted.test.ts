@@ -32,6 +32,22 @@ describe('encryptValue and decryptValue', () => {
     expect(decryptValue(stored, payload, [KEY_A])).toBe('1985-03-15')
   })
 
+  it('give a year alone and a whole date envelopes of one length', () => {
+    const lengths = ['1985', '--03-15', '1985-03-15'].map(
+      (value) => encryptValue(value, payload, [KEY_A]).length,
+    )
+    expect(new Set(lengths).size).toBe(1)
+    expect(
+      decryptValue(encryptValue('1985', payload, [KEY_A]), payload, [KEY_A]),
+    ).toBe('1985')
+    // A value stored before the padding reads as it was written.
+    expect(
+      decryptValue(payload.encrypt('1985', { secret: KEY_A }), payload, [
+        KEY_A,
+      ]),
+    ).toBe('1985')
+  })
+
   it('write with the first key and read with every one, so a key is rotated by putting the new one first', () => {
     const underA = encryptValue('1985-03-15', payload, [KEY_A])
 
