@@ -183,6 +183,32 @@ describe('an album’s page', () => {
     expect(signedIn?.morePhotosSignedIn).toBe(false)
   })
 
+  it('reads the photos a page at a time, and says how many there are in all', async () => {
+    const shown = await album({ access: 'public' })
+    const first = await photo(shown.id, { access: 'public' })
+    const second = await photo(shown.id, { access: 'public' })
+    await photo(shown.id, { access: 'public' })
+    await publish(shown.id, { cover: first.id })
+
+    const page = await readAlbum(reader(), shown.slug, { limit: 2 })
+    expect(page?.photos.map(({ id }) => id)).toEqual([first.id, second.id])
+    expect(page?.totalPhotos).toBe(3)
+    // The photos not yet shown are no reason to sign in.
+    expect(page?.morePhotosSignedIn).toBe(false)
+    expect((await readAlbum(reader(), shown.slug))?.photos).toHaveLength(3)
+  })
+
+  it('asks a signed-out reader to sign in only for photos a member would then see', async () => {
+    const shown = await album({ access: 'public' })
+    const everyone = await photo(shown.id, { access: 'public' })
+    await photo(shown.id, { access: 'audience:devsite.volunteers' })
+    await publish(shown.id, { cover: everyone.id })
+
+    const signedOut = await readAlbum(reader(), shown.slug)
+    expect(signedOut?.photos.map(({ id }) => id)).toEqual([everyone.id])
+    expect(signedOut?.morePhotosSignedIn).toBe(false)
+  })
+
   it('shows the photos in the order the keeper dragged them into', async () => {
     const shown = await album({ access: 'public' })
     const first = await photo(shown.id, { access: 'public' })

@@ -76,21 +76,31 @@ export const readAlbums = async (
   return docs as Album[]
 }
 
+/** How many photos an album's page reads at a time. */
+export const ALBUM_PAGE_SIZE = 100
+
 /** One album and the photos of it the reader may see. */
 export type AlbumView = {
   album: Album
   /**
-   * Whether the album holds approved photos a signed-in reader might see
-   * and this one, signed out, does not. Their number is not said.
+   * Whether the album holds approved photos that a signed-in member could
+   * see and this reader, signed out, does not. Their number is not said.
    */
   morePhotosSignedIn: boolean
+  /** The first of the photos the reader may see, at most `limit`. */
   photos: AlbumPhoto[]
+  /** How many photos the reader may see in all. */
+  totalPhotos: number
 }
 
-/** An album by its slug, with its photos in order; nothing where the reader may not see it. */
+/**
+ * Returns an album by its slug, with its first `limit` photos in order;
+ * null where the reader may not see it.
+ */
 export const readAlbum = async (
   reader: AlbumReader,
   slug: string,
+  { limit = ALBUM_PAGE_SIZE }: { limit?: number } = {},
 ): Promise<AlbumView | null> => {
   const { payload, user } = reader
   const album = (await payload.findOne({
@@ -102,18 +112,18 @@ export const readAlbum = async (
   })) as Album | null
   if (!album) return null
 
-  const { docs: photos } = await payload.find({
+  const { docs: photos, totalDocs: totalPhotos } = await payload.find({
     collection: albumPhotosSlugOf({ payload }),
     ...asReader(reader),
     depth: 0,
-    limit: 1000,
-    pagination: false,
+    limit,
     ...(photoOrder(payload) ? { sort: photoOrder(payload) } : {}),
     where: { and: [{ album: { equals: album.id } }, ...approvedFor(reader)] },
   })
 
   let morePhotosSignedIn = false
   if (!user) {
+    // Audiences are left out: signing in alone does not show their photos.
     const { totalDocs } = await payload.count({
       collection: albumPhotosSlugOf({ payload }),
       overrideAccess: true,
@@ -121,12 +131,18 @@ export const readAlbum = async (
         and: [
           { album: { equals: album.id } },
           { 'review.status': { equals: 'approved' } },
+          { access: { in: ['public', 'member'] } },
         ],
       },
     })
-    morePhotosSignedIn = totalDocs > photos.length
+    morePhotosSignedIn = totalDocs > totalPhotos
   }
-  return { album, morePhotosSignedIn, photos: photos as AlbumPhoto[] }
+  return {
+    album,
+    morePhotosSignedIn,
+    photos: photos as AlbumPhoto[],
+    totalPhotos,
+  }
 }
 
 /**

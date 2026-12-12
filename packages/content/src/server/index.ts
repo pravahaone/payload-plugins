@@ -10,7 +10,12 @@ import { createRedirects } from './redirects'
 import { createSiteName } from './site-name'
 import { createSitemap } from './sitemap'
 
-export { albumAwaitsSignIn, readAlbum, readAlbums } from './albums'
+export {
+  ALBUM_PAGE_SIZE,
+  albumAwaitsSignIn,
+  readAlbum,
+  readAlbums,
+} from './albums'
 export { addressOfReference } from './redirects'
 export { getImageURL } from './generate-meta'
 export { mergeOpenGraph } from './merge-open-graph'
