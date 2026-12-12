@@ -22,6 +22,13 @@ vi.mock('@pravahaone/payload-messaging/server', () => ({
   smsConfigured: () => true,
 }))
 
+// No database: the lock and its transaction run the work as it stands.
+vi.mock('@pravahaone/shared/payload', async (original) => ({
+  ...(await original<typeof import('@pravahaone/shared/payload')>()),
+  lockRow: () => Promise.resolve(),
+  withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
+}))
+
 vi.mock('../src/auth/instance', () => ({
   authOf: () => ({ api: { sendPhoneNumberOTP } }),
 }))
@@ -34,6 +41,8 @@ vi.mock('../src/account/phones', () => ({
       { number: SECOND, verified: false },
     ]),
   normalizePhoneNumber: (value: string) => value,
+  // The site texts the United States and Canada alone.
+  textsReach: (value: string) => value.startsWith('+1'),
   updatePhoneRows: () => Promise.resolve([]),
 }))
 
@@ -86,6 +95,16 @@ describe('request-phone-verification', () => {
       expect(refused.body.refusal?.key).toBe('profile.refusals.invalidPhone')
     }
     expect(store.size).toBe(0)
+  })
+
+  it('refuses a number in a country the site does not text, before counting', async () => {
+    const refused = await ask({ number: '+882100000000' })
+    expect(refused.status).toBe(400)
+    expect(refused.body.refusal?.key).toBe(
+      'profile.refusals.phoneCountryNotTexted',
+    )
+    expect(store.size).toBe(0)
+    expect(sendPhoneNumberOTP).not.toHaveBeenCalled()
   })
 
   it('waits a full minute per account, whichever number is asked for', async () => {

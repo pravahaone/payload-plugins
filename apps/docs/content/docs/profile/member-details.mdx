@@ -26,6 +26,12 @@ primary is copied to `phoneNumber` and `phoneNumberVerified`. A six-digit
 code is texted through the messaging plugin's `sendSms`. Without an SMS
 gateway, phones cannot be verified.
 
+Texts go only to numbers in the countries `sms.countries` names, the site's
+own country by default: another number is refused with
+`phoneCountryNotTexted`, and a texted second-step code goes by email
+instead. Set the same list at your SMS provider. An account may ask for one
+code a minute and ten a day, counted one request at a time.
+
 A number is unique only once it is verified. Several accounts can hold it
 unverified. A number another account has verified gets no code, and is
 refused at verification (`profile.refusals.phoneVerifiedElsewhere`).

@@ -17,6 +17,7 @@ import {
   stampTermsAcceptance,
   type TermsVersionSource,
 } from './terms-acceptance'
+import { cancelResetOnSignIn } from './two-factor-reset'
 import { refuseSingleFactorSignIn } from './two-factor-sign-in'
 
 /** What the Better Auth options need at run time. */
@@ -86,6 +87,7 @@ export const authDatabaseHooks = ({
             getPayload,
             options,
           })
+          await cancelResetOnSignIn(session, route?.path, getPayload())
           await reconcileLocaleOnSignIn(session, getPayload())
           return undefined
         },
@@ -111,10 +113,12 @@ export const authDatabaseHooks = ({
             // The insert reports the conflict itself.
           }
 
-          // Only the email sign-up form asks for the tick; an account a
+          // The email sign-up and a link sent with the tick are refused
+          // without it (`refuseMagicLinkForUnknownAddress`); an account a
           // provider made accepts nothing, and the terms prompt asks it.
           const terms =
-            route?.path === '/sign-up/email'
+            route?.path === '/sign-up/email' ||
+            route?.path === '/magic-link/verify'
               ? await stampTermsAcceptance(
                   getPayload(),
                   currentTermsVersion,

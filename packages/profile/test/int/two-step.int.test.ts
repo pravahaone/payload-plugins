@@ -1,0 +1,1333 @@
+import { createHmac } from 'node:crypto'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+import { createPayloadRequest, getPayload, type Payload } from 'payload'
+
+import { messagingOptions } from '@pravahaone/payload-messaging/server'
+
+import config from '../../dev/payload.config'
+import { authOf, describeTwoFactorReset } from '../../src/auth'
+import { profileOptions, type ResolvedProfileOptions } from '../../src/options'
+
+/**
+ * Signing in and two-step verification against a real database: which
+ * second step a sign-in offers, which routes the mailbox alone opens, and
+ * how two-step is turned on, off and reset.
+ */
+
+let payload: Payload
+let sink: string
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  sink = mkdtempSync(join(tmpdir(), 'two-step-mail-'))
+  ;(messagingOptions(payload).mail as { sink?: string }).sink = sink
+})
+
+// Better Auth allows three two-factor requests in ten seconds per address,
+// and every request here comes from the same one.
+beforeEach(async () => {
+  await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+})
+
+afterAll(async () => {
+  await payload.db.destroy?.()
+})
+
+const BASE = 'http://localhost:3000/api/auth'
+
+/** The page a mailed reset link opens. */
+const RESET_PAGE = '/auth/two-factor-reset'
+
+/** The messages the sink holds for an address, oldest first. */
+const mailTo = (to: string): { subject: string; text: string }[] =>
+  readdirSync(sink)
+    .sort()
+    .map((file) => JSON.parse(readFileSync(join(sink, file), 'utf8')))
+    .filter((mail) => mail.to === to)
+
+/** The link to `path` in the newest message to an address that has one. */
+const linkIn = (to: string, path: string): URL => {
+  const texts = mailTo(to)
+    .map((mail) => mail.text)
+    .reverse()
+  const links = texts.flatMap((text) => text.match(/https?:\/\/\S+/g) ?? [])
+  return new URL(links.find((link) => link.includes(path))!)
+}
+
+/** Opens an emailed link to the auth routes. */
+const open = (link: URL): Promise<Response> =>
+  call(`${link.pathname.replace('/api/auth', '')}${link.search}`)
+
+/** The cookies to send next: `given`, with those the response set replacing theirs. */
+const cookiesOf = (response: Response, given = ''): string => {
+  const jar = new Map(
+    given
+      .split('; ')
+      .filter(Boolean)
+      .map((pair) => [pair.split('=')[0]!, pair] as const),
+  )
+  for (const each of response.headers.getSetCookie()) {
+    const pair = each.split(';')[0]!
+    jar.set(pair.split('=')[0]!, pair)
+  }
+  return [...jar.values()].join('; ')
+}
+
+const call = (
+  path: string,
+  body?: object,
+  cookie = '',
+  method = body ? 'POST' : 'GET',
+): Promise<Response> =>
+  authOf(payload).handler(
+    new Request(`${BASE}${path}`, {
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost:3000',
+        ...(cookie ? { cookie } : {}),
+      },
+      method,
+    }),
+  )
+
+/** The six-digit code an authenticator app shows now for a `totpURI`. */
+const totpCode = (uri: string): string => {
+  const secret = new URL(uri).searchParams.get('secret')!
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  let bits = ''
+  for (const char of secret.replace(/=+$/, '')) {
+    bits += alphabet.indexOf(char).toString(2).padStart(5, '0')
+  }
+  const key = Buffer.from(
+    bits.match(/.{8}/g)!.map((byte) => Number.parseInt(byte, 2)),
+  )
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)))
+  const hmac = createHmac('sha1', key).update(counter).digest()
+  const offset = hmac[hmac.length - 1]! & 0xf
+  return String((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0',
+  )
+}
+
+const PASSWORD = 'int-test-password-1'
+
+/** Runs `run` with the site's two-step settings changed, then puts them back. */
+const withTwoFactor = async (
+  settings: Partial<ResolvedProfileOptions['twoFactor']>,
+  run: () => Promise<void>,
+) => {
+  const twoFactor = profileOptions(payload).twoFactor
+  const before = { ...twoFactor }
+  Object.assign(twoFactor, settings)
+  try {
+    await run()
+  } finally {
+    Object.assign(twoFactor, before)
+  }
+}
+
+/** A member with a verified address and a password, signed in. */
+const member = async (prefix: string) => {
+  const email = `${prefix}-${Date.now().toString(36)}@example.test`
+  await call('/sign-up/email', {
+    acceptedTerms: true,
+    email,
+    name: 'Two Step',
+    password: PASSWORD,
+  })
+  const { id } = (
+    await payload.find({
+      collection: 'users',
+      depth: 0,
+      overrideAccess: true,
+      where: { email: { equals: email } },
+    })
+  ).docs[0]!
+  await payload.db.updateOne({
+    collection: 'users',
+    data: { emailVerified: true },
+    where: { id: { equals: id } },
+  })
+  const signedIn = await call('/sign-in/email', { email, password: PASSWORD })
+  return { cookie: cookiesOf(signedIn), email, id }
+}
+
+/** Sets up an authenticator app on a signed-in account; the session is replaced. */
+const addApp = async (cookie: string) => {
+  const enabled = await call(
+    '/two-factor/enable',
+    { password: PASSWORD },
+    cookie,
+  )
+  const { totpURI } = (await enabled.json()) as { totpURI: string }
+  const verified = await call(
+    '/two-factor/verify-totp',
+    { code: totpCode(totpURI) },
+    cookie,
+  )
+  expect(verified.status).toBe(200)
+  return { cookie: cookiesOf(verified, cookie), uri: totpURI }
+}
+
+describe('an account with an authenticator app', () => {
+  it('cannot be opened with the mailbox alone: no emailed code after a reset, and no emailed link', async () => {
+    const { cookie, email } = await member('app-holder')
+    await addApp(cookie)
+
+    // Whoever holds the mailbox sets a new password.
+    await call('/request-password-reset', { email, redirectTo: '/reset' })
+    const token = linkIn(email, '/reset-password/').pathname.split('/').at(-1)!
+    const newPassword = 'int-test-password-2'
+    expect((await call('/reset-password', { newPassword, token })).status).toBe(
+      200,
+    )
+
+    const signedIn = await call('/sign-in/email', {
+      email,
+      password: newPassword,
+    })
+    expect(await signedIn.json()).toMatchObject({
+      twoFactorMethods: ['totp'],
+      twoFactorRedirect: true,
+    })
+
+    const before = mailTo(email).length
+    const sent = await call('/two-factor/send-otp', {}, cookiesOf(signedIn))
+    expect(sent.status).toBe(403)
+    expect((await sent.json()).code).toBe('SIGN_IN_NEEDS_TWO_FACTORS')
+    expect(mailTo(email)).toHaveLength(before)
+
+    await call('/sign-in/magic-link', { callbackURL: '/', email })
+    const opened = await open(linkIn(email, '/magic-link/verify'))
+    expect(opened.status).toBe(302)
+    expect(opened.headers.get('location')).toContain(
+      'error=SIGN_IN_NEEDS_TWO_FACTORS',
+    )
+    expect(opened.headers.getSetCookie().join()).not.toContain('session_token=')
+  })
+
+  it('is offered the emailed code where it has neither, and the emailed link opens it', async () => {
+    const { cookie, email } = await member('code-holder')
+    expect(
+      (
+        await call(
+          '/two-factor/enable',
+          { method: 'otp', password: PASSWORD },
+          cookie,
+        )
+      ).status,
+    ).toBe(200)
+
+    const signedIn = await call('/sign-in/email', { email, password: PASSWORD })
+    expect(await signedIn.json()).toMatchObject({ twoFactorMethods: ['otp'] })
+    expect(
+      (await call('/two-factor/send-otp', {}, cookiesOf(signedIn))).status,
+    ).toBe(200)
+
+    await call('/sign-in/magic-link', { callbackURL: '/', email })
+    const opened = await open(linkIn(email, '/magic-link/verify'))
+    expect(opened.status).toBe(302)
+    expect(opened.headers.getSetCookie().join()).toContain('session_token=')
+  })
+  it('is offered its passkey alone where it has one, and is never sent a code', async () => {
+    const { cookie, email, id } = await member('passkey-holder')
+    await call(
+      '/two-factor/enable',
+      { method: 'otp', password: PASSWORD },
+      cookie,
+    )
+    await payload.create({
+      collection: 'passkeys',
+      data: {
+        backedUp: false,
+        counter: 0,
+        credentialID: `credential-${id}`,
+        deviceType: 'singleDevice',
+        publicKey: 'not-a-key',
+        user: id,
+      },
+      overrideAccess: true,
+    })
+
+    const signedIn = await call('/sign-in/email', { email, password: PASSWORD })
+    expect(await signedIn.json()).toMatchObject({
+      twoFactorMethods: ['passkey'],
+    })
+    expect(
+      (await call('/two-factor/send-otp', {}, cookiesOf(signedIn))).status,
+    ).toBe(403)
+  })
+  it('is asked for its passkey after a mailed password reset though two-step was never turned on', async () => {
+    const { email, id } = await member('passkey-only')
+    await payload.create({
+      collection: 'passkeys',
+      data: {
+        backedUp: false,
+        counter: 0,
+        credentialID: `credential-${id}`,
+        deviceType: 'singleDevice',
+        publicKey: 'not-a-key',
+        user: id,
+      },
+      overrideAccess: true,
+    })
+
+    // Whoever holds the mailbox sets a new password.
+    await call('/request-password-reset', { email, redirectTo: '/reset' })
+    const token = linkIn(email, '/reset-password/').pathname.split('/').at(-1)!
+    const newPassword = 'int-test-password-3'
+    expect((await call('/reset-password', { newPassword, token })).status).toBe(
+      200,
+    )
+
+    const signedIn = await call('/sign-in/email', {
+      email,
+      password: newPassword,
+    })
+    expect(await signedIn.json()).toMatchObject({
+      twoFactorMethods: ['passkey'],
+      twoFactorRedirect: true,
+    })
+    expect(signedIn.headers.getSetCookie().join()).not.toMatch(
+      /session_token=[^;]/,
+    )
+  })
+  it('is offered the emailed code, and opened by the emailed link, where the site keeps the fallback', async () => {
+    const { cookie, email } = await member('fallback')
+    await addApp(cookie)
+
+    await withTwoFactor({ emailAndTextFallback: true }, async () => {
+      const signedIn = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      expect(await signedIn.json()).toMatchObject({
+        twoFactorMethods: ['totp', 'otp'],
+      })
+      expect(
+        (await call('/two-factor/send-otp', {}, cookiesOf(signedIn))).status,
+      ).toBe(200)
+
+      await call('/sign-in/magic-link', { callbackURL: '/', email })
+      const opened = await open(linkIn(email, '/magic-link/verify'))
+      expect(opened.headers.getSetCookie().join()).toContain('session_token=')
+    })
+  })
+})
+
+/** The newest six-digit code mailed to an address. */
+const codeIn = (to: string): string =>
+  mailTo(to)
+    .map((mail) => mail.text.match(/\b\d{6}\b/)?.[0])
+    .filter(Boolean)
+    .at(-1)!
+
+describe('mandatory two-step verification', () => {
+  it('asks a new account for an emailed code at its first password sign-in, and refuses to turn it off', async () => {
+    await withTwoFactor({ mode: 'mandatory' }, async () => {
+      const email = `mandatory-${Date.now().toString(36)}@example.test`
+      await call('/sign-up/email', {
+        acceptedTerms: true,
+        email,
+        name: 'Mandatory',
+        password: PASSWORD,
+      })
+      const { id, twoFactorEnabled } = (
+        await payload.find({
+          collection: 'users',
+          depth: 0,
+          overrideAccess: true,
+          where: { email: { equals: email } },
+        })
+      ).docs[0] as { id: string; twoFactorEnabled?: boolean }
+      expect(twoFactorEnabled).toBe(true)
+      await payload.db.updateOne({
+        collection: 'users',
+        data: { emailVerified: true },
+        where: { id: { equals: id } },
+      })
+
+      const signedIn = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      expect(await signedIn.json()).toMatchObject({
+        twoFactorMethods: ['otp'],
+        twoFactorRedirect: true,
+      })
+      const pending = cookiesOf(signedIn)
+      expect((await call('/two-factor/send-otp', {}, pending)).status).toBe(200)
+      const verified = await call(
+        '/two-factor/verify-otp',
+        { code: codeIn(email) },
+        pending,
+      )
+      expect(verified.status).toBe(200)
+
+      const refused = await call(
+        '/two-factor/disable',
+        { password: PASSWORD },
+        cookiesOf(verified),
+      )
+      expect(refused.status).toBe(403)
+      expect((await refused.json()).code).toBe('TWO_FACTOR_REQUIRED')
+    })
+  })
+
+  it('turns it on for an account made before, at its next password sign-in', async () => {
+    const { email } = await member('before-mandatory')
+    await withTwoFactor({ mode: 'mandatory' }, async () => {
+      const signedIn = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      expect(await signedIn.json()).toMatchObject({
+        twoFactorMethods: ['otp'],
+        twoFactorRedirect: true,
+      })
+    })
+  })
+})
+
+describe('signing up', () => {
+  it('by password is refused without the terms tick, for a new address and a taken one alike', async () => {
+    const { email: taken } = await member('taken')
+    for (const email of [
+      `untaken-${Date.now().toString(36)}@example.test`,
+      taken,
+    ]) {
+      const refused = await call('/sign-up/email', {
+        email,
+        name: 'No Tick',
+        password: PASSWORD,
+      })
+      expect(refused.status, email).toBe(400)
+      expect((await refused.json()).code, email).toBe('TERMS_NOT_ACCEPTED')
+    }
+  })
+
+  it('by emailed link makes an account once the tick was sent, and it can add a passkey, an app and Google', async () => {
+    const email = `by-link-${Date.now().toString(36)}@example.test`
+
+    // Without the tick an unknown address is answered alike and mailed nothing.
+    const untick = await call('/sign-in/magic-link', {
+      callbackURL: '/',
+      email,
+    })
+    expect(await untick.json()).toEqual({ status: true })
+    expect(mailTo(email)).toHaveLength(0)
+
+    await call('/sign-in/magic-link', {
+      acceptedTerms: true,
+      callbackURL: '/',
+      email,
+    })
+    const opened = await open(linkIn(email, '/magic-link/verify'))
+    expect(opened.status).toBe(302)
+    const cookie = cookiesOf(opened)
+    const made = (
+      await payload.find({
+        collection: 'users',
+        depth: 0,
+        overrideAccess: true,
+        where: { email: { equals: email } },
+      })
+    ).docs[0] as { emailVerified?: boolean }
+    expect(made.emailVerified).toBe(true)
+
+    expect(
+      (await call('/passkey/generate-register-options', undefined, cookie))
+        .status,
+    ).toBe(200)
+    const app = await call('/two-factor/enable', {}, cookie)
+    expect(app.status).toBe(200)
+    expect((await app.json()).totpURI).toContain('otpauth://')
+    const google = await call(
+      '/link-social',
+      { callbackURL: '/', provider: 'google' },
+      cookie,
+    )
+    expect(google.status).toBe(200)
+    expect((await google.json()).url).toContain('accounts.google.com')
+  })
+})
+
+/** How many browsers, and pending challenges, Better Auth remembers for an account. */
+const remembered = async (id: number | string) =>
+  (
+    await payload.count({
+      collection: 'verifications',
+      overrideAccess: true,
+      where: { value: { equals: String(id) } },
+    })
+  ).totalDocs
+
+/** Signs in with the password and the app's code, remembering this browser. */
+const signInTrusted = async (email: string, uri: string) => {
+  const pending = await call('/sign-in/email', { email, password: PASSWORD })
+  const verified = await call(
+    '/two-factor/verify-totp',
+    { code: totpCode(uri), trustDevice: true },
+    cookiesOf(pending),
+  )
+  expect(verified.status).toBe(200)
+  return cookiesOf(verified)
+}
+
+describe('turning two-step verification off', () => {
+  it('is refused without a code, and with one it mails every address and forgets remembered browsers', async () => {
+    const { cookie, email, id } = await member('turns-off')
+    const { uri } = await addApp(cookie)
+    const session = await signInTrusted(email, uri)
+    expect(await remembered(id)).toBeGreaterThan(0)
+
+    const refused = await call(
+      '/two-factor/disable',
+      { password: PASSWORD },
+      session,
+    )
+    expect(refused.status).toBe(400)
+    expect((await refused.json()).code).toBe('TWO_FACTOR_CODE_NEEDED')
+
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+    const turnedOff = await call(
+      '/two-factor/disable',
+      { code: totpCode(uri), password: PASSWORD },
+      session,
+    )
+    expect(turnedOff.status).toBe(200)
+    expect(mailTo(email).at(-1)?.subject).toBe(
+      'Two-step verification was turned off',
+    )
+    expect(await remembered(id)).toBe(0)
+  })
+})
+
+describe('remembered browsers', () => {
+  it('are forgotten by a password reset and by signing out everywhere', async () => {
+    const { cookie, email, id } = await member('forgets')
+    const { uri } = await addApp(cookie)
+
+    await signInTrusted(email, uri)
+    expect(await remembered(id)).toBeGreaterThan(0)
+    await call('/request-password-reset', { email, redirectTo: '/reset' })
+    const token = linkIn(email, '/reset-password/').pathname.split('/').at(-1)!
+    await call('/reset-password', { newPassword: PASSWORD, token })
+    expect(await remembered(id)).toBe(0)
+
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+    const session = await signInTrusted(email, uri)
+    expect(await remembered(id)).toBeGreaterThan(0)
+    expect((await call('/revoke-sessions', {}, session)).status).toBe(200)
+    expect(await remembered(id)).toBe(0)
+  })
+})
+
+describe('the owner of an account', () => {
+  it('is mailed when backup codes are renewed and when a passkey is removed', async () => {
+    const { email, id, ...signedIn } = await member('notified')
+    const { cookie } = await addApp(signedIn.cookie)
+    expect(
+      (
+        await call(
+          '/two-factor/generate-backup-codes',
+          { password: PASSWORD },
+          cookie,
+        )
+      ).status,
+    ).toBe(200)
+    expect(mailTo(email).at(-1)?.subject).toBe(
+      'New backup codes were made for your account',
+    )
+
+    const passkey = await payload.create({
+      collection: 'passkeys',
+      data: {
+        backedUp: false,
+        counter: 0,
+        credentialID: `removed-${id}`,
+        deviceType: 'singleDevice',
+        publicKey: 'not-a-key',
+        user: id,
+      },
+      overrideAccess: true,
+    })
+    expect(
+      (await call('/passkey/delete-passkey', { id: passkey.id }, cookie))
+        .status,
+    ).toBe(200)
+    expect(mailTo(email).at(-1)?.subject).toBe(
+      'A passkey was removed from your account',
+    )
+  })
+})
+
+describe('a reset of a lost authenticator app', () => {
+  const DAY = 24 * 60 * 60 * 1000
+
+  /** An account with an app, its reset asked for midway through a sign-in. */
+  const asked = async (prefix: string) => {
+    const { cookie, email, id } = await member(prefix)
+    const { uri } = await addApp(cookie)
+    const pending = await call('/sign-in/email', { email, password: PASSWORD })
+    expect(
+      (await call('/two-factor/reset', {}, cookiesOf(pending))).status,
+    ).toBe(200)
+    return { email, id, link: linkIn(email, RESET_PAGE), uri }
+  }
+
+  /** Presses the button on the page a mailed link opens: posts its token. */
+  const outcome = async (link: URL, cookie = '') => {
+    const pressed = await call(
+      '/two-factor/reset',
+      {
+        token: link.searchParams.get('token'),
+        ...(link.searchParams.get('cancel') ? { cancel: '1' } : {}),
+      },
+      cookie,
+    )
+    return new URL(pressed.headers.get('location')!).searchParams.get('error')
+  }
+
+  const state = async (id: number | string) =>
+    (await payload.db.findOne({
+      collection: 'users',
+      select: { twoFactorEnabled: true, twoFactorResetAt: true },
+      where: { id: { equals: id } },
+    })) as { twoFactorEnabled?: boolean; twoFactorResetAt?: null | string }
+
+  const pastTheWait = (id: number | string) =>
+    payload.db.updateOne({
+      collection: 'users',
+      data: {
+        twoFactorResetAt: new Date(Date.now() - 8 * DAY).toISOString(),
+      },
+      where: { id: { equals: id } },
+    })
+
+  it('waits 7 days, then removes the app after a fresh password sign-in and turns two-step off', async () => {
+    const { email, id, link } = await asked('reset-voluntary')
+
+    expect(await outcome(link)).toBe('TWO_FACTOR_RESET_STARTED')
+    expect((await state(id)).twoFactorResetAt).toBeTruthy()
+    expect(mailTo(email).at(-1)?.subject).toBe(
+      'A reset of two-step verification was started',
+    )
+    expect(await outcome(link)).toBe('TWO_FACTOR_RESET_WAITING')
+
+    await pastTheWait(id)
+    expect(await outcome(link)).toBe('TWO_FACTOR_RESET_SIGN_IN')
+    const pending = await call('/sign-in/email', { email, password: PASSWORD })
+    expect(await outcome(link, cookiesOf(pending))).toBe(
+      'TWO_FACTOR_RESET_DONE',
+    )
+
+    expect(await state(id)).toMatchObject({
+      twoFactorEnabled: false,
+      twoFactorResetAt: null,
+    })
+    const { totalDocs: apps } = await payload.count({
+      collection: 'twoFactors',
+      overrideAccess: true,
+      where: { user: { equals: id } },
+    })
+    expect(apps).toBe(0)
+    const journal = await payload.find({
+      collection: 'user-journal',
+      overrideAccess: true,
+      where: { user: { equals: id } },
+    })
+    expect(journal.docs.map((entry) => entry.event)).toContain(
+      'two-factor-reset',
+    )
+  })
+
+  it('leaves the emailed code in mandatory mode', async () => {
+    const { email, id, link } = await asked('reset-mandatory')
+    await withTwoFactor({ mode: 'mandatory' }, async () => {
+      await outcome(link)
+      await pastTheWait(id)
+      const pending = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      expect(await outcome(link, cookiesOf(pending))).toBe(
+        'TWO_FACTOR_RESET_DONE',
+      )
+      expect((await state(id)).twoFactorEnabled).toBe(true)
+      const signedIn = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      expect(await signedIn.json()).toMatchObject({ twoFactorMethods: ['otp'] })
+    })
+  })
+
+  it('is cancelled by a sign-in that passes the second step, and by its cancel link', async () => {
+    const first = await asked('reset-cancelled')
+    await outcome(first.link)
+    const pending = await call('/sign-in/email', {
+      email: first.email,
+      password: PASSWORD,
+    })
+    await call(
+      '/two-factor/verify-totp',
+      { code: totpCode(first.uri) },
+      cookiesOf(pending),
+    )
+    expect((await state(first.id)).twoFactorResetAt ?? null).toBeNull()
+    expect(await outcome(first.link)).toBe('TWO_FACTOR_RESET_INVALID')
+
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+    const second = await asked('reset-cancel-link')
+    await outcome(second.link)
+    const cancel = new URL(second.link)
+    cancel.searchParams.set('cancel', '1')
+    expect(await outcome(cancel)).toBe('TWO_FACTOR_RESET_CANCELLED')
+    expect((await state(second.id)).twoFactorResetAt ?? null).toBeNull()
+  })
+
+  it('is cancelled by staff clearing it, and its mailed link does not start it again', async () => {
+    const staff = (await payload.create({
+      collection: 'users',
+      data: {
+        email: `reset-staff-${Date.now().toString(36)}@staff.example`,
+        name: 'Staff',
+        password: PASSWORD,
+      } as never,
+      overrideAccess: true,
+    })) as { id: string }
+    const { id, link } = await asked('reset-staff-cancel')
+    await outcome(link)
+    expect((await state(id)).twoFactorResetAt).toBeTruthy()
+    await payload.update({
+      collection: 'users',
+      data: { twoFactorResetAt: null } as never,
+      id,
+      overrideAccess: false,
+      user: { ...staff, collection: 'users' } as never,
+    })
+    expect((await state(id)).twoFactorResetAt ?? null).toBeNull()
+    expect(await outcome(link)).toBe('TWO_FACTOR_RESET_INVALID')
+    expect((await state(id)).twoFactorResetAt ?? null).toBeNull()
+  })
+
+  // Mail gateways fetch every link in a message before the reader sees it,
+  // so a GET of the reset route must change nothing.
+  describe('changes nothing on a GET', () => {
+    /** A GET of the reset route for the mailed token, as a scanner sends. */
+    const fetched = async (link: URL, { cancel = false, cookie = '' } = {}) => {
+      await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+      const token = link.searchParams.get('token')!
+      const answer = await call(
+        `/two-factor/reset?token=${token}${cancel ? '&cancel=1' : ''}`,
+        undefined,
+        cookie,
+      )
+      expect(answer.status).not.toBe(429)
+      return answer
+    }
+
+    it('does not start the wait or mail anyone', async () => {
+      const { email, id, link } = await asked('reset-get-start')
+      const sent = mailTo(email).length
+      await fetched(link)
+      expect((await state(id)).twoFactorResetAt ?? null).toBeNull()
+      expect(mailTo(email)).toHaveLength(sent)
+    })
+
+    it('sends a link mailed when it pointed at the route on to the page', async () => {
+      const { link } = await asked('reset-get-redirect')
+      const token = link.searchParams.get('token')!
+      const answer = await fetched(link, { cancel: true })
+      const page = new URL(answer.headers.get('location')!)
+      expect(page.pathname).toMatch(/^\/[a-z]{2}\/auth\/two-factor-reset$/)
+      expect(page.searchParams.get('token')).toBe(token)
+      expect(page.searchParams.get('cancel')).toBe('1')
+    })
+
+    it('does not cancel a started reset', async () => {
+      const { id, link } = await asked('reset-get-cancel')
+      await pastTheWait(id)
+      await fetched(link, { cancel: true })
+      expect((await state(id)).twoFactorResetAt).toBeTruthy()
+    })
+
+    it('does not remove the app once the wait is over', async () => {
+      const { email, id, link } = await asked('reset-get-remove')
+      await pastTheWait(id)
+      const pending = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      await fetched(link, { cookie: cookiesOf(pending) })
+      expect((await state(id)).twoFactorEnabled).toBe(true)
+      const { totalDocs: apps } = await payload.count({
+        collection: 'twoFactors',
+        overrideAccess: true,
+        where: { user: { equals: id } },
+      })
+      expect(apps).toBe(1)
+    })
+  })
+
+  it('is asked for with a POST that has no body, as the second-step page sends', async () => {
+    const { cookie, email } = await member('reset-no-body')
+    await addApp(cookie)
+    const pending = await call('/sign-in/email', { email, password: PASSWORD })
+    const sent = mailTo(email).length
+    const asking = await call(
+      '/two-factor/reset',
+      undefined,
+      cookiesOf(pending),
+      'POST',
+    )
+    expect(asking.status).toBe(200)
+    expect(mailTo(email)).toHaveLength(sent + 1)
+    expect(mailTo(email).at(-1)?.subject).toBe('Reset two-step verification')
+  })
+
+  it('mails links to the page, never to the route', async () => {
+    const { email, id, link } = await asked('reset-page-links')
+    expect(link.pathname).toMatch(/^\/[a-z]{2}\/auth\/two-factor-reset$/)
+    expect(link.searchParams.get('cancel')).toBeNull()
+
+    expect(await outcome(link)).toBe('TWO_FACTOR_RESET_STARTED')
+    const cancel = linkIn(email, RESET_PAGE)
+    expect(cancel.pathname).toBe(link.pathname)
+    expect(cancel.searchParams.get('token')).toBe(
+      link.searchParams.get('token'),
+    )
+    expect(cancel.searchParams.get('cancel')).toBe('1')
+    expect(mailTo(email).at(-1)?.text).not.toContain('/api/auth/')
+
+    expect(await outcome(cancel)).toBe('TWO_FACTOR_RESET_CANCELLED')
+    expect((await state(id)).twoFactorResetAt ?? null).toBeNull()
+  })
+
+  it("takes the page's form, posted with the sign-in's cookie", async () => {
+    const { email, id, link } = await asked('reset-form')
+    /** Posts the page's form as a browser does. */
+    const submit = (cookie = '') =>
+      authOf(payload).handler(
+        new Request(`${BASE}/two-factor/reset`, {
+          body: new URLSearchParams({
+            token: link.searchParams.get('token')!,
+          }).toString(),
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            origin: 'http://localhost:3000',
+            ...(cookie ? { cookie } : {}),
+          },
+          method: 'POST',
+        }),
+      )
+    const located = (answer: Response) =>
+      new URL(answer.headers.get('location')!).searchParams.get('error')
+
+    expect(located(await submit())).toBe('TWO_FACTOR_RESET_STARTED')
+    await pastTheWait(id)
+    const pending = await call('/sign-in/email', { email, password: PASSWORD })
+    expect(located(await submit(cookiesOf(pending)))).toBe(
+      'TWO_FACTOR_RESET_DONE',
+    )
+    expect((await state(id)).twoFactorEnabled).toBe(false)
+  })
+
+  it('tells its page what the press would do, and nothing for a made-up token', async () => {
+    const { link } = await asked('reset-described')
+    const token = link.searchParams.get('token')!
+
+    expect(await describeTwoFactorReset(payload, 'made-up')).toBeUndefined()
+    expect(await describeTwoFactorReset(payload, token)).toEqual({
+      action: `${payload.config.serverURL}/api/auth/two-factor/reset`,
+      days: 7,
+      started: false,
+    })
+    await outcome(link)
+    expect(await describeTwoFactorReset(payload, token)).toMatchObject({
+      started: true,
+    })
+  })
+})
+
+describe('staff', () => {
+  it('cannot turn off two-step verification for someone, delete their app, or start their reset', async () => {
+    const staff = (await payload.create({
+      collection: 'users',
+      data: {
+        email: `two-step-staff-${Date.now().toString(36)}@staff.example`,
+        name: 'Staff',
+        password: PASSWORD,
+      } as never,
+      overrideAccess: true,
+    })) as { id: string }
+    const asStaff = {
+      overrideAccess: false,
+      user: { ...staff, collection: 'users', email: 'x@staff.example' },
+    } as unknown as { overrideAccess: false; user: never }
+    const { cookie, id } = await member('guarded')
+    await addApp(cookie)
+
+    await payload.update({
+      collection: 'users',
+      data: {
+        twoFactorEnabled: false,
+        twoFactorResetAt: new Date().toISOString(),
+      } as never,
+      id,
+      ...asStaff,
+    })
+    const after = (await payload.db.findOne({
+      collection: 'users',
+      select: { twoFactorEnabled: true, twoFactorResetAt: true },
+      where: { id: { equals: id } },
+    })) as { twoFactorEnabled?: boolean; twoFactorResetAt?: null | string }
+    expect(after.twoFactorEnabled).toBe(true)
+    expect(after.twoFactorResetAt ?? null).toBeNull()
+
+    await expect(
+      payload.delete({
+        collection: 'twoFactors',
+        where: { user: { equals: id } },
+        ...asStaff,
+      }),
+    ).rejects.toThrow()
+    const { totalDocs } = await payload.count({
+      collection: 'twoFactors',
+      overrideAccess: true,
+      where: { user: { equals: id } },
+    })
+    expect(totalDocs).toBe(1)
+  })
+})
+
+describe('phone verification', () => {
+  it('counts parallel requests one after another, so one code leaves', async () => {
+    const { id } = await member('parallel-texts')
+    await payload.update({
+      collection: 'users',
+      data: { phones: [{ number: '+13125550199' }] } as never,
+      id,
+      overrideAccess: true,
+    })
+    const texts: string[] = []
+    const site = payload as unknown as {
+      sendSMS?: (message: { to: string }) => Promise<void>
+    }
+    site.sendSMS = async ({ to }) => {
+      texts.push(to)
+    }
+    try {
+      const endpoint = (payload.collections.users!.config.endpoints || []).find(
+        (candidate) => candidate.path === '/request-phone-verification',
+      )!
+      const ask = async () => {
+        const req = await createPayloadRequest({ payload })
+        Object.assign(req, {
+          data: { number: '+13125550199' },
+          user: { collection: 'users', id },
+        })
+        return ((await endpoint.handler(req)) as Response).status
+      }
+      const statuses = await Promise.all([ask(), ask(), ask(), ask(), ask()])
+      expect(statuses.filter((status) => status === 200)).toHaveLength(1)
+      expect(texts).toHaveLength(1)
+    } finally {
+      delete site.sendSMS
+    }
+  })
+})
+
+describe('closing an account with two-step on', () => {
+  it('locks after five wrong codes for an account with no password, as for one with a password', async () => {
+    const email = `no-password-${Date.now().toString(36)}@example.test`
+    await call('/sign-in/magic-link', {
+      acceptedTerms: true,
+      callbackURL: '/',
+      email,
+    })
+    const cookie = cookiesOf(await open(linkIn(email, '/magic-link/verify')))
+    const enabled = await call('/two-factor/enable', { method: 'otp' }, cookie)
+    expect(enabled.status).toBe(200)
+    const session = cookiesOf(enabled, cookie)
+    const person = (
+      await payload.find({
+        collection: 'users',
+        depth: 0,
+        overrideAccess: true,
+        where: { email: { equals: email } },
+      })
+    ).docs[0]!
+    const endpoint = (payload.collections.users!.config.endpoints || []).find(
+      (candidate) => candidate.path === '/request-account-deletion',
+    )!
+    const close = async () => {
+      const req = await createPayloadRequest({ payload })
+      Object.assign(req, {
+        data: { code: '000000', method: 'totp' },
+        headers: new Headers({ cookie: session }),
+        user: { ...person, collection: 'users', twoFactorEnabled: true },
+      })
+      return ((await endpoint.handler(req)) as Response).status
+    }
+    for (let wrong = 0; wrong < 5; wrong += 1) {
+      expect(await close()).toBe(400)
+    }
+    expect(await close()).toBe(429)
+  })
+})
+
+describe('a second-step code before a sensitive change', () => {
+  /** The statuses closing the account, then turning two-step off, answer. */
+  const bothAnswer = async (
+    { cookie, id }: { cookie: string; id: number | string },
+    body: () => Promise<{ code: string; method: string }>,
+  ): Promise<number[]> => {
+    const endpoint = (payload.collections.users!.config.endpoints || []).find(
+      (candidate) => candidate.path === '/request-account-deletion',
+    )!
+    const person = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id,
+      overrideAccess: true,
+    })
+    const req = await createPayloadRequest({ payload })
+    Object.assign(req, {
+      data: { ...(await body()), password: PASSWORD },
+      headers: new Headers({ cookie }),
+      user: { ...person, collection: 'users' },
+    })
+    const closing = ((await endpoint.handler(req)) as Response).status
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+    const turningOff = await call(
+      '/two-factor/disable',
+      { ...(await body()), password: PASSWORD },
+      cookie,
+    )
+    return [closing, turningOff.status]
+  }
+
+  /** Sends an emailed code to a signed-in account and reads it from the mail. */
+  const emailedCode = async (email: string, cookie: string) => {
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+    expect((await call('/two-factor/send-otp', {}, cookie)).status).toBe(200)
+    return mailTo(email)
+      .at(-1)!
+      .text.match(/\b(\d{6})\b/)![1]!
+  }
+
+  it('is taken alike by closing the account and turning two-step off', async () => {
+    const pasted = await member('pasted-code')
+    const app = await addApp(pasted.cookie)
+    expect(
+      await bothAnswer({ cookie: app.cookie, id: pasted.id }, async () => ({
+        code: ` ${totpCode(app.uri)} `,
+        method: 'totp',
+      })),
+    ).toEqual([200, 200])
+
+    await withTwoFactor({ emailAndTextFallback: true }, async () => {
+      const mailed = await member('fallback-code')
+      const { cookie } = await addApp(mailed.cookie)
+      expect(
+        await bothAnswer({ cookie, id: mailed.id }, async () => ({
+          code: await emailedCode(mailed.email, cookie),
+          method: 'otp',
+        })),
+      ).toEqual([200, 200])
+    })
+
+    // An app that was never confirmed is not a way to pass the check, and
+    // the check does not confirm it.
+    const half = await member('unconfirmed-app')
+    const otp = await call(
+      '/two-factor/enable',
+      { method: 'otp', password: PASSWORD },
+      half.cookie,
+    )
+    const cookie = cookiesOf(otp, half.cookie)
+    const started = await call(
+      '/two-factor/enable',
+      { password: PASSWORD },
+      cookie,
+    )
+    const { totpURI } = (await started.json()) as { totpURI: string }
+    expect(
+      await bothAnswer({ cookie, id: half.id }, async () => ({
+        code: totpCode(totpURI),
+        method: 'totp',
+      })),
+    ).toEqual([400, 400])
+    const { totalDocs } = await payload.count({
+      collection: 'twoFactors',
+      overrideAccess: true,
+      where: {
+        and: [{ user: { equals: half.id } }, { verified: { equals: true } }],
+      },
+    })
+    expect(totalDocs).toBe(0)
+  })
+
+  it('by email is refused to an account with an app, where the site keeps no fallback', async () => {
+    const { cookie: signedIn, id } = await member('no-fallback')
+    const { cookie } = await addApp(signedIn)
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+    expect((await call('/two-factor/send-otp', {}, cookie)).status).toBe(403)
+    expect(
+      await bothAnswer({ cookie, id }, async () => ({
+        code: '123456',
+        method: 'otp',
+      })),
+    ).toEqual([400, 400])
+  })
+})
+
+describe('a texted second-step code', () => {
+  it('counts against the daily texts of the account, and goes by email once they are spent', async () => {
+    const { cookie, email, id } = await member('texted-code')
+    await call(
+      '/two-factor/enable',
+      { method: 'otp', password: PASSWORD },
+      cookie,
+    )
+    await payload.db.updateOne({
+      collection: 'users',
+      data: {
+        phoneNumber: '+13125550177',
+        phoneNumberVerified: true,
+        twoFactorOtpChannel: 'sms',
+      },
+      where: { id: { equals: id } },
+    })
+    const texts: string[] = []
+    const site = payload as unknown as {
+      sendSMS?: (message: { to: string }) => Promise<void>
+    }
+    site.sendSMS = async ({ to }) => {
+      texts.push(to)
+    }
+    const key = `profile:phone-otp:${id}`
+    const askCode = async () => {
+      const pending = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      await call('/two-factor/send-otp', {}, cookiesOf(pending))
+    }
+    try {
+      await askCode()
+      expect(texts).toHaveLength(1)
+      expect(
+        ((await payload.kv.get(key)) as { count: number } | null)?.count,
+      ).toBe(1)
+
+      await payload.kv.set(key, { at: 0, count: 10, since: Date.now() })
+      await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+      const mailed = mailTo(email).length
+      await askCode()
+      expect(texts).toHaveLength(1)
+      expect(mailTo(email).length).toBe(mailed + 1)
+    } finally {
+      delete site.sendSMS
+    }
+  })
+})
+
+describe('an account with a passkey and an app', () => {
+  it('is offered both, passkey first, and its app code signs in', async () => {
+    const { cookie, email, id } = await member('passkey-and-app')
+    const { uri } = await addApp(cookie)
+    await payload.create({
+      collection: 'passkeys',
+      data: {
+        backedUp: false,
+        counter: 0,
+        credentialID: `both-${id}`,
+        deviceType: 'singleDevice',
+        publicKey: 'not-a-key',
+        user: id,
+      },
+      overrideAccess: true,
+    })
+    const pending = await call('/sign-in/email', { email, password: PASSWORD })
+    expect(await pending.json()).toMatchObject({
+      twoFactorMethods: ['passkey', 'totp'],
+    })
+    expect(
+      (await call('/two-factor/send-otp', {}, cookiesOf(pending))).status,
+    ).toBe(403)
+    const verified = await call(
+      '/two-factor/verify-totp',
+      { code: totpCode(uri) },
+      cookiesOf(pending),
+    )
+    expect(verified.status).toBe(200)
+  })
+})
+
+describe('replacing the app in mandatory mode', () => {
+  it('takes the password and a current code, and leaves one secret: the new one', async () => {
+    const { email, id, ...signedIn } = await member('replaces-app')
+    const { cookie, uri } = await addApp(signedIn.cookie)
+    await withTwoFactor({ mode: 'mandatory' }, async () => {
+      const refused = await call(
+        '/two-factor/enable',
+        { password: PASSWORD },
+        cookie,
+      )
+      expect(refused.status).toBe(400)
+      expect((await refused.json()).code).toBe('TWO_FACTOR_CODE_NEEDED')
+
+      const enabled = await call(
+        '/two-factor/enable',
+        { code: totpCode(uri), password: PASSWORD },
+        cookie,
+      )
+      expect(enabled.status).toBe(200)
+      const { totpURI } = (await enabled.json()) as { totpURI: string }
+      expect(totpURI).not.toBe(uri)
+      await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+      expect(
+        (
+          await call(
+            '/two-factor/verify-totp',
+            { code: totpCode(totpURI) },
+            cookie,
+          )
+        ).status,
+      ).toBe(200)
+
+      const { totalDocs } = await payload.count({
+        collection: 'twoFactors',
+        overrideAccess: true,
+        where: { user: { equals: id } },
+      })
+      expect(totalDocs).toBe(1)
+      const pending = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      expect(
+        (
+          await call(
+            '/two-factor/verify-totp',
+            { code: totpCode(uri) },
+            cookiesOf(pending),
+          )
+        ).status,
+      ).not.toBe(200)
+    })
+  })
+})
+
+describe('the account page', () => {
+  it('is told by /users/me whether the site keeps two-step on for everyone', async () => {
+    const hooks = payload.collections.users!.config.hooks.afterMe ?? []
+    const me = async () => {
+      let response: unknown = {
+        user: { email: 'me@example.test', id: 'none', twoFactorEnabled: false },
+      }
+      for (const hook of hooks) {
+        response = await hook({ req: { payload }, response } as never)
+      }
+      return (response as { user: { twoFactorMandatory?: boolean } }).user
+    }
+    expect((await me()).twoFactorMandatory).toBe(false)
+    await withTwoFactor({ mode: 'mandatory' }, async () => {
+      expect((await me()).twoFactorMandatory).toBe(true)
+    })
+  })
+})
+
+describe('texted second-step codes asked in parallel', () => {
+  it('are counted one after another, so the last of the day is sent once', async () => {
+    const { cookie, email, id } = await member('parallel-codes')
+    await call(
+      '/two-factor/enable',
+      { method: 'otp', password: PASSWORD },
+      cookie,
+    )
+    await payload.db.updateOne({
+      collection: 'users',
+      data: {
+        phoneNumber: '+13125550188',
+        phoneNumberVerified: true,
+        twoFactorOtpChannel: 'sms',
+      },
+      where: { id: { equals: id } },
+    })
+    const texts: string[] = []
+    const site = payload as unknown as {
+      sendSMS?: (message: { to: string }) => Promise<void>
+    }
+    site.sendSMS = async ({ to }) => {
+      texts.push(to)
+    }
+    try {
+      const pendings: string[] = []
+      for (let each = 0; each < 3; each += 1) {
+        pendings.push(
+          cookiesOf(
+            await call('/sign-in/email', { email, password: PASSWORD }),
+          ),
+        )
+      }
+      await payload.kv.set(`profile:phone-otp:${id}`, {
+        at: 0,
+        count: 9,
+        since: Date.now(),
+      })
+      await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+      // A slow read of the count, so the three requests overlap on any
+      // machine: unguarded, each reads nine and each sends.
+      const kv = payload.kv as { get: (key: string) => Promise<unknown> }
+      const read = kv.get.bind(kv)
+      kv.get = async (key) => {
+        const value = await read(key)
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        return value
+      }
+      try {
+        await Promise.all(
+          pendings.map((pending) => call('/two-factor/send-otp', {}, pending)),
+        )
+      } finally {
+        kv.get = read
+      }
+      expect(texts).toHaveLength(1)
+    } finally {
+      delete site.sendSMS
+    }
+  })
+})
+
+describe('the reset mail', () => {
+  it("names the day the app can be removed in the reader's language", async () => {
+    const { email, id, link } = await (async () => {
+      const { cookie, email, id } = await member('reset-date')
+      await addApp(cookie)
+      const pending = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      await call('/two-factor/reset', {}, cookiesOf(pending))
+      return { email, id, link: linkIn(email, RESET_PAGE) }
+    })()
+    expect(id).toBeTruthy()
+    await call('/two-factor/reset', {
+      token: link.searchParams.get('token'),
+    })
+    const text = mailTo(email).at(-1)?.text ?? ''
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/)
+    expect(text).toMatch(/[A-Z][a-z]+ \d{1,2}, \d{4}/)
+  })
+})

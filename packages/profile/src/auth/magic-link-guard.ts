@@ -1,15 +1,17 @@
-import { createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 
 import type { BasePayload } from 'payload'
 
 import { HELD_ADDRESS_DOORS, tellHeldAddress } from './closed-account-notice'
 
+const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
+
 /**
- * `/sign-in/magic-link` mails no address that belongs to nobody. Better
- * Auth's route mails any `email` and only checks `disableSignUp` at verify;
- * this answers an unknown address with the route's own `{ status: true }`
- * and sends nothing, as `/email-otp/send-verification-otp` does, so the
- * answer never says whether an address has an account.
+ * Returns Better Auth middleware that requires the terms checkbox
+ * (`acceptedTerms: true`) on a sign-up: an email sign-up over HTTP is refused
+ * without it, before any lookup. A link to an unknown address is a sign-up
+ * too, answered `{ status: true }` with nothing sent unless it carries the
+ * checkbox, so no answer says whether an address has an account.
  */
 export const refuseMagicLinkForUnknownAddress = (
   getPayload: () => BasePayload,
@@ -20,24 +22,30 @@ export const refuseMagicLinkForUnknownAddress = (
         ? ctx.body.email.trim().toLowerCase()
         : ''
 
-    // An address a closed or another account holds is told by mail why. Here,
-    // since a plugin's hook would run after the refusal below; in the
-    // background where the site runs one, as Better Auth sends its own mail.
+    // An address a closed or another account holds is told by mail why, here,
+    // before the refusal below.
     if (email && HELD_ADDRESS_DOORS.has(ctx.path ?? '')) {
       await ctx.context.runInBackgroundOrAwait(
         tellHeldAddress(getPayload(), email),
       )
     }
 
+    const accepted = ctx.body?.acceptedTerms === true
+    // The app's own `auth.api` calls are trusted, as `payload.create` is.
+    if (ctx.path === '/sign-up/email' && ctx.request && !accepted) {
+      throw new APIError('BAD_REQUEST', {
+        code: TERMS_NOT_ACCEPTED_CODE,
+        message: TERMS_NOT_ACCEPTED_CODE,
+      })
+    }
+
     if (ctx.path !== '/sign-in/magic-link') return
 
-    // A malformed request falls through to the route's own validation; a 400
-    // there says nothing about any account.
     if (!email) return
 
     const existing = await ctx.context.internalAdapter.findUserByEmail(email)
 
-    if (existing?.user) return
+    if (existing?.user || accepted) return
 
     return ctx.json({ status: true })
   })

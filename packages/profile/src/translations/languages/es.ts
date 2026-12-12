@@ -84,6 +84,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     journalEventErased: 'Datos suprimidos',
     journalEventErasureRequested: 'Supresión solicitada (art. 17)',
     journalEventErasureWarned: 'Aviso de supresión enviado',
+    journalEventTwoFactorReset: 'Verificación en dos pasos restablecida',
+    twoFactorResetAtDescription:
+      'Cuándo se inició el restablecimiento de una aplicación de autenticación perdida. Se elimina 7 días después, salvo que el miembro inicie sesión con ella o lo cancele. Vacía este campo para cancelar el restablecimiento.',
     journalEventMemorialized: 'Convertida en cuenta conmemorativa',
     journalEventOther: 'Otro',
     journalEventPhoneChanged: 'Número de teléfono principal cambiado',

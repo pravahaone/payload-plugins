@@ -1,16 +1,25 @@
-import type { Endpoint } from 'payload'
+import {
+  createPayloadRequest,
+  type BasePayload,
+  type Endpoint,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 
 import { smsConfigured } from '@pravahaone/payload-messaging/server'
 import {
+  lockRow,
   readJsonBody,
   refusalResponse,
   signInRequired,
+  withTransaction,
 } from '@pravahaone/shared/payload'
 
 import {
   findPhoneOwner,
   listPhoneRows,
   normalizePhoneNumber,
+  textsReach,
   updatePhoneRows,
 } from '../../account/phones'
 import { authOf } from '../../auth/instance'
@@ -54,6 +63,50 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** The account's last send, and how many since the day's first. */
 type PhoneOtpSends = { at: number; count: number; since: number }
 
+/**
+ * Takes one of the account's daily texts, read and written under a lock on
+ * its row so parallel requests are counted one after another: the reason it
+ * may not (a code a minute ago, when `cooldown` is asked, or the day's cap),
+ * or undefined once it is counted. Counted alike whether or not a text
+ * leaves, so the limits say nothing about who holds the number.
+ */
+const takeText = (
+  req: PayloadRequest,
+  userId: number | string,
+  cooldown: boolean,
+): Promise<undefined | { retryAfterMs?: number }> =>
+  withTransaction(req, async () => {
+    await lockRow(req, { collection: 'users', id: userId })
+    const sendsKey = `profile:phone-otp:${userId}`
+    const now = Date.now()
+    const last = await req.payload.kv.get<PhoneOtpSends>(sendsKey)
+    const sameDay = last !== null && now - last.since < DAY_MS
+    if (cooldown && last && now - last.at < PHONE_OTP_COOLDOWN_MS) {
+      return { retryAfterMs: PHONE_OTP_COOLDOWN_MS - (now - last.at) }
+    }
+    if (sameDay && last.count >= PHONE_OTP_DAILY_CAP) return {}
+    await req.payload.kv.set(sendsKey, {
+      at: now,
+      count: sameDay ? last.count + 1 : 1,
+      since: sameDay ? last.since : now,
+    })
+    return undefined
+  })
+
+/**
+ * Counts a texted second-step code against the account's daily texts, the
+ * count phone verification keeps: false once they are spent.
+ */
+export const countTextToday = async (
+  payload: BasePayload,
+  userId: number | string,
+): Promise<boolean> =>
+  (await takeText(
+    await createPayloadRequest({ payload: payload as Payload }),
+    userId,
+    false,
+  )) === undefined
+
 export const requestPhoneVerificationEndpoint: Endpoint = {
   method: 'post',
   path: '/request-phone-verification',
@@ -76,6 +129,16 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
         400,
         'profile.refusals.invalidPhone',
         'That is not a valid phone number.',
+      )
+    }
+
+    // Only to the countries the app texts: a premium number abroad costs
+    // the app whatever its carrier charges.
+    if (!textsReach(number, payload)) {
+      return refusalResponse(
+        400,
+        'profile.refusals.phoneCountryNotTexted',
+        'This site does not send text messages to numbers in that country.',
       )
     }
 
@@ -105,37 +168,23 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
       )
     }
 
-    // shortcut: a read then a write, so parallel requests can each pass; an atomic counter if abuse shows it.
-    const sendsKey = `profile:phone-otp:${user.id}`
-    const now = Date.now()
-    const last = await payload.kv.get<PhoneOtpSends>(sendsKey)
-    const sameDay = last !== null && now - last.since < DAY_MS
-
-    if (last && now - last.at < PHONE_OTP_COOLDOWN_MS) {
+    const limited = await takeText(req, user.id, true)
+    if (limited?.retryAfterMs !== undefined) {
       return refusalResponse(
         429,
         'profile.refusals.codeSentRecently',
         'A code was sent recently. Wait a minute before asking for another.',
-        { extra: { retryAfterMs: PHONE_OTP_COOLDOWN_MS - (now - last.at) } },
+        { extra: { retryAfterMs: limited.retryAfterMs } },
       )
     }
-
     // No `retryAfterMs`: the page counts that down as a cooldown.
-    if (sameDay && last.count >= PHONE_OTP_DAILY_CAP) {
+    if (limited) {
       return refusalResponse(
         429,
         'profile.refusals.tooManyCodesToday',
         'Too many codes were sent today. Try again tomorrow.',
       )
     }
-
-    // Counted alike whether or not a text leaves, so the limits say nothing
-    // about who holds the number.
-    await payload.kv.set(sendsKey, {
-      at: now,
-      count: sameDay ? last.count + 1 : 1,
-      since: sameDay ? last.since : now,
-    })
 
     // Claim precheck: a number is unique only once verified, so one another
     // profile has verified gets no code. Generic response: not an oracle for

@@ -14,3 +14,17 @@ describe('the default country', () => {
     }
   })
 })
+
+describe('the countries texts go to', () => {
+  it("are the site's own country unless named, and a name that is no country is refused", () => {
+    expect(
+      resolveProfileOptions({ site: { defaultCountry: 'gb' } }).sms.countries,
+    ).toEqual(['GB'])
+    expect(
+      resolveProfileOptions({ sms: { countries: ['us', 'CA'] } }).sms.countries,
+    ).toEqual(['US', 'CA'])
+    expect(() => resolveProfileOptions({ sms: { countries: ['XX'] } })).toThrow(
+      'sms.countries',
+    )
+  })
+})

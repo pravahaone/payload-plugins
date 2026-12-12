@@ -395,6 +395,75 @@
       "after": [
         "Si usted no lo preguntó, puede ignorar este mensaje. Nadie ha obtenido acceso a nada."
       ]
+    },
+    "twoFactorOff": {
+      "subject": "Se desactivó la verificación en dos pasos",
+      "preview": "Se desactivó la verificación en dos pasos de tu cuenta en {site}.",
+      "heading": "Se desactivó la verificación en dos pasos",
+      "body": [
+        "Se desactivó la verificación en dos pasos de tu cuenta en {site}. Ahora, para iniciar sesión basta con la contraseña.",
+        "Si lo hiciste tú, no tienes que hacer nada más.",
+        "Si no lo hiciste, restablece tu contraseña ahora y vuelve a activar la verificación en dos pasos:"
+      ],
+      "button": "Restablecer contraseña",
+      "after": [
+        "Este mensaje se envió a todas las direcciones verificadas de la cuenta."
+      ]
+    },
+    "passkeyRemoved": {
+      "subject": "Se eliminó una llave de acceso de tu cuenta",
+      "preview": "Se eliminó una llave de acceso de tu cuenta en {site}.",
+      "heading": "Se eliminó una llave de acceso",
+      "body": [
+        "Se eliminó una llave de acceso de tu cuenta en {site}.",
+        "Si lo hiciste tú, no tienes que hacer nada más.",
+        "Si no lo hiciste, restablece tu contraseña ahora y revisa los métodos de inicio de sesión en la pestaña Seguridad de tu cuenta:"
+      ],
+      "button": "Restablecer contraseña",
+      "after": [
+        "Este mensaje se envió a todas las direcciones verificadas de la cuenta."
+      ]
+    },
+    "backupCodesRenewed": {
+      "subject": "Se crearon nuevos códigos de respaldo para tu cuenta",
+      "preview": "Se crearon nuevos códigos de respaldo para tu cuenta en {site}.",
+      "heading": "Se crearon nuevos códigos de respaldo",
+      "body": [
+        "Se crearon nuevos códigos de respaldo para tu cuenta en {site}. Los códigos anteriores ya no funcionan.",
+        "Si lo hiciste tú, no tienes que hacer nada más.",
+        "Si no lo hiciste, restablece tu contraseña ahora:"
+      ],
+      "button": "Restablecer contraseña",
+      "after": [
+        "Este mensaje se envió a todas las direcciones verificadas de la cuenta."
+      ]
+    },
+    "twoFactorResetLink": {
+      "subject": "Restablecer la verificación en dos pasos",
+      "preview": "Abre este enlace para iniciar el restablecimiento de la verificación en dos pasos en {site}.",
+      "heading": "Restablecer la verificación en dos pasos",
+      "body": [
+        "Alguien que conoce tu contraseña pidió restablecer la verificación en dos pasos de tu cuenta en {site}, porque se perdió la aplicación de autenticación.",
+        "El enlace abre una página con un botón que inicia una espera de {days} días. Después, inicia sesión con tu contraseña, abre el mismo enlace otra vez y pulsa su botón para eliminar la aplicación."
+      ],
+      "button": "Iniciar el restablecimiento",
+      "after": [
+        "Si no lo pediste, no hagas nada y cambia tu contraseña: quien lo pidió la conoce."
+      ]
+    },
+    "twoFactorResetStarted": {
+      "subject": "Se inició un restablecimiento de la verificación en dos pasos",
+      "preview": "La aplicación de autenticación de tu cuenta en {site} se eliminará el {date}.",
+      "heading": "Se inició un restablecimiento de la verificación en dos pasos",
+      "body": [
+        "Se inició un restablecimiento de la verificación en dos pasos de tu cuenta en {site}. Si no se cancela, la aplicación de autenticación se podrá eliminar el {date}.",
+        "Si lo iniciaste tú, no tienes que hacer nada más.",
+        "Si no lo iniciaste, abre el enlace de abajo y pulsa su botón para cancelarlo, y luego cambia tu contraseña. Iniciar sesión con la aplicación o con un código de respaldo también lo cancela."
+      ],
+      "button": "Cancelar el restablecimiento",
+      "after": [
+        "Este mensaje se envió a todas las direcciones verificadas de la cuenta."
+      ]
     }
   },
   "link": {

@@ -99,7 +99,8 @@ export const UserJournal: CollectionConfig = {
           value: 'age-refused',
         },
         { label: tr('profile:journalEventSarAnswered'), value: 'sar-answered' },
-        // One entry per acceptance, its detail the version, text, language and age.
+        // One entry per acceptance, its detail the version, text, language and
+        // age.
         {
           label: tr('profile:journalEventTermsAccepted'),
           value: 'terms-accepted',
@@ -107,6 +108,10 @@ export const UserJournal: CollectionConfig = {
         {
           label: tr('profile:journalEventTiersChanged'),
           value: 'tiers-changed',
+        },
+        {
+          label: tr('profile:journalEventTwoFactorReset'),
+          value: 'two-factor-reset',
         },
         { label: tr('profile:journalEventOther'), value: 'other' },
       ],
@@ -125,8 +130,7 @@ export const UserJournal: CollectionConfig = {
       },
     },
     // Who acted: Payload's authorship stamp, set from the request. An entry
-    // written from a mailed link sends it empty, and the erase scrub keeps
-    // it.
+    // written from an emailed link leaves it empty, and erasure keeps it.
     createCreatedByField({
       overrides: {
         admin: {

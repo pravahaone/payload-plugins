@@ -28,6 +28,8 @@ export interface UserUntyped {
   email: string
   emailVerified?: boolean | null
   twoFactorEnabled?: boolean | null
+  twoFactorResetAt?: string | null
+  twoFactorResetTokenHash?: string | null
   phoneNumber?: string | null
   phoneNumberVerified?: boolean | null
   image?: string | null
@@ -209,6 +211,7 @@ export interface UserJournalUntyped {
     | 'sar-answered'
     | 'terms-accepted'
     | 'tiers-changed'
+    | 'two-factor-reset'
     | 'other'
   detail?: string | null
   createdBy?: {

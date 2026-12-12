@@ -34,11 +34,24 @@
         "emailNotVerified": "Tu dirección de correo aún no se ha verificado con tu proveedor de inicio de sesión.",
         "serverError": "Algo salió mal por nuestra parte. Inténtalo de nuevo en unos instantes.",
         "emailClaimed": "Esta dirección de correo ya está en una cuenta de este sitio. Inicia sesión como de costumbre y luego vincula este método de inicio de sesión desde la configuración de tu cuenta.",
-        "twoFactorsNeeded": "Esta cuenta inicia sesión con una contraseña y un código, o con una llave de acceso. Si aún no tiene contraseña, elige «¿Olvidaste tu contraseña?» para crear una.",
+        "twoFactorsNeeded": "Esta cuenta inicia sesión con su llave de acceso, o con su contraseña y el código de su aplicación de autenticación. Si aún no tiene contraseña, elige «¿Olvidaste tu contraseña?» para crear una.",
         "generic": "Algo salió mal al iniciar tu sesión. Inténtalo de nuevo o usa otro método de inicio de sesión.",
         "notLinked": "Esta dirección de correo ya tiene una cuenta aquí, y esa cuenta aún no está conectada a este inicio de sesión. Inicia sesión como de costumbre (si aún no confirmaste la dirección, usa primero el enlace que te enviamos por correo) y luego conecta este inicio de sesión en la pestaña Seguridad de tu cuenta."
       },
-      "whichAddress": "¿Qué dirección usé?"
+      "whichAddress": "¿Qué dirección usé?",
+      "passkeyStep": "Usa tu llave de acceso para terminar de iniciar sesión.",
+      "linkSignUp": {
+        "title": "O regístrate sin contraseña",
+        "email": "Correo electrónico",
+        "submit": "Envíame un enlace de registro",
+        "sent": "Va un enlace en camino a esa dirección. Ábrelo para continuar.",
+        "failed": "No se pudo enviar el enlace. Inténtalo de nuevo."
+      },
+      "lostSecondStep": {
+        "ask": "No puedo usar ninguno de estos",
+        "sent": "Si la contraseña era correcta, va un enlace en camino a la dirección principal. Al abrirlo empieza una espera de 7 días antes de que se elimine la aplicación.",
+        "failed": "No se pudo enviar el enlace. Inténtalo de nuevo."
+      }
     },
     "authErrors": {
       "tooManyRequests": "Demasiados intentos en poco tiempo. Espera un momento e inténtalo de nuevo.",
@@ -86,13 +99,22 @@
         "SESSION_EXPIRED": "Tu sesión ha caducado. Inicia sesión de nuevo para continuar.",
         "SESSION_NOT_FRESH": "Por tu seguridad, esto requiere haber iniciado sesión hace poco. Cierra sesión, vuelve a entrar e inténtalo de nuevo.",
         "SESSION_REQUIRED": "Inicia sesión antes de añadir una llave de acceso.",
+        "SIGN_IN_NEEDS_TWO_FACTORS": "Esta cuenta inicia sesión con su llave de acceso, o con su contraseña y el código de su aplicación de autenticación.",
         "SOCIAL_ACCOUNT_ALREADY_LINKED": "Esa cuenta ya está vinculada a un miembro.",
         "TOKEN_EXPIRED": "Este enlace ha caducado. Solicita uno nuevo.",
         "TOO_MANY_ATTEMPTS": "Demasiados intentos. Solicita un código nuevo.",
         "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Demasiados intentos. Solicita un código nuevo.",
         "TOTP_ALREADY_ENABLED": "Esta cuenta ya tiene configurada una aplicación de autenticación.",
         "TOTP_NOT_ENABLED": "Esta cuenta no tiene configurada una aplicación de autenticación.",
+        "TWO_FACTOR_CODE_NEEDED": "Para desactivar la verificación en dos pasos también se necesita un código de tu segundo paso. Usa el formulario debajo de la tarjeta de verificación en dos pasos.",
         "TWO_FACTOR_NOT_ENABLED": "La verificación en dos pasos no está activada en esta cuenta.",
+        "TWO_FACTOR_REQUIRED": "Este sitio mantiene la verificación en dos pasos activada en todas las cuentas. Puedes agregar una llave de acceso o una aplicación de autenticación, pero no puedes desactivarla.",
+        "TWO_FACTOR_RESET_CANCELLED": "Se canceló el restablecimiento de la verificación en dos pasos. No cambió nada.",
+        "TWO_FACTOR_RESET_DONE": "Se eliminó la aplicación de autenticación de tu cuenta. Vuelve a iniciar sesión con tu contraseña.",
+        "TWO_FACTOR_RESET_INVALID": "Este enlace de restablecimiento ya no es válido. Puede que se haya enviado uno más reciente, o que se haya cancelado el restablecimiento.",
+        "TWO_FACTOR_RESET_SIGN_IN": "La espera terminó. Inicia sesión con tu contraseña y, cuando se pida el código, abre este enlace otra vez.",
+        "TWO_FACTOR_RESET_STARTED": "Empezó el restablecimiento. Se avisó a todas las direcciones de la cuenta. Después de 7 días, inicia sesión con tu contraseña y abre el enlace otra vez.",
+        "TWO_FACTOR_RESET_WAITING": "El restablecimiento está en espera. Abre el enlace otra vez cuando hayan pasado 7 días desde que empezó.",
         "USER_ALREADY_EXISTS": "Ya existe una cuenta con esta dirección de correo.",
         "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": "Ya existe una cuenta con esta dirección de correo. Usa otra dirección.",
         "USER_ALREADY_HAS_PASSWORD": "Esta cuenta tiene contraseña. Introdúcela para continuar.",
@@ -134,7 +156,8 @@
       "signInProblem": "Problema al iniciar sesión",
       "loadingAccount": "Cargando tu cuenta…",
       "invitation": "Invitación para registrar una relación",
-      "whichAddress": "¿Qué dirección usé?"
+      "whichAddress": "¿Qué dirección usé?",
+      "twoFactorReset": "Restablecer la verificación en dos pasos"
     },
     "menu": {
       "signIn": "Inicia sesión o crea una cuenta",
@@ -192,6 +215,11 @@
           "title": "Activa la autenticación en dos pasos",
           "description": "Basta una contraseña para entrar en esta cuenta. Un segundo paso hace que una contraseña filtrada o adivinada no sea suficiente por sí sola.",
           "action": "Activar la autenticación en dos pasos"
+        },
+        "strongerSecondStep": {
+          "title": "Agrega una llave de acceso o una aplicación de autenticación",
+          "description": "Tu segundo paso llega por correo electrónico o mensaje de texto. Quien entre a tu correo o a tu teléfono puede leerlo. Una llave de acceso o una aplicación no se pueden leer así.",
+          "action": "Configurar una"
         }
       },
       "reminder": {
@@ -481,8 +509,7 @@
     "security": {
       "twoFactor": {
         "ineligible": {
-          "emailUnverified": "Primero verifica tu dirección de correo. Hasta entonces no podemos estar seguros de que esta cuenta te pertenece, y una aplicación de autenticación añadida ahora podría ser de otra persona.",
-          "noFirstFactor": "Primero crea una contraseña o vincula Google. Un segundo paso solo ayuda si hay un primero, y un enlace enviado por correo no lo es: cualquiera que lea tu correo ya podría iniciar sesión."
+          "emailUnverified": "Primero verifica tu dirección de correo. Hasta entonces no podemos estar seguros de que esta cuenta te pertenece, y una aplicación de autenticación añadida ahora podría ser de otra persona."
         },
         "channel": {
           "heading": "Dónde enviar los códigos de un solo uso",
@@ -499,6 +526,29 @@
         "notices": {
           "channelSms": "Los códigos de un solo uso se enviarán por SMS al {phone}.",
           "channelEmail": "Los códigos de un solo uso se enviarán por correo."
+        },
+        "turnOff": {
+          "title": "Desactivar la verificación en dos pasos",
+          "description": "Se necesita un código de tu segundo paso, y tu contraseña si la cuenta tiene una. Se avisa a todas las direcciones de la cuenta.",
+          "method": "De dónde viene el código",
+          "methods": {
+            "totp": "Aplicación de autenticación",
+            "backup": "Código de respaldo",
+            "otp": "Correo electrónico o mensaje de texto"
+          },
+          "sendCode": "Envíame un código",
+          "codeSent": "Enviar otro código",
+          "code": "Código",
+          "password": "Contraseña",
+          "failed": "No se pudo desactivar la verificación en dos pasos. Inténtalo de nuevo.",
+          "submit": "Desactivar"
+        },
+        "mandatory": "Este sitio mantiene la verificación en dos pasos activada en todas las cuentas, así que aquí no se puede desactivar.",
+        "newApp": {
+          "start": "Configurar la aplicación en un teléfono nuevo",
+          "description": "Escribe un código de la aplicación que usas ahora. Después confirma tu contraseña y escanea el nuevo código QR con la aplicación de tu teléfono nuevo. La aplicación anterior deja de funcionar. Hasta que escribas el primer código de la aplicación nueva, tu código llega por correo electrónico.",
+          "code": "Código de la aplicación que usas ahora",
+          "continue": "Continuar"
         }
       },
       "currentSession": {
@@ -586,6 +636,19 @@
       "otherwise": "Si no lo pediste, no hagas nada. Puedes cerrar esta página y nada cambiará.",
       "action": "Sí, confirmar esta dirección",
       "invalid": "Ese enlace ya no es válido. Puede que haya caducado. Puedes pedir uno nuevo desde el sitio.",
+      "backToSite": "Volver al sitio"
+    },
+    "twoFactorReset": {
+      "startPrompt": "Esto inicia el restablecimiento de la verificación en dos pasos de tu cuenta, porque se perdió la aplicación de autenticación.",
+      "startEffect": "Empieza una espera de {days} días y se avisa a todas las direcciones de la cuenta. Después, inicia sesión con tu contraseña, abre este enlace otra vez y pulsa el botón para eliminar la aplicación.",
+      "startAction": "Iniciar el restablecimiento",
+      "removePrompt": "Se inició un restablecimiento de la verificación en dos pasos de tu cuenta.",
+      "removeEffect": "Cuando hayan pasado {days} días desde que empezó, inicia sesión con tu contraseña. Cuando se pida el código, abre este enlace otra vez y pulsa el botón para eliminar la aplicación de autenticación.",
+      "removeAction": "Eliminar la aplicación de autenticación",
+      "cancelPrompt": "Esto cancela el restablecimiento de la verificación en dos pasos de tu cuenta. La aplicación de autenticación sigue en ella.",
+      "cancelAction": "Cancelar el restablecimiento",
+      "otherwise": "Si no lo pediste, no hagas nada. Puedes cerrar esta página y nada cambiará.",
+      "invalid": "Este enlace de restablecimiento ya no es válido. Puede que se haya enviado uno más reciente, o que se haya cancelado el restablecimiento.",
       "backToSite": "Volver al sitio"
     },
     "regional": {
@@ -680,7 +743,8 @@
       "undoLinkHoldsClosing": "Todavía está activo un enlace para deshacer un cambio reciente de dirección de correo. La cuenta se podrá cerrar cuando caduque.",
       "tooManyInvitations": "Como máximo pueden esperar {max} invitaciones a la vez. Retira una primero.",
       "invitationsToday": "Se enviaron demasiadas invitaciones hoy. Inténtalo de nuevo mañana.",
-      "ownInvitation": "Esta es tu propia invitación. Envía el enlace a la persona que invitaste."
+      "ownInvitation": "Esta es tu propia invitación. Envía el enlace a la persona que invitaste.",
+      "phoneCountryNotTexted": "Este sitio no envía mensajes de texto a números de ese país."
     },
     "authUI": {
       "core": {

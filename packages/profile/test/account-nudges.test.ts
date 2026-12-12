@@ -35,6 +35,26 @@ describe('the enrichment checklist', () => {
     ])
   })
 
+  it('asks a member whose second step is email or text alone for a passkey or an app', () => {
+    const step = (fields: Partial<User>, hasPasskey = false) =>
+      getProfileEnrichmentChecklist({
+        eligibility: { ...canEnroll!, hasPasskey },
+        modules: {},
+        user: member({ twoFactorEnabled: true, ...fields } as Partial<User>),
+      }).find((row) => row.item.id === 'stronger-second-step')?.complete
+
+    expect(step({})).toBe(false)
+    expect(step({ authenticatorApp: true } as Partial<User>)).toBe(true)
+    expect(step({}, true)).toBe(true)
+    expect(
+      getProfileEnrichmentChecklist({
+        eligibility: canEnroll,
+        modules: {},
+        user: member(),
+      }).map((row) => row.item.id),
+    ).not.toContain('stronger-second-step')
+  })
+
   it('leaves out a step the member cannot take yet', () => {
     const rows = getProfileEnrichmentChecklist({
       eligibility: null,

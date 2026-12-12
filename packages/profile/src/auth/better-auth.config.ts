@@ -1,9 +1,10 @@
 import { passkey } from '@better-auth/passkey'
 import { payloadAdapter } from '@delmaredigital/payload-better-auth'
 import { betterAuth } from 'better-auth'
-import type { BetterAuthOptions } from 'better-auth'
+import type { AuthContext, BetterAuthOptions } from 'better-auth'
 import {
   captcha,
+  type CaptchaOptions,
   emailOTP,
   lastLoginMethod,
   magicLink,
@@ -23,7 +24,7 @@ import {
 
 import { resetMailKind } from '../account/email-change-revert'
 import { validateUserInfo } from '../account/email-claim'
-import { normalizePhoneNumber } from '../account/phones'
+import { normalizePhoneNumber, textsReach } from '../account/phones'
 import {
   emailLocaleFor,
   preferredLocaleOf,
@@ -38,6 +39,7 @@ import {
   type ResolvedProfileOptions,
 } from '../options'
 import { smsBody } from '../sms/messages'
+import { countTextToday } from '../users/endpoints/request-phone-verification'
 import { afterAnswer, codeMailKind, sendAuthMessage } from './auth-mail'
 import { authDatabaseHooks, type AuthDeps } from './database-hooks'
 import { enrollmentGuardPlugin } from './enrollment-guard'
@@ -49,7 +51,13 @@ import { mapGoogleProfileToUser } from './map-google-profile-to-user'
 import { newDeviceNoticePlugin } from './new-device-notice'
 import { passwordHasher, passwordPolicyPlugin } from './password-policy'
 import { RECENT_SIGN_IN_SECONDS, recentSignInPlugin } from './recent-sign-in'
+import { secondStepPlugin } from './second-step'
 import type { TermsVersionSource } from './terms-acceptance'
+import {
+  forgetTrustedBrowsers,
+  twoFactorChangesPlugin,
+} from './two-factor-changes'
+import { twoFactorResetPlugin } from './two-factor-reset'
 import { sendVerificationMail } from './verification-mail'
 
 /**
@@ -123,14 +131,14 @@ const buildSocialProviders = ({ getPayload, options }: AuthDeps) => {
 }
 
 /**
- * The plugins every site registers. Magic link and email OTP are
- * sign-in only and pass no second-factor challenge, so an account that
- * signs in with two factors gets no session from them
- * (`refuseSingleFactorSignIn`); for any other, whoever holds the
- * mailbox holds the account.
+ * The plugins every site registers. Magic link and email OTP pass no
+ * second-factor challenge, so an account with a passkey or an app gets no
+ * session from them (`refuseSingleFactorSignIn`); for any other, whoever
+ * holds the mailbox holds the account.
  */
 const alwaysOnPlugins = (deps: AuthDeps) => [
-  passkey(),
+  // A passkey needs no second step, so it proves its PIN or fingerprint too.
+  passkey({ authenticatorSelection: { userVerification: 'required' } }),
   enrollmentGuardPlugin(),
   passwordPolicyPlugin({ breached: deps.options.auth.breachedPasswords }),
   recentSignInPlugin(),
@@ -142,10 +150,13 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     allowPasswordless: true,
     trustDeviceMaxAge: cookieSeconds('trustedDevice'),
     otpOptions: {
-      // Every code and link Better Auth stores is kept as its hash.
+      // Stored as its hash, as Better Auth's links and emailed codes are. The
+      // phone plugin's codes are not (it cannot hash them), and backup codes
+      // and the app's secret are encrypted.
       storeOTP: 'hashed',
       // By text only to a verified primary number the member chose for it,
-      // and by email where the site has no text gateway any more.
+      // in a country the app texts, within the account's daily texts, and
+      // by email otherwise.
       sendOTP: async ({ otp, user }) => {
         const { phoneNumber, phoneNumberVerified, twoFactorOtpChannel } =
           user as typeof user & {
@@ -159,7 +170,9 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
           phoneNumberVerified &&
           typeof phoneNumber === 'string' &&
           phoneNumber &&
-          smsConfigured(payload)
+          textsReach(phoneNumber, payload) &&
+          smsConfigured(payload) &&
+          (await countTextToday(payload, user.id))
         ) {
           await sendSms(payload, {
             body: smsBody(
@@ -181,6 +194,10 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
       },
     },
   }),
+  // After `twoFactor`, so it narrows the methods that plugin's answer lists.
+  secondStepPlugin(deps.getPayload),
+  twoFactorChangesPlugin(deps.getPayload),
+  twoFactorResetPlugin(deps.getPayload),
 
   // Registered for its code only: every route it adds is in `disabledPaths`,
   // and the phone endpoints call it on the server.
@@ -206,11 +223,10 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     },
   }),
 
-  // Sign-in only: every account is created by password or Google, through
-  // the captcha and the terms, and an unknown address gets the same answer
-  // as a known one.
+  // Signs up an unknown address only when the request carries the terms
+  // checkbox, through the captcha, and answers it as a known one
+  // (`refuseMagicLinkForUnknownAddress`).
   magicLink({
-    disableSignUp: true,
     storeToken: 'hashed',
     sendMagicLink: async ({ email, url }) => {
       const payload = deps.getPayload()
@@ -256,14 +272,34 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
  */
 const buildPlugins = (deps: AuthDeps) => [
   ...alwaysOnPlugins(deps),
-  ...(deps.options.captcha
-    ? [
-        // Sign-up only by default: the adapter's admin login view sends no
-        // token, so sign-in and reset are held by `rateLimit` instead.
-        captcha({ endpoints: ['/sign-up/email'], ...deps.options.captcha }),
-      ]
-    : []),
+  ...(deps.options.captcha ? [signUpCaptcha(deps.options.captcha)] : []),
 ]
+
+/**
+ * Better Auth's captcha on sign-up only, by default: the adapter's admin
+ * login view sends no token, so sign-in and reset are held by `rateLimit`
+ * instead. A link request is a sign-up when it carries the terms tick; one
+ * without it signs in, and sends no token.
+ */
+export const signUpCaptcha = (options: CaptchaOptions) => {
+  const plugin = captcha({
+    endpoints: ['/sign-up/email', '/sign-in/magic-link'],
+    ...options,
+  })
+  return {
+    ...plugin,
+    onRequest: async (request: Request, ctx: AuthContext) => {
+      if (new URL(request.url).pathname.endsWith('/sign-in/magic-link')) {
+        const body = (await request
+          .clone()
+          .json()
+          .catch(() => null)) as { acceptedTerms?: unknown } | null
+        if (body?.acceptedTerms !== true) return undefined
+      }
+      return plugin.onRequest(request, ctx)
+    },
+  }
+}
 
 /**
  * The Better Auth options, bound to the site. Callbacks reach Payload
@@ -325,7 +361,11 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
       },
       password: passwordHasher(getPayload),
       requireEmailVerification: true,
-      // A reset signs the account out everywhere.
+      // A reset signs the account out everywhere, and forgets the browsers
+      // that skipped the second step.
+      onPasswordReset: async ({ user }) => {
+        await forgetTrustedBrowsers(getPayload(), user.id)
+      },
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ url, user }) => {
         await afterAnswer(getPayload(), () =>
@@ -371,6 +411,8 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
         '/sign-up/email': { max: 15, window: 60 },
         // A second-factor code by email or text: each one can cost a text.
         '/two-factor/send-otp': { max: 5, window: 60 },
+        // Each one mails a link.
+        '/two-factor/reset': { max: 5, window: 600 },
         // A profile save: Better Auth keeps one counter per address and
         // path.
         '/update-user': { max: 5, window: 3600 },

@@ -393,6 +393,67 @@
       "after": [
         "If you did not ask, you can ignore this message. Nobody has gained access to anything."
       ]
+    },
+    "twoFactorOff": {
+      "subject": "Two-step verification was turned off",
+      "preview": "Two-step verification was turned off for your account at {site}.",
+      "heading": "Two-step verification was turned off",
+      "body": [
+        "Two-step verification was turned off for your account at {site}. Signing in now needs only the password.",
+        "If you did this, nothing more is needed.",
+        "If you did not, reset your password now, then turn two-step verification on again:"
+      ],
+      "button": "Reset password",
+      "after": ["This message went to every verified address on the account."]
+    },
+    "passkeyRemoved": {
+      "subject": "A passkey was removed from your account",
+      "preview": "A passkey was removed from your account at {site}.",
+      "heading": "A passkey was removed",
+      "body": [
+        "A passkey was removed from your account at {site}.",
+        "If you did this, nothing more is needed.",
+        "If you did not, reset your password now, then check the sign-in methods on the Security tab of your account:"
+      ],
+      "button": "Reset password",
+      "after": ["This message went to every verified address on the account."]
+    },
+    "backupCodesRenewed": {
+      "subject": "New backup codes were made for your account",
+      "preview": "New backup codes were made for your account at {site}.",
+      "heading": "New backup codes were made",
+      "body": [
+        "New backup codes were made for your account at {site}. The earlier codes no longer work.",
+        "If you did this, nothing more is needed.",
+        "If you did not, reset your password now:"
+      ],
+      "button": "Reset password",
+      "after": ["This message went to every verified address on the account."]
+    },
+    "twoFactorResetLink": {
+      "subject": "Reset two-step verification",
+      "preview": "Open this link to start a reset of two-step verification at {site}.",
+      "heading": "Reset two-step verification",
+      "body": [
+        "Someone who knows your password asked to reset two-step verification for your account at {site}, because the authenticator app is lost.",
+        "The link opens a page with one button, which starts a wait of {days} days. After that, sign in with your password, open the same link again and press its button to remove the app."
+      ],
+      "button": "Start the reset",
+      "after": [
+        "If you did not ask for this, do nothing, and change your password: whoever asked knows it."
+      ]
+    },
+    "twoFactorResetStarted": {
+      "subject": "A reset of two-step verification was started",
+      "preview": "The authenticator app on your account at {site} will be removed on {date}.",
+      "heading": "A reset of two-step verification was started",
+      "body": [
+        "A reset of two-step verification was started for your account at {site}. Unless it is cancelled, the authenticator app can be removed on {date}.",
+        "If you started it, nothing more is needed.",
+        "If you did not, open the link below and press its button to cancel it, then change your password. Signing in with the app or a backup code cancels it too."
+      ],
+      "button": "Cancel the reset",
+      "after": ["This message went to every verified address on the account."]
     }
   },
   "link": {

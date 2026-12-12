@@ -14,8 +14,9 @@ Better Auth's, under `/api/auth`.
 | Email and password         | The address must be verified before the account can sign in                       |
 | Google                     | Signs up and signs in, with `social.google` (`clientId`, `clientSecret`)          |
 | Apple                      | Signs in and links to an existing account, never creates one, with `social.apple` |
-| Passkey                    | A first factor once the member has added one                                      |
-| Emailed link, emailed code | Sign-in only. An unknown address gets the same answer as a known one              |
+| Passkey | Signs in once the member has added one, with its PIN or fingerprint; a security key without either is refused |
+| Emailed link | Signs in, and signs up with no password when the request sends `acceptedTerms: true`, the same terms tick as a sign-up by password, through the captcha. Every address gets the same answer |
+| Emailed code | Sign-in only. An unknown address gets the same answer as a known one |
 
 Phone numbers never sign in: Better Auth's phone routes are closed. Only
 the primary email address signs in by password, link or code.
@@ -62,29 +63,121 @@ the member sets `twoFactorOtpChannel: 'sms'` and an SMS gateway is
 installed. An authenticator app and a passkey prompt name your site by the
 messaging plugin's `site.name`, else by the host of Payload's `serverURL`.
 
-To add a second factor or a passkey, the account needs a verified email
-and a first factor other than its mailbox. Otherwise the server answers
-403 with `ENROLLMENT_EMAIL_UNVERIFIED` or `ENROLLMENT_NO_FIRST_FACTOR`.
+To add a second factor or a passkey, the account needs a verified email,
+and no password: an account made by an emailed link may add either, and
+link Google or Apple. Before the address is verified the server answers
+403 with `ENROLLMENT_EMAIL_UNVERIFIED`.
+
+An email sign-up over HTTP must send the terms tick, `acceptedTerms: true`,
+or it is refused with `TERMS_NOT_ACCEPTED`. The acceptance is recorded only
+then. Your own code calling `auth.api.signUpEmail` is not asked for it.
 
 A change to how the account is reached or recovered needs the account's
 password, or a sign-in in the last ten minutes for an account without one.
 Better Auth's rate limits are counted in the database, so every instance of
 your app shares one allowance.
 
-### Require two factors for some accounts
+### Which second step is offered
 
-`auth.requireTwoFactor` is a permission like those in `access`. For an
-account it returns `true` for, an emailed link, an emailed code and a
-Google or Apple sign-in open no session. Once the person has proven the
-mailbox or provider, they are told to sign in with a password and a code,
-or with a passkey. Nothing is refused before that proof, so the sign-in
-page never shows which addresses need two factors.
+A password sign-in offers the account's passkey and its authenticator app,
+passkey first, and a code by email or text only to an account with
+neither. An
+account with a passkey or an app is never sent a code, and an emailed link
+or emailed code opens no session for it. Google and Apple sign-ins ask for
+no second step, for any account.
+
+An account with a passkey is asked for it at a password sign-in even if
+its owner never turned two-step on: once the password is accepted, the
+sign-in turns it on, so a password reset by mail does not open the account
+either. A wrong password changes nothing.
+
+<Callout type="warn">
+  `twoFactor.emailAndTextFallback: true` keeps the emailed and texted code,
+  and the emailed link, for every account. A member who lost a phone can
+  then sign in at once, but whoever holds a mailbox can open its account
+  again, staff accounts included. An authenticator app then protects only
+  against a stolen password.
+</Callout>
+
+An account whose only second step is the emailed or texted code gets a step
+on its account checklist to add a passkey or an authenticator app. The
+`/api/users/me` answer says whether the account has an app
+(`authenticatorApp`) for that step.
+
+### Turn two-step verification off
+
+Turning it off needs the account's password, where it has one, and a
+current code: from the app (`method: 'totp'`), a backup code
+(`method: 'backup'`), or the emailed or texted code (`method: 'otp'`).
+Without a `method`, the app is assumed where the account has one, else
+the emailed code. An app counts only once it is confirmed. Without a code
+it is refused with `TWO_FACTOR_CODE_NEEDED`. Wrong answers count toward
+the same 15-minute lock as other confirmations. Closing the account checks
+the code the same way. The Security tab has a form for it under the
+two-step card.
+
+When it is turned off, every browser remembered for the second step is
+forgotten, and every verified address of the account is mailed. A password
+reset and "sign out everywhere" forget remembered browsers too. The owner
+is also mailed at every verified address when a passkey is removed and
+when backup codes are renewed.
+
+### Recover from a lost authenticator app
+
+A member who lost the app signs in with a backup code, or with a passkey.
+With neither, the second-step page has "I cannot use any of these":
+
+1. It mails a link to the primary address. Only a browser midway through a
+   password sign-in can ask, so the password is proven first.
+2. The link opens `/<locale>/auth/two-factor-reset`, a page with one
+   button. Pressing it starts a wait of 7 days, and every verified address
+   is mailed with a link to cancel, which opens the same page.
+3. A sign-in that passes the second step cancels the reset, and so does the
+   button the cancel link opens.
+4. After the wait, the member signs in with the password, opens the same
+   link again and presses the button. The app is removed and the journal
+   records `two-factor-reset`. In mandatory mode the account falls back to
+   the emailed code; otherwise two-step verification is off.
+
+Only the button acts: it posts the link's token to
+`POST /api/auth/two-factor/reset`. Opening a link changes nothing, because
+mail security gateways open every link in a message before the reader
+does. A `GET` of that route only redirects to the page.
+
+Each step lands on the sign-in error page, which says what happened.
+
+Staff can see whether two-step verification is on (`twoFactorEnabled`) and
+whether a reset is pending (`twoFactorResetAt`), and can cancel a reset by
+clearing that field. Nobody can turn two-step off for someone else or
+delete their app from the admin panel or the REST API, whatever their
+permissions.
+
+### Make two-step verification mandatory
+
+`twoFactor.mode` is `voluntary` by default: a person turns two-step
+verification on if they wish. With `mandatory`, every account has it on:
+
+- a new account from the moment it is created, by any route;
+- an older account at its next password sign-in, once the password is
+  accepted;
+- an account with nothing set up gets its code by email, so nobody has to
+  prepare anything before signing in;
+- turning it off is refused with `TWO_FACTOR_REQUIRED`. A person can still
+  add a passkey or an authenticator app, and set the app up again on a new
+  phone with the password and a current code (`code` in the body of
+  `/two-factor/enable`). The Security tab says it stays on, and offers
+  "Set up the app on a new phone" to an account with an app. Between asking
+  for the new set-up and entering its first code, the account's second step
+  is the emailed code.
+
+Google, Apple and a passkey still ask for no second step.
 
 ## Protect sign-up with a captcha
 
 `captcha` takes Better Auth's captcha options: the provider and its secret.
-It covers `/sign-up/email` unless you set `endpoints`, because the admin
-panel's login sends no token. Without it, sign-up has no captcha.
+It covers `/sign-up/email`, and an emailed-link request that sends the terms
+tick, unless you set `endpoints`. Sign-in sends no token, because the admin
+panel's login cannot. Without it, sign-up has no captcha.
 
 ## Accept other origins
 

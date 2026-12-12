@@ -12,15 +12,16 @@ TanStack Query for the hooks.
 Account emails link to pages on your site, built on Payload's `serverURL`
 and the recipient's locale:
 
-| Page                                                                | What it does                                                                          |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `/<locale>/auth/verify-email`                                       | Confirms an address: a button that posts the link's token to `/api/auth/verify-email` |
-| `/<locale>/account/add-email`                                       | Confirms an added address                                                             |
-| `/<locale>/account/revert-email`                                    | Undoes a change of primary address                                                    |
-| `/<locale>/account/merge/confirm`                                   | Confirms one side of a merge                                                          |
-| `/<locale>/account/invitation`                                      | Accepts or declines an invitation to record a relationship                            |
-| `/<locale>/account/delete-account/confirm`                          | Confirms closing the account                                                          |
-| `/<locale>/login/forgot-password`, `/<locale>/login/reset-password` | Better Auth's password reset                                                          |
+| Page                                                                | What it does                                                                                                                          |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/<locale>/auth/verify-email`                                       | Confirms an address: a button that posts the link's token to `/api/auth/verify-email`                                                 |
+| `/<locale>/auth/two-factor-reset`                                   | Starts, finishes or cancels a reset of a lost authenticator app: a button that posts the link's token to `/api/auth/two-factor/reset` |
+| `/<locale>/account/add-email`                                       | Confirms an added address                                                                                                             |
+| `/<locale>/account/revert-email`                                    | Undoes a change of primary address                                                                                                    |
+| `/<locale>/account/merge/confirm`                                   | Confirms one side of a merge                                                                                                          |
+| `/<locale>/account/invitation`                                      | Accepts or declines an invitation to record a relationship                                                                            |
+| `/<locale>/account/delete-account/confirm`                          | Confirms closing the account                                                                                                          |
+| `/<locale>/login/forgot-password`, `/<locale>/login/reset-password` | Better Auth's password reset                                                                                                          |
 
 ## Use the hooks and requests
 

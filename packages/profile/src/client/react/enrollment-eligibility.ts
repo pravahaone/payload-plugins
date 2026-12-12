@@ -9,9 +9,7 @@ import { useSignInMethods } from './queries'
  * Returns whether this person may enroll a second factor or a passkey right
  * now: what the two-factor section and the profile-enrichment nudge both ask,
  * from the one read of the account's providers and passkeys.
- * `getEnrollmentEligibility` in `lib` holds the rule: magic link and email
- * code are not a qualifying first factor; a password, a social account or
- * an existing passkey are.
+ * `getEnrollmentEligibility` in `lib` holds the rule: a verified address.
  *
  * Read from Better Auth rather than the Payload document: linked accounts
  * and passkeys live in Better Auth's own tables, and a change the library's

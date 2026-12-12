@@ -34,11 +34,24 @@
         "emailNotVerified": "Your email address hasn't been verified with your sign-in provider yet.",
         "serverError": "Something went wrong on our end. Please try again shortly.",
         "emailClaimed": "This email address is already on an account here. Sign in the usual way, then connect this sign-in method from your account settings.",
-        "twoFactorsNeeded": "This account signs in with a password and a code, or with a passkey. If it has no password yet, choose \"Forgot password?\" to set one.",
+        "twoFactorsNeeded": "This account signs in with its passkey, or with its password and the code from its authenticator app. If it has no password yet, choose \"Forgot password?\" to set one.",
         "generic": "Something went wrong signing you in. Please try again, or use another sign-in method.",
         "notLinked": "This email address already has an account here, and that account is not connected to this sign-in yet. Sign in the usual way (if you have not confirmed the address, use the link we emailed you first), then connect this sign-in on your account's Security tab."
       },
-      "whichAddress": "Which address did I use?"
+      "whichAddress": "Which address did I use?",
+      "passkeyStep": "Use your passkey to finish signing in.",
+      "linkSignUp": {
+        "title": "Or sign up without a password",
+        "email": "Email",
+        "submit": "Email me a sign-up link",
+        "sent": "A link is on its way to that address. Open it to continue.",
+        "failed": "The link could not be sent. Try again."
+      },
+      "lostSecondStep": {
+        "ask": "I cannot use any of these",
+        "sent": "If the password was right, a link is on its way to the primary address. Opening it starts a 7-day wait before the app is removed.",
+        "failed": "The link could not be sent. Try again."
+      }
     },
     "authErrors": {
       "tooManyRequests": "Too many attempts in a short time. Wait a moment, then try again.",
@@ -86,13 +99,22 @@
         "SESSION_EXPIRED": "Your session has expired. Sign in again to continue.",
         "SESSION_NOT_FRESH": "For your security, this needs a recent sign-in. Sign out and back in, then try again.",
         "SESSION_REQUIRED": "Sign in before adding a passkey.",
+        "SIGN_IN_NEEDS_TWO_FACTORS": "This account signs in with its passkey, or with its password and the code from its authenticator app.",
         "SOCIAL_ACCOUNT_ALREADY_LINKED": "That account is already connected to a member.",
         "TOKEN_EXPIRED": "This link has expired. Ask for a new one.",
         "TOO_MANY_ATTEMPTS": "Too many attempts. Ask for a new code.",
         "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Too many attempts. Ask for a new code.",
         "TOTP_ALREADY_ENABLED": "An authenticator app is already set up for this account.",
         "TOTP_NOT_ENABLED": "An authenticator app is not set up for this account.",
+        "TWO_FACTOR_CODE_NEEDED": "Turning off two-step verification needs a code from your second step as well. Use the form under the two-step verification card.",
         "TWO_FACTOR_NOT_ENABLED": "Two-step verification is not turned on for this account.",
+        "TWO_FACTOR_REQUIRED": "This site keeps two-step verification on for every account. You can add a passkey or an authenticator app, but you cannot turn it off.",
+        "TWO_FACTOR_RESET_CANCELLED": "The reset of two-step verification was cancelled. Nothing changed.",
+        "TWO_FACTOR_RESET_DONE": "The authenticator app was removed from your account. Sign in again with your password.",
+        "TWO_FACTOR_RESET_INVALID": "This reset link is no longer valid. A newer one may have been sent, or the reset was cancelled.",
+        "TWO_FACTOR_RESET_SIGN_IN": "The wait is over. Sign in with your password, and when the code is asked, open this link again.",
+        "TWO_FACTOR_RESET_STARTED": "The reset has started. Every address on the account was told. After 7 days, sign in with your password and open the link again.",
+        "TWO_FACTOR_RESET_WAITING": "The reset is waiting. Open the link again when 7 days have passed since it started.",
         "USER_ALREADY_EXISTS": "An account with this email address already exists.",
         "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": "An account with this email address already exists. Use a different address.",
         "USER_ALREADY_HAS_PASSWORD": "This account has a password. Enter it to continue.",
@@ -134,7 +156,8 @@
       "signInProblem": "Sign-in problem",
       "loadingAccount": "Loading your account…",
       "invitation": "Invitation to record a relationship",
-      "whichAddress": "Which address did I use?"
+      "whichAddress": "Which address did I use?",
+      "twoFactorReset": "Reset two-step verification"
     },
     "menu": {
       "signIn": "Sign in or create an account",
@@ -192,6 +215,11 @@
           "title": "Turn on two-factor authentication",
           "description": "A password alone is enough to sign in to this account. A second step means that a leaked or guessed password is not enough by itself.",
           "action": "Turn on two-factor authentication"
+        },
+        "strongerSecondStep": {
+          "title": "Add a passkey or an authenticator app",
+          "description": "Your second step comes by email or text. Whoever gets into your mailbox or your phone can read it. A passkey or an app cannot be read that way.",
+          "action": "Set one up"
         }
       },
       "reminder": {
@@ -481,8 +509,7 @@
     "security": {
       "twoFactor": {
         "ineligible": {
-          "emailUnverified": "Verify your email address first. Until then we cannot be sure this account belongs to you, and an authenticator added now could belong to someone else.",
-          "noFirstFactor": "Set a password or connect Google first. A second step only helps on top of a first one, and an emailed link is not one — anyone reading your email could already sign in."
+          "emailUnverified": "Verify your email address first. Until then we cannot be sure this account belongs to you, and an authenticator added now could belong to someone else."
         },
         "channel": {
           "heading": "Where to send one-time codes",
@@ -499,6 +526,29 @@
         "notices": {
           "channelSms": "One-time codes will be texted to {phone}.",
           "channelEmail": "One-time codes will be emailed."
+        },
+        "turnOff": {
+          "title": "Turn off two-step verification",
+          "description": "This needs a code from your second step, and your password if the account has one. Every address on the account is told.",
+          "method": "Where the code comes from",
+          "methods": {
+            "totp": "Authenticator app",
+            "backup": "Backup code",
+            "otp": "Email or text message"
+          },
+          "sendCode": "Send me a code",
+          "codeSent": "Send another code",
+          "code": "Code",
+          "password": "Password",
+          "failed": "Two-step verification could not be turned off. Try again.",
+          "submit": "Turn off"
+        },
+        "mandatory": "This site keeps two-step verification on for every account, so it cannot be turned off here.",
+        "newApp": {
+          "start": "Set up the app on a new phone",
+          "description": "Enter a code from the app you use now. Then confirm your password and scan the new QR code with the app on your new phone. The old app stops working. Until you enter the first code from the new app, your code comes by email.",
+          "code": "Code from the app you use now",
+          "continue": "Continue"
         }
       },
       "currentSession": {
@@ -586,6 +636,19 @@
       "otherwise": "If you did not ask for this, do nothing. You can close this page and nothing will change.",
       "action": "Yes, confirm this address",
       "invalid": "That link is no longer valid. It may have expired. You can ask for a new one from the site.",
+      "backToSite": "Back to the site"
+    },
+    "twoFactorReset": {
+      "startPrompt": "This starts a reset of two-step verification for your account, because the authenticator app is lost.",
+      "startEffect": "A wait of {days} days starts, and every address on the account is told. After it, sign in with your password, open this link again and press the button to remove the app.",
+      "startAction": "Start the reset",
+      "removePrompt": "A reset of two-step verification was started for your account.",
+      "removeEffect": "Once {days} days have passed since it started, sign in with your password. When the code is asked, open this link again and press the button to remove the authenticator app.",
+      "removeAction": "Remove the authenticator app",
+      "cancelPrompt": "This cancels the reset of two-step verification for your account. The authenticator app stays on it.",
+      "cancelAction": "Cancel the reset",
+      "otherwise": "If you did not ask for this, do nothing. You can close this page and nothing will change.",
+      "invalid": "This reset link is no longer valid. A newer one may have been sent, or the reset was cancelled.",
       "backToSite": "Back to the site"
     },
     "regional": {
@@ -680,7 +743,8 @@
       "undoLinkHoldsClosing": "A link to undo a recent email address change is still live. The account can be closed once it expires.",
       "tooManyInvitations": "At most {max} invitations can wait at once. Withdraw one first.",
       "invitationsToday": "Too many invitations were sent today. Try again tomorrow.",
-      "ownInvitation": "This is your own invitation. Send the link to the person you invited."
+      "ownInvitation": "This is your own invitation. Send the link to the person you invited.",
+      "phoneCountryNotTexted": "This site does not send text messages to numbers in that country."
     },
     "authUI": {
       "core": {

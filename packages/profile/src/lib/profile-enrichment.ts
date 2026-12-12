@@ -67,6 +67,25 @@ export const PROFILE_ENRICHMENT_ITEMS: ProfileEnrichmentItem[] = [
       Boolean((user as User & { twoFactorEnabled?: boolean }).twoFactorEnabled),
     isEligible: ({ eligibility }) => Boolean(eligibility?.hasPassword),
   },
+  {
+    // A second step by email or text alone: whoever holds the mailbox that
+    // resets the password reads the code too.
+    id: 'stronger-second-step',
+    title: 'profile.nudges.items.strongerSecondStep.title',
+    description: 'profile.nudges.items.strongerSecondStep.description',
+    actionLabel: 'profile.nudges.items.strongerSecondStep.action',
+    href: (locale: string) => `/${locale}/account/security#account-two-factor`,
+    isComplete: ({ eligibility, user }) =>
+      Boolean(
+        eligibility?.hasPasskey ||
+        (user as User & { authenticatorApp?: boolean }).authenticatorApp,
+      ),
+    isEligible: ({ eligibility, user }) =>
+      Boolean(
+        eligibility?.canEnroll &&
+        (user as User & { twoFactorEnabled?: boolean }).twoFactorEnabled,
+      ),
+  },
 ]
 
 /**

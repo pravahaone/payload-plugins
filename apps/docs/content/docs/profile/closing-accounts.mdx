@@ -17,7 +17,10 @@ belong to one person.
 ## Let a member close their account
 
 The member asks with `POST /api/users/request-account-deletion`, which
-needs their password or a recent sign-in. A link to confirm is emailed, and
+needs their password or a recent sign-in and, where two-step verification
+is on, a current code, checked as when [turning it
+off](/docs/profile/sign-in#turn-two-step-verification-off). A link to
+confirm is emailed, and
 it works for 24 hours. Confirming moves the account to the trash. A closed
 account cannot sign in.
 

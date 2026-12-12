@@ -63,6 +63,8 @@ const url = 'https://site.example/en/account/confirm?token=abc.def'
 const email = 'reader@example.org'
 const values = {
   closed: 'December 1, 2026',
+  date: '2026-12-19',
+  days: '7',
   email,
   name: 'Ravi',
   next: 'new@example.org',

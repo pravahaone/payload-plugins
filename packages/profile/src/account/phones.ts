@@ -1,3 +1,5 @@
+import { parsePhoneNumberFromString } from 'libphonenumber-js'
+
 import type { Payload, PayloadRequest } from 'payload'
 
 import { normalizePhoneNumber as toE164 } from '@pravahaone/payload-fields/phone'
@@ -21,6 +23,17 @@ import type { User } from '../types'
  */
 
 export type PhoneRow = NonNullable<User['phones']>[number]
+
+/** Whether the site texts `number`, an E.164 one: its country is in `sms.countries`. */
+export const textsReach = (
+  number: string,
+  source: ProfileOptionsSource,
+): boolean => {
+  const country = parsePhoneNumberFromString(number)?.country
+  return Boolean(
+    country && profileOptions(source).sms.countries.includes(country),
+  )
+}
 
 /**
  * E.164, or undefined when the input does not parse, against the site's

@@ -87,6 +87,9 @@ export const enTranslations = {
     journalEventErased: 'Erased',
     journalEventErasureRequested: 'Erasure requested (Art. 17)',
     journalEventErasureWarned: 'Warned of erasure',
+    journalEventTwoFactorReset: 'Two-step verification reset',
+    twoFactorResetAtDescription:
+      'When a reset of a lost authenticator app was started. It is removed 7 days later unless the member signs in with it or cancels. Clear it to cancel the reset.',
     journalEventMemorialized: 'Memorialized',
     journalEventOther: 'Other',
     journalEventPhoneChanged: 'Primary phone number changed',

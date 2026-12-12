@@ -93,6 +93,12 @@ export const authCollections = (options: ResolvedProfileOptions): Plugin =>
         }
       }
 
+      // Nobody deletes a second factor by hand: a lost app goes through the
+      // member's own reset, so nobody on the staff can be talked into it.
+      if (modelKey === 'twoFactor') {
+        return { ...plain, access: { ...plain.access, delete: nobody } }
+      }
+
       if (
         modelKey !== 'session' &&
         modelKey !== 'account' &&

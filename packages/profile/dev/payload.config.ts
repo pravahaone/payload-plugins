@@ -67,6 +67,11 @@ export default buildConfig({
         reassignUserRecords: isStaff,
       },
       auth: { baseUrl: 'http://localhost:3000' },
+      // Never called: a sign-in or a link starts at Google, which a test
+      // does not follow.
+      social: {
+        google: { clientId: 'dev-client', clientSecret: 'dev-secret' },
+      },
     }),
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-profile-dev',

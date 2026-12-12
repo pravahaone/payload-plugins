@@ -57,15 +57,13 @@ describe('enrollmentGuardPlugin', () => {
     expect(await codeOf(run({ accounts: [], passkeys: 1 }))).toBe(undefined)
   })
 
-  it('refuses an account whose only way in is the mailbox', async () => {
-    expect(await codeOf(run({ accounts: [] }))).toBe(
-      'ENROLLMENT_NO_FIRST_FACTOR',
-    )
+  it('lets an account whose only way in is the mailbox through', async () => {
+    expect(await codeOf(run({ accounts: [] }))).toBe(undefined)
     expect(
       await codeOf(
         run({ accounts: [], path: '/passkey/generate-register-options' }),
       ),
-    ).toBe('ENROLLMENT_NO_FIRST_FACTOR')
+    ).toBe(undefined)
   })
 
   it('refuses an unverified address, whatever else it has', async () => {

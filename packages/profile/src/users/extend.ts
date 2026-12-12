@@ -18,6 +18,7 @@ import type { HonorificOption } from '@pravahaone/payload-fields/name'
 
 import { manageCredentialsFieldLevel } from '../access'
 import { queueRecordClaims } from '../account/claim-records'
+import { hasStrongSecondStep } from '../auth/second-step'
 import { sessionStrategy } from '../auth/session-strategy'
 import type { TermsVersionSource } from '../auth/terms-acceptance'
 import { birthdateFields } from '../fields/birthdate'
@@ -339,6 +340,27 @@ export const usersExtension =
                 }
               : response
           },
+          // Whether the member's second step is an authenticator app, and
+          // whether the site keeps two-step on for everyone, which the account
+          // pages read; the app's row itself is staff's to read.
+          async ({ req, response }) => {
+            const answer = response as {
+              user?: null | { id: number | string; twoFactorEnabled?: boolean }
+            }
+            if (!answer.user) return response
+            const app = answer.user.twoFactorEnabled
+              ? (await hasStrongSecondStep(req.payload, answer.user.id)).app
+              : false
+            return {
+              ...answer,
+              user: {
+                ...answer.user,
+                authenticatorApp: app,
+                twoFactorMandatory:
+                  profileOptions(req.payload).twoFactor.mode === 'mandatory',
+              },
+            }
+          },
         ],
       },
       fields: [
@@ -372,16 +394,61 @@ export const usersExtension =
         },
         // Better Auth's own flag, which its adapter would add with no access
         // of its own: an owner who set it would put a staff role in force
-        // unenrolled.
+        // unenrolled, and staff who cleared it would open the account to
+        // its mailbox. Only Better Auth changes it.
         {
           name: 'twoFactorEnabled',
           type: 'checkbox',
           defaultValue: false,
           access: {
             create: manageCredentialsFieldLevel,
-            update: manageCredentialsFieldLevel,
+            update: () => false,
           },
           admin: { position: 'sidebar', readOnly: true },
+          hooks: {
+            // With `twoFactor.mode` `'mandatory'`, every account starts with it
+            // on, by any route.
+            beforeChange: [
+              ({ operation, req, value }) =>
+                operation === 'create' &&
+                profileOptions(req.payload).twoFactor.mode === 'mandatory'
+                  ? true
+                  : value,
+            ],
+          },
+        },
+        // A member's reset of a lost authenticator app
+        // (`twoFactorResetPlugin`), started by the button on the page its
+        // mailed link opens. Staff see it and may cancel it by clearing it,
+        // never start or move it.
+        {
+          ...identityDate('twoFactorResetAt', {
+            description: tr('profile:twoFactorResetAtDescription'),
+          }),
+          hooks: {
+            beforeChange: [
+              ({ previousValue, siblingData, value }) => {
+                if (value !== null && value !== undefined) return previousValue
+                // A cancel takes the mailed link with it, or pressing its
+                // button again would start a new wait.
+                if (previousValue) siblingData.twoFactorResetTokenHash = null
+                return null
+              },
+            ],
+          },
+        } as Field,
+        {
+          name: 'twoFactorResetTokenHash',
+          type: 'text',
+          index: true,
+          // The SHA-256 of the reset link's token, hidden as Payload hides
+          // its own tokens.
+          hidden: true,
+          access: {
+            create: manageCredentialsFieldLevel,
+            read: manageCredentialsFieldLevel,
+            update: manageCredentialsFieldLevel,
+          },
         },
         // Better Auth's phone-number schema, which the adapter drops without
         // these fields; `mirrorPrimaryPhone` derives both from the verified

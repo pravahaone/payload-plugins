@@ -111,12 +111,6 @@ export type ProfileOptions = {
     translations?: Readonly<Record<string, Record<string, string>>>
     /** Whether a new password is also checked against Have I Been Pwned (five characters of its SHA-1 are sent). Off unless said. */
     breachedPasswords?: boolean
-    /**
-     * Whether an account must sign in with two factors, its password then a
-     * code, or a passkey: a link or a code by email, and a provider, then
-     * open no session for it. Nobody unless said.
-     */
-    requireTwoFactor?: Permission
   }
   /**
    * Overrides for the collections the plugin owns: any setting but the slug,
@@ -197,6 +191,32 @@ export type ProfileOptions = {
     /** The country a phone number is read in when it names none, as an ISO code; `US` unless said or where the phone library knows no such country. */
     defaultCountry?: string
   }
+  /** Two-step verification, the same for every account. */
+  twoFactor?: {
+    /**
+     * `voluntary`: a person turns two-step verification on if they wish.
+     * `mandatory`: every account has it on from the moment it is created
+     * (an existing one at its next password sign-in), with the emailed
+     * code where it has set up nothing better, and nobody can turn it off.
+     * `voluntary` unless said.
+     */
+    mode?: 'mandatory' | 'voluntary'
+    /**
+     * Whether an account with a passkey or an authenticator app is still
+     * offered an emailed or texted code, and opened by an emailed link. The
+     * mailbox alone then opens any account again. Off unless said.
+     */
+    emailAndTextFallback?: boolean
+  }
+  /** Text messages the plugin sends: phone verification and texted codes. */
+  sms?: {
+    /**
+     * The countries, as ISO codes, whose numbers the site texts; a number
+     * elsewhere is not texted. `[site.defaultCountry]` unless said. Set the
+     * same list at the SMS provider.
+     */
+    countries?: readonly string[]
+  }
   /** Social sign-in providers; a provider with both values is offered. */
   social?: {
     apple?: { clientId: string; clientSecret: string }
@@ -227,7 +247,6 @@ export type ResolvedProfileOptions = {
     secret: string | undefined
     translations: Readonly<Record<string, Record<string, string>>>
     trustedOrigins: readonly string[]
-    requireTwoFactor: Permission
     breachedPasswords: boolean
   }
   captcha: CaptchaOptions | undefined
@@ -250,8 +269,10 @@ export type ResolvedProfileOptions = {
     requireFirstName: boolean
   }
   site: { defaultCountry: CountryCode }
+  sms: { countries: readonly CountryCode[] }
   social: NonNullable<ProfileOptions['social']>
   tiers: readonly Tier[]
+  twoFactor: { emailAndTextFallback: boolean; mode: 'mandatory' | 'voluntary' }
 }
 
 const DEFAULT_RECOVERY_WINDOW_DAYS = 30
@@ -322,6 +343,22 @@ const supportedCountry = (code: string | undefined): CountryCode => {
   return upper && isSupportedCountry(upper) ? upper : 'US'
 }
 
+/**
+ * Returns the countries texts go to, and throws on a code the phone library
+ * does not know.
+ */
+const checkedSmsCountries = (
+  countries: readonly string[] | undefined,
+  fallback: CountryCode,
+): readonly CountryCode[] =>
+  (countries ?? [fallback]).map((code) => {
+    const upper = code.trim().toUpperCase()
+    if (!isSupportedCountry(upper)) {
+      throw new Error(`sms.countries: "${code}" is not a country code`)
+    }
+    return upper
+  })
+
 /** The options as the plugin uses them: each with its default. */
 export const resolveProfileOptions = (
   options: Omit<ProfileOptions, 'access'> & { access?: ProfileAccess } = {},
@@ -340,7 +377,6 @@ export const resolveProfileOptions = (
     secret: options.auth?.secret?.trim() || undefined,
     translations: options.auth?.translations ?? {},
     trustedOrigins: options.auth?.trustedOrigins ?? [],
-    requireTwoFactor: options.auth?.requireTwoFactor ?? (() => false),
     breachedPasswords: options.auth?.breachedPasswords ?? false,
   },
   captcha: options.captcha,
@@ -377,11 +413,21 @@ export const resolveProfileOptions = (
   site: {
     defaultCountry: supportedCountry(options.site?.defaultCountry),
   },
+  sms: {
+    countries: checkedSmsCountries(
+      options.sms?.countries,
+      supportedCountry(options.site?.defaultCountry),
+    ),
+  },
   social: {
     ...(options.social?.google ? { google: options.social.google } : {}),
     ...(options.social?.apple ? { apple: options.social.apple } : {}),
   },
   tiers: checkedTiers(options.tiers),
+  twoFactor: {
+    emailAndTextFallback: options.twoFactor?.emailAndTextFallback ?? false,
+    mode: options.twoFactor?.mode === 'mandatory' ? 'mandatory' : 'voluntary',
+  },
 })
 
 const KEY = 'pravaha.profile'
