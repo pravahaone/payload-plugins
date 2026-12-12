@@ -1,11 +1,12 @@
 import type { PayloadRequest } from 'payload'
 
+import { idOf, siteZoneOf } from '@pravahaone/shared'
 import { lockRow, refuse } from '@pravahaone/shared/payload'
 
 import type { CouponRefusal } from '../lib/pricing'
 import { couponRefusal, heldUses, type CartQuote } from '../server/quote'
 import { COUPONS_SLUG } from '../slugs'
-import type { Coupon } from '../types'
+import type { Coupon, Order } from '../types'
 
 /**
  * Returns the refusal of a coupon code, keyed by the message the checkout
@@ -86,6 +87,32 @@ export const holdCoupon = async (
     req.user ? String(req.user.id) : null,
     new Date(),
     held,
+    siteZoneOf(req.payload),
   )
   if (now) throw refused(now)
+}
+
+/**
+ * Records one use (`1`) of each coupon an order's lines redeemed, in the
+ * order's database transaction, or gives it back (`-1`) in the one that
+ * cancels the order. The change is atomic in the database, so two orders
+ * redeeming a coupon together both count; the field defaults to `0` and is
+ * read-only in the admin panel, so the column is never null.
+ */
+export const countRedemptions = async (
+  req: PayloadRequest,
+  lines: Order['lines'],
+  by: -1 | 1,
+): Promise<void> => {
+  for (const discount of lines?.discounts ?? []) {
+    const couponId = idOf(discount.coupon)
+    if (!couponId) continue
+    await req.payload.db.updateOne({
+      collection: COUPONS_SLUG,
+      data: { redemptions: { $inc: by } },
+      options: { atomic: true },
+      req,
+      where: { id: { equals: couponId } },
+    })
+  }
 }

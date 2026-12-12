@@ -1,16 +1,17 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import { APIError } from 'payload'
 
-import { refuse, withTransaction } from '@pravahaone/shared/payload'
+import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
 import { PICKUP_PAYMENT_METHOD } from '../lib/hold'
 import { quoteCart } from '../server/quote'
-import { TRANSACTIONS_SLUG } from '../slugs'
+import { CARTS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
 import type { Cart, Transaction } from '../types'
 import { orderKeyFor, placesOrder, recordOrder } from './confirm'
 import { holdCoupon } from './coupon-hold'
-import { admitInitiate } from './initiate'
+import { storeStripe } from './hold'
+import { admitInitiate, pendingTransactionOf } from './initiate'
 import { itemsOf, linesOf } from './lines'
 
 /**
@@ -40,6 +41,9 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
       {
         name: 'agreedAt',
         type: 'date',
+        // When the buyer agreed to pay at pickup: the checkout writes it,
+        // and no request sets or rewrites it.
+        access: { create: () => false, update: () => false },
         admin: { readOnly: true },
       },
     ],
@@ -90,12 +94,28 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
     }
 
     // The coupon's hold and the transaction that carries it are written
-    // together: the lock waits for a checkout still writing its own.
+    // together, under the cart's lock: a checkout still writing its own
+    // is waited for.
     return withTransaction(req, async () => {
+      await lockRow(req, { collection: CARTS_SLUG, id: cartId })
       await holdCoupon(req, priced, {
         cartId,
         entered: Boolean(request.coupon?.trim()),
       })
+      // A Stripe page the cart left open could still be paid and make a
+      // second order of it; one paid already is refused when recorded.
+      const card = await pendingTransactionOf(
+        req,
+        transactionsSlug,
+        cartId,
+        'stripe',
+      )
+      if (card?.stripe?.checkoutSessionID) {
+        await storeStripe
+          .client(req.payload)
+          .checkout.sessions.expire(card.stripe.checkoutSessionID)
+          .catch(() => undefined)
+      }
       const record = {
         amount: total,
         cart: cartId,
@@ -114,21 +134,12 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
       }
       // One pending transaction per cart, repriced in place when the
       // customer changes their mind before placing the order.
-      const pending = await req.payload.findOne({
-        collection: transactionsSlug as 'transactions',
-        depth: 0,
+      const pending = await pendingTransactionOf(
         req,
-        sort: '-createdAt',
-        where: {
-          and: [
-            { cart: { equals: cartId } },
-            { paymentMethod: { equals: PICKUP_PAYMENT_METHOD } },
-            { status: { equals: 'pending' } },
-            { order: { exists: false } },
-          ],
-        },
-        overrideAccess: true,
-      })
+        transactionsSlug,
+        cartId,
+        PICKUP_PAYMENT_METHOD,
+      )
       const transaction = pending
         ? await req.payload.update({
             collection: transactionsSlug as 'transactions',

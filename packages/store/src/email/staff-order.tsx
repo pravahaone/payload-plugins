@@ -227,6 +227,7 @@ export const sendStaffOrderEmail = async ({
  * Sent once, by whichever caller found it first.
  */
 export const sendStaffPaymentMismatchEmail = async ({
+  alreadyOrdered = false,
   expected,
   payload,
   paymentIntentId,
@@ -234,6 +235,11 @@ export const sendStaffPaymentMismatchEmail = async ({
   recipients,
   transactionId,
 }: {
+  /**
+   * Whether the amounts agree and the cart was already ordered through
+   * another payment.
+   */
+  alreadyOrdered?: boolean
   expected: { amount: number; currency: string }
   payload: Payload
   paymentIntentId: string
@@ -252,8 +258,14 @@ export const sendStaffPaymentMismatchEmail = async ({
   const context = await siteEmailContext(payload, locale)
   const heading = 'A card payment did not match its order'
   const subject = `A card payment did not match: no order recorded (${paymentIntentId})`
+  const formatAs = formattingLocale('en', siteCountryOf(payload))
+  const reported = `Stripe reports ${formatAmount(received.amount, received.currency, formatAs)} on payment ${paymentIntentId}`
   const body = [
-    `Stripe reports ${formatAmount(received.amount, received.currency, formattingLocale('en', siteCountryOf(payload)))} on payment ${paymentIntentId}, where the store opened it for ${formatAmount(expected.amount, expected.currency, formattingLocale('en', siteCountryOf(payload)))}. No order was recorded, and the customer was told it could not be placed.`,
+    `${
+      alreadyOrdered
+        ? `${reported}, for a cart that another payment already made an order of.`
+        : `${reported}, where the store opened it for ${formatAmount(expected.amount, expected.currency, formatAs)}.`
+    } No order was recorded, and the customer was told it could not be placed.`,
     'The card may still hold the money. Look at the payment in Stripe: release the hold or refund it, and get in touch with the customer.',
   ]
   const { html, text } = await renderEmail(

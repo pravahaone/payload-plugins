@@ -1,6 +1,7 @@
 import type { Payload, PayloadRequest, TypedLocale } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { idOf, siteZoneOf } from '@pravahaone/shared'
+import { dayInZone } from '@pravahaone/shared/zones'
 
 import { priceOf } from '../lib/price'
 import {
@@ -69,13 +70,20 @@ const published = (doc: null | { _status?: null | string }) =>
  * in the store's currency and its weight, a variant's own when it has
  * one. The cart is read at depth one, so a line's product and variant
  * are documents. A line the site does not sell now, a product or variant
- * not published, has no price, so it cannot be paid for.
+ * not published, has no price, so it cannot be paid for; nor has a
+ * variant of another product, or a product sold by variant named without
+ * one.
  */
 const quoteItemsOf = (cart: Cart, currencyCode: string): QuoteItem[] =>
   (cart.items ?? []).map((item) => {
     const product = typeof item.product === 'object' ? item.product : null
     const variant = typeof item.variant === 'object' ? item.variant : null
-    const sold = published(product) && (!variant || published(variant))
+    const sold =
+      published(product) &&
+      (variant
+        ? published(variant) &&
+          String(idOf(variant.product)) === String(product?.id)
+        : !product?.enableVariants)
     return {
       quantity: item.quantity,
       unitPrice: !sold
@@ -129,17 +137,25 @@ export const heldUses = async ({
     })
   ).totalDocs
 
-/** Why a coupon cannot be applied now, for this customer (null: a guest), or nothing when it can; `held` uses count as spent. */
+/**
+ * Returns why a coupon cannot be applied now, for this customer (null: a
+ * guest), or undefined when it can; `held` uses count as spent. Its dates are
+ * days, from the start of the first to the end of the last in `timeZone`,
+ * the app's: Payload keeps a picked day at 12:00 UTC.
+ */
 export const couponRefusal = (
   coupon: CouponDocument,
   customerId: null | string,
   now = new Date(),
   held = 0,
+  timeZone = 'UTC',
 ): CouponRefusal | undefined => {
   if (!coupon.active) return 'inactive'
-  if (coupon.validFrom && new Date(coupon.validFrom) > now)
+  const today = dayInZone(now, timeZone)
+  if (coupon.validFrom && dayInZone(coupon.validFrom, 'UTC') > today)
     return 'not-yet-valid'
-  if (coupon.validUntil && new Date(coupon.validUntil) < now) return 'expired'
+  if (coupon.validUntil && dayInZone(coupon.validUntil, 'UTC') < today)
+    return 'expired'
   if (
     typeof coupon.maxRedemptions === 'number' &&
     (coupon.redemptions ?? 0) + held >= coupon.maxRedemptions
@@ -197,6 +213,7 @@ export const resolveCoupon = async ({
       customerId,
       new Date(),
       await heldBesides(coupon, cartId, payload, req),
+      siteZoneOf(payload),
     )
     return refusal ? { refusal } : { coupon }
   }
@@ -219,7 +236,11 @@ export const resolveCoupon = async ({
   })
   for (const coupon of own.docs as CouponDocument[]) {
     const held = await heldBesides(coupon, cartId, payload, req)
-    if (!couponRefusal(coupon, customerId, new Date(), held)) return { coupon }
+    if (
+      !couponRefusal(coupon, customerId, new Date(), held, siteZoneOf(payload))
+    ) {
+      return { coupon }
+    }
   }
   return {}
 }

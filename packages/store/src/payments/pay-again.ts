@@ -1,15 +1,18 @@
 import type { PayloadRequest } from 'payload'
 
+import { applyRefundsAndDisputes } from '@pravahaone/payload-payment'
 import { ensureStripeCustomer } from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
 import {
   defaultLocaleOf,
   isSiteLocale,
+  lockRow,
   refuse,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
-import { canPayAgain } from '../lib/hold'
+import { canPayAgain, payAgainOver } from '../lib/hold'
+import { totalOf } from '../lib/orders'
 import { guestOrderPath, ORDERS_PATH } from '../lib/routes'
 import { orderCurrencyOf } from '../options'
 import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
@@ -30,8 +33,6 @@ import {
 } from './hold'
 import { orderNumberOf, stripeLineOf } from './lines'
 import { resolveRevenueLocation } from './revenue-location'
-
-const totalOf = (order: Order) => order.lines?.total ?? order.amount ?? 0
 
 /**
  * Returns where Stripe's page sends a payment made again: the order's own
@@ -56,25 +57,57 @@ const payAgainReturn = (
  * than held, on the account's Stripe customer, recorded as another
  * transaction on the same order. A session opened and still open is
  * returned to rather than doubled. Refused unless the order is waiting to
- * be paid again. A guest's order comes back to the page its link opens
- * (`key`); a member's to their orders.
+ * be paid again, and once its time to pay again is over. A guest's order
+ * comes back to the page its link opens (`key`); a member's to their
+ * orders.
  */
-export const openPayAgain = async ({
+export const openPayAgain = ({
   key = null,
   locale,
-  order,
+  order: given,
   req,
 }: {
   key?: null | string
   locale?: unknown
   order: Order
   req: PayloadRequest
-}): Promise<{ url: string }> => {
+}): Promise<{ url: string }> =>
+  // The order stays locked from the search for an open page to the write of
+  // a new one, so two clicks open one payment between them.
+  withTransaction(req, async () => {
+    await lockRow(req, { collection: ORDERS_SLUG, id: given.id })
+    const order = (await req.payload.findByID({
+      collection: ORDERS_SLUG,
+      depth: 0,
+      id: given.id,
+      overrideAccess: true,
+      req,
+    })) as Order
+    return openOn(order, { key, locale, req })
+  })
+
+const openOn = async (
+  order: Order,
+  {
+    key,
+    locale,
+    req,
+  }: { key: null | string; locale?: unknown; req: PayloadRequest },
+): Promise<{ url: string }> => {
   if (!canPayAgain(stateOf(order))) {
     throw refuse(
       409,
       'store.refusals.notAwaitingPayment',
       'This order is not waiting to be paid again.',
+    )
+  }
+  // The lapse job runs once this time has come and does not see a page
+  // opened while it works, so none is opened from then on.
+  if (payAgainOver(order.payment?.payAgainBy)) {
+    throw refuse(
+      409,
+      'store.refusals.payAgainOver',
+      'The time to pay for this order again is over.',
     )
   }
   // The customer as the plugin reads them: an app with no generated types
@@ -279,6 +312,12 @@ export const recordPayAgain = async ({
         depth: 0,
         id: transaction.id,
         overrideAccess: true,
+        req,
+      })
+      // A refund or dispute that came first found no payment to mark.
+      await applyRefundsAndDisputes({
+        paymentId: paymentIntentId,
+        processor: 'stripe',
         req,
       })
     }

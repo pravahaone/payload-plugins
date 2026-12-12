@@ -8,6 +8,7 @@
 export { quoteCart, type QuoteResponse } from './quote'
 export {
   cancelOrder,
+  confirmMemberOrder,
   markPaid,
   ordersOf,
   payAgain,

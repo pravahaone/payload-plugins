@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 
 import {
   formatMessage,
@@ -9,6 +9,7 @@ import { idOf } from '@pravahaone/shared'
 import { orderNumberOf } from '../lib/orders'
 import type { Quote } from '../lib/pricing'
 import { storeMessages, type StoreMessages } from '../messages'
+import { PRODUCTS_SLUG, VARIANTS_SLUG } from '../slugs'
 import type { Cart, Coupon, Order } from '../types'
 
 export { orderNumberOf }
@@ -97,3 +98,66 @@ export const itemsOf = (cart: Pick<Cart, 'items'>) =>
     quantity: item.quantity,
     ...(idOf(item.variant) ? { variant: idOf(item.variant) } : {}),
   }))
+
+/**
+ * Returns the titles of the documents of a collection that an order's items
+ * name, by id.
+ */
+const titlesOf = async (
+  payload: Payload,
+  collection: typeof PRODUCTS_SLUG | typeof VARIANTS_SLUG,
+  ids: (null | number | string | undefined)[],
+  req?: PayloadRequest,
+): Promise<Map<string, string>> => {
+  const wanted = ids.filter((id): id is number | string => Boolean(id))
+  if (wanted.length === 0) return new Map()
+  const { docs } = await payload.find({
+    collection,
+    depth: 0,
+    limit: wanted.length,
+    pagination: false,
+    req,
+    select: { title: true },
+    where: { id: { in: wanted } },
+    overrideAccess: true,
+  })
+  return new Map(
+    (docs as { id: number | string; title?: null | string }[]).map((doc) => [
+      String(doc.id),
+      doc.title ?? '',
+    ]),
+  )
+}
+
+/**
+ * An order's items as its mails list them: the variant's title where the
+ * item is one ("T-shirt — Large", the product's title and its options),
+ * else the product's, and the quantity.
+ */
+export const mailItemsOf = async (
+  payload: Payload,
+  items: Order['items'],
+  req?: PayloadRequest,
+): Promise<{ quantity: number; title: string }[]> => {
+  const [products, variants] = await Promise.all([
+    titlesOf(
+      payload,
+      PRODUCTS_SLUG,
+      (items ?? []).map((item) => idOf(item.product)),
+      req,
+    ),
+    titlesOf(
+      payload,
+      VARIANTS_SLUG,
+      (items ?? []).map((item) => idOf(item.variant)),
+      req,
+    ),
+  ])
+  return (items ?? []).map((item) => ({
+    quantity: item.quantity,
+    title:
+      variants.get(String(idOf(item.variant))) ||
+      products.get(String(idOf(item.product))) ||
+      'Item',
+  }))
+}

@@ -235,6 +235,7 @@
       "notAwaitingPayment": "This order is not waiting to be paid again.",
       "nothingToCharge": "There is nothing to charge for this order.",
       "orderNotFound": "That order could not be found.",
+      "payAgainOver": "The time to pay for this order again is over.",
       "paymentIncomplete": "The payment has not gone through yet.",
       "paymentMismatch": "This payment did not match your order, so the order was not placed. Get in touch with us.",
       "phoneNeeded": "An order that is shipped needs a phone number to reach you on.",

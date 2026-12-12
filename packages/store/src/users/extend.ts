@@ -27,6 +27,9 @@ export const usersStore = (config: Config, users: CollectionSlug): Config => {
               type: 'join',
               collection: CARTS_SLUG,
               on: 'customer',
+              // A cart once ordered is spent: the plugin's checkout takes
+              // the first cart listed, which must be one still open.
+              where: { purchasedAt: { exists: false } },
               admin: {
                 description: tr('store:users.cartDescription'),
               },

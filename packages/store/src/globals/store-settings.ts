@@ -1,6 +1,10 @@
-import type { GlobalConfig } from 'payload'
+import type { GlobalConfig, TextFieldSingleValidation } from 'payload'
 
-import { countryOptions } from '@pravahaone/payload-fields/countries'
+import { subdivisionKey } from '@pravahaone/payload-fields/address'
+import {
+  COUNTRY_CODES,
+  countryLabel,
+} from '@pravahaone/payload-fields/countries'
 import { wholeAmount } from '@pravahaone/payload-payment'
 
 import { canManage } from '../access/predicates'
@@ -8,7 +12,21 @@ import type { WeightUnit } from '../options'
 import { STORE_SETTINGS_SLUG } from '../slugs'
 import { groupLabel, tr, trWith, weightUnitKey } from '../translations/labels'
 
-const COUNTRY_OPTIONS = countryOptions('en')
+// The stored enum's order, fixed; named in the panel's language.
+const COUNTRY_OPTIONS = COUNTRY_CODES.map((value) => ({
+  label: ({ i18n }: { i18n: { language: string } }) =>
+    countryLabel(value, i18n.language),
+  value,
+}))
+
+/** A tax rate's region is a code of its country, as an address is matched on: a name never matches. */
+const regionCode: TextFieldSingleValidation = (value, { req, siblingData }) =>
+  !value ||
+  subdivisionKey(
+    String((siblingData as { country?: string }).country ?? ''),
+    value,
+  )?.toLowerCase() === value.trim().toLowerCase() ||
+  req.t('store:storeSettings.regionUnknown' as never)
 
 /**
  * The store's rules, edited by staff: the volume discount tiers, the
@@ -172,6 +190,7 @@ export const storeSettings = (weightUnit: WeightUnit): GlobalConfig => ({
             {
               name: 'region',
               type: 'text',
+              validate: regionCode,
               admin: {
                 width: '30%',
                 description: tr('store:storeSettings.regionDescription'),

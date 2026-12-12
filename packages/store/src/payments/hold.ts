@@ -25,10 +25,12 @@ import {
   reminderDates,
   type HoldState,
 } from '../lib/hold'
+import { totalOf } from '../lib/orders'
 import { orderCurrencyOf, storeOptions } from '../options'
 import { resolveBuyer } from '../server/buyer'
 import { LOCATIONS_SLUG, ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import type { Order, Transaction } from '../types'
+import { countRedemptions } from './coupon-hold'
 import { orderNumberOf } from './lines'
 
 /** The job that charges a hold nobody has reached, on the sixth day. */
@@ -176,8 +178,6 @@ export const staffFor = async (payload: Payload): Promise<string[]> => [
   ),
 ]
 
-const totalOf = (order: Order) => order.lines?.total ?? order.amount ?? 0
-
 /**
  * Mails the customer about a turn of their order; a mail failure is
  * logged, never thrown. Given the write the turn was made in, the mail
@@ -272,40 +272,62 @@ export const scheduleHold = async (
 /**
  * The decline of a hold at capture: the order is unpaid and must not
  * ship; the customer is given a deadline to pay again and staff are
- * told; a job lapses the order at the deadline if nobody has.
+ * told; a job lapses the order at the deadline if nobody has. Recorded
+ * once: the job and a staff save that both meet the decline find the
+ * order already failed, one of them.
  */
 const recordDecline = async (
   payload: Payload,
   order: Order,
   transaction: Transaction | undefined,
   error: unknown,
-): Promise<Order> => {
+): Promise<void> => {
   payload.logger.warn({
     err: error,
     msg: 'store: the hold declined at capture',
     orderId: String(order.id),
   })
   const deadline = payAgainBy(new Date())
-  const declined = await updateOrder(payload, order.id, {
-    payment: {
-      ...order.payment,
-      payAgainBy: deadline.toISOString(),
-      status: 'failed',
+  const declined = await turnOrder(
+    payload,
+    order.id,
+    undefined,
+    async (current, req) => {
+      if (!needsCapture(stateOf(current))) return null
+      const written = await updateOrder(
+        payload,
+        current.id,
+        {
+          payment: {
+            ...current.payment,
+            payAgainBy: deadline.toISOString(),
+            status: 'failed',
+          },
+        },
+        req,
+      )
+      await updateTransaction(payload, transaction?.id, 'failed', req)
+      await payload.jobs.queue({
+        input: { orderId: String(order.id) },
+        req,
+        task: LAPSE_ORDER_TASK,
+        waitUntil: deadline,
+        overrideAccess: true,
+      } as never)
+      return written
     },
-  })
-  await updateTransaction(payload, transaction?.id, 'failed')
-  await payload.jobs.queue({
-    input: { orderId: String(order.id) },
-    task: LAPSE_ORDER_TASK,
-    waitUntil: deadline,
-    overrideAccess: true,
-  } as never)
-  await tellCustomer(payload, declined, {
+  )
+  if (!declined) return
+  await tellCustomer(
+    payload,
+    declined.order,
+    { kind: 'declined', payAgainBy: deadline },
+    declined.req,
+  )
+  await tellStaff(payload, declined.order, {
     kind: 'declined',
     payAgainBy: deadline,
   })
-  await tellStaff(payload, declined, { kind: 'declined', payAgainBy: deadline })
-  return declined
 }
 
 /**
@@ -409,10 +431,11 @@ export const remindStaff = async (
 }
 
 /**
- * The lapse job's work: cancel an order whose declined hold was never paid
- * again. Each payment opened to pay it again is cancelled first, its
- * Checkout session expired, so none can be made after; one already made
- * keeps the order, for its webhook to record. A cancel Stripe refuses is thrown, and the retry reads again.
+ * Cancels an order whose declined hold was never paid again, for the lapse
+ * job, and gives back the coupon uses it redeemed. Each payment opened to
+ * pay it again is cancelled first, its Checkout session expired, so none
+ * can be made after; one already made keeps the order, for its webhook to
+ * record. A cancel Stripe refuses is thrown, and the retry reads again.
  */
 export const lapseOrder = async (
   payload: Payload,
@@ -450,19 +473,97 @@ export const lapseOrder = async (
     }
     await updateTransaction(payload, transaction.id, 'cancelled')
   }
-  const lapsed = await updateOrder(payload, order.id, { status: 'cancelled' })
-  await tellCustomer(payload, lapsed, { kind: 'lapsed' })
-  await tellStaff(payload, lapsed, { kind: 'lapsed' })
+  const lapsed = await turnOrder(
+    payload,
+    order.id,
+    undefined,
+    async (current, req) => {
+      if (!canPayAgain(stateOf(current))) return null
+      const written = await updateOrder(
+        payload,
+        current.id,
+        { status: 'cancelled' },
+        req,
+      )
+      await countRedemptions(req, current.lines, -1)
+      return written
+    },
+  )
+  if (!lapsed) return 'skipped'
+  await tellCustomer(payload, lapsed.order, { kind: 'lapsed' }, lapsed.req)
+  await tellStaff(payload, lapsed.order, { kind: 'lapsed' })
   return 'lapsed'
 }
 
 /**
- * The customer's cancel, while the order is pending: the hold is
- * released, or the money refunded once captured, and both sides are
- * told. Refused once the order has shipped, been collected, or ended.
- * The order's row is held from the decision to the write, Stripe's call
- * included, so a second cancel finds the order cancelled, and Stripe's
- * word on the release or the refund finds it recorded.
+ * Settles the money of a pending order being cancelled, inside the caller's
+ * transaction: releases its hold or refunds its charge through Stripe,
+ * marks its transaction, and gives its coupon uses back. Returns what
+ * became of the money and the payment to write, or null where `plan` moves
+ * no money and the order is not to be cancelled here.
+ */
+export const settleCancellation = async (
+  payload: Payload,
+  current: Order,
+  req: PayloadRequest,
+): Promise<null | { money: CancelledMoney; payment: Order['payment'] }> => {
+  const plan = cancellation(stateOf(current))
+  // Money taken toward an order paid at pickup, or reported sent ahead, is a
+  // person's to give back: such an order is not cancelled here.
+  if (
+    plan === 'nothing' ||
+    (plan === 'unpaid' &&
+      (sumPaymentEntries(current.payment?.entries) > 0 ||
+        Boolean(current.payment?.report)))
+  ) {
+    return null
+  }
+  const transaction = await transactionOf(payload, current)
+  if (plan !== 'unpaid') {
+    const intentId = transaction?.stripe?.paymentIntentID
+    if (!intentId) {
+      throw refuse(
+        409,
+        'store.refusals.noPaymentToReturn',
+        'This order has no payment to return.',
+      )
+    }
+    const stripe = storeStripe.client(payload)
+    if (plan === 'release') {
+      await stripe.paymentIntents.cancel(intentId, {
+        cancellation_reason: 'requested_by_customer',
+      })
+    } else {
+      await stripe.refunds.create(
+        { payment_intent: intentId, reason: 'requested_by_customer' },
+        { idempotencyKey: `refund-order-${current.id}` },
+      )
+    }
+  }
+  const money: CancelledMoney =
+    plan === 'unpaid' ? 'none' : plan === 'release' ? 'released' : 'refunded'
+  await updateTransaction(
+    payload,
+    transaction?.id,
+    plan === 'refund' ? 'refunded' : 'cancelled',
+    req,
+  )
+  await countRedemptions(req, current.lines, -1)
+  return {
+    money,
+    payment: {
+      ...current.payment,
+      // The books export reads what went back.
+      ...(money === 'refunded' ? { refundedAmount: totalOf(current) } : {}),
+      status: money === 'none' ? 'released' : money,
+    } as Order['payment'],
+  }
+}
+
+/**
+ * Cancels a pending order at its customer's word (`settleCancellation`),
+ * and tells the customer and staff. Refused once the order has shipped,
+ * been collected, or has money taken that a person must give back.
  */
 export const cancelOrder = async ({
   order,
@@ -479,68 +580,21 @@ export const cancelOrder = async ({
     order.id,
     req,
     async (current, req) => {
-      const plan = cancellation(stateOf(current))
-      // Money taken toward an order paid at pickup, or reported sent ahead,
-      // is a person's to give back: such an order is not cancelled here.
-      if (
-        plan === 'nothing' ||
-        (plan === 'unpaid' &&
-          (sumPaymentEntries(current.payment?.entries) > 0 ||
-            Boolean(current.payment?.report)))
-      ) {
+      const settled = await settleCancellation(payload, current, req)
+      if (!settled) {
         throw refuse(
           409,
           'store.refusals.cannotCancelHere',
           'This order can no longer be cancelled here.',
         )
       }
-      const transaction = await transactionOf(payload, current)
-      if (plan !== 'unpaid') {
-        const intentId = transaction?.stripe?.paymentIntentID
-        if (!intentId) {
-          throw refuse(
-            409,
-            'store.refusals.noPaymentToReturn',
-            'This order has no payment to return.',
-          )
-        }
-        const stripe = storeStripe.client(payload)
-        if (plan === 'release') {
-          await stripe.paymentIntents.cancel(intentId, {
-            cancellation_reason: 'requested_by_customer',
-          })
-        } else {
-          await stripe.refunds.create(
-            { payment_intent: intentId, reason: 'requested_by_customer' },
-            { idempotencyKey: `refund-order-${current.id}` },
-          )
-        }
-      }
-      money =
-        plan === 'unpaid'
-          ? 'none'
-          : plan === 'release'
-            ? 'released'
-            : 'refunded'
-      const written = await updateOrder(
+      money = settled.money
+      return updateOrder(
         payload,
         current.id,
-        {
-          payment: {
-            ...current.payment,
-            status: money === 'none' ? 'released' : money,
-          },
-          status: 'cancelled',
-        },
+        { payment: settled.payment, status: 'cancelled' },
         req,
       )
-      await updateTransaction(
-        payload,
-        transaction?.id,
-        plan === 'refund' ? 'refunded' : 'cancelled',
-        req,
-      )
-      return written
     },
   )
   if (cancelled) {
@@ -559,16 +613,18 @@ export const cancelOrder = async ({
 export const orderOfIntent = async (
   payload: Payload,
   paymentIntentId: string,
+  req?: PayloadRequest,
 ): Promise<{ order: Order; transaction: Transaction } | undefined> => {
   const transaction = (await payload.findOne({
     collection: TRANSACTIONS_SLUG,
     depth: 0,
     overrideAccess: true,
+    req,
     where: { 'stripe.paymentIntentID': { equals: paymentIntentId } },
   })) as Transaction | null
   const orderId = idOf(transaction?.order)
   if (!transaction || !orderId) return undefined
-  return { order: await readOrder(payload, orderId), transaction }
+  return { order: await readOrder(payload, orderId, req), transaction }
 }
 
 /**
@@ -634,6 +690,7 @@ export const releasedOnStripe = async (
         req,
       )
       await updateTransaction(payload, found.transaction.id, 'cancelled', req)
+      await countRedemptions(req, order.lines, -1)
       return written
     },
   )
@@ -655,7 +712,8 @@ export const refundedOnStripe = async (
   paymentIntentId: string,
 ): Promise<'refunded' | 'skipped'> => {
   const { payload } = req
-  const found = await orderOfIntent(payload, paymentIntentId)
+  // Read in the request's transaction: a payment recorded in it is found.
+  const found = await orderOfIntent(payload, paymentIntentId, req)
   if (!found) return 'skipped'
   const refunded = await turnOrder(
     payload,

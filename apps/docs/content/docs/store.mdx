@@ -297,6 +297,11 @@ If the charge is declined, the order's payment is `failed` and it cannot
 ship. The customer is emailed a three-day deadline to pay again, and
 `storeCancelLapsedOrder` cancels the order if nobody pays by then.
 
+Staff who set a pending order's status to `cancelled` in the admin panel do
+the same: the hold is released or the money refunded, and both sides are
+emailed. An order whose payment is still held or due cannot be set to
+`completed` or `refunded`.
+
 Stripe's events keep the order right whatever happens there. A charge made
 in the Stripe Dashboard marks the order paid. A hold released there, or
 expired, cancels the order. A whole refund, which the payment plugin reads,

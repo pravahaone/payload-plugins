@@ -113,6 +113,16 @@ export const payAgain = (
   send(`/${ORDERS_SLUG}/${orderId}/pay-again`, 'POST', { key, locale })
 
 /**
+ * Record the order a member's Checkout session paid for, by the session
+ * Stripe's page returned with; the account finds the transaction, so no
+ * cart is needed in the browser.
+ */
+export const confirmMemberOrder = (
+  sessionID: string,
+): Promise<Outcome<{ orderID?: number | string; orderKey?: string }>> =>
+  send('/payments/stripe/confirm-order', 'POST', { sessionID })
+
+/**
  * Reports the payment made again, by the Checkout session Stripe's page
  * returned with; the server checks it with Stripe and records it once.
  */

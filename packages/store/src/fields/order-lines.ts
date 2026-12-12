@@ -23,8 +23,8 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
     name: 'lines',
     type: 'group',
     // What the card was charged: the store writes it with access
-    // overridden, and no request rewrites it.
-    access: { update: () => false },
+    // overridden, and no request sets or rewrites it.
+    access: { create: () => false, update: () => false },
     admin: {
       description: tr('store:lines.description'),
     },

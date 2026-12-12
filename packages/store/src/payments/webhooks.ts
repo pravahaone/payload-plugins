@@ -174,7 +174,8 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
  */
 export const storeRefunds: RefundRegistration = {
   find: async ({ paymentId, req }) => {
-    const found = await orderOfIntent(req.payload, paymentId)
+    // Read in the request's transaction: a payment recorded in it is found.
+    const found = await orderOfIntent(req.payload, paymentId, req)
     if (!found) return []
     const { order, transaction } = found
     const amount = transaction.amount ?? order.amount ?? 0

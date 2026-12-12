@@ -1,4 +1,4 @@
-import type { Field } from 'payload'
+import type { Field, NumberFieldSingleValidation } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import {
@@ -26,6 +26,10 @@ import {
   settleReportWhenPaid,
   stampFulfilledAt,
 } from '../hooks/fulfillment'
+import {
+  settleStatusChange,
+  tellStatusCancellation,
+} from '../hooks/status-change'
 import type { ResolvedStoreOptions } from '../options'
 import { tr } from '../translations/labels'
 import type { EcommerceOverride } from './products'
@@ -73,6 +77,7 @@ export const ordersOverride =
         paidBeforeCollected,
         captureOnFulfillment,
         stampFulfilledAt,
+        settleStatusChange,
       ],
       afterChange: [
         ...(defaultCollection.hooks?.afterChange ?? []),
@@ -80,6 +85,7 @@ export const ordersOverride =
         settleReportWhenPaid,
         mailOnShipped,
         mailOnCollected,
+        tellStatusCancellation,
       ],
     },
     versions: false,
@@ -163,6 +169,25 @@ export const transactionsOverride =
     versions: false,
   })
 
+/** A cart line's quantity is a whole number of at least one, however it is written. */
+const wholeQuantity: NumberFieldSingleValidation = (value, { req }) =>
+  (typeof value === 'number' && Number.isInteger(value) && value >= 1) ||
+  req.t('store:carts.wholeQuantity' as never)
+
+const wholeQuantities = (fields: Field[]): Field[] =>
+  fields.map((field) =>
+    field.type === 'array' && field.name === 'items'
+      ? {
+          ...field,
+          fields: field.fields.map((part) =>
+            part.type === 'number' && part.name === 'quantity'
+              ? ({ ...part, validate: wholeQuantity } as Field)
+              : part,
+          ),
+        }
+      : field,
+  )
+
 /**
  * A cart is transient and mutated in place; versioning it is churn. The
  * quote endpoint prices the customer's cart for the checkout's estimate.
@@ -171,6 +196,7 @@ export const cartsOverride =
   (currencyCode: string): EcommerceOverride =>
   ({ defaultCollection }) => ({
     ...defaultCollection,
+    fields: wholeQuantities(defaultCollection.fields),
     endpoints: [
       ...(defaultCollection.endpoints || []),
       quoteEndpoint(currencyCode),

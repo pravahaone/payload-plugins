@@ -92,6 +92,9 @@ export type BuyerRecord = Pick<
   | 'preferredLocale'
 >
 
+/** Each request's admission, read once: the guard and the adapter both ask. */
+const admitted = new WeakMap<PayloadRequest, ReturnType<typeof admit>>()
+
 /**
  * What a checkout must say before a payment is opened: who buys, a
  * delivery that names one of the customer's own addresses, an address
@@ -100,9 +103,10 @@ export type BuyerRecord = Pick<
  * in front of the plugin's endpoint both run it, so the customer reads the
  * reason and the plugin's generic 500 is kept for what nobody foresaw. The
  * buyer is the signed-in customer, or a guest by the address and name they
- * give, in the language the order is placed in.
+ * give, in the language the order is placed in. Asked again on the same
+ * request, it answers what it found the first time.
  */
-export const admitInitiate = async ({
+export const admitInitiate = ({
   body,
   req,
 }: {
@@ -114,6 +118,14 @@ export const admitInitiate = async ({
   resolved: ResolvedFulfillment
   user: null | User
 }> => {
+  const known = admitted.get(req)
+  if (known) return known
+  const admission = admit(body, req)
+  admitted.set(req, admission)
+  return admission
+}
+
+const admit = async (body: unknown, req: PayloadRequest) => {
   // The customer as the plugin reads them: an app with no generated types
   // gets the fallback rather than Payload's untyped user.
   const user = req.user as null | User
@@ -188,16 +200,17 @@ const shippingAddressOf = (address: ShippingAddressInput) => ({
 })
 
 /**
- * The transaction already opened for this cart and not yet paid, if one
- * is: a customer who comes back from Stripe's page and changes the
- * delivery or the coupon reprices the same transaction rather than leaving
- * one pending row per attempt. The cart is the checkout's own, an
- * account's or a guest's.
+ * Returns the transaction already opened for this cart by a payment method
+ * and not yet made an order, if there is one: a customer who comes back from
+ * Stripe's page and changes the delivery or the coupon reprices the same
+ * transaction rather than leaving one pending transaction per attempt. The
+ * cart is the checkout's own, an account's or a guest's.
  */
-const pendingTransactionOf = async (
+export const pendingTransactionOf = async (
   req: PayloadRequest,
   transactionsSlug: string,
   cartId: string,
+  method: string,
 ): Promise<Transaction | undefined> => {
   const found = await req.payload.findOne({
     collection: transactionsSlug as 'transactions',
@@ -207,7 +220,7 @@ const pendingTransactionOf = async (
     where: {
       and: [
         { cart: { equals: cartId } },
-        { paymentMethod: { equals: 'stripe' } },
+        { paymentMethod: { equals: method } },
         { status: { equals: 'pending' } },
         { order: { exists: false } },
       ],
@@ -282,6 +295,13 @@ export const initiateStorePayment =
       : defaultLocaleOf(req.payload)
     const checkoutUrl = `${req.payload.config.serverURL}${checkoutPath(locale)}`
 
+    // An account pays as its Stripe customer; a guest as Stripe's guest,
+    // at the address the order's mail goes to. Kept before the checkout's
+    // write, so a checkout that fails after does not lose the customer.
+    const stripeCustomerId = user
+      ? await ensureStripeCustomer({ payload: req.payload, req, user })
+      : undefined
+
     // The coupon's hold and the transaction that carries it are written
     // together, under the cart's lock: a second checkout of the cart waits
     // for the first and then takes up its pending transaction.
@@ -291,11 +311,6 @@ export const initiateStorePayment =
         cartId,
         entered: Boolean(request.coupon?.trim()),
       })
-      // An account pays as its Stripe customer; a guest as Stripe's guest,
-      // at the address the order's mail goes to.
-      const stripeCustomerId = user
-        ? await ensureStripeCustomer({ payload: req.payload, req, user })
-        : undefined
       const stripe = storeStripe.client(req.payload)
       // Whose revenue an order is: the location that
       // hands it over when it is collected, the main location, which ships,
@@ -310,7 +325,12 @@ export const initiateStorePayment =
       // A session already paid keeps its transaction for its order; one
       // left open is closed before its transaction is reused. One Stripe
       // cannot answer for may be paid, so nothing is changed.
-      const pending = await pendingTransactionOf(req, transactionsSlug, cartId)
+      const pending = await pendingTransactionOf(
+        req,
+        transactionsSlug,
+        cartId,
+        'stripe',
+      )
       const previous = pending?.stripe?.checkoutSessionID
         ? await stripe.checkout.sessions
             .retrieve(pending.stripe.checkoutSessionID)

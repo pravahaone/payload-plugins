@@ -18,6 +18,7 @@ import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import { lockRow } from '@pravahaone/shared/payload'
 
 import { manageOrders } from '../access/predicates'
+import { totalOf } from '../lib/orders'
 import { orderCurrencyOf } from '../options'
 import { ORDERS_SLUG } from '../slugs'
 import type { Order } from '../types'
@@ -34,9 +35,6 @@ const inCurrencyOf = (
   payment.currency.toLowerCase()
 
 export const STORE_ORDERS_TARGET = 'store.orders'
-
-const totalOf = (order: Order): number =>
-  order.lines?.total ?? order.amount ?? 0
 
 const owingOn = (order: Order): number =>
   totalOf(order) - sumPaymentEntries(order.payment?.entries)

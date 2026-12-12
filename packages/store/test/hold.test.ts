@@ -8,6 +8,7 @@ import {
   needsCapture,
   needsReminder,
   payAgainBy,
+  payAgainOver,
   reminderDates,
   type HoldState,
 } from '../src/lib/hold'
@@ -69,5 +70,15 @@ describe('what each state allows', () => {
     expect(canPayAgain(at('failed'))).toBe(true)
     expect(canPayAgain(at('authorized'))).toBe(false)
     expect(canPayAgain(at('failed', 'pending', 'cancelled'))).toBe(false)
+  })
+
+  it('stops paying again at the moment the lapse job may run', () => {
+    const by = '2026-09-27T10:00:00.000Z'
+    expect(payAgainOver(by, new Date('2026-09-27T09:59:59.999Z'))).toBe(false)
+    expect(payAgainOver(by, new Date(by))).toBe(true)
+    expect(payAgainOver(by, new Date('2026-09-28T10:00:00.000Z'))).toBe(true)
+    // A decline always sets the time; without one there is no job to race.
+    expect(payAgainOver(null)).toBe(false)
+    expect(payAgainOver(undefined)).toBe(false)
   })
 })

@@ -6,13 +6,14 @@ import type {
 
 import { reportEndsWhenPaid } from '@pravahaone/payload-payment'
 import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
-import { idOf } from '@pravahaone/shared'
 import { refuse } from '@pravahaone/shared/payload'
 
 import { sendOrderShippedEmail } from '../email/order-shipped'
 import { needsCapture } from '../lib/hold'
+import { orderNumberOf, totalOf } from '../lib/orders'
 import { orderCurrencyOf } from '../options'
 import { captureHold, stateOf, tellCustomer } from '../payments/hold'
+import { mailItemsOf } from '../payments/lines'
 import { resolveBuyer } from '../server/buyer'
 import { TRANSACTIONS_SLUG } from '../slugs'
 import type { Order } from '../types'
@@ -39,9 +40,6 @@ export const stampFulfilledAt: CollectionBeforeChangeHook<Order> = ({
   }
   return data
 }
-
-const totalOf = (order: Partial<Order> | undefined): number =>
-  order?.lines?.total ?? order?.amount ?? 0
 
 /**
  * Marks an order to be paid when collected as paid once the payments
@@ -75,7 +73,8 @@ export const settleAtPickup: CollectionBeforeChangeHook<Order> = ({
  * At a counter the goods do not leave on trust: an
  * order still `due` cannot be marked collected, nor one whose hold declined
  * marked shipped or collected. The payment recorded on its ledger is the
- * approval, and may be entered in the same save.
+ * approval, and may be entered in the same save. An order cancelled,
+ * refunded or completed is not marked shipped or collected at all.
  */
 export const paidBeforeCollected: CollectionBeforeChangeHook<Order> = ({
   data,
@@ -85,6 +84,13 @@ export const paidBeforeCollected: CollectionBeforeChangeHook<Order> = ({
   const was = originalDoc?.fulfillment?.status ?? 'pending'
   if (!originalDoc || !status || status === 'pending' || was !== 'pending') {
     return data
+  }
+  if ((data.status ?? originalDoc.status) !== 'processing') {
+    // server-string: said to staff, who mark an order fulfilled from the admin panel
+    throw new APIError(
+      'This order is no longer being processed, so it cannot be marked shipped or collected.',
+      409,
+    )
   }
   const payment = data.payment?.status ?? originalDoc.payment?.status
   if (payment === 'failed') {
@@ -232,39 +238,17 @@ export const mailOnShipped: CollectionAfterChangeHook<Order> = async ({
 
   const buyer = await resolveBuyer(req.payload, doc, req)
   if (!buyer) return doc
-  // The saved document carries product ids; the mail names the products.
-  const productIds = (doc.items ?? [])
-    .map((item) => idOf(item.product))
-    .filter((id): id is string => Boolean(id))
-  const products = productIds.length
-    ? await req.payload.find({
-        collection: 'products',
-        depth: 0,
-        limit: productIds.length,
-        pagination: false,
-        req,
-        where: { id: { in: productIds } },
-        overrideAccess: true,
-      })
-    : { docs: [] }
-  const titles = new Map(
-    products.docs.map((product) => [String(product.id), product.title]),
-  )
-  const items = (doc.items ?? []).map((item) => ({
-    quantity: item.quantity,
-    title: titles.get(String(idOf(item.product))) ?? 'Item',
-  }))
-
   await sendOrderShippedEmail({
     currency: orderCurrencyOf(doc, req.payload),
     customerEmail: buyer.email,
     customerLocale: buyer.locale,
     customerName: buyer.name,
-    items,
-    orderNumber: String(doc.id).slice(-8).toUpperCase(),
+    // The saved document carries product ids; the mail names the products.
+    items: await mailItemsOf(req.payload, doc.items, req),
+    orderNumber: orderNumberOf(doc.id),
     payload: req.payload,
     req,
-    total: doc.lines?.total ?? doc.amount ?? 0,
+    total: totalOf(doc),
     trackingReference: doc.fulfillment?.trackingReference,
   })
   return doc

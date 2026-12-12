@@ -4,6 +4,7 @@ import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import { APIError } from 'payload'
 import type { PayloadRequest } from 'payload'
 
+import { applyRefundsAndDisputes } from '@pravahaone/payload-payment'
 import {
   stripePaidWith,
   type StripePaidWith,
@@ -14,20 +15,21 @@ import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 import { sendOrderConfirmationEmail } from '../email/order-confirmation'
 import { sendStaffPaymentMismatchEmail } from '../email/staff-order'
 import { captureBy } from '../lib/hold'
+import { totalOf } from '../lib/orders'
 import { orderCurrencyOf } from '../options'
 import { resolveBuyer } from '../server/buyer'
 import { holdsCart } from '../server/cart'
 import { orderLinkKey } from '../server/order-link'
 import {
   CARTS_SLUG,
-  COUPONS_SLUG,
   LOCATIONS_SLUG,
   ORDERS_SLUG,
   TRANSACTIONS_SLUG,
 } from '../slugs'
 import type { Order, Transaction } from '../types'
+import { countRedemptions } from './coupon-hold'
 import { scheduleHold, staffFor, storeStripe, tellStaff } from './hold'
-import { mailLinesOf, orderNumberOf } from './lines'
+import { mailItemsOf, mailLinesOf, orderNumberOf } from './lines'
 
 /**
  * Serializes the confirmation of one payment: the transaction is locked for
@@ -40,25 +42,6 @@ export const lockTransaction = (
   transactionId: number | string,
 ): Promise<void> =>
   lockRow(req, { collection: TRANSACTIONS_SLUG, id: transactionId })
-
-/**
- * A redeemed coupon counts once per order, in the same transaction as the
- * order: an atomic increment through the adapter, so two orders redeeming
- * the coupon together both count. The field defaults to `0` and is
- * read-only in the panel, so the column is never null.
- */
-const countRedemption = async (
-  req: PayloadRequest,
-  couponId: number | string,
-) => {
-  await req.payload.db.updateOne({
-    collection: COUPONS_SLUG,
-    data: { redemptions: { $inc: 1 } },
-    options: { atomic: true },
-    req,
-    where: { id: { equals: couponId } },
-  })
-}
 
 /** How an order is paid, as the order records it for the customer. */
 export type PaymentSummary = NonNullable<Order['payment']>
@@ -172,6 +155,30 @@ export const transactionOfIntent = async (
 }
 
 /**
+ * Returns whether the transaction's cart became an order through another
+ * transaction. The cart is locked for the request's database transaction,
+ * so two payments of one cart record one order between them.
+ */
+const cartOrdered = async (
+  req: PayloadRequest,
+  transaction: Transaction,
+): Promise<boolean> => {
+  const cartId = idOf(transaction.cart)
+  if (!cartId) return false
+  await lockRow(req, { collection: CARTS_SLUG, id: cartId })
+  const cart = (await req.payload.findByID({
+    collection: CARTS_SLUG,
+    depth: 0,
+    disableErrors: true,
+    id: cartId,
+    req,
+    overrideAccess: true,
+    select: { purchasedAt: true },
+  })) as null | { purchasedAt?: null | string }
+  return Boolean(cart?.purchasedAt)
+}
+
+/**
  * Turns a held or paid transaction into the order it was opened for, once:
  * the items, lines, delivery and contact it recorded become the order; the
  * cart is marked purchased; the transaction is linked and marked (pending
@@ -182,8 +189,9 @@ export const transactionOfIntent = async (
  * whichever comes second finds the order and returns it.
  *
  * A Stripe payment that does not match the transaction
- * (`settlementMismatch`) records no order: the transaction is marked
- * failed, staff are told once, by whichever caller found it first, and
+ * (`settlementMismatch`), or a cart another transaction already made an
+ * order of, records no order: the transaction is marked failed, staff are
+ * told once of a Stripe payment, by whichever caller found it first, and
  * every caller is refused (`isPaymentMismatch` tells the refusal apart).
  */
 export const recordOrder = async ({
@@ -208,6 +216,7 @@ export const recordOrder = async ({
   let created = false
   let mismatchFound = false
   let mismatched = false
+  let alreadyOrdered = false
   await withTransaction(req, async () => {
     await lockTransaction(req, transaction.id)
     const current = (await req.payload.findByID({
@@ -218,11 +227,11 @@ export const recordOrder = async ({
       overrideAccess: true,
     })) as Transaction
     const existing = idOf(current.order)
-    if (
-      !existing &&
-      paymentIntent.id &&
-      settlementMismatch(paymentIntent, current)
-    ) {
+    const differs = Boolean(
+      paymentIntent.id && settlementMismatch(paymentIntent, current),
+    )
+    alreadyOrdered = !existing && !differs && (await cartOrdered(req, current))
+    if (!existing && (differs || alreadyOrdered)) {
       mismatched = true
       if (current.status !== 'failed') {
         await req.payload.update({
@@ -236,7 +245,7 @@ export const recordOrder = async ({
           req,
           overrideAccess: true,
         })
-        mismatchFound = true
+        mismatchFound = Boolean(paymentIntent.id)
       }
     } else if (existing) {
       order = (await req.payload.findByID({
@@ -314,9 +323,15 @@ export const recordOrder = async ({
         req,
         overrideAccess: true,
       })
-      for (const discount of current.lines?.discounts ?? []) {
-        const couponId = idOf(discount.coupon)
-        if (couponId) await countRedemption(req, couponId)
+      await countRedemptions(req, current.lines, 1)
+      // A charge refunded or disputed before its order was recorded found
+      // nothing to mark then; it is marked now, in the same transaction.
+      if (paymentIntent.id && order.payment?.status === 'paid') {
+        await applyRefundsAndDisputes({
+          paymentId: paymentIntent.id,
+          processor: 'stripe',
+          req,
+        })
       }
     }
   })
@@ -333,6 +348,7 @@ export const recordOrder = async ({
     if (mismatchFound) {
       try {
         await sendStaffPaymentMismatchEmail({
+          alreadyOrdered,
           expected: {
             amount: transaction.amount ?? 0,
             currency: String(transaction.currency ?? ''),
@@ -392,23 +408,6 @@ export const recordOrder = async ({
 const mailConfirmation = async (req: PayloadRequest, order: Order) => {
   const buyer = await resolveBuyer(req.payload, order, req)
   if (!buyer) return
-  const productIds = (order.items ?? [])
-    .map((item) => idOf(item.product))
-    .filter((id): id is string => Boolean(id))
-  const products = productIds.length
-    ? await req.payload.find({
-        collection: 'products',
-        depth: 0,
-        limit: productIds.length,
-        pagination: false,
-        req,
-        where: { id: { in: productIds } },
-        overrideAccess: true,
-      })
-    : { docs: [] }
-  const titles = new Map(
-    products.docs.map((product) => [String(product.id), product.title]),
-  )
   const locationId = idOf(order.pickupLocation)
   const location = locationId
     ? await req.payload
@@ -436,16 +435,13 @@ const mailConfirmation = async (req: PayloadRequest, order: Order) => {
     customerLocale: buyer.locale,
     customerName: buyer.name,
     delivery,
-    items: (order.items ?? []).map((item) => ({
-      quantity: item.quantity,
-      title: titles.get(String(idOf(item.product))) ?? 'Item',
-    })),
+    items: await mailItemsOf(req.payload, order.items, req),
     lines: mailLinesOf(order.lines ?? {}),
     orderNumber: orderNumberOf(order.id),
     orderUrl: buyer.orderUrl,
     payAtPickup: order.payment?.status === 'due',
     payload: req.payload,
-    total: order.lines?.total ?? order.amount ?? 0,
+    total: totalOf(order),
   })
 }
 

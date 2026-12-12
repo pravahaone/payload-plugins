@@ -74,8 +74,10 @@ export const enTranslations = {
     'coupons.maxRedemptionsDescription':
       'How many orders may use this code: 1 for once, a number, or empty for no limit.',
     'coupons.redemptionsDescription': 'Counted when an order is confirmed.',
-    'coupons.validFromDescription': 'Empty: valid at once.',
-    'coupons.validUntilDescription': 'Empty: never expires.',
+    'coupons.validFromDescription':
+      'From the start of this day on the site’s clock. Empty: valid at once.',
+    'coupons.validUntilDescription':
+      'Through the end of this day on the site’s clock. Empty: never expires.',
     'coupons.customerDescription':
       "A standing discount for one account: applies itself at that account's checkout and cannot be entered by anyone else. Leave empty for a code anyone may enter.",
     'storeSettings.tier': 'Volume discount tier',
@@ -104,7 +106,9 @@ export const enTranslations = {
     'storeSettings.taxRatesDescription':
       "A rate by the order's destination: the pickup location's country and region, or the shipping address's. Unmatched destinations are taxed at 0%.",
     'storeSettings.regionDescription':
-      'A state or province, where the country needs one; leave empty for the whole country.',
+      'The code of a state or province, where the country needs one; leave empty for the whole country.',
+    'storeSettings.regionUnknown':
+      'This is not the code of a state or province of this country.',
     'fulfillment.methods.ship': 'Ship to address',
     'fulfillment.methods.pickup': 'Pick up in person',
     'fulfillment.methodDescription':
@@ -122,6 +126,8 @@ export const enTranslations = {
       "The carrier's reference, if there is one; it goes in the mail.",
     'fulfillment.statusAtDescription':
       'Stamped when the status leaves pending.',
+    'orders.paymentStillOpen':
+      'This order’s payment is still held or due. Take the payment, or cancel the order, before you mark it completed or refunded.',
     'orders.customerEmailDescription':
       'Where the order’s mail goes, unless it is linked to an account, whose own address is used.',
     'orders.customerNameDescription':
@@ -160,8 +166,10 @@ export const enTranslations = {
     'pickup.description':
       'Paid when the order is collected: the payments are on the order.',
     'transactions.checkoutSessionID': 'Stripe Checkout Session ID',
+    'carts.wholeQuantity':
+      'The quantity must be a whole number of at least one.',
     'users.cartDescription':
-      "This user's ecommerce cart(s), via the plugin's own `customer` relationship. Read-only - carts are managed through the storefront, never edited here.",
+      "This user's open cart, via the plugin's own `customer` relationship; a cart once ordered is not listed. Read-only - carts are managed through the storefront, never edited here.",
     'locations.offersPickupDescription':
       'Customers can choose to pick up store orders from this location instead of having them shipped. Enables it as a choice in per-product stock tracking and at checkout.',
   },

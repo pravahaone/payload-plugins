@@ -9,10 +9,12 @@ import {
   deliverQueuedMail,
   messagingOptions,
 } from '@pravahaone/payload-messaging/server'
+import { paymentOptions } from '@pravahaone/payload-payment'
 
 import config from '../../dev/payload.config'
 import { quoteEndpoint } from '../../src/endpoints/quote'
 import { isPaymentMismatch, recordOrder } from '../../src/payments/confirm'
+import { admitInitiate } from '../../src/payments/initiate'
 import { resolveFulfillment } from '../../src/server/fulfillment'
 import { couponRefusal, quoteCart, resolveCoupon } from '../../src/server/quote'
 import type { Coupon, Order, Transaction } from '../../src/types'
@@ -51,6 +53,11 @@ beforeAll(async () => {
   // The suite reads the mail the flows send: the sink is named on the
   // options the plugin holds on the config.
   messagingOptions(payload).mail.sink = sinkDir
+  // A paid order asks Stripe what was refunded of it already: nothing.
+  paymentOptions(payload).processors[0]!.client = () =>
+    ({
+      paymentIntents: { retrieve: async () => ({ latest_charge: null }) },
+    }) as never
   await payload.updateGlobal({
     slug: 'store-settings',
     data: {
@@ -220,6 +227,87 @@ describe('a product the site does not sell now', () => {
   })
 })
 
+describe('a line sold by variant', () => {
+  it('has no price with a variant of another product, or with no variant', async () => {
+    const customer = await createUser(['member'])
+    const size = await payload.create({
+      collection: 'variantTypes',
+      data: { label: 'Size', name: `size-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const small = await payload.create({
+      collection: 'variantOptions',
+      data: { label: 'Small', value: 'small', variantType: size.id } as never,
+      overrideAccess: true,
+    })
+    const shirt = await payload.create({
+      collection: 'products',
+      data: {
+        _status: 'published',
+        enableVariants: true,
+        slug: `shirt-${stamp}`,
+        weight: 100,
+        title: `Shirt ${stamp}`,
+        variantTypes: [size.id],
+      } as never,
+      overrideAccess: true,
+    })
+    const smallShirt = await payload.create({
+      collection: 'variants',
+      data: {
+        _status: 'published',
+        options: [small.id],
+        priceInUSD: 10,
+        priceInUSDEnabled: true,
+        product: shirt.id,
+      } as never,
+      overrideAccess: true,
+    })
+    const priced = async (item: Record<string, unknown>) =>
+      (
+        await quoteCart({
+          cartId: String(
+            (
+              await payload.create({
+                collection: 'carts',
+                data: {
+                  customer: customer.id,
+                  items: [{ quantity: 1, ...item }],
+                } as never,
+                overrideAccess: true,
+              })
+            ).id,
+          ),
+          currencyCode: 'USD',
+          customerId: customer.id,
+          fulfillment: { method: 'pickup' },
+          payload,
+        })
+      ).quote.total
+    expect(await priced({ product: shirt.id, variant: smallShirt.id })).toBe(10)
+    // The book's line, charged at the shirt's price.
+    expect(
+      await priced({ product: product.id, variant: smallShirt.id }),
+    ).toBeUndefined()
+    expect(await priced({ product: shirt.id })).toBeUndefined()
+  })
+})
+
+describe("a cart line's quantity", () => {
+  it('is a whole number of at least one', async () => {
+    const customer = await createUser(['member'])
+    await expect(
+      cartFor(customer, [{ product: product.id, quantity: 1.5 }]),
+    ).rejects.toThrow()
+    await expect(
+      cartFor(customer, [{ product: product.id, quantity: 0 }]),
+    ).rejects.toThrow()
+    await expect(
+      cartFor(customer, [{ product: product.id, quantity: 2 }]),
+    ).resolves.toBeDefined()
+  })
+})
+
 describe('the quote endpoint', () => {
   const call = async (user: null | User, body: unknown) => {
     const req = await createPayloadRequest({
@@ -358,7 +446,11 @@ describe('a coupon', () => {
     expect(couponRefusal({ ...open, active: false }, other.id)).toBe('inactive')
     expect(
       couponRefusal(
-        { ...open, validUntil: new Date(Date.now() - 1000).toISOString() },
+        {
+          ...open,
+          // A day picked in the panel, which has passed.
+          validUntil: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+        },
         other.id,
       ),
     ).toBe('expired')
@@ -647,6 +739,141 @@ describe('the fulfillment', () => {
     const body = await response.json()
     expect(body.quote.tax).toEqual({ rate: 10, amount: 200 })
     expect(body.quote.total).toBe(2000 + 200 + 400)
+  })
+})
+
+describe('a state or province', () => {
+  const given = (state: string) =>
+    resolveFulfillment({
+      customerId: null,
+      payload,
+      request: {
+        address: {
+          addressLine1: '1 State St',
+          city: 'Springfield',
+          country: 'US',
+          firstName: 'Gus',
+          state,
+        },
+        method: 'ship',
+      } as never,
+    })
+
+  it('given by its name is taxed by its code, and one the country does not have is refused', async () => {
+    const named = await given('Illinois')
+    expect(named.fulfillment).toEqual({
+      method: 'ship',
+      country: 'US',
+      region: 'IL',
+    })
+    expect(named.address?.state).toBe('IL')
+    await expect(given('Ilinois')).rejects.toThrow(/address to ship to/)
+  })
+
+  it('is refused when missing where the country asks for one, so no order dodges its tax', async () => {
+    await expect(given('')).rejects.toThrow(/address to ship to/)
+  })
+
+  it('in the tax table is a code of its country, never a name', async () => {
+    const taxRates = (region: string) =>
+      payload.updateGlobal({
+        slug: 'store-settings',
+        data: { taxRates: [{ country: 'US', region, percent: 10 }] } as never,
+        overrideAccess: true,
+      })
+    await expect(taxRates('Illinois')).rejects.toThrow()
+    await expect(taxRates('ZZ')).rejects.toThrow()
+    await expect(taxRates('IL')).resolves.toBeDefined()
+  })
+})
+
+describe('an order of a variant', () => {
+  it('names the variant in the mail, not the product alone', async () => {
+    const customer = await createUser(['member'])
+    const color = await payload.create({
+      collection: 'variantTypes',
+      data: { label: 'Color', name: `color-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const green = await payload.create({
+      collection: 'variantOptions',
+      data: { label: 'Green', value: 'green', variantType: color.id } as never,
+      overrideAccess: true,
+    })
+    const mug = await payload.create({
+      collection: 'products',
+      data: {
+        _status: 'published',
+        enableVariants: true,
+        slug: `mug-${stamp}`,
+        weight: 100,
+        title: `Mug ${stamp}`,
+        variantTypes: [color.id],
+      } as never,
+      overrideAccess: true,
+    })
+    const greenMug = await payload.create({
+      collection: 'variants',
+      data: {
+        _status: 'published',
+        options: [green.id],
+        priceInUSD: 900,
+        priceInUSDEnabled: true,
+        product: mug.id,
+      } as never,
+      overrideAccess: true,
+    })
+    const cart = await cartFor(customer, [{ product: mug.id, quantity: 1 }])
+    const transaction = (await payload.create({
+      collection: 'transactions',
+      data: {
+        amount: 900,
+        cart: cart.id,
+        currency: 'USD',
+        customer: customer.id,
+        fulfillmentMethod: 'pickup',
+        items: [{ product: mug.id, quantity: 1, variant: greenMug.id }],
+        lines: { subtotal: 900, total: 900 },
+        paymentMethod: 'stripe',
+        status: 'pending',
+      } as never,
+      overrideAccess: true,
+    })) as Transaction
+    const before = readdirSync(sinkDir).length
+    await recordOrder({
+      payment: { status: 'authorized' },
+      paymentIntent: { amount: 900, currency: 'usd', id: `pi_mug_${stamp}` },
+      req: await createPayloadRequest({ payload }),
+      transaction,
+    })
+    const confirmation = readdirSync(sinkDir)
+      .sort()
+      .slice(before)
+      .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
+      .find((mail) => mail.to === customer.email)
+    expect(confirmation?.text).toContain(`Mug ${stamp} — Green`)
+  })
+})
+
+describe("a checkout's admission", () => {
+  it('is read once for a request, which the guard and the adapter both ask', async () => {
+    const req = await createPayloadRequest({ payload })
+    const body = {
+      contactPhone: '+13125550100',
+      customerEmail: `admitted-${stamp}@example.test`,
+      fulfillment: {
+        address: {
+          addressLine1: '1 State St',
+          city: 'Springfield',
+          country: 'US',
+          firstName: 'Gus',
+          state: 'IL',
+        },
+        method: 'ship',
+      },
+    }
+    const first = await admitInitiate({ body, req })
+    expect(await admitInitiate({ body, req })).toBe(first)
   })
 })
 

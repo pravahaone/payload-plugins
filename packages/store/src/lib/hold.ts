@@ -75,3 +75,9 @@ export const needsReminder = (order: HoldState): boolean =>
 /** Whether the customer may pay again: the hold declined and nothing else has happened. */
 export const canPayAgain = (order: HoldState): boolean =>
   isPending(order) && order.payment === 'failed'
+
+/** Whether the time to pay again, `by`, has come: the lapse job may run from then on. */
+export const payAgainOver = (
+  by: Date | null | string | undefined,
+  now: Date = new Date(),
+): boolean => (by ? new Date(by).getTime() <= now.getTime() : false)

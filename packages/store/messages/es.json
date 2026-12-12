@@ -235,6 +235,7 @@
       "notAwaitingPayment": "Este pedido no está pendiente de un nuevo pago.",
       "nothingToCharge": "No hay nada que cobrar por este pedido.",
       "orderNotFound": "No se pudo encontrar ese pedido.",
+      "payAgainOver": "El plazo para volver a pagar este pedido ha terminado.",
       "paymentIncomplete": "El pago aún no se ha completado.",
       "paymentMismatch": "Este pago no coincidía con tu pedido, así que el pedido no se realizó. Ponte en contacto con nosotros.",
       "phoneNeeded": "Un pedido con envío necesita un número de teléfono para contactarte.",

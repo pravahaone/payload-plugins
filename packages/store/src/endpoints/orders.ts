@@ -8,7 +8,12 @@ import { storeOptions } from '../options'
 import { cancelOrder } from '../payments/hold'
 import { confirmPayAgain, openPayAgain } from '../payments/pay-again'
 import { verifyOrderLinkKey } from '../server/order-link'
-import { ORDERS_SLUG } from '../slugs'
+import {
+  LOCATIONS_SLUG,
+  ORDERS_SLUG,
+  PRODUCTS_SLUG,
+  VARIANTS_SLUG,
+} from '../slugs'
 import type { Order } from '../types'
 
 /** The link key a guest's request carries: the query's (`?key=`), else the body's. */
@@ -52,7 +57,7 @@ const ownOrder = async (req: PayloadRequest): Promise<Order> => {
     Boolean(order) &&
     ((req.user && String(idOf(order?.customer)) === String(req.user.id)) ||
       (verifyOrderLinkKey(
-        req.payload.secret,
+        req.payload,
         String(order?.id),
         await readOrderKey(req),
       ) &&
@@ -64,8 +69,38 @@ const ownOrder = async (req: PayloadRequest): Promise<Order> => {
 }
 
 /**
+ * What a guest's order page shows (`OrderRow`), and nothing else: the
+ * link is read with every field rule skipped, so the account that claimed
+ * the order, staff's notes on payments taken and the transactions stay out.
+ */
+const GUEST_VIEW = {
+  amount: true,
+  contactPhone: true,
+  createdAt: true,
+  currency: true,
+  fulfillment: true,
+  fulfillmentMethod: true,
+  items: true,
+  lines: true,
+  payment: {
+    authorizedAt: true,
+    captureBy: true,
+    cardBrand: true,
+    cardLast4: true,
+    entries: { amount: true },
+    method: true,
+    paidAt: true,
+    payAgainBy: true,
+    status: true,
+  },
+  pickupLocation: true,
+  shippingAddress: true,
+  status: true,
+} as const
+
+/**
  * `GET /api/orders/:id/view?key=`: a guest's order as its page shows it,
- * opened by the link's key; the transactions, which are staff's, stay out.
+ * opened by the link's key.
  */
 export const viewOrderEndpoint: Endpoint = {
   method: 'get',
@@ -78,10 +113,16 @@ export const viewOrderEndpoint: Endpoint = {
       depth: 1,
       id,
       overrideAccess: true,
+      populate: {
+        [LOCATIONS_SLUG]: { name: true },
+        [PRODUCTS_SLUG]: { title: true },
+        [VARIANTS_SLUG]: { title: true },
+      } as never,
       req,
+      select: GUEST_VIEW as never,
     })) as Order
-    // answer: the order as its owner reads it, without its transactions
-    return Response.json({ ...order, transactions: undefined })
+    // answer: the order as its page shows it
+    return Response.json(order)
   },
 }
 

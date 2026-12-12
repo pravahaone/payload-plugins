@@ -66,8 +66,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'coupons.maxRedemptionsDescription':
       'Cuántos pedidos pueden usar este código: 1 para una sola vez, un número, o vacío para sin límite.',
     'coupons.redemptionsDescription': 'Se cuenta cuando se confirma un pedido.',
-    'coupons.validFromDescription': 'Vacío: válido de inmediato.',
-    'coupons.validUntilDescription': 'Vacío: nunca caduca.',
+    'coupons.validFromDescription':
+      'Desde el inicio de este día en el reloj del sitio. Vacío: válido de inmediato.',
+    'coupons.validUntilDescription':
+      'Hasta el final de este día en el reloj del sitio. Vacío: nunca caduca.',
     'coupons.customerDescription':
       'Un descuento permanente para una cuenta: se aplica solo cuando esa cuenta finaliza la compra y nadie más puede introducirlo. Déjelo vacío para un código que cualquiera pueda introducir.',
     'storeSettings.tier': 'Tramo de descuento por volumen',
@@ -96,7 +98,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'storeSettings.taxRatesDescription':
       'Una tasa según el destino del pedido: el país y la región de la sede de recogida, o los de la dirección de envío. Los destinos sin coincidencia tributan al 0 %.',
     'storeSettings.regionDescription':
-      'Un estado o una provincia, cuando el país lo requiere; déjelo vacío para todo el país.',
+      'El código de un estado o una provincia, cuando el país lo requiere; déjelo vacío para todo el país.',
+    'storeSettings.regionUnknown':
+      'Esto no es el código de un estado o una provincia de este país.',
     'fulfillment.methods.ship': 'Envío a una dirección',
     'fulfillment.methods.pickup': 'Recogida en persona',
     'fulfillment.methodDescription':
@@ -114,6 +118,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'La referencia del transportista, si la hay; va en el correo.',
     'fulfillment.statusAtDescription':
       'Se registra cuando el estado deja de ser pendiente.',
+    'orders.paymentStillOpen':
+      'El pago de este pedido sigue retenido o pendiente. Cobre el pago, o cancele el pedido, antes de marcarlo como completado o reembolsado.',
     'orders.customerEmailDescription':
       'Adonde se envía el correo del pedido, salvo que esté vinculado a una cuenta, cuya propia dirección se usa.',
     'orders.customerNameDescription':
@@ -152,8 +158,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'pickup.description':
       'Se paga al recoger el pedido: los pagos están en el pedido.',
     'transactions.checkoutSessionID': 'ID de la sesión de Stripe Checkout',
+    'carts.wholeQuantity':
+      'La cantidad debe ser un número entero de al menos uno.',
     'users.cartDescription':
-      'Los carritos de este usuario, mediante la relación `customer` propia del plugin. Solo lectura: los carritos se gestionan desde la tienda, nunca se editan aquí.',
+      'El carrito abierto de este usuario, mediante la relación `customer` propia del plugin; un carrito ya pedido no aparece. Solo lectura: los carritos se gestionan desde la tienda, nunca se editan aquí.',
     'locations.offersPickupDescription':
       'Los clientes pueden elegir recoger los pedidos de la tienda en esta sede en lugar de recibirlos por envío. La habilita como opción en el control de existencias por producto y al finalizar la compra.',
   },

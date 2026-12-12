@@ -1,5 +1,9 @@
 import type { Payload, PayloadRequest } from 'payload'
 
+import {
+  addressRules,
+  subdivisionKey,
+} from '@pravahaone/payload-fields/address'
 import { refuse } from '@pravahaone/shared/payload'
 
 import type {
@@ -26,7 +30,21 @@ export type ResolvedFulfillment = {
   location?: StoreLocation
 }
 
-/** A given address's parts, trimmed and bounded, or null where it lacks what a parcel needs. */
+/**
+ * Returns a state or province as the tax table names it: its code where the
+ * country lists them and the text names one, else the text.
+ */
+const regionOf = (
+  country: null | string | undefined,
+  state: null | string | undefined,
+): string | undefined =>
+  state ? (subdivisionKey(country ?? '', state) ?? state) : undefined
+
+/**
+ * A given address's parts, trimmed and bounded, its state as its code, or
+ * null where it lacks what a parcel needs or names a state its country
+ * does not list.
+ */
 const givenAddress = (value: unknown): null | ShippingAddressInput => {
   const given = (value ?? {}) as Record<string, unknown>
   const text = (key: keyof ShippingAddressInput) =>
@@ -44,12 +62,23 @@ const givenAddress = (value: unknown): null | ShippingAddressInput => {
     state: text('state') || null,
     title: text('title') || null,
   }
-  return address.firstName &&
-    address.addressLine1 &&
-    address.city &&
-    /^[A-Z]{2}$/.test(address.country)
-    ? address
-    : null
+  if (
+    !address.firstName ||
+    !address.addressLine1 ||
+    !address.city ||
+    !/^[A-Z]{2}$/.test(address.country)
+  ) {
+    return null
+  }
+  // A country that asks for a state is taxed by it: none is no address.
+  if (!address.state) {
+    return addressRules(address.country).required.includes('state')
+      ? null
+      : address
+  }
+  const state = subdivisionKey(address.country, address.state)
+  if (state) return { ...address, state }
+  return addressRules(address.country).subdivisions.length > 0 ? null : address
 }
 
 /**
@@ -134,7 +163,7 @@ export const resolveFulfillment = async ({
       fulfillment: {
         method: 'pickup',
         country: at?.country ?? undefined,
-        region: at?.state ?? undefined,
+        region: regionOf(at?.country, at?.state),
       },
       location,
     }
@@ -154,7 +183,7 @@ export const resolveFulfillment = async ({
       fulfillment: {
         method: 'ship',
         country: address.country,
-        region: address.state ?? undefined,
+        region: regionOf(address.country, address.state),
       },
     }
   }
@@ -187,16 +216,17 @@ export const resolveFulfillment = async ({
       fulfillment: {
         method: 'ship',
         country: address.country,
-        region: address.state ?? undefined,
+        region: regionOf(address.country, address.state),
       },
     }
   }
 
+  const country = request.country.toUpperCase()
   return {
     fulfillment: {
       method: 'ship',
-      country: request.country.toUpperCase(),
-      region: request.region ?? undefined,
+      country,
+      region: regionOf(country, request.region),
     },
   }
 }
