@@ -5,9 +5,14 @@ import { createPayloadRequest, getPayload, type Payload } from 'payload'
 import config, { STAFF_DOMAIN } from '../../dev/payload.config'
 import {
   allocateIncomingPayment,
+  applyRefundsAndDisputes,
+  paymentOptions,
+  recordIncomingPayments,
+  registerAllocationTargets,
   registerRefunds,
   setIncomingPaymentAside,
   suggestAllocations,
+  type AllocationTarget,
   type IncomingPaymentRow,
   type RefundableRecord,
 } from '../../src'
@@ -53,6 +58,9 @@ const charge = ({ amount_refunded = 2500, ...fields }) => ({
   ...fields,
 })
 
+/** What Stripe lists as the invoice a payment paid, where a test says it paid one. */
+let invoices: Record<string, unknown>[] = []
+
 /** Stripe is read for the charge or the dispute as it stands: `now`, else what the event carries. */
 const deliver = async (
   type: string,
@@ -70,6 +78,11 @@ const deliver = async (
     stripe: {
       charges: { retrieve: async () => now },
       disputes: { retrieve: async () => now },
+      invoicePayments: {
+        list: async () => ({
+          data: invoices.map((invoice) => ({ invoice })),
+        }),
+      },
     } as never,
   })
 
@@ -104,6 +117,7 @@ beforeAll(async () => {
     find: async ({ paymentId }) => bookings(paymentId),
     owner: 'test.bookings',
   })
+  registerAllocationTargets(payload.config as never, [byHand])
   await payload.delete({
     collection: 'users',
     where: { email: { like: 'refunds-' } },
@@ -121,6 +135,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   held.clear()
+  invoices = []
   marked.length = 0
   counted.length = 0
   await payload.delete({
@@ -133,6 +148,16 @@ beforeEach(async () => {
 afterAll(async () => {
   await payload.db.destroy?.()
 })
+
+/** A target that records a gift a person placed from the inbox, keeping no processor reference, as a module's would. */
+const byHand: AllocationTarget = {
+  allocate: async () => ({ collection: 'gifts', doc: 'by-hand-1' }),
+  allowed: () => true,
+  key: 'test.by-hand',
+  label: 'Gift',
+  standing: async () => 'its receipt sent',
+  suggest: async () => [],
+}
 
 const gift = (doc: string, amount = 2500): RefundableRecord => ({
   amount,
@@ -298,6 +323,244 @@ describe('a refund of a module’s Stripe payment', () => {
     expect(raised!.memo).toMatch(
       /disputed \$25\.00 of a payment \(product not received\).*by 2026-10-11/,
     )
+  })
+})
+
+describe('a refund or dispute that came before the payment was recorded', () => {
+  /** Stripe, read for the payment as it stands now, through the site's adapter. */
+  const withStripe = async (
+    now: Record<string, unknown>,
+    disputes: Record<string, unknown>[],
+    work: () => Promise<void>,
+  ) => {
+    const adapter = paymentOptions(payload).processors[0]!
+    const client = adapter.client
+    adapter.client = () =>
+      ({
+        charges: { retrieve: async () => now },
+        disputes: { list: async () => ({ data: disputes }) },
+        paymentIntents: { retrieve: async () => ({ latest_charge: now }) },
+      }) as never
+    try {
+      await work()
+    } finally {
+      adapter.client = client
+    }
+  }
+  const apply = async () =>
+    applyRefundsAndDisputes({
+      paymentId: 'pi_test',
+      processor: 'stripe',
+      req: await createPayloadRequest({ payload }),
+    })
+
+  it('marks the record the whole refund returns, as the refund’s own event would have', async () => {
+    held.set('pi_test', [gift('g1')])
+    await withStripe(charge({}), [], apply)
+    expect(marked).toEqual(['g1'])
+    expect(await rows()).toEqual([])
+  })
+
+  it('raises a part refunded and a dispute once, however often it runs', async () => {
+    held.set('pi_test', [booking('b1', 2500)])
+    const dispute = {
+      amount: 2500,
+      charge: 'ch_test',
+      currency: 'usd',
+      id: 'dp_late',
+      object: 'dispute',
+      payment_intent: 'pi_test',
+      payment_method_details: { type: 'card' },
+      reason: 'fraudulent',
+      status: 'needs_response',
+    }
+    const now = charge({
+      amount_refunded: 1000,
+      disputed: true,
+      refunded: false,
+    })
+    await withStripe(now, [dispute], apply)
+    await withStripe(now, [dispute], apply)
+    expect((await rows()).map((row) => row.sourceKey)).toEqual([
+      'ch_test:1000',
+      'dp_late:created',
+    ])
+  })
+
+  it('changes nothing for a payment nothing went back of', async () => {
+    held.set('pi_test', [gift('g1')])
+    await withStripe(charge({ amount_refunded: 0, refunded: false }), [], apply)
+    expect([marked, counted, await rows()]).toEqual([[], [], []])
+  })
+})
+
+describe('a Stripe payment a person placed from the inbox', () => {
+  /** A Stripe payment no module could record, raised and then allocated by a person. */
+  const placed = async (reference: string, amount = 2500) => {
+    const {
+      created: [id],
+    } = await recordIncomingPayments({
+      payload,
+      req: await createPayloadRequest({ payload }),
+      rows: [
+        {
+          amount,
+          currency: 'usd',
+          key: `${reference}:no-donor`,
+          method: 'other',
+          receivedAt: '2026-09-01T00:00:00.000Z',
+          reference,
+        },
+      ],
+      source: 'stripe',
+    })
+    await allocateIncomingPayment({
+      id: id!,
+      parts: [{ amount, kind: 'create', target: 'test.by-hand' }],
+      payload,
+      req: await createPayloadRequest({ payload, user: admin as never }),
+    })
+  }
+  const raised = async () =>
+    (await rows()).filter((row) => row.kind === 'refund')
+
+  it('raises a refund of it for a person, naming what it was placed on', async () => {
+    await placed('pi_test')
+    await deliver('charge.refunded', charge({}))
+    const [row, ...more] = await raised()
+    expect(more).toEqual([])
+    expect(row).toMatchObject({ amount: 2500, reference: 'pi_test' })
+    expect(row!.reverses).toMatchObject([
+      { collection: 'gifts', doc: 'by-hand-1' },
+    ])
+    expect(row!.memo).toMatch(
+      /It paid for: Gift by-hand-1, its receipt sent \(\$25\.00\)\. Nothing was changed here/,
+    )
+  })
+
+  it('names the rest a person placed beside the record a module keeps', async () => {
+    held.set('pi_test', [booking('b1', 2000)])
+    await placed('pi_test', 500)
+    await deliver('charge.refunded', charge({}))
+    const [row] = await raised()
+    expect(row!.reverses.map((part) => part.doc)).toEqual(['b1', 'by-hand-1'])
+  })
+
+  it('names a record once where the person placed it on what a module keeps', async () => {
+    held.set('pi_test', [gift('by-hand-1')])
+    await placed('pi_test')
+    await deliver('charge.refunded', charge({}))
+    expect(marked).toEqual(['by-hand-1'])
+    expect(await raised()).toEqual([])
+  })
+
+  it('raises a dispute of it for a person, once', async () => {
+    await placed('pi_test')
+    const dispute = {
+      amount: 2500,
+      charge: 'ch_test',
+      currency: 'usd',
+      id: 'dp_hand',
+      object: 'dispute',
+      payment_intent: 'pi_test',
+      payment_method_details: { type: 'card' },
+      reason: 'fraudulent',
+      status: 'needs_response',
+    }
+    await deliver('charge.dispute.created', dispute)
+    await deliver('charge.dispute.created', dispute)
+    const [row, ...more] = await raised()
+    expect(more).toEqual([])
+    expect(row!.reverses).toMatchObject([{ doc: 'by-hand-1' }])
+    expect(row!.memo).toMatch(
+      /It paid for: Gift by-hand-1.*Nothing was changed here/,
+    )
+  })
+
+  it('raises a refund that failed of it', async () => {
+    await placed('pi_test')
+    await deliver(
+      'refund.failed',
+      {
+        amount: 2500,
+        charge: 'ch_test',
+        currency: 'usd',
+        id: 're_hand',
+        object: 'refund',
+        payment_intent: 'pi_test',
+      },
+      undefined,
+      charge({ amount_refunded: 0, refunded: false }),
+    )
+    const [row] = await raised()
+    expect(row!.reverses).toMatchObject([{ doc: 'by-hand-1' }])
+  })
+
+  it('finds a month raised by its invoice, and a first month raised by its subscription', async () => {
+    await placed('in_month')
+    invoices = [{ billing_reason: 'subscription_cycle', id: 'in_month' }]
+    await deliver('charge.refunded', charge({}))
+    expect((await raised()).map((row) => row.reverses[0]!.doc)).toEqual([
+      'by-hand-1',
+    ])
+    await payload.delete({
+      collection: 'incoming-payments',
+      where: { id: { exists: true } },
+      overrideAccess: true,
+    })
+    await placed('sub_test')
+    invoices = [
+      {
+        billing_reason: 'subscription_create',
+        id: 'in_first',
+        parent: { subscription_details: { subscription: 'sub_test' } },
+      },
+    ]
+    await deliver('charge.refunded', charge({ id: 'ch_first' }))
+    expect((await raised()).map((row) => row.sourceKey)).toEqual([
+      'ch_first:2500',
+    ])
+  })
+
+  it('leaves a later month alone where only the first was raised by its subscription', async () => {
+    await placed('sub_test')
+    invoices = [
+      {
+        billing_reason: 'subscription_cycle',
+        id: 'in_later',
+        parent: { subscription_details: { subscription: 'sub_test' } },
+      },
+    ]
+    await deliver('charge.refunded', charge({}))
+    expect(await raised()).toEqual([])
+  })
+
+  it('leaves one set aside alone: whoever set it aside dealt with it', async () => {
+    const {
+      created: [id],
+    } = await recordIncomingPayments({
+      payload,
+      req: await createPayloadRequest({ payload }),
+      rows: [
+        {
+          amount: 2500,
+          currency: 'usd',
+          key: 'pi_test:no-donor',
+          method: 'other',
+          receivedAt: '2026-09-01T00:00:00.000Z',
+          reference: 'pi_test',
+        },
+      ],
+      source: 'stripe',
+    })
+    await setIncomingPaymentAside({
+      id: id!,
+      payload,
+      reason: 'Refunded in Stripe',
+      req: await createPayloadRequest({ payload, user: admin as never }),
+    })
+    await deliver('charge.refunded', charge({}))
+    expect(await raised()).toEqual([])
   })
 })
 

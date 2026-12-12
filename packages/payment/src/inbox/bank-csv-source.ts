@@ -33,8 +33,9 @@ export const importBankCsv = async ({
   created: (number | string)[]
   duplicates: number
   unrecognized: number
+  unreadable: number
 }> => {
-  const { rows, unrecognized } = readBankCsv(csv, profile)
+  const { rows, unrecognized, unreadable } = readBankCsv(csv, profile)
   const { applied, created, duplicates } = await recordIncomingPayments({
     payload,
     req,
@@ -62,5 +63,5 @@ export const importBankCsv = async ({
     settlesReports: true,
     source: bankSourceKey(profile),
   })
-  return { applied, created, duplicates, unrecognized }
+  return { applied, created, duplicates, unrecognized, unreadable }
 }

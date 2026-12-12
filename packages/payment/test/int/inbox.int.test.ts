@@ -8,7 +8,13 @@ import {
   vi,
 } from 'vitest'
 
-import { createPayloadRequest, getPayload, type Payload } from 'payload'
+import {
+  commitTransaction,
+  createPayloadRequest,
+  getPayload,
+  initTransaction,
+  type Payload,
+} from 'payload'
 
 import { EXAMPLE_BANK } from '../../dev/bank'
 import config, { BOOKS_DOMAIN, STAFF_DOMAIN } from '../../dev/payload.config'
@@ -20,6 +26,7 @@ import {
   registerAllocationTargets,
   setIncomingPaymentAside,
   suggestAllocations,
+  voidIncomingPayment,
   type AllocationTarget,
   type IncomingPaymentRow,
 } from '../../src'
@@ -357,6 +364,68 @@ describe('allocating', () => {
       }),
     ).toMatchObject({ ignoredReason: null, status: 'unmatched' })
   })
+  describe('while an allocation of the same line is not yet committed', () => {
+    /** Allocates the line in a transaction left open, and runs `meanwhile` beside it. */
+    const besideAllocation = async <T>(
+      id: number | string,
+      meanwhile: () => Promise<T>,
+    ): Promise<PromiseSettledResult<T>> => {
+      const allocating = await reqAs(admin)
+      await initTransaction(allocating)
+      await allocateIncomingPayment({
+        id,
+        parts: [{ amount: 10800, kind: 'create', target: 'test.notes' }],
+        payload,
+        req: allocating,
+      })
+      const other = meanwhile()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await commitTransaction(allocating)
+      const [settled] = await Promise.allSettled([other])
+      return settled!
+    }
+
+    it('refuses to set it aside once the allocation stands', async () => {
+      const { created } = await importRows(
+        row('09/10/2026', 'Maria Sample', '30761847296', '108.00'),
+      )
+      const req = await reqAs(admin)
+      const settled = await besideAllocation(created[0]!, () =>
+        setIncomingPaymentAside({
+          id: created[0]!,
+          payload,
+          reason: 'Moved from the savings account',
+          req,
+        }),
+      )
+      expect(settled.status).toBe('rejected')
+      const [line] = await find({ id: { equals: created[0] } })
+      expect(line!.status).toBe('allocated')
+    })
+
+    it('reads a void of it as a void of an allocated payment', async () => {
+      const { created } = await importRows(
+        row('09/10/2026', 'Maria Sample', '30761847296', '108.00'),
+      )
+      const [line] = (await find({
+        id: { equals: created[0] },
+      })) as unknown as {
+        id: string
+        source: string
+        sourceKey: string
+      }[]
+      const req = await reqAs(admin)
+      const settled = await besideAllocation(line!.id, () =>
+        voidIncomingPayment({
+          key: line!.sourceKey,
+          payload,
+          req,
+          source: line!.source,
+        }),
+      )
+      expect(settled).toEqual({ status: 'fulfilled', value: 'raised' })
+    })
+  })
 })
 
 describe('who may', () => {
@@ -602,6 +671,33 @@ describe('who may', () => {
         user: adminUser as never,
       }),
     ).rejects.toThrow()
+  })
+  it('changes a line only through its own endpoints: never an update or a delete through the API', async () => {
+    await importRows(row('09/10/2026', 'Maria Sample', '30761847296', '108.00'))
+    const [line] = await find({})
+    const adminUser = await payload.findByID({
+      collection: 'users',
+      id: admin.id,
+      overrideAccess: true,
+    })
+    await expect(
+      payload.update({
+        collection: 'incoming-payments',
+        data: { status: 'suggested' } as never,
+        id: line!.id,
+        overrideAccess: false,
+        user: adminUser as never,
+      }),
+    ).rejects.toThrow()
+    await expect(
+      payload.delete({
+        collection: 'incoming-payments',
+        id: line!.id,
+        overrideAccess: false,
+        user: adminUser as never,
+      }),
+    ).rejects.toThrow()
+    expect(await find({ id: { equals: line!.id } })).toHaveLength(1)
   })
 })
 

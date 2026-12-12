@@ -498,7 +498,7 @@ describe('a refund of a gift paid alone', () => {
       'Stripe is unreachable',
     )
     expect(held()).toEqual({ refundedAmount: null, status: 'completed' })
-    expect(tables['incoming-payments']).toBeUndefined()
+    expect(tables['incoming-payments'] ?? []).toEqual([])
     expect(deliverEmail).not.toHaveBeenCalled()
   })
 

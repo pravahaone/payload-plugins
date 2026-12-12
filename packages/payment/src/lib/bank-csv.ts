@@ -78,6 +78,8 @@ export type BankCsvReading = {
   rows: BankRow[]
   /** Rows of money coming in that no method rule matched. */
   unrecognized: number
+  /** Rows whose amount or posting date could not be read. */
+  unreadable: number
 }
 
 /**
@@ -98,14 +100,18 @@ export const parseCsv = (text: string): string[][] =>
 
 const collapse = (value: string): string => value.replace(/\s+/g, ' ').trim()
 
-/** Each profile's date order, as `date-fns` reads it; one or two digits for a day or month. */
+/** Each profile's date order for `date-fns`; a day or month has 1–2 digits. */
 const DATE_PATTERNS = {
   'DD/MM/YYYY': 'd/M/yyyy',
   'MM/DD/YYYY': 'M/d/yyyy',
   'YYYY-MM-DD': 'yyyy/M/d',
 } as const satisfies Record<BankProfile['dateFormat'], string>
 
-/** A posting date in the profile's order, `/` or `-` between its parts, as noon UTC that day; nothing for a date that is not one. */
+/**
+ * Returns a posting date in the profile's order, `/` or `-` between its
+ * parts, as noon UTC that day; `null` for a date that is not one or has no
+ * four-digit year.
+ */
 const isoDate = (
   value: string,
   format: BankProfile['dateFormat'],
@@ -115,7 +121,7 @@ const isoDate = (
     DATE_PATTERNS[format],
     new Date(0),
   )
-  return isValid(date)
+  return isValid(date) && date.getFullYear() >= 1000
     ? new Date(
         Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12),
       ).toISOString()
@@ -132,10 +138,11 @@ const minorUnits = (value: string, currency: string): null | number => {
 }
 
 /**
- * The payments a bank export holds, read by a profile: rows of money coming
- * in that one of the profile's method rules recognizes. Everything else in
- * the statement (debits, card settlements, deposits) is not the inbox's
- * and is counted, never recorded.
+ * Returns the payments a bank export holds, read by a profile: rows of money
+ * coming in that one of the profile's method rules recognizes. Other credits
+ * (card settlements, deposits) are counted as `unrecognized` and a row whose
+ * amount or date does not read as `unreadable`; debits are skipped. None of
+ * them is recorded.
  */
 export const readBankCsv = (
   text: string,
@@ -145,11 +152,16 @@ export const readBankCsv = (
   const seen = new Map<string, number>()
   const rows: BankRow[] = []
   let unrecognized = 0
+  let unreadable = 0
 
   for (const raw of parseCsv(text).slice(profile.headerRows)) {
     const amount = minorUnits(raw[columns.amount] ?? '', profile.currency)
     const postedAt = isoDate(raw[columns.postingDate] ?? '', profile.dateFormat)
-    if (amount === null || postedAt === null || amount <= 0) continue
+    if (amount === null || postedAt === null) {
+      unreadable += 1
+      continue
+    }
+    if (amount <= 0) continue
     if (
       columns.direction !== undefined &&
       profile.creditValue !== undefined &&
@@ -181,7 +193,7 @@ export const readBankCsv = (
       ...matched,
     })
   }
-  return { rows, unrecognized }
+  return { rows, unrecognized, unreadable }
 }
 
 /** What a profile's method rules make of one credit's description. */

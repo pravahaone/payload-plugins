@@ -45,11 +45,12 @@ export const incomingPayments = ({
   slugs,
 }: ResolvedPaymentOptions): CollectionConfig => ({
   slug: INCOMING_PAYMENTS_SLUG,
+  // A payment changes only through its endpoints, which check and lock it.
   access: {
     create: () => false,
-    delete: inboxAccess,
+    delete: () => false,
     read: inboxAccess,
-    update: inboxAccess,
+    update: () => false,
   },
   admin: {
     // The list is the inbox: Payload's own search, filters, columns and

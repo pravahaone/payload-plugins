@@ -31,6 +31,7 @@ import {
   allocationTargetsOf,
   type AllocationCandidate,
   type AllocationPart,
+  type AllocationTarget,
   type IncomingPaymentRow,
   type ReportedPayment,
 } from './registry'
@@ -769,27 +770,12 @@ export const voidIncomingPayment = async ({
     where: {
       and: [{ source: { equals: source } }, { sourceKey: { equals: key } }],
     },
-  })) as
-    | (IncomingPaymentRow & {
-        allocations?:
-          | {
-              amount: number
-              collection: string
-              doc: string
-              entry?: null | string
-              target: string
-            }[]
-          | null
-        status?: string
-      })
-    | null
+  })) as (AllocatedRow & { status?: string }) | null
   if (!payment) return 'none'
-  const allocations = payment.allocations ?? []
   const targets = allocationTargetsOf(payload)
   const locale = formattingLocale('en', siteCountryOf(payload))
   const voided = formatAmount(payment.amount, payment.currency, locale)
-  const labelOf = (part: (typeof allocations)[number]) =>
-    `${targets.find((candidate) => candidate.key === part.target)?.label ?? part.target} ${part.doc}`
+  const labelOf = (part: AllocatedPart) => partLabelOf(targets, part)
   const listed = (parts: Reversal[]) =>
     parts
       .map(
@@ -827,43 +813,34 @@ export const voidIncomingPayment = async ({
       })
       return null
     })
-  if (payment.status === 'ignored') {
-    if (allocations.length === 0) return 'none'
-    // Set aside by an earlier read whose line was not written: what each
-    // part became is no longer known, so the line names them all.
-    const parts = allocations.map((part) => ({
-      amount: part.amount,
-      collection: part.collection,
-      doc: part.doc,
-      label: labelOf(part),
-    }))
-    const raised = await raise(
-      [
-        `The bank voided a payment of ${voided} after it had been allocated: the money did not arrive.`,
-        `It had paid for ${listed(parts)}; what could be was taken back when the void was read, and this line was not written then.`,
-        'Check which still stand, and tell whoever paid.',
-        'Set this aside once dealt with, saying what was done.',
-      ].join(' '),
-      parts,
-    )
-    return raised ? 'raised' : 'none'
-  }
-  if (payment.status !== 'allocated') {
-    await payload.update({
+  // The payment's row is locked before its status is read, as an allocation
+  // locks it, so a void read beside an allocation sees it allocated.
+  const locked = await withTransaction(req, async () => {
+    await lockRow(req, { collection: INCOMING_PAYMENTS_SLUG, id: payment.id })
+    const { allocations: stored, status } = (await payload.findByID({
       collection: INCOMING_PAYMENTS_SLUG,
-      id: payment.id,
-      data: {
-        ignoredReason:
-          'The bank voided this payment before it posted: the money did not arrive.',
-        status: 'ignored',
-      },
       depth: 0,
+      id: payment.id,
       overrideAccess: true,
       req,
-    })
-    return 'set-aside'
-  }
-  const { left, undone } = await withTransaction(req, async () => {
+    })) as typeof payment
+    const allocations = stored ?? []
+    if (status === 'ignored') return { allocations, step: 'ignored' as const }
+    if (status !== 'allocated') {
+      await payload.update({
+        collection: INCOMING_PAYMENTS_SLUG,
+        id: payment.id,
+        data: {
+          ignoredReason:
+            'The bank voided this payment before it posted: the money did not arrive.',
+          status: 'ignored',
+        },
+        depth: 0,
+        overrideAccess: true,
+        req,
+      })
+      return { step: 'set-aside' as const }
+    }
     const undone: (Reversal & { told: boolean })[] = []
     const left: Reversal[] = []
     for (const part of allocations) {
@@ -939,8 +916,33 @@ export const voidIncomingPayment = async ({
       overrideAccess: true,
       req,
     })
-    return { left, undone }
+    return { left, step: 'reversed' as const, undone }
   })
+  if (locked.step === 'set-aside') return 'set-aside'
+  if (locked.step === 'ignored') {
+    const { allocations } = locked
+    if (allocations.length === 0) return 'none'
+    // Set aside by an earlier read whose refund document was not written:
+    // what each part became is no longer known, so the document names them
+    // all.
+    const parts = allocations.map((part) => ({
+      amount: part.amount,
+      collection: part.collection,
+      doc: part.doc,
+      label: labelOf(part),
+    }))
+    const raised = await raise(
+      [
+        `The bank voided a payment of ${voided} after it had been allocated: the money did not arrive.`,
+        `It had paid for ${listed(parts)}; what could be was taken back when the void was read, and this line was not written then.`,
+        'Check which still stand, and tell whoever paid.',
+        'Set this aside once dealt with, saying what was done.',
+      ].join(' '),
+      parts,
+    )
+    return raised ? 'raised' : 'none'
+  }
+  const { left, undone } = locked
   const memo = [
     `The bank voided a payment of ${voided} after it had been allocated: the money did not arrive.`,
     undone.length > 0 ? `Taken back, and owing again: ${listed(undone)}.` : '',
@@ -967,6 +969,77 @@ type Reversal = {
   collection: string
   doc: string
   label: string
+}
+
+/** One part of an allocation, as the row keeps it. */
+type AllocatedPart = {
+  amount: number
+  collection: string
+  doc: string
+  entry?: null | string
+  target: string
+}
+
+/** A row and what it was allocated to. */
+type AllocatedRow = IncomingPaymentRow & {
+  allocations?: AllocatedPart[] | null
+}
+
+/** A part as a person reads it: its target's name and the record. */
+const partLabelOf = (
+  targets: readonly AllocationTarget[],
+  part: AllocatedPart,
+): string =>
+  `${targets.find((candidate) => candidate.key === part.target)?.label ?? part.target} ${part.doc}`
+
+/**
+ * What a source's payments, found by their reference, were allocated to
+ * by a person: a payment no module could record is raised here, and the
+ * record a person makes of it keeps no processor reference, so a refund or
+ * dispute of it finds it only here. Each part is named with what it leaves
+ * standing (a sent receipt), for the person who decides.
+ */
+export const allocatedByReference = async ({
+  payload,
+  references,
+  req,
+  source,
+}: Args & {
+  references: readonly string[]
+  source: string
+}): Promise<Reversal[]> => {
+  if (references.length === 0) return []
+  const { docs } = await payload.find({
+    collection: INCOMING_PAYMENTS_SLUG,
+    depth: 0,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    where: {
+      and: [
+        { source: { equals: source } },
+        { status: { equals: 'allocated' } },
+        { reference: { in: [...references] } },
+      ],
+    },
+  })
+  const targets = allocationTargetsOf(payload)
+  const parts: Reversal[] = []
+  for (const payment of docs as unknown as AllocatedRow[]) {
+    for (const part of payment.allocations ?? []) {
+      const standing = await targets
+        .find((candidate) => candidate.key === part.target)
+        ?.standing?.({ part, payload, payment, req })
+      const label = partLabelOf(targets, part)
+      parts.push({
+        amount: part.amount,
+        collection: part.collection,
+        doc: part.doc,
+        label: standing ? `${label}, ${standing}` : label,
+      })
+    }
+  }
+  return parts
 }
 
 /** Who allocates: a person, or the one rule that may without one. */
@@ -1193,10 +1266,11 @@ export const allocateIncomingPayment = async ({
 }
 
 /**
- * Set a payment aside with a reason (a transfer between the organization's
- * own accounts, a grant with no donor to name), or take it back up.
- * Nothing allocated is ever set aside, and a payment the bank voided after
- * it was allocated is never taken back up: its money did not arrive.
+ * Sets a payment aside with a reason (a transfer between the organization's
+ * own accounts, a grant with no donor to name), or takes it back up with a
+ * `null` reason. Nothing allocated is ever set aside, and a payment the bank
+ * voided after it was allocated is never taken back up: its money did not
+ * arrive.
  */
 export const setIncomingPaymentAside = async ({
   id,
@@ -1206,50 +1280,53 @@ export const setIncomingPaymentAside = async ({
 }: Args & {
   id: number | string
   reason: null | string
-}): Promise<IncomingPaymentDocument> => {
-  const payment = await payload.findByID({
-    collection: INCOMING_PAYMENTS_SLUG,
-    id,
-    depth: 0,
-    overrideAccess: true,
-    req,
-  })
-  if ((payment as { status?: string }).status === 'allocated') {
-    throw new APIError('This payment has already been allocated.', 409)
-  }
-  if (
-    reason === null &&
-    ((payment as { allocations?: unknown[] | null }).allocations ?? []).length >
-      0
-  ) {
-    throw new APIError(
-      'The bank voided this payment after it was allocated; its refund line says what to do.',
-      409,
-    )
-  }
-  if (reason === null) {
-    const { candidates } = await suggestAllocations({
-      payload,
-      payment: asRow(payment),
-      req,
-    })
-    return payload.update({
+}): Promise<IncomingPaymentDocument> =>
+  // The row is locked before its status is read, as an allocation locks it.
+  withTransaction(req, async () => {
+    await lockRow(req, { collection: INCOMING_PAYMENTS_SLUG, id })
+    const payment = await payload.findByID({
       collection: INCOMING_PAYMENTS_SLUG,
       id,
-      data: {
-        ignoredReason: null,
-        status: candidates.length > 0 ? 'suggested' : 'unmatched',
-      },
+      depth: 0,
       overrideAccess: true,
       req,
     })
-  }
-  if (!reason.trim()) throw new APIError('Say why it is set aside.', 400)
-  return payload.update({
-    collection: INCOMING_PAYMENTS_SLUG,
-    id,
-    data: { ignoredReason: reason.trim(), status: 'ignored' },
-    overrideAccess: true,
-    req,
+    if ((payment as { status?: string }).status === 'allocated') {
+      throw new APIError('This payment has already been allocated.', 409)
+    }
+    if (
+      reason === null &&
+      ((payment as { allocations?: unknown[] | null }).allocations ?? [])
+        .length > 0
+    ) {
+      throw new APIError(
+        'The bank voided this payment after it was allocated; its refund line says what to do.',
+        409,
+      )
+    }
+    if (reason === null) {
+      const { candidates } = await suggestAllocations({
+        payload,
+        payment: asRow(payment),
+        req,
+      })
+      return payload.update({
+        collection: INCOMING_PAYMENTS_SLUG,
+        id,
+        data: {
+          ignoredReason: null,
+          status: candidates.length > 0 ? 'suggested' : 'unmatched',
+        },
+        overrideAccess: true,
+        req,
+      })
+    }
+    if (!reason.trim()) throw new APIError('Say why it is set aside.', 400)
+    return payload.update({
+      collection: INCOMING_PAYMENTS_SLUG,
+      id,
+      data: { ignoredReason: reason.trim(), status: 'ignored' },
+      overrideAccess: true,
+      req,
+    })
   })
-}

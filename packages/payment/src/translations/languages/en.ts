@@ -105,7 +105,7 @@ export const enTranslations = {
     'inbox.readExport': 'Read a bank export',
     'inbox.readFailed': 'The export could not be read.',
     'inbox.readResult':
-      '{{created}} new, {{duplicates}} already in the inbox, {{unrecognized}} other rows passed over.',
+      '{{created}} new, {{duplicates}} already in the inbox, {{unrecognized}} other rows passed over, {{unreadable}} rows not read.',
     'inbox.readApplied':
       '{{applied}} matched the number a member reported and were allocated.',
     'inbox.reading': 'Reading…',

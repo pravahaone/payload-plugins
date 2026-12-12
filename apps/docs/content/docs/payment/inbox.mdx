@@ -82,6 +82,11 @@ What the import keeps:
   account number in the export is not stored.
 - Rows that are not payments are counted back to the person importing, not
   recorded.
+- Rows whose amount or posting date cannot be read are counted back too,
+  not recorded. A date needs a four-digit year.
+- A file with a quote that opens a field and never closes is refused whole,
+  with a 400 that names the line that row starts on. Nothing in it is
+  recorded. The command prints the same sentence and exits with 1.
 - When two sources report the same money, such as an export and a bank
   feed, they are matched on reference, amount and method within a week,
   and the second is left out.
@@ -124,8 +129,9 @@ Allocating needs `reconcilePayments` and also the target's own check. A
 pairing marked `intermediary`, such as a fund sponsor or a giving platform,
 is never paired with a member, and its payments always wait for a person.
 
-An allocation cannot be undone from the inbox. Only a bank feed credit that
-the bank voids is taken back.
+A row is changed only through these endpoints, never edited or deleted
+through the REST or GraphQL API. An allocation cannot be undone from the
+inbox. Only a bank feed credit that the bank voids is taken back.
 
 ## Let members report a Zelle or check
 

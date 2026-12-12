@@ -5,12 +5,16 @@ import { paymentMethodOf } from './method'
 
 /** What a Stripe payment was paid with, as a record stores it. */
 export type StripePaidWith = {
+  /** What of the charge went back already; none where nothing did. */
+  amountRefunded?: number
   /** A card's brand, for a statement. */
   cardBrand?: string
   /** A card's last four, for a statement. */
   cardLast4?: string
   /** The charge, which the Dashboard finds. */
   chargeId?: string
+  /** The payer's bank disputed the charge. */
+  disputed?: boolean
   /** The plugin's method. */
   method: PaymentMethod
   /** When the charge was made; now, where no charge could be read. */
@@ -44,9 +48,13 @@ export const stripePaidWith = async (
   const charge = await chargeOf(stripe, intent)
   const details = charge?.payment_method_details
   return {
+    ...(charge?.amount_refunded
+      ? { amountRefunded: charge.amount_refunded }
+      : {}),
     cardBrand: details?.card?.brand ?? undefined,
     cardLast4: details?.card?.last4 ?? undefined,
     chargeId: charge?.id,
+    ...(charge?.disputed ? { disputed: true } : {}),
     method: paymentMethodOf(details?.type),
     paidAt: (charge
       ? new Date(charge.created * 1000)

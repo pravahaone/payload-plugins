@@ -165,6 +165,24 @@ describe('a bank profile', () => {
     ])
   })
 
+  it('counts the rows it cannot read, and takes no two-digit year for a date', () => {
+    const zelle = (date: string, amount = '50.00') =>
+      `CREDIT,${date},"Zelle payment from ANNA BARTHOLOMEWS",${amount},P2P_CREDIT,100.00,,`
+    const { rows, unreadable } = readBankCsv(
+      csv(
+        zelle('1/5/26'),
+        zelle('1/5/2026 10:00'),
+        zelle('01/05/2026', '"1.250,50"'),
+        zelle('01/05/2026'),
+      ),
+      EXAMPLE_BANK,
+    )
+    expect(rows.map((row) => row.postedAt)).toEqual([
+      '2026-01-05T12:00:00.000Z',
+    ])
+    expect(unreadable).toBe(3)
+  })
+
   it('passes over debits and counts the credits it does not recognize', () => {
     const { rows, unrecognized } = readBankCsv(
       csv(

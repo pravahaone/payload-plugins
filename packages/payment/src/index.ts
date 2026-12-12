@@ -16,6 +16,7 @@ export {
   PAYMENT_INSTRUCTIONS_SLUG,
   PAYMENT_REPORTS_SLUG,
 } from './slugs'
+export { applyRefundsAndDisputes } from './refunds/webhooks'
 export {
   registerRefunds,
   type PaymentDispute,

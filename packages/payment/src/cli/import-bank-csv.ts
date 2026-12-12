@@ -48,7 +48,7 @@ export const importBankCsvCommand = defineCLICommand({
       req: await createPayloadRequest({ payload }),
     })
     payload.logger.info(
-      `${result.created.length} new, ${result.duplicates} already recorded, ${result.unrecognized} other credits passed over; ${result.applied.length} matched a member’s reported number and were allocated.`,
+      `${result.created.length} new, ${result.duplicates} already recorded, ${result.unrecognized} other credits passed over, ${result.unreadable} rows not read; ${result.applied.length} matched a member’s reported number and were allocated.`,
     )
     return {
       result: {
@@ -56,6 +56,7 @@ export const importBankCsvCommand = defineCLICommand({
         created: result.created.length,
         duplicates: result.duplicates,
         unrecognized: result.unrecognized,
+        unreadable: result.unreadable,
       },
     }
   },

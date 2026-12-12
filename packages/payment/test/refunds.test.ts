@@ -30,6 +30,16 @@ let now: Record<string, unknown> | undefined
 /** Every refund of a charge that lists its latest alone. */
 let all: { amount: number; status: string }[]
 let unreachable: boolean
+/** The inbox's rows a person allocated, by the reference each was raised under. */
+let placed: {
+  allocations: {
+    amount: number
+    collection: string
+    doc: string
+    target: string
+  }[]
+  reference: string
+}[]
 
 const of = (paymentIntent: string, collection: string) =>
   (held.get(paymentIntent) ?? []).filter((r) => r.collection === collection)
@@ -81,6 +91,15 @@ const request = (): PayloadRequest => {
           (row) => row.sourceKey === where.and[1].sourceKey.equals,
         ).length,
       }),
+      find: async ({
+        where,
+      }: {
+        where: { and: [unknown, unknown, { reference: { in: string[] } }] }
+      }) => ({
+        docs: placed.filter(({ reference }) =>
+          where.and[2].reference.in.includes(reference),
+        ),
+      }),
       create: async ({ data }: { data: Omit<Row, 'id'> }) => {
         const row = { ...data, id: rows.length + 1 }
         rows.push(row)
@@ -99,6 +118,7 @@ const stripe = (object: Record<string, unknown>) => {
   return {
     charges: { retrieve: read },
     disputes: { retrieve: read },
+    invoicePayments: { list: async () => ({ data: [] }) },
     refunds: { list: () => ({ autoPagingToArray: async () => all }) },
   } as never
 }
@@ -183,6 +203,7 @@ beforeEach(() => {
   now = undefined
   all = []
   unreachable = false
+  placed = []
 })
 
 /** Every order a set of events can be handled in. */
@@ -575,5 +596,29 @@ describe('a payment two records shared', () => {
     await deliver('charge.refunded', charge({}))
     expect(asked).toEqual([])
     expect(rows[0]!.memo).toMatch(/Nothing was changed here/)
+  })
+
+  it('raises a refund of a Stripe payment a person placed from the inbox', async () => {
+    placed = [
+      {
+        allocations: [
+          { amount: 2500, collection: 'gifts', doc: 'g9', target: 'test.desk' },
+        ],
+        reference: 'pi_test',
+      },
+    ]
+    await deliver('charge.refunded', charge({}))
+    expect(asked).toEqual([])
+    expect(rows.map((row) => row.memo)).toEqual([
+      expect.stringMatching(
+        /It paid for: test\.desk g9 \(\$25\.00\)\. Nothing was changed here/,
+      ),
+    ])
+  })
+
+  it('leaves a payment that nothing recognizes and nobody placed alone', async () => {
+    await deliver('charge.refunded', charge({}))
+    await deliver('charge.dispute.created', dispute('needs_response'))
+    expect(rows).toEqual([])
   })
 })

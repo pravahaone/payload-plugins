@@ -103,7 +103,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'inbox.readExport': 'Leer una exportación bancaria',
     'inbox.readFailed': 'No se pudo leer la exportación.',
     'inbox.readResult':
-      '{{created}} nuevos, {{duplicates}} ya en la bandeja de entrada, {{unrecognized}} otras filas omitidas.',
+      '{{created}} nuevos, {{duplicates}} ya en la bandeja de entrada, {{unrecognized}} otras filas omitidas, {{unreadable}} filas no leídas.',
     'inbox.readApplied':
       '{{applied}} coincidieron con el número que informó un miembro y se asignaron.',
     'inbox.reading': 'Leyendo…',

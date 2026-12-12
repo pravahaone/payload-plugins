@@ -48,6 +48,17 @@ describe('stripePaidWith', () => {
     expect(asked).toEqual([['pi_1', { expand: ['latest_charge'] }]])
   })
 
+  it('says what of the charge went back already, and that it is disputed', async () => {
+    const paid = await stripePaidWith({} as never, {
+      latest_charge: {
+        ...charge('card'),
+        amount_refunded: 500,
+        disputed: true,
+      } as never,
+    })
+    expect(paid).toMatchObject({ amountRefunded: 500, disputed: true })
+  })
+
   it('reads an intent in hand, fetching its charge when that is an id', async () => {
     const stripe = {
       charges: {

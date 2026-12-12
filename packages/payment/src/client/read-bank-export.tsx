@@ -81,6 +81,7 @@ export function ReadBankExport({
           created?: unknown[]
           duplicates?: number
           unrecognized?: number
+          unreadable?: number
         }
         if (!response.ok) {
           throw new FormRefusal(
@@ -91,6 +92,7 @@ export function ReadBankExport({
           created: data.created?.length ?? 0,
           duplicates: data.duplicates ?? 0,
           unrecognized: data.unrecognized ?? 0,
+          unreadable: data.unreadable ?? 0,
         })
         const applied = data.applied?.length ?? 0
         toast.success(
