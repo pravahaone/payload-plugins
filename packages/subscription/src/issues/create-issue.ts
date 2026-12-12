@@ -57,6 +57,39 @@ export const subscribableTagsOf = async ({
   })
 }
 
+/**
+ * Returns whether `source` already has an issue of `kind`, a cancelled one
+ * included, since a document is mailed once on publish and reminded of once.
+ * Read inside the caller's write, after its row lock, so a second request
+ * for the same document sees the first one's issue.
+ */
+export const issuedFor = async ({
+  kind,
+  payload,
+  req,
+  source,
+}: {
+  kind: 'publish' | 'reminder'
+  payload: Payload
+  req?: PayloadRequest
+  source: { collection: string; id: number | string }
+}): Promise<boolean> =>
+  (
+    await payload.count({
+      collection: ISSUES_SLUG,
+      overrideAccess: true,
+      req,
+      trash: true,
+      where: {
+        and: [
+          { kind: { equals: kind } },
+          { 'source.relationTo': { equals: source.collection } },
+          { 'source.value': { equals: String(source.id) } },
+        ],
+      },
+    })
+  ).totalDocs > 0
+
 /** The accounts, by id, and the addresses a send leaves out. */
 type IssueExcept = {
   accounts?: (number | string)[]
@@ -64,10 +97,9 @@ type IssueExcept = {
 }
 
 /**
- * Record an issue and queue its send behind the cancel window, or at
- * `sendAt` where that is later. The issue is created with the request, so
- * it joins the write that caused it; the job is queued with the same
- * request for the same reason, and runs only once the window has passed.
+ * Creates an issue and queues its send after the cancel window (none for a
+ * reminder), or at `sendAt` where that is later. Both use `req`, so they join
+ * the write that caused them.
  */
 export const createIssue = async ({
   except,
@@ -92,11 +124,11 @@ export const createIssue = async ({
   title: string
   tagIds: (number | string)[]
 }): Promise<Issue> => {
+  // A reminder waits out no cancel window: whom it leaves out (`except`)
+  // is read now, and a wait would leave out nobody who acts in it.
+  const window = kind === 'reminder' ? 0 : options.cancelWindowMinutes
   const sendAt = new Date(
-    Math.max(
-      Date.now() + options.cancelWindowMinutes * 60_000,
-      at?.getTime() ?? 0,
-    ),
+    Math.max(Date.now() + window * 60_000, at?.getTime() ?? 0),
   ).toISOString()
 
   const issue = await payload.create({
@@ -203,21 +235,11 @@ export const scheduleIssue = async ({
     req,
   })) as unknown as Record<string, unknown>
   if (doc._status !== 'published') return null
-  if (kind === 'reminder') {
-    const { totalDocs } = await payload.count({
-      collection: ISSUES_SLUG,
-      overrideAccess: true,
-      req,
-      trash: true,
-      where: {
-        and: [
-          { kind: { equals: 'reminder' } },
-          { 'source.relationTo': { equals: collection } },
-          { 'source.value': { equals: String(id) } },
-        ],
-      },
-    })
-    if (totalDocs > 0) return null
+  if (
+    kind === 'reminder' &&
+    (await issuedFor({ kind, payload, req, source: { collection, id } }))
+  ) {
+    return null
   }
   const tags = await subscribableTagsOf({
     options,

@@ -3,7 +3,13 @@ import type Stripe from 'stripe'
 
 import type { PayloadRequest } from 'payload'
 
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import {
+  formatDateTime,
+  formattingLocale,
+  idOf,
+  siteCountryOf,
+  siteZoneOf,
+} from '@pravahaone/shared'
 
 import { allocatedByReference, recordRefund } from '../inbox/inbox'
 import { formatAmount } from '../lib/format-amount'
@@ -476,7 +482,11 @@ const applyDispute = async ({
   const paymentIntent = idOf(dispute.payment_intent)!
   const locale = formattingLocale('en', siteCountryOf(req.payload))
   const due = dispute.evidence_details?.due_by
-  const by = due ? ` by ${new Date(due * 1000).toISOString().slice(0, 10)}` : ''
+  // Staff answer by the app's time zone: the time, with its zone named,
+  // keeps a deadline late in the evening from reading as the next day.
+  const by = due
+    ? ` by ${formatDateTime(new Date(due * 1000).toISOString(), locale, siteZoneOf(req.payload))}`
+    : ''
   const what = listed(found, dispute.currency, locale)
 
   if (holdsNoMoney(dispute.status)) {

@@ -14,5 +14,12 @@ const restrictedSyntax = {
 
 export default {
   meta: { name: 'pravaha' },
-  rules: { 'restricted-syntax': restrictedSyntax },
+  // One implementation under three names: each name keeps its own list of
+  // selectors in every config layer, so one layer's list never replaces
+  // another's.
+  rules: {
+    'link-roles': restrictedSyntax,
+    'restricted-syntax': restrictedSyntax,
+    'zone-reads': restrictedSyntax,
+  },
 }

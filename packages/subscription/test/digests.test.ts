@@ -7,38 +7,129 @@ import {
 } from '@pravahaone/payload-messaging/email'
 
 import { composeDigestBody, excerptOf } from '../src/digests/compose'
-import { digestDueAt, digestPeriodMs } from '../src/digests/schedule'
+import { digestWindow, latestSlot } from '../src/digests/schedule'
 
-const schedule = { hour: 6, weekday: 1 }
+const schedule = { hour: 7, weekday: 1 }
 const at = (iso: string) => new Date(iso)
 
-describe('digestDueAt', () => {
-  it('is never for a tag that mails immediately, and now for a tag with no digest yet', () => {
-    expect(digestDueAt('immediate', null, schedule)).toBeNull()
-    expect(digestDueAt('daily', null, schedule)).toEqual(new Date(0))
+describe('latestSlot', () => {
+  it('is the hour on the site’s clock, on the weekday for a weekly digest', () => {
+    // Wednesday 16 September 2026.
+    expect(
+      latestSlot('daily', at('2026-09-16T10:00:00Z'), schedule, 'UTC'),
+    ).toEqual(at('2026-09-16T07:00:00Z'))
+    expect(
+      latestSlot('daily', at('2026-09-16T06:59:00Z'), schedule, 'UTC'),
+    ).toEqual(at('2026-09-15T07:00:00Z'))
+    expect(
+      latestSlot('weekly', at('2026-09-16T10:00:00Z'), schedule, 'UTC'),
+    ).toEqual(at('2026-09-14T07:00:00Z'))
   })
 
-  it('is the next slot after the last digest, whenever the run comes', () => {
-    // Issued at 06:00: due the next day at 06:00, not an hour later.
-    expect(digestDueAt('daily', at('2026-09-16T06:00:10Z'), schedule)).toEqual(
-      at('2026-09-17T06:00:00Z'),
-    )
-    // Issued late, at 15:00 after a missed morning: still due next morning.
-    expect(digestDueAt('daily', at('2026-09-16T15:00:00Z'), schedule)).toEqual(
-      at('2026-09-17T06:00:00Z'),
-    )
-    // Weekly: the next Monday at 06:00 after a Monday send.
-    expect(digestDueAt('weekly', at('2026-09-14T06:00:00Z'), schedule)).toEqual(
-      at('2026-09-21T06:00:00Z'),
-    )
-    expect(digestDueAt('weekly', at('2026-09-16T12:00:00Z'), schedule)).toEqual(
-      at('2026-09-21T06:00:00Z'),
-    )
+  it('follows the zone, its clock changes and a half-hour offset included', () => {
+    // 07:00 in Chicago: 12:00 UTC in summer, 13:00 UTC in winter.
+    expect(
+      latestSlot(
+        'daily',
+        at('2026-09-16T20:00:00Z'),
+        schedule,
+        'America/Chicago',
+      ),
+    ).toEqual(at('2026-09-16T12:00:00Z'))
+    expect(
+      latestSlot(
+        'daily',
+        at('2026-12-16T20:00:00Z'),
+        schedule,
+        'America/Chicago',
+      ),
+    ).toEqual(at('2026-12-16T13:00:00Z'))
+    // The clocks went back at 02:00 on 1 November: that day's 07:00 is
+    // 13:00 UTC, and at 12:30 UTC the next day it is still the latest.
+    expect(
+      latestSlot(
+        'daily',
+        at('2026-11-02T12:30:00Z'),
+        schedule,
+        'America/Chicago',
+      ),
+    ).toEqual(at('2026-11-01T13:00:00Z'))
+    expect(
+      latestSlot('daily', at('2026-09-16T02:00:00Z'), schedule, 'Asia/Kolkata'),
+    ).toEqual(at('2026-09-16T01:30:00Z'))
+  })
+})
+
+describe('digestWindow', () => {
+  it('is none for a tag that mails at once, or a slot a digest already holds', () => {
+    expect(
+      digestWindow(
+        'immediate',
+        null,
+        at('2026-09-16T10:00:00Z'),
+        schedule,
+        'UTC',
+      ),
+    ).toBeNull()
+    expect(
+      digestWindow(
+        'daily',
+        at('2026-09-16T07:00:20Z'),
+        at('2026-09-16T11:00:00Z'),
+        schedule,
+        'UTC',
+      ),
+    ).toBeNull()
   })
 
-  it('collects a day or a week behind a first digest', () => {
-    expect(digestPeriodMs('daily')).toBe(86_400_000)
-    expect(digestPeriodMs('weekly')).toBe(7 * 86_400_000)
+  it('leaves what came after a quiet slot to the next slot, not the next run', () => {
+    // Monday's digest went at 07:00; nothing came by Tuesday 07:00.
+    const monday = at('2026-09-14T07:00:20Z')
+    const tuesday = digestWindow(
+      'daily',
+      monday,
+      at('2026-09-15T11:00:00Z'),
+      schedule,
+      'UTC',
+    )
+    expect(tuesday).toEqual({
+      from: at('2026-09-14T07:00:00Z'),
+      to: at('2026-09-15T07:00:00Z'),
+    })
+    // A post at 10:00 Tuesday is after that slot, so Wednesday's collects it.
+    expect(
+      digestWindow(
+        'daily',
+        monday,
+        at('2026-09-16T07:30:00Z'),
+        schedule,
+        'UTC',
+      ),
+    ).toEqual({
+      from: at('2026-09-14T07:00:00Z'),
+      to: at('2026-09-16T07:00:00Z'),
+    })
+  })
+
+  it('collects a weekly tag’s week, and a first digest the period before its slot', () => {
+    expect(
+      digestWindow(
+        'weekly',
+        at('2026-09-14T07:01:00Z'),
+        at('2026-09-23T09:00:00Z'),
+        schedule,
+        'UTC',
+      ),
+    ).toEqual({
+      from: at('2026-09-14T07:00:00Z'),
+      to: at('2026-09-21T07:00:00Z'),
+    })
+    expect(
+      digestWindow('daily', null, at('2026-09-16T10:00:00Z'), schedule, 'UTC'),
+    ).toEqual({
+      from: at('2026-09-15T07:00:00Z'),
+      to: at('2026-09-16T07:00:00Z'),
+    })
   })
 })
 

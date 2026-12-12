@@ -1,3 +1,5 @@
+import { normalizeEmail } from '@pravahaone/shared'
+
 /**
  * The domain of the addresses a released account is left with, unique and
  * unreachable. Not `.invalid` alone: the e2e accounts' are `@e2e.invalid`.
@@ -13,7 +15,7 @@ export const erasureTombstone = (id: number | string): string =>
  * so the verified-address registry never takes one in.
  */
 export const isTombstoneAddress = (address: string): boolean => {
-  const normalized = address.trim().toLowerCase()
+  const normalized = normalizeEmail(address)
 
   return (
     normalized.endsWith(TOMBSTONE_DOMAIN) &&

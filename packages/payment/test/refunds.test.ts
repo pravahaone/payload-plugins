@@ -30,6 +30,8 @@ let now: Record<string, unknown> | undefined
 /** Every refund of a charge that lists its latest alone. */
 let all: { amount: number; status: string }[]
 let unreachable: boolean
+/** The site's zone, where a test gives it one. */
+let zone: string | undefined
 /** The inbox's rows a person allocated, by the reference each was raised under. */
 let placed: {
   allocations: {
@@ -45,7 +47,10 @@ const of = (paymentIntent: string, collection: string) =>
   (held.get(paymentIntent) ?? []).filter((r) => r.collection === collection)
 
 const request = (): PayloadRequest => {
-  const config = { custom: {} } as unknown as Config
+  const config = {
+    ...(zone ? { admin: { timezones: { defaultTimezone: zone } } } : {}),
+    custom: {},
+  } as unknown as Config
   registerRefunds(config, {
     find: async ({ paymentId }) => of(paymentId, 'gifts'),
     markDisputed: async ({ amount, reason, record }) => {
@@ -203,6 +208,7 @@ beforeEach(() => {
   now = undefined
   all = []
   unreachable = false
+  zone = undefined
   placed = []
 })
 
@@ -367,8 +373,33 @@ describe('the refund and dispute route', () => {
     ])
     expect(rows.map((row) => row.sourceKey)).toEqual(['dp_test:created'])
     expect(rows[0]!.memo).toMatch(
-      /disputed \$25\.00 of a payment \(product not received\).*by 2026-10-11.*Marked disputed.*: Gift g1\. Set/,
+      /disputed \$25\.00 of a payment \(product not received\).*by October 11, 2026 at 4:00\sPM UTC\..*Marked disputed.*: Gift g1\. Set/,
     )
+  })
+
+  it('writes when evidence is due on the site’s clock, with its time, so the day is the site’s day', async () => {
+    // 03:00 UTC on 21 December is 9 PM on 20 December in Chicago: staff
+    // who answer on the morning of the 21st have missed it.
+    zone = 'America/Chicago'
+    held.set('pi_test', [gift('g1')])
+    const due = { evidence_details: { due_by: 1797822000 } }
+    await deliver(
+      'charge.dispute.created',
+      dispute('warning_needs_response', due),
+    )
+    await deliver(
+      'charge.dispute.funds_withdrawn',
+      dispute('needs_response', due),
+    )
+    // Some ICU versions put a narrow space before "PM", so match any space.
+    expect(rows.map((row) => row.memo)).toEqual([
+      expect.stringMatching(
+        /answer it in Stripe's dashboard by December 20, 2026 at 9:00\sPM CST,/,
+      ),
+      expect.stringMatching(
+        /evidence is due in Stripe's dashboard by December 20, 2026 at 9:00\sPM CST\./,
+      ),
+    ])
   })
 
   it('raises an inquiry again when its money is taken after all, and says so of another amount', async () => {

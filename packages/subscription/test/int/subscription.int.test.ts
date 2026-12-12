@@ -1,16 +1,31 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { createPayloadRequest, getPayload, type Payload } from 'payload'
+import {
+  commitTransaction,
+  createPayloadRequest,
+  getPayload,
+  initTransaction,
+  type Payload,
+} from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { messagingOptions } from '@pravahaone/payload-messaging'
+import { messagingOptions, resendBulk } from '@pravahaone/payload-messaging'
+import { siteZoneOf } from '@pravahaone/shared'
+import { lockRow } from '@pravahaone/shared/payload'
 
 import config, { AUTHOR_DOMAIN, STAFF_DOMAIN } from '../../dev/payload.config'
+import { latestSlot } from '../../src/digests/schedule'
 import { cancelIssueEndpoint } from '../../src/issues/cancel-endpoint'
+import { scheduleIssue } from '../../src/issues/create-issue'
 import { countRecipientsUntil } from '../../src/issues/recipients'
 import { resumeIssueEndpoint } from '../../src/issues/resume-endpoint'
+import { hardSuppressionOf } from '../../src/lib/suppress'
 import { hashToken, unsubscribeToken } from '../../src/lib/tokens'
+import { subscriptionOptions } from '../../src/options'
 import { CONFIRM_PATH } from '../../src/paths'
+import { sendConfirmationRequest } from '../../src/subscribers/confirmation-request'
+import { unsubscribeRedirectEndpoint } from '../../src/subscribers/endpoints/unsubscribe-redirect'
+import { subscribableTags } from '../../src/subscribers/fields'
 
 /**
  * The plugin with the account model and delivery, in a site that is not
@@ -40,6 +55,146 @@ const body = (text: string) => ({
     version: 1,
   },
 })
+
+/** A tag people subscribe to, mailing on publish. */
+const immediateTag = (mark: string) =>
+  payload.create({
+    collection: 'tags',
+    data: {
+      title: `int-${mark} tag`,
+      slug: `int-${mark}-tag`,
+      newsletter: { subscribable: true, frequency: 'immediate' },
+    } as never,
+    overrideAccess: true,
+  }) as Promise<{ id: string; slug: string }>
+
+/** The send of an issue, run once as the queue runs it. */
+const runSend = async (issueId: string) => {
+  const job = await payload.jobs.queue({
+    input: { issueId },
+    overrideAccess: true,
+    task: 'subscriptionSendIssue',
+  } as never)
+  await payload.jobs.runByID({ id: job.id, overrideAccess: true })
+}
+
+/** A message as a send hands it to the bulk mailer. */
+type Caught = { html: string; text: string; to: string; unsubscribeUrl: string }
+
+/** What a send hands its mailer, caught, with the sender and mailer put back after. */
+const catchingMailings = async (
+  work: (sent: string[]) => Promise<void>,
+  caught: Caught[] = [],
+): Promise<string[]> => {
+  const mail = messagingOptions(payload).mail as {
+    bulk?: unknown
+    sender: { address?: string }
+  }
+  const { bulk } = mail
+  const { address } = mail.sender
+  const sent: string[] = []
+  mail.sender.address = 'news@pravaha-int.org'
+  mail.bulk = {
+    batchMax: 100,
+    name: 'int',
+    sendBatch: async ({ messages }: { messages: Caught[] }) => {
+      sent.push(...messages.map((message) => message.to))
+      caught.push(...messages)
+      return { accepted: messages.map((message) => message.to) }
+    },
+  }
+  try {
+    await work(sent)
+  } finally {
+    mail.bulk = bulk
+    mail.sender.address = address
+  }
+  return sent
+}
+
+/** One of the subscribers endpoints, called as `user` or as a visitor. */
+const callSubscribers = async (
+  method: 'get' | 'post',
+  path: string,
+  data?: Record<string, unknown>,
+  user?: unknown,
+): Promise<Response> => {
+  const endpoint = (
+    payload.collections.subscribers!.config.endpoints || []
+  ).find((candidate) => candidate.method === method && candidate.path === path)!
+  const req = await createPayloadRequest({
+    payload,
+    ...(user
+      ? { user: { ...(user as object), collection: 'users' } as never }
+      : {}),
+  })
+  if (data) Object.assign(req, { data })
+  return (await endpoint.handler(req)) as Response
+}
+
+/** Queued mail, sent as the scheduled run sends it. */
+const sendQueuedMail = () =>
+  payload.jobs.run({ overrideAccess: true, queue: 'mail' })
+
+/** Work the subscribe form left for after its answer, while answers are held. */
+const afterAnswers: (() => Promise<void>)[] = []
+
+/** Runs the work held for after the answers, as Next's `after` would. */
+const runSubscribes = async () => {
+  while (afterAnswers.length > 0) await afterAnswers.shift()!()
+}
+
+/** Runs `work` with every after-answer task held in `afterAnswers`. */
+const holdingAnswers = async (work: () => Promise<void>) => {
+  const mail = messagingOptions(payload).mail as {
+    afterResponse?: (task: () => Promise<void>) => void
+  }
+  const { afterResponse } = mail
+  mail.afterResponse = (task) => void afterAnswers.push(task)
+  try {
+    await work()
+  } finally {
+    mail.afterResponse = afterResponse
+  }
+}
+
+/** The messages a spied `sendEmail` was given for one address. */
+const mailTo = (spy: { mock: { calls: unknown[][] } }, to: string) =>
+  spy.mock.calls
+    .map(([message]) => message as { text?: string; to?: string })
+    .filter((message) => message.to === to)
+
+/** The digest collection, run once as the hourly schedule runs it. */
+const collectDigests = async () => {
+  const job = await payload.jobs.queue({
+    input: {},
+    overrideAccess: true,
+    task: 'subscriptionCollectDigests',
+  })
+  await payload.jobs.runByID({ id: job.id, overrideAccess: true })
+}
+
+/** Moves a post's first publish to `minutes` before the latest daily digest slot. */
+const publishedBeforeSlot = async (id: string, minutes: number) => {
+  const slot = latestSlot(
+    'daily',
+    new Date(),
+    subscriptionOptions(payload).digest,
+    siteZoneOf(payload),
+  )
+  await payload.update({
+    collection: 'posts',
+    data: {
+      newsletter: {
+        firstPublishedAt: new Date(
+          slot.getTime() - minutes * 60_000,
+        ).toISOString(),
+      },
+    } as never,
+    id,
+    overrideAccess: true,
+  })
+}
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -367,6 +522,58 @@ describe('subscriptions', () => {
   const muted = () =>
     vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined as never)
 
+  it('answers every address before doing anything for it', async () => {
+    const mailable = `same-open-${stamp}@pravaha-int.org`
+    const suppressed = `same-held-${stamp}@pravaha-int.org`
+    const restricted = `same-minor-${stamp}@pravaha-int.org`
+    await payload.create({
+      collection: 'suppressions',
+      data: { email: suppressed, reason: 'manual' } as never,
+      overrideAccess: true,
+    })
+    await account(restricted, { minorRestrictedAt: new Date().toISOString() })
+    const addresses = [mailable, suppressed, restricted]
+    const sent = muted()
+    try {
+      await holdingAnswers(async () => {
+        for (const email of addresses) {
+          expect(
+            (await call('post', '/subscribe', { email, tags: [tag.slug] }))
+              .status,
+          ).toBe(200)
+        }
+      })
+      // Every answer came before any work, and every address left one task.
+      for (const email of addresses) expect(await rowAt(email)).toBeUndefined()
+      expect(afterAnswers).toHaveLength(addresses.length)
+
+      await runSubscribes()
+      await sendQueuedMail()
+      expect(await rowAt(mailable)).toBeDefined()
+      expect(mailTo(sent, mailable)).toHaveLength(1)
+      expect(await rowAt(suppressed)).toBeUndefined()
+      expect(await rowAt(restricted)).toBeUndefined()
+    } finally {
+      sent.mockRestore()
+    }
+  })
+
+  it('subscribes in the request where the site runs nothing after the answer', async () => {
+    const email = `no-after-${stamp}@pravaha-int.org`
+    const sent = muted()
+    try {
+      const mail = messagingOptions(payload).mail as {
+        afterResponse?: unknown
+      }
+      expect(mail.afterResponse).toBeUndefined()
+      await call('post', '/subscribe', { email, tags: [tag.slug] })
+      // No scheduled run of the job queue in between.
+      expect(await rowAt(email)).toBeDefined()
+    } finally {
+      sent.mockRestore()
+    }
+  })
+
   it('subscribes an address with no account, and confirms it by the link', async () => {
     const email = `Form-${stamp}@Pravaha-Int.org`
     const sent = muted()
@@ -378,13 +585,12 @@ describe('subscriptions', () => {
         name: 'Form',
         tags: [tag.slug],
       })
+      await runSubscribes()
       expect(asked.status).toBe(200)
-      expect(sent).toHaveBeenCalledTimes(1)
-      mailed = /token=([^&\s"]+)/.exec(
-        String(
-          (sent.mock.calls[0]?.[0] as undefined | { text?: string })?.text,
-        ),
-      )?.[1]
+      await sendQueuedMail()
+      const messages = mailTo(sent, email.toLowerCase())
+      expect(messages).toHaveLength(1)
+      mailed = /token=([^&\s"]+)/.exec(String(messages[0]?.text))?.[1]
     } finally {
       sent.mockRestore()
     }
@@ -485,6 +691,31 @@ describe('subscriptions', () => {
     })
     expect(updated.subscriptions?.[0]).toMatchObject({ status: 'pending' })
     expect(updated.subscriptions?.[0]?.confirmedAt ?? null).toBeNull()
+
+    // When and where the person asked, and when they left, stay as written.
+    const asked = updated.subscriptions![0]!
+    const moved = await payload.update({
+      collection: 'subscribers',
+      data: {
+        subscriptions: [
+          {
+            ...asked,
+            requestedAt: '2020-01-01T00:00:00.000Z',
+            source: 'forged-form',
+            unsubscribedAt: '2020-01-02T00:00:00.000Z',
+          },
+        ],
+      } as never,
+      id: created.id,
+      overrideAccess: false,
+      req,
+    })
+    const row = moved.subscriptions![0]! as Record<string, unknown>
+    expect(row.requestedAt ?? null).toBe(asked.requestedAt ?? null)
+    expect(row.source ?? null).toBe(
+      (asked as { source?: null | string }).source ?? null,
+    )
+    expect(row.unsubscribedAt ?? null).toBeNull()
   })
 
   it('neither subscribes nor confirms an address whose account is restricted', async () => {
@@ -496,6 +727,7 @@ describe('subscriptions', () => {
         email,
         tags: [tag.slug],
       })
+      await runSubscribes()
       expect(asked.status).toBe(200)
       expect(sent).not.toHaveBeenCalled()
     } finally {
@@ -515,9 +747,9 @@ describe('subscriptions', () => {
       } as never,
       overrideAccess: true,
     })
-    expect(
-      (await call('post', '/confirm-subscription', { token })).status,
-    ).toBe(400)
+    await expect(
+      call('post', '/confirm-subscription', { token }),
+    ).rejects.toMatchObject({ status: 400 })
   })
 
   it('mails an account’s confirmation in its own language, not the page’s', async () => {
@@ -530,10 +762,10 @@ describe('subscriptions', () => {
         locale: 'en',
         tags: [tag.slug],
       })
+      await runSubscribes()
       expect(asked.status).toBe(200)
-      const [message] = sent.mock.calls.map(
-        ([args]) => args as { text: string },
-      )
+      await sendQueuedMail()
+      const [message] = mailTo(sent, email)
       // Opened where the account is signed in, the page keeps its token.
       expect(message?.text).toContain(`/es${CONFIRM_PATH}?token=`)
     } finally {
@@ -591,7 +823,8 @@ describe('subscriptions', () => {
     const sent = muted()
     try {
       await call('post', '/preferences', { tags: [tag.slug] }, fresh)
-      expect(sent).toHaveBeenCalledTimes(1)
+      await sendQueuedMail()
+      expect(mailTo(sent, `fresh-${stamp}@pravaha-int.org`)).toHaveLength(1)
     } finally {
       sent.mockRestore()
     }
@@ -599,6 +832,18 @@ describe('subscriptions', () => {
       account: fresh.id,
       subscriptions: [expect.objectContaining({ status: 'pending' })],
     })
+
+    // An unverified member with no row gets one pending at the address,
+    // linked to no account: whoever owns the mailbox confirms it.
+    const claimed = `claimed-${stamp}@pravaha-int.org`
+    const stranger = await account(claimed, { emailVerified: false })
+    const quiet = muted()
+    try {
+      await call('post', '/preferences', { tags: [tag.slug] }, stranger)
+    } finally {
+      quiet.mockRestore()
+    }
+    expect((await rowAt(claimed))?.account ?? null).toBeNull()
   })
 
   it('moves a row with its account’s address, unsubscribes a memorialized account’s, deletes an erased one’s and skips a closed one’s', async () => {
@@ -649,6 +894,21 @@ describe('subscriptions', () => {
       },
       overrideAccess: true,
     })
+    // An old reminder that left the person out, beside someone else.
+    const reminder = await payload.create({
+      collection: 'issues',
+      data: {
+        except: {
+          accounts: [String(erased.id), 'someone-else'],
+          emails: [leaving, `else-${stamp}@pravaha-int.org`],
+        },
+        kind: 'reminder',
+        status: 'sent',
+        tags: [tag.id],
+        title: `int-${stamp} reminder`,
+      } as never,
+      overrideAccess: true,
+    })
     await payload.update({
       collection: 'users',
       data: { erasedAt: new Date().toISOString() } as never,
@@ -656,6 +916,18 @@ describe('subscriptions', () => {
       overrideAccess: true,
     })
     expect(await rowAt(leaving)).toBeUndefined()
+    expect(
+      (
+        await payload.findByID({
+          collection: 'issues',
+          id: reminder.id,
+          overrideAccess: true,
+        })
+      ).except,
+    ).toEqual({
+      accounts: ['someone-else'],
+      emails: [`else-${stamp}@pravaha-int.org`],
+    })
     const suppressed = await payload.find({
       collection: 'suppressions',
       overrideAccess: true,
@@ -752,6 +1024,11 @@ describe('digests', () => {
       overrideAccess: true,
     })
     expect(perPost.totalDocs).toBe(0)
+
+    // Published before the latest slot, which is what a digest collects.
+    for (const [index, id] of postIds.entries()) {
+      await publishedBeforeSlot(id, postIds.length - index)
+    }
 
     const run = async () => {
       const job = await payload.jobs.queue({
@@ -1079,6 +1356,197 @@ describe('sending an issue', () => {
     )
   })
 
+  it('mails a post its collection restricts only to subscribers who may read it', async () => {
+    const mark = `${stamp}r`
+    const tag = await payload.create({
+      collection: 'tags',
+      data: {
+        title: `int-${mark} tag`,
+        slug: `int-${mark}-tag`,
+        newsletter: { subscribable: true, frequency: 'immediate' },
+      } as never,
+      overrideAccess: true,
+    })
+    // No account: reads as a visitor, who may not read a members' post.
+    const visitor = `visitor-${mark}@pravaha-int.org`
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: visitor,
+        subscriptions: [{ status: 'subscribed', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    const reader = `reader-${mark}@pravaha-int.org`
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: reader,
+        name: 'Reader',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        account: member.id,
+        email: reader,
+        subscriptions: [{ status: 'subscribed', tag: tag.id }],
+      },
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('For members.'),
+        membersOnly: true,
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issue = (
+      await payload.find({
+        collection: 'issues',
+        where: { tags: { equals: tag.id } },
+        depth: 0,
+        overrideAccess: true,
+      })
+    ).docs[0]!
+
+    const mail = messagingOptions(payload).mail as {
+      bulk?: unknown
+      sender: { address?: string }
+    }
+    const bulk = mail.bulk
+    const address = mail.sender.address
+    mail.sender.address = `news@pravaha-int.org`
+    const sent: string[] = []
+    mail.bulk = {
+      batchMax: 100,
+      name: 'int',
+      sendBatch: async ({ messages }: { messages: { to: string }[] }) => {
+        sent.push(...messages.map((message) => message.to))
+        return { accepted: messages.map((message) => message.to) }
+      },
+    }
+    try {
+      const job = await payload.jobs.queue({
+        input: { issueId: String(issue.id) },
+        overrideAccess: true,
+        task: 'subscriptionSendIssue',
+      } as never)
+      await payload.jobs.runByID({ id: job.id, overrideAccess: true })
+    } finally {
+      mail.bulk = bulk
+      mail.sender.address = address
+    }
+    expect(sent).toEqual([reader])
+  })
+
+  it('sends a retried chunk under the same key when its first reader leaves in between', async () => {
+    const mark = `${stamp}k`
+    const tag = await payload.create({
+      collection: 'tags',
+      data: {
+        title: `int-${mark} tag`,
+        slug: `int-${mark}-tag`,
+        newsletter: { subscribable: true, frequency: 'immediate' },
+      } as never,
+      overrideAccess: true,
+    })
+    const readers = []
+    for (const name of ['first', 'second', 'third']) {
+      readers.push(
+        await payload.create({
+          collection: 'subscribers',
+          data: {
+            email: `${name}-${mark}@pravaha-int.org`,
+            name,
+            subscriptions: [{ status: 'subscribed', tag: tag.id }],
+          } as never,
+          overrideAccess: true,
+        }),
+      )
+    }
+    await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('For all three.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issue = (
+      await payload.find({
+        collection: 'issues',
+        where: { tags: { equals: tag.id } },
+        depth: 0,
+        overrideAccess: true,
+      })
+    ).docs[0]!
+    const run = async () => {
+      const job = await payload.jobs.queue({
+        input: { issueId: String(issue.id) },
+        overrideAccess: true,
+        task: 'subscriptionSendIssue',
+      } as never)
+      await payload.jobs.runByID({ id: job.id, overrideAccess: true })
+    }
+    const mail = messagingOptions(payload).mail as {
+      bulk?: unknown
+      sender: { address?: string }
+    }
+    const bulk = mail.bulk
+    const address = mail.sender.address
+    mail.sender.address = `news@pravaha-int.org`
+    const keys: string[] = []
+    mail.bulk = {
+      batchMax: 100,
+      name: 'int',
+      sendBatch: async ({
+        idempotencyKey,
+        messages,
+      }: {
+        idempotencyKey: string
+        messages: { to: string }[]
+      }) => {
+        keys.push(idempotencyKey)
+        // The provider took the first try, but its answer was lost.
+        return keys.length === 1
+          ? { accepted: [], error: 'timed out', retryAfterSeconds: 5 }
+          : { accepted: messages.map((message) => message.to) }
+      },
+    }
+    try {
+      await run()
+      // The first reader, mailed already, leaves before the retry.
+      const first = readers.sort((a, b) =>
+        String(a.id).localeCompare(String(b.id)),
+      )[0]!
+      await payload.update({
+        collection: 'subscribers',
+        data: {
+          subscriptions: [{ status: 'unsubscribed', tag: tag.id }],
+        } as never,
+        id: first.id,
+        overrideAccess: true,
+      })
+      await run()
+    } finally {
+      mail.bulk = bulk
+      mail.sender.address = address
+    }
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+  })
+
   it('counts only pauses in a row, fails an issue a throw stopped, and resumes it for those it had not reached', async () => {
     const mark = `${stamp}p`
     const tag = await payload.create({
@@ -1247,7 +1715,7 @@ describe('sending an issue', () => {
         return (await resumeIssueEndpoint.handler(req)) as Response
       }
       expect((await resume()).status).toBe(200)
-      expect((await resume()).status).toBe(409)
+      await expect(resume()).rejects.toMatchObject({ status: 409 })
       const queued = await payload.find({
         collection: 'payload-jobs',
         depth: 0,
@@ -1447,6 +1915,1429 @@ describe('sending an issue', () => {
       expect(answer).toMatchObject({ estimated: true, recipients: 1 })
     } finally {
       slow.mockRestore()
+    }
+  })
+})
+
+describe('a post unpublished inside its cancel window', () => {
+  it('is mailed to nobody, and its issue goes', async () => {
+    const mark = `${Date.now().toString(36)}w`
+    const tag = await immediateTag(mark)
+    // A visitor, and an editor, who may read a draft.
+    const editor = await payload.create({
+      collection: 'users',
+      data: {
+        email: `editor-${mark}${STAFF_DOMAIN}`,
+        name: 'Editor',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    for (const [email, account] of [
+      [`reader-${mark}@pravaha-int.org`, undefined],
+      [`editor-${mark}@pravaha-int.org`, editor.id],
+    ]) {
+      await payload.create({
+        collection: 'subscribers',
+        data: {
+          account,
+          email,
+          subscriptions: [{ status: 'subscribed', tag: tag.id }],
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('Published by mistake.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issuesOf = async () =>
+      (
+        await payload.find({
+          collection: 'issues',
+          where: { 'source.value': { equals: post.id } },
+          depth: 0,
+          overrideAccess: true,
+        })
+      ).docs
+    const [issue] = await issuesOf()
+    // The panel's Unpublish.
+    await payload.update({
+      collection: 'posts',
+      id: post.id,
+      data: { _status: 'draft' } as never,
+      overrideAccess: true,
+    })
+    const sent = await catchingMailings(() => runSend(String(issue!.id)))
+    expect(sent).toEqual([])
+    expect(await issuesOf()).toEqual([])
+  })
+
+  it('names the sender in quotes when the name holds a comma', async () => {
+    const mark = `${Date.now().toString(36)}q`
+    const tag = await immediateTag(mark)
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: `quoted-${mark}@pravaha-int.org`,
+        subscriptions: [{ status: 'subscribed', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('From a named sender.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issue = (
+      await payload.find({
+        collection: 'issues',
+        depth: 0,
+        overrideAccess: true,
+        where: { 'source.value': { equals: post.id } },
+      })
+    ).docs[0]!
+    const mail = messagingOptions(payload).mail as {
+      bulk?: unknown
+      sender: { address?: string; name?: string }
+    }
+    const { bulk, sender } = mail
+    const kept = { ...sender }
+    let from: string | undefined
+    mail.sender.address = 'news@pravaha-int.org'
+    mail.sender.name = 'Example Organization, Inc.'
+    mail.bulk = {
+      batchMax: 100,
+      name: 'int',
+      sendBatch: async (request: { from: string; messages: Caught[] }) => {
+        from = request.from
+        return { accepted: request.messages.map((message) => message.to) }
+      },
+    }
+    try {
+      await runSend(String(issue.id))
+    } finally {
+      mail.bulk = bulk
+      Object.assign(mail.sender, kept)
+    }
+    expect(from).toBe('"Example Organization, Inc." <news@pravaha-int.org>')
+  })
+
+  it('leaves out a language unpublished on its own', async () => {
+    const mark = `${Date.now().toString(36)}v`
+    const tag = await immediateTag(mark)
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: `lector-${mark}@pravaha-int.org`,
+        preferredLocale: 'es',
+        subscriptions: [{ status: 'subscribed', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('In English.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issue = (
+      await payload.find({
+        collection: 'issues',
+        depth: 0,
+        overrideAccess: true,
+        where: { 'source.value': { equals: post.id } },
+      })
+    ).docs[0]!
+    // Its Spanish text saved without publishing it.
+    await payload.update({
+      collection: 'posts',
+      data: {
+        content: body('Borrador.'),
+        title: `int-${mark} borrador`,
+      } as never,
+      id: post.id,
+      locale: 'es',
+      overrideAccess: true,
+    })
+    const sent = await catchingMailings(() => runSend(String(issue.id)))
+    expect(sent).toEqual([`lector-${mark}@pravaha-int.org`])
+    const content = (
+      await payload.findByID({
+        collection: 'issues',
+        depth: 0,
+        id: issue.id,
+        overrideAccess: true,
+      })
+    ).content as Record<string, unknown>
+    expect(Object.keys(content)).toEqual(['en'])
+  })
+})
+
+describe('an issue’s footer', () => {
+  it('names the reader’s topics and links to leave each one or all', async () => {
+    const mark = `${Date.now().toString(36)}f`
+    const tag = await immediateTag(mark)
+    const other = await immediateTag(`${mark}o`)
+    const reader = await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: `footer-${mark}@pravaha-int.org`,
+        subscriptions: [{ status: 'subscribed', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('Two topics.'),
+        tags: [tag.id, other.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issue = (
+      await payload.find({
+        collection: 'issues',
+        depth: 0,
+        overrideAccess: true,
+        where: { 'source.value': { equals: post.id } },
+      })
+    ).docs[0]!
+    const caught: Caught[] = []
+    await catchingMailings(() => runSend(String(issue.id)), caught)
+    const [mail] = caught
+    const all =
+      `/api/subscribers/unsubscribe?token=${encodeURIComponent(unsubscribeToken(payload.secret, reader.id))}` +
+      '&locale=en'
+    expect(mail?.unsubscribeUrl.endsWith(all)).toBe(true)
+    expect(mail?.text).toContain(`because you subscribed to int-${mark} tag at`)
+    expect(mail?.text).not.toContain(`int-${mark}o tag`)
+    expect(mail?.text).toContain(
+      `Unsubscribe from int-${mark} tag ${payload.config.serverURL}${all}&tag=${tag.id}`,
+    )
+    expect(mail?.text).toContain(
+      `Unsubscribe from all ${payload.config.serverURL}${all}`,
+    )
+
+    // The topic's link opens the page that ends that one subscription.
+    const redirect = (await unsubscribeRedirectEndpoint.handler({
+      payload,
+      url: `${payload.config.serverURL}${all}&tag=${tag.id}`,
+    } as never)) as Response
+    expect(redirect.headers.get('location')).toBe(
+      `${payload.config.serverURL}/en/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken(payload.secret, reader.id))}&tag=${tag.id}`,
+    )
+  })
+})
+
+describe('a test mail', () => {
+  it('mails staff a draft as an issue, marked as a test, and previews it without sending', async () => {
+    const mark = `${Date.now().toString(36)}t`
+    const tag = await immediateTag(mark)
+    const user = (email: string) =>
+      payload.create({
+        collection: 'users',
+        data: {
+          email,
+          name: 'Staff',
+          password: 'int-test-password-1',
+        } as never,
+        overrideAccess: true,
+      })
+    const staff = await user(`tester-${mark}${STAFF_DOMAIN}`)
+    const author = await user(`writer-${mark}${AUTHOR_DOMAIN}`)
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} draft`,
+        slug: `int-${mark}-draft`,
+        content: body('Not yet published.'),
+        tags: [tag.id],
+      } as never,
+      draft: true,
+      overrideAccess: true,
+    })
+    const test = (payload.collections.issues.config.endpoints || []).find(
+      (endpoint) => endpoint.path === '/test',
+    )!
+    const ask = async (who: object, data: Record<string, unknown>) => {
+      const req = await createPayloadRequest({
+        payload,
+        user: { ...who, collection: 'users' } as never,
+      })
+      req.data = { collection: 'posts', id: post.id, ...data }
+      return (await test.handler(req)) as Response
+    }
+    const spy = vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined)
+    try {
+      await expect(ask(author, {})).rejects.toMatchObject({ status: 403 })
+
+      const shown = await ask(staff, { locale: 'en', preview: true })
+      expect(shown.status).toBe(200)
+      const { html, subject } = (await shown.json()) as {
+        html: string
+        subject: string
+      }
+      expect(subject).toBe(`[Test] int-${mark} draft`)
+      expect(html).toContain('Not yet published.')
+      expect(html).toMatch(/href="#"[^>]*>Unsubscribe</)
+      expect(mailTo(spy, staff.email as string)).toHaveLength(0)
+
+      // The staff address is on a reserved domain, so the mailer logs the
+      // message rather than sending it.
+      const logged = vi.spyOn(payload.logger, 'info')
+      try {
+        expect((await ask(staff, { locale: 'en' })).status).toBe(200)
+        await sendQueuedMail()
+        expect(logged.mock.calls.map(([fields]) => fields)).toContainEqual({
+          subject: `[Test] int-${mark} draft`,
+          to: staff.email,
+        })
+      } finally {
+        logged.mockRestore()
+      }
+    } finally {
+      spy.mockRestore()
+    }
+    // Nothing was scheduled for subscribers.
+    expect(
+      (
+        await payload.find({
+          collection: 'issues',
+          where: { 'source.value': { equals: post.id } },
+          overrideAccess: true,
+        })
+      ).totalDocs,
+    ).toBe(0)
+  })
+})
+
+describe('a confirmed subscription staff edit', () => {
+  it('keeps its tag and its address, which the consent was given for', async () => {
+    const mark = `${Date.now().toString(36)}c`
+    const tag = await immediateTag(mark)
+    const other = await immediateTag(`${mark}o`)
+    const staff = await payload.create({
+      collection: 'users',
+      data: {
+        email: `consent-staff-${mark}${STAFF_DOMAIN}`,
+        name: 'Staff',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const confirmedAt = new Date().toISOString()
+    const row = await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: `jane-${mark}@pravaha-int.org`,
+        subscriptions: [{ confirmedAt, status: 'subscribed', tag: tag.id }],
+      } as never,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const req = await createPayloadRequest({
+      payload,
+      user: { ...staff, collection: 'users' } as never,
+    })
+    const updated = await payload.update({
+      collection: 'subscribers',
+      data: {
+        email: `bob-${mark}@pravaha-int.org`,
+        subscriptions: [{ ...row.subscriptions![0], tag: other.id }],
+      } as never,
+      depth: 0,
+      id: row.id,
+      overrideAccess: false,
+      req,
+    })
+    expect(updated.email).toBe(`jane-${mark}@pravaha-int.org`)
+    expect(updated.subscriptions?.[0]).toMatchObject({
+      confirmedAt,
+      status: 'subscribed',
+      tag: tag.id,
+    })
+  })
+})
+
+describe('a do-not-mail entry staff may not remove', () => {
+  it('cannot be edited into another address or a reason a confirmation clears', async () => {
+    const mark = `${Date.now().toString(36)}d`
+    const staff = await payload.create({
+      collection: 'users',
+      data: {
+        email: `list-staff-${mark}${STAFF_DOMAIN}`,
+        name: 'Staff',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const entry = await payload.create({
+      collection: 'suppressions',
+      data: {
+        email: `complained-${mark}@pravaha-int.org`,
+        reason: 'complained',
+      } as never,
+      overrideAccess: true,
+    })
+    for (const data of [
+      { reason: 'unsubscribed' },
+      { email: `someone-else-${mark}@pravaha-int.org` },
+    ]) {
+      await expect(
+        payload.update({
+          collection: 'suppressions',
+          data: data as never,
+          id: entry.id,
+          overrideAccess: false,
+          user: staff as never,
+        }),
+      ).rejects.toThrow(/not allowed/)
+    }
+  })
+})
+
+describe('a do-not-mail entry typed by hand', () => {
+  it('is kept in the spelling every lookup compares', async () => {
+    const mark = `${Date.now().toString(36)}l`
+    const entry = await payload.create({
+      collection: 'suppressions',
+      data: { email: `Jane-${mark}@Example.ORG`, reason: 'manual' } as never,
+      overrideAccess: true,
+    })
+    expect(entry.email).toBe(`jane-${mark}@example.org`)
+    expect(
+      await hardSuppressionOf({ email: `jane-${mark}@example.org`, payload }),
+    ).toBe('manual')
+  })
+})
+
+describe('an unsubscribe link', () => {
+  it('still unsubscribes after the secret it was signed under is rotated', async () => {
+    const mark = `${Date.now().toString(36)}k`
+    const tag = await immediateTag(mark)
+    const row = await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: `rotated-${mark}@pravaha-int.org`,
+        subscriptions: [{ status: 'subscribed', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    const previous = payload.encryptionKeyring.all.at(-1)!.legacyKey
+    expect(previous).not.toBe(payload.secret)
+    await callSubscribers('post', '/unsubscribe', {
+      token: unsubscribeToken(previous, row.id),
+    })
+    const after = await payload.findByID({
+      collection: 'subscribers',
+      depth: 0,
+      id: row.id,
+      overrideAccess: true,
+    })
+    expect(after.subscriptions?.[0]?.status).toBe('unsubscribed')
+  })
+
+  it('for one topic ends that topic, by the id it names, and a topic it no longer finds ends nothing', async () => {
+    const mark = `${Date.now().toString(36)}t`
+    const kept = await immediateTag(`${mark}a`)
+    const left = await immediateTag(`${mark}b`)
+    const row = await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: `topic-${mark}@pravaha-int.org`,
+        subscriptions: [
+          { status: 'subscribed', tag: kept.id },
+          { status: 'subscribed', tag: left.id },
+        ],
+      } as never,
+      overrideAccess: true,
+    })
+    const token = unsubscribeToken(payload.secret, row.id)
+    const statuses = async () =>
+      Object.fromEntries(
+        (
+          (
+            await payload.findByID({
+              collection: 'subscribers',
+              depth: 0,
+              id: row.id,
+              overrideAccess: true,
+            })
+          ).subscriptions ?? []
+        ).map((entry) => [String(entry.tag), entry.status]),
+      )
+
+    // A link sent before its tag's slug was changed.
+    await callSubscribers('post', '/unsubscribe', {
+      tag: `renamed-${mark}`,
+      token,
+    })
+    expect(await statuses()).toEqual({
+      [String(kept.id)]: 'subscribed',
+      [String(left.id)]: 'subscribed',
+    })
+    expect(
+      await hardSuppressionOf({
+        email: `topic-${mark}@pravaha-int.org`,
+        payload,
+      }),
+    ).toBeFalsy()
+
+    await callSubscribers('post', '/unsubscribe', {
+      tag: String(left.id),
+      token,
+    })
+    expect(await statuses()).toEqual({
+      [String(kept.id)]: 'subscribed',
+      [String(left.id)]: 'unsubscribed',
+    })
+  })
+
+  it('that cannot be read is logged', async () => {
+    const warn = vi.spyOn(payload.logger, 'warn')
+    try {
+      await callSubscribers('post', '/unsubscribe', {
+        token: `nobody.${'A'.repeat(22)}`,
+      })
+      expect(JSON.stringify(warn.mock.calls)).toMatch(/unsubscribe link/i)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
+describe('the confirmation a request asks for', () => {
+  const mark = `${Date.now().toString(36)}q`
+
+  it('is queued with the request and sent after it, so every answer takes as long', async () => {
+    const tag = await immediateTag(mark)
+    const email = `queued-${mark}@pravaha-int.org`
+    const sent = vi
+      .spyOn(payload, 'sendEmail')
+      .mockResolvedValue(undefined as never)
+    try {
+      const asked = await callSubscribers('post', '/subscribe', {
+        email,
+        tags: [tag.slug],
+      })
+      await runSubscribes()
+      expect(asked.status).toBe(200)
+      expect(sent).not.toHaveBeenCalled()
+      await sendQueuedMail()
+      expect(mailTo(sent, email)).toHaveLength(1)
+    } finally {
+      sent.mockRestore()
+    }
+  })
+
+  it('confirms nothing when lifting an earlier unsubscribe fails', async () => {
+    const tag = await immediateTag(`${mark}t`)
+    const email = `confirm-whole-${mark}@pravaha-int.org`
+    const token = `confirm-whole-${mark}`
+    await payload.create({
+      collection: 'suppressions',
+      data: { email, reason: 'unsubscribed' } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        confirmationExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+        confirmationTokenHash: hashToken(token),
+        email,
+        subscriptions: [{ status: 'pending', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    const remove = vi
+      .spyOn(payload, 'delete')
+      .mockRejectedValueOnce(new Error('the database went away'))
+    try {
+      await callSubscribers('post', '/confirm-subscription', { token }).catch(
+        () => undefined,
+      )
+    } finally {
+      remove.mockRestore()
+    }
+    const row = (
+      await payload.find({
+        collection: 'subscribers',
+        depth: 0,
+        overrideAccess: true,
+        showHiddenFields: true,
+        where: { email: { equals: email } },
+      })
+    ).docs[0]!
+    expect(row.subscriptions?.[0]?.status).toBe('pending')
+    expect(row.confirmationTokenHash).toBe(hashToken(token))
+  })
+})
+
+describe('a digest slot', () => {
+  it('collects only what published by the slot; what came after waits for the next', async () => {
+    const mark = `${Date.now().toString(36)}g`
+    const tag = await payload.create({
+      collection: 'tags',
+      data: {
+        title: `int-${mark} daily`,
+        slug: `int-${mark}-daily`,
+        newsletter: { subscribable: true, frequency: 'daily' },
+      } as never,
+      overrideAccess: true,
+    })
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} after the slot`,
+        slug: `int-${mark}-after-the-slot`,
+        content: body('Published after this morning’s digest hour.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const digestsOf = async () =>
+      (
+        await payload.find({
+          collection: 'issues',
+          depth: 0,
+          overrideAccess: true,
+          where: {
+            and: [{ kind: { equals: 'digest' } }, { tags: { equals: tag.id } }],
+          },
+        })
+      ).docs
+    await collectDigests()
+    expect(await digestsOf()).toEqual([])
+
+    await publishedBeforeSlot(post.id, 1)
+    await collectDigests()
+    const [digest] = await digestsOf()
+    expect(digest?.items?.map((item) => item.value)).toEqual([post.id])
+  })
+})
+
+describe('two digest collections started together', () => {
+  it('make one digest', async () => {
+    const mark = `${Date.now().toString(36)}j`
+    const tag = await payload.create({
+      collection: 'tags',
+      data: {
+        title: `int-${mark} daily`,
+        slug: `int-${mark}-daily`,
+        newsletter: { subscribable: true, frequency: 'daily' },
+      } as never,
+      overrideAccess: true,
+    })
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('Collected once.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    await publishedBeforeSlot(post.id, 1)
+    const jobs = await Promise.all(
+      [0, 1].map(() =>
+        payload.jobs.queue({
+          input: {},
+          overrideAccess: true,
+          task: 'subscriptionCollectDigests',
+        }),
+      ),
+    )
+    const ids = jobs.map((job) => job.id)
+    for (let run = 0; run < 2; run += 1) {
+      await payload.jobs.run({
+        overrideAccess: true,
+        where: { id: { in: ids } },
+      })
+    }
+    const digests = await payload.count({
+      collection: 'issues',
+      overrideAccess: true,
+      where: {
+        and: [{ kind: { equals: 'digest' } }, { tags: { equals: tag.id } }],
+      },
+    })
+    expect(digests.totalDocs).toBe(1)
+  })
+})
+
+describe('two publishes of one draft at the same moment', () => {
+  it('record one issue, so the post is mailed once', async () => {
+    const mark = `${Date.now().toString(36)}t`
+    const tag = await immediateTag(mark)
+    const draft = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('Published twice at once.'),
+        tags: [tag.id],
+        _status: 'draft',
+      } as never,
+      overrideAccess: true,
+    })
+    await Promise.all(
+      [0, 1].map(() =>
+        payload.update({
+          collection: 'posts',
+          data: { _status: 'published' } as never,
+          id: draft.id,
+          overrideAccess: true,
+        }),
+      ),
+    )
+    const issues = await payload.count({
+      collection: 'issues',
+      overrideAccess: true,
+      where: { 'source.value': { equals: draft.id } },
+    })
+    expect(issues.totalDocs).toBe(1)
+  })
+})
+
+describe('an address that never confirmed', () => {
+  it('is deleted a week after its link expired, unless it holds anything but a request', async () => {
+    const mark = `${Date.now().toString(36)}n`
+    const tag = await immediateTag(mark)
+    const daysAgo = (days: number) =>
+      new Date(Date.now() - days * 86_400_000).toISOString()
+    const row = (email: string, expired: string, statuses: string[]) =>
+      payload.create({
+        collection: 'subscribers',
+        data: {
+          confirmationExpiresAt: expired,
+          email,
+          subscriptions: statuses.map((status) => ({ status, tag: tag.id })),
+        } as never,
+        overrideAccess: true,
+      })
+    const stale = await row(`stale-${mark}@pravaha-int.org`, daysAgo(8), [
+      'pending',
+    ])
+    const recent = await row(`recent-${mark}@pravaha-int.org`, daysAgo(2), [
+      'pending',
+    ])
+    const left = await row(`left-${mark}@pravaha-int.org`, daysAgo(8), [
+      'unsubscribed',
+    ])
+    const job = await payload.jobs.queue({
+      input: {},
+      overrideAccess: true,
+      task: 'subscriptionDeleteUnconfirmed',
+    } as never)
+    await payload.jobs.runByID({ id: job.id, overrideAccess: true })
+    const kept = await payload.find({
+      collection: 'subscribers',
+      depth: 0,
+      overrideAccess: true,
+      where: { id: { in: [stale.id, recent.id, left.id] } },
+    })
+    expect(kept.docs.map((doc) => doc.id).sort()).toEqual(
+      [recent.id, left.id].sort(),
+    )
+  })
+})
+
+describe('the public form, asked again for one address', () => {
+  const mark = `${Date.now().toString(36)}h`
+
+  it('mails it at most once an hour', async () => {
+    const tag = await immediateTag(mark)
+    const email = `asked-twice-${mark}@pravaha-int.org`
+    const sent = vi
+      .spyOn(payload, 'sendEmail')
+      .mockResolvedValue(undefined as never)
+    try {
+      await callSubscribers('post', '/subscribe', { email, tags: [tag.slug] })
+      await runSubscribes()
+      // Asked ten minutes ago.
+      const row = (
+        await payload.find({
+          collection: 'subscribers',
+          depth: 0,
+          overrideAccess: true,
+          where: { email: { equals: email } },
+        })
+      ).docs[0]!
+      await payload.update({
+        collection: 'subscribers',
+        data: {
+          subscriptions: row.subscriptions!.map((each) => ({
+            ...each,
+            requestedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+          })),
+        } as never,
+        id: row.id,
+        overrideAccess: true,
+      })
+      await callSubscribers('post', '/subscribe', { email, tags: [tag.slug] })
+      await runSubscribes()
+      await sendQueuedMail()
+      expect(mailTo(sent, email)).toHaveLength(1)
+    } finally {
+      sent.mockRestore()
+    }
+  })
+
+  it('keeps 200 characters of a name', async () => {
+    const tag = await immediateTag(`${mark}n`)
+    const email = `long-name-${mark}@pravaha-int.org`
+    const sent = vi
+      .spyOn(payload, 'sendEmail')
+      .mockResolvedValue(undefined as never)
+    try {
+      await callSubscribers('post', '/subscribe', {
+        email,
+        name: 'n'.repeat(5000),
+        tags: [tag.slug],
+      })
+      await runSubscribes()
+    } finally {
+      sent.mockRestore()
+    }
+    const row = (
+      await payload.find({
+        collection: 'subscribers',
+        depth: 0,
+        overrideAccess: true,
+        where: { email: { equals: email } },
+      })
+    ).docs[0]!
+    expect(row.name).toHaveLength(200)
+  })
+})
+
+describe('an issue cancelled as its send starts', () => {
+  it('is refused once the send holds it, never put in the trash half sent', async () => {
+    const mark = `${Date.now().toString(36)}x`
+    const tag = await immediateTag(mark)
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('Cancelled late.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issue = (
+      await payload.find({
+        collection: 'issues',
+        depth: 0,
+        overrideAccess: true,
+        where: { 'source.value': { equals: post.id } },
+      })
+    ).docs[0]!
+    const staff = await payload.create({
+      collection: 'users',
+      data: {
+        email: `cancel-staff-${mark}${STAFF_DOMAIN}`,
+        name: 'Staff',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    // The send, between taking the issue and committing that it sends.
+    const send = await createPayloadRequest({ payload })
+    await initTransaction(send)
+    await lockRow(send, { collection: 'issues', id: String(issue.id) })
+    await payload.update({
+      collection: 'issues',
+      data: { status: 'sending' } as never,
+      id: issue.id,
+      overrideAccess: true,
+      req: send,
+    })
+    const req = await createPayloadRequest({
+      payload,
+      user: { ...staff, collection: 'users' } as never,
+    })
+    req.routeParams = { id: String(issue.id) }
+    const cancelling = cancelIssueEndpoint.handler(req) as Promise<Response>
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await commitTransaction(send)
+    await expect(cancelling).rejects.toMatchObject({ status: 409 })
+    const after = await payload.findByID({
+      collection: 'issues',
+      depth: 0,
+      id: issue.id,
+      overrideAccess: true,
+      trash: true,
+    })
+    expect(after.deletedAt ?? null).toBeNull()
+  })
+})
+
+describe('a reminder', () => {
+  it('waits out no cancel window, so whom it leaves out is current when it goes', async () => {
+    const mark = `${Date.now().toString(36)}r`
+    const tag = await immediateTag(mark)
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('Coming up.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const reminder = await scheduleIssue({
+      collection: 'posts',
+      except: { emails: [`registered-${mark}@pravaha-int.org`] },
+      id: post.id,
+      kind: 'reminder',
+      payload,
+    })
+    expect(new Date(reminder!.sendAt!).getTime() - Date.now()).toBeLessThan(
+      60_000,
+    )
+  })
+})
+
+describe('a confirmation link opened after a full unsubscribe', () => {
+  it('leaves the do-not-mail entry, since it confirms nothing', async () => {
+    const mark = `${Date.now().toString(36)}u`
+    const tag = await immediateTag(mark)
+    const email = `left-all-${mark}@pravaha-int.org`
+    const token = `left-all-${mark}`
+    await payload.create({
+      collection: 'suppressions',
+      data: { email, reason: 'unsubscribed' } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        confirmationExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+        confirmationTokenHash: hashToken(token),
+        email,
+        subscriptions: [{ status: 'unsubscribed', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    await callSubscribers('post', '/confirm-subscription', { token })
+    const entries = await payload.count({
+      collection: 'suppressions',
+      overrideAccess: true,
+      where: { email: { equals: email } },
+    })
+    expect(entries.totalDocs).toBe(1)
+  })
+})
+
+describe('a subscribe request naming many topics', () => {
+  it('is read for its first hundred', async () => {
+    const mark = `${Date.now().toString(36)}m`
+    const tag = await immediateTag(mark)
+    const email = `many-${mark}@pravaha-int.org`
+    await callSubscribers('post', '/subscribe', {
+      email,
+      tags: [...Array.from({ length: 100 }, (_, n) => `none-${n}`), tag.slug],
+    })
+    await runSubscribes()
+    const rows = await payload.count({
+      collection: 'subscribers',
+      overrideAccess: true,
+      where: { email: { equals: email } },
+    })
+    expect(rows.totalDocs).toBe(0)
+  })
+})
+
+describe('an account whose address moves to one another row holds', () => {
+  it('folds its row into that one, so one row mails the person and the account page keeps it', async () => {
+    const mark = `${Date.now().toString(36)}f`
+    const kept = await immediateTag(mark)
+    const added = await immediateTag(`${mark}a`)
+    const before = `before-${mark}@pravaha-int.org`
+    const after = `after-${mark}@pravaha-int.org`
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: before,
+        emailVerified: true,
+        name: 'Member',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const confirmedAt = new Date(Date.now() - 86_400_000).toISOString()
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        account: member.id,
+        email: before,
+        subscriptions: [{ confirmedAt, status: 'subscribed', tag: kept.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    // Subscribed from the public form, at the address the member moves to.
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: after,
+        subscriptions: [{ status: 'subscribed', tag: added.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    const sent = vi
+      .spyOn(payload, 'sendEmail')
+      .mockResolvedValue(undefined as never)
+    try {
+      await payload.update({
+        collection: 'users',
+        data: { email: after } as never,
+        id: member.id,
+        overrideAccess: true,
+      })
+    } finally {
+      sent.mockRestore()
+    }
+    const rows = await payload.find({
+      collection: 'subscribers',
+      depth: 0,
+      overrideAccess: true,
+      where: { email: { in: [before, after] } },
+    })
+    expect(rows.docs).toHaveLength(1)
+    const [row] = rows.docs
+    expect(row!.email).toBe(after)
+    expect(row!.account).toBe(member.id)
+    expect(
+      row!.subscriptions?.map(({ confirmedAt: at, status, tag }) => ({
+        at: at ?? null,
+        status,
+        tag,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        { at: confirmedAt, status: 'subscribed', tag: kept.id },
+        { at: null, status: 'subscribed', tag: added.id },
+      ]),
+    )
+  })
+})
+
+describe('the account page, saved twice in a row', () => {
+  it('names the topics the second save sent no link for', async () => {
+    const mark = `${Date.now().toString(36)}s`
+    const first = await immediateTag(mark)
+    const second = await immediateTag(`${mark}b`)
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `twice-${mark}@pravaha-int.org`,
+        emailVerified: true,
+        name: 'Member',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const sent = vi
+      .spyOn(payload, 'sendEmail')
+      .mockResolvedValue(undefined as never)
+    try {
+      await callSubscribers(
+        'post',
+        '/preferences',
+        { tags: [first.slug] },
+        member,
+      )
+      const again = await (
+        await callSubscribers(
+          'post',
+          '/preferences',
+          { tags: [first.slug, second.slug] },
+          member,
+        )
+      ).json()
+      expect(again).toMatchObject({
+        blockedTags: [],
+        ok: true,
+        skippedTags: [second.slug],
+      })
+    } finally {
+      sent.mockRestore()
+    }
+  })
+})
+
+describe('an account known by more than one address', () => {
+  it('suppresses each of its addresses when it is erased or memorialized', async () => {
+    const mark = `${Date.now().toString(36)}s`
+    const both = async (name: string) => {
+      const primary = `${name}-one-${mark}@pravaha-int.org`
+      const second = `${name}-two-${mark}@pravaha-int.org`
+      const user = await payload.create({
+        collection: 'users',
+        data: {
+          email: primary,
+          emails: [{ address: primary, isPrimary: true }, { address: second }],
+          name,
+          password: 'int-test-password-1',
+        } as never,
+        overrideAccess: true,
+      })
+      return { primary, second, user }
+    }
+    const erased = await both('erased')
+    await payload.update({
+      collection: 'users',
+      data: { erasedAt: new Date().toISOString() } as never,
+      id: erased.user.id,
+      overrideAccess: true,
+    })
+    const remembered = await both('remembered')
+    await payload.update({
+      collection: 'users',
+      data: { memorializedAt: new Date().toISOString() } as never,
+      id: remembered.user.id,
+      overrideAccess: true,
+    })
+    const reasons = async (emails: string[]) =>
+      Promise.all(emails.map((email) => hardSuppressionOf({ email, payload })))
+    expect(await reasons([erased.primary, erased.second])).toEqual([
+      'erased',
+      'erased',
+    ])
+    expect(await reasons([remembered.primary, remembered.second])).toEqual([
+      'manual',
+      'manual',
+    ])
+  })
+
+  it('stops mail at each of its verified addresses, not only its primary one', async () => {
+    const mark = `${Date.now().toString(36)}e`
+    const tag = await immediateTag(mark)
+    const primary = `primary-${mark}@pravaha-int.org`
+    const second = `second-${mark}@pravaha-int.org`
+    await payload.create({
+      collection: 'users',
+      data: {
+        email: primary,
+        emails: [{ address: primary, isPrimary: true }, { address: second }],
+        memorializedAt: new Date().toISOString(),
+        name: 'Remembered',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const sent = vi
+      .spyOn(payload, 'sendEmail')
+      .mockResolvedValue(undefined as never)
+    try {
+      await callSubscribers('post', '/subscribe', {
+        email: second,
+        tags: [tag.slug],
+      })
+      await runSubscribes()
+      await sendQueuedMail()
+      expect(mailTo(sent, second)).toHaveLength(0)
+    } finally {
+      sent.mockRestore()
+    }
+    // A row from before, at the second address, is never counted.
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: second,
+        subscriptions: [{ status: 'subscribed', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    expect(
+      (await countRecipientsUntil({ payload, tagIds: [tag.id] })).total,
+    ).toBe(0)
+  })
+})
+
+describe('a site that turns language fallback off', () => {
+  /** Runs `work` with the site's `localization.fallback` set to false. */
+  const withoutFallback = async (work: () => Promise<void>) => {
+    const localization = payload.config.localization as { fallback: boolean }
+    const { fallback } = localization
+    localization.fallback = false
+    try {
+      await work()
+    } finally {
+      localization.fallback = fallback
+    }
+  }
+
+  it('names a tag with no Spanish title by its slug in the list of tags', async () => {
+    const mark = `${Date.now().toString(36)}l`
+    const tag = await immediateTag(mark)
+    await withoutFallback(async () => {
+      const [listed] = await subscribableTags({
+        locale: 'es',
+        payload,
+        slugs: [tag.slug],
+      })
+      expect(listed?.title).toBe(tag.slug)
+    })
+  })
+
+  it('names a tag with no Spanish title by its slug in the confirmation mail', async () => {
+    const mark = `${Date.now().toString(36)}c`
+    const tag = await immediateTag(mark)
+    const email = `sin-respaldo-${mark}@pravaha-int.org`
+    const sent = vi
+      .spyOn(payload, 'sendEmail')
+      .mockResolvedValue(undefined as never)
+    try {
+      await withoutFallback(async () => {
+        await sendConfirmationRequest({
+          email,
+          locale: 'es',
+          payload,
+          pending: [{ tag: tag.id }],
+          token: `sin-respaldo-${mark}`,
+        })
+        await sendQueuedMail()
+      })
+      const [mail] = mailTo(sent, email)
+      expect(mail?.text).toContain(tag.slug)
+      expect(mail?.text).not.toContain(`int-${mark} tag`)
+    } finally {
+      sent.mockRestore()
+    }
+  })
+
+  it('names a tag with no Spanish title by its slug in the Spanish digest', async () => {
+    const mark = `${Date.now().toString(36)}d`
+    const tag = await payload.create({
+      collection: 'tags',
+      data: {
+        title: `int-${mark} daily`,
+        slug: `int-${mark}-daily`,
+        newsletter: { subscribable: true, frequency: 'daily' },
+      } as never,
+      overrideAccess: true,
+    })
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('In English.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.update({
+      collection: 'posts',
+      data: {
+        content: body('En español.'),
+        title: `int-${mark} entrada`,
+        _status: 'published',
+      } as never,
+      id: post.id,
+      locale: 'es',
+      overrideAccess: true,
+    })
+    await publishedBeforeSlot(post.id, 1)
+    await withoutFallback(collectDigests)
+    const [digest] = (
+      await payload.find({
+        collection: 'issues',
+        depth: 0,
+        overrideAccess: true,
+        where: {
+          and: [{ kind: { equals: 'digest' } }, { tags: { equals: tag.id } }],
+        },
+      })
+    ).docs
+    const content = digest?.content as Record<string, { subject?: string }>
+    expect(content.es?.subject).toContain(tag.slug)
+    expect(content.es?.subject).not.toContain(`int-${mark} daily`)
+  })
+
+  it('names a tag with no Spanish title by its slug in a Spanish footer', async () => {
+    const mark = `${Date.now().toString(36)}p`
+    const tag = await immediateTag(mark)
+    await payload.create({
+      collection: 'subscribers',
+      data: {
+        email: `pie-${mark}@pravaha-int.org`,
+        preferredLocale: 'es',
+        subscriptions: [{ status: 'subscribed', tag: tag.id }],
+      } as never,
+      overrideAccess: true,
+    })
+    const post = await payload.create({
+      collection: 'posts',
+      data: {
+        title: `int-${mark} post`,
+        slug: `int-${mark}-post`,
+        content: body('In English.'),
+        tags: [tag.id],
+        _status: 'published',
+      } as never,
+      overrideAccess: true,
+    })
+    const issue = (
+      await payload.find({
+        collection: 'issues',
+        depth: 0,
+        overrideAccess: true,
+        where: { 'source.value': { equals: post.id } },
+      })
+    ).docs[0]!
+    const caught: Caught[] = []
+    await withoutFallback(() =>
+      catchingMailings(() => runSend(String(issue.id)), caught).then(
+        () => undefined,
+      ),
+    )
+    const [mail] = caught
+    expect(mail?.text).toContain(tag.slug)
+    expect(mail?.text).not.toContain(`int-${mark} tag`)
+  })
+})
+
+describe('a reader the provider refuses', () => {
+  it('is named in the log by their subscriber id, never by their address', async () => {
+    const mark = `${Date.now().toString(36)}r`
+    /** An issue of a new tag, with readers subscribed to it first. */
+    const issueTo = async (suffix: string, names: string[]) => {
+      const tag = await immediateTag(`${mark}${suffix}`)
+      const readers: { email: string; id: number | string }[] = []
+      for (const name of names) {
+        const email = `${name}-${mark}${suffix}@pravaha-int.org`
+        const { id } = await payload.create({
+          collection: 'subscribers',
+          data: {
+            email,
+            subscriptions: [{ status: 'subscribed', tag: tag.id }],
+          } as never,
+          overrideAccess: true,
+        })
+        readers.push({ email, id })
+      }
+      const post = await payload.create({
+        collection: 'posts',
+        data: {
+          title: `int-${mark}${suffix} post`,
+          slug: `int-${mark}${suffix}-post`,
+          content: body('Refused.'),
+          tags: [tag.id],
+          _status: 'published',
+        } as never,
+        overrideAccess: true,
+      })
+      const issue = (
+        await payload.find({
+          collection: 'issues',
+          depth: 0,
+          overrideAccess: true,
+          where: { 'source.value': { equals: post.id } },
+        })
+      ).docs[0]!
+      return { issue, readers }
+    }
+
+    // Resend in permissive mode refuses every address that starts with
+    // "refused" and creates the rest.
+    const realFetch = globalThis.fetch
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url, init) => {
+        if (String(url) !== 'https://api.resend.com/emails/batch') {
+          return realFetch(url, init)
+        }
+        const sent = JSON.parse(String(init!.body)) as { to: string[] }[]
+        const refused = sent.flatMap((mail, index) =>
+          mail.to[0]!.startsWith('refused') ? [index] : [],
+        )
+        return new Response(
+          JSON.stringify({
+            data: sent.flatMap((_, index) =>
+              refused.includes(index) ? [] : [{ id: `m${index}` }],
+            ),
+            errors: refused.map((index) => ({
+              index,
+              message: 'Invalid `to` field.',
+            })),
+          }),
+          { status: 200 },
+        )
+      })
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const error = vi.spyOn(payload.logger, 'error')
+    const mail = messagingOptions(payload).mail as {
+      bulk?: unknown
+      sender: { address?: string }
+    }
+    const { bulk } = mail
+    const { address } = mail.sender
+    mail.sender.address = 'news@pravaha-int.org'
+    mail.bulk = resendBulk({ apiKey: 're_test' })
+    try {
+      // One reader refused: the send goes on and logs a warning.
+      const some = await issueTo('s', ['kept', 'refused'])
+      const refused = some.readers[1]!
+      await runSend(String(some.issue.id))
+      const warned = JSON.stringify(warn.mock.calls)
+      expect(warned).not.toContain(refused.email)
+      expect(warned).toContain(`subscriber ${refused.id}: Invalid`)
+
+      // Every reader of a chunk refused: the issue fails, and its error is
+      // logged and stored.
+      const all = await issueTo('a', ['refused-1', 'refused-2'])
+      await runSend(String(all.issue.id))
+      const failed = await payload.findByID({
+        collection: 'issues',
+        depth: 0,
+        id: all.issue.id,
+        overrideAccess: true,
+      })
+      const stored = String((failed as { lastError?: string }).lastError)
+      const logged = JSON.stringify(error.mock.calls)
+      for (const reader of all.readers) {
+        expect(stored).not.toContain(reader.email)
+        expect(logged).not.toContain(reader.email)
+      }
+      expect(stored).toContain(`subscriber ${all.readers[0]!.id}`)
+    } finally {
+      mail.bulk = bulk
+      mail.sender.address = address
+      warn.mockRestore()
+      error.mockRestore()
+      fetchSpy.mockRestore()
     }
   })
 })

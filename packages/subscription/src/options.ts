@@ -62,10 +62,12 @@ type ToIssueArgs = { kind: IssueKind; payload: Payload }
  * bare slug reads `title`, `content`, `heroImage`, `meta.description`,
  * the byline and `slug`, the posts of Payload's website template, and
  * finds a document's tags in its `tags` field; `toIssue` reads any
- * other shape, and `tagsField` names the field that relates a document
- * to the tags (`categories` in the template). With `readersOnly`, a
- * subscriber gets the document only if the collection's read access lets
- * their account read it, or lets a visitor read it where they have none.
+ * other shape, or `null` where the document is nothing to send now (the
+ * issue is then dropped), and `tagsField` names the field that relates a document
+ * to the tags (`categories` in the template). A subscriber gets the
+ * document only if the collection's read access lets their account read
+ * it, or lets a visitor read it where they have none; `readersOnly: false`
+ * mails it to every subscriber of its tags.
  */
 export type SubscriptionCollection =
   | CollectionSlug
@@ -76,7 +78,7 @@ export type SubscriptionCollection =
         doc: Record<string, unknown>,
         locale: string,
         args: ToIssueArgs,
-      ) => IssueContent | Promise<IssueContent>
+      ) => IssueContent | null | Promise<IssueContent | null>
       tagsField?: string
     }
 
@@ -108,7 +110,7 @@ export type SubscriptionOptions = {
   collections?: SubscriptionCollection[]
   /** The version of the privacy notice a subscriber is shown, stored with each request to subscribe; none stores nothing. */
   currentNoticeVersion?: (payload: BasePayload) => Promise<null | string>
-  /** When digests go out: the hour (UTC) and, for weekly ones, the day. */
+  /** When digests go out: the hour on the site's clock (`admin.timezones.defaultTimezone`, else UTC) and, for weekly ones, the day. */
   digest?: Partial<DigestSchedule>
   /**
    * Whether the plugin adds only its collections, fields and job tasks, so
@@ -176,10 +178,10 @@ export const resolveSubscriptionOptions = (
   captcha: { verify: options.captcha?.verify },
   collections: (options.collections ?? []).map((entry) =>
     typeof entry === 'string'
-      ? { readersOnly: false, slug: entry, tagsField: 'tags' }
+      ? { readersOnly: true, slug: entry, tagsField: 'tags' }
       : {
           ...entry,
-          readersOnly: entry.readersOnly ?? false,
+          readersOnly: entry.readersOnly ?? true,
           tagsField: entry.tagsField ?? 'tags',
         },
   ),

@@ -1,29 +1,31 @@
-import type { CollectionBeforeChangeHook, Where } from 'payload'
+import type { CollectionBeforeChangeHook, PayloadRequest, Where } from 'payload'
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
 import { suppressAddress, unsubscribeAllForAddress } from '../lib/suppress'
-import { SUBSCRIBERS_SLUG } from '../slugs'
-import type { User } from '../types'
+import { ISSUES_SLUG, SUBSCRIBERS_SLUG } from '../slugs'
+import { flattenTag } from '../subscribers/confirmation-request'
+import type { Subscriber, User } from '../types'
 
 /**
- * What an account's life does to its mail. A `beforeChange` hook on the
- * site's users rather than code inside profile's endpoints: it runs in the
- * same write, sees the address before an erasure scrubs it, and a write
- * here that fails aborts the account's instead of trailing it. A
- * validation, which saves nothing, changes nothing.
+ * Stops or moves an account's mail when the account is erased, memorialized
+ * or changes its address. A `beforeChange` hook on the app's auth collection,
+ * so it runs in the same write, reads the address before an erasure removes
+ * it, and a failure here fails the account's write too. A validation changes
+ * nothing.
  *
- * - Erased: the address is suppressed and its subscriber rows deleted; the
- *   suppression is the record that outlives them.
- * - Memorialized: mail stops two independent ways on purpose, every
- *   subscription unsubscribed and the address suppressed: the one case
- *   where getting it wrong mails a bereaved family deserves two controls
- *   that both have to fail.
- * - A new address: the account's row at the old one follows it, unless a
- *   row already holds the new one. A closed account's mail stops at the
- *   send, which skips an account in the trash.
+ * - Erased: each address is suppressed and its subscribers deleted; the
+ *   suppression outlives them. The account's id and addresses are removed
+ *   from the `except` list of every issue.
+ * - Memorialized: every subscription is unsubscribed and each address
+ *   suppressed, two separate controls, so that one mistake never mails a
+ *   bereaved family.
+ * - A new address: the account's subscriber at the old address moves to it;
+ *   where a subscriber already has the new address, the account's
+ *   subscriptions are merged into it.
  *
- * `erasedAt` and `memorializedAt` are profile's, on a platform's users.
+ * A closed account needs nothing here: a send skips an account in the trash.
+ * Reads `erasedAt` and `memorializedAt`, the profile plugin's fields.
  */
 export const suppressOnLifecycle: CollectionBeforeChangeHook<
   User & { erasedAt?: null | string }
@@ -33,21 +35,34 @@ export const suppressOnLifecycle: CollectionBeforeChangeHook<
   const email = typeof originalDoc.email === 'string' ? originalDoc.email : ''
   if (!email || email.endsWith('@deleted.invalid')) return data
   const account = originalDoc.id
+  // Every address the account holds, the primary one first.
+  const addresses = [
+    ...new Set(
+      [
+        email,
+        ...(
+          (originalDoc as { emails?: { address?: null | string }[] }).emails ??
+          []
+        ).map((row) => row.address ?? ''),
+      ]
+        .map((address) => address.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ]
   const ofAccount: Where = {
-    or: [
-      { email: { equals: email.toLowerCase() } },
-      { account: { equals: account } },
-    ],
+    or: [{ email: { in: addresses } }, { account: { equals: account } }],
   }
 
   if (data.erasedAt && !originalDoc.erasedAt) {
-    await suppressAddress({
-      email,
-      note: 'Erased under GDPR Article 17 - do not re-add from any import.',
-      payload,
-      reason: 'erased',
-      req,
-    })
+    for (const address of addresses) {
+      await suppressAddress({
+        email: address,
+        note: 'Erased under GDPR Article 17 - do not re-add from any import.',
+        payload,
+        reason: 'erased',
+        req,
+      })
+    }
     throwOnBulkErrors(
       await payload.delete({
         collection: SUBSCRIBERS_SLUG,
@@ -56,22 +71,25 @@ export const suppressOnLifecycle: CollectionBeforeChangeHook<
         where: ofAccount,
       }),
     )
+    await clearFromExcept({ account: String(account), emails: addresses, req })
     // For the erasure's log entry, which names only what was done.
     ;((req.context.erasedAlso ??= []) as string[]).push(
-      'the address suppressed so no import adds it again, and its mailing-list rows deleted',
+      'the address suppressed so no import adds it again, its mailing-list rows deleted, and the account and address removed from the lists of people past sends left out',
     )
     return data
   }
 
   if (data.memorializedAt && !originalDoc.memorializedAt) {
-    await unsubscribeAllForAddress({ account, email, payload, req })
-    await suppressAddress({
-      email,
-      note: 'Account memorialized - do not mail, and do not re-add from any import.',
-      payload,
-      reason: 'manual',
-      req,
-    })
+    for (const address of addresses) {
+      await unsubscribeAllForAddress({ account, email: address, payload, req })
+      await suppressAddress({
+        email: address,
+        note: 'Account memorialized - do not mail, and do not re-add from any import.',
+        payload,
+        reason: 'manual',
+        req,
+      })
+    }
   }
 
   const moved =
@@ -82,13 +100,20 @@ export const suppressOnLifecycle: CollectionBeforeChangeHook<
     moved !== email.toLowerCase() &&
     !moved.endsWith('@deleted.invalid')
   ) {
-    const taken = await payload.count({
+    const own: Where = {
+      and: [
+        { account: { equals: account } },
+        { email: { equals: email.toLowerCase() } },
+      ],
+    }
+    const holder = (await payload.findOne({
       collection: SUBSCRIBERS_SLUG,
+      depth: 0,
       overrideAccess: true,
       req,
       where: { email: { equals: moved } },
-    })
-    if (taken.totalDocs === 0) {
+    })) as null | Subscriber
+    if (!holder) {
       throwOnBulkErrors(
         await payload.update({
           collection: SUBSCRIBERS_SLUG,
@@ -96,16 +121,92 @@ export const suppressOnLifecycle: CollectionBeforeChangeHook<
           depth: 0,
           overrideAccess: true,
           req,
-          where: {
-            and: [
-              { account: { equals: account } },
-              { email: { equals: email.toLowerCase() } },
-            ],
-          },
+          where: own,
         }),
       )
+      return data
     }
+    // A subscriber already has the new address: the account's
+    // subscriptions are merged into it, each with its own consent record, so
+    // one subscriber mails the person and the account page manages it.
+    const { docs } = await payload.find({
+      collection: SUBSCRIBERS_SLUG,
+      depth: 0,
+      overrideAccess: true,
+      pagination: false,
+      req,
+      where: own,
+    })
+    if (docs.length === 0) return data
+    const held = (holder.subscriptions ?? []).map(flattenTag)
+    const carried = (docs as Subscriber[])
+      .flatMap((row) => row.subscriptions ?? [])
+      .map(({ id: _id, ...row }) => flattenTag(row))
+      .filter(
+        (row) => !held.some((each) => String(each.tag) === String(row.tag)),
+      )
+    await payload.update({
+      collection: SUBSCRIBERS_SLUG,
+      data: { account, subscriptions: [...held, ...carried] },
+      depth: 0,
+      id: holder.id,
+      overrideAccess: true,
+      req,
+    })
+    throwOnBulkErrors(
+      await payload.delete({
+        collection: SUBSCRIBERS_SLUG,
+        overrideAccess: true,
+        req,
+        where: own,
+      }),
+    )
   }
 
   return data
+}
+
+type Except = { accounts?: string[]; emails?: string[] }
+
+/** Removes an account and its addresses from every issue's `except` list. */
+const clearFromExcept = async ({
+  account,
+  emails,
+  req,
+}: {
+  account: string
+  emails: string[]
+  req: PayloadRequest
+}): Promise<void> => {
+  const lower = new Set(emails.filter(Boolean).map((e) => e.toLowerCase()))
+  // Reads every issue that has an `except` list, in one query.
+  const issues = await req.payload.find({
+    collection: ISSUES_SLUG,
+    depth: 0,
+    limit: 0,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    select: { except: true },
+    where: { except: { exists: true } },
+  })
+  for (const issue of issues.docs) {
+    const except = issue.except as Except | null | undefined
+    if (!except) continue
+    const accounts = (except.accounts ?? []).filter((id) => id !== account)
+    const kept = (except.emails ?? []).filter((e) => !lower.has(e))
+    if (
+      accounts.length === (except.accounts ?? []).length &&
+      kept.length === (except.emails ?? []).length
+    )
+      continue
+    await req.payload.update({
+      collection: ISSUES_SLUG,
+      data: { except: { accounts, emails: kept } },
+      depth: 0,
+      id: issue.id,
+      overrideAccess: true,
+      req,
+    })
+  }
 }

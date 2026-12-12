@@ -18,6 +18,17 @@ export const FIELD_SHAPE = {
 }
 
 /**
+ * A dev config keeps its migrations out of `src/`, which is built into
+ * `dist/` and published: a package ships no migrations, the site makes them.
+ */
+export const DEV_MIGRATIONS = {
+  message:
+    'A dev config writes migrations under dev/ (dev/migrations), never src/: src/ is built and published.',
+  selector:
+    "Property[key.name='migrationDir'] Literal[value=/(^|\\/)src(\\/|$)/]",
+}
+
+/**
  * A search says what it asks, as Payload's own code does: `some` for
  * whether one matches, `find` for the one, `findIndex` only for an index
  * kept. In a module's sources and its tests alike.
@@ -227,5 +238,46 @@ export const tiers: OxlintOverride[] = [
     rules: {
       'pravaha/restricted-syntax': ['error', ...EVERY_TIER, ...PANELS],
     },
+  },
+]
+
+/**
+ * A link is announced as a link: Base UI's `Button` with
+ * `nativeButton={false}` gives what it renders `role="button"`, an anchor
+ * included, and the registry's pagination links are built the same way.
+ * A link that looks like a button is the link with `buttonVariants(...)`.
+ */
+export const LINK_ROLES = [
+  {
+    message:
+      "A Button with nativeButton={false} gives the link it renders a button's role; render the link itself with buttonVariants(...).",
+    selector:
+      "JSXOpeningElement:has(JSXAttribute[name.name='nativeButton'] > JSXExpressionContainer > Literal[value=false]) > JSXAttribute[name.name='render'] > JSXExpressionContainer > JSXElement > JSXOpeningElement[name.name=/^(a|Link)$/]",
+  },
+  {
+    message:
+      "The registry's pagination links render a page link as a button; use Link with buttonVariants(...).",
+    selector:
+      'ImportDeclaration[source.value=/components\\/ui\\/pagination/] > ImportSpecifier[imported.name=/^Pagination(Link|Next|Previous)$/]',
+  },
+]
+
+/**
+ * The browser's zone is read in one place, shared's `browserZone()`: a
+ * section that reads it itself shows a time on the clock of wherever it
+ * rendered, the server's on the first paint.
+ */
+export const ZONE_READS = [
+  {
+    message:
+      "Read the browser's zone with browserZone() from @pravahaone/shared, not resolvedOptions().timeZone.",
+    selector:
+      "MemberExpression[property.name='timeZone'][object.type='CallExpression'][object.callee.property.name='resolvedOptions']",
+  },
+  {
+    message:
+      "Read the browser's zone with browserZone() from @pravahaone/shared, not resolvedOptions().timeZone.",
+    selector:
+      "VariableDeclarator[init.type='CallExpression'][init.callee.property.name='resolvedOptions'] > ObjectPattern > Property[key.name='timeZone']",
   },
 ]

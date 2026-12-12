@@ -12,7 +12,10 @@ import { EXAMPLE_BANK } from './bank'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
-/** This site's staff are its accounts at its own domain; its bookkeepers, at theirs, work the inbox and no more. */
+/**
+ * The email domain of the dev app's staff, who hold both permissions; its
+ * bookkeepers, at `BOOKS_DOMAIN`, only reconcile payments.
+ */
 export const STAFF_DOMAIN = '@staff.example'
 export const BOOKS_DOMAIN = '@books.example'
 const at =
@@ -26,13 +29,11 @@ const at =
   }
 
 /**
- * The plugin with delivery, in a site that is not Pravaha: what the package
- * develops and generates its types against. The site brings its accounts
- * and the uploads a code to scan is; staff decide both permissions and
- * bookkeepers work the inbox. The platform's part is core's suite's. Schema
- * comes from Payload's dev push into a package-specific database, so a
- * fresh one needs nothing but to exist. The processor is a fake the suite
- * never reaches.
+ * The app the plugin is developed and its types generated against, with the
+ * messaging plugin. The app brings its accounts and an uploads collection.
+ * The schema comes from Payload's dev push into the package's own database,
+ * so a new one needs nothing but to exist. The Stripe keys are fakes the
+ * test suites never reach.
  */
 export default buildConfig({
   collections: [
@@ -53,7 +54,7 @@ export default buildConfig({
   ],
   db: postgresAdapter({
     idType: 'uuidv7',
-    migrationDir: path.resolve(dirname, '../src/migrations'),
+    migrationDir: path.resolve(dirname, 'migrations'),
     pool: {
       connectionString:
         process.env.PRAVAHA_PAYMENT_DATABASE_URL ||
@@ -63,8 +64,8 @@ export default buildConfig({
   }),
   localization: { defaultLocale: 'en', locales: ['en', 'es'] },
   plugins: [
-    // Delivery, with nothing to deliver through: a suite that reads mail
-    // names the sink on the options it finds on the config.
+    // Email with no transport: a test suite that reads email sets where it
+    // goes on the options it finds on the config.
     messagingPlugin({ site: { name: 'Example Organization' } }),
     paymentPlugin({
       access: {

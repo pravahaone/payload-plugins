@@ -1,5 +1,6 @@
 import type { Endpoint } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
 import {
   confirmationExpiry,
   createToken,
@@ -46,9 +47,7 @@ export const requestAddEmailEndpoint: Endpoint = {
     const body = await readJsonBody<{ newEmail?: unknown }>(req)
 
     const newEmail =
-      typeof body.newEmail === 'string'
-        ? body.newEmail.trim().toLowerCase()
-        : ''
+      typeof body.newEmail === 'string' ? normalizeEmail(body.newEmail) : ''
 
     if (!newEmail?.includes('@')) {
       return refusalResponse(

@@ -7,6 +7,7 @@
  */
 export { FormRefusal, formError } from './form-refusal'
 export { idOf } from './id-of'
+export { normalizeEmail } from './email-address'
 export { browserZone } from './browser-zone'
 export { isZoneName, readerZone, readerZoneOf, siteZoneOf } from './reader-zone'
 export {

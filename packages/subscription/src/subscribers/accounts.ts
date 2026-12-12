@@ -6,7 +6,10 @@ import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 import { subscriptionOptions } from '../options'
 import type { Subscriber, User } from '../types'
 
-/** What the module reads of an account: the stamps that stop mail, and its language. */
+/**
+ * What the plugin reads of an account: the dates that stop mail, its
+ * language, and its verified addresses where the app keeps them.
+ */
 export type Account = Pick<
   User,
   | 'deletedAt'
@@ -15,22 +18,35 @@ export type Account = Pick<
   | 'memorializedAt'
   | 'minorRestrictedAt'
   | 'preferredLocale'
->
+> & { emails?: { address?: null | string }[] | null }
 
-/** A row as the account lookup reads it. */
+/** A subscriber as the account lookup reads it. */
 type Row = Pick<Subscriber, 'account' | 'email'>
 
 /**
- * The accounts that speak for subscriber rows, in one read for a page of
- * them: the one each row is linked to, and the one at its address, which
- * may be the same, closed ones included. The stamps are profile's and the
- * trash Payload's, read where the site has them.
+ * Returns whether the app's auth collection keeps every verified address in
+ * an `emails` array, as the profile plugin's does.
+ */
+const keepsAddresses = (payload: Payload, users: string): boolean =>
+  Boolean(
+    payload.collections[users as 'users']?.config.flattenedFields.some(
+      (field) => field.name === 'emails' && field.type === 'array',
+    ),
+  )
+
+/**
+ * Returns the accounts of a page of subscribers, in one read: the one each is
+ * linked to, and any that holds its address as its own or, where the app
+ * keeps them, as one of its verified addresses, closed ones included. Reads
+ * the profile plugin's dates and Payload's trash where the app has them.
  */
 export const findAccounts = async (
   payload: Payload,
   rows: readonly Row[],
   req?: PayloadRequest,
 ): Promise<Account[]> => {
+  const users = subscriptionOptions(payload).slugs.users
+  const everyAddress = keepsAddresses(payload, users)
   const ids = rows.flatMap((row) => (row.account ? [idOf(row.account)] : []))
   const emails = rows.flatMap((row) =>
     row.email ? [row.email.toLowerCase()] : [],
@@ -38,10 +54,13 @@ export const findAccounts = async (
   const or: Where[] = [
     ...(ids.length > 0 ? [{ id: { in: ids } }] : []),
     ...(emails.length > 0 ? [{ email: { in: emails } }] : []),
+    ...(emails.length > 0 && everyAddress
+      ? [{ 'emails.address': { in: emails } }]
+      : []),
   ]
   if (or.length === 0) return []
   const { docs } = await payload.find({
-    collection: subscriptionOptions(payload).slugs.users,
+    collection: users,
     depth: 0,
     limit: ids.length + emails.length,
     overrideAccess: true,
@@ -53,6 +72,7 @@ export const findAccounts = async (
       memorializedAt: true,
       minorRestrictedAt: true,
       preferredLocale: true,
+      ...(everyAddress ? { emails: true } : {}),
     },
     trash: true,
     where: { or },
@@ -72,7 +92,12 @@ export const accountsFor = (
     ...accounts.filter(
       (account) =>
         String(account.id) !== linked &&
-        account.email?.toLowerCase() === address,
+        (account.email?.toLowerCase() === address ||
+          Boolean(
+            account.emails?.some(
+              (row) => row.address?.toLowerCase() === address,
+            ),
+          )),
     ),
   ]
 }
@@ -86,6 +111,17 @@ export const stopsMail = (account: Partial<Account>): boolean =>
   Boolean(
     account.deletedAt || account.memorializedAt || account.minorRestrictedAt,
   )
+
+/**
+ * Whether the signed-in account has proven it reads its address: the
+ * accounts module's `emailVerified`, or Payload's own `_verified` where the
+ * users collection has `auth.verify`. A site that verifies nothing proves
+ * nothing, so its accounts never take a row by address.
+ */
+export const provesAddress = (user: {
+  _verified?: boolean | null
+  emailVerified?: boolean | null
+}): boolean => user.emailVerified === true || user._verified === true
 
 /** The first of `candidates` that is one of the site's languages, else its default. */
 export const mailLocale = (

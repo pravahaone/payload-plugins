@@ -1,4 +1,4 @@
-import type { BasePayload } from 'payload'
+import type { BasePayload, PayloadRequest } from 'payload'
 
 import {
   emailKit,
@@ -77,7 +77,10 @@ export const ConfirmSubscriptionEmail = ({
   )
 }
 
-/** Render the request in `locale` and send it to `email`. */
+/**
+ * Renders the double opt-in email in `locale` and sends it to `email`, queued
+ * with `req`'s write where it has one.
+ */
 export const sendConfirmSubscriptionEmail = async (
   payload: BasePayload,
   {
@@ -86,6 +89,7 @@ export const sendConfirmSubscriptionEmail = async (
     tags,
     url,
   }: Omit<ConfirmSubscriptionEmailProps, 'context'> & { locale: string },
+  { req }: { req?: PayloadRequest } = {},
 ): Promise<void> => {
   const context = await siteEmailContext(payload, locale)
   const { html, text } = await renderEmail(
@@ -96,16 +100,20 @@ export const sendConfirmSubscriptionEmail = async (
       url={url}
     />,
   )
-  await deliverEmail(payload, {
-    html,
-    subject: formatMessage(
-      locale,
-      newsletterEmailMessages(locale, context.messages).confirm.subject,
-      {
-        site: context.site.name,
-      },
-    ),
-    text,
-    to: email,
-  })
+  await deliverEmail(
+    payload,
+    {
+      html,
+      subject: formatMessage(
+        locale,
+        newsletterEmailMessages(locale, context.messages).confirm.subject,
+        {
+          site: context.site.name,
+        },
+      ),
+      text,
+      to: email,
+    },
+    { req },
+  )
 }

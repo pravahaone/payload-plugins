@@ -1,5 +1,6 @@
 import type { Endpoint } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
 import {
   readJsonBody,
   refusalResponse,
@@ -41,7 +42,7 @@ export const promoteEmailEndpoint: Endpoint = {
     )
 
     const address =
-      typeof body.address === 'string' ? body.address.trim().toLowerCase() : ''
+      typeof body.address === 'string' ? normalizeEmail(body.address) : ''
     const password = typeof body.password === 'string' ? body.password : ''
 
     if (!address) {

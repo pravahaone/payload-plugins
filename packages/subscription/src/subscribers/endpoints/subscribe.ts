@@ -1,24 +1,15 @@
-import type { Endpoint } from 'payload'
+import { isolateObjectProperty, type Endpoint } from 'payload'
 
+import { afterAnswer } from '@pravahaone/payload-messaging/server'
 import {
   readJsonBody,
   defaultLocaleOf,
   isSiteLocale,
+  refuse,
 } from '@pravahaone/shared/payload'
 
-import { hardSuppressionOf } from '../../lib/suppress'
-import {
-  confirmationExpiry,
-  createToken,
-  hashToken,
-  withinResubscribeCooldown,
-} from '../../lib/tokens'
 import { subscriptionOptions } from '../../options'
-import { SUBSCRIBERS_SLUG } from '../../slugs'
-import type { Subscriber } from '../../types'
-import { findAccounts, mailLocale, stopsMail } from '../accounts'
-import { flattenTag, sendConfirmationRequest } from '../confirmation-request'
-import { subscribableTags } from '../fields'
+import { subscribeAddress } from '../subscribe-address'
 
 type SubscribeBody = {
   email?: unknown
@@ -29,12 +20,12 @@ type SubscribeBody = {
 }
 
 /**
- * `POST /api/subscribers/subscribe`: starts a double opt-in, creating the
- * subscriber if there is none, never an account.
- * Every outcome but a failed captcha answers the same 200, so the endpoint
- * never tells whether an address is on the list, and nothing is marked
- * `subscribed` here. The captcha is checked here, since the auth module's
- * covers `/api/auth/*` only; a per-address cooldown sends no second mail.
+ * The `POST /api/subscribers/subscribe` endpoint, which checks the captcha
+ * and then starts a double opt-in after the answer is sent
+ * (`subscribeAddress`), creating a subscriber where there is none, never an
+ * account. Every outcome but a failed captcha answers the same `200` at the
+ * same speed, so the endpoint never tells whether an address is on the list.
+ * Without the messaging plugin's `mail.afterResponse`, the work runs first.
  */
 export const subscribeEndpoint: Endpoint = {
   method: 'post',
@@ -49,14 +40,18 @@ export const subscribeEndpoint: Endpoint = {
     const email =
       typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
 
+    // At most 100: a bound on how long a list one request may send.
     const tagSlugs = Array.isArray(body.tags)
-      ? body.tags.filter((slug): slug is string => typeof slug === 'string')
+      ? body.tags
+          .filter((slug): slug is string => typeof slug === 'string')
+          .slice(0, 100)
       : []
 
     const locale = isSiteLocale(payload, body.locale)
       ? body.locale
       : defaultLocaleOf(payload)
-    const name = typeof body.name === 'string' ? body.name.trim() : undefined
+    const name =
+      typeof body.name === 'string' ? body.name.trim().slice(0, 200) : undefined
     const source =
       typeof body.source === 'string' ? body.source.slice(0, 200) : 'website'
 
@@ -81,145 +76,26 @@ export const subscribeEndpoint: Endpoint = {
         reason: captcha.reason,
       })
 
-      return Response.json(
-        { error: 'captcha', ok: false, reason: captcha.reason },
-        { status: 403 },
+      throw refuse(
+        403,
+        'subscription.refusals.captchaFailed',
+        'Verification failed. Please complete the challenge and try again.',
       )
     }
 
     if (!email || !email.includes('@') || tagSlugs.length === 0) return ok()
 
-    try {
-      const tags = await subscribableTags({ payload, slugs: tagSlugs })
-
-      if (tags.length === 0) return ok()
-
-      // A hard suppression is not overridden by a form submission. A plain
-      // `unsubscribed` is: someone opting in again has changed their mind
-      // and is entitled to.
-      if (await hardSuppressionOf({ email, payload, req })) return ok()
-
-      const existing = await payload.findOne({
-        collection: SUBSCRIBERS_SLUG,
-        where: { email: { equals: email } },
-        depth: 0,
-        overrideAccess: true,
-      })
-
-      const now = new Date().toISOString()
-      // The module's type, so a site with no generated types gets its fallback.
-      const subscriber = existing as null | Subscriber
-      const accounts = await findAccounts(
-        payload,
-        [subscriber ?? { email }],
-        req,
-      )
-      const confirmationToken = createToken()
-
-      // An address whose account is restricted or memorialized is not
-      // subscribed by a form; lifting either is a staff act. Same 200, or
-      // the answer would tell who is a child.
-      if (accounts.some(stopsMail)) return ok()
-
-      // Within the cooldown of the latest request: same 200, no write, no
-      // mail. Read from the existing rows, so a first request always passes.
-      if (withinResubscribeCooldown(subscriber?.subscriptions)) return ok()
-
-      // What the person was shown: the privacy notice's version and the
-      // page's language, kept with each row this request opens.
-      const shown = {
-        locale,
-        noticeVersion:
-          (await subscriptionOptions(payload).currentNoticeVersion?.(
-            payload,
-          )) ?? null,
-      }
-
-      // Merge, never replace: someone subscribing to a second tag must
-      // not have confirmed consent for the first reset to pending.
-      const subscriptions = (subscriber?.subscriptions ?? []).map(flattenTag)
-
-      for (const tag of tags) {
-        const index = subscriptions.findIndex((row) => row.tag === tag.id)
-
-        if (index === -1) {
-          subscriptions.push({
-            tag: tag.id as (typeof subscriptions)[number]['tag'],
-            status: 'pending',
-            requestedAt: now,
-            source,
-            ...shown,
-          })
-          continue
-        }
-
-        // Already confirmed: left alone, timestamps included. Re-requesting
-        // an existing subscription is not a reason to reopen consent.
-        if (subscriptions[index]!.status === 'subscribed') continue
-
-        subscriptions[index] = {
-          ...subscriptions[index]!,
-          status: 'pending',
-          requestedAt: now,
-          source,
-          ...shown,
-        }
-      }
-
-      const tokens = {
-        confirmationExpiresAt: confirmationExpiry(),
-        confirmationTokenHash: hashToken(confirmationToken),
-      }
-      if (subscriber) {
-        await payload.update({
-          collection: SUBSCRIBERS_SLUG,
-          id: subscriber.id,
-          data: {
-            ...tokens,
-            subscriptions,
-            // Only a blank is filled; a name the person set is never
-            // overwritten.
-            ...(subscriber.name || !name ? {} : { name }),
-          },
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-      } else {
-        await payload.create({
-          collection: SUBSCRIBERS_SLUG,
-          data: {
-            ...tokens,
-            email,
-            ...(name ? { name } : {}),
-            preferredLocale: locale,
-            subscriptions,
-          },
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-      }
-
-      await sendConfirmationRequest({
-        email,
-        // An account's own language, as its other mail: a link in another
-        // loses its token when the page moves to theirs. Else the page's.
-        locale: mailLocale(
-          payload,
-          ...accounts.map((account) => account.preferredLocale),
-          locale,
+    // The rest runs after the answer: what it does differs by address, so
+    // its time would tell who is on the list.
+    await afterAnswer(
+      payload,
+      () =>
+        subscribeAddress(
+          { email, locale, name, source, tags: tagSlugs },
+          isolateObjectProperty(req, 'context'),
         ),
-        payload,
-        pending: subscriptions.filter((row) => row.status === 'pending'),
-        req,
-        token: confirmationToken,
-      })
-    } catch (error) {
-      // Logged, never surfaced: a 500 would leak the difference between
-      // "this address broke something" and "this address is fine".
-      payload.logger.error({ err: error, msg: 'Newsletter subscribe failed' })
-    }
+      'subscription: a subscribe request failed',
+    )
 
     return ok()
   },

@@ -1,5 +1,7 @@
 import type { BasePayload, PayloadRequest, SendEmailOptions } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
+
 import { messagingOptions } from '../options'
 import type { BatchRequest, BatchResult } from './bulk/types'
 import { mailIsQueued, queueEmail } from './mail-queue'
@@ -29,7 +31,7 @@ const UNDELIVERABLE = [
  * sending domain.
  */
 const isUndeliverable = (to: string): boolean => {
-  const address = to.toLowerCase().trim()
+  const address = normalizeEmail(to)
 
   return UNDELIVERABLE.some((suffix) => address.endsWith(suffix))
 }

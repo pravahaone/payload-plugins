@@ -5,7 +5,7 @@ import type {
   PayloadRequest,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { idOf, normalizeEmail } from '@pravahaone/shared'
 
 import {
   manageBookings,
@@ -174,7 +174,7 @@ export const enforceOccupant: CollectionBeforeValidateHook<
       ...data,
       guest: {
         ...(data.guest as Guest),
-        email: (data.guest as Guest).email!.trim().toLowerCase(),
+        email: normalizeEmail((data.guest as Guest).email!),
       },
     }
   }

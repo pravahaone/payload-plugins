@@ -713,6 +713,40 @@ describe('a person and a report', () => {
     })
   })
 
+  it('is offered with the day it was reported on the site’s calendar', async () => {
+    // 03:00 UTC yesterday is the evening before in Chicago.
+    const at = new Date()
+    at.setUTCHours(3, 0, 0, 0)
+    at.setTime(at.getTime() - 24 * 60 * 60 * 1000)
+    const chicagoDay = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Chicago',
+    }).format(at)
+    const report = await zelle(member.id, 'b1', 'CTIabcdefghi')
+    await payload.db.updateOne({
+      collection: 'payment-reports',
+      data: { createdAt: at.toISOString() },
+      id: report.id,
+    })
+    const { created } = await importRows(
+      zelleRow(exportDate(-1), 'JANE Q PUBLIC', 'CTIzzzzzzzzz', '50.00'),
+    )
+    const timezones = payload.config.admin.timezones
+    const before = timezones.defaultTimezone
+    timezones.defaultTimezone = 'America/Chicago'
+    try {
+      const { candidates } = await suggestAllocations({
+        payload,
+        payment: await rowOf(created[0]!),
+        req: await reqAs(admin.id),
+      })
+      expect(candidates[0]!.label).toBe(
+        `Bill b1 · Zelle CTIabcdefghi reported ${chicagoDay}`,
+      )
+    } finally {
+      timezones.defaultTimezone = before
+    }
+  })
+
   it('records a check as received on what it is for, as a person’s entry', async () => {
     const report = await reportPayment({
       input: {

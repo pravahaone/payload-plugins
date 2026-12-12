@@ -106,8 +106,8 @@ nothing from the environment.
 | `postalAddress`                                                                                          | `(payload, req?) => Promise<{ name?, addressLines? } \| null>` | none                     | Your organization's name and postal address, printed in every issue's footer, as anti-spam laws require. Without it, issues carry none and the plugin warns. A Pravaha site passes the location plugin's `organizationIdentity`.                                 |
 | `currentNoticeVersion`                                                                                   | `(payload) => Promise<string \| null>`                         | none                     | The version of the privacy notice a person was shown, stored with each subscription they ask for. The content plugin's `publishedPrivacyVersion` returns it.                                                                                                     |
 | `cancelWindowMinutes`                                                                                    | `number`                                                       | `15`                     | Minutes an issue waits before it is sent, during which staff can cancel it. `0` sends at the next job run.                                                                                                                                                       |
-| `digest`                                                                                                 | `{ hour?, weekday? }`                                          | 06:00 UTC, Monday        | When digests are sent: the hour in UTC and, for weekly tags, the day.                                                                                                                                                                                            |
-| `blocks`                                                                                                 | `Record<string, BlockRenderer>`                                | `{}`                     | Email renderers by block slug, for the blocks a document's body can hold. A body with a block that has no renderer is refused.                                                                                                                                   |
+| `digest`                                                                                                 | `{ hour?, weekday? }`                                          | 07:00, Monday            | When digests are sent: the hour on your site's clock (`admin.timezones.defaultTimezone`, else UTC) and, for weekly tags, the day.                                                                                                                                |
+| `blocks`                                                                                                 | `Record<string, BlockRenderer>`                                | `{}`                     | Email renderers by block slug, for the blocks a document's body can hold. A block with no renderer links to the page; with no page, the body is refused.                                                                                                         |
 | `captcha.verify`                                                                                         | `(token, action) => Promise<{ ok, reason? }>`                  | none                     | Checks a captcha on a visitor's subscribe request. It gets the `x-captcha-response` header and the action `subscribe`, and refuses with `ok: false`. Without it, there is no captcha check. A Pravaha site passes `turnstileCaptcha(…).verify`.                  |
 | `accountPath`                                                                                            | `string`                                                       | `/account/notifications` | The path of the page where a signed-in member manages their subscriptions.                                                                                                                                                                                       |
 | `disabled`                                                                                               | `boolean`                                                      | `false`                  | Turns the plugin off but keeps its collections, fields and job tasks, so the schema stays the same. It mails nothing; a queued send fails, for staff to resume. Unsubscribes, bounces and erasures still take, and unconfirmed addresses are still deleted.      |
@@ -138,7 +138,8 @@ The plugin reads the template's post fields: `title`, `content`,
   for `currentNoticeVersion`.
 - **Profile** (`@pravahaone/payload-profile`): when an account is erased or
   memorialized, the plugin stops its mail and adds the address to the
-  do-not-mail list. Without the profile plugin, this does nothing.
+  do-not-mail list. An erased account is also removed from every issue's
+  `except` list. Without the profile plugin, this does nothing.
 - **Reservation** (`@pravahaone/payload-reservation`) gives `eventMail` to
   email events. See
   [Email an event to subscribers](https://pravahaone.github.io/payload-plugins/docs/reservation/events#email-an-event-to-subscribers).
@@ -163,10 +164,10 @@ Payload `4.0.0-beta.13`. The peer range is
 - A document is emailed once, when first published. Later edits are not
   sent. Sending it again is a staff action with a reason.
 - A failed send is not retried automatically. Staff resume it.
-- By default, a send goes to every subscriber of the document's tags,
-  whatever the collection's read access says. Set `readersOnly` for a
-  collection whose documents not everyone may read.
-- The digest hour is in UTC.
+- A send goes only to subscribers whom the collection's read access lets
+  read the document (`readersOnly`, on by default), so a restricted post
+  never reaches someone who may not read it. `readersOnly: false` skips
+  the check, for a collection every visitor may read.
 
 ## Documentation
 

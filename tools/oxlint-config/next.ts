@@ -1,7 +1,8 @@
 import type { OxlintConfig } from 'oxlint'
 
-import { base, primitiveParts } from './base.ts'
+import { base, plugin, primitiveParts } from './base.ts'
 import { classes, classSettings } from './classes.ts'
+import { LINK_ROLES, ZONE_READS } from './tiers.ts'
 
 /**
  * What `eslint-config-next`'s core-web-vitals and TypeScript configs held
@@ -124,6 +125,18 @@ export const next = (): OxlintConfig => ({
   },
   overrides: [
     ...classes,
+    {
+      // A link announced as a link, and the browser's zone read in one
+      // place. The generated primitives and better-auth-ui's copies are
+      // regenerated, never edited.
+      files: ['src/**/*.{ts,tsx}'],
+      excludeFiles: ['src/components/ui/**', 'src/profile/better-auth-ui/**'],
+      jsPlugins: [plugin.syntax],
+      rules: {
+        'pravaha/link-roles': ['error', ...LINK_ROLES],
+        'pravaha/zone-reads': ['error', ...ZONE_READS],
+      },
+    },
     {
       // The generated primitives are the one place a Base UI part is imported.
       files: ['src/**/*.{ts,tsx}'],

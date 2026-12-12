@@ -260,7 +260,6 @@ subscriptionPlugin({
   collections: [
     'posts',
     {
-      readersOnly: true,
       slug: 'events',
       toIssue: (event, locale, { kind, payload }) =>
         eventMail({ event, locale, payload, reminder: kind === 'reminder' }),

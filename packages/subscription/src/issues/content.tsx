@@ -116,7 +116,7 @@ export const readIssueContent = async ({
   options: ResolvedSubscriptionOptions
   payload: Payload
   req?: PayloadRequest
-}): Promise<IssueContent | undefined> => {
+}): Promise<IssueContent | null | undefined> => {
   const listed = options.collections.find((entry) => entry.slug === collection)
   if (!listed) return undefined
 
@@ -311,15 +311,38 @@ export const takeSnapshot = async ({
   options: ResolvedSubscriptionOptions
   payload: Payload
   req?: PayloadRequest
-}): Promise<{ error: string } | { snapshot: IssueSnapshot }> => {
+}): Promise<
+  { declined: true } | { error: string } | { snapshot: IssueSnapshot }
+> => {
   const source = issue.source
   if (!source) return { error: 'issue has no source document' }
 
   const collection = source.relationTo
   const id = idOf(source.value)
 
+  // What was unpublished since the issue was made is not sent: a language
+  // unpublished on its own is left out, and with every one unpublished
+  // the issue goes. A status per language is Payload's `localizeStatus`.
+  const { _status: status } = ((await payload.findByID({
+    collection: collection as never,
+    depth: 0,
+    disableErrors: true,
+    id: id!,
+    locale: 'all',
+    overrideAccess: true,
+    req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
+    select: { _status: true } as never,
+  })) ?? {}) as { _status?: unknown }
+  const publishedIn = (locale: string): boolean =>
+    status === undefined ||
+    (typeof status === 'string'
+      ? status === 'published'
+      : (status as Record<string, unknown> | null)?.[locale] === 'published')
+  const locales = siteLocaleCodesOf(payload).filter(publishedIn)
+  if (locales.length === 0) return { declined: true }
+
   const contents: Record<string, IssueContent> = {}
-  for (const locale of siteLocaleCodesOf(payload)) {
+  for (const locale of locales) {
     const content = await readIssueContent({
       collection,
       id,
@@ -329,6 +352,8 @@ export const takeSnapshot = async ({
       payload,
       req,
     })
+    // The source's own `toIssue` says there is nothing to send.
+    if (content === null) return { declined: true }
     if (content?.body) contents[locale] = content
   }
 

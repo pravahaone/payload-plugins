@@ -1,54 +1,75 @@
+import { dayInZone, instantInZone } from '@pravahaone/shared/zones'
+
 import type { TagFrequency } from '../tags/frequencies'
 
-/** When digests go out: an hour of the day, in UTC, and a day of the week for weekly ones. */
+/**
+ * When digests go out: an hour of the day in the app's time zone, and a day of
+ * the week for weekly ones.
+ */
 export type DigestSchedule = {
-  /** The hour, 0–23, in UTC. */
+  /** The hour, 0–23, in the site's time zone. */
   hour: number
   /** The day, 0 (Sunday) to 6, for weekly digests. */
   weekday: number
 }
 
-export const DEFAULT_DIGEST_SCHEDULE: DigestSchedule = { hour: 6, weekday: 1 }
+export const DEFAULT_DIGEST_SCHEDULE: DigestSchedule = { hour: 7, weekday: 1 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** The next moment at `hour` UTC strictly after `after`. */
-const nextHourAfter = (after: Date, hour: number): Date => {
-  const slot = new Date(after)
-  slot.setUTCHours(hour, 0, 0, 0)
-  if (slot <= after) slot.setUTCDate(slot.getUTCDate() + 1)
-  return slot
-}
+/** The calendar day `days` after `day` (`YYYY-MM-DD`). */
+const dayAfter = (day: string, days: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10)
 
-/** The next moment at `weekday`, `hour` UTC strictly after `after`. */
-const nextWeekdayAfter = (after: Date, weekday: number, hour: number): Date => {
-  let slot = nextHourAfter(after, hour)
-  while (slot.getUTCDay() !== weekday) {
-    slot = new Date(slot.getTime() + DAY_MS)
+/**
+ * The latest digest slot of `frequency` at or before `at`: the schedule's
+ * hour on the site's clock in `zone`, on its weekday for a weekly digest.
+ */
+export const latestSlot = (
+  frequency: Exclude<TagFrequency, 'immediate'>,
+  at: Date,
+  { hour, weekday }: DigestSchedule,
+  zone: string,
+): Date => {
+  const time = `${String(hour).padStart(2, '0')}:00`
+  for (let day = dayInZone(at, zone); ; day = dayAfter(day, -1)) {
+    if (
+      frequency === 'weekly' &&
+      new Date(`${day}T00:00:00Z`).getUTCDay() !== weekday
+    ) {
+      continue
+    }
+    const slot = instantInZone(day, time, zone)
+    if (slot <= at) return slot
   }
-  return slot
 }
 
 /**
- * When a tag's next digest is due: the first slot of its frequency after
- * its last digest was created. A tag with no digest yet is due now, and
- * collects the period behind it. Anchored to the slot rather than to the
- * last send, so a run that comes late (a scheduler that fires once a day)
- * still finds the digest due and a run that comes twice in an hour does
- * not send twice.
+ * What a digest made at `now` collects: the documents first published
+ * after `from` and by `to`, the latest slot. `from` is the slot the last
+ * digest was made for, or the slot before `to` for a tag's first, so a
+ * slot that found nothing leaves its documents to the next one and a
+ * document published between two slots is in exactly one digest. Null
+ * where the last digest already holds the latest slot, or the tag mails
+ * at once.
  */
-export const digestDueAt = (
+export const digestWindow = (
   frequency: TagFrequency,
   last: Date | null,
+  now: Date,
   schedule: DigestSchedule,
-): Date | null => {
+  zone: string,
+): { from: Date; to: Date } | null => {
   if (frequency === 'immediate') return null
-  if (!last) return new Date(0)
-  return frequency === 'daily'
-    ? nextHourAfter(last, schedule.hour)
-    : nextWeekdayAfter(last, schedule.weekday, schedule.hour)
+  const to = latestSlot(frequency, now, schedule, zone)
+  if (last && last >= to) return null
+  const from = latestSlot(
+    frequency,
+    last ?? new Date(to.getTime() - 1),
+    schedule,
+    zone,
+  )
+  return { from, to }
 }
-
-/** How far back a first digest collects. */
-export const digestPeriodMs = (frequency: TagFrequency): number =>
-  frequency === 'weekly' ? 7 * DAY_MS : DAY_MS

@@ -1,6 +1,8 @@
 import type { ArrayField, Field, FieldHook } from 'payload'
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
+import { normalizeEmail } from '@pravahaone/shared'
+
 import { manageCredentialsFieldLevel } from '../access'
 import { tr } from '../translations/labels'
 
@@ -12,7 +14,7 @@ type EmailGroupType = (options?: { overrides?: Partial<ArrayField> }) => Field
  * apart.
  */
 export const lowerCaseEmail: FieldHook = ({ value }) =>
-  typeof value === 'string' ? value.toLowerCase().trim() : value
+  typeof value === 'string' ? normalizeEmail(value) : value
 
 /**
  * Returns the `emails` field: every address a profile holds, one row each,

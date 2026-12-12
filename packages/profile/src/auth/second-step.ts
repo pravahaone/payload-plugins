@@ -7,6 +7,8 @@ import {
 
 import type { BasePayload } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
+
 import { emailLocaleFor } from '../email/context'
 import { profileMessages, type ProfileMessages } from '../messages'
 import { profileOptions } from '../options'
@@ -100,6 +102,55 @@ export const pendingSignInUser = async (
   return row && new Date(row.expiresAt) > new Date() ? row.value : undefined
 }
 
+/**
+ * Turns two-step on at a password sign-in where `twoFactor.mode` is
+ * `'mandatory'`, or where the mailbox alone is refused to the account: a
+ * password reset by mail must not open a passkey account. It runs after Better
+ * Auth has accepted the password, so a wrong one changes nothing, and before
+ * the `twoFactor` plugin's own after-hook, which then holds the sign-in to its
+ * second step. Registered before `twoFactor` for that reason.
+ */
+export const secondStepOnPlugin = (
+  getPayload: () => BasePayload,
+): BetterAuthPlugin => ({
+  id: 'pravaha-second-step-on',
+  hooks: {
+    after: [
+      {
+        matcher: (ctx) => ctx.path === '/sign-in/email',
+        handler: createAuthMiddleware(async (ctx) => {
+          // No new session: the password was refused.
+          const signedIn = ctx.context.newSession
+          if (
+            !signedIn ||
+            (signedIn.user as { twoFactorEnabled?: boolean }).twoFactorEnabled
+          ) {
+            return
+          }
+          const payload = getPayload()
+          if (
+            profileOptions(payload).twoFactor.mode !== 'mandatory' &&
+            !(await mailboxRefused(payload, signedIn.user.id))
+          ) {
+            return
+          }
+          await payload.db.updateOne({
+            collection: 'users',
+            data: { twoFactorEnabled: true },
+            returning: false,
+            where: { id: { equals: signedIn.user.id } },
+          })
+          // The `twoFactor` plugin reads the flag from the new session.
+          ctx.context.setNewSession({
+            ...signedIn,
+            user: { ...signedIn.user, twoFactorEnabled: true },
+          })
+        }),
+      },
+    ],
+  },
+})
+
 /** Refused to turn two-step off where the site keeps it on for everyone. */
 const TWO_FACTOR_REQUIRED_CODE = 'TWO_FACTOR_REQUIRED'
 
@@ -129,38 +180,6 @@ export const secondStepPlugin = (
   },
   hooks: {
     before: [
-      {
-        // Two-step is turned on at a password sign-in where the site keeps
-        // it on for everyone, or where the mailbox alone is refused to the
-        // account: a password reset by mail must not open a passkey account.
-        matcher: (ctx) => ctx.path === '/sign-in/email',
-        handler: createAuthMiddleware(async (ctx) => {
-          const payload = getPayload()
-          const email =
-            typeof ctx.body?.email === 'string' ? ctx.body.email : ''
-          const found = await ctx.context.internalAdapter.findUserByEmail(
-            email.trim().toLowerCase(),
-          )
-          if (
-            !found ||
-            (found.user as { twoFactorEnabled?: boolean }).twoFactorEnabled
-          ) {
-            return
-          }
-          if (
-            profileOptions(payload).twoFactor.mode !== 'mandatory' &&
-            !(await mailboxRefused(payload, found.user.id))
-          ) {
-            return
-          }
-          await payload.db.updateOne({
-            collection: 'users',
-            data: { twoFactorEnabled: true },
-            returning: false,
-            where: { id: { equals: found.user.id } },
-          })
-        }),
-      },
       {
         matcher: (ctx) => ctx.path === '/two-factor/disable',
         handler: createAuthMiddleware(() => {
@@ -203,7 +222,7 @@ export const secondStepPlugin = (
           const email =
             typeof ctx.body?.email === 'string' ? ctx.body.email : ''
           const found = await ctx.context.internalAdapter.findUserByEmail(
-            email.trim().toLowerCase(),
+            normalizeEmail(email),
           )
           if (!found) return
           const payload = getPayload()

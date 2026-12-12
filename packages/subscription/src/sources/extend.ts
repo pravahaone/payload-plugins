@@ -15,11 +15,13 @@ import {
 
 import {
   createIssue,
+  issuedFor,
   subscribableTagsOf,
   titleOf,
 } from '../issues/create-issue'
 import { MAIL_READ } from '../issues/recipients'
 import type { ResolvedSubscriptionOptions } from '../options'
+import { hidePanels } from '../panels'
 import { tr } from '../translations/labels'
 
 /** A document a newsletter is sent from, as far as the send reads it. */
@@ -148,13 +150,21 @@ const issueOnFirstPublish =
       .map((tag) => tag.id)
 
     if (immediate.length === 0) return doc
+    // Two publishes of one draft at once both set `firstPublishedAt`; the
+    // second waited on the first's row lock, so it sees the first's issue.
+    const source = { collection, id: doc.id }
+    if (
+      await issuedFor({ kind: 'publish', payload: req.payload, req, source })
+    ) {
+      return doc
+    }
 
     await createIssue({
       kind: 'publish',
       options,
       payload: req.payload,
       req,
-      source: { collection, id: doc.id },
+      source,
       title: await titleOf({
         collection,
         id: doc.id,
@@ -167,10 +177,44 @@ const issueOnFirstPublish =
     return doc
   }
 
+/** The documents that have a page: all but the email-only ones. */
+const ON_WEB: Where = { 'newsletter.visibility': { not_equals: 'email' } }
+
+/** Where the content plugin keeps its registry on Payload's `config.custom`. */
+const CONTENT_REGISTRY = 'pravaha.content.registry'
+
+/** The slug of the content plugin's search index, `searchIndex`. */
+export const CONTENT_SEARCH_SLUG = '@pravahaone/payload-content/search'
+
 /**
- * An email-only document has no page, so it has no search result either.
- * The search index syncs on every change before this runs; the row it
- * wrote is removed here.
+ * Narrows the content plugin's search registration of `slug` to the
+ * documents that have a page, and returns whether there was one. Content
+ * writes a row only where the registration's `publicWhere` holds, and drops
+ * it where it does not, on a save, a reindex and a save of a tag the
+ * document lists alike. Read by its key: the plugin does not depend on
+ * content, and content's search runs after it (`PLUGIN_ORDER.overAll`).
+ */
+const narrowContentSearch = (config: Config, slug: string): boolean => {
+  const searchable = (
+    config.custom?.[CONTENT_REGISTRY] as
+      | { searchable?: Map<string, { publicWhere?: Where }> }
+      | undefined
+  )?.searchable
+  const entry = searchable?.get(slug)
+  if (!searchable || !entry) return false
+  searchable.set(slug, {
+    ...entry,
+    publicWhere: entry.publicWhere
+      ? { and: [entry.publicWhere, ON_WEB] }
+      : ON_WEB,
+  })
+  return true
+}
+
+/**
+ * Removes an email-only document's search row, which Payload's search
+ * plugin wrote on this save, where the app installs that plugin itself: it
+ * has no `order`, so it runs before this plugin and its hook first.
  */
 const dropFromSearch =
   (collection: string): CollectionAfterChangeHook<Source> =>
@@ -215,8 +259,7 @@ const hideEmailOnly = (
       Boolean(args.req.user) && update ? (await update(args)) !== false : false
     if (worksOnIt) return underlying
 
-    const onWeb: Where = { 'newsletter.visibility': { not_equals: 'email' } }
-    return underlying === true ? onWeb : { and: [underlying, onWeb] }
+    return underlying === true ? ON_WEB : { and: [underlying, ON_WEB] }
   }
   // The rule narrows the collection's own, so whatever the site attached to
   // that rule (a platform's declaration of who may read) stays with it.
@@ -233,9 +276,16 @@ const hideEmailOnly = (
   return narrowed
 }
 
-/** The newsletter's part of one listed collection. */
+/**
+ * The newsletter's part of one listed collection. `contentSearch` is
+ * whether the app installs the content plugin's `searchIndex`.
+ */
 export const sourceExtension =
-  (options: ResolvedSubscriptionOptions, slug: string) =>
+  (
+    options: ResolvedSubscriptionOptions,
+    slug: string,
+    contentSearch: boolean,
+  ) =>
   (config: Config): Config => {
     const collection = config.collections?.find((entry) => entry.slug === slug)
     if (!collection) {
@@ -244,6 +294,7 @@ export const sourceExtension =
       )
     }
 
+    const searchedByContent = contentSearch && narrowContentSearch(config, slug)
     config.collections = config.collections?.map((entry) =>
       entry === collection
         ? {
@@ -255,17 +306,27 @@ export const sourceExtension =
                 collection.access?.update,
               ),
             },
-            fields: [...collection.fields, newsletterGroup],
+            fields: [
+              ...collection.fields,
+              ...(options.disabled
+                ? hidePanels([newsletterGroup])
+                : [newsletterGroup]),
+            ],
+            // Disabled, a publish neither sets `firstPublishedAt` nor mails,
+            // so nothing published meanwhile mails once the plugin is enabled
+            // again.
             hooks: {
               ...collection.hooks,
               afterChange: [
                 ...(collection.hooks?.afterChange ?? []),
-                issueOnFirstPublish(options, slug),
-                dropFromSearch(slug),
+                ...(options.disabled
+                  ? []
+                  : [issueOnFirstPublish(options, slug)]),
+                ...(searchedByContent ? [] : [dropFromSearch(slug)]),
               ],
               beforeChange: [
                 ...(collection.hooks?.beforeChange ?? []),
-                stampFirstPublish,
+                ...(options.disabled ? [] : [stampFirstPublish]),
               ],
             },
           }

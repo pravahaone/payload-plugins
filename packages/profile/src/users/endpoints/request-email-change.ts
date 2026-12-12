@@ -1,5 +1,6 @@
 import type { Endpoint } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
 import {
   readJsonBody,
   refusalResponse,
@@ -37,9 +38,7 @@ export const requestEmailChangeEndpoint: Endpoint = {
     )
 
     const newEmail =
-      typeof body.newEmail === 'string'
-        ? body.newEmail.trim().toLowerCase()
-        : ''
+      typeof body.newEmail === 'string' ? normalizeEmail(body.newEmail) : ''
     const password = typeof body.password === 'string' ? body.password : ''
 
     if (!newEmail) {

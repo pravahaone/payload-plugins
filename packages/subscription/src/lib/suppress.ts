@@ -1,6 +1,6 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { idOf, normalizeEmail } from '@pravahaone/shared'
 
 import {
   HARD_SUPPRESSION_REASONS,
@@ -9,29 +9,25 @@ import {
 import { SUBSCRIBERS_SLUG, SUPPRESSIONS_SLUG } from '../slugs'
 import type { Subscriber } from '../types'
 
-/** Derived from the collection's own option list, so the two cannot drift. */
+/**
+ * A reason an address is on the do-not-mail list, taken from the collection's
+ * options so the two always agree.
+ */
 export type SuppressionReason = (typeof SUPPRESSION_REASONS)[number]['value']
 
 const isHardSuppression = (reason: string): boolean =>
   (HARD_SUPPRESSION_REASONS as readonly string[]).includes(reason)
 
-/** An address, as every lookup and write sees it. */
-const normalizeEmail = (email: string): string => email.trim().toLowerCase()
-
 /**
- * Record a do-not-mail decision for an address, without ever weakening one.
- * The only write path for suppressions that code should use, because the
- * three rules are easy to get individually right and collectively wrong:
- * never downgrade (a `complained` must not become `unsubscribed` because a
- * later event arrived), do upgrade (an `unsubscribed` becomes `bounced` or
- * `complained` when the mailbox turns out dead or hostile), and stay
- * idempotent under concurrency (webhooks are retried and replayed, and
- * `email` is unique, so a check-then-create race must not surface as a
- * failure).
+ * Adds an address to the do-not-mail list, or raises its reason, and never
+ * lowers one; returns what it did. The one way code should write a
+ * suppression, since it keeps three rules: never downgrade (a `complained`
+ * stays one when a later event says `unsubscribed`), do upgrade (an
+ * `unsubscribed` becomes `bounced` or `complained`), and stay idempotent when
+ * two writes race on the unique `email`, as a retried webhook does.
  *
- * The address is lowercased before any lookup or write: the unique index is
- * on the stored value, and two spellings of one address would let a lookup
- * miss a suppression that exists, which is the failure that sends mail.
+ * The address is normalized before any lookup or write: two spellings of one
+ * address would let a lookup miss a suppression, and mail would be sent.
  */
 export const suppressAddress = async ({
   email,

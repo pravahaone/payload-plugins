@@ -158,7 +158,7 @@ export default buildConfig({
   ],
   db: postgresAdapter({
     idType: 'uuidv7',
-    migrationDir: path.resolve(dirname, '../src/migrations'),
+    migrationDir: path.resolve(dirname, 'migrations'),
     pool: {
       connectionString:
         process.env.PRAVAHA_CONTENT_DATABASE_URL ||

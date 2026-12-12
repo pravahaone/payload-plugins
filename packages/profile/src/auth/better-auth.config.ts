@@ -51,7 +51,7 @@ import { mapGoogleProfileToUser } from './map-google-profile-to-user'
 import { newDeviceNoticePlugin } from './new-device-notice'
 import { passwordHasher, passwordPolicyPlugin } from './password-policy'
 import { RECENT_SIGN_IN_SECONDS, recentSignInPlugin } from './recent-sign-in'
-import { secondStepPlugin } from './second-step'
+import { secondStepOnPlugin, secondStepPlugin } from './second-step'
 import type { TermsVersionSource } from './terms-acceptance'
 import {
   forgetTrustedBrowsers,
@@ -144,6 +144,8 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   recentSignInPlugin(),
   errorLanguagePlugin(deps),
 
+  // Before `twoFactor`, so the flag it turns on holds this sign-in.
+  secondStepOnPlugin(deps.getPayload),
   twoFactor({
     // A member without a password enrolls too; `enrollmentGuardPlugin` holds
     // the precondition, and one with a password still gives it.

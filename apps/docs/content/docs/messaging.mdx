@@ -152,6 +152,23 @@ commits or rolls back with the write. It is rendered when queued, so it says
 what the write did. Without a transaction (an endpoint after its commit, a
 job) or without a `req`, it sends at once.
 
+To record on a document that its message went out, pass `sentMark` beside
+`req`:
+
+```ts
+await deliverEmail(payload, message, {
+  req,
+  sentMark: { collection: 'donations', field: 'receiptSent', id },
+})
+```
+
+The checkbox `field` on that document is set to `true` once the provider
+has taken the message: by the mail job for a queued message, at once for
+one sent at once. While the message waits, and after the provider refuses
+it, the checkbox stays as it was. If the mark cannot be written, for
+example because the document was deleted, it is logged and the message is
+not sent again.
+
 The queue is sent two ways:
 
 - `mail.afterResponse` sends the messages a request queued once its

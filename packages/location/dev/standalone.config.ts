@@ -37,7 +37,7 @@ export default buildConfig({
   admin: { timezones: { defaultTimezone: 'America/New_York' } },
   db: postgresAdapter({
     idType: 'uuidv7',
-    migrationDir: path.resolve(dirname, '../src/migrations'),
+    migrationDir: path.resolve(dirname, 'migrations'),
     pool: {
       connectionString:
         process.env.PRAVAHA_LOCATION_DATABASE_URL ||

@@ -46,6 +46,7 @@
       "loadFailed": "Could not load the list of mailings right now.",
       "saveFailed": "Could not save your preferences. Please try again.",
       "blocked": "We could not add: {tags}. Contact us if you think this is wrong.",
+      "skipped": "We sent a confirmation link a short time ago, so none was sent now for: {tags}. Try again in an hour.",
       "savedPending": "Saved. Check your email and open the confirmation link to start any new mailings; nothing is sent until you do.",
       "saved": "Saved.",
       "network": "Could not reach the server. Please try again."

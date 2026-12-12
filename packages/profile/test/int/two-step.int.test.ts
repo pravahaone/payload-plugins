@@ -396,6 +396,55 @@ describe('mandatory two-step verification', () => {
   })
 })
 
+describe('a password sign-in with a wrong password', () => {
+  /** Whether two-step is on for the account, as its row says. */
+  const twoStepOn = async (id: number | string) =>
+    (
+      (await payload.findByID({
+        collection: 'users',
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })) as { twoFactorEnabled?: boolean | null }
+    ).twoFactorEnabled === true
+
+  /** Signs in with a wrong password, then with the right one. */
+  const wrongThenRight = async (email: string, id: number | string) => {
+    const refused = await call('/sign-in/email', {
+      email,
+      password: 'not-the-password',
+    })
+    expect(refused.status).toBe(401)
+    expect(await twoStepOn(id)).toBe(false)
+
+    const signedIn = await call('/sign-in/email', { email, password: PASSWORD })
+    expect(await signedIn.json()).toMatchObject({ twoFactorRedirect: true })
+    expect(await twoStepOn(id)).toBe(true)
+  }
+
+  it('leaves two-step off on an account with a passkey, until its own password is given', async () => {
+    const { email, id } = await member('wrong-password-passkey')
+    await payload.create({
+      collection: 'passkeys',
+      data: {
+        backedUp: false,
+        counter: 0,
+        credentialID: `credential-${id}`,
+        deviceType: 'singleDevice',
+        publicKey: 'not-a-key',
+        user: id,
+      },
+      overrideAccess: true,
+    })
+    await wrongThenRight(email, id)
+  })
+
+  it('leaves two-step off where the site keeps it on for everyone, until the password is given', async () => {
+    const { email, id } = await member('wrong-password-mandatory')
+    await withTwoFactor({ mode: 'mandatory' }, () => wrongThenRight(email, id))
+  })
+})
+
 describe('signing up', () => {
   it('by password is refused without the terms tick, for a new address and a taken one alike', async () => {
     const { email: taken } = await member('taken')

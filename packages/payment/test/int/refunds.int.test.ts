@@ -321,7 +321,7 @@ describe('a refund of a module’s Stripe payment', () => {
     })
     expect(raised!.reverses).toMatchObject([{ collection: 'gifts', doc: 'g1' }])
     expect(raised!.memo).toMatch(
-      /disputed \$25\.00 of a payment \(product not received\).*by 2026-10-11/,
+      /disputed \$25\.00 of a payment \(product not received\).*by October 11, 2026 at 4:00\sPM UTC\./,
     )
   })
 })

@@ -1,5 +1,7 @@
 import type { BasePayload, PayloadRequest, Where } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
+
 import { profileOptions } from '../options'
 import type { User } from '../types'
 import { hasAnyProfileRecords } from './records-registry'
@@ -95,7 +97,7 @@ export const releaseExpiredAddressClaim = async ({
   email,
   ...claim
 }: Claim & { email: string }): Promise<boolean> => {
-  const address = email.trim().toLowerCase()
+  const address = normalizeEmail(email)
   if (!address) return false
   return releaseLapsed(
     claim,
@@ -121,7 +123,7 @@ export const releaseExpiredEmailClaim = async ({
   email,
   ...claim
 }: Claim & { email: string }): Promise<boolean> => {
-  const address = email.trim().toLowerCase()
+  const address = normalizeEmail(email)
   const found = address
     ? await findEmailOwner({ address, ...claim })
     : undefined

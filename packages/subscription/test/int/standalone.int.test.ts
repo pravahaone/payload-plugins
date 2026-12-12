@@ -254,6 +254,43 @@ describe('subscriptionPlugin() without pravaha()', () => {
     expect(suppressed.totalDocs).toBe(0)
   })
 
+  it('records an address Resend suppressed on its own list, so the site stops mailing it', async () => {
+    const messageId = 'msg_suppressed'
+    const address = `suppressed-${Date.now()}@standalone.test`
+    const body = JSON.stringify({
+      created_at: '2026-12-01T00:00:00.000Z',
+      data: {
+        email_id: 'em_suppressed',
+        suppressed: {
+          message: 'On the account-level suppression list',
+          type: 'OnAccountSuppressionList',
+        },
+        to: [address],
+      },
+      type: 'email.suppressed',
+    })
+    const sentAt = new Date(Math.floor(Date.now() / 1000) * 1000)
+    const answer = await resendWebhookEndpoint.handler({
+      headers: new Headers({
+        'svix-id': messageId,
+        'svix-signature': new Webhook(
+          subscriptionOptions(payload).webhook.secret,
+        ).sign(messageId, sentAt, body),
+        'svix-timestamp': String(sentAt.getTime() / 1000),
+      }),
+      payload,
+      text: async () => body,
+    } as unknown as PayloadRequest)
+
+    expect(answer.status).toBe(200)
+    const suppressed = await payload.find({
+      collection: 'suppressions',
+      overrideAccess: true,
+      where: { email: { equals: address } },
+    })
+    expect(suppressed.docs.map((doc) => doc.reason)).toEqual(['bounced'])
+  })
+
   it('lets a signed-in user read issues and refuses a visitor, by the fallback predicate', async () => {
     const read = collection('issues').access?.read
     expect(read).toBeDefined()

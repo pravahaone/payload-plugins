@@ -1,5 +1,6 @@
 import type { Endpoint } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
 import {
   readJsonBody,
   refusalResponse,
@@ -37,7 +38,7 @@ export const removeEmailEndpoint: Endpoint = {
     const body = await readJsonBody<{ address?: unknown }>(req)
 
     const address =
-      typeof body.address === 'string' ? body.address.trim().toLowerCase() : ''
+      typeof body.address === 'string' ? normalizeEmail(body.address) : ''
 
     if (!address) {
       // server-string: a request no page sends

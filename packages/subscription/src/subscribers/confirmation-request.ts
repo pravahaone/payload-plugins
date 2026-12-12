@@ -1,8 +1,6 @@
 import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest, TypedLocale } from 'payload'
 
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
-
 import { sendConfirmSubscriptionEmail } from '../email/confirm-subscription'
 import { subscriptionOptions } from '../options'
 import { CONFIRM_PATH } from '../paths'
@@ -52,17 +50,23 @@ export const sendConfirmationRequest = async ({
     limit: pending.length,
     pagination: false,
     locale: locale as TypedLocale,
-    fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
     overrideAccess: true,
     req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
   })
 
-  await sendConfirmSubscriptionEmail(payload, {
-    email,
-    locale,
-    tags: (tags.docs as unknown as SubscribableTag[]).map((tag) => tag.title),
-    url: `${payload.config.serverURL}/${locale}${CONFIRM_PATH}?token=${encodeURIComponent(token)}`,
-  })
+  await sendConfirmSubscriptionEmail(
+    payload,
+    {
+      email,
+      locale,
+      // A tag with no title in the language is named by its slug.
+      tags: (tags.docs as unknown as SubscribableTag[]).map(
+        (tag) => tag.title || tag.slug,
+      ),
+      url: `${payload.config.serverURL}/${locale}${CONFIRM_PATH}?token=${encodeURIComponent(token)}`,
+    },
+    { req },
+  )
 
   return true
 }

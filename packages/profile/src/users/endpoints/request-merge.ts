@@ -1,5 +1,6 @@
 import type { Endpoint } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
 import { readJsonBody } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
@@ -41,9 +42,7 @@ export const requestMergeEndpoint: Endpoint = {
     )
 
     const loserEmail =
-      typeof body.loserEmail === 'string'
-        ? body.loserEmail.trim().toLowerCase()
-        : ''
+      typeof body.loserEmail === 'string' ? normalizeEmail(body.loserEmail) : ''
     const note = typeof body.note === 'string' ? body.note : undefined
 
     if (!loserEmail) {

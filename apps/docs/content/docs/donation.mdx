@@ -241,7 +241,8 @@ number goes in `externalReference`. Amounts are whole numbers in the
 currency's smallest unit: a fraction is refused. The receipt of a donation staff enter
 is not sent until someone sends it, with
 `POST /api/donations/:id/send-receipt`. It can be sent again, for example
-when a donor asks for a copy.
+when a donor asks for a copy. A donation's `receiptSent` turns on once its
+receipt has been sent, not while the receipt waits in the mail queue.
 
 Every change to a donation is kept as a [version](https://payloadcms.com/docs/versions/overview),
 with who made it. A donation that was paid or receipted cannot be deleted:

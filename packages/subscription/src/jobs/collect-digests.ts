@@ -3,6 +3,7 @@ import type { Payload, PayloadRequest, TaskConfig, TypedLocale } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { siteZoneOf } from '@pravahaone/shared'
 import {
   publishedWhere,
   defaultLocaleOf,
@@ -10,7 +11,7 @@ import {
 } from '@pravahaone/shared/payload'
 
 import { digestContent, excerptOf, type DigestItem } from '../digests/compose'
-import { digestDueAt, digestPeriodMs } from '../digests/schedule'
+import { digestWindow } from '../digests/schedule'
 import { newsletterEmailMessages } from '../email/messages'
 import { readIssueContent, snapshotFrom } from '../issues/content'
 import { readersOf } from '../issues/recipients'
@@ -26,30 +27,32 @@ type Output = { issued: number }
 type DigestTag = {
   id: number | string
   newsletter?: { frequency?: TagFrequency | null } | null
+  slug?: string
   title?: string
 }
 
-/** A document of a listed collection that published under a tag in a window. */
+/** A listed document first published under a tag within a window. */
 type Published = { collection: string; id: number | string }
 
 /**
- * What published under `tagId` since `since`: documents of the listed
- * collections whose first publish fell in the window and which mail. A
- * digest is one message to everyone, so a document only its readers get
- * is in it only where a visitor may read it.
+ * Returns the listed documents first published under `tagId` after `from`
+ * and by `to` that mail. A digest is one message to everyone, so a document
+ * only its readers get is in it only where a visitor may read it.
  */
-const publishedSince = async ({
+const publishedBetween = async ({
+  from,
   options,
   payload,
   req,
-  since,
   tagId,
+  to,
 }: {
+  from: Date
   options: ResolvedSubscriptionOptions
   payload: Payload
   req: PayloadRequest
-  since: Date
   tagId: number | string
+  to: Date
 }): Promise<Published[]> => {
   const found: Published[] = []
 
@@ -61,7 +64,8 @@ const publishedSince = async ({
           { [tagsField]: { equals: tagId } },
           {
             'newsletter.firstPublishedAt': {
-              greater_than: since.toISOString(),
+              greater_than: from.toISOString(),
+              less_than_equal: to.toISOString(),
             },
           },
           { 'newsletter.sendOnPublish': { not_equals: false } },
@@ -70,7 +74,7 @@ const publishedSince = async ({
         ],
       },
       depth: 0,
-      limit: 200,
+      limit: 0,
       pagination: false,
       sort: 'newsletter.firstPublishedAt',
       overrideAccess: true,
@@ -88,12 +92,11 @@ const publishedSince = async ({
 }
 
 /**
- * Collect what published under each digest tag since its last digest
- * into one issue per tag, when the tag's slot has come. Runs every
- * hour through the job runner; a run that finds nothing due, or nothing
- * published, issues nothing. The digest's content is composed here, since
- * the documents it collects are fixed at this moment, and its send is
- * queued behind the same cancel window as any issue.
+ * The `subscriptionCollectDigests` task, which collects what was first
+ * published under each daily or weekly tag up to its latest slot into one
+ * issue per tag, once per slot. Runs every hour; a run that finds the slot
+ * taken, or nothing published, creates nothing. The digest's content is
+ * composed here, and its send is queued after the cancel window.
  */
 export const collectDigestsTask = (
   options: ResolvedSubscriptionOptions,
@@ -102,8 +105,12 @@ export const collectDigestsTask = (
   inputSchema: [],
   outputSchema: [{ name: 'issued', type: 'number' }],
   retries: 0,
+  // One run at a time: two would each find a tag's slot free and each
+  // make its digest.
+  concurrency: { key: () => 'subscription-collect-digests' },
   schedule: [{ cron: '0 0 * * * *', queue: 'default' }],
   handler: async ({ req }) => {
+    if (options.disabled) return { output: { issued: 0 } }
     const { payload } = req
     const now = new Date()
     let issued = 0
@@ -117,7 +124,7 @@ export const collectDigestsTask = (
         ],
       },
       depth: 0,
-      limit: 200,
+      limit: 0,
       pagination: false,
       overrideAccess: true,
       req,
@@ -141,15 +148,20 @@ export const collectDigestsTask = (
       })
       const last = previous?.createdAt ? new Date(previous.createdAt) : null
 
-      const due = digestDueAt(frequency, last, options.digest)
-      if (!due || due > now) continue
+      const window = digestWindow(
+        frequency,
+        last,
+        now,
+        options.digest,
+        siteZoneOf(payload),
+      )
+      if (!window) continue
 
-      const since = last ?? new Date(now.getTime() - digestPeriodMs(frequency))
-      const published = await publishedSince({
+      const published = await publishedBetween({
+        ...window,
         options,
         payload,
         req,
-        since,
         tagId: tag.id,
       })
       if (published.length === 0) continue
@@ -162,7 +174,6 @@ export const collectDigestsTask = (
           id: tag.id,
           depth: 0,
           locale: locale as TypedLocale,
-          fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
           overrideAccess: true,
           req: isolateObjectProperty(req, ['fallbackLocale', 'locale']),
         })) as unknown as DigestTag
@@ -196,8 +207,9 @@ export const collectDigestsTask = (
         ).digest
         const values = {
           count: items.length,
-          since,
-          tag: localizedTag.title ?? '',
+          since: window.from,
+          // A tag with no title in the language is named by its slug.
+          tag: localizedTag.title || localizedTag.slug || '',
         }
         contents[locale] = digestContent({
           blocks: options.blocks,

@@ -59,6 +59,10 @@ export const subscribersCollection = ({
       admin: {
         description: tr('subscription:subscribers.emailDescription'),
       },
+      // The address the consent was given from: a request never changes
+      // it, or the consent would mail another mailbox. An account's new
+      // address moves the subscriber with access overridden.
+      access: { update: () => false },
       // One spelling per address, however it is written: two would mail
       // one person twice, and a lookup could miss the subscriber that exists.
       hooks: {

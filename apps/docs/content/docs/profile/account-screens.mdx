@@ -64,7 +64,7 @@ Your pages use four entry points:
 | `whichAddress(email)`              | `POST /api/users/which-address`              | `{ ok }`, the same for every address                |
 | `relatedPeopleOf()`                | `GET /api/users/related-people`              | The member's related people, or `null`              |
 | `endRelationship(id, type)`        | `POST /api/users/end-relationship`           | `{ ok }`. Ended on both people                       |
-| `inviteRelative(type, email?)`     | `POST /api/users/relationship-invitations`   | `{ ok, url }`, the link to copy                     |
+| `inviteRelative(type, email?)`     | `POST /api/users/relationship-invitations`   | `{ ok, url, mailed }`: the link to copy, and whether the mail left |
 | `cancelInvitation(id)`             | `POST /api/users/cancel-relationship-invitation` | `{ ok }`                                        |
 | `previewInvitation(token)`         | `POST /api/users/preview-relationship-invitation` | `{ inviter, type, own, newAccount }`           |
 | `answerInvitation(token, accept)`  | `POST /api/users/answer-relationship-invitation` | `{ ok, addEmail? }`                            |

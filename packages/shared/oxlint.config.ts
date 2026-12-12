@@ -11,5 +11,10 @@ export default {
       files: ['src/payload/tokens.ts'],
       rules: { 'no-restricted-imports': 'off' },
     },
+    {
+      // `browserZone`, the one reader of the browser's zone.
+      files: ['src/browser-zone.ts'],
+      rules: { 'pravaha/zone-reads': 'off' },
+    },
   ],
 }

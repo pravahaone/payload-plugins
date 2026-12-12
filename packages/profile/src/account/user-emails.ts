@@ -4,26 +4,20 @@ import {
   type PayloadRequest,
 } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
 import type { User } from '../types'
 
-/*
- * Helpers for `users.emails`, the verified-address array. Every read passes
- * `trash: true`: a closed account's addresses stay claimed through the
- * recovery window, and a plain `users` query hides trashed rows.
- */
-
-/** One row of `users.emails`. */
+/** One row of `users.emails`, the account's verified addresses. */
 export type UserEmailRow = NonNullable<User['emails']>[number]
 
-/** An address as `users.emails` stores it: trimmed and lowercased. */
-export const normalizeEmail = (value: string): string =>
-  value.trim().toLowerCase()
+export { normalizeEmail }
 
 /**
- * The profile holding `address` anywhere in its `emails`, trashed or not,
- * plus the matching row, or undefined when nobody holds it.
+ * Returns the profile holding `address` anywhere in its `emails`, trashed or
+ * not, since a closed account's addresses stay held through its recovery
+ * window, plus the matching row; undefined when nobody holds it.
  */
 export const findEmailOwner = async ({
   address,

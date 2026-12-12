@@ -2,6 +2,8 @@ import { APIError, createAuthMiddleware } from 'better-auth/api'
 
 import type { BasePayload } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
+
 import { HELD_ADDRESS_DOORS, tellHeldAddress } from './closed-account-notice'
 
 const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
@@ -18,9 +20,7 @@ export const refuseMagicLinkForUnknownAddress = (
 ) =>
   createAuthMiddleware(async (ctx) => {
     const email =
-      typeof ctx.body?.email === 'string'
-        ? ctx.body.email.trim().toLowerCase()
-        : ''
+      typeof ctx.body?.email === 'string' ? normalizeEmail(ctx.body.email) : ''
 
     // An address a closed or another account holds is told by mail why, here,
     // before the refusal below.

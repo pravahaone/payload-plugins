@@ -17,9 +17,15 @@ import { tr } from '../translations/labels'
 const writtenByEndpoints = { create: () => false, update: () => false }
 
 /**
- * Per-tag subscription rows. Status is per tag because consent is per
- * tag: unsubscribing from one mailing must not drop the others, and
- * "which list did they agree to, and when" is answered per list.
+ * The access of a field that records what a consent was given for: set when
+ * the subscription is made, never changed by a request.
+ */
+const keptFromCreation = { update: () => false }
+
+/**
+ * The `subscriptions` field, one row per tag, since consent is given per tag:
+ * unsubscribing from one must not drop the others, and which tag someone
+ * agreed to, and when, is answered per tag.
  */
 const subscriptions = (tags: CollectionSlug): Field => ({
   name: 'subscriptions',
@@ -33,10 +39,13 @@ const subscriptions = (tags: CollectionSlug): Field => ({
   },
   fields: [
     {
+      // A confirmed row moved to another tag would mail on consent given
+      // for this one; a request keeps the tag it was made with.
       name: 'tag',
       type: 'relationship',
       relationTo: tags,
       required: true,
+      access: keptFromCreation,
     },
     {
       name: 'status',
@@ -65,8 +74,11 @@ const subscriptions = (tags: CollectionSlug): Field => ({
       },
     },
     {
+      // When and where the person asked: the rest of the consent evidence,
+      // kept as the row was created. The collection keeps no versions.
       name: 'requestedAt',
       type: 'date',
+      access: keptFromCreation,
       admin: { date: { pickerAppearance: 'dayAndTime' } },
     },
     {
@@ -81,11 +93,13 @@ const subscriptions = (tags: CollectionSlug): Field => ({
     {
       name: 'unsubscribedAt',
       type: 'date',
+      access: writtenByEndpoints,
       admin: { date: { pickerAppearance: 'dayAndTime' } },
     },
     {
       name: 'source',
       type: 'text',
+      access: keptFromCreation,
       admin: {
         description: tr('subscription:subscribers.sourceDescription'),
       },
@@ -198,7 +212,7 @@ export const subscribableTags = async ({
       ],
     },
     depth: 0,
-    limit: 100,
+    limit: 0,
     pagination: false,
     ...(locale ? { locale: locale as TypedLocale } : {}),
     sort: 'title',

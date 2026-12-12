@@ -1,5 +1,6 @@
 import type { Endpoint } from 'payload'
 
+import { normalizeEmail } from '@pravahaone/shared'
 import {
   readJsonBody,
   refuse,
@@ -99,7 +100,7 @@ export const walkInEndpoint: Endpoint = {
       guest: {
         email:
           typeof guest?.email === 'string' && guest.email.trim()
-            ? guest.email.trim().toLowerCase()
+            ? normalizeEmail(guest.email)
             : null,
         honorific:
           typeof guest?.honorific === 'string'

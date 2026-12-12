@@ -12,25 +12,28 @@ export const RESEND_WEBHOOK_PATH = '/subscription/webhooks/resend'
 type ResendEvent = {
   created_at?: string
   data?: {
-    /** `Permanent`, `Transient` or `Undetermined`; the casing is Resend's to change. */
+    /** `Permanent`, `Transient` or `Undetermined`, compared in lower case. */
     bounce?: { type?: string }
     email_id?: string
     subject?: string
+    /**
+     * On `email.suppressed`: why Resend kept the mail back, such as
+     * `OnAccountSuppressionList`.
+     */
+    suppressed?: { type?: string }
     to?: string[]
   }
   type?: string
 }
 
 /**
- * Resend's delivery-event webhook, as a Payload endpoint the plugin
- * registers (the way the first-party payment plugins mount theirs): hard
- * bounces and spam complaints become suppressions, the two events that
- * destroy sender reputation when they go unrecorded.
+ * The `POST /api/subscription/webhooks/resend` endpoint, which receives
+ * Resend's delivery events: a hard bounce, a spam complaint or Resend's own
+ * suppression adds the address to the do-not-mail list.
  *
- * Signature verification needs the exact bytes the provider signed, so
- * the body is read with `req.text()` and parsed afterwards from the same
- * string; a parsed and re-serialized body would no longer match the HMAC.
- * The secret is the `webhook.secret` option, never the environment.
+ * The signature, checked with the `webhook.secret` option, covers the exact
+ * bytes Resend sent, so the body is read with `req.text()` and parsed from the
+ * same string; a parsed and re-serialized body would no longer match.
  */
 export const resendWebhookEndpoint: Endpoint = {
   method: 'post',
@@ -82,17 +85,16 @@ export const resendWebhookEndpoint: Endpoint = {
         )
       : []
 
-    // Everything below returns 200: the event is verified, and a non-200
-    // buys nothing but a retry storm.
+    // Everything below returns 200: the event is verified, and any other
+    // answer only makes Resend retry it.
     if (recipients.length === 0) return new Response('OK', { status: 200 })
 
     try {
       switch (event.type) {
         // A bounce Resend calls permanent or undetermined: the mailbox does
-        // not take mail. A transient one (a full mailbox) blocks nothing.
-        // The subscription rows are left alone, because a bounce is a fact
-        // about the mailbox and the consent stands; an admin removing the
-        // suppression restores service without the person re-consenting.
+        // not take mail; a transient one (a full mailbox) is ignored. The
+        // subscriptions stay, since the consent stands: removing the
+        // suppression restores mail without a new opt-in.
         case 'email.bounced': {
           if (event.data?.bounce?.type?.toLowerCase() === 'transient') {
             payload.logger.info({
@@ -114,8 +116,8 @@ export const resendWebhookEndpoint: Endpoint = {
           break
         }
 
-        // Spam complaint: a decision by the person and the strongest signal
-        // of withdrawn consent, so the rows are marked unsubscribed too.
+        // Spam complaint: a decision by the person and the strongest sign of
+        // withdrawn consent, so every subscription is unsubscribed too.
         case 'email.complained': {
           for (const email of recipients) {
             await suppressAddress({
@@ -127,6 +129,23 @@ export const resendWebhookEndpoint: Endpoint = {
             })
 
             await unsubscribeAllForAddress({ email, payload, req })
+          }
+
+          break
+        }
+
+        // Resend dropped the mail for an address on its own list (a bounce
+        // or complaint it recorded, or one added by hand): it is added to the
+        // plugin's list, as for a permanent bounce.
+        case 'email.suppressed': {
+          for (const email of recipients) {
+            await suppressAddress({
+              email,
+              note: `On Resend's suppression list (${event.data?.suppressed?.type ?? 'type not given'})${event.created_at ? ` on ${event.created_at}` : ''}`,
+              payload,
+              reason: 'bounced',
+              req,
+            })
           }
 
           break

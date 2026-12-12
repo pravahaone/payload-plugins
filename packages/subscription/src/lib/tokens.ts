@@ -35,11 +35,11 @@ export const subscriberOfUnsubscribeToken = (
  * How soon a repeat request for the same address is treated as a resend of
  * an in-flight one rather than a new one. Shared by the anonymous subscribe
  * endpoint and the authenticated preference center, which both write a
- * `pending` row and mail a confirmation link. Not a token lifetime: a
- * "don't re-mail the same person for clicking twice" cooldown, short
- * enough not to delay a genuine second attempt.
+ * `pending` row and mail a confirmation link. Not a token lifetime: at
+ * most one confirmation mail an hour to an address, however often a form
+ * names it, so the form cannot be used to flood a stranger's mailbox.
  */
-const RESUBSCRIBE_COOLDOWN_MS = 1000 * 60 * 5
+const RESUBSCRIBE_COOLDOWN_MS = 1000 * 60 * 60
 
 /**
  * The most recent `requestedAt` across a user's subscription rows, as an

@@ -2,7 +2,14 @@ import type { OxlintConfig } from 'oxlint'
 
 import { plugin, primitiveParts, secretCompares } from './base.ts'
 import { next } from './next.ts'
-import { FIELD_SHAPE, SEARCHES, tierSettings, tiers } from './tiers.ts'
+import {
+  DEV_MIGRATIONS,
+  FIELD_SHAPE,
+  SEARCHES,
+  tierSettings,
+  tiers,
+  ZONE_READS,
+} from './tiers.ts'
 
 /** What a plugin may not import: it installs without the platform. */
 const platformImports = {
@@ -55,8 +62,19 @@ export const pravahaModule = ({
         jsPlugins: [plugin.syntax],
         rules: {
           'no-console': 'off',
-          'pravaha/restricted-syntax': ['error', FIELD_SHAPE, ...SEARCHES],
+          'pravaha/restricted-syntax': [
+            'error',
+            DEV_MIGRATIONS,
+            FIELD_SHAPE,
+            ...SEARCHES,
+          ],
         },
+      },
+      {
+        // The browser's zone is read in one place, shared's `browserZone()`.
+        files: ['src/**/*.{ts,tsx}'],
+        jsPlugins: [plugin.syntax],
+        rules: { 'pravaha/zone-reads': ['error', ...ZONE_READS] },
       },
       {
         // A package names no database adapter: the site passes one. Its `dev/` configs and int tests boot one of their own.

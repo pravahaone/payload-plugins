@@ -7,8 +7,15 @@ import {
   type Where,
 } from 'payload'
 
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import {
+  formattingLocale,
+  idOf,
+  normalizeEmail,
+  siteCountryOf,
+  siteZoneOf,
+} from '@pravahaone/shared'
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
+import { dayInZone } from '@pravahaone/shared/zones'
 
 import { payerIdentity } from '../lib/bank-csv'
 import type { CurrencyCode } from '../lib/currencies'
@@ -145,7 +152,9 @@ const readPayer = async ({
     if (member) return { intermediary: false, member, via: 'pairing' }
   }
 
-  const email = payment.payer?.email?.trim().toLowerCase()
+  const email = payment.payer?.email
+    ? normalizeEmail(payment.payer.email)
+    : undefined
   // Only an address its owner has proven, where the auth collection has an
   // `emailVerified` field.
   const users = paymentOptions(payload).slugs.users
@@ -209,8 +218,12 @@ const DAY = 24 * 60 * 60 * 1000
  */
 const TWIN_DAYS = 7
 
-const day = (value: null | string | undefined): string =>
-  value ? value.slice(0, 10) : ''
+/**
+ * Returns the day a moment falls on in the app's time zone, as staff count
+ * days.
+ */
+const siteDay = (payload: Payload, value: null | string | undefined): string =>
+  value ? dayInZone(value, siteZoneOf(payload)) : ''
 
 /**
  * Returns the members' open reports a payment could be: the one whose
@@ -281,7 +294,7 @@ const reportCandidates = async ({
     if (!record) continue
     const why =
       key !== null && report.referenceKey === key ? 'reference' : 'reported'
-    const label = `${record.label} · ${report.method === 'zelle' ? 'Zelle' : 'Check'} ${report.reference ?? ''} reported ${day(report.createdAt)}`
+    const label = `${record.label} · ${report.method === 'zelle' ? 'Zelle' : 'Check'} ${report.reference ?? ''} reported ${siteDay(payload, report.createdAt)}`
     if (report.doc) {
       const owing = record.owing ?? 0
       if (owing <= 0) continue
@@ -494,7 +507,9 @@ export const recordIncomingPayments = async ({
         memo: row.memo ?? null,
         method: row.method,
         payer: {
-          email: row.payer?.email?.trim().toLowerCase() || null,
+          email: row.payer?.email
+            ? normalizeEmail(row.payer.email) || null
+            : null,
           identity: payerIdentity(row.method, row.payer?.handle ?? name),
           name,
         },
@@ -717,7 +732,9 @@ export const recordRefund = async ({
   })
   if (existing.totalDocs > 0) return null
   const name = refund.payer?.name?.trim() || null
-  const email = refund.payer?.email?.trim().toLowerCase() || null
+  const email = refund.payer?.email
+    ? normalizeEmail(refund.payer.email) || null
+    : null
   return payload.create({
     collection: INCOMING_PAYMENTS_SLUG,
     data: {

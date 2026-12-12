@@ -46,6 +46,7 @@
       "loadFailed": "No se pudo cargar la lista de envíos en este momento.",
       "saveFailed": "No se pudieron guardar sus preferencias. Inténtelo de nuevo.",
       "blocked": "No pudimos añadir: {tags}. Contáctenos si cree que es un error.",
+      "skipped": "Le enviamos un enlace de confirmación hace poco, así que ahora no enviamos ninguno para: {tags}. Inténtelo de nuevo en una hora.",
       "savedPending": "Guardado. Revise su correo y abra el enlace de confirmación para iniciar los envíos nuevos; no se envía nada hasta que lo haga.",
       "saved": "Guardado.",
       "network": "No se pudo conectar con el servidor. Inténtelo de nuevo."

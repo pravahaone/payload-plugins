@@ -60,7 +60,9 @@ The plugin emails the account's owner when:
 Second factors are an authenticator app (TOTP), a one-time code and backup
 codes. The code goes by email, or by text to a verified primary phone when
 the member sets `twoFactorOtpChannel: 'sms'` and an SMS gateway is
-installed. An authenticator app and a passkey prompt name your site by the
+installed; a text the gateway refuses goes by email instead. A code that no
+provider takes is answered with `TWO_FACTOR_CODE_NOT_SENT`, not as sent.
+An authenticator app and a passkey prompt name your site by the
 messaging plugin's `site.name`, else by the host of Payload's `serverURL`.
 
 To add a second factor or a passkey, the account needs a verified email,

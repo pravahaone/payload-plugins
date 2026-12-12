@@ -100,7 +100,7 @@ export const subscribableTags = ({
     docsOf<SubscriptionTag>(
       `/${tags}?${new URLSearchParams({
         depth: '0',
-        limit: '100',
+        limit: '0',
         locale,
         sort: 'title',
         'where[newsletter.subscribable][equals]': 'true',
@@ -140,13 +140,17 @@ export const savePreferences = async ({
   /** The page's language, recorded with a new subscription. */
   locale?: string
   tags: readonly string[]
-}): Promise<{ blockedTags: string[]; ok: boolean }> => {
-  const saved = await send<{ blockedTags?: string[] }>(
+}): Promise<{ blockedTags: string[]; ok: boolean; skippedTags: string[] }> => {
+  const saved = await send<{ blockedTags?: string[]; skippedTags?: string[] }>(
     `/${SUBSCRIBERS_SLUG}/preferences`,
     'POST',
     { locale, tags },
   )
   return saved.ok
-    ? { blockedTags: saved.result?.blockedTags ?? [], ok: true }
-    : { blockedTags: [], ok: false }
+    ? {
+        blockedTags: saved.result?.blockedTags ?? [],
+        ok: true,
+        skippedTags: saved.result?.skippedTags ?? [],
+      }
+    : { blockedTags: [], ok: false, skippedTags: [] }
 }

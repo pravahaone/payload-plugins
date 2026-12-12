@@ -47,15 +47,25 @@ export default buildConfig({
       access: {
         create: authorPosts,
         delete: authorPosts,
-        // A visitor reads what is published; whoever writes posts, the rest.
+        // A visitor reads what is published and not for members; a
+        // member, what is published; whoever writes posts, the rest.
         read: (args) =>
-          authorPosts(args) || { _status: { equals: 'published' } },
+          authorPosts(args) ||
+          (args.req.user
+            ? { _status: { equals: 'published' } }
+            : {
+                and: [
+                  { _status: { equals: 'published' } },
+                  { membersOnly: { not_equals: true } },
+                ],
+              }),
         update: authorPosts,
       },
       fields: [
         { name: 'title', type: 'text', required: true, localized: true },
         { name: 'slug', type: 'text', required: true },
         { name: 'content', type: 'richText', localized: true },
+        { name: 'membersOnly', type: 'checkbox' },
         {
           name: 'tags',
           type: 'relationship',
@@ -68,7 +78,7 @@ export default buildConfig({
   ],
   db: postgresAdapter({
     idType: 'uuidv7',
-    migrationDir: path.resolve(dirname, '../src/migrations'),
+    migrationDir: path.resolve(dirname, 'migrations'),
     pool: {
       connectionString:
         process.env.PRAVAHA_SUBSCRIPTION_DATABASE_URL ||
@@ -112,6 +122,8 @@ export default buildConfig({
       }),
     }),
   ],
+  // A secret rotated out, as Payload keeps one to read what it signed.
+  previousSecrets: ['pravaha-subscription-dev-before'],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-subscription-dev',
   serverURL: 'http://localhost:3000',
   typescript: {
