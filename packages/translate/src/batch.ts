@@ -1,26 +1,26 @@
 import type { Translate } from './resolve'
 
-/** The provider's side of a batch: every text asked for, back in the same order, one for one. */
+/** A provider's batch call: the texts translated, in the same order. */
 export type TranslateMany = (texts: string[]) => Promise<string[]>
 
-/** Walks at most this many times: a first to gather, a second for the pieces of runs whose markers did not come back, a last to write. */
+/**
+ * The most rounds a walk takes: one to gather, one for the pieces of runs
+ * whose markers did not come back, and one to write.
+ */
 const MOST_ROUNDS = 3
 
 /**
- * A walk that asks for its texts one at a time, answered by a provider that
- * translates many at once. The walk runs with a lookup: what is known is
- * answered, what is not is gathered and answered with itself; the gathered
- * texts go to the provider in one request, and the walk runs again, until
- * it asks for nothing new. A walk is pure apart from what it asks, so a
- * second run costs time, not calls. The only text a later round can ask
- * for is a piece of a rich-text run whose markers the provider did not
- * give back, asked for on its own. The same text is asked for once.
+ * Runs `walk`, which asks for texts one at a time, against a provider that
+ * translates many at once: each round answers what `known` holds, gathers
+ * the rest, sends them in one request and runs the walk again, until it
+ * asks for nothing new. `walk` must change nothing but what it returns,
+ * since it runs once per round. `known` keeps every answer for a later walk.
  */
 export const translateBatched = async <T>(
   walk: (translate: Translate) => Promise<T>,
   translateMany: TranslateMany,
+  known = new Map<string, string>(),
 ): Promise<T> => {
-  const known = new Map<string, string>()
   for (let round = 1; ; round++) {
     const missing = new Set<string>()
     const result = await walk((text) => {

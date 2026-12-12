@@ -104,6 +104,16 @@ value until an editor types one. This is from the plugin's tests:
 
 `deriveSchema(fields, config)` shows which fields the job would translate.
 
+## Drafts
+
+Payload keeps a status for each locale of a collection or global with
+drafts and localized fields. There, the job publishes each locale it
+fills, so a later publish of the default locale alone keeps it. A locale
+with a draft of its own, written by a person or by "Re-translate", is
+filled in that draft instead, and waits for an editor to publish it.
+"Re-translate" reads the published text of the default locale, so a draft
+there does not hold it back.
+
 ## With other plugins
 
 The plugin works with any collection or global that has localized fields,

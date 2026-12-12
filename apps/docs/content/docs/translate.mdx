@@ -175,6 +175,11 @@ text once.
 - The job sends only published text. When the latest version in the
   default locale is a draft, the job does nothing, and the next publish
   queues it again.
+- On a collection or global with drafts, Payload keeps a status for each
+  locale. The job publishes each locale it fills, so a later publish of the
+  default locale alone keeps it. A locale with a draft of its own, written
+  by a person or by a re-translate, is filled in that draft instead, and
+  waits for an editor to publish it.
 - One job runs for a document at a time. The provider is asked with no row
   held; the locale is then read again with the document's row locked and
   written, so a row or a translation saved in the meantime is kept.
@@ -188,9 +193,11 @@ can press "Re-translate from …". It calls `POST /api/translate/refresh` with
 call. The endpoint exists only with a provider.
 
 It queues the job for that locale alone with `mode: 'refresh'`, which
-translates every field the source has, over what is there. When the
-document has drafts, the result is saved as a draft to compare under
-Versions and publish. Without drafts, the change is live at once.
+translates every field the published source has, over what is there, so
+a draft in the default locale does not hold it back. When the document
+has drafts, the result is saved as a draft of that locale to compare
+under Versions and publish; publishing the default locale alone leaves it
+a draft. Without drafts, the change is live at once.
 
 ## Use another translation service
 

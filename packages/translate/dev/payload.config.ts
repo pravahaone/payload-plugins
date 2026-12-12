@@ -11,19 +11,34 @@ import { fakeProvider } from './provider'
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
 /**
- * What the package develops and generates its types against: a site with
- * its own accounts and a localized collection with drafts, translated on
- * publish. Schema comes from Payload's dev push into a package-specific
- * database, so a fresh one needs nothing but to exist.
+ * The app the plugin is developed and its types generated against, with its
+ * own accounts, and a localized collection and global with drafts, the
+ * collection translated on publish. The schema comes from Payload's dev
+ * push into the package's own database, so a new one needs nothing but to
+ * exist.
  */
 export default buildConfig({
   collections: [
-    { slug: 'users', auth: true, fields: [] },
+    {
+      slug: 'users',
+      auth: true,
+      fields: [{ name: 'editor', type: 'checkbox' }],
+    },
     {
       slug: 'notes',
+      access: {
+        update: ({ req }) =>
+          Boolean((req.user as { editor?: boolean } | null)?.editor),
+      },
       fields: [
         { name: 'title', type: 'text', localized: true },
         { name: 'body', type: 'textarea', localized: true },
+        // Rows shared by every locale, each with a heading per locale.
+        {
+          name: 'sections',
+          type: 'array',
+          fields: [{ name: 'heading', type: 'text', localized: true }],
+        },
       ],
       versions: { drafts: true },
     },
@@ -39,10 +54,22 @@ export default buildConfig({
     push: true,
   }),
   editor: lexicalEditor(),
-  localization: { defaultLocale: 'en', fallback: true, locales: ['en', 'es'] },
+  globals: [
+    {
+      slug: 'banner',
+      fields: [{ name: 'message', type: 'text', localized: true }],
+      versions: { drafts: true },
+    },
+  ],
+  localization: {
+    defaultLocale: 'en',
+    fallback: true,
+    locales: ['en', 'es', 'fr'],
+  },
   plugins: [
     translatePlugin({
       collections: { notes: { requiresPublished: true } },
+      globals: { banner: {} },
       provider: fakeProvider(),
     }),
   ],
