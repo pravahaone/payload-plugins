@@ -277,10 +277,9 @@ export const routeSubmission: CollectionAfterChangeHook<Submission> = async ({
 const DELETE_EXPIRED_SUBMISSIONS_TASK = 'contentDeleteExpiredSubmissions'
 
 /**
- * Once a day, delete every submission older than its form keeps them
- * (`keepFor`, 180 days unless the form says otherwise; `forever` keeps
- * them). A form's submissions go in one query per form; a run that finds
- * nothing to delete deletes nothing.
+ * The daily job that deletes every submission older than its form keeps
+ * them (`keepFor`, 180 days unless the form says otherwise; `forever`
+ * keeps them), in one query per form.
  */
 export const deleteExpiredSubmissionsTask: TaskConfig<{
   input: Record<string, never>
@@ -291,14 +290,16 @@ export const deleteExpiredSubmissionsTask: TaskConfig<{
   outputSchema: [{ name: 'deleted', type: 'number' }],
   retries: 0,
   schedule: [{ cron: '0 30 3 * * *', queue: 'default' }],
+  // Runs while the plugin is disabled too: the submissions stay stored, and
+  // what a form keeps is still due to go.
   handler: async ({ req }) => ({
     output: { deleted: await deleteExpiredSubmissions(req) },
   }),
 }
 
 /**
- * Delete the submissions their forms keep no longer, as of `now`, and say
- * how many went. The job's body; a site may call it too.
+ * Deletes the submissions their forms keep no longer, as of `now`, and
+ * returns how many it deleted. The job's body; an app may call it too.
  */
 export const deleteExpiredSubmissions = async (
   req: PayloadRequest,

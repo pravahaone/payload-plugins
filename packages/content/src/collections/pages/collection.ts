@@ -1,7 +1,6 @@
 import {
   ValidationError,
   type BlockSlug,
-  type CollectionBeforeChangeHook,
   type CollectionBeforeValidateHook,
   type CollectionConfig,
   type CollectionSlug,
@@ -12,6 +11,7 @@ import {
 import { metaTab } from '@pravahaone/payload-fields/seo'
 import { idOf } from '@pravahaone/shared'
 import {
+  isPublished,
   revalidateAddressed,
   revalidateEveryLocale,
   sideEffectsDisabled,
@@ -24,10 +24,10 @@ import {
   hasAnyPermission,
   publishGated,
 } from '../../access'
+import { setWhenPublished } from '../../fields/published-at'
 import { hero } from '../../heros/config'
 import { HOME_SLUG, pagePath } from '../../lib/page-path'
 import { generatePreviewPath } from '../../lib/preview-path'
-import { isPublished } from '../../lib/published-status'
 import { SITEMAP_TAG } from '../../lib/sitemap-tag'
 import { contentOptions } from '../../options'
 import { reservedPathOwnerOf } from '../../paths'
@@ -42,12 +42,6 @@ import {
   type Moved,
 } from '../../tree/path'
 import type { Page } from '../../types'
-
-/** Sets `publishedAt` to now on a save that left it empty, as the website template's pages do. */
-const populatePublishedAt: CollectionBeforeChangeHook<Page> = ({ data, req }) =>
-  req.data && !req.data.publishedAt
-    ? { ...data, publishedAt: new Date().toISOString() }
-    : data
 
 /** A published page's address in every language, and the sitemap, purged after a change or a delete. */
 const revalidatePage = revalidateAddressed<Page>({
@@ -298,6 +292,7 @@ const pagesConfig = ({
         admin: {
           position: 'sidebar',
         },
+        hooks: { beforeChange: [setWhenPublished] },
       },
       /*
       A text field, not Payload's `slug` field: that field keeps its value unique across the whole collection, and a page's
@@ -343,7 +338,6 @@ const pagesConfig = ({
         revalidatePage.afterChange,
       ],
       beforeChange: [
-        populatePublishedAt,
         // A page cannot take a path a plugin serves (`reservedPathOwner`), at
         // any depth: `/store/checkout` cannot be built out of two pages.
         storePath({
@@ -359,6 +353,7 @@ const pagesConfig = ({
         }),
         // After `storePath`, which is what sets the path this reads.
         pageMoves.beforeChange,
+        revalidatePage.beforeChange,
       ],
       beforeValidate: [deriveSlug, homeTakesNoChildren],
       beforeDelete: [refuseWhileItHasChildren(slug), pageMoves.beforeDelete],

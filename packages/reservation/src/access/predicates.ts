@@ -8,7 +8,7 @@ import type {
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { answered, publishedWhere } from '@pravahaone/shared/payload'
 
 import { reservationOptions, type ReservationAccess } from '../options'
 import { RESERVATION_LOCATION_PERMISSIONS } from '../roles'
@@ -36,10 +36,14 @@ const byLocation = (name: PermissionName): name is LocationPermissionName =>
  */
 const whereHolds = (req: Req, name: PermissionName): string[] | true => {
   const answer: unknown = reservationOptions(req.payload).access[name]({ req })
+  if (!byLocation(name))
+    return answered('reservation', `\`${name}\``, answer) || []
   if (typeof answer === 'boolean') return answer || []
-  if (byLocation(name) && Array.isArray(answer)) return answer.map(String)
+  if (Array.isArray(answer)) return answer.map(String)
+  const got = answer instanceof Promise ? 'a promise' : typeof answer
+  const allowed = 'true, false or a list of locations'
   throw new Error(
-    `reservation: the permission \`${name}\` answered ${answer instanceof Promise ? 'a promise' : typeof answer}; ${byLocation(name) ? 'it answers true, false or the locations' : 'a permission answers true or false'} at once.`,
+    `reservation: \`${name}\` must answer ${allowed} at once, not ${got}.`,
   )
 }
 

@@ -31,6 +31,7 @@ export {
 export { personJsonLd } from './person-json-ld'
 export { breakpoints } from './breakpoints'
 export { TRAINING_CRAWLERS } from './crawlers'
+export { LISTING_TAG } from './listing-tag'
 export { SITEMAP_TAG } from './sitemap-tag'
 export { sitePathOf } from './site-path'
 export { type Saying, sayingOf } from './saying'

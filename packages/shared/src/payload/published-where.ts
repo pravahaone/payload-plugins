@@ -38,3 +38,10 @@ export const publishedWhere = (
     ],
   }
 }
+
+/** Whether a `_status`, or one read by language (`locale: 'all'`), says published in any. */
+export const isPublished = (status: unknown): boolean =>
+  status === 'published' ||
+  (typeof status === 'object' &&
+    status !== null &&
+    Object.values(status as Record<string, unknown>).includes('published'))

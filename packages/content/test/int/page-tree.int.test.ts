@@ -151,6 +151,18 @@ describe('pages are a tree with a stored path', () => {
     expect((await read(team.id)).path).toBe('who-we-are-draft/team')
   })
 
+  it('dates a page when it is first published, by any API, and not before', async () => {
+    const drafted = await page({ _status: 'draft', title: 'Dated later' })
+    expect(drafted.publishedAt ?? null).toBeNull()
+    const published = await payload.update({
+      collection: 'pages',
+      id: drafted.id,
+      data: { _status: 'published' } as never,
+      overrideAccess: true,
+    })
+    expect(published.publishedAt).toBeTruthy()
+  })
+
   it('does not delete a page that has pages beneath it', async () => {
     const hub = await page({ title: 'Hub to keep' })
     const leaf = await page({ parent: hub.id, title: 'Leaf' })

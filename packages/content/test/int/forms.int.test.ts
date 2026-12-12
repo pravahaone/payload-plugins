@@ -210,6 +210,9 @@ describe('who sent a submission', () => {
     })
     const anonymous = await sentBy(unrecorded.id)
     expect(anonymous.submission.createdBy ?? null).toBeNull()
+    expect(
+      (anonymous.submission as { updatedBy?: unknown }).updatedBy ?? null,
+    ).toBeNull()
   })
 })
 
@@ -284,5 +287,99 @@ describe('guiding a visitor before they write', () => {
     expect(
       await suggestPages({ locale: 'en', payload, text: `Is ${word} open?` }),
     ).toEqual([])
+  })
+})
+
+describe('a submission sent over the web', () => {
+  /** A create as a visitor's post makes it: through the guard, in a transaction of its own. */
+  const post = async (
+    form: number | string,
+    submissionData: unknown[],
+    disableTransaction = false,
+  ) => {
+    const req = await createPayloadRequest({ payload })
+    req.payloadAPI = 'REST'
+    return (await payload.create({
+      collection: 'form-submissions',
+      data: { form, submissionData } as never,
+      disableTransaction,
+      req,
+    } as never)) as unknown as { submissionData: { field: string }[] }
+  }
+
+  it('is taken where the database opens no transaction', async () => {
+    const form = await signUp()
+    const sent = await post(
+      form.id,
+      [
+        { field: 'name', value: 'A Visitor' },
+        { field: 'consent', value: true },
+      ],
+      true,
+    )
+    expect(sent.submissionData.map((answer) => answer.field)).toContain('name')
+  })
+
+  const signUp = () =>
+    contactForm({
+      fields: [
+        { blockType: 'text', label: 'Your name', name: 'name', required: true },
+        {
+          blockType: 'checkbox',
+          label: 'I agree to be contacted',
+          name: 'consent',
+          required: true,
+        },
+        { blockType: 'textarea', label: 'Message', name: 'message' },
+      ],
+      routes: [],
+    })
+
+  it('keeps only the form’s own fields', async () => {
+    const form = await signUp()
+    const kept = await post(form.id, [
+      { field: 'name', value: 'A Visitor' },
+      { field: 'consent', value: 'true' },
+      { field: 'made-up', value: 'x' },
+    ])
+    expect(kept.submissionData.map(({ field }) => field)).toEqual([
+      'name',
+      'consent',
+    ])
+  })
+
+  it('refuses a missing required field, the consent box included, and an answer past the size limit', async () => {
+    const form = await signUp()
+    await expect(
+      post(form.id, [{ field: 'name', value: 'A Visitor' }]),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(
+      post(form.id, [
+        { field: 'name', value: 'A Visitor' },
+        { field: 'consent', value: 'false' },
+      ]),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(
+      post(form.id, [
+        { field: 'name', value: 'A Visitor' },
+        { field: 'consent', value: 'true' },
+        { field: 'message', value: 'x'.repeat(20_001) },
+      ]),
+    ).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('holds the limit of submissions per form against a burst of parallel posts', async () => {
+    const form = await contactForm({ routes: [] })
+    await Promise.allSettled(
+      Array.from({ length: 40 }, () =>
+        post(form.id, [{ field: 'message', value: 'Hello' }]),
+      ),
+    )
+    const { totalDocs } = await payload.count({
+      collection: 'form-submissions',
+      overrideAccess: true,
+      where: { form: { equals: form.id } },
+    })
+    expect(totalDocs).toBe(30)
   })
 })

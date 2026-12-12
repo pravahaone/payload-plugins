@@ -5,6 +5,7 @@ import type { Payload } from 'payload'
 import { listingItems, type ListingQuery } from '../blocks/listing/items'
 import { listableOf } from '../blocks/listing/registry'
 import { globalTag } from '../lib/global-tag'
+import { LISTING_TAG } from '../lib/listing-tag'
 import { contentSlugsOf } from '../options'
 import { slugOf } from '../slugs'
 import type { Header } from '../types'
@@ -78,7 +79,11 @@ export const createHeaderWidgets = (getPayload: () => Promise<Payload>) => {
           locale,
         ),
       ['header-with-widgets', slug, locale],
-      { revalidate: CACHE_TTL_SECONDS, tags: [globalTag(slug)] },
+      {
+        revalidate: CACHE_TTL_SECONDS,
+        // Its widgets are listings: a published or withdrawn post reaches them.
+        tags: [globalTag(slug), LISTING_TAG],
+      },
     )()
   }
 

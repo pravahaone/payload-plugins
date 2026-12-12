@@ -1,6 +1,7 @@
 import { api } from '@pravahaone/shared'
 
 import type { QuickSearchHit } from '../lib/search'
+import { suggestionWords } from '../lib/suggestion-words'
 
 /**
  * Fetches the quick-search endpoint's hits for `query`, in the page's
@@ -40,8 +41,11 @@ export const pageSuggestions = async ({
   signal?: AbortSignal
   text: string
 }): Promise<QuickSearchHit[]> => {
+  // Only the words looked up go into the address, which logs and caches keep.
+  const words = suggestionWords(text, locale)
+  if (words.length < 3) return []
   const response = await fetch(
-    `${api()}/form-suggestions?q=${encodeURIComponent(text)}&locale=${encodeURIComponent(locale)}`,
+    `${api()}/form-suggestions?q=${encodeURIComponent(words.join(' '))}&locale=${encodeURIComponent(locale)}`,
     { signal },
   )
   if (!response.ok) throw new Error('No suggestions this time.')

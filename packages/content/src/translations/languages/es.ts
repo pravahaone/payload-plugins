@@ -157,7 +157,12 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'albums.photos.peopleOptions.minors': 'Algún menor',
     'albums.photos.peopleOptions.none': 'Nadie',
     'albums.photos.plural': 'Fotos de álbum',
+    'albums.photos.consentDescription':
+      'Se pregunta cuando se aprueba una foto de un álbum publicado o se muestra a más personas, y se guarda con su revisión.',
+    'albums.photos.consentRequired':
+      'Confírmelo antes de mostrar la foto en su álbum publicado.',
     'albums.photos.review': 'Revisión',
+    'albums.photos.reviewConsentWording': 'Lo que se confirmó',
     'albums.photos.reviewAt': 'Revisada el',
     'albums.photos.reviewBy': 'Revisada por',
     'albums.photos.reviewNote': 'Nota',

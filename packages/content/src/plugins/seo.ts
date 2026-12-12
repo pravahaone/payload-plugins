@@ -66,14 +66,24 @@ const generateURL: GenerateURL<Post | Page> = ({
   return path ? `${url}${path}` : url
 }
 
-/**
- * The SEO fields' generation, for every collection that places them by hand
- * (content's meta tab, and the publications, events and products that take
- * it): the plugin authorizes the collections it finds carrying them, so it
- * runs after every module (`PLUGIN_ORDER.overAll`).
- */
-export const seo: Plugin = seoPlugin({
+const generation = seoPlugin({
   generateTitle,
   generateURL,
 })
+
+/**
+ * Payload's SEO plugin, generating the SEO fields of every collection that
+ * places them itself (such as with `metaTab`). It authorizes the
+ * collections it finds carrying them, so it runs after every plugin
+ * (`PLUGIN_ORDER.overAll`). With `disabled`, it adds the strings and none
+ * of the endpoints that generate.
+ */
+export const seo: Plugin = async (config) => {
+  const installed = await generation(config)
+  return contentOptions(config).disabled
+    ? { ...installed, endpoints: config.endpoints }
+    : installed
+}
+seo.options = generation.options
 seo.order = PLUGIN_ORDER.overAll
+seo.slug = generation.slug

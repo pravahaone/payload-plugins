@@ -99,7 +99,7 @@ const { html, text } = await renderEmail(<Message context={context} />)
 await deliverEmail(payload, { to, subject, html, text })
 ```
 
-`deliverEmail(payload, { to, subject, text, html, replyTo, attachments })`
+`deliverEmail(payload, { to, subject, text, html, replyTo, cc, bcc, from, attachments })`
 sends one message:
 
 1. It writes the message to `mail.sink`, if set.

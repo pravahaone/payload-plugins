@@ -3,48 +3,24 @@ import type {
   AccessArgs,
   CollectionSlug,
   FieldAccess,
-  PayloadRequest,
   Where,
 } from 'payload'
 import { hasLocalizeStatusEnabled } from 'payload/shared'
 
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { permissionChecks, publishedWhere } from '@pravahaone/shared/payload'
 
 import { contentOptions, type ContentAccess } from './options'
 
 /** One of the permissions a site gives for the module. */
 type PermissionName = keyof ContentAccess
 
-/**
- * Whether the site answers yes for the request's person to any of the
- * permissions, read from the request's own config. A permission answers at once:
- * a promise or a `Where` would read as yes, so either is refused.
- */
-export const hasAnyPermission = (
-  req: Pick<PayloadRequest, 'payload' | 'user'>,
-  ...permissions: PermissionName[]
-): boolean => {
-  const { access } = contentOptions(req.payload)
-  return permissions.some((name) => {
-    const answer: unknown = access[name]({ req })
-    if (typeof answer === 'boolean') return answer
-    throw new Error(
-      `content: the permission \`${name}\` answered ${answer instanceof Promise ? 'a promise' : typeof answer}; a permission answers true or false at once.`,
-    )
-  })
-}
+const checks = permissionChecks<PermissionName>(
+  'content',
+  (payload) => contentOptions(payload).access,
+)
 
-/** Collection access by any of the permissions. */
-export const can =
-  (...permissions: PermissionName[]): Access =>
-  ({ req }) =>
-    hasAnyPermission(req, ...permissions)
-
-/** Field access by any of the permissions. */
-export const canFieldLevel =
-  (...permissions: PermissionName[]): FieldAccess =>
-  ({ req }) =>
-    hasAnyPermission(req, ...permissions)
+/** Whether the request's person holds any of the permissions, and access by them. */
+export const { can, canFieldLevel, hasAnyPermission } = checks
 
 /** Anyone, signed in or not. */
 export const anyone: Access = () => true

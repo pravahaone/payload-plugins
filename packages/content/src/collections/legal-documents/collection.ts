@@ -131,14 +131,17 @@ const policyCheckField: Field = {
  * A value the text states inline (`legalValue`) is one a setting decides,
  * filled at each save, or one of the app's own; a placeholder
  * (`legalPlaceholder`) marks a starting text. Either still unfinished keeps
- * a document from being published. Where the site passes its policy
- * (`legal.policy`), `policy` adds what the text is checked with:
- * the tag saying which feature a passage covers (`legalFeature`), the
- * values filled at each save, and the check in the sidebar.
+ * a document from being published. With `policy` (the app passed
+ * `legal.policy`), the text is also checked: the feature tags
+ * (`legalFeature`), the values filled at each save, and the check in the
+ * sidebar, which `disabled` hides and leaves without its endpoint.
  */
 export const legalDocuments = (
   slugs: ContentSlugs,
-  { policy = false }: { policy?: boolean } = {},
+  {
+    disabled = false,
+    policy = false,
+  }: { disabled?: boolean; policy?: boolean } = {},
 ): CollectionConfig => {
   const featureOptions: OptionObject[] = []
   const { create, delete: remove } = publishGated(canManageLegalDocuments)
@@ -215,7 +218,16 @@ export const legalDocuments = (
           position: 'sidebar',
         },
       },
-      ...(policy ? [policyCheckField] : []),
+      ...(policy
+        ? [
+            disabled
+              ? {
+                  ...policyCheckField,
+                  admin: { ...policyCheckField.admin, disabled: true },
+                }
+              : policyCheckField,
+          ]
+        : []),
       {
         name: 'body',
         type: 'richText',
@@ -243,17 +255,16 @@ export const legalDocuments = (
       // No OG image column: a policy page is shared with the site's image.
       metaGroup({ image: false }),
     ],
-    ...(policy
-      ? {
-          custom: { [FEATURE_OPTIONS]: featureOptions },
-          endpoints: [policyCheckEndpoint],
-        }
-      : {}),
+    ...(policy ? { custom: { [FEATURE_OPTIONS]: featureOptions } } : {}),
+    ...(policy && !disabled ? { endpoints: [policyCheckEndpoint] } : {}),
     hooks: {
       // Cache only: legal text is never machine-translated.
       afterChange: [revalidateLegalDocument.afterChange],
       afterDelete: [revalidateLegalDocument.afterDelete],
-      ...(policy ? { beforeChange: [fillLegalValues] } : {}),
+      beforeChange: [
+        ...(policy ? [fillLegalValues] : []),
+        revalidateLegalDocument.beforeChange,
+      ],
     },
     versions: {
       // An accepted version's text stays answerable after it is superseded:

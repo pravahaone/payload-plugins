@@ -3,6 +3,7 @@ import type { Field, FieldHook, Plugin, Validate } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import { anyone, canRedirects } from '../access'
+import { staffOnlyAuthorshipOf } from '../authorship'
 import { contentSlugsOf } from '../options'
 import { reservedPathOwnerOf } from '../paths'
 import {
@@ -162,5 +163,12 @@ const pluginFor = (slugs: ContentSlugs): Plugin =>
     },
   })
 
-export const redirects: Plugin = async (config) =>
-  destinationsFromRegistry(await pluginFor(contentSlugsOf(config))(config))
+export const redirects: Plugin = async (config) => {
+  const installed = await destinationsFromRegistry(
+    await pluginFor(contentSlugsOf(config))(config),
+  )
+  return {
+    ...installed,
+    collections: staffOnlyAuthorshipOf(installed.collections, [REDIRECTS_SLUG]),
+  }
+}

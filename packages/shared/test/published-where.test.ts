@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Payload } from 'payload'
 
-import { publishedWhere } from '../src/payload/published-where'
+import { isPublished, publishedWhere } from '../src/payload/published-where'
 
 const site = (
   localization: false | { defaultLocale: string },
@@ -49,5 +49,15 @@ describe('publishedWhere', () => {
         'pages',
       ),
     ).toEqual(plain)
+  })
+})
+
+describe("a document's stored status", () => {
+  it('says published in one language or in any of several', () => {
+    expect(isPublished('published')).toBe(true)
+    expect(isPublished({ en: 'draft', es: 'published' })).toBe(true)
+    expect(isPublished({ en: 'draft' })).toBe(false)
+    expect(isPublished('draft')).toBe(false)
+    expect(isPublished(null)).toBe(false)
   })
 })

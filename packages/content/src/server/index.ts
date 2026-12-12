@@ -11,6 +11,7 @@ import { createSiteName } from './site-name'
 import { createSitemap } from './sitemap'
 
 export { albumAwaitsSignIn, readAlbum, readAlbums } from './albums'
+export { addressOfReference } from './redirects'
 export { getImageURL } from './generate-meta'
 export { mergeOpenGraph } from './merge-open-graph'
 export { postKindsOf } from '../collections/posts/kinds'

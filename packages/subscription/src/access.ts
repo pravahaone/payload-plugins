@@ -1,37 +1,18 @@
-import type { Access, FieldAccess, PayloadRequest } from 'payload'
+import { permissionChecks } from '@pravahaone/shared/payload'
 
 import { subscriptionOptions, type SubscriptionAccess } from './options'
 
 /** One of the permissions the app gives for the plugin. */
 type PermissionName = keyof SubscriptionAccess
 
+const checks = permissionChecks<PermissionName>(
+  'subscription',
+  (payload) => subscriptionOptions(payload).access,
+)
+
 /**
- * Whether the site answers yes for the request's person to any of the
- * permissions, read from the request's own config. A permission answers at once:
- * a promise or a `Where` would read as yes, so either is refused.
+ * The plugin's permission checks: `can` and `canFieldLevel` for collection
+ * and field access, and `hasAnyPermission`, each true when the request's
+ * person holds any of the named permissions.
  */
-export const hasAnyPermission = (
-  req: Pick<PayloadRequest, 'payload' | 'user'>,
-  ...permissions: PermissionName[]
-): boolean => {
-  const { access } = subscriptionOptions(req.payload)
-  return permissions.some((name) => {
-    const answer: unknown = access[name]({ req })
-    if (typeof answer === 'boolean') return answer
-    throw new Error(
-      `subscription: the permission \`${name}\` answered ${answer instanceof Promise ? 'a promise' : typeof answer}; a permission answers true or false at once.`,
-    )
-  })
-}
-
-/** Collection access by any of the permissions. */
-export const can =
-  (...permissions: PermissionName[]): Access =>
-  ({ req }) =>
-    hasAnyPermission(req, ...permissions)
-
-/** Field access by any of the permissions. */
-export const canFieldLevel =
-  (...permissions: PermissionName[]): FieldAccess =>
-  ({ req }) =>
-    hasAnyPermission(req, ...permissions)
+export const { can, canFieldLevel, hasAnyPermission } = checks

@@ -18,7 +18,8 @@ export { withOverride, type CollectionOverride } from './override'
 export { PLUGIN_ORDER } from './plugin-order'
 export { labelHelpers } from './labels'
 export type { ResolveDocument, ResolveGlobal } from './resolve-types'
-export { publishedWhere } from './published-where'
+export { answered, permissionChecks, type Permission } from './permissions'
+export { isPublished, publishedWhere } from './published-where'
 export {
   readJsonBody,
   refusalResponse,

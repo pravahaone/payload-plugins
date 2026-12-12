@@ -31,6 +31,9 @@ export const deliverEmailTask: TaskConfig<{
     { name: 'text', type: 'textarea', required: true },
     { name: 'html', type: 'textarea' },
     { name: 'replyTo', type: 'text' },
+    { name: 'cc', type: 'text' },
+    { name: 'bcc', type: 'text' },
+    { name: 'from', type: 'text' },
     {
       name: 'attachments',
       type: 'array',

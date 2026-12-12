@@ -77,6 +77,59 @@ describe('revalidateAddressed', () => {
     expect(purged.paths).toEqual(['/en/notes/a', '/es/notes/a'])
   })
 
+  it('purges the address the site serves, whatever drafts were saved over it', async () => {
+    const stored = (row: Doc) => {
+      const request = {
+        context: {},
+        payload: {
+          config: { localization: { localeCodes: ['en', 'es'] } },
+          db: { findOne: async () => row },
+        },
+      } as never
+      return request
+    }
+    const save = async (row: Doc, doc: Doc, previousDoc: Doc) => {
+      const request = stored(row)
+      await hooks.beforeChange({
+        collection: { slug: 'notes' } as never,
+        context: {},
+        data: {},
+        operation: 'update',
+        originalDoc: previousDoc,
+        req: request,
+      })
+      await hooks.afterChange({
+        collection: { slug: 'notes' } as never,
+        context: {},
+        data: {},
+        doc,
+        operation: 'update',
+        previousDoc,
+        req: request,
+      })
+    }
+    // A word changed in a draft, then the document unpublished.
+    await save(
+      { _status: 'published', id: '1', slug: 'a' },
+      { _status: 'draft', id: '1', slug: 'a' },
+      { _status: 'draft', id: '1', slug: 'a' },
+    )
+    expect(purged.paths).toEqual(['/en/notes/a', '/es/notes/a'])
+    purged.paths = []
+    // Renamed in a draft, then published at the new address.
+    await save(
+      { _status: 'published', id: '1', slug: 'a' },
+      { _status: 'published', id: '1', slug: 'b' },
+      { _status: 'draft', id: '1', slug: 'b' },
+    )
+    expect(purged.paths).toEqual([
+      '/en/notes/b',
+      '/es/notes/b',
+      '/en/notes/a',
+      '/es/notes/a',
+    ])
+  })
+
   it('purges nothing under disableSideEffects, the key every plugin honors', () => {
     change(
       { _status: 'published', id: '1', slug: 'a' },

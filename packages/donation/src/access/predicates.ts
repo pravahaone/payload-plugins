@@ -6,29 +6,19 @@ import type {
   Where,
 } from 'payload'
 
+import { permissionChecks } from '@pravahaone/shared/payload'
+
 import { donationOptions, type DonationAccess } from '../options'
 
 type Req = Pick<PayloadRequest, 'payload' | 'user'>
 
-/**
- * Whether the site answers yes for the request's person to any of the
- * permissions, read from the request's own config. A
- * permission answers at once: a promise or a `Where` would read as yes, so
- * either is refused.
- */
-const hasAnyPermission = (
-  req: Req,
-  ...permissions: (keyof DonationAccess)[]
-): boolean => {
-  const { access } = donationOptions(req.payload)
-  return permissions.some((name) => {
-    const answer: unknown = access[name]({ req })
-    if (typeof answer === 'boolean') return answer
-    throw new Error(
-      `donation: the permission \`${name}\` answered ${answer instanceof Promise ? 'a promise' : typeof answer}; a permission answers true or false at once.`,
-    )
-  })
-}
+const checks = permissionChecks<keyof DonationAccess>(
+  'donation',
+  (payload) => donationOptions(payload).access,
+)
+
+/** Whether the request's person holds any of the permissions, and access by them. */
+const { hasAnyPermission } = checks
 
 /** True if the request's user reads donations that are not their own. Whoever manages donations reads them. */
 export const readDonations = (req: Req): boolean =>

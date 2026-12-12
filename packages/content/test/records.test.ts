@@ -26,6 +26,16 @@ describe('the kinds of place and facility', () => {
 })
 
 describe('the options', () => {
+  it('keep drafts from a signed-in reader who may not write the records', async () => {
+    const write = ({ req }: { req: { user?: { staff?: boolean } | null } }) =>
+      Boolean(req.user?.staff)
+    const { read } = sanitizeOptions({ access: { write } as never }).access
+    const args = (user: unknown) =>
+      ({ req: { locale: 'en', payload: { config: {} }, user } }) as never
+    expect(await read(args({ staff: true }))).toBe(true)
+    expect(await read(args({ staff: false }))).not.toBe(true)
+  })
+
   it('apply every default, and take an app’s slugs over them', () => {
     const write = () => false
     const bare = sanitizeOptions({ access: { write } })

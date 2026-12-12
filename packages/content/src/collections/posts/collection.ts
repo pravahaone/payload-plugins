@@ -34,6 +34,7 @@ import {
   type RegistrySelectProps,
 } from '../../blocks/listing/select'
 import { bylineFields } from '../../fields/byline'
+import { setWhenPublished } from '../../fields/published-at'
 import type { BylineMode } from '../../lib/format-byline'
 import { postPath } from '../../lib/post-path'
 import { generatePreviewPath } from '../../lib/preview-path'
@@ -269,16 +270,7 @@ const postsConfig = ({
           },
           position: 'sidebar',
         },
-        hooks: {
-          beforeChange: [
-            ({ siblingData, value }) => {
-              if (siblingData._status === 'published' && !value) {
-                return new Date()
-              }
-              return value
-            },
-          ],
-        },
+        hooks: { beforeChange: [setWhenPublished] },
       },
       // Who may edit the post; never shown. Nothing a
       // visitor sees is read from `users`.
@@ -330,7 +322,11 @@ const postsConfig = ({
     hooks: {
       afterChange: [postMoves.afterChange, revalidatePost.afterChange],
       // After `storeKindPath`, which is what sets the path the move reads.
-      beforeChange: [storeKindPath(kinds), postMoves.beforeChange],
+      beforeChange: [
+        storeKindPath(kinds),
+        postMoves.beforeChange,
+        revalidatePost.beforeChange,
+      ],
       beforeDelete: [postMoves.beforeDelete],
       afterDelete: [revalidatePost.afterDelete],
     },

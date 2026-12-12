@@ -138,5 +138,11 @@ export const refreshLegalDocumentsTask: TaskConfig<{
   ],
   retries: 0,
   schedule: [{ cron: '0 20 * * * *', queue: 'default' }],
-  handler: async ({ req }) => ({ output: await refreshLegalDocuments(req) }),
+  // Registered while the plugin is disabled, since its slug is a value of
+  // the jobs' task column; it then drafts and mails nothing.
+  handler: async ({ req }) => ({
+    output: contentOptions(req.payload).disabled
+      ? { drafted: 0, told: 0 }
+      : await refreshLegalDocuments(req),
+  }),
 }

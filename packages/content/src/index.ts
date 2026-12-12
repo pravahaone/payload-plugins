@@ -37,6 +37,7 @@ export {
 } from './collections/legal-documents/terms-version'
 export type { LegalPolicy } from './legal/policy'
 export { legalBodyFromStarter } from './legal/starter'
+export { staffOnlyAuthorship } from './authorship'
 export { bylineFields } from './fields/byline'
 export { link } from './fields/link'
 export { linkGroup } from './fields/link-group'
@@ -58,4 +59,5 @@ export {
   repathChildren,
   storePath,
 } from './tree/path'
+export { writeQuietly } from './lib/write-quietly'
 export type * from './types'

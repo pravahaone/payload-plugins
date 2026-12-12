@@ -1,30 +1,65 @@
 import {
   APIError,
   type CollectionAfterChangeHook,
+  type CollectionBeforeChangeHook,
   type CollectionBeforeDeleteHook,
+  type PayloadRequest,
 } from 'payload'
 
+import { writeQuietly } from '@pravahaone/payload-content'
+import { syncEveryLanguage } from '@pravahaone/payload-content/search'
 import { sideEffectsDisabled } from '@pravahaone/shared/payload'
 
+import { liveWallOf, type LiveWall } from '../access'
 import { queueEpubForPublication } from '../jobs/queue'
 import { ENTRIES_SLUG, FILES_SLUG } from '../slugs'
 import type { Publication } from '../types'
 
+const LIVE = 'pravaha.publication.live'
+
+const rememberedLive = (req: PayloadRequest): Map<string, LiveWall> => {
+  const context = req.context as Record<string, unknown>
+  let map = context[LIVE] as Map<string, LiveWall> | undefined
+  if (!map) {
+    map = new Map()
+    context[LIVE] = map
+  }
+  return map
+}
+
+/** What the site serves of the publication before the save, for `propagateAccess` to compare with. */
+export const rememberLiveWall: CollectionBeforeChangeHook<
+  Publication
+> = async ({ operation, originalDoc, req, data }) => {
+  if (operation === 'update' && originalDoc?.id !== undefined) {
+    rememberedLive(req).set(
+      String(originalDoc.id),
+      await liveWallOf(req, originalDoc.id),
+    )
+  }
+  return data
+}
+
 /**
- * A changed wall reaches every entry and file of the publication. The copy
- * is written through the adapter, by id, to the stored row and, where the
- * collection keeps versions, to the latest version as well: a Local API
- * re-save of an entry would write its stored (published) state as a new
- * published version and displace whatever draft its editor had pending,
- * while the adapter changes one column and nothing else. The field itself
- * is not localized, so one write covers every language.
+ * Copies the publication's published `access` value to its entries and
+ * files, and updates the entries' search results, which carry it and the
+ * publication's slug, after a publish, an unpublish or a change of `access`
+ * or slug. Read from the stored row, so a draft changes nothing.
+ *
+ * The copy is written through the adapter to the stored row and the latest
+ * version: a Local API save of an entry would publish its stored state as
+ * a new version over its editor's pending draft. The field is not
+ * localized, so one write covers every locale.
  */
 export const propagateAccess: CollectionAfterChangeHook<Publication> = async ({
   doc,
-  previousDoc,
   req,
 }) => {
-  if (!previousDoc || doc.access === previousDoc.access) return doc
+  const before = rememberedLive(req).get(String(doc.id))
+  const now = await liveWallOf(req, doc.id)
+  if (!before || (before.access === now.access && before.slug === now.slug)) {
+    return doc
+  }
   const { payload } = req
   for (const collection of [ENTRIES_SLUG, FILES_SLUG] as const) {
     const rows = await payload.db.find({
@@ -33,40 +68,23 @@ export const propagateAccess: CollectionAfterChangeHook<Publication> = async ({
       limit: 0,
       pagination: false,
       req,
-      select: { id: true } as never,
+      select: { access: true, id: true } as never,
       where: { publication: { equals: doc.id } },
     })
-    for (const row of rows.docs as { id: number | string }[]) {
-      await payload.db.updateOne({
-        collection,
-        data: { access: doc.access },
-        id: row.id,
-        req,
-        returning: false,
-      })
-      if (!payload.collections[collection]?.config.versions) continue
-      // By id, never by `where`: asked to update the versions a `where`
-      // matches, the adapter inserts an empty one instead.
-      const latest = await payload.findVersions({
-        collection,
-        depth: 0,
-        limit: 1,
-        overrideAccess: true,
-        pagination: false,
-        req,
-        where: {
-          and: [{ parent: { equals: row.id } }, { latest: { equals: true } }],
-        },
-      })
-      const [version] = latest.docs
-      if (version) {
-        await payload.db.updateVersion({
+    for (const row of rows.docs as {
+      access?: null | string
+      id: number | string
+    }[]) {
+      if ((row.access ?? null) !== now.access) {
+        await writeQuietly({
           collection,
-          id: version.id,
+          data: { access: now.access },
+          id: row.id,
           req,
-          returning: false,
-          versionData: { version: { access: doc.access } },
         })
+      }
+      if (collection === ENTRIES_SLUG) {
+        await syncEveryLanguage({ collection, id: row.id, req })
       }
     }
   }

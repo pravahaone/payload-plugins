@@ -14,16 +14,15 @@ const idOrSlug = (value: unknown): string =>
     ? textOr((value as { slug?: unknown }).slug, '')
     : ''
 
-/** `/{locale}{path}` unless the path already names a locale. */
+/** Prefixes `path` with `/{locale}` unless it already names a locale. */
 const localized = (locales: readonly string[], path: string, locale: string) =>
   locales.includes(path.split('/')[1] ?? '') ? path : `/${locale}${path}`
 
 /**
- * What the site's search covers of this module: publications by their slug
- * and entries by their path within the publication, which is the index
- * row's `slug`, each linked beneath `basePath`. Every row carries the
- * wall, so a walled publication is found only by a reader who may open
- * it. Entries index their standfirst and body.
+ * Returns the search entries of the plugin's collections: publications by
+ * their slug, and entries by `<publication slug>/<path>`, each linked
+ * beneath `basePath`. Every result carries the `access` value, so a
+ * publication is found only by a reader who may open it.
  */
 export const publicationSearchable = (
   basePath: string,
@@ -42,6 +41,8 @@ export const publicationSearchable = (
       localized(locales, `${basePath}/${slug}`, locale),
     label: 'publication.search.group',
     priority: 26,
+    // An entry of a publication that is not published has no `access` value.
+    publicWhere: { access: { exists: true } },
     toRow: (document) => ({
       access: textOr(document.access, 'public'),
       slug: `${idOrSlug(document.publication)}/${textOr(document.path, '')}`,

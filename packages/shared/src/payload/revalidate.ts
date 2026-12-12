@@ -1,6 +1,7 @@
 import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
+  CollectionBeforeChangeHook,
   PayloadRequest,
   TypeWithID,
 } from 'payload'
@@ -41,18 +42,33 @@ const shows = (doc: unknown): boolean => {
   return status === undefined || status === 'published'
 }
 
+const STORED = 'pravaha.revalidate.stored'
+
+const storedRows = (req: PayloadRequest): Map<string, unknown> => {
+  const context = req.context as Record<string, unknown>
+  let map = context[STORED] as Map<string, unknown> | undefined
+  if (!map) {
+    map = new Map()
+    context[STORED] = map
+  }
+  return map
+}
+
 /**
  * The hooks that keep a document's cached pages current. After a change
  * that shows on the site, the document's path in every locale and the
  * given tags are purged; so is the path it left, when it was shown at
  * another address before (unpublished, or its slug changed), which turns a
- * stale page into the 404 it should be. After a delete, the same for the
+ * stale page into the 404 it should be. The address it was shown at is
+ * read from the stored row in `beforeChange`, which a draft leaves alone:
+ * Payload's previous document is the latest version, a draft perhaps. After a delete, the same for the
  * address it had. `pathOf` gives the path without the locale prefix, `''`
  * for the locale root, or `undefined` for a document with no address yet.
  * Nothing runs under `context.disableSideEffects` or
  * `context.disableRevalidate`, which a seed or a CLI write sets outside a
  * request, or where the site passed no `revalidate`.
- * Runs in `afterChange` on the hook's own request and opens no transaction.
+ * A collection lists `beforeChange` and `afterChange`; both run on the
+ * hook's own request and open no transaction.
  */
 export const revalidateAddressed = <T extends TypeWithID>({
   pathOf,
@@ -66,6 +82,7 @@ export const revalidateAddressed = <T extends TypeWithID>({
 }): {
   afterChange: CollectionAfterChangeHook<T>
   afterDelete: CollectionAfterDeleteHook<T>
+  beforeChange: CollectionBeforeChangeHook<T>
 } => {
   const purge = (req: PayloadRequest, paths: (string | undefined)[]) => {
     const addressed = [...new Set(paths)].filter(
@@ -78,12 +95,17 @@ export const revalidateAddressed = <T extends TypeWithID>({
   }
 
   return {
-    afterChange: ({ doc, previousDoc, req }) => {
+    afterChange: ({ collection, doc, previousDoc, req }) => {
       if (sideEffectsDisabled(req.context, 'disableRevalidate')) return doc
+      const stored = storedRows(req).get(`${collection.slug}:${doc.id}`) as
+        | T
+        | null
+        | undefined
       purge(req, [
         shows(doc) ? pathOf(doc) : undefined,
         // A create's previous document is empty, and has no path.
         previousDoc?.id && shows(previousDoc) ? pathOf(previousDoc) : undefined,
+        stored && shows(stored) ? pathOf(stored) : undefined,
       ])
       return doc
     },
@@ -91,6 +113,25 @@ export const revalidateAddressed = <T extends TypeWithID>({
       if (sideEffectsDisabled(req.context, 'disableRevalidate')) return doc
       purge(req, [doc ? pathOf(doc) : undefined])
       return doc
+    },
+    beforeChange: async ({ collection, data, operation, originalDoc, req }) => {
+      if (
+        operation !== 'update' ||
+        originalDoc?.id === undefined ||
+        sideEffectsDisabled(req.context, 'disableRevalidate') ||
+        !revalidate(req)
+      ) {
+        return data
+      }
+      storedRows(req).set(
+        `${collection.slug}:${originalDoc.id}`,
+        await req.payload.db.findOne({
+          collection: collection.slug,
+          req,
+          where: { id: { equals: originalDoc.id } },
+        }),
+      )
+      return data
     },
   }
 }

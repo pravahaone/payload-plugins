@@ -1,8 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
+import { createRedirects } from '../../src/server/redirects'
+
+// Outside a Next request there is no cache to keep the rules in.
+vi.mock('next/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/cache')>()),
+  unstable_cache: <T>(read: T) => read,
+}))
 
 /**
  * Against a real database: a published page that moves leaves a
@@ -10,7 +17,7 @@ import config from '../../dev/payload.config'
  * nothing; a new page at an old address sweeps the rule; a hand-made rule
  * is never swept and refuses a page the address; a page gone or unpublished
  * takes its rules with it; descendants are followed; and a rule is stored
- * without a locale.
+ * without a locale. A rule is served with the status its type names.
  */
 
 let payload: Payload
@@ -281,5 +288,56 @@ describe('redirects follow a moved page', () => {
     })) as unknown as Rule
     expect(rule.from).toBe('/visita')
     expect(rule.origin).toBe('editor')
+  })
+})
+
+describe('a rule is served', () => {
+  /** The status and address Next's `redirect` or `permanentRedirect` threw. */
+  const served = async (url: string) => {
+    const Redirects = createRedirects(async () => payload)
+    const thrown = await Redirects({ locale: 'en', url }).then(
+      () => undefined,
+      (error: { digest?: string }) => error.digest,
+    )
+    // NEXT_REDIRECT;<replace or push>;<url>;<status>;
+    const [, , to, status] = thrown?.split(';') ?? []
+    return { status: Number(status), to }
+  }
+
+  const rule = (from: string, type: string, to: Record<string, unknown>) =>
+    payload.create({
+      collection: 'redirects',
+      data: { from, to, type } as never,
+      overrideAccess: true,
+    })
+
+  it('with the status its type names, to a URL', async () => {
+    await rule('/donate-now', '308', { type: 'custom', url: '/give' })
+    await rule('/hours-old', '307', { type: 'custom', url: '/hours' })
+
+    expect(await served('/en/donate-now')).toEqual({
+      status: 308,
+      to: '/en/give',
+    })
+    expect(await served('/en/hours-old')).toEqual({
+      status: 307,
+      to: '/en/hours',
+    })
+  })
+
+  it('with the status its type names, to a document', async () => {
+    const doc = await page({ title: 'Served Target' })
+    const reference = { relationTo: 'pages', value: doc.id }
+    await rule('/served-old', '308', { type: 'reference', reference })
+    await rule('/served-older', '307', { type: 'reference', reference })
+
+    expect(await served('/en/served-old')).toEqual({
+      status: 308,
+      to: '/en/served-target',
+    })
+    expect(await served('/en/served-older')).toEqual({
+      status: 307,
+      to: '/en/served-target',
+    })
   })
 })

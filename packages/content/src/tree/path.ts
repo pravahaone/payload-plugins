@@ -13,9 +13,9 @@ import {
 import { slugify } from 'payload/shared'
 
 import { idOf } from '@pravahaone/shared'
-import { throwOnBulkErrors } from '@pravahaone/shared/payload'
+import { isPublished, throwOnBulkErrors } from '@pravahaone/shared/payload'
 
-import { isPublished } from '../lib/published-status'
+import { writeQuietly } from '../lib/write-quietly'
 import { searchableOf } from '../search/registry'
 
 /** A document of a tree, as far as its place in it. */
@@ -121,6 +121,27 @@ export const storePath =
       )
     }
     const scopeId = scope ? idOf(Reflect.get(data, scope)) : undefined
+    // Its subtree would stay behind: moved one by one, or not at all.
+    if (
+      scope &&
+      originalDoc?.id !== undefined &&
+      idOf(Reflect.get(originalDoc, scope)) !== scopeId
+    ) {
+      const beneath = await req.payload.count({
+        collection,
+        overrideAccess: true,
+        req,
+        where: { parent: { equals: originalDoc.id } },
+      })
+      if (beneath.totalDocs > 0) {
+        refuseSlug(
+          collection,
+          `Documents are beneath this one, and would stay in this ${scope}. Move or delete what is beneath it first.`,
+          req,
+          scope,
+        )
+      }
+    }
     if (parentId) {
       const parent = (await req.payload.findByID({
         collection,
@@ -279,41 +300,7 @@ export const repathChildren = ({
       const path = parentPath ? `${parentPath}/${child.slug}` : child.slug
       const previousPath = child.path ?? null
       if (path === previousPath) continue
-      await payload.db.updateOne({
-        collection,
-        data: { path },
-        id: child.id,
-        req,
-        returning: false,
-      })
-      if (payload.collections[collection]?.config.versions) {
-        // By id, never by `where`: asked to update the versions a `where`
-        // matches, the adapter inserts an empty one instead.
-        const latest = await payload.findVersions({
-          collection,
-          depth: 0,
-          limit: 1,
-          overrideAccess: true,
-          pagination: false,
-          req,
-          where: {
-            and: [
-              { parent: { equals: child.id } },
-              { latest: { equals: true } },
-            ],
-          },
-        })
-        const [version] = latest.docs
-        if (version) {
-          await payload.db.updateVersion({
-            collection,
-            id: version.id,
-            req,
-            returning: false,
-            versionData: { version: { path } },
-          })
-        }
-      }
+      await writeQuietly({ collection, data: { path }, id: child.id, req })
       await readdressSearchRow(collection, child.id, req)
       await onMoved?.(
         {

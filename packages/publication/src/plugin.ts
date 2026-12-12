@@ -1,5 +1,6 @@
 import { definePlugin, type Config } from 'payload'
 
+import { staffOnlyAuthorship } from '@pravahaone/payload-content'
 import {
   registerListable,
   registerSearchable,
@@ -71,8 +72,7 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
     // app's own values win over them.
     mergeTranslations(payloadConfig, translations)
 
-    payloadConfig.collections = [
-      ...(payloadConfig.collections ?? []),
+    const own = [
       await withOverride(
         'publication',
         publications(resolved),
@@ -89,6 +89,10 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
         files(resolved),
         resolved.overrides.files,
       ),
+    ]
+    payloadConfig.collections = [
+      ...(payloadConfig.collections ?? []),
+      ...own.map(staffOnlyAuthorship),
     ]
     payloadConfig.jobs = {
       ...payloadConfig.jobs,

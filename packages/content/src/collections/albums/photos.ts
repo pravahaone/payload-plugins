@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto'
+
 import type { SharpCollectionConfig } from '@payloadcms/transformer-sharp'
 import {
   createCreatedByField,
+  type CollectionBeforeOperationHook,
   type CollectionConfig,
   type SelectFieldSingleValidation,
 } from 'payload'
@@ -15,15 +18,21 @@ import {
   accessField,
   manageAlbumsOrAddPhotosFieldLevel,
 } from './access'
-import { copyAlbumAccess, stampReview } from './hooks'
+import { copyAlbumAccess, publishShownPhoto, stampReview } from './hooks'
 
-/** Who can be recognized in a photo: nobody, adults only, or a child among them. */
+/** Who can be recognized in a photo: nobody, adults only, or a child. */
 const PEOPLE_IN_PHOTO = ['none', 'adults', 'minors'] as const
 
 /** Where a photo stands: waiting, shown, or kept back. */
 const REVIEW_STATUSES = ['pending', 'approved', 'withheld'] as const
 
-/** How a photo is re-encoded, at most 2560 pixels a side, and the variants a page shows it at. */
+/** Field access for a value a hook writes; no request writes it. */
+const stampOnly = { create: () => false, update: () => false }
+
+/**
+ * How a photo is re-encoded, at most 2560 pixels a side, and the variants
+ * a page shows it at.
+ */
 export const PHOTO_SETTINGS = {
   resizeOptions: {
     fit: 'inside',
@@ -41,8 +50,25 @@ export const PHOTO_SETTINGS = {
   ],
 } satisfies SharpCollectionConfig
 
-/** The image formats a photo may be: what sharp decodes and every browser shows. */
-const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+/** The image formats a photo may be, by their extension: what sharp decodes and every browser shows. */
+const PHOTO_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+}
+const PHOTO_MIME_TYPES = Object.keys(PHOTO_EXTENSIONS)
+
+/**
+ * A stored photo is named by no part of its uploaded name, which may name
+ * the people in it and is in every address the page uses.
+ */
+const renameUpload: CollectionBeforeOperationHook = ({ args, req }) => {
+  if (req.file) {
+    // By its type: a name with no dot would otherwise keep itself whole.
+    req.file.name = `${randomUUID()}.${PHOTO_EXTENSIONS[req.file.mimetype] ?? 'jpg'}`
+  }
+  return args
+}
 
 /** A photo is approved only once someone has said who can be recognized in it. */
 const peopleSaidBeforeApproval: SelectFieldSingleValidation = (
@@ -87,7 +113,8 @@ export const albumPhotos = ({
     useAsTitle: 'filename',
   },
   hooks: {
-    beforeChange: [stampReview, copyAlbumAccess],
+    beforeChange: [stampReview, publishShownPhoto, copyAlbumAccess],
+    beforeOperation: [renameUpload],
   },
   labels: {
     plural: tr('content:albums.photos.plural'),
@@ -184,6 +211,8 @@ export const albumPhotos = ({
         {
           name: 'by',
           type: 'relationship',
+          // Written by `stampReview` alone: what a request sends is dropped.
+          access: stampOnly,
           admin: { readOnly: true },
           // Who reviewed the photo: a stamp, not a record the reviewer holds.
           custom: { excludeFromRecordsRegistry: true },
@@ -193,13 +222,33 @@ export const albumPhotos = ({
         {
           name: 'at',
           type: 'date',
+          access: stampOnly,
           admin: {
             date: { pickerAppearance: 'dayAndTime' },
             readOnly: true,
           },
           label: tr('content:albums.photos.reviewAt'),
         },
+        {
+          // The sentence confirmed when the photo was shown in a published
+          // album.
+          name: 'consentWording',
+          type: 'textarea',
+          access: stampOnly,
+          admin: { readOnly: true },
+          label: tr('content:albums.photos.reviewConsentWording'),
+        },
       ],
+    },
+    {
+      name: 'confirmConsent',
+      type: 'checkbox',
+      admin: {
+        description: tr('content:albums.photos.consentDescription'),
+        position: 'sidebar',
+      },
+      label: tr('content:albums.consent.wording'),
+      virtual: true,
     },
     accessField({
       description: tr('content:albums.photos.accessDescription'),

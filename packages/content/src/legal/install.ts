@@ -25,16 +25,22 @@ const reportLines = (check: LegalDocumentCheck): string[] => {
 }
 
 /**
- * The legal documents' part where the site passes its policy: the hourly
- * job that drafts a document anew when a value it states moves and mails
- * whoever keeps the text, and the boot report's word on each published
- * document that states something no longer so.
+ * Installs what `legal.policy` adds to the legal documents: the hourly job
+ * that drafts a document again when a value it states changes and emails
+ * whoever keeps the text, and a start-up report of each published document
+ * that states something no longer so. With `disabled`, the job is
+ * registered, since the jobs' schema names it, and does nothing; there is
+ * no report.
  */
-export const installLegalPolicy = (config: Config) => {
+export const installLegalPolicy = (
+  config: Config,
+  { disabled = false }: { disabled?: boolean } = {},
+) => {
   config.jobs = {
     ...config.jobs,
     tasks: [...(config.jobs?.tasks ?? []), refreshLegalDocumentsTask as never],
   }
+  if (disabled) return
   const onInit = config.onInit
   config.onInit = async (payload) => {
     await onInit?.(payload)

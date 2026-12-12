@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { FORM_HONEYPOT, guardSubmission } from '../src/forms/guard-submission'
+import {
+  FORM_HONEYPOT,
+  guardSubmission,
+  refuseMalformedAnswers,
+} from '../src/forms/guard-submission'
 import { resolveContentOptions } from '../src/options'
 
 type Args = Parameters<typeof guardSubmission>[0]
@@ -21,7 +25,7 @@ const request = ({
   body?: Record<string, unknown>
   recent?: number
   token?: string
-  user?: null | { id: number }
+  user?: null | { collection?: string; id: number }
 } = {}) => {
   const count = vi.fn(async () => ({ totalDocs: recent }))
   const req = {
@@ -37,9 +41,12 @@ const request = ({
         },
       },
       count,
+      db: { updateOne: vi.fn(async () => ({ id: 7 })) },
+      findByID: vi.fn(async () => ({ fields: [] })),
       logger: { warn: vi.fn() },
     },
     payloadAPI: api,
+    transactionID: 1,
     user,
   }
   return { count, req: req as unknown as Args['req'] }
@@ -130,6 +137,28 @@ describe('guardSubmission', () => {
     )
   })
 
+  it('counts a signed-in sender by their own submissions alone', async () => {
+    const { count, req } = request({
+      recent: 30,
+      user: { collection: 'users', id: 1 },
+    })
+    expect(await refusal(guard(req))).toEqual({
+      key: 'content.form.refusals.tooMany',
+      status: 429,
+    })
+    expect(count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          and: [
+            { form: { equals: 7 } },
+            { createdAt: { greater_than: expect.any(String) } },
+            { createdBy: { equals: { relationTo: 'users', value: 1 } } },
+          ],
+        },
+      }),
+    )
+  })
+
   it('leaves the Local API and an update alone', async () => {
     verify = async () => ({ ok: false })
     const local = request({ api: 'local', body: { [FORM_HONEYPOT]: 'x' } })
@@ -138,5 +167,39 @@ describe('guardSubmission', () => {
     await expect(guard(update.req, 'update')).resolves.toBeTruthy()
     expect(local.count).not.toHaveBeenCalled()
     expect(update.count).not.toHaveBeenCalled()
+  })
+})
+
+describe('refuseMalformedAnswers', () => {
+  const check = (
+    submissionData: unknown,
+    { api = 'REST', operation = 'create' } = {},
+  ) =>
+    Promise.resolve().then(() =>
+      refuseMalformedAnswers({
+        args: { data: { form: 7, submissionData } },
+        operation,
+        req: { payloadAPI: api },
+      } as never),
+    )
+
+  it('refuses answers that are not a list of `{ field, value }`', async () => {
+    for (const answers of ['x', { field: 'a' }, [1], [null], [{ value: 1 }]]) {
+      expect(await refusal(check(answers))).toEqual({
+        key: 'content.form.refusals.notSent',
+        status: 400,
+      })
+    }
+  })
+
+  it('takes a list of answers, or none', async () => {
+    for (const answers of [[{ field: 'a', value: 1 }], [], undefined]) {
+      await expect(check(answers)).resolves.toBeUndefined()
+    }
+  })
+
+  it('leaves the Local API and an update alone', async () => {
+    await expect(check('x', { api: 'local' })).resolves.toBeUndefined()
+    await expect(check('x', { operation: 'update' })).resolves.toBeUndefined()
   })
 })

@@ -1,13 +1,19 @@
+import { isDeepStrictEqual } from 'node:util'
+
 import { isolateObjectProperty } from 'payload'
 import type {
   CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionBeforeDeleteHook,
   CollectionSlug,
   PayloadRequest,
+  TaskConfig,
   TypeWithID,
 } from 'payload'
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
+import { contentOptions } from '../options'
 import { beforeSyncWithSearch } from './before-sync'
 import { searchableOf, type SearchableEntry } from './registry'
 
@@ -21,7 +27,7 @@ type IndexRow = {
   title?: unknown
 }
 
-/** One language's value of a field read with `locale: 'all'`; a field not localized is one value in all. */
+/** Returns one locale's value of a field read with `locale: 'all'`. */
 const inLanguage = (value: unknown, code: string | undefined): unknown =>
   code && value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)[code]
@@ -31,12 +37,12 @@ const hasWords = (value: unknown): boolean =>
   typeof value === 'string' && value.trim().length > 0
 
 /**
- * The languages a document is indexed in: those it is published in (for a
- * collection that does not publish, those its registration's `publicWhere`
- * holds in), each with a title of its own. The title is read with no
- * fallback: where it is not required, "Publish all locales" marks a
- * language published that holds no words. Status and title come from one
- * read of every language.
+ * Returns the locales a document is indexed in: those it is published in
+ * (for a collection that does not publish, every locale) where its
+ * registration's `publicWhere` holds, each with a title of its own. The
+ * title is read with no fallback, since "Publish all locales" marks a
+ * locale published that has no words. Status and title come from one read
+ * of every locale.
  */
 const languagesOf = async (
   entry: SearchableEntry,
@@ -70,7 +76,7 @@ const languagesOf = async (
   for (const code of codes) {
     if (!hasWords(inLanguage(stored[titleField], code))) continue
     if (publishes && inLanguage(stored._status, code) !== 'published') continue
-    if (!publishes && entry.publicWhere) {
+    if (entry.publicWhere) {
       const { totalDocs } = await payload.count({
         collection,
         ...(code ? { locale: code as never } : {}),
@@ -241,5 +247,214 @@ export const syncAfterChange: CollectionAfterChangeHook<
     return doc
   }
   await syncEveryLanguage({ collection: collection.slug, id: doc.id, req })
+  return doc
+}
+
+/**
+ * The relationship fields whose documents' names or titles an index row
+ * holds (`beforeSyncWithSearch`).
+ */
+const NAMING_FIELDS = new Set(['byline', 'tags'])
+
+/** An indexed document, by collection and id. */
+type Indexed = { collection: string; id: number | string }
+
+/**
+ * Returns the indexed documents that name a document in their top-level
+ * `byline` or `tags`, read from the stored row, which is the published
+ * version where there is one. It reads ids alone.
+ */
+const namingDocumentsOf = async (
+  collection: string,
+  id: number | string,
+  req: PayloadRequest,
+): Promise<Indexed[]> => {
+  const { payload } = req
+  const naming: Indexed[] = []
+  for (const entry of searchableOf(payload)) {
+    const slug = entry.collection as CollectionSlug
+    for (const field of payload.collections[slug]?.config.flattenedFields ??
+      []) {
+      if (
+        field.type !== 'relationship' ||
+        !NAMING_FIELDS.has(field.name) ||
+        field.relationTo !== collection
+      ) {
+        continue
+      }
+      const { docs } = (await payload.find({
+        collection: slug,
+        depth: 0,
+        overrideAccess: true,
+        pagination: false,
+        req,
+        select: { id: true } as never,
+        where: { [field.name]: { in: [id] } },
+      })) as unknown as { docs: TypeWithID[] }
+      for (const doc of docs) naming.push({ collection: slug, id: doc.id })
+    }
+  }
+  return naming
+}
+
+/** The job that syncs the index rows naming a changed biography or tag. */
+export const SYNC_NAMING_TASK = 'contentSyncIndexedNames'
+
+/** When a job stops and leaves the rest to a new one, before a host's limit. */
+const WALL_CLOCK_BUDGET_MS = 45_000
+
+/**
+ * What the job syncs: the documents given, or else those that name the
+ * biography or tag given, found when the job runs.
+ */
+type NamingInput = {
+  collection?: null | string
+  documents?: Indexed[] | null
+  id?: null | number | string
+}
+
+/**
+ * Queues the job, in the request's transaction, so a save that rolls back
+ * queues nothing. `queue()` is typed against an app's generated task list,
+ * which this package cannot see.
+ */
+const queueNamingSync = (req: PayloadRequest, input: NamingInput) =>
+  req.payload.jobs.queue({
+    input,
+    overrideAccess: true,
+    req,
+    task: SYNC_NAMING_TASK,
+  } as never)
+
+/**
+ * Syncs the index rows of the documents the input names, in every
+ * language, and returns how many it synced. Past `budgetMs` it queues the
+ * rest as a new job and stops; it syncs at least one document first, so
+ * each run moves on.
+ */
+export const syncNaming = async (
+  input: NamingInput,
+  req: PayloadRequest,
+  budgetMs = WALL_CLOCK_BUDGET_MS,
+): Promise<number> => {
+  const documents =
+    input.documents ??
+    (input.collection && input.id != null
+      ? await namingDocumentsOf(input.collection, input.id, req)
+      : [])
+  const startedAt = Date.now()
+  let synced = 0
+  for (const each of documents) {
+    if (synced > 0 && Date.now() - startedAt >= budgetMs) {
+      await queueNamingSync(req, { documents: documents.slice(synced) })
+      break
+    }
+    await syncEveryLanguage({ ...each, req })
+    synced += 1
+  }
+  return synced
+}
+
+/**
+ * Syncs the index rows that copy a biography's name or a tag's title,
+ * after either is saved or deleted (`syncNaming`). Registered while the
+ * plugin is disabled too, since its slug is a value of the jobs' task
+ * column; it then syncs nothing. A failed run is tried again: a sync
+ * writes the same rows each time.
+ */
+export const syncNamingTask: TaskConfig<{
+  input: NamingInput
+  output: { synced: number }
+}> = {
+  slug: SYNC_NAMING_TASK,
+  inputSchema: [
+    { name: 'collection', type: 'text' },
+    { name: 'id', type: 'json' },
+    { name: 'documents', type: 'json' },
+  ],
+  outputSchema: [{ name: 'synced', type: 'number' }],
+  retries: 3,
+  handler: async ({ input, req }) => ({
+    output: {
+      synced: contentOptions(req.payload).disabled
+        ? 0
+        : await syncNaming(input, req),
+    },
+  }),
+}
+
+/**
+ * Returns whether a save may have changed what an index row copies from the
+ * document: the `field` it copies or the status. A save with a draft
+ * status that is not a draft save writes the stored row as a draft, which
+ * unpublishes it when a draft was pending over a published version; the
+ * version read before the save is that draft, so it cannot tell, and such
+ * a save counts as a change.
+ */
+const changesWhatRowsCopy = (
+  field: string,
+  doc: Record<string, unknown>,
+  previousDoc: Record<string, unknown> | undefined,
+): boolean =>
+  doc._status === 'draft' ||
+  doc._status !== previousDoc?._status ||
+  !isDeepStrictEqual(doc[field], previousDoc?.[field])
+
+/**
+ * Queues, after a biography or a tag is saved, the sync of the index rows
+ * that name it in `byline` or `tags`, which copy its `field` (a
+ * biography's name, a tag's title). A save that changes neither that
+ * field nor the status queues nothing, nor does a draft save, which leaves
+ * the published version the index holds as it was; an unpublish is
+ * queued. A new document is named by nothing yet.
+ */
+export const syncNamingAfterChange =
+  (
+    field: string,
+  ): CollectionAfterChangeHook<TypeWithID & Record<string, unknown>> =>
+  async ({ collection, doc, draft, operation, previousDoc, req }) => {
+    if (operation !== 'update' || draft) return doc
+    if (!changesWhatRowsCopy(field, doc, previousDoc)) return doc
+    await queueNamingSync(req, { collection: collection.slug, id: doc.id })
+    return doc
+  }
+
+const NAMING = 'pravaha.content.search.naming'
+
+/** Returns the documents found before each delete in this request, by key. */
+const pendingNaming = (req: PayloadRequest): Map<string, Indexed[]> => {
+  const context = req.context as Record<string, unknown>
+  context[NAMING] ??= new Map<string, Indexed[]>()
+  return context[NAMING] as Map<string, Indexed[]>
+}
+
+/**
+ * Records, before a biography or a tag is deleted, the documents that name
+ * it, for `syncNamingAfterDelete`. The delete removes the relationship
+ * rows, so they cannot be found after it.
+ */
+export const rememberNamingBeforeDelete: CollectionBeforeDeleteHook = async ({
+  collection,
+  id,
+  req,
+}) => {
+  pendingNaming(req).set(
+    `${collection.slug}:${id}`,
+    await namingDocumentsOf(collection.slug, id, req),
+  )
+}
+
+/**
+ * Queues, after a biography or a tag is deleted, the sync of the index
+ * rows of the documents that named it, given by id since the job can no
+ * longer find them.
+ */
+export const syncNamingAfterDelete: CollectionAfterDeleteHook<
+  TypeWithID
+> = async ({ collection, doc, id, req }) => {
+  const key = `${collection.slug}:${id}`
+  const naming = pendingNaming(req).get(key) ?? []
+  pendingNaming(req).delete(key)
+  if (naming.length > 0) await queueNamingSync(req, { documents: naming })
   return doc
 }

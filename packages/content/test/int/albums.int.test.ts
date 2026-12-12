@@ -127,7 +127,7 @@ afterAll(async () => {
   await payload.delete({
     collection: 'album-photos',
     overrideAccess: true,
-    where: { filename: { like: `album-photo-${stamp}` } },
+    where: { 'album.title': { like: `Album ${stamp}` } },
   })
   await payload.delete({
     collection: 'albums',
@@ -339,6 +339,34 @@ describe('adding and reviewing photos', () => {
     expect(Date.parse(String(reviewed.review?.at))).toBeGreaterThanOrEqual(
       before - 1000,
     )
+
+    // The stamp is the record of the review: no request rewrites it.
+    const forged = await payload.update({
+      collection: 'album-photos',
+      data: {
+        review: {
+          ...approved.review,
+          at: '2020-01-01T00:00:00.000Z',
+          by: photographer.id,
+          consentWording: 'Forged.',
+          note: 'kept',
+        },
+      } as never,
+      id: added.id,
+      ...as(keeper),
+    })
+    const stamp = forged.review as {
+      at?: string
+      by?: Doc | string
+      consentWording?: null | string
+      note?: string
+    }
+    expect(stamp.note).toBe('kept')
+    expect(stamp.at).toBe(reviewed.review?.at)
+    expect(typeof stamp.by === 'object' ? stamp.by?.id : stamp.by).toBe(
+      keeper.id,
+    )
+    expect(stamp.consentWording ?? null).toBeNull()
   })
 })
 
@@ -434,6 +462,164 @@ describe('publishing an album', () => {
       id: target.id,
       ...as(keeper),
     })
+  })
+})
+
+describe('an album and its photos as parent and children', () => {
+  let albumManager: Doc
+
+  beforeAll(async () => {
+    albumManager = await account('album-manager', 'content:album-manager')
+  })
+
+  const publishedAlbum = async (data: Record<string, unknown> = {}) => {
+    const target = await album({ access: 'public', ...data })
+    const cover = await photo(target.id, { ...approved, access: 'public' })
+    await payload.update({
+      collection: 'albums',
+      data: {
+        _status: 'published',
+        confirmConsent: true,
+        cover: cover.id,
+      } as never,
+      id: target.id,
+      ...as(keeper),
+    })
+    return target
+  }
+
+  it('rule 1: shows a photo only while its album is published', async () => {
+    const target = await publishedAlbum()
+    const shown = await photo(target.id, { ...approved, access: 'public' })
+    expect(await seenBy(null, [shown])).toEqual(ids(shown))
+    await payload.update({
+      collection: 'albums',
+      data: { _status: 'draft' } as never,
+      id: target.id,
+      overrideAccess: true,
+    })
+    expect(await seenBy(null, [shown])).toEqual([])
+  })
+
+  it('rule 2: shows a photo of a published album only once it is approved', async () => {
+    const target = await publishedAlbum()
+    const waiting = await photo(target.id, {
+      access: 'public',
+      people: 'adults',
+    })
+    expect(await seenBy(null, [waiting])).toEqual([])
+  })
+
+  it('rule 3: approving a photo of a published album is a publish, with its consent', async () => {
+    const target = await publishedAlbum()
+    const added = await photo(target.id, { access: 'public', people: 'adults' })
+    expect(
+      await refusal(
+        payload.update({
+          collection: 'album-photos',
+          data: { review: { status: 'approved' } } as never,
+          id: added.id,
+          ...as(albumManager),
+        }),
+      ),
+    ).toMatch(/not allowed|publish/i)
+    expect(
+      await refusal(
+        payload.update({
+          collection: 'album-photos',
+          data: { review: { status: 'approved' } } as never,
+          id: added.id,
+          ...as(keeper),
+        }),
+      ),
+    ).toMatch(/Confirm this/)
+    const shown = await payload.update({
+      collection: 'album-photos',
+      data: { confirmConsent: true, review: { status: 'approved' } } as never,
+      id: added.id,
+      ...as(keeper),
+    })
+    const review = shown.review as { by?: unknown; consentWording?: string }
+    expect(review.consentWording).toMatch(/can be recognized/)
+    expect(await seenBy(null, [added])).toEqual(ids(added))
+  })
+
+  it('rule 3: widening an approved photo of a published album is a publish too', async () => {
+    const target = await publishedAlbum()
+    const narrow = await photo(target.id, { ...approved, access: 'member' })
+    expect(
+      await refusal(
+        payload.update({
+          collection: 'album-photos',
+          data: { access: 'public' } as never,
+          id: narrow.id,
+          ...as(albumManager),
+        }),
+      ),
+    ).toMatch(/not allowed|publish/i)
+    // Narrowing shows it to fewer people, and asks nothing.
+    const wide = await photo(target.id, { ...approved, access: 'public' })
+    const narrowed = await payload.update({
+      collection: 'album-photos',
+      data: { access: 'member' } as never,
+      id: wide.id,
+      ...as(albumManager),
+    })
+    expect(narrowed.access).toBe('member')
+  })
+
+  it('rule 3: moving an approved photo into a published album is a publish too', async () => {
+    const draft = await album({ access: 'public' })
+    const moved = await photo(draft.id, { ...approved, access: 'public' })
+    const target = await publishedAlbum()
+    expect(
+      await refusal(
+        payload.update({
+          collection: 'album-photos',
+          data: { album: target.id } as never,
+          id: moved.id,
+          ...as(albumManager),
+        }),
+      ),
+    ).toMatch(/not allowed|publish/i)
+    expect(await seenBy(null, [moved])).toEqual([])
+  })
+
+  it('rule 4: a photo is no wider than its album', async () => {
+    const target = await publishedAlbum({ access: 'member' })
+    const open = await photo(target.id, { ...approved, access: 'public' })
+    expect(await seenBy(null, [open])).toEqual([])
+    expect(await seenBy(member, [open])).toEqual(ids(open))
+  })
+})
+
+describe('a photo’s file name', () => {
+  it('names the stored file and its sizes by no part of the uploaded name', async () => {
+    const target = await album()
+    const added = await photo(target.id, approved)
+    expect(String(added.filename)).not.toContain('album-photo')
+    const sizes = added.variants as Record<string, { filename?: string | null }>
+    for (const size of Object.values(sizes)) {
+      expect(String(size.filename ?? '')).not.toContain('album-photo')
+    }
+  })
+
+  it('takes its extension from the type when the uploaded name has none', async () => {
+    const target = await album()
+    const buffer = await jpeg('#7799aa')
+    const added = (await payload.create({
+      collection: 'album-photos',
+      data: { album: target.id, alt: 'Two people', ...approved } as never,
+      file: {
+        data: buffer,
+        mimetype: 'image/jpeg',
+        name: `priya-and-kids-${stamp}`,
+        size: buffer.length,
+      },
+      overrideAccess: true,
+    })) as unknown as Doc
+    expect(String(added.filename)).not.toContain('priya')
+    expect(String(added.filename)).toMatch(/^[0-9a-f-]{36}\.jpg$/)
   })
 })
 

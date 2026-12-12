@@ -32,7 +32,8 @@ export type SearchableEntry = {
   ) => string | undefined
   priority: number
   /**
-   * Which documents are public, for a collection that does not publish; its
+   * Which documents are public beyond being published: a document it does
+   * not match has no row. For a collection that does not publish, its
    * `toRow` gives any other document a row with no address, so the index agrees.
    */
   publicWhere?: Where

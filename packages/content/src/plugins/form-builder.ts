@@ -9,7 +9,12 @@ import {
 import { fieldAffectsData } from 'payload/shared'
 
 import { anyone, canForms, formsFieldLevel } from '../access'
-import { guardSubmission } from '../forms/guard-submission'
+import { staffOnlyAuthorshipOf } from '../authorship'
+import { sendFormEmailsAfterCommit } from '../forms/form-emails'
+import {
+  guardSubmission,
+  refuseMalformedAnswers,
+} from '../forms/guard-submission'
 import {
   deleteExpiredSubmissionsTask,
   formRoutingFields,
@@ -19,7 +24,7 @@ import {
   submissionSenderField,
 } from '../forms/routing'
 import { selectWithAnswers, suggestPagesField } from '../forms/select-answers'
-import { contentSlugsOf } from '../options'
+import { contentOptions } from '../options'
 import type { ContentSlugs } from '../slugs'
 
 /**
@@ -58,9 +63,14 @@ const refuseWhileSubmitted =
     }
   }
 
-/** The form builder as this plugin configures it, its collections under the site's slugs. */
-const formBuilderFor = (slugs: ContentSlugs): Plugin =>
+/**
+ * The form builder as this plugin configures it, its collections under the
+ * site's slugs. With `disabled`, the same collections send no mail: the
+ * guard stays, since anyone may still create a submission.
+ */
+const formBuilderFor = (slugs: ContentSlugs, disabled: boolean): Plugin =>
   formBuilderPlugin({
+    beforeEmail: disabled ? () => [] : sendFormEmailsAfterCommit,
     fields: {
       payment: false,
       select: selectWithAnswers(),
@@ -122,6 +132,9 @@ const formBuilderFor = (slugs: ContentSlugs): Plugin =>
         // A submission is what a visitor sent, and stays so.
         update: () => false,
       },
+      // Never updated, so `updatedBy` would only repeat the sender, whom a
+      // form may say not to record.
+      authorship: { updatedBy: false },
       fields: ({ defaultFields }) => [
         ...defaultFields,
         submissionLocaleField,
@@ -130,10 +143,11 @@ const formBuilderFor = (slugs: ContentSlugs): Plugin =>
       // The one thing on the site a stranger writes: guarded on the
       // collection, for every form, with no switch to forget; its language
       // recorded; and written to the staff the form routes it to, after the
-      // plugin has sent the form's own emails.
+      // plugin has queued the form's own emails.
       hooks: {
-        afterChange: [routeSubmission],
+        afterChange: disabled ? [] : [routeSubmission],
         beforeChange: [stampSubmissionLocale],
+        beforeOperation: [refuseMalformedAnswers],
         beforeValidate: [guardSubmission],
       },
       versions: false,
@@ -144,11 +158,20 @@ const formBuilderFor = (slugs: ContentSlugs): Plugin =>
  * The form builder as this plugin configures it, with the job that
  * deletes the submissions their forms keep no longer.
  */
-export const formBuilder: Plugin = (config) =>
-  formBuilderFor(contentSlugsOf(config))({
+export const formBuilder: Plugin = async (config) => {
+  const { disabled, slugs } = contentOptions(config)
+  const installed = await formBuilderFor(
+    slugs,
+    disabled,
+  )({
     ...config,
     jobs: {
       ...config.jobs,
       tasks: [...(config.jobs?.tasks ?? []), deleteExpiredSubmissionsTask],
     },
   })
+  return {
+    ...installed,
+    collections: staffOnlyAuthorshipOf(installed.collections, [slugs.forms]),
+  }
+}

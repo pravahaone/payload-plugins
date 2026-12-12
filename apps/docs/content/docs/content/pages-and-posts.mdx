@@ -53,7 +53,10 @@ freely.
 `pagePath(page)` from `./lib` returns a page's address without its locale
 (`''` for the home page). The tree helpers work for any collection that
 nests: `deriveSlug`, `storePath`, `repathChildren` and
-`refuseWhileItHasChildren`, from the main entry.
+`refuseWhileItHasChildren`, from the main entry. So does
+`writeQuietly({ collection, data, id, req })`, which writes fields to a
+document's row and its latest version without hooks or a new version, so a
+pending draft stays pending.
 
 ## Write posts
 
@@ -105,7 +108,8 @@ the same tags.
 The `redirects` integration installs Payload's
 [redirects plugin](https://payloadcms.com/docs/plugins/redirects) with:
 
-- 307 and 308 only
+- 307 and 308 only: a 308 rule is served as a permanent redirect, a 307 rule
+  as a temporary one
 - an `active` checkbox
 - an `origin`: `editor` or `automatic`
 

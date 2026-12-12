@@ -93,7 +93,7 @@ export interface PublicationEntryUntyped {
   part?: number | null
   provenance: 'authored' | 'extracted'
   pageRange?: string | null
-  access: 'public' | 'member' | 'restricted'
+  access?: ('public' | 'member' | 'restricted') | null
   createdBy?: {
     relationTo: 'users'
     value: number | string | UntypedDocument
@@ -130,7 +130,7 @@ export interface PublicationFileUntyped {
   kind: 'epub' | 'original'
   locale?: string | null
   contentHash?: string | null
-  access: 'public' | 'member' | 'restricted'
+  access?: ('public' | 'member' | 'restricted') | null
   createdBy?: {
     relationTo: 'users'
     value: number | string | UntypedDocument

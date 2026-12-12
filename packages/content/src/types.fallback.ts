@@ -212,18 +212,20 @@ export interface AlbumPhotoUntyped {
     note?: string | null
     by?: (number | string | null) | UntypedDocument
     at?: string | null
+    consentWording?: string | null
   }
+  confirmConsent?: boolean | null
   access: string
   albumAccess?: string | null
   createdBy?: {
     relationTo: 'users'
     value: number | string | UntypedDocument
   } | null
-  alt?: string | null
   updatedBy?: {
     relationTo: 'users'
     value: number | string | UntypedDocument
   } | null
+  alt?: string | null
   updatedAt: string
   createdAt: string
   url?: string | null

@@ -5,6 +5,7 @@ import { payloadFields } from '@pravahaone/payload-fields'
 import { withOverride } from '@pravahaone/shared/payload'
 
 import { published } from '../access'
+import { staffOnlyAuthorship } from '../authorship'
 import { contentSlugsOf } from '../options'
 import { CONTENT_SLUGS, type ContentSlugs } from '../slugs'
 import { translations } from '../translations'
@@ -48,10 +49,12 @@ export const RECORD_SLUGS = recordSlugsOf(CONTENT_SLUGS)
 /**
  * Anyone reads a published record, in the language the app falls back to
  * where the requested one has none yet (`published`); a draft is read by
- * whoever is signed in.
+ * whoever writes the records, and by nobody merely signed in.
  */
-const readPublishedOrSignedIn: Access = (args) =>
-  args.req.user ? true : published(args)
+const readPublishedOrWriter =
+  (write: Access): Access =>
+  async (args) =>
+    (await write(args)) === true ? true : published(args)
 
 /**
  * Every option with its default applied, once. Who writes has no default:
@@ -69,7 +72,7 @@ export const sanitizeOptions = (
   return {
     access: {
       create: options.access.create ?? options.access.write,
-      read: options.access.read ?? readPublishedOrSignedIn,
+      read: options.access.read ?? readPublishedOrWriter(options.access.write),
       write: options.access.write,
     },
     kinds: {
@@ -102,8 +105,7 @@ export const editorialRecords = definePlugin<EditorialRecordsOptions>({
   slug: EDITORIAL_RECORDS_SLUG,
   plugin: async ({ config, options }) => {
     const resolved = sanitizeOptions(options, contentSlugsOf(config))
-    config.collections = [
-      ...(config.collections ?? []),
+    const own = [
       await withOverride(
         'content',
         biographies(resolved),
@@ -129,6 +131,10 @@ export const editorialRecords = definePlugin<EditorialRecordsOptions>({
         quotes(resolved),
         resolved.overrides.quotes,
       ),
+    ]
+    config.collections = [
+      ...(config.collections ?? []),
+      ...own.map(staffOnlyAuthorship),
     ]
     // As Payload's plugins merge their strings: each language the app
     // enabled (none means `en`), English where one has none, the app's own

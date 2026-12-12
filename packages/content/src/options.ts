@@ -137,6 +137,15 @@ export type ContentOptions = {
       action: string,
     ) => Promise<{ ok: boolean; reason?: string }>
   }
+  /**
+   * Whether the plugin adds its collections, globals and fields and nothing
+   * that runs: no endpoint, start-up check, form mail or hook on another
+   * plugin's collection; of its tasks, only the deletion of form submissions
+   * past their keeping still runs. The database schema
+   * stays the same, so turning it on or off needs no migration.
+   * @default false
+   */
+  disabled?: boolean
   legal?: {
     /**
      * The site's privacy policy, what a legal text may promise and cover
@@ -197,6 +206,7 @@ export type ResolvedContentOptions = {
   albums: { staticDir?: string; transformer: boolean }
   byline: { posts: BylineMode }
   captcha: { verify: NonNullable<ContentOptions['captcha']>['verify'] }
+  disabled: boolean
   legal: { policy: LegalPolicy | undefined }
   map: BaseMap
   notify: ContentOptions['notify']
@@ -226,6 +236,7 @@ export const resolveContentOptions = (
   },
   byline: { posts: bylineMode(options.byline?.posts) },
   captcha: { verify: options.captcha?.verify },
+  disabled: options.disabled ?? false,
   legal: { policy: options.legal?.policy },
   map: resolveBaseMap(options.map),
   notify: options.notify ?? { legal: () => [] },

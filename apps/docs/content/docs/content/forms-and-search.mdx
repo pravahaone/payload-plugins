@@ -24,13 +24,18 @@ program posting to `/api/form-submissions` cannot skip it:
 
 | Guard                                                                                                                                                                                        | Refusal |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Answers (`submissionData`) that are not a list of `{ field, value }` | 400 |
 | A hidden field named `website`. A submission that fills it is refused                                                                                                                        | 400     |
 | A captcha for a visitor who is not signed in. The token comes in the `x-captcha-response` header, and `captcha.verify(token, 'form')` checks it. Without `captcha.verify`, there is no check | 403     |
-| At most 30 submissions to one form in ten minutes                                                                                                                                            | 429     |
+| At most 30 submissions to one form in ten minutes from one account, and 30 from all visitors who are not signed in together. On a form with `doNotRecordSender`, accounts count with the visitors                                                                                                                                            | 429     |
 
 The [Local API](https://payloadcms.com/docs/local-api/overview) is not
 guarded. `submitForm` in `./api` posts a form with the token and the hidden
 field.
+
+The limit is held under a lock on the form's row where the database opens a
+transaction. Where it opens none, forms still work, and a burst may pass the
+limit by a few.
 
 ### Who sent it
 
@@ -64,7 +69,8 @@ deletes older submissions once a day.
 A select option can carry an `answer`, shown as soon as it is chosen, with
 an `answerUrl` and `answerLinkLabel`. A form with `suggestPages` shows,
 under each long answer, up to three pages that may already answer it,
-through `GET /api/form-suggestions`.
+through `GET /api/form-suggestions`. The browser sends only the answer's
+six longest words, never the answer as written.
 
 ## Search the site
 
@@ -98,6 +104,13 @@ Two queries read the index, both in `./search`:
 - `paletteSearch`, behind `GET /api/quick-search`, matches a title or an
   address, five per collection. `quickSearch` in `./api` and
   `useQuickSearch` in `./client/react` call it.
+
+Author names are those of a document's published biographies, then its
+printed names. Renaming, unpublishing or deleting a biography queues the
+`contentSyncIndexedNames` job, which rewrites the entries that name it. Renaming
+or deleting a tag does the same for the entries that list it. A save that
+changes neither the name, the title nor the status queues nothing. Until
+your app runs its job queue, the entries keep the old name.
 
 Search matches with `like`, so it is not a full-text engine. A search in
 one language does not find a document written only in another.

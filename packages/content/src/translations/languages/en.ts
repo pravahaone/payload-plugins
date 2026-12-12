@@ -161,7 +161,12 @@ export const enTranslations = {
     'albums.photos.peopleOptions.minors': 'A child among them',
     'albums.photos.peopleOptions.none': 'Nobody',
     'albums.photos.plural': 'Album photos',
+    'albums.photos.consentDescription':
+      'Asked when a photo of a published album is approved or shown to more people, and kept with its review.',
+    'albums.photos.consentRequired':
+      'Confirm this before showing the photo in its published album.',
     'albums.photos.review': 'Review',
+    'albums.photos.reviewConsentWording': 'What was confirmed',
     'albums.photos.reviewAt': 'Reviewed at',
     'albums.photos.reviewBy': 'Reviewed by',
     'albums.photos.reviewNote': 'Note',

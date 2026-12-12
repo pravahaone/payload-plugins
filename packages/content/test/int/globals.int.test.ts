@@ -6,10 +6,9 @@ import config from '../../dev/payload.config'
 import { readGlobal } from '../../src/globals/read-global'
 
 /**
- * The site reads a global as a visitor does. The header goes whole to a
- * client component on every page, so a read that bypassed access would put
- * whatever it populated (the account of whoever last edited it, through
- * Payload's `updatedBy`) into every page a visitor loads.
+ * The site reads a global as a visitor does, so a read that bypassed
+ * access would put whatever it populated, such as the account of whoever
+ * last edited it, into every page a visitor loads.
  */
 
 let payload: Payload
@@ -24,7 +23,7 @@ afterAll(async () => {
 })
 
 describe('a global as the site reads it', () => {
-  it('names the header’s last editor by id, never by their account', async () => {
+  it('names the header’s last editor to nobody it is read for', async () => {
     const editor = await payload.create({
       collection: 'users',
       data: {
@@ -50,7 +49,7 @@ describe('a global as the site reads it', () => {
       updatedBy?: unknown
     }
 
-    expect(read.updatedBy).toEqual({ relationTo: 'users', value: editor.id })
-    expect(JSON.stringify(read)).not.toContain(editor.email)
+    expect(read.updatedBy).toBeUndefined()
+    expect(JSON.stringify(read)).not.toContain(String(editor.id))
   })
 })

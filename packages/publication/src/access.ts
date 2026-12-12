@@ -1,37 +1,26 @@
 import type { Access, Field, FieldAccess, PayloadRequest, Where } from 'payload'
 
-import { publishedWhere } from '@pravahaone/shared/payload'
+import {
+  isPublished,
+  permissionChecks,
+  publishedWhere,
+} from '@pravahaone/shared/payload'
 
 import { publicationOptions, type PublicationAccess } from './options'
+import { PUBLICATIONS_SLUG } from './slugs'
 import { tr } from './translations/labels'
 
 /** One of the permissions a site gives for the module. */
 type PermissionName = keyof PublicationAccess
 
-/**
- * Whether the site answers yes for the request's person to any of the
- * permissions, read from the request's own config. A permission answers at once:
- * a promise or a `Where` would read as yes, so either is refused.
- */
-const hasAnyPermission = (
-  req: Pick<PayloadRequest, 'payload' | 'user'>,
-  ...permissions: PermissionName[]
-): boolean => {
-  const { access } = publicationOptions(req.payload)
-  return permissions.some((name) => {
-    const answer: unknown = access[name]({ req })
-    if (typeof answer === 'boolean') return answer
-    throw new Error(
-      `publication: the permission \`${name}\` answered ${answer instanceof Promise ? 'a promise' : typeof answer}; a permission answers true or false at once.`,
-    )
-  })
-}
+const checks = permissionChecks<PermissionName>(
+  'publication',
+  (payload) => publicationOptions(payload).access,
+)
 
-/** Collection access by any of the permissions. */
-export const can =
-  (...permissions: PermissionName[]): Access =>
-  ({ req }) =>
-    hasAnyPermission(req, ...permissions)
+/** Whether the request's person holds any of the permissions, and access by them. */
+export const { can } = checks
+const { hasAnyPermission } = checks
 
 /** Anyone, signed in or not. */
 export const anyone: Access = () => true
@@ -90,14 +79,45 @@ export const readByAccessNoDrafts: Access = ({ req }) => {
   return wallOf(req)
 }
 
+/** What the site serves of a publication: its wall while published, else none, and its slug. */
+export type LiveWall = { access: null | string; slug: null | string }
+
 /**
- * The `access` field, editable on the publication only; its entries and
- * files copy it by hook, so the wall is one value wherever it is checked.
+ * The wall a publication puts on its entries and files: its own while it is
+ * published, and none while it is not, which no reader passes. Read from
+ * the publication's stored row, which a draft saved over a published
+ * publication leaves as it was.
+ */
+export const liveWallOf = async (
+  req: PayloadRequest,
+  id: number | string,
+): Promise<LiveWall> => {
+  const stored = (await req.payload.db.findOne({
+    collection: PUBLICATIONS_SLUG,
+    locale: 'all',
+    req,
+    where: { id: { equals: id } },
+  })) as {
+    _status?: unknown
+    access?: null | string
+    slug?: null | string
+  } | null
+  return {
+    access: isPublished(stored?._status) ? (stored?.access ?? null) : null,
+    slug: stored?.slug ?? null,
+  }
+}
+
+/**
+ * The `access` field, editable on the publication only. Its entries and
+ * files copy it (`copied: true`) at every save while it is published, so
+ * each is read by its own value.
  */
 export const accessField = ({ copied }: { copied: boolean }): Field => ({
   name: 'access',
   type: 'select',
-  required: true,
+  // A copy is empty while its publication is not published.
+  required: !copied,
   defaultValue: 'member',
   options: ACCESS_VALUES.map((value) => ({
     label: tr(`publication:access.${value}`),

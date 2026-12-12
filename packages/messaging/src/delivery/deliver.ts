@@ -43,6 +43,12 @@ type EmailAttachment = {
 /** One transactional message: the text part is what every message must have. */
 export type OutboundEmail = {
   attachments?: EmailAttachment[]
+  /** Hidden copies, a list split by commas. */
+  bcc?: string
+  /** Copies, a list split by commas. */
+  cc?: string
+  /** The sender, where it is not the app's (a form's own `emailFrom`). */
+  from?: string
   html?: string
   /**
    * Where a reply goes, when it is not the sender, such as the visitor a
@@ -92,7 +98,17 @@ export const deliverEmail = async (
  */
 export const sendEmailNow = async (
   payload: BasePayload,
-  { attachments, html, replyTo, subject, text, to }: OutboundEmail,
+  {
+    attachments,
+    bcc,
+    cc,
+    from,
+    html,
+    replyTo,
+    subject,
+    text,
+    to,
+  }: OutboundEmail,
 ): Promise<void> => {
   sinkMail(payload, { html, subject, text, to })
 
@@ -108,13 +124,17 @@ export const sendEmailNow = async (
 
   const message = {
     attachments,
+    ...(bcc ? { bcc } : {}),
+    ...(cc ? { cc } : {}),
+    ...(from ? { from } : {}),
     html,
     ...(replyTo ? { replyTo } : {}),
     subject,
     text,
     to,
   }
-  screened.add(message)
+  // Copies are screened with the sender, as any other message is.
+  if (!bcc && !cc) screened.add(message)
   await payload.sendEmail(message)
 }
 

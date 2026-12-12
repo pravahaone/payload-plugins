@@ -1,15 +1,22 @@
 import type {
   Block,
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
   CollectionConfig,
   CollectionSlug,
   Config,
   Field,
   GroupField,
+  PayloadRequest,
   RelationshipField,
   TextField,
+  TypeWithID,
 } from 'payload'
 
-import { contentSlugsOf } from '../../options'
+import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+
+import { LISTING_TAG } from '../../lib/listing-tag'
+import { contentOptions, contentSlugsOf } from '../../options'
 import { registerAfterPlugins } from '../../registry'
 import { tr } from '../../translations/labels'
 import { registerBlocks } from '../sets'
@@ -81,6 +88,65 @@ export const installListing = (config: Config): Block => {
   registerAfterPlugins(config, (config) => completeListing(block, config))
   return config.blocks?.find(({ slug }) => slug === block.slug) ?? block
 }
+
+const purgeListings = (req: PayloadRequest) => {
+  if (sideEffectsDisabled(req.context, 'disableRevalidate')) return
+  contentOptions(req.payload).revalidate?.tag(LISTING_TAG)
+}
+
+const purgeAfterChange: CollectionAfterChangeHook<TypeWithID> = ({
+  doc,
+  draft,
+  req,
+}) => {
+  // A draft is not listed, and an autosave would purge every few moments.
+  if (!draft) purgeListings(req)
+  return doc
+}
+
+const purgeAfterDelete: CollectionAfterDeleteHook<TypeWithID> = ({
+  doc,
+  req,
+}) => {
+  purgeListings(req)
+  return doc
+}
+
+/**
+ * Adds hooks to every listable collection that purge the listings' cache
+ * tag when one of its documents is saved or deleted, so a listing on a
+ * cached page, or in the header, shows a post as soon as it is published
+ * and drops it as soon as it is unpublished.
+ */
+const purgeListingsOnChange = (config: Config): void => {
+  const listed = new Set(listableOf(config).map((entry) => entry.collection))
+  config.collections = (config.collections ?? []).map((collection) =>
+    listed.has(collection.slug)
+      ? {
+          ...collection,
+          hooks: {
+            ...collection.hooks,
+            afterChange: [
+              ...(collection.hooks?.afterChange ?? []),
+              purgeAfterChange,
+            ],
+            afterDelete: [
+              ...(collection.hooks?.afterDelete ?? []),
+              purgeAfterDelete,
+            ],
+          },
+        }
+      : collection,
+  )
+}
+
+/**
+ * Adds the listings' cache purge to every listable collection once every
+ * plugin has run. Kept apart from the listing block, since it hooks
+ * collections the plugin does not own.
+ */
+export const purgeListingsAfterPlugins = (config: Config): void =>
+  registerAfterPlugins(config, purgeListingsOnChange)
 
 /**
  * A label as the registry select shows it: the panel's own translation

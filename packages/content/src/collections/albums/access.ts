@@ -9,6 +9,8 @@ import type {
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
+import { answered } from '@pravahaone/shared/payload'
+
 import { can, canFieldLevel, hasAnyPermission, published } from '../../access'
 import {
   REGISTRY_SELECT,
@@ -49,13 +51,12 @@ export const albumPhotosSlugOf = (req: Pick<PayloadRequest, 'payload'>) =>
 export const accessValuesPassedBeyondPublic = (req: Reader): string[] => {
   if (!req.user) return []
   const { access } = contentOptions(req.payload.config)
-  const inAudience = ({ key }: Audience): boolean => {
-    const answer: unknown = access.inAudience({ audience: key, req })
-    if (typeof answer === 'boolean') return answer
-    throw new Error(
-      `content: \`inAudience\` (${key}) answered ${answer instanceof Promise ? 'a promise' : typeof answer}; a permission answers true or false at once.`,
+  const inAudience = ({ key }: Audience): boolean =>
+    answered(
+      'content',
+      `\`inAudience\` (${key})`,
+      access.inAudience({ audience: key, req }),
     )
-  }
   return [
     'member',
     ...access

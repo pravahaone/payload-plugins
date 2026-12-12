@@ -1,10 +1,8 @@
 import type { Payload } from 'payload'
 
+import { suggestionWords } from '../lib/suggestion-words'
 import type { QuickSearchHit } from './config'
 import { indexSearch } from './index-search'
-
-/** The most words of a message that are looked up, the longest first. */
-const MOST_WORDS = 6
 
 /** The most pages offered. */
 const MOST_PAGES = 3
@@ -27,16 +25,7 @@ export const suggestPages = async ({
   payload: Payload
   text: string
 }): Promise<QuickSearchHit[]> => {
-  const words = [
-    ...new Set(
-      (text.toLocaleLowerCase(locale).match(/[\p{L}\p{N}]{4,}/gu) ?? []).slice(
-        0,
-        60,
-      ),
-    ),
-  ]
-    .sort((a, b) => b.length - a.length)
-    .slice(0, MOST_WORDS)
+  const words = suggestionWords(text, locale)
   if (words.length < 3) return []
 
   const found = await Promise.all(

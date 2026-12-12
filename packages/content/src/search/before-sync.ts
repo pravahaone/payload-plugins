@@ -1,6 +1,7 @@
 import type { BeforeSync, DocToSync } from '@payloadcms/plugin-search/types'
 
 import { idOf } from '@pravahaone/shared'
+import { publishedWhere } from '@pravahaone/shared/payload'
 
 import { bylineNames } from '../lib/format-byline'
 import { contentSlugsOf } from '../options'
@@ -67,19 +68,25 @@ export const beforeSyncWithSearch: BeforeSync = async ({
     tags: [],
   }
 
-  // The byline's names, never `authors`, who may edit: the biographies,
-  // fetched here since the sync reads at depth 0, then the printed names.
+  // The byline's names, never `authors`, who may edit: the biographies a
+  // visitor reads, published, fetched here since the sync reads at depth 0,
+  // then the printed names.
+  const biographies = slugOf(contentSlugsOf(payload), 'biographies')
   const linked =
     Array.isArray(byline) && byline.length > 0
       ? (
           await payload.find({
-            collection: slugOf(contentSlugsOf(payload), 'biographies'),
+            collection: biographies,
             depth: 0,
+            draft: false,
             limit: byline.length,
             pagination: false,
             select: { name: true } as never,
             where: {
-              id: { in: byline.flatMap((entry) => idOf(entry) ?? []) },
+              and: [
+                { id: { in: byline.flatMap((entry) => idOf(entry) ?? []) } },
+                publishedWhere(payload, biographies, req.locale),
+              ],
             },
             overrideAccess: true,
             // The sync's own transaction, so a biography saved with it is read.

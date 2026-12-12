@@ -16,6 +16,7 @@ import {
 } from '@pravahaone/shared/payload'
 
 import { canRecords, draftsOrPublished, publishGated } from './access'
+import { staffOnlyAuthorship } from './authorship'
 import { Banner } from './blocks/banner/config'
 import { callToActionBlock } from './blocks/call-to-action/config'
 import { Code } from './blocks/code/config'
@@ -23,7 +24,10 @@ import { contentBlock } from './blocks/content/config'
 import { documentsBlock } from './blocks/documents/config'
 import { formBlock } from './blocks/form/config'
 import { galleryBlock } from './blocks/gallery/config'
-import { installListing } from './blocks/listing/register'
+import {
+  installListing,
+  purgeListingsAfterPlugins,
+} from './blocks/listing/register'
 import { registerListable } from './blocks/listing/registry'
 import { mediaBlock } from './blocks/media/config'
 import { navPromoBlock } from './blocks/nav-promo/config'
@@ -186,8 +190,7 @@ export const contentPlugin = definePlugin<ContentOptions>({
       widenAddressedAfterPlugins(payloadConfig)
     }
     const { overrides } = resolved
-    payloadConfig.collections = [
-      ...(payloadConfig.collections ?? []),
+    const own = [
       await withOverride(
         'content',
         pages({
@@ -209,7 +212,10 @@ export const contentPlugin = definePlugin<ContentOptions>({
       await withOverride('content', tags(slugs), overrides.tags),
       await withOverride(
         'content',
-        legalDocuments(slugs, { policy: Boolean(resolved.legal.policy) }),
+        legalDocuments(slugs, {
+          disabled: resolved.disabled,
+          policy: Boolean(resolved.legal.policy),
+        }),
         overrides.legalDocuments,
       ),
       await withOverride('content', albums(slugs), overrides.albums),
@@ -219,30 +225,31 @@ export const contentPlugin = definePlugin<ContentOptions>({
         overrides.albumPhotos,
       ),
     ]
+    payloadConfig.collections = [
+      ...(payloadConfig.collections ?? []),
+      ...own.map(staffOnlyAuthorship),
+    ]
     // The `access` selects offer every audience, which the app finishes
     // declaring only once every plugin has run.
     if (under) registerAfterPlugins(payloadConfig, completeAccessOptions)
     else completeAccessOptions(payloadConfig)
     payloadConfig.globals = [
       ...(payloadConfig.globals ?? []),
-      header({
-        presets: PANEL_PRESETS,
-        slugs,
-        widgetBlocks: blocksOf(payloadConfig, 'panel', under, blocks),
-      }),
-      footer({
-        blocks: blocksOf(payloadConfig, 'footer', under, blocks),
-        slugs,
-      }),
+      staffOnlyAuthorship(
+        header({
+          presets: PANEL_PRESETS,
+          slugs,
+          widgetBlocks: blocksOf(payloadConfig, 'panel', under, blocks),
+        }),
+      ),
+      staffOnlyAuthorship(
+        footer({
+          blocks: blocksOf(payloadConfig, 'footer', under, blocks),
+          slugs,
+        }),
+      ),
     ]
-    payloadConfig.endpoints = [
-      ...(payloadConfig.endpoints ?? []),
-      quickSearchEndpoint,
-      formSuggestionsEndpoint,
-    ]
-
     if (under) registerWithModules(payloadConfig, slugs, records)
-    if (resolved.legal.policy) installLegalPolicy(payloadConfig)
     // The photos are re-encoded, which drops a phone's GPS with the rest
     // of their metadata, and get their variants; none would keep each as
     // uploaded.
@@ -258,6 +265,21 @@ export const contentPlugin = definePlugin<ContentOptions>({
         ],
       }
     }
+
+    if (resolved.legal.policy) {
+      installLegalPolicy(payloadConfig, { disabled: resolved.disabled })
+    }
+
+    // Above shapes the schema (fields from the registries, the photos'
+    // sizes, the task enum), which a disabled plugin keeps; below runs.
+    if (resolved.disabled) return payloadConfig
+
+    payloadConfig.endpoints = [
+      ...(payloadConfig.endpoints ?? []),
+      quickSearchEndpoint,
+      formSuggestionsEndpoint,
+    ]
+    if (under) purgeListingsAfterPlugins(payloadConfig)
     return payloadConfig
   },
 })

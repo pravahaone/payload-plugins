@@ -540,3 +540,47 @@ describe('the listing block', () => {
     ).rejects.toMatchObject({ status: 400 })
   })
 })
+
+describe('a listing on a cached page', () => {
+  it('is purged when a listable document is published, withdrawn or deleted, and not by a draft', async () => {
+    const { contentOptions } = await import('../../src/options')
+    const options = contentOptions(payload) as {
+      revalidate?: { path: (path: string) => void; tag: (tag: string) => void }
+    }
+    const before = options.revalidate
+    const tags: string[] = []
+    options.revalidate = { path: () => undefined, tag: (tag) => tags.push(tag) }
+    try {
+      const album = await payload.create({
+        collection: 'albums',
+        data: { access: 'member', title: 'Purged album' } as never,
+        overrideAccess: true,
+      })
+      tags.length = 0
+      await payload.update({
+        collection: 'albums',
+        data: { title: 'A draft' } as never,
+        draft: true,
+        id: album.id,
+        overrideAccess: true,
+      })
+      expect(tags).not.toContain('listing')
+      await payload.update({
+        collection: 'albums',
+        data: { _status: 'published' } as never,
+        id: album.id,
+        overrideAccess: true,
+      })
+      expect(tags).toContain('listing')
+      tags.length = 0
+      await payload.delete({
+        collection: 'albums',
+        id: album.id,
+        overrideAccess: true,
+      })
+      expect(tags).toContain('listing')
+    } finally {
+      options.revalidate = before
+    }
+  })
+})

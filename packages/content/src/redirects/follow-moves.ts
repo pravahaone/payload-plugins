@@ -8,7 +8,8 @@ import {
   type TypeWithID,
 } from 'payload'
 
-import { isPublished } from '../lib/published-status'
+import { isPublished } from '@pravahaone/shared/payload'
+
 import type { Moved } from '../tree/path'
 import {
   dropRulesTo,

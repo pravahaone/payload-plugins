@@ -59,7 +59,7 @@ export const createSitemap =
             ...(tracked ? { localeSyncedAt: true } : {}),
             updatedAt: true,
           } as never,
-          // A collection that does not publish says which of it is public.
+          // What a registration says is public beyond being published.
           ...(entry.publicWhere ? { where: entry.publicWhere } : {}),
         })
         for (const doc of docs as unknown as Record<string, unknown>[]) {

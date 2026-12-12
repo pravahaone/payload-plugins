@@ -2,6 +2,8 @@
 // albums, in the panel.
 import {
   APIError,
+  Forbidden,
+  ValidationError,
   type CollectionAfterChangeHook,
   type CollectionBeforeChangeHook,
   type CollectionBeforeDeleteHook,
@@ -10,8 +12,9 @@ import {
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
+import { isPublished } from '@pravahaone/shared/payload'
 
-import { isPublished } from '../../lib/published-status'
+import { hasAnyPermission } from '../../access'
 import type { Album, AlbumPhoto } from '../../types'
 import { albumPhotosSlugOf, albumsSlugOf } from './access'
 
@@ -96,6 +99,70 @@ export const stampReview: CollectionBeforeChangeHook<AlbumPhoto> = ({
     at: new Date().toISOString(),
     by: req.user?.id ?? null,
   }
+  return data
+}
+
+/**
+ * Returns how many readers an `access` value admits, widest first:
+ * `public`, `member`, an audience.
+ */
+const breadth = (access: unknown): number =>
+  access === 'public' ? 0 : access === 'member' ? 1 : 2
+
+/**
+ * Returns whether a photo's `access` now admits someone it did not: wider,
+ * or another audience.
+ */
+const widens = (before: unknown, after: unknown): boolean =>
+  before !== after && (breadth(after) < breadth(before) || breadth(after) === 2)
+
+/**
+ * Refuses to show a photo in a published album without `publishContent`
+ * and the consent the album asks at its publish: approving a photo, or
+ * showing an approved one to more people, while the album's stored row is
+ * published. The consent is kept with the review: who, when and the
+ * sentence. A write no person makes (a job, a seed) is not checked.
+ */
+export const publishShownPhoto: CollectionBeforeChangeHook<
+  AlbumPhoto & { confirmConsent?: boolean }
+> = async ({ collection, data, originalDoc, req }) => {
+  if (!req.user) return data
+  const status = data.review?.status ?? originalDoc?.review?.status
+  if (status !== 'approved') return data
+  const album = idOf(data.album) ?? idOf(originalDoc?.album)
+  // Shown before only in this album: a move into another is a publish there.
+  const wasShown =
+    originalDoc?.review?.status === 'approved' &&
+    idOf(originalDoc.album) === album
+  if (
+    wasShown &&
+    !widens(originalDoc?.access, data.access ?? originalDoc?.access)
+  ) {
+    return data
+  }
+  if (!album || (await liveAccessOf(req, album)) === null) return data
+  if (!hasAnyPermission(req, 'publishContent')) throw new Forbidden(req.t)
+  if (data.confirmConsent !== true) {
+    throw new ValidationError(
+      {
+        collection: collection.slug,
+        errors: [
+          {
+            message: req.t('content:albums.photos.consentRequired' as never),
+            path: 'confirmConsent',
+          },
+        ],
+      },
+      req.t,
+    )
+  }
+  data.review = {
+    ...originalDoc?.review,
+    ...data.review,
+    at: new Date().toISOString(),
+    by: req.user.id,
+    consentWording: req.t('content:albums.consent.wording' as never),
+  } as typeof data.review
   return data
 }
 

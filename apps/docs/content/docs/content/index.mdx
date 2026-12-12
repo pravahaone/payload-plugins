@@ -143,6 +143,14 @@ lists what other plugins registered. [Location](/docs/location) works with
 either, or without content. [Publication](/docs/publication) needs at least
 `contentPlugin` and a biographies collection.
 
+With `disabled: true`, the plugin adds its collections, globals and fields
+and nothing that runs: no endpoints, start-up check, form mail or hooks on
+other plugins' collections. Its two tasks stay registered, since the jobs
+collection's schema names them; the legal refresh does nothing, and form
+submissions past their keeping are still deleted. `searchIndex` and `seo`
+then add only their collection and strings. The database schema stays the
+same, so turning it on or off needs no migration.
+
 ### Use your own slugs
 
 If your collections are not under the default slugs, pass `slugs`, for
@@ -201,13 +209,14 @@ and uses the `access` it is given.
 
 ## Jobs
 
-| Task                              | When               | Installed by   |
-| --------------------------------- | ------------------ | -------------- |
-| `contentDeleteExpiredSubmissions` | Daily at 03:30     | `formBuilder`  |
-| `contentRefreshLegalDocuments`    | Hourly, at 20 past | `legal.policy` |
+| Task                              | When                                  | Installed by   |
+| --------------------------------- | ------------------------------------- | -------------- |
+| `contentDeleteExpiredSubmissions` | Daily at 03:30                        | `formBuilder`  |
+| `contentRefreshLegalDocuments`    | Hourly, at 20 past                    | `legal.policy` |
+| `contentSyncIndexedNames`         | A biography or tag renamed or deleted | `searchIndex`  |
 
-Both are on the `default` queue. Payload runs them only when your app runs
-its [job queue](https://payloadcms.com/docs/jobs-queue/overview): call
+All three are on the `default` queue. Payload runs them only when your app
+runs its [job queue](https://payloadcms.com/docs/jobs-queue/overview): call
 `GET /api/payload-jobs/run` on a schedule, with `jobs.access.run` set so
 the scheduled call is allowed.
 
