@@ -1,6 +1,7 @@
 {
   "publication": {
     "title": "Publications",
+    "titlePage": "Publications, page {page}",
     "intro": "Publications to read here or take with you.",
     "empty": "Nothing to read here yet.",
     "contents": "Contents",

@@ -17,6 +17,7 @@ const book = (): EpubBook => ({
       body: richTextToXhtml(SAMPLE_BODY),
       depth: 0,
       id: '1',
+      sections: [{ id: 'opening', title: 'Opening' }],
       title: 'Part one',
     },
     {
@@ -116,6 +117,13 @@ describe('buildEpub', () => {
     }
     expect(nav).toContain('Chapter 1 &amp; more')
     expect(nav.match(/<ol>/g)).toHaveLength(3)
+  })
+
+  it('lists a chapter’s sections in the navigation, before its child chapters', () => {
+    const nav = strFromU8(files['OEBPS/nav.xhtml']!)
+    expect(nav).toContain(
+      '<li><a href="chapter-001.xhtml">Part one</a><ol><li><a href="chapter-001.xhtml#opening">Opening</a></li><li><a href="chapter-002.xhtml">',
+    )
     expect(strFromU8(files['OEBPS/chapter-002.xhtml']!)).toContain(
       '<p class="byline">By C.</p>',
     )

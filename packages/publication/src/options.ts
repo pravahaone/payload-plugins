@@ -219,6 +219,10 @@ const epubLocalesFor = (
     : siteLocales
 }
 
+/** Whether the entries of a publication of `kind` are numbered: what its kind says. */
+export const numberedKind = (payload: Payload, kind: string): boolean =>
+  Boolean(publicationKindOf(publicationOptions(payload).kinds, kind)?.numbered)
+
 /** What of a publication decides whether, and in which languages, its ePub is made. */
 export type EpubSubject = {
   _status?: null | string

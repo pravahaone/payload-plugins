@@ -5,6 +5,7 @@ export {
 } from './plugin'
 export {
   epubLocalesOf,
+  numberedKind,
   publicationOptions,
   type Permission,
   type PublicationAccess,

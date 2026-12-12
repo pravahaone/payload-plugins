@@ -126,9 +126,15 @@ cannot move to another publication. Moving an entry updates its
 children's paths without saving them again, so a pending draft is never
 published by the move.
 
+Payload saves a new order as a draft for an entry that has a pending
+draft. The admin panel shows the new order at once, and the site shows it
+when that entry is published.
+
 An entry's address is the same in every language: its `slug` and `path`
-are not localized. A link to an entry in a rich text goes to that address,
-and in the ePub to the entry's chapter.
+are not localized. This is kept on purpose. Localizing them later would
+move every stored address, so every link to an entry would break. A link to
+an entry in a rich text goes to that address, and in the ePub to the
+entry's chapter.
 
 An entry has a `standfirst`, a body with headings down to `h4`, a byline,
 a `series` and `part`, a `provenance` and a `pageRange`. A `series` is a
@@ -159,6 +165,16 @@ stored.
   longer listed is refused on its next save. A draft is not checked.
 - An empty list stops the app at start-up.
 
+A kind with `numbered: true` numbers its entries from their place in the
+contents: `1`, `2` at the top, `1.1`, `1.2` beneath the first. The numbers
+are drawn in the ePub, and your reader pages draw them with
+`numberedKind` and `entryNumbers`. Nothing is stored, so a moved entry is
+numbered again at once. Kinds are not numbered by default.
+
+```ts
+kinds: [...PUBLICATION_KINDS, { label: 'Book', numbered: true, value: 'book' }]
+```
+
 ## Offer an ePub
 
 When a publication or one of its entries is published, the plugin queues
@@ -171,7 +187,8 @@ start-up.
 
 The job renders the published entries in tree order with Payload's
 `convertLexicalToHTML`, embeds the images, and stores the file with its
-publication's `access`. One run per publication and language goes at a
+publication's `access`. The book's contents list each chapter and, under
+it, the chapter's `h2` headings. One run per publication and language goes at a
 time, and a newer one replaces a pending one. The ePub embeds no fonts.
 
 After an entry changes, the publication is marked `epubStale` and its
@@ -202,14 +219,23 @@ your route read from the request. They read published versions and apply
 
 | Reader             | What it returns                                                                                     |
 | ------------------ | --------------------------------------------------------------------------------------------------- |
-| `readPublications` | The publications the user may read, newest first                                                    |
+| `readPublications` | One page of the publications the user may read, newest first, with `page` and `totalPages`         |
 | `readPublication`  | One publication                                                                                     |
 | `readEntries`      | A publication's entries as a tree                                                                   |
 | `readEntry`        | One entry, by path                                                                                  |
 | `neighbors`       | The entries before and after a path, from the tree `readEntries` returns                            |
 | `ancestors`        | An entry's parents, root first, from the same tree                                                  |
+| `readSeries`       | One series, by slug                                                                                 |
 | `readSeriesParts`  | The parts of a series the user may read, in order                                                   |
 | `readDownload`     | The original, or the ePub in the reader's language, else the default one. Nothing while it is stale |
+
+A series page goes at `<basePath>/series/<slug>`, and the further pages of
+the publications list at `<basePath>/page/<n>`. No publication may take
+the slug `series` (`SERIES_SEGMENT`) or `page` (`PAGE_SEGMENT`), so those
+addresses never belong to a publication.
+
+`childrenOf` gives the entries beneath an entry, from the tree
+`readEntries` returns, for an entry that has no text of its own.
 
 Heading anchors come from the heading text (content's `headingText` and
 `headingAnchors`), so the page, its table of contents and the ePub agree. The plugin adds
@@ -238,8 +264,8 @@ Each import is under `@pravahaone/payload-publication`.
 
 | Import                                                     | Runs in | Holds                                                                                                                                                         |
 | ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.`                                                        | server  | `publicationPlugin`, `publicationOptions`, `epubLocalesOf`, `PUBLICATION_KINDS`, `ACCESS_VALUES`, `PROVENANCE`, `FILE_KINDS`, `GENERATE_EPUB_TASK`, the slugs |
-| `/lib`                                                     | either  | `buildEpub`, `richTextToXhtml`, `extractHeadings`, `entryTree`, `flattenTree`, `publicationPath`                                                              |
+| `.`                                                        | server  | `publicationPlugin`, `publicationOptions`, `epubLocalesOf`, `numberedKind`, `PUBLICATION_KINDS`, `ACCESS_VALUES`, `PROVENANCE`, `FILE_KINDS`, `GENERATE_EPUB_TASK`, the slugs |
+| `/lib`                                                     | either  | `buildEpub`, `richTextToXhtml`, `extractHeadings`, `entryTree`, `flattenTree`, `childrenOf`, `entryNumbers`, `publicationPath`, `SERIES_SEGMENT`                                                              |
 | `/messages`                                                | either  | `publicationMessages(locale)`, the page strings for next-intl                                                                                                 |
 | `/options`                                                 | server  | `publicationOptions` and the option types, without the rest of the plugin                                                                                     |
 | `/roles`                                                   | either  | `PUBLICATION_PERMISSIONS`, a capability name for each permission                                                                                              |

@@ -38,3 +38,34 @@ export const flattenTree = (
     { depth, entry: node.entry },
     ...flattenTree(node.children, depth + 1),
   ])
+
+/**
+ * Each entry's number from its place in the tree, by id: `1`, `2` at the
+ * root, `1.1`, `1.2` beneath the first.
+ */
+export const entryNumbers = (
+  nodes: readonly EntryNode[],
+  prefix = '',
+): Map<string, string> =>
+  new Map(
+    nodes.flatMap((node, index) => {
+      const number = `${prefix}${index + 1}`
+      return [
+        [String(node.entry.id), number] as const,
+        ...entryNumbers(node.children, `${number}.`),
+      ]
+    }),
+  )
+
+/** The entries directly beneath the entry at `path`, each with its own. */
+export const childrenOf = (
+  nodes: readonly EntryNode[],
+  path: string,
+): EntryNode[] => {
+  for (const node of nodes) {
+    if (node.entry.path === path) return node.children
+    const found = childrenOf(node.children, path)
+    if (found.length > 0) return found
+  }
+  return []
+}

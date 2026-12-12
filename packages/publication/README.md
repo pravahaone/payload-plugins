@@ -81,7 +81,7 @@ nothing from the environment.
 | Option                                                                                                           | Type                                   | Default                           | Description                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `access.managePublications`, `.managePublicationFiles`, `.deletePublicationFiles`, `.readRestrictedPublications` | `({ req }) => boolean`                 | required                          | Who does the staff work, and who reads restricted publications. Each one is described in [Decide who may read a publication](https://pravahaone.github.io/payload-plugins/docs/publication#decide-who-may-read-a-publication). A Pravaha site passes `fromRoles(PUBLICATION_PERMISSIONS)`. |
-| `kinds`                                                                                                          | `PublicationKind[]`                    | `PUBLICATION_KINDS`: `periodical` | The kinds a publication can be, each `{ label, value }`. Replaces the plugin's list. The first is the default for a new publication.                                                                                                                                                       |
+| `kinds`                                                                                                          | `PublicationKind[]`                    | `PUBLICATION_KINDS`: `periodical` | The kinds a publication can be, each `{ label, value }`, with `numbered: true` to number its entries (`1`, `1.1`). Replaces the plugin's list. The first is the default for a new publication.                                                                                             |
 | `epub`                                                                                                           | `Record<kind, boolean \| { locales }>` | every kind, every language        | Which kinds get a generated ePub, by kind `value`: `true` for every language, `false` for none, `{ locales: ['en'] }` for some. A key that names no kind stops the app at start-up.                                                                                                        |
 | `byline.publications`, `byline.entries`                                                                          | `'linked' \| 'printed' \| 'mixed'`     | `'linked'`                        | How authors are credited: `linked` to biographies (`byline`), `printed` as typed names (`printedByline`), or `mixed`, both. With both set to `printed`, your app needs no biographies collection.                                                                                          |
 | `basePath`                                                                                                       | `string`                               | `/publications`                   | The path your reader pages are under. Search results and listings link to it.                                                                                                                                                                                                              |
@@ -139,7 +139,14 @@ Payload `4.0.0-beta.13`. The peer range is
   reader, its contents, navigation and download link.
 - The ePub embeds no fonts. It uses the reading app's.
 - After an entry changes, the publication's ePub is withheld until the
-  next one is generated.
+  next one is generated. An entry moved to another publication does this
+  to both publications.
+- An entry has one address in every language: its `slug` and `path` are
+  not localized. Localizing them later would move every stored address.
+- No publication may take the slug `series` or `page`: the series pages and
+  the further pages of the publications list use them.
+- For an entry with a pending draft, a new order reaches the site when that
+  entry is published.
 
 ## Documentation
 

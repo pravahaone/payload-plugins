@@ -6,5 +6,11 @@
 export { buildEpub } from '../epub/build'
 export { richTextToXhtml } from '../epub/html'
 export { extractHeadings, type Heading } from './headings'
-export { publicationPath } from './paths'
-export { entryTree, flattenTree, type EntryNode } from './tree'
+export { PAGE_SEGMENT, publicationPath, SERIES_SEGMENT } from './paths'
+export {
+  childrenOf,
+  entryNumbers,
+  entryTree,
+  flattenTree,
+  type EntryNode,
+} from './tree'

@@ -1,6 +1,7 @@
 {
   "publication": {
     "title": "Publicaciones",
+    "titlePage": "Publicaciones, página {page}",
     "intro": "Publicaciones para leer aquí o llevar contigo.",
     "empty": "Todavía no hay nada que leer aquí.",
     "contents": "Contenido",

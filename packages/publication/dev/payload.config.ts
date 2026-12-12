@@ -11,7 +11,11 @@ import {
   type ContentAccess,
 } from '@pravahaone/payload-content'
 
-import { publicationPlugin, type PublicationAccess } from '../src'
+import {
+  PUBLICATION_KINDS,
+  publicationPlugin,
+  type PublicationAccess,
+} from '../src'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -131,6 +135,10 @@ export default buildConfig({
       // Both kinds of name, so the types carry both fields.
       byline: { entries: 'mixed', publications: 'mixed' },
       files: { staticDir: path.resolve(dirname, 'files') },
+      kinds: [
+        ...PUBLICATION_KINDS,
+        { label: 'Book', numbered: true, value: 'book' },
+      ],
     }),
     searchIndex,
   ],

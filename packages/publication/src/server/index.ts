@@ -12,5 +12,6 @@ export {
   readEntry,
   readPublication,
   readPublications,
+  readSeries,
   readSeriesParts,
 } from './read'

@@ -10,6 +10,8 @@ export type EpubChapter = {
   depth: number
   id: string
   title: string
+  /** The chapter's sections for the contents: its h2 headings, by anchor. */
+  sections?: readonly { id: string; title: string }[]
   /** The author line, when the chapter has one. */
   byline?: string
 }
@@ -64,32 +66,36 @@ ${body}
 
 /**
  * The navigation document: the chapters as a nested list, which readers
- * show as the table of contents. Depth comes from the entries' tree.
+ * show as the table of contents. Depth comes from the entries' tree; under
+ * each chapter come its sections, then its child chapters, in one list.
  */
 const navigation = (book: EpubBook): string => {
-  let html = ''
-  let depth = -1
-  book.chapters.forEach((chapter, index) => {
-    while (depth < chapter.depth) {
-      html += '<ol>'
-      depth += 1
+  const { chapters } = book
+  let index = 0
+  const items = (depth: number): string => {
+    let html = ''
+    while (index < chapters.length && chapters[index]!.depth >= depth) {
+      const at = index++
+      const chapter = chapters[at]!
+      const inner =
+        (chapter.sections ?? [])
+          .map(
+            (section) =>
+              `<li><a href="${chapterFile(at)}#${escapeXml(section.id)}">${escapeXml(section.title)}</a></li>`,
+          )
+          .join('') +
+        (index < chapters.length && chapters[index]!.depth > depth
+          ? items(depth + 1)
+          : '')
+      html += `<li><a href="${chapterFile(at)}">${escapeXml(chapter.title)}</a>${inner ? `<ol>${inner}</ol>` : ''}</li>`
     }
-    while (depth > chapter.depth) {
-      html += '</li></ol>'
-      depth -= 1
-    }
-    if (index > 0 && depth === chapter.depth && !html.endsWith('<ol>'))
-      html += '</li>'
-    html += `<li><a href="${chapterFile(index)}">${escapeXml(chapter.title)}</a>`
-  })
-  while (depth >= 0) {
-    html += '</li></ol>'
-    depth -= 1
+    return html
   }
+  const list = items(0)
   return xhtmlDocument(
     book.language,
     book.title,
-    `<nav epub:type="toc" id="toc"><h1>${escapeXml(book.title)}</h1>${html}</nav>`,
+    `<nav epub:type="toc" id="toc"><h1>${escapeXml(book.title)}</h1>${list ? `<ol>${list}</ol>` : ''}</nav>`,
   )
 }
 

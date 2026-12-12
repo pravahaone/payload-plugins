@@ -20,6 +20,8 @@ export const enTranslations = {
     printedBylineDescription:
       'For an author who has no biography: the name as it is printed, after any biographies above.',
     kindUnknown: 'No kind called “{{kind}}” is offered.',
+    slugReserved:
+      'The slug “{{slug}}” is used in the addresses of other pages. Choose another slug.',
     'kinds.periodical': 'Periodical',
     'publications.authorsDescription':
       'Who may edit the whole publication. Not the byline: a reader sees the biographies above.',

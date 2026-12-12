@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { getPayload, type Payload } from 'payload'
@@ -15,7 +15,13 @@ import config from '../../dev/payload.config'
 import { ACCESS_VALUES } from '../../src/access'
 import { extractHeadings } from '../../src/lib/headings'
 import { flattenTree } from '../../src/lib/tree'
-import { readEntries } from '../../src/server/read'
+import {
+  readDownload,
+  readEntries,
+  readPublications,
+  readSeries,
+  readSeriesParts,
+} from '../../src/server/read'
 import { body, heading, paragraph } from '../fixtures'
 
 /**
@@ -432,6 +438,146 @@ describe('entries', () => {
   })
 })
 
+describe('series', () => {
+  it('keeps the slug of the series pages from any publication', async () => {
+    await expect(
+      payload.create({
+        collection: 'publications',
+        data: {
+          access: 'public',
+          kind: 'periodical',
+          title: 'Series',
+        } as never,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      data: {
+        errors: [
+          {
+            message: expect.stringMatching(/addresses of other pages/),
+            path: 'slug',
+          },
+        ],
+      },
+    })
+  })
+
+  it('reads a series by its slug', async () => {
+    const series = await payload.create({
+      collection: 'series',
+      data: { slug: `letters-${stamp}`, title: 'Letters' } as never,
+      overrideAccess: true,
+    })
+    const reader = { locale: 'en', payload, user: null }
+    expect((await readSeries(reader, `letters-${stamp}`))?.id).toBe(series.id)
+    expect(await readSeries(reader, `nothing-${stamp}`)).toBeNull()
+  })
+})
+
+describe('the archive', () => {
+  it('keeps the slug of its further pages from any publication', async () => {
+    await expect(
+      payload.create({
+        collection: 'publications',
+        data: {
+          access: 'public',
+          kind: 'periodical',
+          slug: 'page',
+          title: 'Page',
+        } as never,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      data: {
+        errors: [
+          {
+            message: expect.stringMatching(/“page” is used/),
+            path: 'slug',
+          },
+        ],
+      },
+    })
+  })
+
+  it('reaches every issue of a long run, the oldest included', async () => {
+    const ids: (number | string)[] = []
+    for (let issue = 0; issue < 101; issue += 1) {
+      const publication = await payload.create({
+        collection: 'publications',
+        // Nothing to generate: the archive reads the publications only.
+        context: { disableSideEffects: true },
+        data: {
+          _status: 'published',
+          access: 'public',
+          kind: 'book',
+          publishedOn: new Date(Date.UTC(2000, 0, 1 + issue)).toISOString(),
+          slug: `issue-${issue}-${stamp}`,
+          title: `Issue ${issue}`,
+        } as never,
+        overrideAccess: true,
+      })
+      ids.push(publication.id)
+    }
+    const reader = { locale: 'en', payload, user: null }
+    const first = await readPublications(reader, { kind: 'book' })
+    expect(first).toMatchObject({ page: 1, totalDocs: 101, totalPages: 9 })
+    expect(first.docs[0]?.id).toBe(ids[100])
+
+    const read: (number | string)[] = []
+    for (let page = 1; page <= first.totalPages; page += 1) {
+      const { docs } = await readPublications(reader, { kind: 'book', page })
+      read.push(...docs.map((publication) => publication.id))
+    }
+    // Newest first, each issue once.
+    expect(read).toEqual([...ids].reverse())
+    const past = await readPublications(reader, { kind: 'book', page: 10 })
+    expect(past.docs).toEqual([])
+  })
+
+  it('reads every part of a long series, the last included', async () => {
+    const quiet = { disableSideEffects: true }
+    const series = await payload.create({
+      collection: 'series',
+      data: { slug: `column-${stamp}`, title: 'Column' } as never,
+      overrideAccess: true,
+    })
+    const publication = await payload.create({
+      collection: 'publications',
+      context: quiet,
+      data: {
+        _status: 'published',
+        access: 'public',
+        kind: 'periodical',
+        slug: `columns-${stamp}`,
+        title: 'Columns',
+      } as never,
+      overrideAccess: true,
+    })
+    for (let part = 1; part <= 101; part += 1) {
+      await payload.create({
+        collection: 'publication-entries',
+        context: quiet,
+        data: {
+          _status: 'published',
+          part,
+          publication: publication.id,
+          series: series.id,
+          slug: `part-${part}`,
+          title: `Part ${part}`,
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    const parts = await readSeriesParts(
+      { locale: 'en', payload, user: null },
+      series.id,
+    )
+    expect(parts.map((entry) => entry.part)).toEqual(
+      Array.from({ length: 101 }, (_, at) => at + 1),
+    )
+  })
+})
+
 describe('search', () => {
   it('finds an entry at its address within its publication, in the palette and on the search page', async () => {
     const { indexSearch, paletteSearch } =
@@ -536,14 +682,31 @@ describe('the ePub', () => {
       .join('')
     expect(xml).toContain('>Editorial Board</dc:creator>')
     expect(xml).toContain('<p class="byline">Guest Writer</p>')
+    // The contents go down to each chapter's h2 headings.
+    expect(xml).toContain('<a href="chapter-001.xhtml#lead">Lead</a>')
+    // The book is named by the site, not by the platform.
+    expect(xml).not.toContain('urn:pravaha')
+    expect(xml).toContain(
+      `http://localhost:3000/publications/${String(publication.id)}/`,
+    )
 
     const generated = await payload.findByID({
       collection: 'publications',
       id: publication.id,
       overrideAccess: true,
     })
-    expect(generated.epubStale).toBe(false)
     expect(generated.epubGeneratedAt).toBeTruthy()
+    const offered = () =>
+      payload
+        .findByID({
+          collection: 'publications',
+          id: publication.id,
+          overrideAccess: true,
+        })
+        .then((read) =>
+          readDownload({ locale: 'en', payload, user: null }, read as never),
+        )
+    expect(await offered()).toBeTruthy()
 
     // An entry change marks the publication stale until the next generation.
     await payload.create({
@@ -556,20 +719,10 @@ describe('the ePub', () => {
       } as never,
       overrideAccess: true,
     })
-    const stale = await payload.findByID({
-      collection: 'publications',
-      id: publication.id,
-      overrideAccess: true,
-    })
-    expect(stale.epubStale).toBe(true)
+    expect(await offered()).toBeNull()
 
     await runAllJobs()
-    const fresh = await payload.findByID({
-      collection: 'publications',
-      id: publication.id,
-      overrideAccess: true,
-    })
-    expect(fresh.epubStale).toBe(false)
+    expect(await offered()).toBeTruthy()
     const again = await payload.find({
       collection: 'publication-files',
       where: {
@@ -585,7 +738,7 @@ describe('the ePub', () => {
       files.docs.map((file) => file.id),
     )
 
-    // Its files are not deleted with it, and the refusal says so.
+    // Its entries are not deleted with it, and the refusal says so.
     await expect(
       payload.delete({
         collection: 'publications',
@@ -593,9 +746,466 @@ describe('the ePub', () => {
         overrideAccess: true,
       }),
     ).rejects.toMatchObject({
-      message: expect.stringMatching(/files \(2\)/),
+      message: expect.stringMatching(/entries \(2\)/),
       status: 409,
     })
+  })
+})
+
+describe('the ePub, while editors work', () => {
+  const epubFiles = (publicationId: number | string) =>
+    payload.find({
+      collection: 'publication-files',
+      overrideAccess: true,
+      where: {
+        and: [
+          { publication: { equals: publicationId } },
+          { kind: { equals: 'epub' } },
+        ],
+      },
+    })
+  const queuedFor = async (publicationId: number | string) =>
+    (
+      await payload.find({
+        collection: 'payload-jobs',
+        depth: 0,
+        limit: 0,
+        overrideAccess: true,
+        where: {
+          and: [
+            { taskSlug: { equals: 'publicationGenerateEpub' } },
+            { 'input.publicationId': { equals: String(publicationId) } },
+            { completedAt: { exists: false } },
+          ],
+        },
+      })
+    ).totalDocs
+  let counter = 0
+  const book = async () => {
+    counter += 1
+    const publication = await payload.create({
+      collection: 'publications',
+      data: {
+        _status: 'published',
+        access: 'public',
+        kind: 'periodical',
+        slug: `working-${stamp}-${counter}`,
+        summary: 'As published.',
+        title: 'Working',
+      } as never,
+      overrideAccess: true,
+    })
+    const chapter = await payload.create({
+      collection: 'publication-entries',
+      data: {
+        _status: 'published',
+        publication: publication.id,
+        slug: 'one',
+        title: 'One',
+      } as never,
+      overrideAccess: true,
+    })
+    await runAllJobs()
+    return { chapter, publication }
+  }
+
+  it('leaves a live publication and its pending draft as they were when a chapter is published', async () => {
+    const { publication } = await book()
+    await payload.update({
+      collection: 'publications',
+      id: publication.id,
+      data: { summary: 'A pending change.' } as never,
+      draft: true,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'publication-entries',
+      data: {
+        _status: 'published',
+        publication: publication.id,
+        slug: 'two',
+        title: 'Two',
+      } as never,
+      overrideAccess: true,
+    })
+    await runAllJobs()
+    const live = await payload.find({
+      collection: 'publications',
+      overrideAccess: false,
+      where: { id: { equals: publication.id } },
+    })
+    expect(live.docs.map((doc) => doc.summary)).toEqual(['As published.'])
+    const draft = await payload.findByID({
+      collection: 'publications',
+      draft: true,
+      id: publication.id,
+      overrideAccess: true,
+    })
+    expect(draft.summary).toBe('A pending change.')
+    expect(draft._status).toBe('draft')
+  })
+
+  it('rebuilds the book when a chapter is unpublished or deleted', async () => {
+    const { chapter, publication } = await book()
+    await payload.update({
+      collection: 'publication-entries',
+      id: chapter.id,
+      data: { _status: 'draft' } as never,
+      overrideAccess: true,
+    })
+    expect(await queuedFor(publication.id)).toBeGreaterThan(0)
+    await runAllJobs()
+    const second = await payload.create({
+      collection: 'publication-entries',
+      data: {
+        _status: 'published',
+        publication: publication.id,
+        slug: 'withdrawn',
+        title: 'Withdrawn',
+      } as never,
+      overrideAccess: true,
+    })
+    await runAllJobs()
+    await payload.delete({
+      collection: 'publication-entries',
+      id: second.id,
+      overrideAccess: true,
+    })
+    expect(await queuedFor(publication.id)).toBeGreaterThan(0)
+  })
+
+  /** The text of a publication's current ePub in English, or '' when it has none. */
+  const bookText = async (publicationId: number | string) => {
+    const [file] = (
+      await payload.find({
+        collection: 'publication-files',
+        overrideAccess: true,
+        sort: '-createdAt',
+        where: {
+          and: [
+            { publication: { equals: publicationId } },
+            { kind: { equals: 'epub' } },
+            { locale: { equals: 'en' } },
+          ],
+        },
+      })
+    ).docs
+    if (!file) return ''
+    const { staticDir } = payload.collections['publication-files']!.config
+      .upload as { staticDir: string }
+    return Object.values(
+      unzipSync(readFileSync(path.join(staticDir, file.filename!))),
+    )
+      .map((bytes) => strFromU8(bytes))
+      .join('')
+  }
+  const offered = async (publicationId: number | string) =>
+    readDownload(
+      { locale: 'en', payload, user: null },
+      (await payload.findByID({
+        collection: 'publications',
+        id: publicationId,
+        overrideAccess: true,
+      })) as never,
+    )
+  /** Two built books, the first with a chapter titled `title` to move. */
+  const twoBooks = async (title: string) => {
+    const { publication: from } = await book()
+    const { publication: to } = await book()
+    const chapter = await payload.create({
+      collection: 'publication-entries',
+      data: {
+        _status: 'published',
+        publication: from.id,
+        slug: 'moved',
+        title,
+      } as never,
+      overrideAccess: true,
+    })
+    await runAllJobs()
+    expect(await bookText(from.id)).toContain(title)
+    expect(await bookText(to.id)).not.toContain(title)
+    return { chapter, from, to }
+  }
+  const expectMoved = async (
+    title: string,
+    from: { id: number | string },
+    to: { id: number | string },
+  ) => {
+    expect(await queuedFor(from.id)).toBeGreaterThan(0)
+    expect(await offered(from.id)).toBeNull()
+    await runAllJobs()
+    expect(await bookText(from.id)).not.toContain(title)
+    expect(await bookText(to.id)).toContain(title)
+    expect(await offered(from.id)).toBeTruthy()
+  }
+
+  it('takes a chapter moved to another publication out of the old book and into the new one', async () => {
+    const title = 'Moved At Once'
+    const { chapter, from, to } = await twoBooks(title)
+    await payload.update({
+      collection: 'publication-entries',
+      id: chapter.id,
+      data: { publication: to.id } as never,
+      overrideAccess: true,
+    })
+    await expectMoved(title, from, to)
+  })
+
+  it('takes a chapter out of the old book when its move is saved as a draft and then published', async () => {
+    const title = 'Moved In Two Steps'
+    const { chapter, from, to } = await twoBooks(title)
+    await payload.update({
+      collection: 'publication-entries',
+      id: chapter.id,
+      data: { publication: to.id } as never,
+      draft: true,
+      overrideAccess: true,
+    })
+    // The draft changes no book.
+    expect(await queuedFor(from.id)).toBe(0)
+    await payload.update({
+      collection: 'publication-entries',
+      id: chapter.id,
+      data: { _status: 'published' } as never,
+      overrideAccess: true,
+    })
+    await expectMoved(title, from, to)
+  })
+
+  it('rebuilds the book when a chapter with a pending draft is unpublished', async () => {
+    const { chapter, publication } = await book()
+    await payload.update({
+      collection: 'publication-entries',
+      id: chapter.id,
+      data: { title: 'One, revised' } as never,
+      draft: true,
+      overrideAccess: true,
+    })
+    expect(await queuedFor(publication.id)).toBe(0)
+    await payload.update({
+      collection: 'publication-entries',
+      id: chapter.id,
+      data: { _status: 'draft' } as never,
+      overrideAccess: true,
+    })
+    expect(await queuedFor(publication.id)).toBeGreaterThan(0)
+    await runAllJobs()
+    expect(await bookText(publication.id)).not.toContain('One')
+  })
+
+  it('withholds a language whose book is not rebuilt yet, though another language is', async () => {
+    const { publication } = await book()
+    expect((await epubFiles(publication.id)).totalDocs).toBe(2)
+    await payload.create({
+      collection: 'publication-entries',
+      data: {
+        _status: 'published',
+        publication: publication.id,
+        slug: 'late',
+        title: 'Late',
+      } as never,
+      overrideAccess: true,
+    })
+    // One language's run, the other still waiting.
+    await payload.jobs.run({ limit: 1, overrideAccess: true })
+    const read = (await payload.findByID({
+      collection: 'publications',
+      id: publication.id,
+      overrideAccess: true,
+    })) as never
+    const offered = await Promise.all(
+      ['en', 'es'].map((locale) =>
+        readDownload({ locale, payload, user: null }, read),
+      ),
+    )
+    expect(offered.filter(Boolean)).toHaveLength(1)
+  })
+
+  // Enough of an ePub for the upload's type check: its stored `mimetype`.
+  const epub = Buffer.from(
+    zipSync({ mimetype: [strToU8('application/epub+zip'), { level: 0 }] }),
+  )
+  /** A published publication with a book stored for each of `locales`. */
+  const shelf = async (name: string, locales: readonly string[]) => {
+    const publication = await payload.create({
+      collection: 'publications',
+      context: { disableSideEffects: true },
+      data: {
+        _status: 'published',
+        access: 'public',
+        epubChangedAt: new Date(Date.now() - 60_000).toISOString(),
+        kind: 'periodical',
+        slug: `${name}-${stamp}`,
+        title: name,
+      } as never,
+      overrideAccess: true,
+    })
+    for (const [at, locale] of locales.entries()) {
+      await payload.create({
+        collection: 'publication-files',
+        data: {
+          builtFrom: new Date().toISOString(),
+          kind: 'epub',
+          locale,
+          publication: publication.id,
+        } as never,
+        file: {
+          data: epub,
+          mimetype: 'application/epub+zip',
+          name: `${name}-${stamp}-${locale}-${at}.epub`,
+          size: epub.byteLength,
+        },
+        overrideAccess: true,
+      })
+    }
+    return payload.findByID({
+      collection: 'publications',
+      id: publication.id,
+      overrideAccess: true,
+    })
+  }
+
+  it('offers the default language’s book among more books than a page of files', async () => {
+    // The default language's book first, so it is the oldest file.
+    const publication = await shelf('shelf', [
+      'en',
+      ...Array.from({ length: 10 }, (_, at) => `x${at}`),
+    ])
+    const offered = await readDownload(
+      { locale: 'x99', payload, user: null },
+      publication as never,
+    )
+    expect(offered?.locale).toBe('en')
+  })
+
+  it('replaces every earlier book of a language when it rebuilds, however many', async () => {
+    const publication = await shelf(
+      'leftovers',
+      Array.from({ length: 11 }, () => 'en'),
+    )
+    await payload.update({
+      collection: 'publications',
+      id: publication.id,
+      data: { title: 'Leftovers again' } as never,
+      overrideAccess: true,
+    })
+    await runAllJobs()
+    const english = await payload.count({
+      collection: 'publication-files',
+      overrideAccess: true,
+      where: {
+        and: [
+          { publication: { equals: publication.id } },
+          { locale: { equals: 'en' } },
+        ],
+      },
+    })
+    expect(english.totalDocs).toBe(1)
+  })
+
+  it('reads and builds every entry of a long publication, the last included', async () => {
+    const quiet = { disableSideEffects: true }
+    const publication = await payload.create({
+      collection: 'publications',
+      context: quiet,
+      data: {
+        _status: 'published',
+        access: 'public',
+        kind: 'periodical',
+        slug: `long-${stamp}`,
+        title: 'Long',
+      } as never,
+      overrideAccess: true,
+    })
+    for (let at = 1; at <= 1001; at += 1) {
+      await payload.create({
+        collection: 'publication-entries',
+        context: quiet,
+        data: {
+          _status: 'published',
+          publication: publication.id,
+          slug: `entry-${at}`,
+          title: `Entry ${at}`,
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    const tree = await readEntries(
+      { locale: 'en', payload, user: null },
+      publication.id,
+    )
+    expect(flattenTree(tree).at(-1)?.entry.title).toBe('Entry 1001')
+
+    // Published again with its side effects, it queues the book.
+    await payload.update({
+      collection: 'publications',
+      id: publication.id,
+      data: { title: 'Long run' } as never,
+      overrideAccess: true,
+    })
+    await runAllJobs()
+    expect(await bookText(publication.id)).toContain('Entry 1001')
+  }, 120_000)
+})
+
+describe('the ePub of a numbered kind', () => {
+  it('numbers its chapters from their place in the contents', async () => {
+    const publication = await payload.create({
+      collection: 'publications',
+      data: {
+        _status: 'published',
+        access: 'public',
+        kind: 'book',
+        slug: `book-${stamp}`,
+        title: 'Book',
+      } as never,
+      overrideAccess: true,
+    })
+    const entry = (data: Record<string, unknown>) =>
+      payload.create({
+        collection: 'publication-entries',
+        data: {
+          _status: 'published',
+          publication: publication.id,
+          ...data,
+        } as never,
+        overrideAccess: true,
+      })
+    const first = await entry({ slug: 'first', title: 'First' })
+    await entry({ parent: first.id, slug: 'inside', title: 'Inside' })
+    await entry({ slug: 'second', title: 'Second' })
+    await runAllJobs()
+
+    const [file] = (
+      await payload.find({
+        collection: 'publication-files',
+        where: {
+          and: [
+            { publication: { equals: publication.id } },
+            { locale: { equals: 'en' } },
+          ],
+        },
+        overrideAccess: true,
+      })
+    ).docs
+    const nav = strFromU8(
+      unzipSync(
+        readFileSync(
+          path.join(
+            (
+              payload.collections['publication-files']!.config.upload as {
+                staticDir: string
+              }
+            ).staticDir,
+            file!.filename!,
+          ),
+        ),
+      )['OEBPS/nav.xhtml']!,
+    )
+    expect(nav).toContain('>1 First</a>')
+    expect(nav).toContain('>1.1 Inside</a>')
+    expect(nav).toContain('>2 Second</a>')
   })
 })
 
@@ -642,7 +1252,7 @@ describe('a write that asks for no side effects', () => {
       id: publication.id,
       overrideAccess: true,
     })
-    expect(read.epubStale).not.toBe(true)
+    expect(read.epubChangedAt ?? null).toBeNull()
   })
 })
 

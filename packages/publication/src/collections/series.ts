@@ -7,9 +7,10 @@ import { groupLabel, tr } from '../translations/labels'
 /**
  * A recurring feature that crosses issues: the third axis beside the
  * publication and its entries. An entry names its series and its part
- * number; the series page lists the parts in order across every
- * publication they appear in. The series itself is public: what it
- * lists is walled by each entry's own access.
+ * number; `readSeriesParts` reads the parts in order across every
+ * publication they appear in, for the app's series page at
+ * `<basePath>/series/<slug>`. The series itself is public: what it lists
+ * is walled by each entry's own access.
  */
 export const series: CollectionConfig = {
   slug: SERIES_SLUG,

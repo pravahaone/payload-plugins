@@ -15,6 +15,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     printedBylineDescription:
       'Para un autor sin biografía: el nombre tal como se imprime, después de las biografías de arriba.',
     kindUnknown: 'No se ofrece ningún tipo llamado “{{kind}}”.',
+    slugReserved:
+      'El slug «{{slug}}» se usa en las direcciones de otras páginas. Elija otro slug.',
     'kinds.periodical': 'Publicación periódica',
     'publications.authorsDescription':
       'Quién puede editar la publicación completa. No es la firma: el lector ve las biografías de arriba.',
