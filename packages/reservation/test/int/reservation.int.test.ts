@@ -20,6 +20,7 @@ import {
   type IncomingPaymentRow,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
+import { REFUND_STRIPE_WEBHOOKS } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/payload.config'
 import { clearHostedGuestContact } from '../../src/server/hosted-guests'
@@ -744,7 +745,12 @@ describe('a stay settled outside the processor', () => {
 
 describe('a hosted guest', () => {
   const guest = {
-    address: '1 Main Street',
+    address: {
+      city: 'Anytown',
+      postalCode: '60601',
+      state: 'IL',
+      streetAddress: '1 Main Street',
+    },
     email: `Revd.Visitor-${stamp}@Example.test`,
     honorific: 'Revd',
     name: 'Visitor',
@@ -760,6 +766,48 @@ describe('a hosted guest', () => {
     ...overrides,
   })
 
+  it('takes a guest with no address, and refuses one given in part', async () => {
+    const { address: _none, ...noAddress } = guest
+    const without = await payload.create({
+      collection: 'reservations',
+      data: hostedStay({
+        guest: noAddress,
+        startTime: new Date(Date.now() + 1400 * HOUR).toISOString(),
+        endTime: new Date(Date.now() + 1424 * HOUR).toISOString(),
+        waiverAccepted: true,
+      }) as never,
+      depth: 0,
+      user: coordinator as never,
+      overrideAccess: true,
+    })
+    expect(without.guest?.address?.streetAddress ?? null).toBeNull()
+    await payload.delete({
+      collection: 'reservations',
+      id: without.id,
+      overrideAccess: true,
+    })
+    await expect(
+      payload.create({
+        collection: 'reservations',
+        data: hostedStay({
+          guest: { ...guest, address: { streetAddress: '1 Main Street' } },
+          waiverAccepted: true,
+        }) as never,
+        user: coordinator as never,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      data: {
+        errors: expect.arrayContaining([
+          expect.objectContaining({
+            message: 'This field is required.',
+            path: 'guest.address.city',
+          }),
+        ]),
+      },
+    })
+  })
+
   it('is booked by staff without an account, stamped with who booked and who acknowledged the waiver', async () => {
     const stay = await payload.create({
       collection: 'reservations',
@@ -771,6 +819,12 @@ describe('a hosted guest', () => {
     expect(stay.customer).toBeFalsy()
     expect(stay.guest?.email).toBe(`revd.visitor-${stamp}@example.test`)
     expect(stay.guest?.honorific).toBe('Revd')
+    // The address in its parts, starting in the site's country.
+    expect(stay.guest?.address).toMatchObject({
+      city: 'Anytown',
+      country: 'US',
+      streetAddress: '1 Main Street',
+    })
     expect(stay.bookedBy).toBe(coordinator.id)
     expect(stay.waiverAcceptedBy).toBe(coordinator.id)
     expect(stay.guestCount).toBe(1)
@@ -915,7 +969,8 @@ describe('a hosted guest', () => {
     })
     expect(unattached.guest?.name).toBe('Visitor')
     expect(unattached.guest?.email).toBeFalsy()
-    expect(unattached.guest?.address).toBeFalsy()
+    expect(unattached.guest?.address?.streetAddress ?? null).toBeNull()
+    expect(unattached.guest?.address?.city ?? null).toBeNull()
     // The claimed stay keeps no guest at all: the account is the person.
     const claimed = await payload.findByID({
       collection: 'reservations',
@@ -1308,6 +1363,43 @@ describe('a cancelled stay', () => {
     }
   })
 
+  it('says in the notice to staff what the cancelled stay had paid', async () => {
+    const { mailTo, restore } = sinkMail()
+    try {
+      const created = await payload.create({
+        collection: 'reservations',
+        data: stay({
+          endTime: new Date(Date.now() + 2324 * HOUR).toISOString(),
+          payment: {
+            amountAgreed: 6000,
+            currency: 'usd',
+            entries: [{ amount: 4500, method: 'zelle', reference: 'Z-45' }],
+            settlement: 'on-arrival',
+          },
+          startTime: new Date(Date.now() + 2300 * HOUR).toISOString(),
+          status: 'confirmed',
+        }) as never,
+        depth: 0,
+        overrideAccess: true,
+        user: coordinator as never,
+      })
+      await payload.update({
+        collection: 'reservations',
+        id: created.id,
+        data: { status: 'cancelled' } as never,
+        overrideAccess: false,
+        user: coordinator as never,
+      })
+      const notice = (await mailTo(admin.email)).filter((told) =>
+        told.subject.startsWith('Stay cancelled'),
+      )
+      expect(notice).toHaveLength(1)
+      expect(notice[0]!.text).toContain('$45.00')
+    } finally {
+      restore()
+    }
+  })
+
   it('acknowledges a request in its guest’s language, saying nothing of money', async () => {
     const { mailTo, restore } = sinkMail()
     try {
@@ -1356,6 +1448,91 @@ describe('a cancelled stay', () => {
       expect(
         (await mailTo(coordinator.email)).map((sent) => sent.subject),
       ).toContainEqual(expect.stringContaining('needs review'))
+    } finally {
+      restore()
+    }
+  })
+})
+
+describe('a dispute of a stay’s payment', () => {
+  it('tells the staff of stays once at each step, never the guest, and changes nothing on the stay', async () => {
+    const { mailTo, restore } = sinkMail()
+    try {
+      const guestEmail = `disputed-stay-${stamp}@example.test`
+      const paymentIntent = `pi_stay_disputed_${stamp}`
+      const created = await payload.create({
+        collection: 'reservations',
+        data: stay({
+          customer: null,
+          endTime: new Date(Date.now() + 2324 * HOUR).toISOString(),
+          guest: { email: guestEmail, name: 'Paying Visitor' },
+          payment: {
+            amountAgreed: 4000,
+            currency: 'usd',
+            entries: [
+              {
+                amount: 4000,
+                method: 'card',
+                reference: paymentIntent,
+                source: 'processor',
+              },
+            ],
+          },
+          startTime: new Date(Date.now() + 2300 * HOUR).toISOString(),
+          status: 'confirmed',
+        }) as never,
+        depth: 0,
+        overrideAccess: true,
+        user: coordinator as never,
+      })
+      expect(created.payment?.status).toBe('paid')
+      /** Delivers a dispute's event, Stripe holding it with `status`. */
+      const dispute = async (type: string, status: string) => {
+        const object = {
+          amount: 4000,
+          charge: `ch_${paymentIntent}`,
+          currency: 'usd',
+          id: `dp_${paymentIntent}`,
+          payment_intent: paymentIntent,
+          reason: 'product_not_received',
+          status,
+        }
+        await REFUND_STRIPE_WEBHOOKS[`charge.dispute.${type}`]!({
+          event: {
+            created: 1790870400,
+            data: { object },
+            type: `charge.dispute.${type}`,
+          } as never,
+          req: await createPayloadRequest({ payload }),
+          stripe: { disputes: { retrieve: async () => object } } as never,
+        })
+      }
+      const disputed = async (to: string) =>
+        (await mailTo(to)).filter((sent) => /disput/i.test(sent.subject))
+
+      await dispute('created', 'needs_response')
+      await dispute('closed', 'won')
+      for (const staff of [coordinator, admin]) {
+        const told = await disputed(staff.email)
+        expect(
+          told.map((sent) => sent.subject),
+          staff.email,
+        ).toEqual([
+          `Payment disputed: Paying Visitor at House ${stamp}`,
+          `Dispute won: Paying Visitor at House ${stamp}`,
+        ])
+        expect(told[0]!.text).toMatch(/disputed \$40\.00 of the \$40\.00 paid/)
+        expect(told[0]!.text).toContain('product not received')
+      }
+      expect(await disputed(guestEmail)).toEqual([])
+      const after = await payload.findByID({
+        collection: 'reservations',
+        depth: 0,
+        id: created.id,
+        overrideAccess: true,
+      })
+      expect(after.status).toBe('confirmed')
+      expect(after.payment?.status).toBe('paid')
     } finally {
       restore()
     }
@@ -1743,7 +1920,8 @@ describe("a confirmed stay's guest coordinator", () => {
       expect(byHouse).toContain('Your guest coordinator')
       expect(byHouse).toContain('Guest office')
       expect(byHouse).toContain(`guests-${stamp}@example.test`)
-      expect(byHouse).toContain('+1 312 555 0100')
+      // Stored as the number it is, as a coordinator's own is.
+      expect(byHouse).toContain('+13125550100')
 
       const byStay = await confirmedFor(3100, { coordinator: handler.id })
       expect(byStay).toContain('Handling Coordinator')

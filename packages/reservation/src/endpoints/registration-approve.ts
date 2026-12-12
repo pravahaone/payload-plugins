@@ -16,9 +16,10 @@ import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
  * `POST /api/registrations/:id/approve`: whoever looks after bookings, or an
  * event coordinator at the event's location, confirms a waitlisted or
  * pending registration regardless of capacity, with a reason that is
- * recorded on it. The one way a registration is confirmed over capacity; a status
- * edited by hand records nothing. Answers with the registration as the
- * caller may read it.
+ * recorded on it. The admin panel's way to confirm one over capacity: a
+ * status set to confirmed by hand is refused where the party does not fit
+ * (`holdConfirmToCapacity`). Answers with the registration as the caller
+ * may read it.
  */
 const NOT_YOURS =
   'Only whoever looks after bookings, or a coordinator of the event’s location, may approve a registration.'

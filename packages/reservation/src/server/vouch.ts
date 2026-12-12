@@ -8,7 +8,6 @@ import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 import { seatsOf } from '../lib/capacity'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
-import { keepingContext } from './keeping-context'
 import { fits, heldSeats, lockEvent } from './registration-placement'
 
 /** What staff are told when a waiting registration no longer fits. */
@@ -110,25 +109,23 @@ export const confirmWaitingRegistration = async ({
     )
     if (!room && !waitlistIfFull) throw new APIError(FULL_FOR_VOUCH, 409)
 
-    const confirmed = (await keepingContext(req, () =>
-      payload.update({
-        collection: REGISTRATIONS_SLUG,
-        id: registration.id,
-        context: { skipRegistrationHooks: true },
-        data: room
-          ? {
-              status: 'confirmed',
-              vouch: {
-                at: new Date().toISOString(),
-                by: req.user?.id ?? null,
-                reason: reason.trim(),
-              },
-            }
-          : { status: 'waitlisted' },
-        overrideAccess: true,
-        req: isolateObjectProperty(req, 'context'),
-      }),
-    )) as Registration
+    const confirmed = (await payload.update({
+      collection: REGISTRATIONS_SLUG,
+      id: registration.id,
+      context: { skipRegistrationHooks: true },
+      data: room
+        ? {
+            status: 'confirmed',
+            vouch: {
+              at: new Date().toISOString(),
+              by: req.user?.id ?? null,
+              reason: reason.trim(),
+            },
+          }
+        : { status: 'waitlisted' },
+      overrideAccess: true,
+      req: isolateObjectProperty(req, 'context'),
+    })) as Registration
     return confirmed
   })
 }

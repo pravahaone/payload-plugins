@@ -1,8 +1,7 @@
-import type { CollectionAfterChangeHook } from 'payload'
+import { isolateObjectProperty, type CollectionAfterChangeHook } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
 
-import { keepingContext } from '../server/keeping-context'
 import {
   cancelLinkedStay,
   ensureLinkedStay,
@@ -37,9 +36,10 @@ export const linkedStayFollows: CollectionAfterChangeHook<
 
   if (operation === 'update' && doc.status === 'cancelled') {
     if (previousDoc?.status !== 'cancelled')
-      await keepingContext(req, () =>
-        cancelLinkedStay({ req, registration: doc }),
-      )
+      await cancelLinkedStay({
+        req: isolateObjectProperty(req, 'context'),
+        registration: doc,
+      })
     return doc
   }
 
@@ -68,9 +68,11 @@ export const linkedStayFollows: CollectionAfterChangeHook<
       overrideAccess: true,
       req,
     })) as Event
-    const stay = await keepingContext(req, () =>
-      ensureLinkedStay({ event, req, registration: doc }),
-    )
+    const stay = await ensureLinkedStay({
+      event,
+      req: isolateObjectProperty(req, 'context'),
+      registration: doc,
+    })
     return stay ? { ...doc, reservation: stay.id } : doc
   }
 
@@ -79,9 +81,10 @@ export const linkedStayFollows: CollectionAfterChangeHook<
     doc.reservation &&
     JSON.stringify(doc.party ?? []) !== JSON.stringify(previousDoc?.party ?? [])
   ) {
-    await keepingContext(req, () =>
-      syncLinkedStayParty({ req, registration: doc }),
-    )
+    await syncLinkedStayParty({
+      req: isolateObjectProperty(req, 'context'),
+      registration: doc,
+    })
   }
   return doc
 }

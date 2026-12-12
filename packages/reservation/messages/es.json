@@ -569,6 +569,7 @@
       "nothingToPay": "No hay nada que pagar por esta reserva.",
       "paymentPageFailed": "No se pudo abrir la página de pago. No se cobró nada; inténtalo de nuevo.",
       "paymentProcessing": "Un pago de esta reserva aún está siendo procesado por el banco. No se cobra nada más hasta que se confirme o sea devuelto.",
+      "phoneInvalid": "Ese número de teléfono no es válido. Un número de otro país empieza por + y el código del país.",
       "purposeNeeded": "Elige un motivo de la visita.",
       "registrationCancelled": "Esta inscripción está cancelada. Inscríbete de nuevo.",
       "registrationNotFound": "No se pudo encontrar esa inscripción.",

@@ -6,6 +6,7 @@ import {
   type Where,
 } from 'payload'
 
+import { normalizePhoneNumber } from '@pravahaone/payload-fields/phone'
 import type { PaymentMethod } from '@pravahaone/payload-payment/lib'
 import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
@@ -18,7 +19,6 @@ import {
 import { currencyOf, reservationOptions } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, EventSession, Registration } from '../types'
-import { keepingContext } from './keeping-context'
 import { lodgingFor, type LodgingRequest } from './lodging'
 import { reasonPastLargestParty, requireNames, type Gender } from './party'
 import { pricingRefusal } from './pricing-refusal'
@@ -64,10 +64,13 @@ export const lockEvent = (req: PayloadRequest, eventId: number | string) =>
  */
 export const heldSeats = async ({
   event,
+  excluding = [],
   payload,
   req,
 }: {
   event: Pick<Event, 'id' | 'party' | 'sessions'>
+  /** Registrations left out of the count, which the caller counts itself. */
+  excluding?: readonly (number | string)[]
   payload: Payload
   /** The request whose transaction the count joins, when there is one. */
   req?: PayloadRequest
@@ -87,6 +90,7 @@ export const heldSeats = async ({
       and: [
         { event: { equals: event.id } },
         { status: { in: SEAT_HOLDING_STATUSES } },
+        ...(excluding.length > 0 ? [{ id: { not_in: excluding } }] : []),
       ],
     },
   })
@@ -160,6 +164,40 @@ export const selectSessions = (
     )
   }
   return selected
+}
+
+/** Refuses a registration at an event that was called off. */
+export const refuseCalledOff = async (
+  req: PayloadRequest,
+  eventId: number | string,
+): Promise<void> => {
+  const { cancelled } = (await req.payload.findByID({
+    collection: EVENTS_SLUG,
+    depth: 0,
+    id: eventId,
+    overrideAccess: true,
+    req,
+    select: { cancelled: true },
+  })) as Pick<Event, 'cancelled'>
+  if (cancelled) {
+    throw refuse(
+      400,
+      'reservation.refusals.eventNotOpen',
+      'This event is not open for registration.',
+    )
+  }
+}
+
+/**
+ * Thrown where a visitor names an address that holds a registration for the
+ * event already, as a visitor or as a member's account: `id` is that
+ * registration, whose guest is mailed it again (`mailHeldRegistration`).
+ */
+export class AlreadyRegistered extends Error {
+  constructor(readonly id: number | string) {
+    // server-string: caught by the request endpoint, never answered
+    super('The address holds a registration for this event already.')
+  }
 }
 
 /**
@@ -245,6 +283,16 @@ export const placeRegistration = async ({
     )
   }
   await requireNames(req, event, party)
+  if (
+    guest?.phone &&
+    !normalizePhoneNumber(guest.phone, reservationOptions(req.payload).country)
+  ) {
+    throw refuse(
+      400,
+      'reservation.refusals.phoneInvalid',
+      'That phone number is not valid.',
+    )
+  }
   if (!customerId && !guest?.name) {
     // server-string: the walk-in endpoint refuses a nameless guest first
     throw new APIError('A registration needs a member or a named guest.', 400)
@@ -279,6 +327,9 @@ export const placeRegistration = async ({
   }
   return withTransaction(req, async () => {
     await lockEvent(req, event.id)
+    // Read under the lock: an event called off since the caller read it
+    // has had its registrations cancelled already, and takes no more.
+    await refuseCalledOff(req, event.id)
 
     // A member holds one registration per event, and so does a visitor's
     // address; each hosted guest's booking is its own.
@@ -296,7 +347,31 @@ export const placeRegistration = async ({
           where: { and: [{ event: { equals: event.id } }, holder] },
         })
       : null
-    if (previous && previous.status !== 'cancelled') {
+    // A visitor at the address of an already registered member is that
+    // member, signed out: their account would claim a second registration.
+    const asMember =
+      !customerId && !placedByStaff && guest?.email
+        ? await req.payload.findOne({
+            collection: REGISTRATIONS_SLUG,
+            depth: 0,
+            overrideAccess: true,
+            req,
+            select: {},
+            where: {
+              and: [
+                { event: { equals: event.id } },
+                { 'customer.email': { equals: guest.email } },
+                { status: { not_equals: 'cancelled' } },
+              ],
+            },
+          })
+        : null
+    const holding =
+      previous && previous.status !== 'cancelled' ? previous : asMember
+    // A visitor is not told that an address holds a registration: the
+    // mailbox is sent it again, and the answer is the same as for a new one.
+    if (holding && !customerId) throw new AlreadyRegistered(holding.id)
+    if (holding) {
       throw refuse(
         409,
         'reservation.refusals.alreadyRegistered',
@@ -352,6 +427,8 @@ export const placeRegistration = async ({
         paymentId: null,
         processor: null,
       },
+      // A reopened registration is reminded again, of its new place.
+      reminderSentAt: null,
       reservation: null,
       sessions: snapshotSessions(selected),
       status,
@@ -359,40 +436,39 @@ export const placeRegistration = async ({
     }
     const placed = (
       previous
-        ? await keepingContext(req, () =>
-            req.payload.update({
-              collection: REGISTRATIONS_SLUG,
-              id: previous.id,
-              context: {
-                placingRegistration: true,
-                restampWaiver: true,
-                skipRegistrationHooks: true,
-              },
-              data: data as never,
-              overrideAccess: true,
-              req: isolateObjectProperty(req, 'context'),
-            }),
-          )
-        : await keepingContext(req, () =>
-            req.payload.create({
-              collection: REGISTRATIONS_SLUG,
-              context: {
-                placingRegistration: true,
-                skipRegistrationHooks: true,
-              },
-              data: data as never,
-              overrideAccess: true,
-              req: isolateObjectProperty(req, 'context'),
-            }),
-          )
+        ? await req.payload.update({
+            collection: REGISTRATIONS_SLUG,
+            id: previous.id,
+            context: {
+              placingRegistration: true,
+              restampWaiver: true,
+              skipRegistrationHooks: true,
+            },
+            data: data as never,
+            overrideAccess: true,
+            req: isolateObjectProperty(req, 'context'),
+          })
+        : await req.payload.create({
+            collection: REGISTRATIONS_SLUG,
+            context: {
+              placingRegistration: true,
+              skipRegistrationHooks: true,
+            },
+            data: data as never,
+            overrideAccess: true,
+            req: isolateObjectProperty(req, 'context'),
+          })
     ) as Registration
     return placed
   })
 }
 
-/** Whether registration is open: published, not called off, `registrationOpen`, and not already over. */
+/**
+ * Whether registration is open for an event read as published in the
+ * reader's language (`publishedWhere`): not called off, `registrationOpen`, and not
+ * already over.
+ */
 export const registrationOpen = (event: Event): boolean =>
-  event._status === 'published' &&
   !event.cancelled &&
   event.registrationOpen !== false &&
   (event.sessions ?? []).some(

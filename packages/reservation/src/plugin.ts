@@ -10,6 +10,7 @@ import {
   registerRefunds,
 } from '@pravahaone/payload-payment'
 import { registerStripeWebhooks } from '@pravahaone/payload-payment/stripe'
+import { siteCountryOf } from '@pravahaone/shared'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
@@ -48,7 +49,7 @@ import { eventField } from './fields/event-field'
 import { freeStayField } from './fields/free-stay'
 import { guestContactField } from './fields/guest-contact'
 import { guestPartyField, requesterGenderField } from './fields/guest-party'
-import { bookedByField, HOSTED_GUEST_ROWS } from './fields/hosted-guest'
+import { bookedByField, hostedGuestRows } from './fields/hosted-guest'
 import { stayPurposeOptions } from './fields/options'
 import { paymentField } from './fields/payment'
 import { pricingField } from './fields/pricing'
@@ -65,7 +66,10 @@ import { derivePaymentStatus } from './hooks/derive-payment-status'
 import { enforceApproval } from './hooks/enforce-approval'
 import { enforceCancellationWindow } from './hooks/enforce-cancellation-window'
 import { enforceEditWindow } from './hooks/enforce-edit-window'
-import { expireCheckoutOnCancel } from './hooks/expire-checkout-on-cancel'
+import {
+  expireCheckoutOnCancel,
+  expireCheckoutOnDelete,
+} from './hooks/expire-checkout-on-cancel'
 import { followRoomLocation } from './hooks/follow-room-location'
 import { followZoneOnCorrection } from './hooks/follow-zone-on-correction'
 import {
@@ -142,7 +146,7 @@ const GUEST_EDITABLE_DETAILS = [
  */
 const locationFields = (
   payloadConfig: Config,
-  { slugs, waivers }: ResolvedReservationOptions,
+  { country, slugs, waivers }: ResolvedReservationOptions,
 ): void => {
   const fields: Field[] = [
     {
@@ -155,7 +159,7 @@ const locationFields = (
         ),
       },
     },
-    guestContactField(),
+    guestContactField(() => country),
     ...(waivers
       ? [
           waiverRuleField(
@@ -241,6 +245,7 @@ const flexibleStayField = (field: Field): Field => {
 const stays = (
   {
     access,
+    country,
     currency,
     genders,
     gifts,
@@ -441,7 +446,7 @@ const stays = (
                   ...field.admin,
                   description: tr('reservation:stays.guestDescription'),
                 },
-                fields: [...field.fields, ...HOSTED_GUEST_ROWS],
+                fields: [...field.fields, ...hostedGuestRows(() => country)],
               }
             }
             return field
@@ -613,6 +618,7 @@ const stays = (
             settleReportWhenPaid as never,
             tellLinkedGuests(RESERVATIONS_SLUG) as never,
           ],
+          afterDelete: [expireCheckoutOnDelete as never],
           afterRead: [linkedGuestView(RESERVATIONS_SLUG)],
           beforeDelete: [refuseDeletingPaidBooking],
         },
@@ -709,6 +715,7 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
           options.gifts ??
           Boolean((plugins as Record<string, unknown>)[DONATION_PLUGIN_SLUG]),
       }),
+      country: siteCountryOf({ config: payloadConfig }) ?? 'US',
       places,
       // An event's `meta` tab is plugin-seo's fields, there where it runs.
       seo: Boolean((plugins as Record<string, unknown>)[SEO_PLUGIN_SLUG]),

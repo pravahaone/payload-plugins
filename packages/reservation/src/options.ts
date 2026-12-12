@@ -5,7 +5,7 @@ import {
   gendersIn,
   type GenderOption,
 } from '@pravahaone/payload-fields/gender'
-import { CURRENCY_CODES } from '@pravahaone/payload-payment/lib'
+import { currencyCodeOf } from '@pravahaone/payload-payment/lib'
 import {
   defineOptionsStore,
   type CollectionOverride,
@@ -216,16 +216,14 @@ export const STAYS_ONLY_PERMISSIONS = [
 
 type StaysOnlyPermission = (typeof STAYS_ONLY_PERMISSIONS)[number]
 
-/** Who is told, by address, asked with the booking's location: of a registration or a booking to look after, whom the desk names as able to confirm (`bookings`); of a stay to confirm or one cancelled (`stays`). An empty list tells nobody. */
+/** Who is told, by address, asked with the booking's location: of a registration or a booking to look after, whom the desk names as able to confirm (`bookings`); of a stay to confirm or one cancelled (`stays`). Each list also hears of a dispute of a payment made toward its bookings. An empty list tells nobody. */
 type Notify = { bookings: Recipients; stays: Recipients }
 
 /**
- * Whether `payload-reserve`'s stays, the house desk and a bed booked with an
- * event are offered (`stays`, default `false`), and who works and hears of
- * them. With stays, every permission and both lists are the site's to give;
- * without, the permissions only stays ask and `notify.stays` may be left out,
- * and `manageLocations` where the site has no locations either. A guest
- * keeps their own bookings whatever `access` says.
+ * Whether stays, the house desk and a bed booked with an event are offered
+ * (`stays`, default `false`). With stays the site gives every permission
+ * and both lists; without, those only stays ask (and `manageLocations`
+ * where it has no locations) may be left out; a guest keeps their bookings.
  */
 type StaysChoice =
   | { access: ReservationAccess; notify: Notify; stays: true }
@@ -273,7 +271,8 @@ export type ReservationOptions = StaysChoice & {
   links?: RegistrationLinks
   /**
    * The most people one registration may bring, registrant included, where
-   * the event sets none; absent, no cap. The desk may exceed it with a reason.
+   * the event sets none; `null` for no cap. Default 10. The desk may exceed
+   * it with a reason.
    */
   largestParty?: null | number
   /** The age below which a guest is a minor, as the site's member policy says it. Default 18. */
@@ -284,11 +283,9 @@ export type ReservationOptions = StaysChoice & {
    */
   genders?: readonly GenderOption[]
   /**
-   * The people a signed-in member may add to a registration or a stay by
-   * their account: offered as names, and a row picked from them links to
-   * that account, which this function is asked again to allow when the
-   * booking is saved. None by default; names from the member's earlier
-   * bookings are offered either way.
+   * The accounts a signed-in member may add to a registration or a stay,
+   * offered as names and asked again when the booking is saved. None by
+   * default; names from the member's earlier bookings are offered anyway.
    */
   relatedPeople?: RelatedPeople
   /** The plugin's collections as the site would have them, slug aside, the stays plugin's four included. */
@@ -340,6 +337,11 @@ export type ResolvedReservationOptions = {
    * no waiver is asked.
    */
   waivers: boolean
+  /**
+   * The app's country (`admin.custom.country`), else `US`, in which a guest's
+   * address and phone are read.
+   */
+  country: string
   checkInOpensMinutesBefore: number
   currency: string
   deadlines: Deadlines
@@ -373,15 +375,15 @@ const DEFAULT_AGE_OF_MAJORITY = 18
 
 export const DEFAULT_CHECK_IN_OPENS_MINUTES_BEFORE = 60
 
-/** The currency where the site names none. */
-const DEFAULT_CURRENCY = 'usd'
-
 /** The longest stay a guest may request on their own, in nights; the stays plugin's ceiling for a flexible booking is set from it. */
 export const LONGEST_STAY_NIGHTS = 30
 
-/** A whole number of people above zero, or no cap; anything else stops the boot. */
+export const DEFAULT_LARGEST_PARTY = 10
+
+/** A whole number of people above zero, `null` for no cap, or the default; anything else stops the boot. */
 const largestPartyOf = (people: null | number | undefined): null | number => {
-  if (people === undefined || people === null) return null
+  if (people === undefined) return DEFAULT_LARGEST_PARTY
+  if (people === null) return null
   if (!Number.isInteger(people) || people < 1) {
     throw new Error(
       `reservation: largestParty must be a whole number of people above zero, not ${String(people)}.`,
@@ -402,16 +404,6 @@ const checkInOpensOf = (minutes: number | undefined): number => {
 }
 
 /** A three-letter currency code, lowercased, or the default; anything else stops the boot. */
-const currencyCodeOf = (code: string | undefined): string => {
-  if (code === undefined) return DEFAULT_CURRENCY
-  const lowered = code.trim().toLowerCase()
-  if (!(CURRENCY_CODES as readonly string[]).includes(lowered)) {
-    throw new Error(
-      `reservation: currency must be an ISO 4217 currency code such as usd, not ${code}.`,
-    )
-  }
-  return lowered
-}
 
 /** The options as the plugin uses them: each with its default. */
 export const resolveReservationOptions = (
@@ -428,7 +420,8 @@ export const resolveReservationOptions = (
   ) as ReservationAccess,
   captcha: { verify: options.captcha?.verify },
   checkInOpensMinutesBefore: checkInOpensOf(options.checkInOpensMinutesBefore),
-  currency: currencyCodeOf(options.currency),
+  country: 'US',
+  currency: currencyCodeOf('reservation', options.currency),
   deadlines: {
     pendingStayHours:
       options.deadlines?.pendingStayHours ?? DEFAULT_DEADLINES.pendingStayHours,
@@ -452,7 +445,7 @@ export const resolveReservationOptions = (
   retention: {
     hostedGuestContactDays: options.retention?.hostedGuestContactDays ?? 365,
   },
-  // The plugin reads these three off the site's collections and plugins.
+  // The plugin reads these three, and the country, off the site's config.
   places: true,
   seo: true,
   slugs: {

@@ -73,6 +73,7 @@ export {
   type HouseStay,
   type HouseStayRow,
 } from './stay-check-in'
+export { eventNights } from './event-nights'
 export { eventPlace } from './event-place'
 export { eventJsonLd } from './json-ld'
 export { paymentTimingOf } from './payment-timing'

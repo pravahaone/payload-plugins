@@ -4,7 +4,7 @@ import {
   type PayloadRequest,
 } from 'payload'
 
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { afterAnswer } from '@pravahaone/payload-messaging/server'
 import { isPaymentMethod } from '@pravahaone/payload-payment/lib'
 import { stripeConfigured } from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
@@ -13,7 +13,7 @@ import {
   refuse,
   defaultLocaleOf,
   isSiteLocale,
-  withTransaction,
+  publishedWhere,
 } from '@pravahaone/shared/payload'
 
 import { createBookingCheckout } from '../server/checkout'
@@ -32,34 +32,6 @@ import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, User } from '../types'
 
 /**
- * Runs `task` once the response is sent, through the messaging plugin's
- * `mail.afterResponse` (Next's `after`), and otherwise before the answer.
- * A failure is logged, never answered, as the answer is the same either way.
- */
-const afterAnswer = async (
-  req: PayloadRequest,
-  task: () => Promise<void>,
-): Promise<void> => {
-  const run = () =>
-    task().catch((error: unknown) => {
-      req.payload.logger.error({
-        err: error,
-        msg: 'reservation: a task after the answer failed',
-      })
-    })
-  const later = messagingOptions(req.payload).mail.afterResponse
-  if (later) {
-    try {
-      later(run)
-      return
-    } catch {
-      // Outside a request there is no response to wait for.
-    }
-  }
-  await run()
-}
-
-/**
  * Cancels a registration left with no checkout to pay on, so its seat is freed
  * and a retry places it again instead of finding it. The placement has already
  * queued the confirmation, so the cancellation is emailed too, to the guest and
@@ -75,6 +47,17 @@ const releaseSeat = (req: PayloadRequest, id: number | string) =>
     overrideAccess: true,
     req: isolateObjectProperty(req, 'context'),
   })
+
+/**
+ * Returns a copy of the request, with its own transaction and context, for work
+ * done after the response: the email the request queued is already being sent,
+ * and email added to it would wait for the scheduled run.
+ */
+const detachRequest = (req: PayloadRequest): PayloadRequest => {
+  const later = isolateObjectProperty(req, ['context', 'transactionID'])
+  later.context = {}
+  return later
+}
 
 /**
  * `POST /api/registrations/request`: a member, or a visitor with no account, registers
@@ -132,12 +115,19 @@ export const requestRegistrationEndpoint: Endpoint = {
       )
     }
 
+    // The event as published in the reader's language, or the default one.
     const event = (await req.payload
-      .findByID({
+      .findOne({
         collection: EVENTS_SLUG,
-        id: eventId,
         depth: 0,
+        locale: locale as never,
         overrideAccess: true,
+        where: {
+          and: [
+            { id: { equals: eventId } },
+            publishedWhere(req.payload, EVENTS_SLUG, locale),
+          ],
+        },
       })
       .catch(() => null)) as Event | null
     if (!event || !registrationOpen(event)) {
@@ -221,7 +211,14 @@ export const requestRegistrationEndpoint: Endpoint = {
       })
     } catch (error) {
       if (!(error instanceof AlreadyRegistered)) throw error
-      await withTransaction(req, () => mailHeldRegistration(req, error.id))
+      // After the answer, so that neither its time nor a failure tells a
+      // registered address from a new one: the registration's lock it
+      // waits for is held while Stripe makes a page.
+      await afterAnswer(
+        req.payload,
+        () => mailHeldRegistration(detachRequest(req), error.id),
+        'reservation: a registration was not mailed again',
+      )
       return sent()
     }
 
@@ -234,30 +231,30 @@ export const requestRegistrationEndpoint: Endpoint = {
       // one, so the checkout is created after the response; the visitor pays
       // from the ticket in the email.
       if (payNow) {
-        await afterAnswer(req, async () => {
-          // Its own transaction and context: the mail the request queued is
-          // being sent already, and a cancellation added to it would wait
-          // for the scheduled run.
-          const later = isolateObjectProperty(req, ['context', 'transactionID'])
-          later.context = {}
-          try {
-            await createBookingCheckout({
-              booking: registration,
-              collection: REGISTRATIONS_SLUG,
-              locale,
-              req: later,
-              title: event.title,
-              user: null,
-            })
-          } catch (error) {
-            req.payload.logger.error({
-              err: error,
-              msg: 'reservation: no Stripe page for a visitor; seat released',
-              registrationId: registration.id,
-            })
-            await releaseSeat(later, registration.id)
-          }
-        })
+        await afterAnswer(
+          req.payload,
+          async () => {
+            const later = detachRequest(req)
+            try {
+              await createBookingCheckout({
+                booking: registration,
+                collection: REGISTRATIONS_SLUG,
+                locale,
+                req: later,
+                title: event.title,
+                user: null,
+              })
+            } catch (error) {
+              req.payload.logger.error({
+                err: error,
+                msg: 'reservation: no Stripe page for a visitor; seat released',
+                registrationId: registration.id,
+              })
+              await releaseSeat(later, registration.id)
+            }
+          },
+          'reservation: a task after the answer failed',
+        )
       }
       return sent()
     }

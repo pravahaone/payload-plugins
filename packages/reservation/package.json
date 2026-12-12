@@ -151,6 +151,8 @@
     "@pravahaone/shared": "workspace:^",
     "ical-generator": "^11.1.4",
     "jose": "catalog:",
+    "lib-address": "catalog:",
+    "libphonenumber-js": "catalog:",
     "node-forge": "^1.4.4",
     "passkit-generator": "3.7.1",
     "payload-reserve": "catalog:",

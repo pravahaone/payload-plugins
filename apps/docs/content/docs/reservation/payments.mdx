@@ -40,7 +40,9 @@ A booking keeps its money in its `payment` group:
 
 What is owed is `amountAgreed` less `amountPaid`. A booking that has a
 payment entry cannot be deleted by a signed-in user. Cancel it instead, and
-refund it if money is owed back.
+refund it if money is owed back. The staff email of a cancellation says what
+was paid. A guest's change that leaves more paid than owed emails
+`notify.bookings` what is owed back.
 
 ## Take payment online
 
@@ -57,6 +59,9 @@ Subscribe the webhook endpoint described in
 - `checkout.session.async_payment_succeeded` and
   `checkout.session.async_payment_failed` follow a method that settles
   later, such as a bank debit. Until then, the booking is `processing`.
+  A page the guest has paid whose event has not arrived yet counts the
+  same: no new page opens for that booking until the event records the
+  payment.
 - `checkout.session.expired` cancels a registration that paid nothing,
   which frees its seat for the waitlist.
 
@@ -82,6 +87,11 @@ or dispute and adds it to the payments inbox for a person to decide. The
 booking itself does not change. Subscribe the endpoint to the payment
 plugin's events for this, listed in
 [Handle refunds and disputes](/docs/payment#handle-refunds-and-disputes).
+
+A dispute is also emailed when it opens and when it is won or lost: for a
+registration to `notify.bookings`, for a stay to `notify.stays`, linking
+the booking and its line in the inbox. The booking stays as it was, its
+guest can still check in, and the guest is not written to.
 
 A donation paid beside the booking belongs to the donation plugin, which
 marks it when the whole payment is refunded or disputed.

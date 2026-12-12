@@ -109,6 +109,10 @@ import {
   remindPayment,
 } from '../../src/server/payment-reminder'
 import {
+  promoteWaitlistFor,
+  PROMOTION_REASONS,
+} from '../../src/server/promotion'
+import {
   FULL_FOR_CHECK_IN,
   FULL_FOR_MEMBER,
 } from '../../src/server/registration-change'
@@ -118,10 +122,12 @@ import {
   registrationOpen,
 } from '../../src/server/registration-placement'
 import { remindRegistration } from '../../src/server/reminder'
-import { placeStay } from '../../src/server/stay-placement'
+import { stayLinkKey } from '../../src/server/stay-link'
+import { placeStay, resolveStayType } from '../../src/server/stay-placement'
 import {
   computeTicketCode,
   resolveTicketCode,
+  ticketCancelKey,
   ticketLinkKey,
 } from '../../src/server/ticket-code'
 import { lockRegistrationToSettle } from '../../src/server/vouch'
@@ -420,6 +426,23 @@ const sweep = async () => {
   await payload.jobs.runByID({ id: job.id, overrideAccess: true })
 }
 
+/** Run `work` with `secret` kept as a previous secret, as after a rotation. */
+const withPreviousSecret = async <T>(
+  secret: string,
+  work: () => Promise<T>,
+): Promise<T> => {
+  const keyring = payload.encryptionKeyring
+  payload.encryptionKeyring = {
+    ...keyring,
+    all: [...keyring.all, { legacyKey: secret }],
+  } as never
+  try {
+    return await work()
+  } finally {
+    payload.encryptionKeyring = keyring
+  }
+}
+
 /** A registration as stored, for the facts an endpoint's answer leaves out. */
 const storedRegistration = (id: number | string) =>
   payload.findByID({
@@ -428,6 +451,22 @@ const storedRegistration = (id: number | string) =>
     depth: 0,
     overrideAccess: true,
   })
+
+/** A visitor's registrations for an event, by the address they gave: their answer names none. */
+const visitorsRegistrations = async (event: { id: unknown }, email: string) =>
+  (
+    await payload.find({
+      collection: 'registrations',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { event: { equals: event.id } },
+          { 'guest.email': { equals: email.toLowerCase() } },
+        ],
+      },
+    })
+  ).docs as Registration[]
 
 /**
  * An endpoint's answer names accounts by id, or not at all: a populated
@@ -450,6 +489,23 @@ const expectNoAccount = (body: unknown) => {
 
 beforeAll(async () => {
   payload = await getPayload({ config })
+  // Stripe as the site's client reads a payment as it stands now: a charge
+  // with nothing refunded or disputed, unless a test says otherwise.
+  const adapter = paymentOptions(payload).processors[0]!
+  const client = adapter.client
+  adapter.client = () =>
+    Object.assign(Object.create(client()), {
+      paymentIntents: {
+        retrieve: async (id: string) => ({
+          id,
+          latest_charge: {
+            amount_refunded: 0,
+            disputed: false,
+            id: `ch_${id}`,
+          },
+        }),
+      },
+    })
   admin = await createUser(['reservation:administrator'])
   waiverId = await createWaiver()
   const location = await payload.create({
@@ -897,6 +953,129 @@ describe('a registration', () => {
     expect(imported.status).toBe('confirmed')
   })
 
+  it('confirms a registration staff edit by hand only where its party fits, or with a new reason', async () => {
+    const event = await createEvent({ capacity: 2 })
+    const staff = await createUser(['reservation:bookings'])
+    const first = await register(await createUser([]), event, { size: 1 })
+    const second = await register(await createUser([]), event)
+    expect(second.status).toBe('waitlisted')
+    const edit = (id: number | string, data: Record<string, unknown>) =>
+      payload.update({
+        collection: 'registrations',
+        id,
+        data: data as never,
+        depth: 0,
+        overrideAccess: false,
+        user: staff as never,
+      })
+    const waitingByHand = async () =>
+      payload.create({
+        collection: 'registrations',
+        data: {
+          customer: (await createUser([])).id,
+          event: event.id,
+          party: [],
+          sessions: sessionIds(event).map((session) => ({ session })),
+          status: 'waitlisted',
+          waiver: { accepted: true },
+        } as never,
+        overrideAccess: false,
+        user: staff as never,
+      })
+
+    // Full: the edit is refused and the registration keeps its place.
+    await expect(edit(second.id, { status: 'confirmed' })).rejects.toThrow(
+      /Keep its status/,
+    )
+    expect((await storedRegistration(second.id)).status).toBe('waitlisted')
+    // A reason already on it, sent back as a form sends it, is not one.
+    await payload.update({
+      collection: 'registrations',
+      id: second.id,
+      context: { skipRegistrationHooks: true },
+      data: { overrideReason: 'Party past the limit' },
+      overrideAccess: true,
+    })
+    await expect(
+      edit(second.id, {
+        overrideReason: 'Party past the limit',
+        status: 'confirmed',
+      }),
+    ).rejects.toThrow(/Keep its status/)
+    expect((await storedRegistration(second.id)).status).toBe('waitlisted')
+
+    // A cancellation promotes the waitlist; a seat is left, and one
+    // waiting by hand fits it.
+    await edit(first.id, { status: 'cancelled' })
+    expect((await storedRegistration(second.id)).status).toBe('confirmed')
+    const third = await waitingByHand()
+    expect((await edit(third.id, { status: 'confirmed' })).status).toBe(
+      'confirmed',
+    )
+    // Full again; a new reason confirms it over capacity, on the record.
+    const fourth = await waitingByHand()
+    await expect(edit(fourth.id, { status: 'confirmed' })).rejects.toThrow(
+      /Keep its status/,
+    )
+    const over = await edit(fourth.id, {
+      overrideReason: 'Speaker',
+      status: 'confirmed',
+    })
+    expect(over.status).toBe('confirmed')
+    expect((await storedRegistration(fourth.id)).override?.by).toBe(staff.id)
+
+    // An event called off confirms no one, with a reason or without.
+    const fifth = await waitingByHand()
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { cancelled: true } as never,
+      overrideAccess: true,
+    })
+    await expect(
+      edit(fifth.id, { overrideReason: 'Speaker', status: 'confirmed' }),
+    ).rejects.toThrow(/not open/)
+  })
+
+  it('confirms no more by hand in one bulk edit than the seats left', async () => {
+    const event = await createEvent({ capacity: 2 })
+    const staff = await createUser(['reservation:bookings'])
+    await register(await createUser([]), event)
+    const waiting = []
+    for (let index = 0; index < 3; index += 1) {
+      waiting.push(
+        await payload.create({
+          collection: 'registrations',
+          data: {
+            customer: (await createUser([])).id,
+            event: event.id,
+            party: [],
+            sessions: sessionIds(event).map((session) => ({ session })),
+            status: 'waitlisted',
+            waiver: { accepted: true },
+          } as never,
+          overrideAccess: false,
+          user: staff as never,
+        }),
+      )
+    }
+    const ids = waiting.map((registration) => registration.id)
+
+    const result = await payload.update({
+      collection: 'registrations',
+      data: { status: 'confirmed' } as never,
+      depth: 0,
+      overrideAccess: false,
+      user: staff as never,
+      where: { id: { in: ids } },
+    })
+    expect(result.errors).toHaveLength(2)
+    const statuses = await Promise.all(
+      ids.map(async (id) => (await storedRegistration(id)).status),
+    )
+    expect(statuses.filter((status) => status === 'confirmed')).toHaveLength(1)
+  })
+
   it('lets a member change only the party or cancel; sessions and other statuses are not theirs', async () => {
     const event = await createEvent({ capacity: 3 })
     const member = await createUser([])
@@ -1250,7 +1429,7 @@ describe('the endpoints', () => {
         call(requestRegistrationEndpoint, {
           body: {
             eventId: event.id,
-            guest: { email: email.toUpperCase(), name, phone: '555 0100' },
+            guest: { email: email.toUpperCase(), name, phone: '312 555 0100' },
             locale: 'es',
             party: party(1),
             sessionIds: sessionIds(event),
@@ -1260,8 +1439,9 @@ describe('the endpoints', () => {
         })
       const placed = await ask(address)
       expect(placed.status).toBe(201)
-      expect(placed.body).toMatchObject({ status: 'confirmed' })
-      const stored = await storedRegistration(placed.body.id)
+      // Nothing of the registration: it goes by mail.
+      expect(placed.body).toEqual({ sent: true })
+      const stored = (await visitorsRegistrations(event, address))[0]!
       expect(stored).toMatchObject({
         guest: { email: address, locale: 'es', name: 'Vee Visitor' },
         guestCount: 2,
@@ -1269,25 +1449,181 @@ describe('the endpoints', () => {
       expect(stored.customer ?? null).toBeNull()
       expect(stored.bookedBy ?? null).toBeNull()
 
-      // One registration per address, as a member holds one per event.
+      // One registration per address, as a member holds one per event,
+      // and a member signed out is still the member.
+      // An address that holds a registration answers as a new one does, and
+      // its mailbox is sent that registration again, once a day.
       const again = await ask(address, 'Someone Else')
-      expect(again.status).toBe(409)
-      expect(again.refusal?.key).toBe('reservation.refusals.alreadyRegistered')
+      expect(again.status).toBe(placed.status)
+      expect(again.body).toEqual(placed.body)
+      expect(await visitorsRegistrations(event, address)).toHaveLength(1)
+      await deliverQueuedMail(payload)
+      expect(await mailTo(sinkDir, address)).toHaveLength(2)
+      await ask(address, 'Someone Else')
+      await deliverQueuedMail(payload)
+      expect(await mailTo(sinkDir, address)).toHaveLength(2)
       expect((await ask(`other-${address}`)).status).toBe(201)
+      const member = await createUser([])
+      await register(member, event)
+      const asMember = await ask(member.email)
+      expect(asMember.status).toBe(placed.status)
+      expect(asMember.body).toEqual(placed.body)
+      expect(await visitorsRegistrations(event, member.email)).toHaveLength(0)
 
       // Their confirmation carries the ticket, and its link is how they come
-      // back; nothing sends them to account pages they do not have.
+      // back, with the key that cancels it; nothing sends them to account
+      // pages they do not have.
       const [confirmation] = await mailTo(sinkDir, address)
-      const code = computeTicketCode(payload.secret, placed.body.id)
+      const code = computeTicketCode(payload.secret, stored!.id)
       expect(confirmation?.text).toContain(code)
       expect(confirmation?.text).toContain(ticketLinkKey(payload.secret, code))
+      expect(confirmation?.text).toContain(
+        ticketCancelKey(payload.secret, code),
+      )
       expect(confirmation?.text).not.toMatch(/account\/registrations/)
     } finally {
       mail.sink = previousSink
     }
   })
 
-  it("let a visitor cancel by their ticket's link key, within the deadline, and nobody without it", async () => {
+  /** `count` visitors at once name `address`, which holds a registration for `event`. */
+  const sendRegistrationRequests = async (
+    event: Event,
+    address: string,
+    count = 3,
+  ) => {
+    const answers = await slowKvReads(() =>
+      Promise.all(
+        Array.from({ length: count }, () =>
+          call(requestRegistrationEndpoint, {
+            body: {
+              eventId: event.id,
+              guest: { email: address, name: 'Bea Burst' },
+              party: [],
+              sessionIds: sessionIds(event),
+              waiverAccepted: true,
+            },
+            user: null,
+          }),
+        ),
+      ),
+    )
+    expect(answers).not.toBe('no answer')
+    return answers as Awaited<ReturnType<typeof call>>[]
+  }
+
+  it('answer every visitor who names a registered address at once the same, the first time it is named again', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-visitor-first-burst-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const address = `first-burst-${stamp}@example.test`
+      const placed = await call(requestRegistrationEndpoint, {
+        body: {
+          eventId: event.id,
+          guest: { email: address, name: 'Bea Burst' },
+          party: [],
+          sessionIds: sessionIds(event),
+          waiverAccepted: true,
+        },
+        user: null,
+      })
+      expect(placed.status).toBe(201)
+      const answers = await sendRegistrationRequests(event, address)
+      expect(answers.map((answer) => answer.status)).toEqual([201, 201, 201])
+      expect(answers.map((answer) => answer.body)).toEqual([
+        { sent: true },
+        { sent: true },
+        { sent: true },
+      ])
+      // The confirmation, then the registration sent again once.
+      expect(await mailTo(sinkDir, address)).toHaveLength(2)
+    } finally {
+      mail.sink = previousSink
+    }
+  })
+
+  it('mail a registered address its registration once a day, however many name it at once', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-visitor-burst-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const address = `burst-${stamp}@example.test`
+      const placed = await call(requestRegistrationEndpoint, {
+        body: {
+          eventId: event.id,
+          guest: { email: address, name: 'Bea Burst' },
+          party: [],
+          sessionIds: sessionIds(event),
+          waiverAccepted: true,
+        },
+        user: null,
+      })
+      expect(placed.status).toBe(201)
+      const [registration] = await visitorsRegistrations(event, address)
+      // Sent again more than a day ago, so the next one is due.
+      await payload.kv.set(
+        `reservation:held-registration:${registration!.id}`,
+        {
+          at: 0,
+        },
+      )
+      const answers = await sendRegistrationRequests(event, address)
+      expect(answers.map((answer) => answer.body)).toEqual([
+        { sent: true },
+        { sent: true },
+        { sent: true },
+      ])
+      // The confirmation, then the registration sent again once.
+      expect(await mailTo(sinkDir, address)).toHaveLength(2)
+    } finally {
+      mail.sink = previousSink
+    }
+  })
+
+  it('mail a registered address once when a dozen name it at once, and answer them all', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-visitor-dozen-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const address = `dozen-${stamp}@example.test`
+      const placed = await call(requestRegistrationEndpoint, {
+        body: {
+          eventId: event.id,
+          guest: { email: address, name: 'Bea Burst' },
+          party: [],
+          sessionIds: sessionIds(event),
+          waiverAccepted: true,
+        },
+        user: null,
+      })
+      expect(placed.status).toBe(201)
+      const [registration] = await visitorsRegistrations(event, address)
+      await payload.kv.set(
+        `reservation:held-registration:${registration!.id}`,
+        {
+          at: 0,
+        },
+      )
+      // More than the database pool's connections, every one waiting on
+      // the same registration.
+      const answers = await sendRegistrationRequests(event, address, 12)
+      expect(answers.map((answer) => answer.status)).toEqual(
+        Array.from({ length: 12 }, () => 201),
+      )
+      expect(await mailTo(sinkDir, address)).toHaveLength(2)
+    } finally {
+      mail.sink = previousSink
+    }
+  })
+
+  it("let a visitor cancel by their mail's cancel key, within the deadline, and nobody with the ticket's view key", async () => {
     const visit = async (event: Event, email: string) => {
       const placed = await call(requestRegistrationEndpoint, {
         body: {
@@ -1299,10 +1635,12 @@ describe('the endpoints', () => {
         user: null,
       })
       expect(placed.status).toBe(201)
-      const code = computeTicketCode(payload.secret, placed.body.id)
+      const [registration] = await visitorsRegistrations(event, email)
+      const code = computeTicketCode(payload.secret, registration!.id)
       return {
-        id: String(placed.body.id),
-        key: ticketLinkKey(payload.secret, code),
+        id: String(registration!.id),
+        key: ticketCancelKey(payload.secret, code),
+        viewKey: ticketLinkKey(payload.secret, code),
       }
     }
     const cancel = (id: string, key: string) =>
@@ -1318,6 +1656,8 @@ describe('the endpoints', () => {
       `far-${stamp}@example.test`,
     )
     expect((await cancel(far.id, 'not-the-key')).status).toBe(404)
+    // The view key, which a shared pass carries, opens the ticket only.
+    expect((await cancel(far.id, far.viewKey)).status).toBe(404)
     // Another registration's key opens nothing.
     const other = await visit(
       await createEvent({ capacity: 5 }),
@@ -1361,7 +1701,7 @@ describe('the endpoints', () => {
     )
   })
 
-  it('gives the seat back when Stripe makes no payment page, so the retry is placed', async () => {
+  it('gives the seat back when Stripe makes no payment page after the answer, so the retry is placed', async () => {
     const event = await createEvent({ capacity: 5 })
     await payload.update({
       collection: 'events',
@@ -1406,6 +1746,16 @@ describe('the endpoints', () => {
           }) as never,
       },
     ]
+    const mail = messagingOptions(payload).mail
+    const previous = mail.afterResponse
+    const later: (() => Promise<void>)[] = []
+    mail.afterResponse = (task) => {
+      later.push(task)
+    }
+    const afterTheAnswer = async () => {
+      for (const task of later.splice(0)) await task()
+    }
+    const logged = vi.spyOn(payload.logger, 'error')
     try {
       const body = {
         eventId: priced.id,
@@ -1417,20 +1767,26 @@ describe('the endpoints', () => {
         sessionIds: sessionIds(priced),
         waiverAccepted: true,
       }
+      // The visitor's answer is out before Stripe is asked, so it is the
+      // same; the failure is logged and the seat goes back.
       const failed = await call(requestRegistrationEndpoint, {
         body,
         user: null,
       })
-      expect(failed.status).toBe(500)
-      const [held] = (
-        await payload.find({
-          collection: 'registrations',
-          depth: 0,
-          overrideAccess: true,
-          where: { event: { equals: priced.id } },
-        })
-      ).docs
-      expect(held?.status).toBe('cancelled')
+      expect(failed.status).toBe(201)
+      expect(failed.body).toEqual({ sent: true })
+      const [held] = await visitorsRegistrations(priced, body.guest.email)
+      expect(held?.status).toBe('confirmed')
+      await afterTheAnswer()
+      expect(
+        ((await storedRegistration(held!.id)) as Registration).status,
+      ).toBe('cancelled')
+      expect(logged).toHaveBeenCalledWith(
+        expect.objectContaining({
+          err: expect.objectContaining({ message: 'Stripe is unreachable' }),
+          registrationId: held!.id,
+        }),
+      )
 
       down = false
       const placed = await call(requestRegistrationEndpoint, {
@@ -1438,7 +1794,279 @@ describe('the endpoints', () => {
         user: null,
       })
       expect(placed.status).toBe(201)
-      expect(placed.body.checkoutUrl).toBe('https://checkout.test/retry')
+      expect(placed.body).toEqual({ sent: true })
+      await afterTheAnswer()
+      const [placedNow] = await visitorsRegistrations(priced, body.guest.email)
+      expect(placedNow?.status).toBe('confirmed')
+      expect(placedNow?.payment?.checkoutId).toBe(`cs_retry_${stamp}`)
+
+      // A member is answered once Stripe has, and is told it failed.
+      down = true
+      const member = await createUser([])
+      const refused = await call(requestRegistrationEndpoint, {
+        body: { ...body, guest: undefined },
+        user: member,
+      })
+      expect(refused.status).toBe(500)
+      const [memberRegistration] = (
+        await payload.find({
+          collection: 'registrations',
+          depth: 0,
+          overrideAccess: true,
+          where: {
+            and: [
+              { event: { equals: priced.id } },
+              { customer: { equals: member.id } },
+            ],
+          },
+        })
+      ).docs
+      expect(memberRegistration?.status).toBe('cancelled')
+    } finally {
+      await afterTheAnswer()
+      logged.mockRestore()
+      mail.afterResponse = previous
+      options.processors = adapters
+    }
+  })
+
+  it('answer a visitor before Stripe makes the page, whether or not the address is registered', async () => {
+    const priced = (await payload.update({
+      collection: 'events',
+      id: (await createEvent({ capacity: 5 })).id,
+      data: {
+        pricing: {
+          amount: 1000,
+          currency: 'usd',
+          mode: 'fixed',
+          settlement: 'now',
+          unit: 'per-person',
+        },
+      } as never,
+      depth: 0,
+      overrideAccess: true,
+    })) as Event
+    // Stripe answers only when the test says so.
+    let release: (session: { id: string; url: string }) => void = () => {}
+    const held = new Promise<{ id: string; url: string }>((resolve) => {
+      release = resolve
+    })
+    let created = 0
+    const options = paymentOptions(payload)
+    const adapters = options.processors
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: () => {
+                  created += 1
+                  return held
+                },
+                expire: async () => ({}),
+                retrieve: async (id: string) => ({
+                  amount_total: 1000,
+                  id,
+                  status: 'open',
+                  url: 'https://checkout.test/held',
+                }),
+              },
+            },
+          }) as never,
+      },
+    ]
+    // Next's `after`, started at once: the worst case for the answer.
+    const mail = messagingOptions(payload).mail
+    const previous = mail.afterResponse
+    const running: Promise<void>[] = []
+    mail.afterResponse = (task) => {
+      running.push(task())
+    }
+    const late = Symbol('no answer while Stripe was held')
+    const answered = <T>(asked: Promise<T>) =>
+      Promise.race([
+        asked,
+        new Promise<typeof late>((resolve) =>
+          setTimeout(() => resolve(late), 10_000),
+        ),
+      ])
+    const address = `held-visitor-${stamp}@example.test`
+    const ask = () =>
+      call(requestRegistrationEndpoint, {
+        body: {
+          eventId: priced.id,
+          guest: { email: address, name: 'Hal Held' },
+          party: [],
+          sessionIds: sessionIds(priced),
+          waiverAccepted: true,
+        },
+        user: null,
+      })
+    try {
+      const placed = await answered(ask())
+      expect(placed === late ? 'no answer' : placed.body).toEqual({
+        sent: true,
+      })
+      // Asked again while Stripe holds the page under the registration's
+      // lock: the registered address is answered all the same.
+      await vi.waitFor(() => expect(created).toBe(1))
+      const again = await answered(ask())
+      expect(again === late ? 'no answer' : again.body).toEqual({
+        sent: true,
+      })
+      const [registration] = await visitorsRegistrations(priced, address)
+      expect(registration?.status).toBe('confirmed')
+      expect(registration?.payment?.checkoutId ?? null).toBeNull()
+
+      // The page is stored once Stripe makes it, and the ticket's Pay
+      // opens that one rather than another.
+      release({ id: `cs_held_${stamp}`, url: 'https://checkout.test/held' })
+      await Promise.all(running)
+      expect(created).toBe(1)
+      expect(
+        (await storedRegistration(registration!.id))?.payment?.checkoutId,
+      ).toBe(`cs_held_${stamp}`)
+      const code = computeTicketCode(payload.secret, registration!.id)
+      const paid = await call(registrationCheckoutEndpoint, {
+        body: { key: ticketLinkKey(payload.secret, code), locale: 'en' },
+        routeParams: { id: String(registration!.id) },
+        user: null,
+      })
+      expect(paid.body).toEqual({ url: 'https://checkout.test/held' })
+      expect(created).toBe(1)
+    } finally {
+      release({ id: `cs_held_${stamp}`, url: 'https://checkout.test/held' })
+      await Promise.allSettled(running)
+      mail.afterResponse = previous
+      options.processors = adapters
+    }
+  })
+
+  it('refuse a visitor, new or registered, when Stripe is gone from a paid event', async () => {
+    const priced = (await payload.update({
+      collection: 'events',
+      id: (await createEvent({ capacity: 5 })).id,
+      data: {
+        pricing: {
+          amount: 1000,
+          currency: 'usd',
+          mode: 'fixed',
+          settlement: 'now',
+          unit: 'per-person',
+        },
+      } as never,
+      depth: 0,
+      overrideAccess: true,
+    })) as Event
+    const options = paymentOptions(payload)
+    const adapters = options.processors
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: async () => ({
+                  id: `cs_gone_${stamp}`,
+                  url: 'https://checkout.test/gone',
+                }),
+              },
+            },
+          }) as never,
+      },
+    ]
+    const registered = `gone-registered-${stamp}@example.test`
+    const ask = (email: string) =>
+      call(requestRegistrationEndpoint, {
+        body: {
+          eventId: priced.id,
+          guest: { email, name: 'Gil Gone' },
+          party: [],
+          sessionIds: sessionIds(priced),
+          waiverAccepted: true,
+        },
+        user: null,
+      })
+    try {
+      expect((await ask(registered)).body).toEqual({ sent: true })
+      options.processors = []
+      const asked = [
+        await ask(registered),
+        await ask(`gone-new-${stamp}@example.test`),
+      ]
+      for (const answer of asked) {
+        expect(answer.status).toBe(503)
+        expect(answer.refusal?.key).toBe('reservation.refusals.notSetUp')
+      }
+      expect(
+        await visitorsRegistrations(priced, `gone-new-${stamp}@example.test`),
+      ).toHaveLength(0)
+    } finally {
+      options.processors = adapters
+    }
+  })
+
+  it('open one payment page for two clicks on pay at once', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const priced = (await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        pricing: {
+          amount: 1000,
+          currency: 'usd',
+          mode: 'fixed',
+          settlement: 'now',
+          unit: 'per-person',
+        },
+      } as never,
+      depth: 0,
+      overrideAccess: true,
+    })) as Event
+    const member = await createUser([])
+    const registration = await register(member, priced)
+    const options = paymentOptions(payload)
+    const adapters = options.processors
+    let opened = 0
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: async () => {
+                  opened += 1
+                  return {
+                    id: `cs_twice_${stamp}_${opened}`,
+                    url: `https://checkout.test/twice/${opened}`,
+                  }
+                },
+                retrieve: async (id: string) => ({
+                  amount_total: 1000,
+                  id,
+                  status: 'open',
+                  url: `https://checkout.test/twice/${id.split('_').at(-1)}`,
+                }),
+              },
+            },
+            customers: { create: async () => ({ id: `cus_twice_${stamp}` }) },
+          }) as never,
+      },
+    ]
+    try {
+      const pay = () =>
+        call(registrationCheckoutEndpoint, {
+          body: {},
+          routeParams: { id: String(registration.id) },
+          user: member,
+        })
+      const [first, second] = await Promise.all([pay(), pay()])
+      expect(opened).toBe(1)
+      expect(second.body).toEqual(first.body)
     } finally {
       options.processors = adapters
     }
@@ -1503,7 +2131,9 @@ describe('the endpoints', () => {
         user: null,
       })
       expect(placed.status).toBe(201)
-      expect(placed.body.checkoutUrl).toBe('https://checkout.test/visitor/1')
+      // The page is made, and its way in is the ticket the mail carries.
+      expect(placed.body).toEqual({ sent: true })
+      const [visitorRegistration] = await visitorsRegistrations(priced, address)
       // Stripe's guest at the address: no customer, nothing to save a card
       // to, and back to the ticket the visitor's link opens.
       const [first] = asked
@@ -1511,12 +2141,12 @@ describe('the endpoints', () => {
       expect(first).not.toHaveProperty('customer')
       expect(first).not.toHaveProperty('client_reference_id')
       expect(first).not.toHaveProperty('saved_payment_method_options')
-      const code = computeTicketCode(payload.secret, placed.body.id)
+      const code = computeTicketCode(payload.secret, visitorRegistration!.id)
       const key = ticketLinkKey(payload.secret, code)
       expect(first!.success_url).toContain(`${code}?k=${key}&checkout=paid`)
 
       // Later, from the ticket: the key opens the page, and nothing else does.
-      const routeParams = { id: String(placed.body.id) }
+      const routeParams = { id: String(visitorRegistration!.id) }
       const withKey = await call(registrationCheckoutEndpoint, {
         body: { key, locale: 'en' },
         routeParams,
@@ -1549,7 +2179,7 @@ describe('the endpoints', () => {
       await payload.db.updateOne({
         collection: 'registrations',
         data: { customer: claimer.id },
-        id: placed.body.id,
+        id: visitorRegistration!.id,
       })
       const claimed = await call(registrationCheckoutEndpoint, {
         body: { key, locale: 'en' },
@@ -2007,6 +2637,18 @@ describe('lodging', () => {
       ).toBe(404)
       const shown = await byLink(viewVisitorStayEndpoint, stay.id, key)
       expect(shown.body).toMatchObject({ guestCount: 1, status: 'pending' })
+      // A key mailed before the secret was rotated still opens it.
+      const before = stayLinkKey('the-secret-before', stay.id)
+      expect(
+        (await byLink(viewVisitorStayEndpoint, stay.id, before)).status,
+      ).toBe(404)
+      expect(
+        await withPreviousSecret(
+          'the-secret-before',
+          async () =>
+            (await byLink(viewVisitorStayEndpoint, stay.id, before)).status,
+        ),
+      ).toBe(200)
       // The guest's own details stay out of what the link shows.
       expect(shown.body.guest).toBeUndefined()
       // An account that claims the stay at its address leaves the key
@@ -2928,6 +3570,52 @@ describe('lodging', () => {
     expect(day(moved.startTime)).toBe(day(later(first!.startTime)))
   })
 
+  it("keeps a registration's link to its own stay, whatever a request sends", async () => {
+    const withBed = async (startInHours: number) => {
+      const member = await createUser([])
+      const event = await withLodging('optional', 'fixed', 5, startInHours)
+      const placed = await placeRegistration({
+        customerId: member.id,
+        event,
+        lodging: { requested: true },
+        party: [],
+        req: await createPayloadRequest({ user: member as never, payload }),
+        sessionIds: sessionIds(event),
+        waiverAccepted: true,
+      })
+      return { registration: placed, stay: (await linkedStay(placed.id))! }
+    }
+    // The location has one room: each booking on dates no other test takes.
+    const mine = await withBed(4600)
+    const theirs = await withBed(4750)
+    const bookings = await createUser(['reservation:bookings'])
+
+    // The link decides which stay a cancellation frees and which a party
+    // change is copied to, so it is the module's to set, never a request's.
+    await payload.update({
+      collection: 'registrations',
+      id: mine.registration.id,
+      data: { reservation: theirs.stay.id } as never,
+      user: bookings as never,
+      overrideAccess: false,
+    })
+    expect(
+      idOf((await storedRegistration(mine.registration.id)).reservation),
+    ).toBe(mine.stay.id)
+
+    // Cancelling the registration then frees its own bed, not another's.
+    await payload.update({
+      collection: 'registrations',
+      id: mine.registration.id,
+      data: { status: 'cancelled' } as never,
+      user: bookings as never,
+      overrideAccess: false,
+    })
+    expect((await linkedStay(theirs.registration.id))!.status).not.toBe(
+      'cancelled',
+    )
+  })
+
   it("books a pending stay for the event's nights with a confirmed registration, the staying party copied", async () => {
     const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-linked-stay-'))
     const mail = messagingOptions(payload).mail
@@ -3025,8 +3713,9 @@ describe('lodging', () => {
     try {
       const placed = await ask(address)
       expect(placed.status).toBe(201)
-      expect((await storedRegistration(placed.body.id)).guestCount).toBe(3)
-      const stay = await linkedStay(placed.body.id)
+      const [bunking] = await visitorsRegistrations(event, address)
+      expect((await storedRegistration(bunking!.id)).guestCount).toBe(3)
+      const stay = await linkedStay(bunking!.id)
       expect(stay).toMatchObject({
         guest: { email: address, name: 'Bea Bunker' },
         guestCount: 2,
@@ -3697,6 +4386,12 @@ describe('pricing and payment', () => {
               },
             },
             customers: { create: async () => ({ id: `cus_gift_${stamp}` }) },
+            paymentIntents: {
+              retrieve: async (id: string) => ({
+                id,
+                latest_charge: { amount_refunded: 0, disputed: false },
+              }),
+            },
           }) as never,
       },
     ]
@@ -4567,6 +5262,302 @@ describe('a page paid after its registration was cancelled', () => {
     })
     expect(raised.totalDocs).toBe(1)
     expect(raised.docs[0]).toMatchObject({ amount: 1800 })
+  })
+})
+
+describe('a page paid after its registration was deleted', () => {
+  it('closes the page, raises the money in the payments inbox, and answers every event of it', async () => {
+    const event = await createEvent({ capacity: 2, startInHours: 1655 })
+    const priced = (await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        pricing: { amount: 1800, mode: 'fixed', unit: 'per-party' },
+      } as never,
+      depth: 0,
+      overrideAccess: true,
+    })) as Event
+    const payer = await createUser([])
+    const registration = await register(payer, priced)
+    const checkoutId = `cs_deleted_${stamp}`
+    await payload.update({
+      collection: 'registrations',
+      id: registration.id,
+      data: { payment: { checkoutId } } as never,
+      overrideAccess: true,
+    })
+    await payload.delete({
+      collection: 'registrations',
+      id: registration.id,
+      overrideAccess: true,
+      user: admin as never,
+    })
+    const { docs: closing } = await payload.find({
+      collection: 'payload-jobs',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { taskSlug: { equals: EXPIRE_CHECKOUT_TASK } },
+          { 'input.session': { equals: checkoutId } },
+        ],
+      },
+    })
+    expect(closing).toHaveLength(1)
+
+    const deliver = async (type: string, paymentStatus: string) =>
+      RESERVATION_STRIPE_WEBHOOKS[type]!({
+        event: {
+          data: {
+            object: {
+              amount_total: 1800,
+              currency: 'usd',
+              id: checkoutId,
+              metadata: {
+                bookingCollection: 'registrations',
+                bookingId: String(registration.id),
+              },
+              mode: 'payment',
+              payment_intent: `pi_deleted_${stamp}`,
+              payment_status: paymentStatus,
+            },
+          },
+          type,
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: stripeThatPaidWith('card') as never,
+      })
+    for (const [type, status] of [
+      ['checkout.session.completed', 'unpaid'],
+      ['checkout.session.async_payment_failed', 'unpaid'],
+      ['checkout.session.expired', 'unpaid'],
+      ['checkout.session.completed', 'paid'],
+      ['checkout.session.async_payment_succeeded', 'paid'],
+    ] as const) {
+      await expect(deliver(type, status), type).resolves.toBeUndefined()
+    }
+    const raised = await payload.find({
+      collection: 'incoming-payments',
+      depth: 0,
+      overrideAccess: true,
+      where: { reference: { equals: `pi_deleted_${stamp}` } },
+    })
+    expect(raised.docs).toMatchObject([{ amount: 1800 }])
+    expect(raised.docs[0]!.memo).toContain('which was deleted')
+  })
+})
+
+describe('a payment refunded before it was recorded', () => {
+  it('records the payment and the refund on the registration, once however often Stripe delivers it', async () => {
+    const event = await createEvent({ capacity: 2, startInHours: 1657 })
+    const priced = (await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        pricing: { amount: 1800, mode: 'fixed', unit: 'per-party' },
+      } as never,
+      depth: 0,
+      overrideAccess: true,
+    })) as Event
+    const payer = await createUser([])
+    const registration = await register(payer, priced)
+    const paymentIntent = `pi_early_refund_${stamp}`
+    const charge = {
+      amount: 1800,
+      amount_captured: 1800,
+      amount_refunded: 1800,
+      created: 1_700_000_000,
+      currency: 'usd',
+      disputed: false,
+      id: `ch_early_refund_${stamp}`,
+      payment_intent: paymentIntent,
+      payment_method_details: { type: 'card' },
+      refunded: true,
+      refunds: {
+        data: [{ amount: 1800, status: 'succeeded' }],
+        has_more: false,
+      },
+    }
+    const stripe = {
+      charges: { retrieve: async () => charge },
+      disputes: { list: async () => ({ data: [] }) },
+      // The refund that finds no booking asks which invoice it paid: none.
+      invoicePayments: { list: async () => ({ data: [] }) },
+      paymentIntents: {
+        retrieve: async (id: string) => ({ id, latest_charge: charge }),
+      },
+    }
+    // The refund's own event comes first and finds no payment.
+    await REFUND_STRIPE_WEBHOOKS['charge.refunded']!({
+      event: { created: 1_700_000_100, data: { object: charge } } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripe as never,
+    })
+    const adapter = paymentOptions(payload).processors[0]!
+    const client = adapter.client
+    adapter.client = () => stripe as never
+    try {
+      for (let delivery = 0; delivery < 2; delivery += 1) {
+        await RESERVATION_STRIPE_WEBHOOKS['checkout.session.completed']!({
+          event: {
+            data: {
+              object: {
+                amount_total: 1800,
+                currency: 'usd',
+                id: `cs_early_refund_${stamp}`,
+                metadata: {
+                  bookingCollection: 'registrations',
+                  bookingId: String(registration.id),
+                },
+                mode: 'payment',
+                payment_intent: paymentIntent,
+                payment_status: 'paid',
+              },
+            },
+            type: 'checkout.session.completed',
+          } as never,
+          req: await createPayloadRequest({ payload }),
+          stripe: stripe as never,
+        })
+      }
+    } finally {
+      adapter.client = client
+    }
+    expect((await storedRegistration(registration.id)).payment).toMatchObject({
+      amountPaid: 1800,
+    })
+    const raised = await payload.find({
+      collection: 'incoming-payments',
+      depth: 0,
+      overrideAccess: true,
+      where: { reference: { equals: paymentIntent } },
+    })
+    expect(raised.docs).toMatchObject([
+      {
+        amount: 1800,
+        kind: 'refund',
+        reverses: [
+          { collection: 'registrations', doc: String(registration.id) },
+        ],
+      },
+    ])
+  })
+})
+
+describe('a dispute of a registration’s payment', () => {
+  it('tells the staff of bookings once at each step, never the guest, and changes nothing on the registration', async () => {
+    const event = await createEvent({ capacity: 2, startInHours: 1663 })
+    const priced = (await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        pricing: { amount: 1800, mode: 'fixed', unit: 'per-party' },
+      } as never,
+      depth: 0,
+      overrideAccess: true,
+    })) as Event
+    const payer = await createUser([])
+    const registration = await register(payer, priced)
+    const paymentIntent = `pi_disputed_${stamp}`
+    await payload.update({
+      collection: 'registrations',
+      id: registration.id,
+      data: {
+        payment: {
+          entries: [
+            {
+              amount: 1800,
+              method: 'card',
+              reference: paymentIntent,
+              source: 'processor',
+            },
+          ],
+        },
+      } as never,
+      overrideAccess: true,
+    })
+    const before = await storedRegistration(registration.id)
+    expect(before.payment?.status).toBe('paid')
+
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-registration-dispute-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    await deliverQueuedMail(payload)
+    mail.sink = sinkDir
+    /** Delivers a dispute's event, Stripe holding it with `status`. */
+    const dispute = async (type: string, status: string) => {
+      const object = {
+        amount: 1800,
+        charge: `ch_${paymentIntent}`,
+        currency: 'usd',
+        evidence_details: { due_by: 1791734400 },
+        id: `dp_${paymentIntent}`,
+        payment_intent: paymentIntent,
+        reason: 'fraudulent',
+        status,
+      }
+      await REFUND_STRIPE_WEBHOOKS[`charge.dispute.${type}`]!({
+        event: {
+          created: 1790870400,
+          data: { object },
+          type: `charge.dispute.${type}`,
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: { disputes: { retrieve: async () => object } } as never,
+      })
+    }
+    const subjects = async () =>
+      (await mailTo(sinkDir, admin.email))
+        .map((told) => told.subject)
+        .filter((subject) => /disput/i.test(subject))
+    try {
+      await dispute('created', 'needs_response')
+      // The same step delivered again tells nobody twice.
+      await dispute('funds_withdrawn', 'needs_response')
+      // The payments inbox holds the dispute, naming the registration.
+      const raised = await payload.find({
+        collection: 'incoming-payments',
+        depth: 0,
+        overrideAccess: true,
+        where: { reference: { equals: paymentIntent } },
+      })
+      expect(raised.docs).toMatchObject([
+        {
+          reverses: [
+            { collection: 'registrations', doc: String(registration.id) },
+          ],
+        },
+      ])
+      expect(await subjects()).toEqual([
+        `Payment disputed: Int Member, ${priced.title}`,
+      ])
+      const [opened] = (await mailTo(sinkDir, admin.email)).filter((told) =>
+        told.subject.startsWith('Payment disputed'),
+      )
+      expect(opened?.text).toMatch(/disputed \$18\.00 of the \$18\.00 paid/)
+      expect(opened?.text).toMatch(/does not cancel it/)
+      expect(opened?.text).toMatch(/payments inbox/)
+
+      await dispute('closed', 'lost')
+      // A lost dispute can still be won later, when the bank reverses it.
+      await dispute('funds_reinstated', 'won')
+      expect(await subjects()).toEqual([
+        `Payment disputed: Int Member, ${priced.title}`,
+        `Dispute lost: Int Member, ${priced.title}`,
+        `Dispute won: Int Member, ${priced.title}`,
+      ])
+      expect(
+        (await mailTo(sinkDir, payer.email)).filter((told) =>
+          /disput/i.test(`${told.subject} ${told.text}`),
+        ),
+      ).toEqual([])
+    } finally {
+      mail.sink = previousSink
+    }
+    // Nothing is stored on the registration for a dispute.
+    const after = await storedRegistration(registration.id)
+    expect(after.status).toBe(before.status)
+    expect(after.payment?.status).toBe('paid')
   })
 })
 
@@ -5632,6 +6623,18 @@ describe('a cancelled hosted registration', () => {
         overrideAccess: true,
       })
       expect(registration.reservation).toBeTruthy()
+      // Money paid toward the bed, which the notice names.
+      await payload.update({
+        collection: 'reservations',
+        id: idOf(registration.reservation)!,
+        context: { skipReservationHooks: true },
+        data: {
+          payment: {
+            entries: [{ amount: 2000, method: 'zelle', reference: 'Z-20' }],
+          },
+        } as never,
+        overrideAccess: true,
+      })
       const before = (await mailTo(sinkDir, guestEmail)).length
 
       await payload.update({
@@ -5665,6 +6668,7 @@ describe('a cancelled hosted registration', () => {
       expect(notices).toHaveLength(1)
       expect(notices[0]!.subject).toMatch(/^Registration cancelled/)
       expect(notices[0]!.text).toContain('was cancelled with it')
+      expect(notices[0]!.text).toContain('$20.00')
       expect(
         (await mailTo(sinkDir, admin.email)).filter((notice) =>
           notice.subject.includes(event.title),
@@ -5677,6 +6681,41 @@ describe('a cancelled hosted registration', () => {
 })
 
 describe('an event called off', () => {
+  it('takes no walk-in and no registration made in the admin once it is called off', async () => {
+    const event = await createEvent({ capacity: 5, startInHours: 1405 })
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { cancelled: true } as never,
+      overrideAccess: true,
+      user: admin as never,
+    })
+    const walkedIn = await call(walkInEndpoint, {
+      body: {
+        eventId: event.id,
+        guest: { name: 'Late Comer' },
+        party: [],
+        sessionIds: sessionIds(event),
+      },
+      user: await createUser(['reservation:check-in']),
+    })
+    expect(walkedIn.status).toBe(400)
+    expect(walkedIn.refusal?.key).toBe('reservation.refusals.eventNotOpen')
+    await expect(
+      payload.create({
+        collection: 'registrations',
+        data: {
+          customer: (await createUser([])).id,
+          event: event.id,
+          sessions: [{ session: sessionIds(event)[0] }],
+          status: 'confirmed',
+        } as never,
+        overrideAccess: true,
+        user: admin as never,
+      }),
+    ).rejects.toThrow(/not open/)
+  })
+
   it('cancels what holds or waits for a place, tells each guest, lets no one in, and keeps who came', async () => {
     const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-called-off-'))
     const mail = messagingOptions(payload).mail
@@ -5905,6 +6944,41 @@ const settlesWithin = (work: Promise<unknown>, ms: number) =>
     ),
     new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
   ])
+
+/**
+ * Runs `work` while every read of the key-value store's collection takes a
+ * fifth of a second more, so requests made at once overlap on any machine,
+ * and gives up after `ms`: requests that wait on each other for good are
+ * answered by nothing.
+ */
+const slowKvReads = async <T>(
+  work: () => Promise<T>,
+  ms = 30_000,
+): Promise<T | 'no answer'> => {
+  const db = payload.db as { findOne: (args: never) => Promise<unknown> }
+  const read = db.findOne
+  const kvSlug = (payload.kv as unknown as { collectionSlug: string })
+    .collectionSlug
+  db.findOne = async (args) => {
+    const value = await read.call(db, args)
+    if ((args as { collection: string }).collection === kvSlug) {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    return value
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<'no answer'>((resolve) => {
+        timer = setTimeout(() => resolve('no answer'), ms)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+    db.findOne = read
+  }
+}
 
 const mailTo = async (dir: string, to: string) => {
   await deliverQueuedMail(payload)
@@ -6699,6 +7773,179 @@ describe('the waiver, the ticket and the messages', () => {
     )
   })
 
+  it("keeps a member's change made while a zone correction moves their event", async () => {
+    const venue = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Mill Hall ${stamp}`,
+        slug: `mill-hall-${stamp}`,
+        timeZone: 'America/Chicago',
+      } as never,
+      overrideAccess: true,
+    })
+    const event = (await payload.create({
+      collection: 'events',
+      data: {
+        _status: 'published',
+        attendance: 'any-sessions',
+        location: venue.id,
+        sessions: [
+          {
+            capacity: 5,
+            endTime: '2027-11-02T02:00:00.000Z',
+            startTime: '2027-11-02T00:00:00.000Z',
+          },
+          {
+            capacity: 5,
+            endTime: '2027-11-03T02:00:00.000Z',
+            startTime: '2027-11-03T00:00:00.000Z',
+          },
+        ],
+        slug: `mill-${stamp}`,
+        title: `Mill ${stamp}`,
+        waiver: waiverId,
+      } as never,
+      overrideAccess: true,
+    })) as Event
+    const [first] = sessionIds(event)
+    const member = await createUser([])
+    const held = await register(member, event)
+    await payload.update({
+      collection: 'locations',
+      data: { timeZone: 'America/New_York' } as never,
+      id: venue.id,
+      overrideAccess: true,
+    })
+    const {
+      docs: [job],
+    } = await payload.find({
+      collection: 'payload-jobs',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { taskSlug: { equals: FOLLOW_ZONE_TASK } },
+          { 'input.location': { equals: String(venue.id) } },
+        ],
+      },
+    })
+    // The member drops a session just after the job has read the
+    // registrations.
+    let changing: Promise<unknown> | undefined
+    let raced = false
+    const find = payload.find.bind(payload)
+    const spy = vi.spyOn(payload, 'find').mockImplementation((async (
+      args: Parameters<typeof find>[0],
+    ) => {
+      const found = await find(args)
+      if (
+        !changing &&
+        args.collection === 'registrations' &&
+        JSON.stringify(args.where).includes(
+          `"equals":${JSON.stringify(event.id)}`,
+        )
+      ) {
+        changing = call(changeRegistrationEndpoint, {
+          body: { sessionIds: [first] },
+          routeParams: { id: String(held.id) },
+          user: member,
+        })
+        raced = await settlesWithin(changing, 1500)
+      }
+      return found
+    }) as never)
+    try {
+      await payload.jobs.runByID({ id: job!.id, overrideAccess: true })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(await changing).toMatchObject({ status: 200 })
+    const kept = (await storedRegistration(held.id)) as Registration
+    expect(raced).toBe(false)
+    expect(kept.sessions!.map((row) => row.session)).toEqual([first])
+    // 19:00 in New York.
+    expect(kept.sessions![0]!.startTime).toBe('2027-11-01T23:00:00.000Z')
+  })
+
+  it('carries on after the last event it moved when a zone correction runs out of time', async () => {
+    const venue = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Ridge Hall ${stamp}`,
+        slug: `ridge-hall-${stamp}`,
+        timeZone: 'America/Chicago',
+      } as never,
+      overrideAccess: true,
+    })
+    const at = async (name: string) =>
+      (await payload.create({
+        collection: 'events',
+        data: {
+          _status: 'published',
+          attendance: 'any-sessions',
+          location: venue.id,
+          sessions: [
+            {
+              capacity: 5,
+              endTime: '2027-11-02T02:00:00.000Z',
+              startTime: '2027-11-02T00:00:00.000Z',
+            },
+          ],
+          slug: `${name}-${stamp}`,
+          title: `${name} ${stamp}`,
+          waiver: waiverId,
+        } as never,
+        overrideAccess: true,
+      })) as Event
+    const earlier = await at('ridge-one')
+    await at('ridge-two')
+    await payload.update({
+      collection: 'locations',
+      data: { timeZone: 'America/New_York' } as never,
+      id: venue.id,
+      overrideAccess: true,
+    })
+    const jobsAt = async () =>
+      (
+        await payload.find({
+          collection: 'payload-jobs',
+          depth: 0,
+          overrideAccess: true,
+          sort: 'createdAt',
+          where: {
+            and: [
+              { taskSlug: { equals: FOLLOW_ZONE_TASK } },
+              { 'input.location': { equals: String(venue.id) } },
+            ],
+          },
+        })
+      ).docs
+    const [job] = await jobsAt()
+    // The clock runs past the job's budget once the first event is written.
+    const now = Date.now.bind(Date)
+    let skew = 0
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + skew)
+    const update = payload.update.bind(payload)
+    const writes = vi.spyOn(payload, 'update').mockImplementation((async (
+      args: Parameters<typeof update>[0],
+    ) => {
+      const written = await update(args)
+      if (args.collection === 'events') skew = 60_000
+      return written
+    }) as never)
+    try {
+      await payload.jobs.runByID({ id: job!.id, overrideAccess: true })
+    } finally {
+      writes.mockRestore()
+      clock.mockRestore()
+    }
+    const next = (await jobsAt()).find((each) => each.id !== job!.id)
+    expect(next?.input).toMatchObject({
+      after: String(earlier.id),
+      location: String(venue.id),
+    })
+  })
+
   it('lets an editor who only manages events move a session that has registrations', async () => {
     const event = (await payload.create({
       collection: 'events',
@@ -7192,6 +8439,38 @@ describe('the desk', () => {
     ).rejects.toMatchObject(notFound)
   })
 
+  it('opens a ticket by a code and a link made before the secret was rotated', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const member = await createUser([])
+    const registration = await register(member, event, { size: 1 })
+    const code = computeTicketCode('the-secret-before', registration.id)
+    const key = ticketLinkKey('the-secret-before', code)
+    const open = async () =>
+      checkInOf(await createPayloadRequest({ payload }), { code, key })
+    await expect(open()).rejects.toMatchObject({ status: 404 })
+    expect(
+      await withPreviousSecret('the-secret-before', async () => ({
+        found: (await resolveTicketCode(payload, code))?.id,
+        opened: (await open()).kind,
+      })),
+    ).toEqual({ found: registration.id, opened: 'ticket' })
+    // The mail's cancel key cancels it too.
+    expect(
+      await withPreviousSecret(
+        'the-secret-before',
+        async () =>
+          (
+            await call(cancelVisitorRegistrationEndpoint, {
+              body: null,
+              query: { key: ticketCancelKey('the-secret-before', code) },
+              routeParams: { id: String(registration.id) },
+              user: null,
+            })
+          ).status,
+      ),
+    ).toBe(200)
+  })
+
   it('checks people in per session, a row each, and reads the status off the rows', async () => {
     const event = await createEvent({ capacity: 5 })
     const [day1, day2] = sessionIds(event)
@@ -7542,7 +8821,7 @@ describe('the desk', () => {
       }),
       {
         currency: 'usd',
-        defaultLocale: 'en',
+        fallbackLocale: 'en',
         locale: 'en',
         secret: payload.secret,
         timeZone: 'UTC',
@@ -7607,7 +8886,11 @@ describe('the desk', () => {
     const event = await createEvent({ capacity: 2 })
     const body = {
       eventId: event.id,
-      guest: { email: 'Walk.In@example.test', name: 'Walk In', phone: '555' },
+      guest: {
+        email: 'Walk.In@example.test',
+        name: 'Walk In',
+        phone: '(312) 555-0134',
+      },
       locale: 'es',
       party: [{ ageGroup: 'adult', name: 'Plus One' }],
       sessionIds: sessionIds(event),
@@ -7635,6 +8918,12 @@ describe('the desk', () => {
         })
       ).status,
     ).toBe(403)
+    // A number that is not one is refused, naming why.
+    const misdialed = await call(walkInEndpoint, {
+      body: { ...body, guest: { ...body.guest, phone: '555' } },
+      user: desk,
+    })
+    expect(misdialed.refusal?.key).toBe('reservation.refusals.phoneInvalid')
     const hosted = await call(walkInEndpoint, { body, user: desk })
     expect(hosted.status).toBe(201)
     // The desk's view: the guest's name and how to reach them, the code
@@ -7644,7 +8933,7 @@ describe('the desk', () => {
       email: 'walk.in@example.test',
       hosted: true,
       name: 'Walk In',
-      phone: '555',
+      phone: '+13125550134',
       status: 'confirmed',
       waiver: { locale: 'es' },
     })
@@ -7653,7 +8942,11 @@ describe('the desk', () => {
     const walkedIn = await storedRegistration(hosted.body.id)
     expect(walkedIn).toMatchObject({
       customer: null,
-      guest: { email: 'walk.in@example.test', name: 'Walk In', phone: '555' },
+      guest: {
+        email: 'walk.in@example.test',
+        name: 'Walk In',
+        phone: '+13125550134',
+      },
       guestCount: 2,
       waiver: { accepted: true, locale: 'es' },
     })
@@ -8061,6 +9354,143 @@ describe('changing a registration', () => {
     ).rejects.toThrow(/change action/)
   })
 
+  it('refuses moving a registration to another event by editing the record', async () => {
+    const from = await createEvent({ capacity: 1, startInHours: 1302 })
+    const to = await createEvent({ capacity: 1, startInHours: 1304 })
+    const registration = await register(await createUser([]), from)
+    const bookings = await createUser(['reservation:bookings'])
+
+    // Its sessions are the first event's, and its seat is counted there:
+    // moved by hand, it would free that seat without letting the first
+    // event's waitlist in, and sit in the second uncounted.
+    await expect(
+      payload.update({
+        collection: 'registrations',
+        id: registration.id,
+        data: { event: to.id } as never,
+        user: bookings as never,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/stays with its event/)
+    const stored = await payload.findByID({
+      collection: 'registrations',
+      id: registration.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(stored.event).toBe(from.id)
+
+    // A save that sends the same event back, as the admin form does, passes.
+    const saved = await payload.update({
+      collection: 'registrations',
+      id: registration.id,
+      data: { event: from.id } as never,
+      depth: 0,
+      user: bookings as never,
+      overrideAccess: false,
+    })
+    expect(saved.event).toBe(from.id)
+  })
+
+  it('keeps the agreed amount when the price changed, and prices a person added at the price of the day', async () => {
+    const event = await createEvent({ capacity: 9, startInHours: 1310 })
+    const priceAt = async (amount: number) =>
+      (await payload.update({
+        collection: 'events',
+        id: event.id,
+        data: {
+          pricing: {
+            amount,
+            currency: 'usd',
+            mode: 'fixed',
+            unit: 'per-person',
+          },
+        } as never,
+        depth: 0,
+        overrideAccess: true,
+      })) as Event
+    const priced = await priceAt(5000)
+    const member = await createUser([])
+    const registration = await register(member, priced, { size: 1 })
+    expect(registration.payment?.amountAgreed).toBe(10000)
+    await priceAt(8000)
+    const [guest] = registration.party ?? []
+    const change = (party: unknown[]) =>
+      call(changeRegistrationEndpoint, {
+        body: { party },
+        routeParams: { id: String(registration.id) },
+        user: member,
+      })
+
+    // A name fixed: the two booked keep their $50.
+    const renamed = await change([
+      { ageGroup: 'adult', id: guest!.id, name: 'Guest One' },
+    ])
+    expect(renamed.status).toBe(200)
+    expect(renamed.body.payment.amountAgreed).toBe(10000)
+
+    // A third person pays today's $80.
+    const grown = await change([
+      { ageGroup: 'adult', id: guest!.id, name: 'Guest One' },
+      { ageGroup: 'adult', name: 'Guest Two' },
+    ])
+    expect(grown.body.payment.amountAgreed).toBe(18000)
+
+    // A registration booked free and priced later can be paid.
+    const free = await createEvent({ capacity: 9, startInHours: 1320 })
+    const visitor = await createUser([])
+    const unpriced = await register(visitor, free)
+    expect(unpriced.payment?.settlement ?? null).toBeNull()
+    await payload.update({
+      collection: 'events',
+      id: free.id,
+      data: {
+        pricing: {
+          amount: 1000,
+          currency: 'usd',
+          mode: 'fixed',
+          unit: 'per-person',
+        },
+      } as never,
+      overrideAccess: true,
+    })
+    const added = await call(changeRegistrationEndpoint, {
+      body: { party: party(1) },
+      routeParams: { id: String(unpriced.id) },
+      user: visitor,
+    })
+    expect(added.body.payment).toMatchObject({
+      amountAgreed: 1000,
+      settlement: 'on-arrival',
+    })
+  })
+
+  it('lets the waitlist in when a change takes fewer seats with the same head count', async () => {
+    const event = (await payload.update({
+      collection: 'events',
+      id: (await createEvent({ capacity: 2, sessions: 1, startInHours: 1330 }))
+        .id,
+      data: { party: { countMinors: false } } as never,
+      depth: 0,
+      overrideAccess: true,
+    })) as Event
+    const member = await createUser([])
+    const held = await register(member, event, { size: 1 })
+    const waiting = await register(await createUser([]), event)
+    expect(waiting.status).toBe('waitlisted')
+
+    const [guest] = held.party ?? []
+    const changed = await call(changeRegistrationEndpoint, {
+      body: { party: [{ ageGroup: 'minor', id: guest!.id, name: 'Guest 1' }] },
+      routeParams: { id: String(held.id) },
+      user: member,
+    })
+    expect(changed.status).toBe(200)
+    expect(
+      ((await storedRegistration(waiting.id)) as Registration).status,
+    ).toBe('confirmed')
+  })
+
   it("opens a session's check-in its window before the start: the site's hour, or the event's own", async () => {
     const atDesk = await createPayloadRequest({ user: admin as never, payload })
     const tryIn = (event: Event, registration: { id: number | string }) =>
@@ -8188,6 +9618,152 @@ describe('changing a registration', () => {
     expect(promoted.status).toBe('confirmed')
     expect(promoted.overrideReason).toMatch(/changed registration/)
   })
+
+  it('tells staff what is owed back when its guest makes a paid registration smaller', async () => {
+    const event = await createEvent({ capacity: 5, startInHours: 1500 })
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        pricing: {
+          amount: 2500,
+          currency: 'usd',
+          mode: 'fixed',
+          unit: 'per-person',
+        },
+      } as never,
+      overrideAccess: true,
+    })
+    const priced = await payload.findByID({
+      collection: 'events',
+      id: event.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const member = await createUser([])
+    const paidFor = await register(member, priced, { size: 3 })
+    const unpaid = await register(await createUser([]), priced, { size: 1 })
+    expect(paidFor.payment?.amountAgreed).toBe(10000)
+    await payload.update({
+      collection: 'registrations',
+      id: paidFor.id,
+      data: {
+        payment: {
+          entries: [{ amount: 10000, method: 'zelle', reference: 'Z-16' }],
+        },
+      } as never,
+      overrideAccess: true,
+      user: admin as never,
+    })
+
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-owed-back-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    await deliverQueuedMail(payload)
+    mail.sink = sinkDir
+    try {
+      // Four people paid for, two kept: $50 owed, $100 held.
+      const kept = (paidFor.party ?? []).slice(0, 1).map((row) => ({
+        ageGroup: row.ageGroup,
+        id: String(row.id),
+        name: row.name ?? '',
+      }))
+      const smaller = await call(changeRegistrationEndpoint, {
+        body: { party: kept },
+        routeParams: { id: String(paidFor.id) },
+        user: member,
+      })
+      expect(smaller.status).toBe(200)
+      expect(smaller.body.payment).toMatchObject({ amountAgreed: 5000 })
+      expect((await storedRegistration(paidFor.id)).payment).toMatchObject({
+        amountPaid: 10000,
+        status: 'paid',
+      })
+      const owed = (await mailTo(sinkDir, admin.email)).filter((told) =>
+        told.subject.startsWith('Money owed back'),
+      )
+      expect(owed).toHaveLength(1)
+      expect(owed[0]!.subject).toContain(priced.title)
+      expect(owed[0]!.text).toContain('$100.00')
+      expect(owed[0]!.text).toContain('$50.00')
+      expect(owed[0]!.text).toContain('The guest')
+
+      // An unpaid registration made smaller owes nobody anything.
+      const alone = await call(changeRegistrationEndpoint, {
+        body: { party: [] },
+        routeParams: { id: String(unpaid.id) },
+        user: admin,
+      })
+      expect(alone.status).toBe(200)
+      expect(
+        (await mailTo(sinkDir, admin.email)).filter((told) =>
+          told.subject.startsWith('Money owed back'),
+        ),
+      ).toHaveLength(1)
+    } finally {
+      await deliverQueuedMail(payload)
+      mail.sink = previousSink
+    }
+  })
+
+  it('says in the notice to staff what a cancelled registration had paid', async () => {
+    const event = await createEvent({ capacity: 5, startInHours: 1500 })
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        pricing: {
+          amount: 2500,
+          currency: 'usd',
+          mode: 'fixed',
+          unit: 'per-person',
+        },
+      } as never,
+      overrideAccess: true,
+    })
+    const priced = await payload.findByID({
+      collection: 'events',
+      id: event.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const member = await createUser([])
+    const registration = await register(member, priced, { size: 1 })
+    await payload.update({
+      collection: 'registrations',
+      id: registration.id,
+      data: {
+        payment: {
+          entries: [{ amount: 3000, method: 'zelle', reference: 'Z-17' }],
+        },
+      } as never,
+      overrideAccess: true,
+      user: admin as never,
+    })
+
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-paid-cancel-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    await deliverQueuedMail(payload)
+    mail.sink = sinkDir
+    try {
+      await payload.update({
+        collection: 'registrations',
+        id: registration.id,
+        data: { status: 'cancelled' } as never,
+        overrideAccess: false,
+        user: member as never,
+      })
+      const notice = (await mailTo(sinkDir, admin.email)).filter((told) =>
+        told.subject.startsWith('Registration cancelled'),
+      )
+      expect(notice).toHaveLength(1)
+      expect(notice[0]!.text).toContain('$30.00')
+    } finally {
+      await deliverQueuedMail(payload)
+      mail.sink = previousSink
+    }
+  })
 })
 
 describe('a party’s size', () => {
@@ -8214,6 +9790,38 @@ describe('a party’s size', () => {
         status: error.status,
       }),
     )
+
+  it('holds a visitor to ten by default, and takes no more than 100 rows from anyone', async () => {
+    const event = await createEvent({ capacity: 200 })
+    const visitor = await call(requestRegistrationEndpoint, {
+      body: {
+        eventId: event.id,
+        guest: { email: `crowd-${stamp}@example.test`, name: 'Cara Crowd' },
+        party: party(10),
+        sessionIds: sessionIds(event),
+        waiverAccepted: true,
+      },
+      user: null,
+    })
+    expect(visitor.refusal).toEqual({
+      key: 'reservation.refusals.partyTooLarge',
+      values: { largest: 10 },
+    })
+    const walkIn = await call(walkInEndpoint, {
+      body: {
+        eventId: event.id,
+        guest: { name: 'Walk In' },
+        party: party(101),
+        reason: 'A school group',
+        sessionIds: sessionIds(event),
+      },
+      user: admin,
+    })
+    expect(walkIn.refusal).toEqual({
+      key: 'reservation.refusals.partyTooLarge',
+      values: { largest: 101 },
+    })
+  })
 
   it('holds a member to the site’s limit, unless the event sets its own, and asks nothing within it', async () => {
     await underSiteLimit(3, async () => {
@@ -9578,6 +11186,11 @@ describe('a ticket in a wallet', () => {
       serialNumber: string
     }
     expect(json.serialNumber).toBe(code)
+    // A pass is made to be shared: it carries the view key, never the one
+    // that cancels.
+    expect(Buffer.from(files['pass.json']!).toString()).not.toContain(
+      ticketCancelKey(payload.secret, code),
+    )
     expect(json.barcodes[0]!.message.endsWith(scanPath(code))).toBe(true)
     expect(json.barcodes[0]!.altText).toBe(stored.checkInCode)
     expect(json.eventTicket.primaryFields[0]!.value).toBe(event.title)
@@ -9717,6 +11330,34 @@ describe('a ticket in a wallet', () => {
     } finally {
       options.wallet = offered
     }
+  })
+})
+
+describe('an event published in one language only', () => {
+  it('takes registrations from a reader of that language, and of no other', async () => {
+    const event = await createEvent({ status: 'draft' })
+    await payload.update({
+      collection: 'events',
+      data: { _status: 'published', title: `Evento ${stamp}` } as never,
+      id: event.id,
+      locale: 'es',
+      overrideAccess: true,
+    })
+    const member = await createUser([])
+    const ask = (locale: string) =>
+      call(requestRegistrationEndpoint, {
+        body: {
+          eventId: event.id,
+          locale,
+          sessionIds: sessionIds(event),
+          waiverAccepted: true,
+        },
+        user: member,
+      })
+    expect((await ask('en')).refusal?.key).toBe(
+      'reservation.refusals.eventNotOpen',
+    )
+    expect((await ask('es')).status).toBe(201)
   })
 })
 
@@ -10217,6 +11858,67 @@ describe('an event that sets its own reminder hours', () => {
     ).toBe('skipped')
   })
 
+  it('reminds a registration again once it is cancelled and reopened', async () => {
+    const event = await createEvent({ capacity: 9, startInHours: 420 })
+    const member = await createUser([])
+    const first = await register(member, event)
+    await payload.update({
+      collection: 'registrations',
+      id: first.id,
+      data: { reminderSentAt: new Date().toISOString() } as never,
+      overrideAccess: true,
+    })
+    await payload.update({
+      collection: 'registrations',
+      id: first.id,
+      data: { status: 'cancelled' } as never,
+      overrideAccess: true,
+    })
+    const reopened = await register(member, event)
+    expect(reopened.id).toBe(first.id)
+    expect(
+      (await storedRegistration(reopened.id)).reminderSentAt ?? null,
+    ).toBeNull()
+  })
+
+  it('reminds a registration again when its event is moved to a new start', async () => {
+    const event = await createEvent({
+      capacity: 9,
+      sessions: 1,
+      startInHours: 430,
+    })
+    const registration = await register(await createUser([]), event)
+    await payload.update({
+      collection: 'registrations',
+      id: registration.id,
+      data: { reminderSentAt: new Date().toISOString() } as never,
+      overrideAccess: true,
+    })
+    const [session] = event.sessions ?? []
+    const later = (time: string) =>
+      new Date(Date.parse(time) + 7 * 24 * HOUR).toISOString()
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        sessions: [
+          {
+            ...session,
+            endTime: later(session!.endTime),
+            startTime: later(session!.startTime),
+          },
+        ],
+      } as never,
+      overrideAccess: true,
+    })
+    const moved = (await storedRegistration(registration.id)) as Registration
+    expect(moved.reminderSentAt ?? null).toBeNull()
+    expect(await remindsAt(moved)).toBe(
+      startOf(moved) -
+        reservationOptions(payload).deadlines.reminderHoursBefore * HOUR,
+    )
+  })
+
   it('leaves the pending reminders as they are when a save moves nothing', async () => {
     const event = await createEvent({ capacity: 9, startInHours: 410 })
     const registrations = [
@@ -10241,5 +11943,313 @@ describe('an event that sets its own reminder hours', () => {
         ),
       ),
     ).toEqual(jobsBefore)
+  })
+})
+
+describe('more rows than one read used to hold', () => {
+  /** 501 published events, each with a session still to come. */
+  const seed: Event[] = []
+  const madeRegistrations: (number | string)[] = []
+
+  /**
+   * Runs `make` for each index, one after another: each create holds a
+   * pooled connection for its transaction, so many at once use up the pool.
+   */
+  const many = async <T>(
+    count: number,
+    make: (index: number) => Promise<T>,
+  ) => {
+    const made: T[] = []
+    for (let index = 0; index < count; index += 1) made.push(await make(index))
+    return made
+  }
+
+  /**
+   * Creates a registration as an import does, past the placement's checks,
+   * and keeps its id for `afterAll`.
+   */
+  const imported = async (data: Record<string, unknown>) => {
+    const registration = await payload.create({
+      collection: 'registrations',
+      context: { skipRegistrationHooks: true },
+      data: { party: [], waiver: { accepted: true }, ...data } as never,
+      depth: 0,
+      overrideAccess: true,
+    })
+    madeRegistrations.push(registration.id)
+    return registration
+  }
+
+  const sessionsOf = (event: Event) =>
+    (event.sessions ?? []).map((session) => ({
+      endTime: session.endTime,
+      session: session.id,
+      startTime: session.startTime,
+    }))
+
+  beforeAll(async () => {
+    seed.push(
+      ...(await many(501, (index) =>
+        createEvent({ capacity: 1, sessions: 1, startInHours: 6000 + index }),
+      )),
+    )
+  }, 600_000)
+
+  afterAll(async () => {
+    await payload.delete({
+      collection: 'registrations',
+      overrideAccess: true,
+      where: { id: { in: madeRegistrations } },
+    })
+    await payload.delete({
+      collection: 'events',
+      overrideAccess: true,
+      where: { id: { in: seed.map((event) => event.id) } },
+    })
+  }, 600_000)
+
+  const missing = (listed: string[]) =>
+    seed.map((event) => String(event.id)).filter((id) => !listed.includes(id))
+
+  it('lists every upcoming event, past 100', async () => {
+    const upcoming = await eventServer(async () => payload).getUpcomingEvents(
+      'en',
+    )
+    expect(missing(upcoming.map((event) => String(event.id)))).toEqual([])
+  })
+
+  it('puts every event in the subscribed calendar, past 500', async () => {
+    const entries = await eventServer(async () => payload).getCalendarEntries({
+      locale: 'en',
+      pageUrl: (slug) => slug,
+    })
+    const urls = entries.map((entry) => entry.url)
+    // One session each: every event once, none twice.
+    expect(
+      seed.filter(
+        (event) => urls.filter((url) => url === event.slug).length !== 1,
+      ),
+    ).toEqual([])
+  })
+
+  it('lists every event on the desk’s front page, past 50', async () => {
+    const listed = await checkInEventsOf(
+      await createPayloadRequest({ payload, user: admin as never }),
+    )
+    expect(missing(listed.map((event) => event.id))).toEqual([])
+  })
+
+  it('promotes a waiting party that fits, behind 100 that do not', async () => {
+    const event = await createEvent({ capacity: 1, sessions: 1 })
+    // A party of one is two seats, one more than the session holds.
+    await many(100, async () =>
+      imported({
+        customer: (await createUser([])).id,
+        event: event.id,
+        party: party(1),
+        sessions: sessionsOf(event),
+        status: 'waitlisted',
+      }),
+    )
+    const fits = await imported({
+      customer: (await createUser([])).id,
+      event: event.id,
+      sessions: sessionsOf(event),
+      status: 'waitlisted',
+    })
+    const promoted = await promoteWaitlistFor({
+      eventId: event.id,
+      reason: PROMOTION_REASONS.capacity,
+      req: await createPayloadRequest({ payload }),
+    })
+    expect((await storedRegistration(fits.id)).status).toBe('confirmed')
+    expect(promoted).toBe(1)
+  })
+
+  /** Records a bank payment of `amount`, as the payments inbox does. */
+  const arrive = async (amount: number) => {
+    const { created } = await recordIncomingPayments({
+      payload,
+      req: await createPayloadRequest({ payload }),
+      rows: [
+        {
+          amount,
+          currency: 'usd',
+          key: `${stamp}-many-${amount}`,
+          method: 'zelle',
+          receivedAt: new Date().toISOString(),
+        },
+      ],
+      source: 'test',
+    })
+    return (await payload.findByID({
+      collection: 'incoming-payments' as never,
+      id: created[0]!,
+      depth: 0,
+      overrideAccess: true,
+    })) as unknown as IncomingPaymentRow
+  }
+  const due = (amountAgreed: number) => ({
+    amountAgreed,
+    amountPaid: 0,
+    currency: 'usd',
+    settlement: 'on-arrival',
+    status: 'due',
+  })
+  const offeredFor = async (
+    amount: number,
+    member: null | number | string,
+  ): Promise<string[]> =>
+    (
+      await suggestAllocations({
+        member,
+        payload,
+        payment: await arrive(amount),
+        req: await createPayloadRequest({ payload, user: admin as never }),
+      })
+    ).candidates
+      .filter((candidate) => candidate.target === REGISTRATIONS_TARGET)
+      .map((candidate) => String(candidate.doc))
+
+  it('offers a member a booking still owed, behind 25 newer', async () => {
+    const member = await createUser([])
+    const priced = await createEvent({ capacity: 1, sessions: 1 })
+    const owed = await imported({
+      customer: member.id,
+      event: priced.id,
+      payment: due(4321),
+      sessions: sessionsOf(priced),
+      status: 'confirmed',
+    })
+    for (const event of seed.slice(0, 25)) {
+      await imported({
+        customer: member.id,
+        event: event.id,
+        sessions: sessionsOf(event),
+        status: 'confirmed',
+      })
+    }
+    expect(await offeredFor(4321, member.id)).toContain(String(owed.id))
+  })
+
+  it('offers an unknown payer an older booking owing the amount', async () => {
+    const event = await createEvent({ capacity: 1, sessions: 1 })
+    const owed = await imported({
+      customer: (await createUser([])).id,
+      event: event.id,
+      payment: due(4322),
+      sessions: sessionsOf(event),
+      status: 'confirmed',
+    })
+    await many(50, async () =>
+      imported({
+        customer: (await createUser([])).id,
+        event: event.id,
+        payment: due(9999),
+        sessions: sessionsOf(event),
+        status: 'confirmed',
+      }),
+    )
+    expect(await offeredFor(4322, null)).toContain(String(owed.id))
+  })
+
+  it('books the stay type asked for, past 50 active ones', async () => {
+    const types = await many(51, (index) =>
+      payload.create({
+        collection: 'stay-types',
+        data: {
+          active: true,
+          duration: 60,
+          name: `Many types ${stamp} ${index}`,
+        } as never,
+        overrideAccess: true,
+      }),
+    )
+    try {
+      const req = await createPayloadRequest({ payload })
+      for (const type of types) {
+        expect((await resolveStayType(req, [type.id])).id).toBe(type.id)
+      }
+    } finally {
+      // Inactive again, so no other request takes one as its house's type.
+      await payload.update({
+        collection: 'stay-types',
+        data: { active: false } as never,
+        overrideAccess: true,
+        where: { id: { in: types.map((type) => type.id) } },
+      })
+    }
+  })
+
+  it('places a stay in the one room that fits, past 50 rooms', async () => {
+    const house = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Many rooms ${stamp}`,
+        selfServiceDeadlineHours: 6,
+        slug: `many-rooms-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const type = await payload.create({
+      collection: 'stay-types',
+      data: {
+        active: true,
+        duration: 60,
+        name: `Many rooms ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const room = (name: string, quantity: number) =>
+      payload.create({
+        collection: 'stay-rooms',
+        data: {
+          active: true,
+          capacityMode: 'per-guest',
+          location: house.id,
+          name,
+          quantity,
+          services: [type.id],
+        } as never,
+        overrideAccess: true,
+      })
+    try {
+      // Four beds; each room made after it has two, too few for three.
+      const large = await room(`Large ${stamp}`, 4)
+      await many(50, (index) => room(`Small ${stamp} ${index}`, 2))
+      const member = await createUser([])
+      const req = await createPayloadRequest({ user: member as never, payload })
+      const start = new Date(Date.now() + 7000 * HOUR)
+      const stay = await placeStay({
+        data: {
+          customer: member.id,
+          party: party(2),
+          payment: { amountAgreed: 0, currency: 'usd' },
+          purpose: 'family-visit',
+          waiverAccepted: true,
+        },
+        endTime: new Date(start.getTime() + 24 * HOUR).toISOString(),
+        locationId: house.id,
+        req,
+        startTime: start.toISOString(),
+        stayTypeId: type.id,
+        waiverSnapshotId: null,
+      })
+      expect(idOf(stay.resource)).toBe(large.id)
+    } finally {
+      // Inactive again, so no other test finds this house taking stays.
+      await payload.update({
+        collection: 'stay-types',
+        data: { active: false } as never,
+        id: type.id,
+        overrideAccess: true,
+      })
+      await payload.update({
+        collection: 'stay-rooms',
+        data: { active: false } as never,
+        overrideAccess: true,
+        where: { location: { equals: house.id } },
+      })
+    }
   })
 })

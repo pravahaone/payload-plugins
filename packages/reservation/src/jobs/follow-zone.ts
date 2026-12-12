@@ -5,12 +5,13 @@ import {
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
+import { withTransaction } from '@pravahaone/shared/payload'
 import { sameClockIn } from '@pravahaone/shared/zones'
 
 import { sendRegistrationEmail } from '../email/registration'
 import { reservationOptions } from '../options'
-import { keepingContext } from '../server/keeping-context'
 import { syncLinkedStayNights } from '../server/lodging'
+import { lockEvent } from '../server/registration-placement'
 import { queueReminder } from '../server/reminder'
 import { notifyBedNeeded } from '../server/stay-notifications'
 import { eventTimeZone } from '../server/time-zone'
@@ -75,14 +76,13 @@ const tellMoved = async (
 }
 
 /**
- * A registration's copies of its sessions' times, made again from the
- * event's, written only where one moved; its own hooks then move its span,
- * and a confirmed one's reminder is queued again for the moved start, since
- * those hooks queue it only on a change of status. With `tell`, the guest
- * of each one moved that holds or waits for a place is mailed the new and
- * the old times; a second run finds nothing moved and mails no one. A
- * session no longer on the event keeps the times it was copied with. A
- * linked stay's nights follow (`syncLinkedStayNights`).
+ * Syncs the registrations' copies of their sessions' times with the event's,
+ * writing only where one moved; their hooks then move the span, and a confirmed
+ * one's reminder is queued again for the new start, since those hooks queue it
+ * only on a status change. With `tell`, each moved guest holding or waiting for
+ * a place is emailed the new and old times; a second run finds nothing moved. A
+ * session no longer on the event keeps its copied times. A linked stay's nights
+ * follow (`syncLinkedStayNights`).
  */
 export const followEvent = async (
   event: Event,
@@ -117,19 +117,25 @@ export const followEvent = async (
       )
     )
       continue
-    const moved = (await keepingContext(req, () =>
-      req.payload.update({
-        collection: REGISTRATIONS_SLUG,
-        // The module's own write: the guest's guards would hold it to
-        // whoever saved the event, who may only manage events.
-        context: { skipRegistrationHooks: true },
-        data: { sessions },
-        depth: 0,
-        id: registration.id,
-        overrideAccess: true,
-        req: isolateObjectProperty(req, 'context'),
-      }),
-    )) as Registration
+    const firstStart = (list: typeof rows) =>
+      Math.min(...list.map((row) => at(row.startTime)))
+    const moved = (await req.payload.update({
+      collection: REGISTRATIONS_SLUG,
+      // The plugin's own write: the guest's checks would hold it to whoever
+      // saved the event, who may only manage events.
+      context: { skipRegistrationHooks: true },
+      // A guest told of a new start is reminded of it, sent or not.
+      data: {
+        sessions,
+        ...(tell && firstStart(sessions) !== firstStart(rows)
+          ? { reminderSentAt: null }
+          : {}),
+      },
+      depth: 0,
+      id: registration.id,
+      overrideAccess: true,
+      req: isolateObjectProperty(req, 'context'),
+    })) as Registration
     if (moved.status === 'confirmed') {
       await queueReminder({ payload: req.payload, req, registration: moved })
     }
@@ -137,9 +143,11 @@ export const followEvent = async (
     // leaves the stay where it was, and its coordinators are told: the
     // event has already moved.
     try {
-      await keepingContext(req, () =>
-        syncLinkedStayNights({ event, req, registration: moved }),
-      )
+      await syncLinkedStayNights({
+        event,
+        req: isolateObjectProperty(req, 'context'),
+        registration: moved,
+      })
     } catch (error) {
       if ((error as { status?: number }).status !== 409) throw error
       await notifyBedNeeded({
@@ -185,16 +193,20 @@ const hasUnpublishedChanges = async (event: Event, req: PayloadRequest) =>
  * clock in the location's zone. Then each event's
  * registrations follow. A second run finds nothing to move, so a later
  * correction supersedes a pending run; past its time budget it queues
- * itself to carry on; an event whose write throws is left for the retry,
+ * itself to carry on after the last event it went through, in id order; an
+ * event whose write throws is left for the retry,
  * after the rest. A write starts from an event's latest version, so one
  * with unpublished changes is not written, which would publish them, and is
  * named: its registrations follow its published times on the corrected
  * clock, and the event follows when its changes are published.
  */
 const followZone = async ({
+  after,
   location,
   req,
 }: {
+  /** The last event a run before this one went through, in id order. */
+  after?: null | string
   location: string
   req: PayloadRequest
 }): Promise<number> => {
@@ -206,44 +218,60 @@ const followZone = async ({
     overrideAccess: true,
     pagination: false,
     req,
-    where: { location: { equals: location } },
+    sort: 'id',
+    where: {
+      and: [
+        { location: { equals: location } },
+        ...(after ? [{ id: { greater_than: after } }] : []),
+      ],
+    },
   })
   const startedAt = Date.now()
   let moved = 0
   let failed = 0
   const unpublished: (number | string)[] = []
+  let last: null | string = after ?? null
   for (const event of docs as Event[]) {
     if (Date.now() - startedAt > WALL_CLOCK_BUDGET_MS) {
+      // The next run starts after the last event this one went through.
       await req.payload.jobs.queue({
-        input: { location },
+        input: { after: last, location },
         overrideAccess: true,
         task: FOLLOW_ZONE_TASK,
       } as never)
       break
     }
+    last = String(event.id)
     const sessions = event.sessions ?? []
     const off = sessions.some(
       (session) => session.startTime_tz !== zone || session.endTime_tz !== zone,
     )
     try {
-      if (off && (await hasUnpublishedChanges(event, req))) {
-        unpublished.push(event.id)
-        await followEvent(
-          {
-            ...event,
-            sessions: sessions.map((session) => ({
-              ...session,
-              endTime: onClock(session.endTime, session.endTime_tz, zone),
-              startTime: onClock(session.startTime, session.startTime_tz, zone),
-            })),
-          },
-          req,
-        )
-        continue
-      }
-      const current = off
-        ? ((await keepingContext(req, () =>
-            req.payload.update({
+      // Under the event's lock, as a placement or a change takes it, so the
+      // registrations read are the ones written back.
+      await withTransaction(req, async () => {
+        await lockEvent(req, event.id)
+        if (off && (await hasUnpublishedChanges(event, req))) {
+          unpublished.push(event.id)
+          await followEvent(
+            {
+              ...event,
+              sessions: sessions.map((session) => ({
+                ...session,
+                endTime: onClock(session.endTime, session.endTime_tz, zone),
+                startTime: onClock(
+                  session.startTime,
+                  session.startTime_tz,
+                  zone,
+                ),
+              })),
+            },
+            req,
+          )
+          return
+        }
+        const current = off
+          ? ((await req.payload.update({
               collection: EVENTS_SLUG,
               // Its registrations follow below, and nobody is emailed a
               // correction of the zone (`followSessionTimes`).
@@ -253,11 +281,11 @@ const followZone = async ({
               id: event.id,
               overrideAccess: true,
               req: isolateObjectProperty(req, 'context'),
-            }),
-          )) as unknown as Event)
-        : event
-      if (off) moved += 1
-      await followEvent(current, req)
+            })) as unknown as Event)
+          : event
+        if (off) moved += 1
+        await followEvent(current, req)
+      })
     } catch (error) {
       failed += 1
       req.payload.logger.error({
@@ -292,11 +320,14 @@ const followZone = async ({
  * queues it), so the save never waits on every event at the place.
  */
 export const followZoneTask: TaskConfig<{
-  input: { location: string }
+  input: { after?: null | string; location: string }
   output: { moved: number }
 }> = {
   slug: FOLLOW_ZONE_TASK,
-  inputSchema: [{ name: 'location', type: 'text', required: true }],
+  inputSchema: [
+    { name: 'location', type: 'text', required: true },
+    { name: 'after', type: 'text' },
+  ],
   outputSchema: [{ name: 'moved', type: 'number' }],
   retries: 2,
   concurrency: {
@@ -304,6 +335,12 @@ export const followZoneTask: TaskConfig<{
     supersedes: true,
   },
   handler: async ({ input, req }) => ({
-    output: { moved: await followZone({ location: input.location, req }) },
+    output: {
+      moved: await followZone({
+        after: input.after,
+        location: input.location,
+        req,
+      }),
+    },
   }),
 }

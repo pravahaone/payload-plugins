@@ -664,6 +664,8 @@ snapshots:
 					"version": "11.1.4",
 				},
 				"jose": "catalog:",
+				"lib-address": "catalog:",
+				"libphonenumber-js": "catalog:",
 				"node-forge": {
 					"specifier": "^1.4.4",
 					"version": "1.4.4",
@@ -771,6 +773,7 @@ snapshots:
 
 		"packages/subscription": {
 			"dependencies": {
+				"@date-fns/tz": "catalog:",
 				"@pravahaone/payload-messaging": "workspace:^",
 				"@pravahaone/shared": "workspace:^",
 				"react-email": "catalog:",
@@ -785,6 +788,7 @@ snapshots:
 				"@payloadcms/translations": "catalog:payload",
 				"@payloadcms/ui": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
+				"@pravahaone/payload-content": "workspace:^",
 				"@pravahaone/payload-profile": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",

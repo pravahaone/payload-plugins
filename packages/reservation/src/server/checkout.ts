@@ -12,7 +12,10 @@ import {
   formatMessage,
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { recordIncomingPayments } from '@pravahaone/payload-payment'
+import {
+  applyRefundsAndDisputes,
+  recordIncomingPayments,
+} from '@pravahaone/payload-payment'
 import {
   adoptStripeCustomer,
   ensureStripeCustomer,
@@ -170,143 +173,164 @@ export const createBookingCheckout = async ({
   // An open page asking what is owed now is returned to; one priced before
   // the booking changed is closed once its replacement is stored, so its
   // expiry is never read as this booking's.
-  let stale: null | string = null
-  if (payment.checkoutId) {
-    const open = await stripe.checkout.sessions
-      .retrieve(payment.checkoutId)
-      .catch(() => null)
-    if (open?.status === 'open' && open.url) {
-      if (open.amount_total === amount + gift) return open.url
-      stale = open.id
-    }
-  }
-
-  // A member pays as the account's one Stripe customer and may keep the
-  // method for next time; a visitor is Stripe's guest, at the booking's
-  // address, and comes back to the ticket its link opens.
-  const payer = user
-    ? {
-        client_reference_id: user.publicId ?? undefined,
-        customer: await ensureStripeCustomer({
-          payload: req.payload,
-          req,
-          user,
-        }),
-        saved_payment_method_options: {
-          payment_method_save: 'enabled' as const,
-        },
-      }
-    : { customer_email: visitorAddressOf(booking, collection) }
-  const returnTo = user
-    ? accountPath(req.payload, collection, locale)
-    : visitorTicketUrl(req.payload, booking.id, locale)
-  // Whose revenue this is, for the back office's split: on the
-  // session, and on the payment itself, which is what the processor's
-  // balance and payout reports show. The gift's metadata says how much of
-  // the charge it is and what it came with, which is what the donation
-  // module reads to record it, and what the ledger below leaves out.
-  const bookingMetadata = {
-    bookingCollection: collection,
-    bookingId: String(booking.id),
-    ...(await bookingRevenueMetadata({
-      booking,
+  // Two clicks on "Pay" at once take turns here, so the second finds the
+  // page the first opened rather than opening another.
+  const opened = await withTransaction(req, async () => {
+    await lockRow(req, { collection, id: booking.id })
+    const { payment: stored } = (await req.payload.findByID({
       collection,
-      payload: req.payload,
+      depth: 0,
+      id: booking.id,
+      overrideAccess: true,
       req,
-    })),
-    ...(gift > 0 ? { giftAmount: String(gift), giftFor: title } : {}),
-    ...(gift > 0 && giftForValue ? { giftForValue: String(giftForValue) } : {}),
-  }
-  // The page's line in the guest's language: the event's title as it reads
-  // in theirs, Payload's fallback giving the default language's where it
-  // has none, or the word for a stay. Read apart from the caller's read,
-  // which is the default language's because an event's publication is
-  // kept per language.
-  const eventId =
-    collection === REGISTRATIONS_SLUG ? idOf(booking.event) : undefined
-  const read =
-    eventId === undefined
-      ? null
-      : await req.payload
-          .findByID({
-            collection: EVENTS_SLUG,
-            id: eventId,
-            depth: 0,
-            locale: locale as TypedLocale,
-            overrideAccess: true,
-            select: { title: true },
-          })
-          .catch(() => null)
-  const line =
-    typeof read?.title === 'string' && read.title
-      ? read.title
-      : eventId === undefined
-        ? ((await reservationMessages(locale)) as ReservationMessages)
-            .reservation.ticket.stay
-        : title
-  const session = await stripe.checkout.sessions.create({
-    cancel_url: withQuery(returnTo, 'checkout=cancelled'),
-    ...payer,
-    ...(collection === REGISTRATIONS_SLUG
-      ? {
-          // Stripe's least is thirty minutes after it creates the session,
-          // by its own clock; the margin covers the request's way there.
-          expires_at:
-            Math.floor(Date.now() / 1000) +
-            REGISTRATION_CHECKOUT_MINUTES * 60 +
-            60,
+      select: { payment: { checkoutId: true } },
+    })) as { payment?: null | { checkoutId?: null | string } }
+    const checkoutId = stored?.checkoutId
+    let stale: null | string = null
+    if (checkoutId) {
+      const open = await stripe.checkout.sessions
+        .retrieve(checkoutId)
+        .catch(() => null)
+      if (open?.status === 'open' && open.url) {
+        if (open.amount_total === amount + gift) {
+          return { stale: null, url: open.url }
         }
-      : {}),
-    line_items: [
-      {
-        price_data: {
-          currency: currencyOf(payment, req.payload),
-          product_data: { name: line },
-          unit_amount: amount,
-        },
-        quantity: 1,
-      },
-      ...(gift > 0
-        ? [
-            {
-              price_data: {
-                currency: currencyOf(payment, req.payload),
-                product_data: {
-                  name: await giftLine(req.payload, locale),
-                },
-                unit_amount: gift,
-              },
-              quantity: 1,
-            },
-          ]
-        : []),
-    ],
-    metadata: bookingMetadata,
-    mode: 'payment',
-    payment_intent_data: { metadata: bookingMetadata },
-    success_url: withQuery(returnTo, 'checkout=paid'),
-  })
-  if (!session.url) {
-    throw refuse(
-      502,
-      'reservation.refusals.paymentPageFailed',
-      'Stripe did not return a payment page.',
-    )
-  }
+        stale = open.id
+      }
+    }
 
-  await req.payload.update({
-    collection,
-    id: booking.id,
-    context: { skipLinkedStay: true, ...skippingHooksOf(collection) },
-    data: { payment: { checkoutId: session.id, processor: 'stripe' } },
-    depth: 0,
-    overrideAccess: true,
-    req: isolateObjectProperty(req, 'context'),
+    // A member pays as the account's one Stripe customer and may keep the
+    // method for next time; a visitor is Stripe's guest, at the booking's
+    // address, and comes back to the ticket its link opens.
+    const payer = user
+      ? {
+          client_reference_id: user.publicId ?? undefined,
+          customer: await ensureStripeCustomer({
+            payload: req.payload,
+            req,
+            user,
+          }),
+          saved_payment_method_options: {
+            payment_method_save: 'enabled' as const,
+          },
+        }
+      : { customer_email: visitorAddressOf(booking, collection) }
+    const returnTo = user
+      ? accountPath(req.payload, collection, locale)
+      : visitorTicketUrl(req.payload, booking.id, locale)
+    // Whose revenue this is, for the back office's split: on the
+    // session, and on the payment itself, which is what the processor's
+    // balance and payout reports show. The gift's metadata says how much of
+    // the charge it is and what it came with, which is what the donation
+    // module reads to record it, and what the ledger below leaves out.
+    const bookingMetadata = {
+      bookingCollection: collection,
+      bookingId: String(booking.id),
+      ...(await bookingRevenueMetadata({
+        booking,
+        collection,
+        payload: req.payload,
+        req,
+      })),
+      ...(gift > 0 ? { giftAmount: String(gift), giftFor: title } : {}),
+      ...(gift > 0 && giftForValue
+        ? { giftForValue: String(giftForValue) }
+        : {}),
+    }
+    // The page's line in the guest's language: the event's title as it reads
+    // in theirs, Payload's fallback giving the words of the language theirs
+    // falls back to where it has none, or the word for a stay. Read apart
+    // from the caller's read, which is the default language's because an
+    // event's publication is kept per language.
+    const eventId =
+      collection === REGISTRATIONS_SLUG ? idOf(booking.event) : undefined
+    const read =
+      eventId === undefined
+        ? null
+        : await req.payload
+            .findByID({
+              collection: EVENTS_SLUG,
+              id: eventId,
+              depth: 0,
+              locale: locale as TypedLocale,
+              overrideAccess: true,
+              select: { title: true },
+            })
+            .catch(() => null)
+    const line =
+      typeof read?.title === 'string' && read.title
+        ? read.title
+        : eventId === undefined
+          ? ((await reservationMessages(locale)) as ReservationMessages)
+              .reservation.ticket.stay
+          : title
+    const session = await stripe.checkout.sessions.create({
+      cancel_url: withQuery(returnTo, 'checkout=cancelled'),
+      ...payer,
+      ...(collection === REGISTRATIONS_SLUG
+        ? {
+            // Stripe's least is thirty minutes after it creates the session,
+            // by its own clock; the margin covers the request's way there.
+            expires_at:
+              Math.floor(Date.now() / 1000) +
+              REGISTRATION_CHECKOUT_MINUTES * 60 +
+              60,
+          }
+        : {}),
+      line_items: [
+        {
+          price_data: {
+            currency: currencyOf(payment, req.payload),
+            product_data: { name: line },
+            unit_amount: amount,
+          },
+          quantity: 1,
+        },
+        ...(gift > 0
+          ? [
+              {
+                price_data: {
+                  currency: currencyOf(payment, req.payload),
+                  product_data: {
+                    name: await giftLine(req.payload, locale),
+                  },
+                  unit_amount: gift,
+                },
+                quantity: 1,
+              },
+            ]
+          : []),
+      ],
+      metadata: bookingMetadata,
+      mode: 'payment',
+      payment_intent_data: { metadata: bookingMetadata },
+      success_url: withQuery(returnTo, 'checkout=paid'),
+    })
+    if (!session.url) {
+      throw refuse(
+        502,
+        'reservation.refusals.paymentPageFailed',
+        'Stripe did not return a payment page.',
+      )
+    }
+
+    await req.payload.update({
+      collection,
+      id: booking.id,
+      context: { skipLinkedStay: true, ...skippingHooksOf(collection) },
+      data: { payment: { checkoutId: session.id, processor: 'stripe' } },
+      depth: 0,
+      overrideAccess: true,
+      req: isolateObjectProperty(req, 'context'),
+    })
+    return { stale, url: session.url }
   })
-  if (stale) {
-    await stripe.checkout.sessions.expire(stale).catch(() => undefined)
+  // Expired once its replacement is committed, so the booking never names
+  // an expired session.
+  if (opened.stale) {
+    await stripe.checkout.sessions.expire(opened.stale).catch(() => undefined)
   }
-  return session.url
+  return opened.url
 }
 
 /** The gift's line on the Stripe page, in the guest's language. */
@@ -355,24 +379,33 @@ type StoredPayment = {
  * Write a booking's payment group from what it holds now: read under its
  * row lock, inside a transaction. The ledger is written back whole, so a
  * desk or the inbox recording money on the same booking at that moment
- * waits, rather than one entry being lost. A throw rolls back, and
- * Stripe delivers the event again.
+ * waits, rather than one entry being lost. A booking deleted since its
+ * page opened is `null`. A throw rolls back, and Stripe delivers the event
+ * again.
  */
 const onLockedBooking = (
   req: PayloadRequest,
   booking: { collection: BookingCollection; id: string },
-  write: (doc: Booking) => Promise<void>,
+  write: (doc: Booking | null) => Promise<void>,
 ): Promise<void> =>
   withTransaction(req, async () => {
-    await lockRow(req, booking)
+    const found = await lockRow(req, booking).then(
+      () => true,
+      (error: unknown) => {
+        if ((error as { status?: number }).status === 404) return false
+        throw error
+      },
+    )
     await write(
-      (await req.payload.findByID({
-        collection: booking.collection,
-        id: booking.id,
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })) as Booking,
+      found
+        ? ((await req.payload.findByID({
+            collection: booking.collection,
+            id: booking.id,
+            depth: 0,
+            overrideAccess: true,
+            req,
+          })) as Booking)
+        : null,
     )
   })
 
@@ -394,7 +427,9 @@ const recorded = (
  * intent as the reference. Idempotent by the reference: Stripe may deliver the
  * event twice, and a method that settles later reports the same session
  * on `checkout.session.completed` and again when it clears. Recording
- * clears the mark of a payment in flight, since this is it.
+ * clears the mark of a payment in flight, since this is it. A refund or
+ * dispute Stripe reported before the payment was recorded is applied in
+ * the same write, on every delivery (`applyRefundsAndDisputes`).
  */
 const recordPaidSession = async (
   session: Stripe.Checkout.Session,
@@ -407,30 +442,36 @@ const recordPaidSession = async (
   if (!paymentIntentId) return
   const seen = (await req.payload.findByID({
     collection: booking.collection,
+    disableErrors: true,
     id: booking.id,
     depth: 0,
     overrideAccess: true,
     req,
-  })) as Reservation | Registration
-  if (recorded(seen.payment as StoredPayment, paymentIntentId)) return
+  })) as null | Reservation | Registration
   // Asked of Stripe before the lock is taken, so no booking waits on it.
-  const paid = await stripePaidWith(stripe, paymentIntentId)
+  const paid = recorded(seen?.payment as StoredPayment, paymentIntentId)
+    ? null
+    : await stripePaidWith(stripe, paymentIntentId)
   const gift = giftOf(session)
-  await onLockedBooking(req, booking, async (doc) => {
-    if (recorded(doc.payment, paymentIntentId)) return
+  const recordOn = async (
+    doc: Booking | null,
+    paid: Awaited<ReturnType<typeof stripePaidWith>>,
+  ): Promise<void> => {
     // The booking takes what it owes now, not what the page asked: a page
-    // left open past the cancellation, a discount, or money that came
-    // another way leaves the rest for staff to refund or record.
-    const cancelled = doc.status === 'cancelled'
+    // left open past the cancellation or the booking's deletion, a
+    // discount, or money that came another way leaves the rest for staff
+    // to refund or record.
+    const deleted = !doc
+    const cancelled = doc?.status === 'cancelled'
     // Money in another currency than the booking's is not its amount:
     // nothing is recorded on it, as for a cancelled one.
     const paidIn = (session.currency ?? '').toLowerCase()
-    const owedIn = currencyOf(doc.payment, req.payload).toLowerCase()
+    const owedIn = currencyOf(doc?.payment, req.payload).toLowerCase()
     // Stripe names the currency of every session it completes.
     const foreign = paidIn !== '' && paidIn !== owedIn
     const toward = (session.amount_total ?? 0) - gift
     const owing =
-      cancelled || foreign
+      !doc || cancelled || foreign
         ? 0
         : Math.max(
             0,
@@ -445,8 +486,8 @@ const recordPaidSession = async (
           {
             amount: toward - applied,
             currency: session.currency ?? '',
-            key: `${paymentIntentId}:${cancelled ? 'cancelled' : foreign ? 'currency' : 'over'}`,
-            memo: `Paid through Stripe for ${booking.collection} ${booking.id}, ${cancelled ? 'already cancelled: nothing was recorded on it' : foreign ? `in ${paidIn.toUpperCase()}, though it is owed in ${owedIn.toUpperCase()}: nothing was recorded on it` : 'more than it owed: what it owed is recorded on it, and this is the rest'}. Refund it in Stripe, or record it by hand, and set this aside saying which.${gift > 0 ? ' The gift paid with it is recorded as a donation, so refund this amount only, not the whole payment.' : ''}`,
+            key: `${paymentIntentId}:${deleted ? 'deleted' : cancelled ? 'cancelled' : foreign ? 'currency' : 'over'}`,
+            memo: `Paid through Stripe for ${booking.collection} ${booking.id}, ${deleted ? 'which was deleted: nothing was recorded on it' : cancelled ? 'already cancelled: nothing was recorded on it' : foreign ? `in ${paidIn.toUpperCase()}, though it is owed in ${owedIn.toUpperCase()}: nothing was recorded on it` : 'more than it owed: what it owed is recorded on it, and this is the rest'}. Refund it in Stripe, or record it by hand, and set this aside saying which.${gift > 0 ? ' The gift paid with it is recorded as a donation, so refund this amount only, not the whole payment.' : ''}`,
             method: 'other',
             raw: {
               bookingCollection: booking.collection,
@@ -459,7 +500,7 @@ const recordPaidSession = async (
         source: 'stripe',
       })
     }
-    if (cancelled || foreign) return
+    if (!doc || cancelled || foreign) return
     await req.payload.update({
       collection: booking.collection,
       id: booking.id,
@@ -492,6 +533,18 @@ const recordPaidSession = async (
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
     })
+  }
+  await onLockedBooking(req, booking, async (doc) => {
+    if (paid && !recorded(doc?.payment, paymentIntentId)) {
+      await recordOn(doc, paid)
+    }
+    // A refund or dispute whose own event came before this record found
+    // nothing then, and is not sent again: applied now, on every delivery.
+    await applyRefundsAndDisputes({
+      paymentId: paymentIntentId,
+      processor: 'stripe',
+      req,
+    })
   })
 }
 
@@ -512,8 +565,9 @@ const markProcessing = async (
   const paymentIntentId = intentOf(session)
   if (!paymentIntentId) return
   await onLockedBooking(req, booking, async (doc) => {
-    const payment = doc.payment as StoredPayment
+    const payment = doc?.payment as StoredPayment
     if (
+      !doc ||
       doc.status === 'cancelled' ||
       payment?.status === 'paid' ||
       recorded(payment, paymentIntentId)
@@ -553,7 +607,7 @@ const clearProcessing = async (
 ): Promise<void> => {
   const paymentIntentId = intentOf(session)
   await onLockedBooking(req, booking, async (doc) => {
-    const payment = doc.payment as StoredPayment
+    const payment = doc?.payment as StoredPayment
     if (
       !payment?.processingPaymentId ||
       (paymentIntentId && payment.processingPaymentId !== paymentIntentId)
@@ -594,11 +648,12 @@ const handleCompleted: StripeWebhookHandlers[string] = async ({
 
   const doc = (await req.payload.findByID({
     collection: booking.collection,
+    disableErrors: true,
     id: booking.id,
     depth: 0,
     overrideAccess: true,
     req,
-  })) as Reservation | Registration
+  })) as null | Reservation | Registration
   if (session.payment_status === 'paid') {
     await recordPaidSession(session, booking, req, stripe)
   } else {
@@ -607,10 +662,7 @@ const handleCompleted: StripeWebhookHandlers[string] = async ({
 
   const customerId =
     typeof session.customer === 'string' ? session.customer : null
-  const userId =
-    typeof doc.customer === 'object' && doc.customer
-      ? doc.customer.id
-      : doc.customer
+  const userId = idOf(doc?.customer)
   if (customerId && userId) {
     await adoptStripeCustomer({ customerId, payload: req.payload, req, userId })
   }
@@ -646,12 +698,14 @@ const releaseUnpaidSeat = async (
 ): Promise<boolean> => {
   const registration = await req.payload.findByID({
     collection: REGISTRATIONS_SLUG,
+    disableErrors: true,
     id,
     depth: 0,
     overrideAccess: true,
     req,
   })
   if (
+    !registration ||
     registration.payment?.checkoutId !== session.id ||
     registration.payment?.status !== 'due' ||
     (registration.payment.amountPaid ?? 0) > 0 ||
@@ -720,12 +774,14 @@ const handleAsyncPaymentFailed: StripeWebhookHandlers[string] = async ({
   }
   const doc = (await req.payload.findByID({
     collection: booking.collection,
+    disableErrors: true,
     id: booking.id,
     depth: 1,
     overrideAccess: true,
     req,
-  })) as Reservation | Registration
-  if (doc.status === 'cancelled' || doc.payment?.status !== 'due') return
+  })) as null | Reservation | Registration
+  if (!doc || doc.status === 'cancelled' || doc.payment?.status !== 'due')
+    return
   if (booking.collection === REGISTRATIONS_SLUG) {
     await sendRegistrationEmail({
       kind: 'paymentFailed',

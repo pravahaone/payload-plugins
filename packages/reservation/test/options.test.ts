@@ -38,8 +38,11 @@ describe('the two hours', () => {
 })
 
 describe('the largest party', () => {
-  it('is no limit unless the app says, and a whole number of people above zero', () => {
-    expect(resolveReservationOptions().largestParty).toBeNull()
+  it('is ten unless the app says, no limit for null, and a whole number of people above zero', () => {
+    expect(resolveReservationOptions().largestParty).toBe(10)
+    expect(
+      resolveReservationOptions({ largestParty: null }).largestParty,
+    ).toBeNull()
     expect(resolveReservationOptions({ largestParty: 6 }).largestParty).toBe(6)
     for (const people of [0, -1, 2.5]) {
       expect(() => resolveReservationOptions({ largestParty: people })).toThrow(

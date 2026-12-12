@@ -42,7 +42,7 @@ export const promoteWaitlistFor = async ({
   const waitlisted = await payload.find({
     collection: REGISTRATIONS_SLUG,
     depth: 0,
-    limit: 100,
+    limit: 0,
     overrideAccess: true,
     pagination: false,
     req,

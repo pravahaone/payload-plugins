@@ -1,7 +1,6 @@
-import type { CollectionAfterChangeHook } from 'payload'
+import { isolateObjectProperty, type CollectionAfterChangeHook } from 'payload'
 
 import { followEvent } from '../jobs/follow-zone'
-import { keepingContext } from '../server/keeping-context'
 import type { Event } from '../types'
 
 /**
@@ -26,6 +25,6 @@ export const followSessionTimes: CollectionAfterChangeHook<Event> = async ({
   if (context?.skipRegistrationHooks || context?.followingZone) return doc
   if (operation !== 'update' || doc._status !== 'published' || doc.cancelled)
     return doc
-  await keepingContext(req, () => followEvent(doc, req, { tell: true }))
+  await followEvent(doc, isolateObjectProperty(req, 'context'), { tell: true })
   return doc
 }

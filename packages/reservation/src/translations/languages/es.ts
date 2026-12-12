@@ -231,7 +231,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'registrations.chosenAmountDescription':
       'El importe por unidad que elige el invitado para la cama con escala variable o donativo, en la unidad más pequeña; vacío para un precio fijo o gratuito.',
     'registrations.collectionDescription':
-      'La inscripción de un miembro a un evento. Sus sesiones y su grupo cambian con la acción de cambio de abajo, que comprueba el aforo y el precio y registra un motivo cuando el personal lo supera; confirme una por encima del aforo con la acción de aprobar que está allí. Un estado editado a mano no registra nada, y un grupo o unas sesiones editados a mano se rechazan. Cancele una inscripción en lugar de eliminarla: eliminarla no avisa a nadie ni deja pasar a nadie de la lista de espera.',
+      'La inscripción de un miembro a un evento. Sus sesiones y su grupo cambian con la acción de cambio de abajo, que comprueba el aforo y el precio y registra un motivo cuando el personal lo supera; confirme una por encima del aforo con la acción de aprobar que está allí. Un estado puesto a mano en confirmado se rechaza cuando el grupo no cabe, y no registra nada; un grupo o unas sesiones editados a mano se rechazan, y también un cambio de evento. Cancele una inscripción en lugar de eliminarla: eliminarla no avisa a nadie ni deja pasar a nadie de la lista de espera.',
+    'registrations.confirmOverCapacity':
+      'Esta inscripción no cabe: una sesión que pide no tiene sitio para su grupo. Mantenga su estado, o apruébela por encima del aforo con un motivo.',
     'registrations.createOverCapacity':
       'Esta inscripción no cabe: una sesión que pide no tiene sitio para su grupo. Guárdela en lista de espera y luego apruébela por encima del aforo con un motivo.',
     'registrations.customerDescription':
@@ -242,6 +244,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Seis caracteres que la recepción escribe cuando no se puede escanear el QR; único dentro del evento.',
     'bookings.deleteRefused':
       'Esta reserva tiene un pago registrado, por lo que no se puede eliminar. Cancélela y reembólsela cuando se deba devolver dinero.',
+    'registrations.eventFixed':
+      'Una inscripción se queda en su evento. Cancélela y luego inscriba al invitado en el otro evento.',
     'registrations.endTimeDescription':
       'La última sesión a la que se asiste; derivado.',
     'registrations.guestCountDescription':

@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import { NO_ADDRESS } from '../hooks/hosted-guest'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import { skippingHooksOf } from './skip-hooks'
 
@@ -38,7 +39,9 @@ export const clearHostedGuestContact = async ({
             or: [
               { 'guest.email': { exists: true } },
               { 'guest.phone': { exists: true } },
-              { 'guest.address': { exists: true } },
+              { 'guest.address.streetAddress': { exists: true } },
+              { 'guest.address.city': { exists: true } },
+              { 'guest.address.postalCode': { exists: true } },
             ],
           },
         ],
@@ -53,7 +56,7 @@ export const clearHostedGuestContact = async ({
           // A booking an account claimed drops its guest entirely.
           data: (booking as { customer?: unknown }).customer
             ? {}
-            : { guest: { address: null, email: null, phone: null } },
+            : { guest: { address: NO_ADDRESS, email: null, phone: null } },
           depth: 0,
           overrideAccess: true,
         })

@@ -48,11 +48,11 @@ const Notice = ({
 }
 
 /**
- * Staff are told that a stay or a registration was cancelled, in English
- * as the admin panel is, like the review request and the vouch notice
- * (the site's name and links from its default language): who, where, when, who cancelled it, and what it freed, with a link
- * to the record in the admin. A failure to reach one of them is logged
- * and the others still get theirs.
+ * Tells staff that a stay or a registration was cancelled, or changed in a way
+ * they need to act on: who, where, when, who cancelled it and what it freed,
+ * with a link to it in the admin panel. Written in English, as the admin panel
+ * is, with the app's name and links in its default language. A failure to reach
+ * one recipient is logged and the others are still sent.
  */
 export const sendCancellationNotice = async ({
   collection,
@@ -74,7 +74,10 @@ export const sendCancellationNotice = async ({
   notes?: string[]
   payload: Payload
   recipients: readonly string[]
-  /** The write the message tells of: inside its transaction the message waits for its commit. */
+  /**
+   * The request of the write the email reports; inside its transaction, the
+   * email waits for the commit.
+   */
   req?: PayloadRequest
   subject: string
 }): Promise<void> => {

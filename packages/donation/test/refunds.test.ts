@@ -502,6 +502,7 @@ describe('a refund of a gift paid alone', () => {
       'Stripe is unreachable',
     )
     expect(held()).toEqual({ refundedAmount: null, status: 'completed' })
+    // The inbox may be read for what a person recorded; nothing is written.
     expect(tables['incoming-payments'] ?? []).toEqual([])
     expect(deliverEmail).not.toHaveBeenCalled()
   })

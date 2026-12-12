@@ -170,3 +170,21 @@ export const CURRENCY_CODES = [
 
 /** One of `CURRENCY_CODES`. */
 export type CurrencyCode = (typeof CURRENCY_CODES)[number]
+
+/**
+ * Returns a plugin's `currency` option as a lower-case ISO 4217 code, `usd`
+ * when unset; throws at start-up on anything else, naming the plugin.
+ */
+export const currencyCodeOf = (
+  plugin: string,
+  code: string | undefined,
+): string => {
+  if (code === undefined) return 'usd'
+  const lowered = code.trim().toLowerCase()
+  if (!(CURRENCY_CODES as readonly string[]).includes(lowered)) {
+    throw new Error(
+      `${plugin}: currency must be an ISO 4217 currency code such as usd, not ${code}.`,
+    )
+  }
+  return lowered
+}

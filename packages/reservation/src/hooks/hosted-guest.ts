@@ -20,8 +20,13 @@ import type { Reservation, Registration, StayRoom } from '../types'
 // server-strings: staff — only staff book a hosted guest; a member's booking
 // always names the member
 
+/** A hosted guest's postal address, the parts that name a place. */
+type Address = Partial<
+  Record<(typeof ADDRESS_PARTS)[number] | 'country', null | string>
+>
+
 type Guest = {
-  address?: null | string
+  address?: Address | null
   email?: null | string
   honorific?: null | string
   name?: null | string
@@ -30,20 +35,48 @@ type Guest = {
 }
 
 /**
+ * The parts of an address that name a place; the country alone is a default and
+ * names none.
+ */
+const ADDRESS_PARTS = [
+  'streetAddress',
+  'extendedAddress',
+  'city',
+  'state',
+  'postalCode',
+] as const
+
+/** An address with every part cleared. */
+export const NO_ADDRESS = {
+  city: null,
+  country: null,
+  extendedAddress: null,
+  postalCode: null,
+  state: null,
+  streetAddress: null,
+} satisfies Address
+
+/**
  * Returns whether two guest groups name the same person, field by field, an
  * empty field as none: the admin panel sends the group back with `''` where it
  * stored null, and drops what it stored as undefined.
  */
-const sameGuest = (a: unknown, b: unknown): boolean =>
-  (['address', 'email', 'honorific', 'name', 'notes', 'phone'] as const).every(
-    (row) =>
-      ((a as Guest | null | undefined)?.[row] || null) ===
-      ((b as Guest | null | undefined)?.[row] || null),
+const sameGuest = (a: unknown, b: unknown): boolean => {
+  const [one, other] = [a, b] as (Guest | null | undefined)[]
+  return (
+    (['email', 'honorific', 'name', 'notes', 'phone'] as const).every(
+      (row) => (one?.[row] || null) === (other?.[row] || null),
+    ) &&
+    ADDRESS_PARTS.every(
+      (part) =>
+        (one?.address?.[part] || null) === (other?.address?.[part] || null),
+    )
   )
+}
 
 /** A guest group with every row cleared, for a booking attached to an account. */
 const NO_GUEST: Guest = {
-  address: null,
+  address: NO_ADDRESS,
   email: null,
   honorific: null,
   name: null,

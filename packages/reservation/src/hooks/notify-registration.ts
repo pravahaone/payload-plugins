@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook, PayloadRequest } from 'payload'
 
 import type { Fact } from '@pravahaone/payload-messaging/email'
+import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
   formattingLocale,
@@ -16,6 +17,7 @@ import {
 } from '../email/registration'
 import { sendVouchNeededEmails } from '../email/vouch-needed'
 import { eventPlace } from '../lib/event-place'
+import { currencyOf } from '../options'
 import { bookerOf } from '../server/booker'
 import { queuePaymentReminder } from '../server/payment-reminder'
 import { queueReminder } from '../server/reminder'
@@ -174,9 +176,10 @@ export const notifyRegistration = (
  * waitlist's promotion, whose count it reads from the write's context, so
  * the notice says where the place went rather than a second mail saying
  * it; and after the linked stay has followed, which the notice names, the
- * stay sending nothing of its own. A waitlisted registration freed
- * nothing and tells no one but its guest. A mail failure is logged and
- * never undoes the cancellation.
+ * stay sending nothing of its own. What the registration had paid, and
+ * its stay, is named: nothing is refunded by itself, and staff decide.
+ * A waitlisted registration freed nothing and tells no one but its guest.
+ * A mail failure is logged and never undoes the cancellation.
  */
 export const notifyStaffOfCancellation: CollectionAfterChangeHook<
   Registration
@@ -226,6 +229,18 @@ export const notifyStaffOfCancellation: CollectionAfterChangeHook<
         ? registration.reservation
         : null
     const promoted = Number(context?.promotedOnCancellation ?? 0)
+    const paid = registration.payment?.amountPaid ?? 0
+    const stayPaid =
+      stay?.status === 'cancelled' ? (stay.payment?.amountPaid ?? 0) : 0
+    const money = (
+      amount: number,
+      payment: null | undefined | { currency?: null | string },
+    ) =>
+      formatAmount(
+        amount,
+        currencyOf(payment, req.payload),
+        formattingLocale('en', siteCountryOf(req.payload)),
+      )
     const facts: Fact[] = [
       { label: 'Guest', value: guestName },
       ...(email ? [{ label: 'Email', value: email }] : []),
@@ -242,6 +257,17 @@ export const notifyStaffOfCancellation: CollectionAfterChangeHook<
         ),
       },
       { label: 'Places', value: String(registration.guestCount ?? 1) },
+      ...(paid > 0
+        ? [{ label: 'Paid', value: money(paid, registration.payment) }]
+        : []),
+      ...(stayPaid > 0
+        ? [
+            {
+              label: 'Paid for the stay',
+              value: money(stayPaid, stay?.payment),
+            },
+          ]
+        : []),
       {
         label: 'Cancelled by',
         value: cancelledBy(req, idOf(registration.customer), context),

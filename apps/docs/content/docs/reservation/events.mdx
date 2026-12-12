@@ -65,7 +65,8 @@ on.
 
 A member holds one registration per event. A new request reopens a
 cancelled one. A party larger than the event's `largestParty`, or the
-plugin's, is refused, the registrant counted.
+plugin's (10 unless set), is refused, the registrant counted. No request may
+send more than 100 guest rows.
 
 ## Let visitors register
 
@@ -114,7 +115,8 @@ people in. Lowering a capacity changes no registration.
 
 Staff confirm a registration past capacity with
 `POST /api/registrations/:id/approve`. Its reason is kept in `overrideReason`. A
-status changed by hand in the admin panel records no reason.
+status changed to confirmed by hand in the admin panel is refused when the
+party does not fit, and records no reason.
 
 ## Ask staff to confirm a registration
 
@@ -160,14 +162,23 @@ A registration's sessions and party change only through
 or both). The registration is placed again under the event's lock, its own
 seats set aside. A member's change that does not fit is refused.
 
+A registration's event never changes: an update that names another event is
+refused, for staff too. To move a guest to another event, cancel the
+registration and register them there.
+
 - Check-in staff and `manageBookings` can make any change that fits.
 - Only `manageBookings` can go past capacity or the party limit, with a
   `reason`.
 - A session or party row that has a check-in cannot be removed until the
   check-in is undone.
 
-The price follows the head count. A registration that grew after paying
-pays the difference. One that gave seats back moves the waitlist.
+The price follows the head count. The people and sessions already booked
+keep the amount agreed for them, even after the event's price changed. A
+person added later pays the price of the day. A registration that grew after
+paying pays the difference. One that gave seats back moves the waitlist.
+When a change leaves a registration costing less than was paid, the
+`notify.bookings` addresses for the location are emailed what is owed back,
+except the person who made the change. Nothing is refunded by itself.
 
 A guest can change or cancel their own booking until a deadline before it
 starts. For a registration, that is the event's `selfServiceDeadlineHours`,
@@ -176,7 +187,8 @@ is the location's, else `deadlines.selfServiceHours`. Staff are never held
 to it. `withinSelfServiceWindow` from `/lib` is the same check.
 
 A cancellation emails the guest and the `notify.bookings` or `notify.stays`
-addresses for the location, except the person who cancelled.
+addresses for the location, except the person who cancelled. The staff
+email says what the booking had paid.
 
 ## Call off an event
 
@@ -191,7 +203,11 @@ An event that has registrations cannot be deleted. Call it off instead.
 
 Staff can book a stay or a registration for a guest who has no account.
 The booking's `guest` group holds their name, email, phone, honorific,
-contact address, language and staff notes. `bookedBy` records who made the
+postal address, language and staff notes. The phone is stored as E.164,
+read in the country `admin.custom.country` names (else `US`) where it has no
+`+`. The address is in its parts
+(`guest.address.streetAddress`, `city`, `state`, `postalCode`, `country`) as
+the fields plugin's `addressFields()` makes them. `bookedBy` records who made the
 booking. A booking has one occupant: a member or a guest, never both. The
 guest is emailed in their language, with no link to an account.
 

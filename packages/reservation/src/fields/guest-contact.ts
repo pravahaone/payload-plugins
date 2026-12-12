@@ -1,5 +1,7 @@
 import type { Field } from 'payload'
 
+import { phoneNumberField } from '@pravahaone/payload-fields/phone'
+
 import { canFieldLevel } from '../access/predicates'
 import { tr } from '../translations/labels'
 
@@ -9,7 +11,7 @@ import { tr } from '../translations/labels'
  * in a stay's confirmation unless the stay names its own coordinator. Only
  * staff read it, since it is never shown on the app's pages.
  */
-export const guestContactField = (): Field => ({
+export const guestContactField = (defaultCountry: () => string): Field => ({
   name: 'guestContact',
   type: 'group',
   access: {
@@ -27,6 +29,6 @@ export const guestContactField = (): Field => ({
   fields: [
     { name: 'name', type: 'text' },
     { name: 'email', type: 'email' },
-    { name: 'phone', type: 'text' },
+    phoneNumberField({ defaultCountry, name: 'phone' }),
   ],
 })

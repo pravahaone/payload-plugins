@@ -25,6 +25,9 @@ export type PartyInput = {
   needsBed?: boolean
 }
 
+/** The most guest rows any request may send, whoever sends it and whatever the limits say. */
+export const MOST_PARTY_ROWS = 100
+
 /** One of the site's genders, else nothing: a code the site does not offer is dropped. */
 export const genderOf = (
   payload: Payload,
@@ -41,14 +44,24 @@ export const genderOf = (
  * whether the guest needs a bed, the account the row links to where one is
  * named and the caller is signed in (`links`), and the row's id when it edits a row that exists (so check-in rows
  * keep pointing at it, and a link it holds is kept where none is named).
- * Anything else the form sent is dropped.
+ * Anything else the form sent is dropped. More than `MOST_PARTY_ROWS`
+ * rows are refused before any is read.
  */
 export const validateParty = (
   payload: Payload,
   party: unknown,
   { links = false, names = false }: { links?: boolean; names?: boolean } = {},
-): PartyInput[] =>
-  (Array.isArray(party) ? party : []).map(
+): PartyInput[] => {
+  const rows = Array.isArray(party) ? party : []
+  if (rows.length > MOST_PARTY_ROWS) {
+    throw refuse(
+      400,
+      'reservation.refusals.partyTooLarge',
+      `A registration may bring at most ${MOST_PARTY_ROWS + 1} people, the registrant included.`,
+      { largest: MOST_PARTY_ROWS + 1 },
+    )
+  }
+  return rows.map(
     (member: {
       account?: unknown
       ageGroup?: string
@@ -91,6 +104,7 @@ export const validateParty = (
       }
     },
   )
+}
 
 /**
  * Returns whether a registration names each person in its party: where the

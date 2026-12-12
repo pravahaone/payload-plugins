@@ -1,14 +1,19 @@
 import type { PayloadRequest } from 'payload'
 
 import type {
+  PaymentDispute,
   RefundableRecord,
   RefundRegistration,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
+import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import { withTransaction } from '@pravahaone/shared/payload'
 
+import { sendDisputeNotice } from '../email/dispute-notice'
 import { currencyOf } from '../options'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
+import type { Reservation, Registration } from '../types'
+import { staffToTell } from './staff-to-tell'
 
 type Booking = {
   id: number | string
@@ -58,13 +63,108 @@ const bookingsPaidBy = async (
 }
 
 /**
- * How bookings meet refunds: a booking's ledger
- * names the payments made toward it, so a refund of one is found; but
- * whether a refunded booking still stands, is cancelled or was refunded
- * as a kindness is the organization's call, so a booking is never marked,
- * and every refund of one is raised in the payments inbox for a person.
+ * Returns a booking's guest as staff read it: the member's name, else the
+ * hosted guest's.
+ */
+const guestNameOf = (booking: Reservation | Registration): string => {
+  const member =
+    typeof booking.customer === 'object' && booking.customer
+      ? booking.customer
+      : null
+  if (member) return member.name || member.email
+  return (
+    [booking.guest?.honorific, booking.guest?.name].filter(Boolean).join(' ') ||
+    'A guest'
+  )
+}
+
+/**
+ * Tells a booking's staff of a dispute of a payment made toward it, opened or
+ * settled: for a registration, whom `notify.bookings` returns for its event's
+ * location; for a stay, whom `notify.stays` returns for its location. The
+ * booking does not change. The email waits in the mail queue for the commit of
+ * the write the dispute was raised in. A failure is logged, never thrown: the
+ * payments inbox already holds the dispute, and Stripe is answered anyway.
+ */
+const tellStaffOfDispute = async ({
+  dispute,
+  inbox,
+  record,
+  req,
+  step,
+}: {
+  dispute: PaymentDispute
+  inbox: number | string
+  record: RefundableRecord
+  req: PayloadRequest
+  step: 'created' | 'lost' | 'won'
+}): Promise<void> => {
+  const { payload } = req
+  await withTransaction(req, async () => {
+    const isStay = record.collection === RESERVATIONS_SLUG
+    // At depth 2 for a registration: its event, and the event's location.
+    const booking = (await payload.findByID({
+      collection: isStay ? RESERVATIONS_SLUG : REGISTRATIONS_SLUG,
+      depth: isStay ? 1 : 2,
+      id: record.doc,
+      overrideAccess: true,
+      req,
+    })) as Reservation | Registration
+    const guestName = guestNameOf(booking)
+    const held = isStay ? null : (booking as Registration).event
+    const event = typeof held === 'object' ? held : null
+    const location = isStay
+      ? (booking as Reservation).location
+      : event?.location
+    const where =
+      typeof location === 'object' && location ? location.name : 'its location'
+    const title = event?.title ?? 'an event'
+    await sendDisputeNotice({
+      booking: {
+        collection: record.collection,
+        currency: currencyOf(booking.payment, payload),
+        id: booking.id,
+        noun: isStay ? 'stay' : 'registration',
+        paid: record.amount,
+        short: isStay ? `${guestName} at ${where}` : `${guestName}, ${title}`,
+        what: isStay
+          ? `${guestName}'s stay at ${where}`
+          : `${guestName}'s registration for ${title}`,
+      },
+      dispute,
+      inbox,
+      payload,
+      recipients: await staffToTell({
+        about: isStay ? 'stays' : 'bookings',
+        locationId: idOf(location),
+        req,
+      }),
+      req,
+      step,
+    })
+  }).catch((error: unknown) => {
+    payload.logger.error({
+      collection: record.collection,
+      err: error,
+      id: record.doc,
+      msg: 'reservation: the notice to staff of a dispute was not sent',
+      reference: dispute.id,
+    })
+  })
+}
+
+/**
+ * The plugin's refund handling for the payment plugin. A booking's payment
+ * entries name the payments made toward it, so a refund of one is found; but
+ * whether a refunded booking still stands is the organization's decision, so
+ * the booking is not changed and every refund is raised in the payments inbox
+ * for a person. A dispute of a payment made toward a booking is told to that
+ * booking's staff and changes nothing on it; the guest is not written to.
  */
 export const reservationRefunds: RefundRegistration = {
   find: ({ paymentId, req }) => bookingsPaidBy(req, paymentId),
   owner: 'reservation',
+  tellOfDispute: async ({ dispute, inbox, record, req, step }) => {
+    await tellStaffOfDispute({ dispute, inbox, record, req, step })
+  },
 }

@@ -70,15 +70,16 @@ const inCurrencyOf = (
   payment.currency.toLowerCase()
 
 /**
- * The bookings a payment could be for, in its own currency only: an amount
- * in another is not this one, however the digits read.
+ * Reads every booking a payment could be for, newest first, in its own
+ * currency only: an amount in another is not this one, however the digits
+ * read. Read whole, since the caller picks among them by what they still
+ * owe, which a query cannot ask.
  */
 const find = async (
   payload: Payload,
   req: PayloadRequest,
   collection: BookingCollection,
   where: Where[],
-  limit: number,
   payment: { currency: string },
 ): Promise<Booking[]> =>
   (
@@ -86,7 +87,7 @@ const find = async (
       await payload.find({
         collection,
         depth: 1,
-        limit,
+        limit: 0,
         pagination: false,
         overrideAccess: true,
         req,
@@ -187,7 +188,6 @@ const bookingTarget = ({
           OPEN,
           { 'payment.amountAgreed': { greater_than_equal: payment.amount } },
         ],
-        50,
         payment,
       )
       for (const booking of open
@@ -199,10 +199,7 @@ const bookingTarget = ({
           doc: String(booking.id),
           kind: 'settle',
           label: labelOf(collection, booking),
-          member:
-            typeof customer === 'object' && customer
-              ? customer.id
-              : (customer ?? undefined),
+          member: idOf(customer),
           owing: payment.amount,
           target: key,
           why: 'amount',
@@ -216,7 +213,6 @@ const bookingTarget = ({
       req,
       collection,
       [{ customer: { equals: member } }],
-      25,
       payment,
     )
     const { from, until } = attachWindow(payment.receivedAt)

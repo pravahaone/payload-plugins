@@ -569,6 +569,7 @@
       "nothingToPay": "There is nothing to pay for this booking.",
       "paymentPageFailed": "Could not open the payment page. Nothing was charged; try again.",
       "paymentProcessing": "A payment for this booking is still being processed by the bank. Nothing more is taken until it clears or is returned.",
+      "phoneInvalid": "That phone number is not valid. A number from another country starts with + and its country code.",
       "purposeNeeded": "Choose a purpose of visit.",
       "registrationCancelled": "This registration is cancelled. Register again instead.",
       "registrationNotFound": "That registration could not be found.",

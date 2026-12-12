@@ -7,6 +7,7 @@ import type {
 import { idOf } from '@pravahaone/shared'
 import { refuse } from '@pravahaone/shared/payload'
 
+import { looksAfterBooking } from '../access/predicates'
 import { seatsOf } from '../lib/capacity'
 import { SEAT_HOLDING_STATUSES } from '../lib/registration-status'
 import { reasonPastLargestParty, requireNames } from '../server/party'
@@ -14,6 +15,7 @@ import {
   fits,
   heldSeats,
   lockEvent,
+  refuseCalledOff,
   selectSessions,
   snapshotSessions,
 } from '../server/registration-placement'
@@ -43,15 +45,32 @@ const shape = (rows: unknown): string =>
  * held to the placement by `holdCreateToPlacement`. The module's
  * own writes pass with `context.changeRegistration`; its other internal
  * writes (a reopening, an attach) pass with `skipRegistrationHooks`.
+ *
+ * Its event never changes: its sessions are that event's and its seats
+ * are counted there, so a move would free a seat without letting that
+ * event's waitlist in and leave a guest in another event's list that its
+ * counts leave out. A guest who goes to another event cancels this
+ * registration and registers there.
  */
 export const lockPlacement: CollectionBeforeChangeHook<Registration> = ({
   context,
   data,
   operation,
   originalDoc,
+  req,
 }) => {
   if (context?.changeRegistration || context?.skipRegistrationHooks) return data
   if (operation !== 'update' || !data) return data
+  if (
+    'event' in data &&
+    String(idOf(data.event)) !== String(idOf(originalDoc?.event))
+  ) {
+    // server-string: only staff reach this; a member's edit of anything but a cancellation is refused by `memberEditsOnly`
+    throw new APIError(
+      req.t('reservation:registrations.eventFixed' as never),
+      400,
+    )
+  }
   for (const field of ['sessions', 'party'] as const) {
     if (field in data && shape(data[field]) !== shape(originalDoc?.[field])) {
       // server-string: a write no page makes; the pages change a registration through the change action
@@ -88,6 +107,8 @@ export const holdCreateToPlacement: CollectionBeforeValidateHook<
     !eventId
   )
     return data
+  await lockEvent(req, eventId)
+  if (data.status !== 'cancelled') await refuseCalledOff(req, eventId)
   const event = (await req.payload.findByID({
     collection: EVENTS_SLUG,
     depth: 0,
@@ -95,7 +116,6 @@ export const holdCreateToPlacement: CollectionBeforeValidateHook<
     overrideAccess: true,
     req,
   })) as Event
-  await lockEvent(req, event.id)
   const selected = selectSessions(
     event,
     (data.sessions ?? []).map((row) => row.session),
@@ -150,4 +170,90 @@ export const holdCreateToPlacement: CollectionBeforeValidateHook<
     )
   }
   return { ...data, overrideReason, sessions: snapshotSessions(selected) }
+}
+
+/** Where `holdConfirmToCapacity` keeps, per event, whom it let in on this request. */
+const CONFIRMED_BY_HAND = 'confirmedByHand'
+
+/**
+ * Refuses to confirm a registration by hand where its party does not fit.
+ *
+ * Runs on an update that moves a registration into a status that holds a
+ * seat (from `waitlisted`, `pending` or `cancelled`), and counts under the
+ * event's lock, as placement and the waitlist's promotion do. A write that
+ * records a new `overrideReason` passes; a reason already on the
+ * registration, which an admin form sends back, is not a new one. The
+ * plugin's own writes pass with `skipRegistrationHooks`.
+ */
+export const holdConfirmToCapacity: CollectionBeforeValidateHook<
+  Registration
+> = async ({ context, data, operation, originalDoc, req }) => {
+  // Payload's dry run (`validate`) opens no transaction to lock in.
+  if (
+    operation !== 'update' ||
+    context?.skipRegistrationHooks ||
+    !data?.status ||
+    !originalDoc ||
+    !SEAT_HOLDING_STATUSES.includes(data.status) ||
+    SEAT_HOLDING_STATUSES.includes(originalDoc.status)
+  )
+    return data
+  // A member's own edit to anything but a cancellation is refused by
+  // `memberEditsOnly`, in words for a member.
+  if (req.user && !looksAfterBooking(req, originalDoc)) return data
+  const eventId = idOf(originalDoc.event)
+  if (!eventId) return data
+  await lockEvent(req, eventId)
+  await refuseCalledOff(req, eventId)
+  // Read again under the lock: a seat taken since is counted already.
+  const current = (await req.payload.findByID({
+    collection: REGISTRATIONS_SLUG,
+    depth: 0,
+    id: originalDoc.id,
+    overrideAccess: true,
+    req,
+    select: { party: { ageGroup: true }, sessions: true, status: true },
+  })) as Pick<Registration, 'party' | 'sessions' | 'status'>
+  if (SEAT_HOLDING_STATUSES.includes(current.status)) return data
+  const reason = data.overrideReason?.trim()
+  if (reason && reason !== (originalDoc.overrideReason ?? '').trim()) {
+    return data
+  }
+  const event = (await req.payload.findByID({
+    collection: EVENTS_SLUG,
+    depth: 0,
+    id: eventId,
+    overrideAccess: true,
+    req,
+  })) as Event
+  // A bulk edit updates its documents in one transaction, which the event's
+  // lock does not keep apart, so those let in earlier are counted from here.
+  const byEvent = (context[CONFIRMED_BY_HAND] ??= {}) as Record<
+    string,
+    { ids: (number | string)[]; seats: Map<string, number> }
+  >
+  const granted = (byEvent[String(eventId)] ??= { ids: [], seats: new Map() })
+  const held = await heldSeats({
+    event,
+    excluding: granted.ids,
+    payload: req.payload,
+    req,
+  })
+  for (const [session, seats] of granted.seats) {
+    held.set(session, (held.get(session) ?? 0) + seats)
+  }
+  const sessionIds = (current.sessions ?? []).map((row) => row.session)
+  const seats = seatsOf(event, current.party)
+  if (!fits(event, held, sessionIds, seats)) {
+    // server-string: only staff and the app's own writes reach this
+    throw new APIError(
+      req.t('reservation:registrations.confirmOverCapacity' as never),
+      409,
+    )
+  }
+  granted.ids.push(originalDoc.id)
+  for (const session of sessionIds) {
+    granted.seats.set(session, (granted.seats.get(session) ?? 0) + seats)
+  }
+  return data
 }

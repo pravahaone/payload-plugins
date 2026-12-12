@@ -100,8 +100,10 @@ An event's `lodging` group offers a bed at its location:
 | `pricing`   | A price of its own, used instead of the stay type's             |
 
 The registrant asks for a bed with `lodging: { requested: true }`, and may
-give `checkIn` and `checkOut` when nights are extendable. A visitor's bed is
-refused when it must be paid online.
+give `checkIn` and `checkOut` when nights are extendable. `eventNights`
+from `/lib` gives the event's own nights for the sessions chosen, as days
+on the event's clock, for a form's date inputs. A visitor's bed is refused
+when it must be paid online.
 
 The registration is placed as usual, and a `pending` stay is placed on the
 first free room at the location. The stay has `purpose: 'event-attendance'`

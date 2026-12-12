@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { dayInZone } from '@pravahaone/shared/zones'
 
+import { eventNights } from '../src/lib'
 import { lodgingFor, lodgingNights } from '../src/server/lodging'
 
 const fixed = { lodging: { nights: 'fixed' } } as never
@@ -60,6 +61,31 @@ describe('lodgingNights', () => {
     )
     expect(dayInZone(nights.checkIn, 'America/Chicago')).toBe('2026-12-09')
     expect(dayInZone(nights.checkOut, 'America/Chicago')).toBe('2026-12-13')
+  })
+})
+
+describe('eventNights', () => {
+  it('gives the days lodgingNights books, for the date inputs', () => {
+    const sessions = evenings('2026-12-10', '2026-12-11', -6)
+    const nights = lodgingNights(fixed, sessions, {}, 'America/Chicago')
+    expect(eventNights(sessions, 'America/Chicago')).toEqual({
+      checkIn: dayInZone(nights.checkIn, 'America/Chicago'),
+      checkOut: dayInZone(nights.checkOut, 'America/Chicago'),
+    })
+  })
+
+  it('runs from the first session to the day after the last, in any order', () => {
+    // Sessions a week apart, the later listed first, across the change to
+    // daylight saving time in Chicago on 14 March 2027.
+    const sessions = evenings('2027-03-17', '2027-03-10', -6)
+    expect(eventNights(sessions, 'America/Chicago')).toEqual({
+      checkIn: '2027-03-10',
+      checkOut: '2027-03-18',
+    })
+  })
+
+  it('is empty with no session', () => {
+    expect(eventNights([], 'UTC')).toEqual({ checkIn: '', checkOut: '' })
   })
 })
 

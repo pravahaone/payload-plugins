@@ -1,5 +1,7 @@
 import type { PayloadRequest } from 'payload'
 
+import { idOf } from '@pravahaone/shared'
+
 import { checkInGuestsAnywhere, checkInGuestsAt } from '../../access/predicates'
 import { TICKET_LINK_PARAM } from '../../lib/routes'
 import { REGISTRATIONS_SLUG } from '../../slugs'
@@ -19,16 +21,10 @@ export const ticketForWallet = async (
   const found = await resolveTicketCode(req.payload, code, req)
   if (!found) return null
   const key = req.searchParams?.get(TICKET_LINK_PARAM)
-  const linked = Boolean(
-    key && verifyTicketLinkKey(req.payload.secret, code, key),
-  )
-  const ownerId =
-    typeof found.customer === 'object' && found.customer
-      ? found.customer.id
-      : found.customer
+  const linked = Boolean(key && verifyTicketLinkKey(req.payload, code, key))
+  const ownerId = idOf(found.customer)
   const owner =
     Boolean(req.user) &&
-    ownerId !== null &&
     ownerId !== undefined &&
     String(ownerId) === String(req.user?.id)
   if (

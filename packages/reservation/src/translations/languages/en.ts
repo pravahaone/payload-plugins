@@ -236,7 +236,9 @@ export const enTranslations = {
     'registrations.chosenAmountDescription':
       'The guest’s amount per unit for the bed on a sliding scale or a donation, in the smallest unit; empty for a fixed or free price.',
     'registrations.collectionDescription':
-      'A member’s registration for an event. Its sessions and party change through the change action below, which checks capacity and the price and records a reason when staff go over; confirm one over capacity with the approve action there. A hand-edited status records nothing, and a hand-edited party or sessions is refused. Cancel a registration rather than delete it: a deletion tells nobody and lets nobody in from the waitlist.',
+      'A member’s registration for an event. Its sessions and party change through the change action below, which checks capacity and the price and records a reason when staff go over; confirm one over capacity with the approve action there. A status set to confirmed by hand is refused when the party does not fit, and records nothing; a hand-edited party or sessions is refused, and so is a change of event. Cancel a registration rather than delete it: a deletion tells nobody and lets nobody in from the waitlist.',
+    'registrations.confirmOverCapacity':
+      'This registration does not fit: a session it asks for has no room for its party. Keep its status, or approve it over capacity with a reason.',
     'registrations.createOverCapacity':
       'This registration does not fit: a session it asks for has no room for its party. Save it as waitlisted, then approve it over capacity with a reason.',
     'registrations.customerDescription':
@@ -247,6 +249,8 @@ export const enTranslations = {
       'Six characters the desk types when the QR cannot be scanned; unique within the event.',
     'bookings.deleteRefused':
       'This booking has a payment recorded, so it cannot be deleted. Cancel it, and refund it where money is owed back.',
+    'registrations.eventFixed':
+      'A registration stays with its event. Cancel it, then register the guest for the other event.',
     'registrations.endTimeDescription': 'The latest session attended; derived.',
     'registrations.guestCountDescription':
       'Derived from the party list above: this requester and everyone listed. Not edited by hand.',

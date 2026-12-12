@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
 import type { Fact } from '@pravahaone/payload-messaging/email'
+import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
   formattingLocale,
@@ -10,22 +11,24 @@ import {
 
 import { sendCancellationNotice } from '../email/cancellation-notice'
 import { sendStayEmail } from '../email/stay'
+import { currencyOf } from '../options'
 import { cancelledBy, staffToTell } from '../server/staff-to-tell'
 import { placeZone } from '../server/time-zone'
 import { RESERVATIONS_SLUG, STAY_ROOMS_SLUG } from '../slugs'
 import type { Reservation, StayRoom } from '../types'
 
 /**
- * A stay that is cancelled tells its guest, the member or the hosted guest,
- * in their language, and the staff who keep its location: the location's
- * coordinators and whoever may confirm a stay anywhere, less whoever
- * cancelled it. Runs after the deadline's check, so a refused cancel sends
- * nothing, and on every path that cancels (the guest, staff, an expired
- * checkout). A stay cancelled with its registration sends nothing of its
- * own: the registration's message and notice speak for both. The guest's
- * copy names the location and the dates, never the room; the staff copy
- * carries the room, the guest's contact and their travel notes. A mail
- * failure is logged and never undoes the cancellation.
+ * Emails a cancelled stay's guest (the member or the hosted guest) in their
+ * language, and the location's staff: its coordinators and whoever may confirm
+ * stays anywhere, except whoever cancelled it. Runs on every path that cancels
+ * (the guest, staff, an expired checkout), after the deadline check, so a
+ * refused cancellation sends nothing. A stay cancelled with its registration
+ * sends nothing of its own.
+ *
+ * The guest's email names the location and dates, never the room; the staff's
+ * has the room, the guest's contact details, their travel notes and what was
+ * paid, since nothing is refunded automatically. A failed email is logged and
+ * never undoes the cancellation.
  */
 export const notifyStayCancelled: CollectionAfterChangeHook<
   Reservation
@@ -95,6 +98,7 @@ export const notifyStayCancelled: CollectionAfterChangeHook<
       : stay.guest?.phone
     const email = member?.email ?? stay.guest?.email
     const actor = (req.user as null | { email?: null | string })?.email
+    const paid = stay.payment?.amountPaid ?? 0
     const facts: Fact[] = [
       { label: 'Guest', value: guestName },
       ...(email ? [{ label: 'Email', value: email }] : []),
@@ -107,6 +111,18 @@ export const notifyStayCancelled: CollectionAfterChangeHook<
         value: dateLabel(stay.endTime ?? stay.startTime),
       },
       { label: 'Guests', value: String(stay.guestCount ?? 1) },
+      ...(paid > 0
+        ? [
+            {
+              label: 'Paid',
+              value: formatAmount(
+                paid,
+                currencyOf(stay.payment, req.payload),
+                formattingLocale('en', siteCountryOf(req.payload)),
+              ),
+            },
+          ]
+        : []),
       ...(stay.travelNotes
         ? [{ label: 'Travel notes', value: stay.travelNotes }]
         : []),

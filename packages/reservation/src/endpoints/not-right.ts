@@ -1,15 +1,25 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { refuse, requireUser } from '@pravahaone/shared/payload'
+import {
+  lockRow,
+  refuse,
+  requireUser,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import { locationOfEvent } from '../access/predicates'
 import { sendNotRightEmails } from '../email/linked-guest'
 import { bookerName } from '../hooks/linked-guest-view'
+import { getTransactionKv } from '../server/get-transaction-kv'
 import { staffToTell } from '../server/staff-to-tell'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
+
+/** What anyone but the linked guest is answered, as though there were no booking. */
+const refuseMissingBooking = () =>
+  refuse(404, 'reservation.refusals.bookingNotFound', 'Booking not found.')
 
 type Booking = {
   customer?: unknown
@@ -26,8 +36,9 @@ type Booking = {
  * `POST /api/{registrations,reservations}/:id/not-right`: a guest a booking's
  * party links to says it is not right. Staff who look after the booking's
  * place are told by email (`notify`), once a day per person and booking,
- * and nothing on the booking changes: staff correct the row or remove the
- * link. Anyone else is answered as though the booking did not exist.
+ * and nothing on the booking changes but the `updatedAt` its row lock
+ * writes: staff correct the row or remove the link. Anyone else is
+ * answered as though the booking did not exist.
  */
 const notRightEndpoint = (
   collection: typeof RESERVATIONS_SLUG | typeof REGISTRATIONS_SLUG,
@@ -52,20 +63,29 @@ const notRightEndpoint = (
       !row ||
       String(idOf(booking.customer)) === String(user.id)
     ) {
-      throw refuse(
-        404,
-        'reservation.refusals.bookingNotFound',
-        'Booking not found.',
-      )
+      throw refuseMissingBooking()
     }
     // Staff are told once a day per person and booking; a repeat is
-    // answered the same and tells no one again.
+    // answered the same and tells no one again. The key-value store offers
+    // only a get and a set, so the last report is read and written under a
+    // lock on the booking's row, in its transaction: reports made at once
+    // take turns, and only the first tells staff.
     const waitKey = `reservation:not-right:${collection}:${booking.id}:${user.id}`
-    const last = await req.payload.kv.get<{ at: number }>(waitKey)
-    if (last && Date.now() - last.at < ONE_DAY_MS) {
-      return Response.json({ reported: true })
-    }
-    await req.payload.kv.set(waitKey, { at: Date.now() })
+    const due = await withTransaction(req, async () => {
+      await lockRow(req, { collection, id: booking.id }).catch(
+        (error: unknown) => {
+          throw error instanceof APIError && error.status === 404
+            ? refuseMissingBooking()
+            : error
+        },
+      )
+      const kv = getTransactionKv(req)
+      const last = await kv.get<{ at: number }>(waitKey)
+      if (last && Date.now() - last.at < ONE_DAY_MS) return false
+      await kv.set(waitKey, { at: Date.now() })
+      return true
+    })
+    if (!due) return Response.json({ reported: true })
     const recipients = await staffToTell({
       about: collection === REGISTRATIONS_SLUG ? 'bookings' : 'stays',
       locationId:

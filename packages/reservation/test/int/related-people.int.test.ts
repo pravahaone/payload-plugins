@@ -708,6 +708,8 @@ describe('what follows from a link', () => {
         })
         expect(refused.status).toBe(other ? 404 : 401)
       }
+      // The report takes the booking's row lock, which moves only its
+      // `updatedAt`.
       expect(
         await payload.findByID({
           collection,
@@ -715,7 +717,7 @@ describe('what follows from a link', () => {
           id,
           overrideAccess: true,
         }),
-      ).toEqual(before)
+      ).toEqual({ ...before, updatedAt: expect.any(String) })
     }
     const reports = (await mailTo(staff.email)).filter((mail) =>
       mail.subject.startsWith('A guest says a booking is not right'),
@@ -723,6 +725,101 @@ describe('what follows from a link', () => {
     expect(reports).toHaveLength(2)
     expect(reports[0]!.text).toContain('Ravi Rivera')
     expect(reports[0]!.text).toContain('Ana Rivera')
+  })
+
+  /**
+   * A booking of Ana's that links Ravi, a staff member who is told of it,
+   * and the linked guest saying `count` times at once that it is not right,
+   * while each read of the key-value store's collection is slow, so the
+   * reports overlap on any machine. Reports that wait on each other for
+   * good are answered by nothing within half a minute.
+   */
+  const sendNotRightReports = async ({
+    count = 3,
+    lastReportedAt,
+  }: { count?: number; lastReportedAt?: number } = {}) => {
+    const staff = await createStaff()
+    const ana = await createMember('Ana')
+    const ravi = await createMember('Ravi')
+    await relate(ana, ravi, 'sibling')
+    const placed = await requestPlace(ana, await createEvent(), [
+      { account: ravi.id, ageGroup: 'adult', name: 'Ravi Rivera' },
+    ])
+    const id = String(placed.body.id)
+    if (lastReportedAt !== undefined) {
+      await payload.kv.set(
+        `reservation:not-right:registrations:${id}:${ravi.id}`,
+        {
+          at: lastReportedAt,
+        },
+      )
+    }
+    const db = payload.db as { findOne: (args: never) => Promise<unknown> }
+    const read = db.findOne
+    const kvSlug = (payload.kv as unknown as { collectionSlug: string })
+      .collectionSlug
+    db.findOne = async (args) => {
+      const value = await read.call(db, args)
+      if ((args as { collection: string }).collection === kvSlug) {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+      return value
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let answers: Awaited<ReturnType<typeof call>>[] | 'no answer'
+    try {
+      answers = await Promise.race([
+        Promise.all(
+          Array.from({ length: count }, () =>
+            call(notRightRegistrationEndpoint, {
+              routeParams: { id },
+              user: ravi,
+            }),
+          ),
+        ),
+        new Promise<'no answer'>((resolve) => {
+          timer = setTimeout(() => resolve('no answer'), 30_000)
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+      db.findOne = read
+    }
+    expect(answers).not.toBe('no answer')
+    const reports = (await mailTo(staff.email)).filter((mail) =>
+      mail.subject.startsWith('A guest says a booking is not right'),
+    )
+    return {
+      reports,
+      statuses: (answers as Awaited<ReturnType<typeof call>>[]).map(
+        (answer) => answer.status,
+      ),
+    }
+  }
+
+  it('answers a linked guest who says it three times at once the same, the first time', async () => {
+    const { reports, statuses } = await sendNotRightReports()
+    expect(statuses).toEqual([200, 200, 200])
+    expect(reports).toHaveLength(1)
+  })
+
+  it('tells staff once a day, however many times the linked guest says it at once', async () => {
+    const { reports, statuses } = await sendNotRightReports({
+      lastReportedAt: 0,
+    })
+    expect(statuses).toEqual([200, 200, 200])
+    expect(reports).toHaveLength(1)
+  })
+
+  it('tells staff once when a dozen reports arrive at once, and answers them all', async () => {
+    // More than the database pool's connections, every one waiting on the
+    // same booking.
+    const { reports, statuses } = await sendNotRightReports({
+      count: 12,
+      lastReportedAt: 0,
+    })
+    expect(statuses).toEqual(Array.from({ length: 12 }, () => 200))
+    expect(reports).toHaveLength(1)
   })
 })
 

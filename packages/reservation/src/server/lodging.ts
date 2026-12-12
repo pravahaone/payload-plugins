@@ -4,6 +4,7 @@ import { idOf } from '@pravahaone/shared'
 import { refuse, withTransaction } from '@pravahaone/shared/payload'
 import { dayInZone, instantInZone } from '@pravahaone/shared/zones'
 
+import { eventNights } from '../lib/event-nights'
 import {
   nightsBetween,
   PricingError,
@@ -26,8 +27,6 @@ import { holdStayInRoom, placeStay, resolveStayType } from './stay-placement'
 import { eventTimeZone } from './time-zone'
 import { ensureEventWaiverFrozen } from './waiver'
 
-const DAY = 24 * 60 * 60 * 1000
-
 /**
  * When a night booked with an event turns over, on the location's clock:
  * a bed is held from noon of the first night's day to noon of the day of
@@ -43,12 +42,6 @@ const NIGHT_TURNS_AT = '12:00'
 const dayOf = (iso: string, timeZone?: null | string): string =>
   dayInZone(iso, timeZone)
 
-/** The day `days` after a calendar day. */
-const dayAfter = (day: string, days = 1): string =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY)
-    .toISOString()
-    .slice(0, 10)
-
 /** What a registration asks for by way of a bed, as the request form sends it. */
 export type LodgingRequest = {
   /** Arrival, an ISO date, when the event lets the guest extend the nights. */
@@ -61,11 +54,11 @@ export type LodgingRequest = {
 }
 
 /**
- * The nights an event's lodging covers for the sessions attended: from the
- * day of the first session to the day after the last, each on the clock of
- * the event's location (`timeZone`), so an evening session books the night
- * of its own day, held from noon to noon there (`NIGHT_TURNS_AT`). Under `extendable` nights the guest's own dates stand
- * when they enclose those; under `fixed` they are ignored.
+ * Returns the nights an event's lodging covers for the sessions attended:
+ * the days of {@link eventNights} on the clock of the event's location
+ * (`timeZone`), held from noon to noon there (`NIGHT_TURNS_AT`). Under
+ * `extendable` nights the guest's own dates stand when they enclose those;
+ * under `fixed` they are ignored.
  */
 export const lodgingNights = (
   event: Pick<Event, 'lodging'>,
@@ -73,10 +66,10 @@ export const lodgingNights = (
   request: Pick<LodgingRequest, 'checkIn' | 'checkOut'> = {},
   timeZone?: null | string,
 ): { checkIn: string; checkOut: string } => {
-  const starts = sessions.map((session) => dayOf(session.startTime, timeZone))
-  const ends = sessions.map((session) => dayOf(session.endTime, timeZone))
-  const fixedIn = starts.sort()[0]!
-  const fixedOut = dayAfter(ends.sort().at(-1)!)
+  const { checkIn: fixedIn, checkOut: fixedOut } = eventNights(
+    sessions,
+    timeZone,
+  )
 
   let checkIn = fixedIn
   let checkOut = fixedOut
@@ -285,10 +278,7 @@ export const ensureLinkedStay = async ({
   if (!registration.lodging.checkIn || !registration.lodging.checkOut)
     return null
 
-  const customerId =
-    typeof registration.customer === 'object' && registration.customer
-      ? registration.customer.id
-      : registration.customer
+  const customerId = idOf(registration.customer)
   const hosted = !customerId
   const locationId = idOf(event.location)
   // A bed is a room at a location; an event held only at a venue has none.
@@ -317,10 +307,7 @@ export const ensureLinkedStay = async ({
       // the member absent.
       ...(hosted
         ? {
-            bookedBy:
-              typeof registration.bookedBy === 'object' && registration.bookedBy
-                ? registration.bookedBy.id
-                : registration.bookedBy,
+            bookedBy: idOf(registration.bookedBy),
             guest: registration.guest,
           }
         : { customer: customerId }),
@@ -381,10 +368,7 @@ const announceLinkedStay = async ({
   registration: Registration
   stay: Reservation
 }): Promise<void> => {
-  const customerId =
-    typeof registration.customer === 'object' && registration.customer
-      ? registration.customer.id
-      : registration.customer
+  const customerId = idOf(registration.customer)
   const guest = customerId
     ? // Read as the plugin's type: an app with no generated types gets the
       // fallback rather than Payload's untyped document.
@@ -516,10 +500,7 @@ const guestNameOf = async (
   req: PayloadRequest,
   registration: Registration,
 ): Promise<string> => {
-  const customerId =
-    typeof registration.customer === 'object' && registration.customer
-      ? registration.customer.id
-      : registration.customer
+  const customerId = idOf(registration.customer)
   if (!customerId) return registration.guest?.name || 'a guest'
   const member = (await req.payload
     .findByID({

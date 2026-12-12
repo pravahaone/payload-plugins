@@ -1,12 +1,12 @@
-import type {
-  CollectionAfterChangeHook,
-  CollectionBeforeChangeHook,
+import {
+  isolateObjectProperty,
+  type CollectionAfterChangeHook,
+  type CollectionBeforeChangeHook,
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
 
 import type { RegistrationStatus } from '../lib/registration-status'
-import { keepingContext } from '../server/keeping-context'
 import { promoteWaitlistFor, PROMOTION_REASONS } from '../server/promotion'
 import { lockEvent } from '../server/registration-placement'
 import type { Registration } from '../types'
@@ -46,7 +46,6 @@ export const lockEventOnRelease: CollectionBeforeChangeHook<
  * `req.context.promotedOnCancellation` for the staff notice after it.
  */
 export const promoteWaitlist: CollectionAfterChangeHook<Registration> = async ({
-  context,
   doc,
   operation,
   previousDoc,
@@ -55,14 +54,13 @@ export const promoteWaitlist: CollectionAfterChangeHook<Registration> = async ({
   if (operation !== 'update') return doc
   if (!mayGiveSeatsBack(previousDoc?.status, doc.status)) return doc
 
-  const promoted = await keepingContext(req, () =>
-    promoteWaitlistFor({
-      eventId: idOf(doc.event),
-      reason: PROMOTION_REASONS.cancellation,
-      req,
-    }),
-  )
-  // The staff notice, after this hook, says where the place went.
-  context.promotedOnCancellation = promoted
+  const promoted = await promoteWaitlistFor({
+    eventId: idOf(doc.event),
+    reason: PROMOTION_REASONS.cancellation,
+    req: isolateObjectProperty(req, 'context'),
+  })
+  // For the staff notice, on `req.context`, which the next hook is handed: a
+  // nested read may have replaced it since this hook got its `context`.
+  req.context.promotedOnCancellation = promoted
   return doc
 }

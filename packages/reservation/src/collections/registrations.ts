@@ -37,11 +37,18 @@ import { deriveAttended } from '../hooks/derive-attended'
 import { deriveGuestCount } from '../hooks/derive-guest-count'
 import { derivePaymentStatus } from '../hooks/derive-payment-status'
 import { enforceCancellationWindow } from '../hooks/enforce-cancellation-window'
-import { expireCheckoutOnCancel } from '../hooks/expire-checkout-on-cancel'
+import {
+  expireCheckoutOnCancel,
+  expireCheckoutOnDelete,
+} from '../hooks/expire-checkout-on-cancel'
 import { enforceOccupant, stampBookedBy } from '../hooks/hosted-guest'
 import { linkedGuestView } from '../hooks/linked-guest-view'
 import { linkedStayFollows } from '../hooks/linked-stay-follows'
-import { holdCreateToPlacement, lockPlacement } from '../hooks/lock-placement'
+import {
+  holdConfirmToCapacity,
+  holdCreateToPlacement,
+  lockPlacement,
+} from '../hooks/lock-placement'
 import { memberEditsOnly } from '../hooks/member-edits-only'
 import {
   notifyRegistration,
@@ -101,10 +108,14 @@ const LODGING_FIELDS: Field[] = [
       },
     ],
   },
+  // Set by the module when the bed is booked: the link decides which stay
+  // a cancellation frees and which a party change is copied to, so no
+  // request moves it, as no request moves the stay's link back.
   {
     name: 'reservation',
     type: 'relationship',
     relationTo: RESERVATIONS_SLUG,
+    access: { create: () => false, update: () => false },
     admin: {
       description: tr('reservation:registrations.reservationDescription'),
       readOnly: true,
@@ -134,6 +145,7 @@ const LODGING_FIELDS: Field[] = [
  * is recorded on the payment.
  */
 export const registrations = ({
+  country,
   currency,
   genders,
   links,
@@ -178,6 +190,7 @@ export const registrations = ({
       stampBookedBy,
       enforceOccupant,
       holdCreateToPlacement,
+      holdConfirmToCapacity,
       deriveGuestCount,
       spanSessions,
     ],
@@ -205,6 +218,7 @@ export const registrations = ({
       stampRegistrationPublicId,
       settleReportWhenPaid,
     ],
+    afterDelete: [expireCheckoutOnDelete],
     afterRead: [linkedGuestView(REGISTRATIONS_SLUG)],
     beforeDelete: [refuseDeletingPaidBooking],
   },
@@ -232,7 +246,7 @@ export const registrations = ({
         description: tr('reservation:registrations.customerDescription'),
       },
     },
-    hostedGuestField(),
+    hostedGuestField(() => country),
     bookedByField(slugs.users),
     {
       type: 'row',

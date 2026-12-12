@@ -13,7 +13,8 @@ staff. Subscribe the webhook endpoint to the events listed in
 
 A plugin registers its records with `registerRefunds`, from
 `@pravahaone/payload-payment`. The reservation plugin finds the bookings a
-payment paid toward and leaves every refund of them to a person:
+payment paid toward, leaves every refund of them to a person, and emails
+its staff of a dispute:
 
 ```ts
 import { registerRefunds } from '@pravahaone/payload-payment'
@@ -21,6 +22,8 @@ import { registerRefunds } from '@pravahaone/payload-payment'
 registerRefunds(config, {
   find: ({ paymentId, req }) => bookingsPaidBy(req, paymentId),
   owner: 'reservation',
+  tellOfDispute: ({ dispute, inbox, record, req, step }) =>
+    tellStaffOfDispute({ dispute, inbox, record, req, step }),
 })
 ```
 

@@ -9,7 +9,7 @@ import {
 
 import type { BankFeed } from './feed/types'
 import type { BankProfile } from './lib/bank-csv'
-import { CURRENCY_CODES } from './lib/currencies'
+import { currencyCodeOf } from './lib/currencies'
 import type { StripeAdapter } from './stripe/adapter'
 
 /**
@@ -100,17 +100,6 @@ export type ResolvedPaymentOptions = {
   slugs: { media: CollectionSlug; users: CollectionSlug }
 }
 
-const currencyCodeOf = (code: string | undefined): string => {
-  if (code === undefined) return 'usd'
-  const lowered = code.trim().toLowerCase()
-  if (!(CURRENCY_CODES as readonly string[]).includes(lowered)) {
-    throw new Error(
-      `payment: currency must be an ISO 4217 currency code such as usd, not ${code}.`,
-    )
-  }
-  return lowered
-}
-
 const businessDaysOf = (days: number | undefined): number => {
   if (days === undefined) return 3
   if (!Number.isInteger(days) || days < 1) {
@@ -179,7 +168,7 @@ export const resolvePaymentOptions = (
       options.bank?.unfoundAfterBusinessDays,
     ),
   },
-  currency: currencyCodeOf(options.currency),
+  currency: currencyCodeOf('payment', options.currency),
   overrides: options.overrides ?? {},
   payee: options.payee,
   processors: processorsOf(options.processors),

@@ -51,7 +51,7 @@ export const checkInEventsOf = async (
   const events = await payload.find({
     collection: EVENTS_SLUG,
     depth: 0,
-    limit: 50,
+    limit: 0,
     pagination: false,
     locale: req.locale,
     overrideAccess: true,

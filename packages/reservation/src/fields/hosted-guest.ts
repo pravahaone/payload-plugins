@@ -1,17 +1,21 @@
 import type { CollectionSlug, Field } from 'payload'
 
+import { addressFields } from '@pravahaone/payload-fields/address'
+import { phoneNumberField } from '@pravahaone/payload-fields/phone'
+
 import { readsBookingInternals } from '../access/predicates'
 import { tr } from '../translations/labels'
 
 /**
- * The occupant of a booking staff arrange for a visiting guest: no account, no sign-in, the person an attribute of the
- * booking. Name and how to reach them, entered by staff and looked up
- * nowhere; the language their one confirmation is sent in; and staff's
- * own notes. Exactly one of this group and `customer` is set. For stays
- * the plugin's own `guest` group (name, email, phone) is extended with
- * these rows; a registration carries the whole group.
+ * The fields a hosted guest adds to a booking's `guest` group: a hosted guest
+ * is a visitor staff book for, with no account, entered by staff. The fields
+ * are the honorific, the postal address in parts (`addressFields`) starting in
+ * `defaultCountry`, the language of their confirmation, and staff notes.
+ * Exactly one of the group and `customer` is set. A stay extends the `guest`
+ * group of `payload-reserve` with them; a registration has the whole group
+ * ({@link hostedGuestField}).
  */
-export const HOSTED_GUEST_ROWS: Field[] = [
+export const hostedGuestRows = (defaultCountry: () => string): Field[] => [
   {
     name: 'honorific',
     type: 'text',
@@ -20,10 +24,11 @@ export const HOSTED_GUEST_ROWS: Field[] = [
   },
   {
     name: 'address',
-    type: 'textarea',
+    type: 'group',
     admin: {
       description: tr('reservation:hostedGuest.addressDescription'),
     },
+    fields: [{ type: 'row', fields: addressFields({ defaultCountry }) }],
   },
   {
     name: 'locale',
@@ -41,8 +46,12 @@ export const HOSTED_GUEST_ROWS: Field[] = [
   },
 ]
 
-/** The whole hosted-guest group, for a collection that has no guest group of its own. */
-export const hostedGuestField = (): Field => ({
+/**
+ * The whole hosted-guest group, for a collection that has no guest group
+ * of its own; the phone is stored as E.164, read in `defaultCountry`
+ * where it has no `+`.
+ */
+export const hostedGuestField = (defaultCountry: () => string): Field => ({
   name: 'guest',
   type: 'group',
   admin: {
@@ -51,8 +60,8 @@ export const hostedGuestField = (): Field => ({
   fields: [
     { name: 'name', type: 'text', maxLength: 200 },
     { name: 'email', type: 'email' },
-    { name: 'phone', type: 'text', maxLength: 50 },
-    ...HOSTED_GUEST_ROWS,
+    phoneNumberField({ defaultCountry, name: 'phone' }),
+    ...hostedGuestRows(defaultCountry),
   ],
 })
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { asksNames } from '../src/api/registrations'
 import { seatsOf } from '../src/lib/capacity'
+import { MOST_PARTY_ROWS, validateParty } from '../src/server/party'
 
 const family = [
   { ageGroup: 'adult' },
@@ -31,5 +32,20 @@ describe('whether a registration names its party', () => {
     expect(asksNames({ askedWaiver: 7 })).toBe(true)
     expect(asksNames({ lodging: { offer: 'optional' } })).toBe(true)
     expect(asksNames({ lodging: { offer: 'none' } })).toBe(false)
+  })
+})
+
+describe('the rows a request may send', () => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, () => ({ ageGroup: 'adult' }))
+  const payload = { config: { custom: {} } } as never
+
+  it(`takes up to ${MOST_PARTY_ROWS}, and refuses more before reading any`, () => {
+    expect(validateParty(payload, rows(MOST_PARTY_ROWS))).toHaveLength(
+      MOST_PARTY_ROWS,
+    )
+    expect(() => validateParty(payload, rows(MOST_PARTY_ROWS + 1))).toThrow(
+      /at most 101 people/,
+    )
   })
 })
