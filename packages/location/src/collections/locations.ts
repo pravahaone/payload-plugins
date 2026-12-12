@@ -24,7 +24,7 @@ import { hoursField } from '@pravahaone/payload-fields/hours'
 import { phoneFields } from '@pravahaone/payload-fields/phone'
 import { revalidateAddressed } from '@pravahaone/shared/payload'
 
-import { anyone, can, canFieldLevel } from '../access'
+import { can, canFieldLevel } from '../access'
 import { timeZoneField } from '../fields/time-zone'
 import { LOCATIONS_TAG } from '../lib/locations-tag'
 import { locationSitePath } from '../lib/routes'
@@ -177,8 +177,8 @@ const addressField = ({
 
 /**
  * A physical place the organization operates from. Public: every active
- * location has a landing page and a footer link, so the collection reads
- * for everyone and `location.manageLocations` writes. The collection carries what every
+ * location has a landing page and a footer link, so the active ones read
+ * for everyone; `location.manageLocations` reads the rest and writes. The collection carries what every
  * site needs of a place: a name, a hero image, a description, one
  * address, its phone numbers and a slug; a module that needs more of a
  * location (who approves a booking there, whether store orders can be
@@ -208,7 +208,9 @@ export const locations = (
   access: {
     create: can('manageLocations'),
     delete: can('manageLocations'),
-    read: anyone,
+    // A location that is not active (not yet announced, or closed) is staff's.
+    read: (args) =>
+      can('manageLocations')(args) || { active: { equals: true } },
     update: can('manageLocations'),
   },
   admin: {
@@ -311,7 +313,7 @@ export const locations = (
   hooks: {
     afterChange: [revalidateLocation.afterChange],
     afterDelete: [revalidateLocation.afterDelete],
-    beforeChange: [keepAMainLocation],
+    beforeChange: [keepAMainLocation, revalidateLocation.beforeChange],
     beforeDelete: [keepTheMainLocation, refuseWhileRequired],
   },
   timestamps: true,

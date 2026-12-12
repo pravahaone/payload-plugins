@@ -12,6 +12,7 @@ import {
 } from '@pravahaone/payload-content'
 
 import { locationPlugin, type LocationAccess } from '../src'
+import { locationHeaderBlock } from '../src/blocks/location-header'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -86,6 +87,31 @@ export default buildConfig({
       fields: [{ name: 'alt', type: 'text' }],
       upload: { staticDir: path.resolve(dirname, 'media') },
     },
+    // A page whose layout shows a location in the plugin's header block.
+    {
+      slug: 'landing-pages',
+      fields: [
+        { name: 'layout', type: 'blocks', blocks: [locationHeaderBlock] },
+      ],
+    },
+    // Stock kept per location, in rows: a required location inside an array.
+    {
+      slug: 'stock-counts',
+      fields: [
+        {
+          name: 'rows',
+          type: 'array',
+          fields: [
+            {
+              name: 'location',
+              type: 'relationship',
+              relationTo: 'locations',
+              required: true,
+            },
+          ],
+        },
+      ],
+    },
   ],
   db: postgresAdapter({
     idType: 'uuidv7',
@@ -98,6 +124,27 @@ export default buildConfig({
     push: true,
   }),
   editor: lexicalEditor(),
+  // A global with drafts whose rows each name a location.
+  globals: [
+    {
+      slug: 'branch-links',
+      fields: [
+        {
+          name: 'links',
+          type: 'array',
+          fields: [
+            {
+              name: 'location',
+              type: 'relationship',
+              relationTo: 'locations',
+              required: true,
+            },
+          ],
+        },
+      ],
+      versions: { drafts: true },
+    },
+  ],
   localization: {
     defaultLocale: 'en',
     fallback: true,

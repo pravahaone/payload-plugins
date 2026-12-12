@@ -256,7 +256,8 @@ page's URL. `buildVCard` and `placeJsonLd` in `./lib` build the card and the
 structured data without Payload.
 
 An inactive location has no page, footer entry, contact card or search
-entry.
+entry, and its activities are left off the schedules. Only whoever holds
+`manageLocations` reads it through the API.
 
 To refresh cached pages when a location changes, pass
 `revalidate: { path, tag }`. The plugin calls them with each path, in every

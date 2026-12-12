@@ -87,7 +87,29 @@ export const slugKeepsTheLandingPage =
       req,
       where: { location: { equals: originalDoc.id } },
     })
-    for (const page of docs as { parent?: unknown }[]) {
+    const candidates = docs as { parent?: unknown }[]
+    // A page's newest draft lives in the versions table only: a draft that
+    // makes it the landing page holds the slug too, or it could not be
+    // published.
+    if (payload.collections[pages as CollectionSlug]?.config.versions?.drafts) {
+      const { docs: drafts } = await payload.findVersions({
+        collection: pages as CollectionSlug,
+        depth: 0,
+        overrideAccess: true,
+        pagination: false,
+        req,
+        select: { version: { parent: true } },
+        where: {
+          and: [
+            { latest: { equals: true } },
+            { 'version.location': { equals: originalDoc.id } },
+          ],
+        },
+      })
+      for (const { version } of drafts)
+        candidates.push(version as { parent?: unknown })
+    }
+    for (const page of candidates) {
       const parentId = idOf(page.parent)
       if (!parentId) continue
       const hub = (await payload.db.findOne({

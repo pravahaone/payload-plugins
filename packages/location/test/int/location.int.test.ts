@@ -88,7 +88,7 @@ describe('location()', () => {
     }
   })
 
-  it('reads for everyone and refuses a visitor’s write', async () => {
+  it('reads its active locations for everyone and refuses a visitor’s write', async () => {
     const created = await payload.create({
       collection: 'locations',
       data: { name: `Public ${stamp}`, slug: `public-${stamp}` } as never,
@@ -100,6 +100,22 @@ describe('location()', () => {
       where: { id: { equals: created.id } },
     })
     expect(anonymous.totalDocs).toBe(1)
+    // A location that is not active is staff's until it is.
+    const hidden = await payload.create({
+      collection: 'locations',
+      data: {
+        active: false,
+        name: `Hidden ${stamp}`,
+        slug: `hidden-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const asked = await payload.find({
+      collection: 'locations',
+      overrideAccess: false,
+      where: { id: { equals: hidden.id } },
+    })
+    expect(asked.totalDocs).toBe(0)
     await expect(
       payload.create({
         collection: 'locations',
@@ -752,6 +768,47 @@ describe('a location’s page in the tree', () => {
       ),
     ).toMatch(/take the location off that page/)
   })
+
+  it('keeps the slug of a location whose landing page names it only in a draft', async () => {
+    // The hub, which the test before this one may have made.
+    const {
+      docs: [found],
+    } = await payload.find({
+      collection: 'pages',
+      overrideAccess: true,
+      where: { path: { equals: 'locations' } },
+    })
+    const hub =
+      found ?? (await page({ slug: 'locations', title: `Hub ${stamp}` }))
+    const south = await payload.create({
+      collection: 'locations',
+      data: { name: `South ${stamp}`, slug: `south-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const landing = await page({
+      parent: hub.id,
+      slug: `south-${stamp}`,
+      title: `South ${stamp}`,
+    })
+    // The published page names no location; its newest draft does.
+    await payload.update({
+      collection: 'pages',
+      data: { location: south.id } as never,
+      draft: true,
+      id: landing.id,
+      overrideAccess: true,
+    })
+    expect(
+      await refusal(
+        payload.update({
+          collection: 'locations',
+          data: { slug: `south-renamed-${stamp}` } as never,
+          id: south.id,
+          overrideAccess: true,
+        }),
+      ),
+    ).toEqual(expect.stringMatching(/take the location off that page/))
+  })
 })
 
 describe('a form routed to a location', () => {
@@ -869,6 +926,36 @@ describe('the zone a location keeps', () => {
   })
 })
 
+describe('a location on a cached page', () => {
+  it('purges the address it leaves when its slug changes', async () => {
+    const { locationOptions } = await import('../../src/options')
+    const options = locationOptions(payload) as {
+      revalidate?: { path: (path: string) => void; tag: (tag: string) => void }
+    }
+    const before = options.revalidate
+    const paths: string[] = []
+    options.revalidate = { path: (path) => paths.push(path), tag: () => {} }
+    try {
+      const place = await payload.create({
+        collection: 'locations',
+        data: { name: `Moving ${stamp}`, slug: `moving-${stamp}` } as never,
+        overrideAccess: true,
+      })
+      paths.length = 0
+      await payload.update({
+        collection: 'locations',
+        data: { slug: `moved-${stamp}` } as never,
+        id: place.id,
+        overrideAccess: true,
+      })
+      expect(paths).toContain(`/en/locations/moving-${stamp}`)
+      expect(paths).toContain(`/en/locations/moved-${stamp}`)
+    } finally {
+      options.revalidate = before
+    }
+  })
+})
+
 describe('a location records need', () => {
   it('is not deleted while they name it, and the refusal says which', async () => {
     const hall = await payload.create({
@@ -907,6 +994,210 @@ describe('a location records need', () => {
     await payload.delete({
       collection: 'locations',
       id: hall.id,
+      overrideAccess: true,
+    })
+  })
+  it('is not deleted while a page shows it in a block', async () => {
+    const hall = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Block hall ${stamp}`,
+        slug: `block-hall-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const page = (await payload.create({
+      collection: 'landing-pages' as never,
+      data: {
+        layout: [{ blockType: 'locationHeader', location: hall.id }],
+      } as never,
+      overrideAccess: true,
+    })) as { id: string }
+    await expect(
+      payload.delete({
+        collection: 'locations',
+        id: hall.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({ status: 409 })
+    await payload.delete({
+      collection: 'landing-pages' as never,
+      id: page.id,
+      overrideAccess: true,
+    })
+  })
+
+  it('is not deleted while a draft not yet published shows it in a block', async () => {
+    const hall = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Draft hall ${stamp}`,
+        slug: `draft-hall-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const page = await payload.create({
+      collection: 'pages',
+      data: {
+        _status: 'published',
+        hero: { type: 'none' },
+        layout: [{ blockType: 'content', columns: [] }],
+        slug: `draft-hall-page-${stamp}`,
+        title: `Draft hall page ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    // A draft lives in the versions table; the published page is unchanged.
+    await payload.update({
+      collection: 'pages',
+      data: {
+        layout: [{ blockType: LOCATION_HEADER_SLUG, location: hall.id }],
+      } as never,
+      draft: true,
+      id: page.id,
+      overrideAccess: true,
+    })
+    await expect(
+      payload.delete({
+        collection: 'locations',
+        id: hall.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/Pages \(1\)/),
+      status: 409,
+    })
+    // Only the newest draft counts: once a later draft drops the block, the
+    // location can go.
+    await payload.update({
+      collection: 'pages',
+      data: { layout: [{ blockType: 'content', columns: [] }] } as never,
+      draft: true,
+      id: page.id,
+      overrideAccess: true,
+    })
+    await payload.delete({
+      collection: 'locations',
+      id: hall.id,
+      overrideAccess: true,
+    })
+    await payload.delete({
+      collection: 'pages',
+      id: page.id,
+      overrideAccess: true,
+    })
+  })
+
+  it('counts a published page once though its record and its newest version both show it', async () => {
+    const hall = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Published hall ${stamp}`,
+        slug: `published-hall-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const page = await payload.create({
+      collection: 'pages',
+      data: {
+        _status: 'published',
+        hero: { type: 'none' },
+        layout: [{ blockType: LOCATION_HEADER_SLUG, location: hall.id }],
+        slug: `published-hall-page-${stamp}`,
+        title: `Published hall page ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    await expect(
+      payload.delete({
+        collection: 'locations',
+        id: hall.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/Pages \(1\)/),
+      status: 409,
+    })
+    await payload.delete({
+      collection: 'pages',
+      id: page.id,
+      overrideAccess: true,
+    })
+    await payload.delete({
+      collection: 'locations',
+      id: hall.id,
+      overrideAccess: true,
+    })
+  })
+
+  it('is not deleted while a draft of a global names it in a row', async () => {
+    const hall = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Linked hall ${stamp}`,
+        slug: `linked-hall-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const attempt = () =>
+      payload.delete({
+        collection: 'locations',
+        id: hall.id,
+        overrideAccess: true,
+      })
+    // Saved as a draft only: the global's own record has no rows yet.
+    await payload.updateGlobal({
+      data: { links: [{ location: hall.id }] } as never,
+      draft: true,
+      overrideAccess: true,
+      slug: 'branch-links' as never,
+    })
+    await expect(attempt()).rejects.toMatchObject({
+      message: expect.stringMatching(/Branch Links: Links \(1\)/),
+      status: 409,
+    })
+    // Published, the same row is in the record and the newest version.
+    await payload.updateGlobal({
+      data: { _status: 'published', links: [{ location: hall.id }] } as never,
+      overrideAccess: true,
+      slug: 'branch-links' as never,
+    })
+    await expect(attempt()).rejects.toMatchObject({
+      message: expect.stringMatching(/Branch Links: Links \(1\)/),
+      status: 409,
+    })
+    await payload.updateGlobal({
+      data: { _status: 'published', links: [] } as never,
+      overrideAccess: true,
+      slug: 'branch-links' as never,
+    })
+    await attempt()
+  })
+
+  it('is not deleted while a row of another record requires it', async () => {
+    const shop = await payload.create({
+      collection: 'locations',
+      data: { name: `Shop ${stamp}`, slug: `shop-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const stock = (await payload.create({
+      collection: 'stock-counts' as never,
+      data: { rows: [{ location: shop.id }] } as never,
+      overrideAccess: true,
+    })) as { id: string }
+    await expect(
+      payload.delete({
+        collection: 'locations',
+        id: shop.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/Stock Counts \(1\)/),
+      status: 409,
+    })
+    await payload.delete({
+      collection: 'stock-counts' as never,
+      id: stock.id,
       overrideAccess: true,
     })
   })

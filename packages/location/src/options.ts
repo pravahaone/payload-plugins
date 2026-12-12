@@ -30,7 +30,7 @@ export type LocationAccess = {
   manageActivities: Permission
   /** Creates and changes the legal entities receipts and letters print. */
   manageLegalEntities: Permission
-  /** Creates and changes locations: name, address, phones, entity, the main one. */
+  /** Creates and changes locations (name, address, phones, entity, the main one), and reads one that is not active. */
   manageLocations: Permission
 }
 
@@ -41,7 +41,7 @@ export type LocationPagesMode = 'module' | 'tree'
  * The plugin's options, set by the site and never read from the environment; the defaults ask nothing of a site.
  */
 export type LocationOptions = {
-  /** Who keeps the places; anyone reads them. */
+  /** Who keeps the places; anyone reads the active ones. */
   access: LocationAccess
   /**
    * The addresses: the country a location's address and a legal entity's
