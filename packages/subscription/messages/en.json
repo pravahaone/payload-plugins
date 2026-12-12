@@ -54,6 +54,7 @@
       "subscribers": "{count, plural, one {# newsletter subscription} other {# newsletter subscriptions}}"
     },
     "refusals": {
+      "captchaFailed": "Verification failed. Please complete the challenge and try again.",
       "linkInvalid": "That confirmation link is no longer valid.",
       "signInRequired": "Sign in to do this."
     }

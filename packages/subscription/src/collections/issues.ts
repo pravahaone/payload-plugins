@@ -11,6 +11,7 @@ import {
   resendEndpoint,
 } from '../issues/resend-endpoint'
 import { resumeIssueEndpoint } from '../issues/resume-endpoint'
+import { testIssueEndpoint } from '../issues/test-endpoint'
 import type { ResolvedSubscriptionOptions } from '../options'
 import { ISSUES_SLUG } from '../slugs'
 import type { SubscriptionTranslationKeys } from '../translations'
@@ -105,6 +106,7 @@ export const issues = (
       resumeIssueEndpoint,
       previewResendEndpoint(options),
       resendEndpoint(options),
+      testIssueEndpoint(options),
     ],
     fields: [
       {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { readIssueContent } from '../src/issues/content'
+import { readIssueContent, snapshotFrom } from '../src/issues/content'
 
 /** The issue a post reads as, the post being `doc`. */
 const issueOf = (doc: Record<string, unknown>) =>
@@ -35,5 +35,42 @@ describe('the names an issue credits', () => {
     expect(
       (await issueOf({ populatedAuthors: [{ name: 'Dana Fox' }] }))?.byline,
     ).toBe('Dana Fox')
+  })
+})
+
+describe('a body with a block the mail cannot lay out', () => {
+  const payload = { config: { serverURL: 'https://example.org' } } as never
+  const options = { blocks: {} } as never
+  const body = {
+    root: {
+      children: [
+        { children: [{ text: 'Before.', type: 'text' }], type: 'paragraph' },
+        { fields: { blockType: 'poll' }, type: 'block' },
+      ],
+      type: 'root',
+    },
+  }
+
+  it('links that part to the page where the piece has one', async () => {
+    const taken = await snapshotFrom({
+      contents: { en: { body, subject: 'Spring', webPath: '/posts/spring' } },
+      options,
+      payload,
+    })
+    expect('snapshot' in taken && taken.snapshot.en?.html).toMatch(
+      /href="https:\/\/example.org\/en\/posts\/spring"[^>]*>This part is best seen on our site\./,
+    )
+  })
+
+  it('is refused where the piece has no page', async () => {
+    expect(
+      await snapshotFrom({
+        contents: { en: { body, subject: 'Spring' } },
+        options,
+        payload,
+      }),
+    ).toEqual({
+      error: 'the body uses blocks the mail renderer cannot lay out: poll',
+    })
   })
 })

@@ -1,12 +1,32 @@
 import type { BasePayload, EmailAdapter } from 'payload'
 
 import { messagingOptions } from '../options'
-import { screenEmail } from './deliver'
+import { screenEmail, withinSendLimit } from './deliver'
 
 /** Who a message comes from when it names nobody: a name and an address, either possibly unknown. */
 type EmailSender = {
   address: string | undefined
   name: string | undefined
+}
+
+/**
+ * Returns a From line, `Name <address>`, with the name as a quoted string
+ * when it holds anything RFC 5322 allows only there (a comma, a period, a
+ * quote), so a name like "Example Organization, Inc." stays one mailbox.
+ * Line breaks and other control characters become spaces; a name in another
+ * script is left as it is, for the adapter to encode.
+ */
+export const formatMailbox = (
+  name: string | undefined,
+  address: string,
+): string => {
+  const plain = (name ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+  if (!plain) return address
+  // RFC 5322 atext and spaces, with RFC 6532's non-ASCII.
+  const phrase = /^[\w!#$%&'*+\-/=?^`{|}~ \u0080-\u{10ffff}]+$/u.test(plain)
+  const display = phrase ? plain : `"${plain.replace(/["\\]/g, '\\$&')}"`
+
+  return `${display} <${address}>`
 }
 
 /**
@@ -48,7 +68,8 @@ export const emailSender = async (
  * as `deliverEmail` screens its own (`screenEmail`): Payload invokes the adapter
  * factory after it has initialized, so a database read inside `sendEmail`
  * is possible even though an adapter's own defaults must be static strings.
- * A message that names its own `from` keeps it.
+ * A message that names its own `from` keeps it. A provider that does not
+ * answer in time fails the send, whoever called it (`withinSendLimit`).
  */
 export const withSender = (adapter: EmailAdapter): EmailAdapter => {
   return ({ payload }) => {
@@ -63,10 +84,12 @@ export const withSender = (adapter: EmailAdapter): EmailAdapter => {
         const name = sender.name || base.defaultFromName
         const address = sender.address || base.defaultFromAddress
 
-        return base.sendEmail({
-          ...message,
-          from: message.from ?? `${name} <${address}>`,
-        })
+        return withinSendLimit(
+          base.sendEmail({
+            ...message,
+            from: message.from ?? formatMailbox(name, address),
+          }),
+        )
       },
     }
   }

@@ -2,6 +2,7 @@ import type { BasePayload, PayloadRequest } from 'payload'
 
 import { messagingOptions } from '../options'
 import type { OutboundEmail } from './deliver'
+import type { SentMark } from './sent-mark'
 
 /** The queue a message written inside a write waits on until the write commits. */
 const MAIL_QUEUE = 'mail'
@@ -36,15 +37,17 @@ export const mailIsQueued = (payload: BasePayload): boolean =>
 
 /**
  * Queue one message in the request's transaction, and ask for the queue to
- * be run once the response is sent, once per request.
+ * be run once the response is sent, once per request. A `sentMark` rides
+ * in the job's input, for the job to set once it has sent the message.
  */
 export const queueEmail = async (
   payload: BasePayload,
   message: OutboundEmail,
   req: PayloadRequest,
+  sentMark?: SentMark,
 ): Promise<void> => {
   const job = await payload.jobs.queue({
-    input: message,
+    input: sentMark ? { ...message, sentMark } : message,
     overrideAccess: true,
     queue: MAIL_QUEUE,
     req,

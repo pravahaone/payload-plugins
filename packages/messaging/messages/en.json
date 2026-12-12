@@ -8,6 +8,9 @@
     "reason": "This issue was sent to {email} because you confirmed a subscription at {site}.",
     "unsubscribe": "Unsubscribe",
     "preferences": "Manage your subscriptions",
-    "browser": "View in browser"
+    "browser": "View in browser",
+    "reasonTopics": "This issue was sent to {email} because you subscribed to {topics} at {site}.",
+    "unsubscribeTopic": "Unsubscribe from {topic}",
+    "unsubscribeAll": "Unsubscribe from all"
   }
 }

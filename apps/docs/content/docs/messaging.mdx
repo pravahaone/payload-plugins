@@ -130,6 +130,10 @@ name and address in the default locale, then the adapter's own defaults.
 provider has verified. `site.identity` is
 `(payload, locale) => Promise<{ name?, address? }>`, read at send time, so an
 editor's rename reaches the next message.
+The From line is built by `formatMailbox(name, address)`, which puts the
+name in quotes when it holds a comma, a period, a quote or another character
+RFC 5322 allows only in quotes, so a name like "Example Organization, Inc."
+stays one sender. A mailing passes the same line as `from` to `deliverBatch`.
 
 ## Send mail only after the write commits
 
@@ -186,6 +190,11 @@ A queued message is sent at least once. If a run stops after the provider
 took a message but before its job was marked done, a later run sends it
 again.
 
+A send waits 15 seconds for the provider's answer, then fails, so a stalled
+provider holds no request, transaction or run for longer. A queued message
+that failed this way is tried again later; if the provider took it late, it
+is sent twice.
+
 A message that failed twelve times keeps only its recipient and subject. The
 daily `messagingDeleteFailedMail` task, at 03:50, deletes it after
 `mail.failedJobDays` days (30 by default; `false` keeps it).
@@ -197,7 +206,8 @@ sends one chunk of a mailing through `mail.bulk`, a `BulkMailer`
 (`{ name, batchMax, sendBatch }`), with the same guards in front: every
 message to the sink, reserved recipients kept back and counted as accepted,
 at most `batchMaxOf(payload)` messages a chunk. Each message carries its own
-`unsubscribeUrl`.
+`unsubscribeUrl`, and may carry a `label`, such as `subscriber 17`, that a
+report of its refusal names it by in place of its address.
 
 `resendBulk({ apiKey })` is Resend's batch endpoint. It sends the
 `List-Unsubscribe`, `List-Unsubscribe-Post`, `List-Id` and
@@ -210,9 +220,11 @@ so the chunk is counted as sent and the result carries a `warning` for the
 caller to log. `resendBulk` asks Resend to check each message on its own
 (`x-batch-validation: permissive`): a message Resend refuses, such as one to
 an address it does not accept, is left out of `accepted` and named in the
-`warning`, and the rest of the chunk goes out. When Resend refuses every
-message of a chunk of two or more, the result is an `error`, since the fault
-is then in the request. Without a mailer, the sink is the only delivery. With
+`warning` by its `label`, or by its place in the request, never by its
+address, and the rest of the chunk goes out. An address Resend quotes back
+is replaced the same way. When Resend refuses every message of a chunk of
+two or more, the result is an `error`, since the fault is then in the
+request. Without a mailer, the sink is the only delivery. With
 neither, the chunk is refused. `hasBulkTransport(payload)` lets a job check
 before it starts.
 
@@ -303,10 +315,14 @@ domain of `serverURL`.
 internal links. Blocks render through `blocks`, a map from block slug to a
 `BlockRenderer`. A block with no renderer is left out, so check
 `unrenderedBlockTypes(content, blocks)` first and refuse the send when it
-names any.
+names any. A block renderer draws an upload field the way `RichText` draws
+an upload with `EmailUpload({ upload, alt, site, theme })`: an image sized
+to the card, or a link to the file.
 
 `renderEmail(element)` returns `{ html, text }`; the text part is the
-plain-text alternative, with every link written out. Copy is ICU
+plain-text alternative, with every link written out. A mailing renders
+once for all its recipients with `renderEmailTemplate`, which returns a
+function that fills in each recipient's values. Copy is ICU
 MessageFormat: `formatMessage(locale, message, values)` fills placeholders
 and formats dates and numbers. The kit's own strings come from
 `emailMessages(locale)`, falling back to English.
@@ -339,8 +355,8 @@ clients that drop buttons.
 | Import                          | Runs in | Holds                                                                                                                                                                                                                       |
 | ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@pravahaone/payload-messaging` | server  | `messagingPlugin`, `messagingOptions`, `MESSAGING_PLUGIN_SLUG`, `resendBulk`, `sinkSmsAdapter`, `NEUTRAL_THEME`, the option types                                                                                           |
-| `./server`                      | server  | `afterAnswer`, `deliverEmail`, `deliverQueuedMail`, `deliverBatch`, `hasBulkTransport`, `batchMaxOf`, `siteEmailContext`, `emailSender`, `sendSms`, `smsConfigured`, `smsSegments`, `messagingOptions`, `formatMessage`, `withAppMessages` |
-| `./email`                       | server  | The kit: `emailKit`, `emailTheme`, `renderEmail`, `RichText`, `emailMessages`, `formatMessage`                                                                                                                              |
+| `./server`                      | server  | `afterAnswer`, `deliverEmail`, `deliverQueuedMail`, `deliverBatch`, `hasBulkTransport`, `batchMaxOf`, `siteEmailContext`, `emailSender`, `formatMailbox`, `sendSms`, `smsConfigured`, `smsSegments`, `messagingOptions`, `formatMessage`, `withAppMessages` |
+| `./email`                       | server  | The kit: `emailKit`, `emailTheme`, `renderEmail`, `renderEmailTemplate`, `RichText`, `emailMessages`, `formatMessage`                                                                                                                              |
 
 `messagingOptions(payload)` returns the resolved options. Every export is
 listed in the [API reference](/docs/reference/api/messaging).

@@ -99,6 +99,18 @@ describe('a newsletter issue', () => {
     expect(html).toMatch(/height="268"/)
   })
 
+  it('links the heading to the page and ends with a button to read it there', async () => {
+    const { html, text } = await renderEmail(<SampleNewsletterIssue />)
+    expect(html).toMatch(
+      /<h1[^>]*><a[^>]+href="https:\/\/example.org\/en\/posts\/september-issue"[^>]*>The September issue<\/a>/,
+    )
+    const button = html.slice(0, html.indexOf('Read on Example Organization'))
+    expect(button.slice(button.lastIndexOf('href='))).toMatch(
+      /^href="https:\/\/example.org\/en\/posts\/september-issue"/,
+    )
+    expect(text).toContain('Read on Example Organization')
+  })
+
   it('prints the sender’s postal address in the footer', async () => {
     const { html, text } = await renderEmail(<SampleNewsletterIssue />)
     expect(html).toContain('Example Organization, 1 River Road, Anytown')

@@ -54,7 +54,14 @@ export const unsubscribeEndpoint: Endpoint = {
     try {
       // Read as the module's type: a site with no generated types gets the
       // fallback rather than Payload's untyped document.
-      const id = subscriberOfUnsubscribeToken(payload.secret, token)
+      const id = subscriberOfUnsubscribeToken(payload, token)
+      // The page says done either way; the log is where a link that stopped
+      // working, as after a change of the secret, is seen.
+      if (!id) {
+        payload.logger.warn({
+          msg: 'Newsletter unsubscribe link failed its signature check: signed under another secret, or not made by this site',
+        })
+      }
       const subscriber = id
         ? ((await payload.findOne({
             collection: SUBSCRIBERS_SLUG,
@@ -74,15 +81,27 @@ export const unsubscribeEndpoint: Endpoint = {
       let tagId: number | string | null = null
 
       if (tagSlug) {
+        // A link names its tag by id, which never changes; one sent
+        // before that named it by slug.
         const tag = await payload.findOne({
           collection: subscriptionOptions(payload).tags,
-          where: { slug: { equals: tagSlug } },
+          where: {
+            or: [{ id: { equals: tagSlug } }, { slug: { equals: tagSlug } }],
+          },
           depth: 0,
           overrideAccess: true,
           select: {},
         })
 
-        tagId = tag?.id ?? null
+        // A topic the link no longer finds, as after its slug changed, ends
+        // nothing: never every topic the reader meant to keep.
+        if (!tag) {
+          payload.logger.warn({
+            msg: 'Newsletter unsubscribe link names a topic that no longer exists; nothing changed',
+          })
+          return ok()
+        }
+        tagId = tag.id
       }
 
       const subscriptions = (subscriber.subscriptions ?? []).map((row) => {

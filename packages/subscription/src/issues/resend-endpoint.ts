@@ -1,4 +1,9 @@
-import type { Endpoint, Payload, PayloadRequest } from 'payload'
+import {
+  APIError,
+  type Endpoint,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 
 import { readJsonBody } from '@pravahaone/shared/payload'
 
@@ -20,42 +25,38 @@ type Body = { collection?: unknown; id?: unknown; reason?: unknown }
 /** How long a preview counts exactly before it confirms an upper bound. */
 const PREVIEW_BUDGET_MS = 10_000
 
-/** The listed document a request names, or the response that refuses it. */
+/**
+ * Returns the listed document a request names.
+ *
+ * @throws a 400 `APIError` when it names none, and a 404 when there is none.
+ */
 const sourceOf = async (
   req: PayloadRequest,
   options: ResolvedSubscriptionOptions,
-): Promise<
-  | { error: Response }
-  | { collection: string; doc: Record<string, unknown>; id: number | string }
-> => {
+): Promise<{
+  collection: string
+  doc: Record<string, unknown>
+  id: number | string
+}> => {
   const body = await readJsonBody<Body>(req)
   const collection = typeof body.collection === 'string' ? body.collection : ''
   const id =
     typeof body.id === 'string' || typeof body.id === 'number' ? body.id : ''
 
   if (!options.collections.some((entry) => entry.slug === collection) || !id) {
-    return {
-      error: Response.json(
-        { error: 'Name a document of a collection that mails.' },
-        { status: 400 },
-      ),
-    }
+    throw new APIError('Name a document of a collection that mails.', 400)
   }
 
-  try {
-    const doc = (await req.payload.findByID({
-      collection: collection as never,
-      id,
-      depth: 0,
-      overrideAccess: true,
-      req,
-    })) as Record<string, unknown>
-    return { collection, doc, id }
-  } catch {
-    return {
-      error: Response.json({ error: 'Document not found.' }, { status: 404 }),
-    }
-  }
+  const doc = (await req.payload.findByID({
+    collection: collection as never,
+    id,
+    depth: 0,
+    disableErrors: true,
+    overrideAccess: true,
+    req,
+  })) as null | Record<string, unknown>
+  if (!doc) throw new APIError('Document not found.', 404)
+  return { collection, doc, id }
 }
 
 /**
@@ -118,14 +119,10 @@ export const previewResendEndpoint = (
   path: '/preview',
   handler: async (req) => {
     if (!hasAnyPermission(req, 'readIssues')) {
-      return Response.json(
-        { error: 'You may not preview a second send.' },
-        { status: 403 },
-      )
+      throw new APIError('You may not preview a second send.', 403)
     }
 
     const source = await sourceOf(req, options)
-    if ('error' in source) return source.error
 
     const tagIds = await tagIdsOf(req.payload, req, options, source)
     const { estimated, recipients } = await recipientsOf(
@@ -164,43 +161,31 @@ export const resendEndpoint = (
   path: '/resend',
   handler: async (req) => {
     if (!hasAnyPermission(req, 'resendIssues')) {
-      return Response.json(
-        { error: 'You may not send a document again.' },
-        { status: 403 },
-      )
+      throw new APIError('You may not send a document again.', 403)
     }
 
     const raw = await readJsonBody<Body>(req)
     const reason = typeof raw.reason === 'string' ? raw.reason.trim() : ''
 
     if (!reason) {
-      return Response.json(
-        {
-          error:
-            'Say why this is being sent again; the reason is recorded on the issue.',
-        },
-        { status: 400 },
+      throw new APIError(
+        'Say why this is being sent again; the reason is recorded on the issue.',
+        400,
       )
     }
 
     const source = await sourceOf(req, options)
-    if ('error' in source) return source.error
 
     if (source.doc._status !== 'published') {
-      return Response.json(
-        { error: 'Only a published document can be sent.' },
-        { status: 409 },
-      )
+      throw new APIError('Only a published document can be sent.', 409)
     }
 
     const tagIds = await tagIdsOf(req.payload, req, options, source)
 
     if (tagIds.length === 0) {
-      return Response.json(
-        {
-          error: 'The document is under no tag that people can subscribe to.',
-        },
-        { status: 409 },
+      throw new APIError(
+        'The document is under no tag that people can subscribe to.',
+        409,
       )
     }
 

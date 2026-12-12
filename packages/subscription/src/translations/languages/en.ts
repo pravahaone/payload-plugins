@@ -83,6 +83,11 @@ export const enTranslations = {
     'status.sent': 'Sent {{when}} to {{sent}} of {{recipients}}',
     'status.sentAgain': ' (sent again)',
     'status.sentAgainReason': ', sent again: {{reason}}',
+    'status.closePreview': 'Close the preview',
+    'status.couldNotTest': 'Could not make the test mail.',
+    'status.previewMail': 'Preview the mail',
+    'status.sendTest': 'Send a test to me',
+    'status.testSent': 'Test sent to your email address.',
     'sources.firstPublishedAtDescription':
       'When this first published. The send happens once, then.',
     'sources.sendOnPublish': 'Mail subscribers on first publish',

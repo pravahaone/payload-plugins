@@ -86,3 +86,91 @@ describe('the content module’s mail renderers', () => {
     expect(plain).toContain('After.')
   })
 })
+
+describe('the mail renderers for a post’s other blocks', () => {
+  const image = (name: string) => ({
+    alt: name,
+    height: 600,
+    mimeType: 'image/jpeg',
+    url: `/api/media/file/${name}.jpg`,
+    width: 1200,
+  })
+  const others = {
+    root: {
+      children: [
+        block({
+          attribution: 'Annual report',
+          blockType: 'quote',
+          text: 'Every neighbor counts.',
+        }),
+        block({
+          blockType: 'quote',
+          quote: { _status: 'draft', text: 'Not yet checked.' },
+        }),
+        block({
+          blockType: 'gallery',
+          pictures: [
+            { caption: 'The garden in May', image: image('garden') },
+            { image: image('pond') },
+          ],
+        }),
+        block({
+          blockType: 'videoEmbed',
+          poster: image('poster'),
+          title: 'Open day',
+          url: 'https://www.youtube.com/watch?v=abc123',
+        }),
+        block({
+          blockType: 'documents',
+          heading: 'Reports',
+          items: [
+            {
+              date: '2026-03-01T12:00:00.000Z',
+              file: {
+                filename: 'report.pdf',
+                mimeType: 'application/pdf',
+                url: '/api/media/file/report.pdf',
+              },
+              label: 'Annual report 2025',
+            },
+          ],
+        }),
+      ],
+      type: 'root',
+    },
+  }
+
+  it('cover the quote, gallery, video and documents blocks', () => {
+    expect(unrenderedBlockTypes(others, contentEmailBlocks)).toEqual([])
+  })
+
+  it('lay out each one with links and images a mail client can follow', async () => {
+    const { html, text: plain } = await renderEmail(
+      <RichText
+        blocks={contentEmailBlocks}
+        content={others}
+        site={site}
+        theme={theme}
+      />,
+    )
+    expect(html).toContain('Every neighbor counts.')
+    expect(plain).toMatch(/^> Annual report$/m)
+    expect(html).not.toContain('Not yet checked.')
+    expect(html).toContain(
+      'src="https://site.example/api/media/file/garden.jpg"',
+    )
+    expect(html).toContain('src="https://site.example/api/media/file/pond.jpg"')
+    expect(plain).toContain('The garden in May')
+    expect(html).toContain('href="https://www.youtube.com/watch?v=abc123"')
+    expect(html).toContain(
+      'src="https://site.example/api/media/file/poster.jpg"',
+    )
+    expect(plain).toContain('▶ Open day')
+    expect(html).toContain('Reports')
+    expect(html).toContain(
+      'href="https://site.example/api/media/file/report.pdf"',
+    )
+    expect(plain).toContain('Annual report 2025')
+    expect(plain).toContain('· March 1, 2026')
+  })
+})

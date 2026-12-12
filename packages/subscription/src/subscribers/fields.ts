@@ -6,8 +6,6 @@ import type {
   TypedLocale,
 } from 'payload'
 
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
-
 import { canFieldLevel } from '../access'
 import { subscriptionOptions } from '../options'
 import { tr } from '../translations/labels'
@@ -172,7 +170,12 @@ export type SubscribableTag = {
   title: string
 }
 
-/** The tags people may subscribe to, by slug or all, in `locale`. */
+/**
+ * Returns the tags people may subscribe to, by slug or all, in `locale`;
+ * none while the plugin is disabled, so a page shows no signup form.
+ * A tag with no title in `locale` and none to fall back to, as on an app
+ * that sets `localization.fallback` to false, is named by its slug.
+ */
 export const subscribableTags = async ({
   locale,
   payload,
@@ -184,7 +187,7 @@ export const subscribableTags = async ({
   req?: PayloadRequest
   slugs?: readonly string[]
 }): Promise<SubscribableTag[]> => {
-  if (slugs?.length === 0) return []
+  if (slugs?.length === 0 || subscriptionOptions(payload).disabled) return []
 
   const found = await payload.find({
     collection: subscriptionOptions(payload).tags,
@@ -197,16 +200,14 @@ export const subscribableTags = async ({
     depth: 0,
     limit: 100,
     pagination: false,
-    ...(locale
-      ? {
-          locale: locale as TypedLocale,
-          fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
-        }
-      : {}),
+    ...(locale ? { locale: locale as TypedLocale } : {}),
     sort: 'title',
     overrideAccess: true,
     req,
   })
 
-  return found.docs as unknown as SubscribableTag[]
+  return (found.docs as unknown as SubscribableTag[]).map((tag) => ({
+    ...tag,
+    title: tag.title || tag.slug,
+  }))
 }

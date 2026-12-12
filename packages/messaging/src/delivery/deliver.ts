@@ -3,6 +3,7 @@ import type { BasePayload, PayloadRequest, SendEmailOptions } from 'payload'
 import { messagingOptions } from '../options'
 import type { BatchRequest, BatchResult } from './bulk/types'
 import { mailIsQueued, queueEmail } from './mail-queue'
+import { markSent, type SentMark } from './sent-mark'
 import { sinkMail } from './sink'
 
 /**
@@ -86,19 +87,29 @@ export type OutboundEmail = {
 
 /** How a message is sent: the request it belongs to, when it belongs to one. */
 export type DeliverOptions = {
-  /** The request whose write the message tells of; inside its transaction the message is queued with the write. */
+  /**
+   * The request whose write the message tells of; inside its transaction the
+   * message is queued with the write.
+   */
   req?: PayloadRequest
+  /**
+   * A checkbox on the document the message is about, set once the message is
+   * sent, not when it is queued.
+   */
+  sentMark?: SentMark
 }
 
 /**
- * Send one transactional message through Payload's email adapter. Given the
- * `req` of a write still in its transaction, it is queued on the `mail` queue
- * with the write and sent once that commits, never for a rollback; anything else is sent at once.
+ * Sends one transactional message through Payload's email adapter. Given the
+ * `req` of a write still in its transaction, it queues the message on the
+ * `mail` queue with the write, to be sent once that commits and never after
+ * a rollback; anything else is sent at once. A provider that does not answer
+ * within 15 seconds fails the send.
  */
 export const deliverEmail = async (
   payload: BasePayload,
   message: OutboundEmail,
-  { req }: DeliverOptions = {},
+  { req, sentMark }: DeliverOptions = {},
 ): Promise<void> => {
   if (!mailIsQueued(payload) && !warned.has(payload)) {
     warned.add(payload)
@@ -110,16 +121,47 @@ export const deliverEmail = async (
     )
   }
   if (req?.transactionID && mailIsQueued(payload)) {
-    await queueEmail(payload, message, req)
+    await queueEmail(payload, message, req, sentMark)
     return
   }
   await sendEmailNow(payload, message)
+  if (sentMark) await markSent(payload, sentMark, req)
+}
+
+/** How long one message may wait for the mail provider's answer. */
+const SEND_LIMIT_MS = 15_000
+
+/**
+ * Waits for a send to the mail provider, or throws once `SEND_LIMIT_MS` has
+ * passed without an answer, so a stalled provider holds neither the request
+ * nor its transaction nor the job run. The send itself is not stopped and
+ * may still be delivered, as an answer lost on the way may be.
+ */
+export const withinSendLimit = async <T>(send: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `messaging: the mail provider did not answer within ${SEND_LIMIT_MS / 1000} seconds.`,
+          ),
+        ),
+      SEND_LIMIT_MS,
+    )
+  })
+  try {
+    return await Promise.race([send, limit])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**
  * The send itself. The sink is written first, whatever happens next; a
  * reserved recipient is logged and returned, never thrown, with the body
- * only where the sink is set: the body holds sign-in links and codes.
+ * only where the sink is set: the body holds sign-in links and codes. A
+ * provider that does not answer in time is a failed send (`withinSendLimit`).
  */
 export const sendEmailNow = async (
   payload: BasePayload,
@@ -161,7 +203,7 @@ export const sendEmailNow = async (
   }
   // Copies are screened with the sender, as any other message is.
   if (!bcc && !cc) screened.add(message)
-  await payload.sendEmail(message)
+  await withinSendLimit(payload.sendEmail(message))
 }
 
 /** Messages `sendEmailNow` has already written to the sink and checked. */

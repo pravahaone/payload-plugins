@@ -26,7 +26,9 @@ export const unsubscribeRedirectEndpoint: Endpoint = {
       ? localeParam
       : defaultLocaleOf(req.payload)
 
-    const target = `${req.payload.config.serverURL}/${locale}${UNSUBSCRIBE_PATH}?token=${encodeURIComponent(token)}`
+    // A link that ends one topic's subscription names its tag.
+    const tag = url.searchParams.get('tag')
+    const target = `${req.payload.config.serverURL}/${locale}${UNSUBSCRIBE_PATH}?token=${encodeURIComponent(token)}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`
 
     // 303: the result is a GET-able page whatever the original method.
     return Response.redirect(target, 303)

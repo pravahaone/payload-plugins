@@ -12,9 +12,10 @@ export {
   type OutboundEmail,
 } from './deliver'
 export { afterAnswer } from './after-answer'
+export type { SentMark } from './sent-mark'
 export { deliverQueuedMail } from './mail-queue'
 export { siteEmailContext } from './context'
-export { emailSender } from './sender'
+export { emailSender, formatMailbox } from './sender'
 export { sendSms, smsConfigured } from './sms'
 export { smsSegments } from '../sms/segments'
 export type { BatchMessage } from './bulk/types'

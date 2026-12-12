@@ -373,6 +373,126 @@ describe('a message written inside a write', () => {
   })
 })
 
+describe('a message that marks its document once sent', () => {
+  const notice = async () =>
+    (await payload.create({
+      collection: 'notices' as never,
+      data: {} as never,
+      overrideAccess: true,
+    })) as unknown as { id: number | string }
+
+  const sentOf = async (id: number | string) =>
+    (
+      (await payload.findByID({
+        collection: 'notices' as never,
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })) as unknown as { noticeSent?: boolean | null }
+    ).noticeSent
+
+  const markOf = (id: number | string) => ({
+    collection: 'notices' as never,
+    field: 'noticeSent',
+    id,
+  })
+
+  /** Queue one message about `id` in a write that commits, with no response to follow. */
+  const queueAbout = async (id: number | string, to: string) => {
+    const req = await createPayloadRequest({ payload })
+    await initTransaction(req)
+    await deliverEmail(
+      payload,
+      { subject: 'Your receipt', text: 'A line.', to },
+      { req, sentMark: markOf(id) },
+    )
+    await commitTransaction(req)
+  }
+
+  it('is not marked while it waits, nor when the provider refuses it, and is marked once the job sends it', async () => {
+    const mail = messagingOptions(payload).mail
+    const previousAfter = mail.afterResponse
+    mail.afterResponse = undefined
+    const previousSend = payload.sendEmail
+    try {
+      const refused = await notice()
+      payload.sendEmail = (async () => {
+        throw new Error('The mail provider is down.')
+      }) as never
+      await queueAbout(refused.id, 'refused@real.tld')
+      expect(await sentOf(refused.id)).toBe(false)
+      await deliverQueuedMail(payload)
+      expect(await sentOf(refused.id)).toBe(false)
+
+      payload.sendEmail = previousSend
+      recorded.mail.length = 0
+      const taken = await notice()
+      await queueAbout(taken.id, 'taken@real.tld')
+      expect(await sentOf(taken.id)).toBe(false)
+      await deliverQueuedMail(payload)
+      expect(recorded.mail.map((message) => message.to)).toEqual([
+        'taken@real.tld',
+      ])
+      expect(await sentOf(taken.id)).toBe(true)
+    } finally {
+      payload.sendEmail = previousSend
+      mail.afterResponse = previousAfter
+    }
+  })
+
+  it('is marked at once when it is sent at once', async () => {
+    const sent = await notice()
+    await deliverEmail(
+      payload,
+      { subject: 'Your receipt', text: 'A line.', to: 'now@real.tld' },
+      {
+        req: await createPayloadRequest({ payload }),
+        sentMark: markOf(sent.id),
+      },
+    )
+    expect(await sentOf(sent.id)).toBe(true)
+  })
+
+  it('is sent once, and its job done, when its document is gone before the mark', async () => {
+    const mail = messagingOptions(payload).mail
+    const previousAfter = mail.afterResponse
+    mail.afterResponse = undefined
+    const logged = vi.spyOn(payload.logger, 'error')
+    try {
+      recorded.mail.length = 0
+      const gone = await notice()
+      await queueAbout(gone.id, 'gone@real.tld')
+      await payload.delete({
+        collection: 'notices' as never,
+        id: gone.id,
+        overrideAccess: true,
+      })
+      await deliverQueuedMail(payload)
+      await deliverQueuedMail(payload)
+      expect(recorded.mail.map((message) => message.to)).toEqual([
+        'gone@real.tld',
+      ])
+      const { docs } = await payload.find({
+        collection: 'payload-jobs',
+        depth: 0,
+        overrideAccess: true,
+        where: { taskSlug: { equals: DELIVER_EMAIL_TASK } },
+      })
+      expect(
+        docs.filter(
+          (job) => (job.input as { to?: string }).to === 'gone@real.tld',
+        ),
+      ).toEqual([])
+      expect(logged).toHaveBeenCalledWith(
+        expect.objectContaining({ id: String(gone.id) }),
+      )
+    } finally {
+      logged.mockRestore()
+      mail.afterResponse = previousAfter
+    }
+  })
+})
+
 describe('a mail job that failed for good', () => {
   it('keeps only who it was for and its subject, and is deleted once kept long enough', async () => {
     const { deleteFailedMail, deliverEmailTask } =

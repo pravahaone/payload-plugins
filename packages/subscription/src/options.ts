@@ -110,6 +110,15 @@ export type SubscriptionOptions = {
   currentNoticeVersion?: (payload: BasePayload) => Promise<null | string>
   /** When digests go out: the hour (UTC) and, for weekly ones, the day. */
   digest?: Partial<DigestSchedule>
+  /**
+   * Whether the plugin adds only its collections, fields and job tasks, so
+   * the database schema stays the same, and sends no mail. A send already
+   * queued then fails, for staff to resume once the plugin is enabled. What
+   * records consent keeps working: unsubscribes, bounce and complaint
+   * reports, erasure, and the deletion of unconfirmed addresses.
+   * @default false
+   */
+  disabled?: boolean
   /** The organization's postal address every issue's footer prints, as anti-spam laws ask; none warns at start-up. */
   postalAddress?: (
     payload: BasePayload,
@@ -142,6 +151,7 @@ export type ResolvedSubscriptionOptions = {
   }[]
   currentNoticeVersion: SubscriptionOptions['currentNoticeVersion']
   digest: DigestSchedule
+  disabled: boolean
   postalAddress: SubscriptionOptions['postalAddress']
   replyTo: string
   slugs: { users: CollectionSlug }
@@ -175,6 +185,7 @@ export const resolveSubscriptionOptions = (
   ),
   currentNoticeVersion: options.currentNoticeVersion,
   digest: { ...DEFAULT_DIGEST_SCHEDULE, ...options.digest },
+  disabled: options.disabled ?? false,
   postalAddress: options.postalAddress,
   replyTo: options.replyTo?.trim() ?? '',
   slugs: { users: options.slugs?.users ?? 'users' },

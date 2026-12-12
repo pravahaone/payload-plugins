@@ -17,7 +17,14 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
  * two shapes never push over each other.
  */
 export default buildConfig({
-  collections: [{ slug: 'users', auth: true, fields: [] }],
+  collections: [
+    { slug: 'users', auth: true, fields: [] },
+    // A document a message is about, which says once it has gone out.
+    {
+      slug: 'notices',
+      fields: [{ name: 'noticeSent', type: 'checkbox', defaultValue: false }],
+    },
+  ],
   db: postgresAdapter({
     idType: 'uuidv7',
     migrationDir: path.resolve(dirname, '../src/migrations'),

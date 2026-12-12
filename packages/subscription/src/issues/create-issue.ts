@@ -158,12 +158,17 @@ export const titleOf = async ({
 }
 
 /**
- * Send a published document of a listed collection to the subscribers of
- * all its subscribable tags as a new issue, as the resend action does:
- * after the cancel window or at `sendAt`, leaving out the accounts and
- * addresses in `except`. Null where the document is not published, is
- * under no tag people subscribe to, or, for a reminder, was reminded of
- * already (a reminder staff cancelled included).
+ * Creates an issue that sends a published document of a listed collection to
+ * the subscribers of its subscribable tags, as a resend does, leaving out the
+ * accounts and addresses in `except`. Returns null where the plugin is
+ * disabled, the document is not published or is under no subscribable tag,
+ * or a reminder for it exists already (a cancelled one included). Throws for
+ * a collection that is not listed.
+ *
+ * @example
+ * ```ts
+ * await scheduleIssue({ collection: 'events', id, kind: 'reminder', payload })
+ * ```
  */
 export const scheduleIssue = async ({
   collection,
@@ -185,6 +190,7 @@ export const scheduleIssue = async ({
   sendAt?: Date
 }): Promise<Issue | null> => {
   const options = subscriptionOptions(payload)
+  if (options.disabled) return null
   const listed = options.collections.find((entry) => entry.slug === collection)
   if (!listed) {
     throw new Error(`subscription: "${collection}" is not a listed collection.`)

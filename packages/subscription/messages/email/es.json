@@ -18,5 +18,10 @@
     "subject": "{tag}: {count, plural, one {# novedad} other {# novedades}}",
     "preheader": "Lo publicado en {tag} desde el {since, date, long}.",
     "readMore": "Leer más"
+  },
+  "issue": {
+    "onSite": "Esta parte se ve mejor en nuestro sitio.",
+    "readOn": "Leer en {site}",
+    "testSubject": "[Prueba] {subject}"
   }
 }

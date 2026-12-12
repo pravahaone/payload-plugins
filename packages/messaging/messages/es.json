@@ -8,6 +8,9 @@
     "reason": "Este número se envió a {email} porque confirmaste una suscripción en {site}.",
     "unsubscribe": "Darse de baja",
     "preferences": "Gestionar tus suscripciones",
-    "browser": "Ver en el navegador"
+    "browser": "Ver en el navegador",
+    "reasonTopics": "Este número se envió a {email} porque te suscribiste a {topics} en {site}.",
+    "unsubscribeTopic": "Darse de baja de {topic}",
+    "unsubscribeAll": "Darse de baja de todo"
   }
 }

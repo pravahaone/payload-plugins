@@ -2,6 +2,7 @@ import type { PayloadRequest, TaskConfig } from 'payload'
 
 import { sendEmailNow, type OutboundEmail } from '../delivery/deliver'
 import { DELIVER_EMAIL_TASK } from '../delivery/mail-queue'
+import { markSent, type SentMark } from '../delivery/sent-mark'
 import { messagingOptions } from '../options'
 
 /**
@@ -10,6 +11,9 @@ import { messagingOptions } from '../options'
  */
 const ATTEMPTS = 11
 
+/** A queued message, with the mark it sets once it is sent. */
+type QueuedEmail = OutboundEmail & { sentMark?: SentMark }
+
 /** Returns what a failed mail job keeps: who it was for and its subject. */
 const keptOfFailed = ({ subject, to }: Partial<OutboundEmail>) => ({
   subject,
@@ -17,16 +21,20 @@ const keptOfFailed = ({ subject, to }: Partial<OutboundEmail>) => ({
 })
 
 /**
- * Send one message queued with the write it tells of (`deliverEmail` with
- * the write's `req`), once that write has committed. The message is
- * rendered when it is queued, so it says what the write did, whatever has
- * changed since. A provider that refuses it is asked again, later each
- * time; a recipient on a reserved domain is logged, not retried. At least
- * once: a run stopped between the provider's answer and the job's end
- * sends the message again, since the single send carries no idempotency key.
+ * The `messagingDeliverEmail` task, which sends one message queued with the
+ * write it tells of (`deliverEmail` with the write's `req`) once that write
+ * has committed. The message is rendered when it is queued, so it says what
+ * the write did, whatever has changed since. A provider that refuses it is
+ * asked again, later each time; a recipient on a reserved domain is logged,
+ * not retried. Once sent, it sets the mark it was queued with.
+ *
+ * Delivery is at least once: a run stopped between the provider's answer and
+ * the job's end sends the message again, since a single send carries no
+ * idempotency key, and so does a provider that answers after the send's time
+ * limit.
  */
 export const deliverEmailTask: TaskConfig<{
-  input: OutboundEmail
+  input: QueuedEmail
   output: object
 }> = {
   slug: DELIVER_EMAIL_TASK,
@@ -49,6 +57,7 @@ export const deliverEmailTask: TaskConfig<{
         { name: 'filename', type: 'text', required: true },
       ],
     },
+    { name: 'sentMark', type: 'json' },
   ],
   retries: {
     attempts: ATTEMPTS,
@@ -57,6 +66,23 @@ export const deliverEmailTask: TaskConfig<{
   handler: async ({ input, req: { payload } }) => {
     await sendEmailNow(payload, input)
     return { output: {} }
+  },
+  // A mark that cannot be written is logged, never thrown: on a throw here
+  // Payload fails the job for good though the message went, and keeps the
+  // whole message in its input, since `onFail` is not called.
+  onSuccess: async ({ input, req }) => {
+    const { sentMark } = (input ?? {}) as QueuedEmail
+    if (!sentMark) return
+    try {
+      await markSent(req.payload, sentMark, req)
+    } catch (error) {
+      req.payload.logger.error({
+        collection: sentMark.collection,
+        err: error,
+        id: String(sentMark.id),
+        msg: 'messaging: the message was sent, but its document could not be marked so',
+      })
+    }
   },
   // After the last attempt the message itself goes: from the job's input,
   // from the earlier attempts' log entries, and from the entry Payload is

@@ -8,11 +8,12 @@ import {
   useConfig,
   useDocumentInfo,
   useFormFields,
+  useLocale,
   usePayloadAPI,
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import {
   formError,
@@ -50,6 +51,7 @@ type Step =
   | { issueId: number | string; kind: 'cancel' | 'resume' }
   | { kind: 'preview' }
   | { kind: 'resend'; reason: string }
+  | { kind: 'show' | 'test' }
 
 /** What each action says when it fails with no word of the server's. */
 const FAILED_KEYS = {
@@ -57,6 +59,8 @@ const FAILED_KEYS = {
   preview: 'subscription:status.couldNotLookUp',
   resume: 'subscription:status.couldNotResume',
   resend: 'subscription:status.couldNotSendAgain',
+  show: 'subscription:status.couldNotTest',
+  test: 'subscription:status.couldNotTest',
 } as const satisfies Record<Step['kind'], SubscriptionTranslationKeys>
 
 const muted: React.CSSProperties = { color: 'var(--color-text-secondary)' }
@@ -100,7 +104,9 @@ const useIssues = (
  * waiting behind the cancel window (with a way to cancel it), the issues
  * sent (a failed one with a way to resume it), and the staff action that
  * sends it again, which asks for a reason and confirms the recipient count
- * first. Resume and Send again are offered only when `mayResend`; without
+ * first, and a preview of the mail and a test sent to the staff member's
+ * own address. Resume, Send again, the preview and the test are offered
+ * only when `mayResend`; without
  * `mayRead` it says only how the send works, since the issues are not
  * readable. Reads the issues that name this document; the document itself
  * only carries the first-publish stamp.
@@ -119,6 +125,7 @@ export function NewsletterStatus({
   const { config } = useConfig()
   const locale = formattingLocale(i18n.language, siteCountryOf({ config }))
   const { collectionSlug, id } = useDocumentInfo()
+  const contentLocale = useLocale()?.code
   const api = (path: `/${string}`) =>
     formatAdminURL({ apiRoute: config.routes.api, path })
   const headers = {
@@ -141,6 +148,8 @@ export function NewsletterStatus({
   )
   const [reason, setReason] = useState('')
   const [asking, setAsking] = useState<Preview | null>(null)
+  // The mail as the test sends it, shown in the panel.
+  const [shown, setShown] = useState<null | string>(null)
 
   // One action at a time on the document's issues: a scheduled one
   // cancelled, a failed one resumed, who a send again would reach looked
@@ -163,23 +172,44 @@ export function NewsletterStatus({
                 api(`/${ISSUES_SLUG}/${String(step.issueId)}/${step.kind}`),
                 { headers },
               )
-            : await requests.post(api(`/${ISSUES_SLUG}/${step.kind}`), {
-                body: JSON.stringify({
-                  collection: collectionSlug,
-                  id,
-                  ...(step.kind === 'resend' ? { reason: step.reason } : {}),
-                }),
-                headers,
-              })
+            : step.kind === 'show' || step.kind === 'test'
+              ? await requests.post(api(`/${ISSUES_SLUG}/test`), {
+                  body: JSON.stringify({
+                    collection: collectionSlug,
+                    id,
+                    locale: contentLocale,
+                    preview: step.kind === 'show',
+                  }),
+                  headers,
+                })
+              : await requests.post(api(`/${ISSUES_SLUG}/${step.kind}`), {
+                  body: JSON.stringify({
+                    collection: collectionSlug,
+                    id,
+                    ...(step.kind === 'resend' ? { reason: step.reason } : {}),
+                  }),
+                  headers,
+                })
         const data = (await response.json().catch(() => ({}))) as Preview & {
-          error?: string
+          html?: string
           sendAt?: string
         }
         if (!response.ok) {
-          throw new FormRefusal(data.error ?? t(FAILED_KEYS[step.kind]))
+          throw new FormRefusal(
+            parseErrorResponse({ body: data }).nonFieldErrors[0]?.message ||
+              t(FAILED_KEYS[step.kind]),
+          )
         }
         if (step.kind === 'preview') {
           setAsking(data)
+          return
+        }
+        if (step.kind === 'show') {
+          setShown(data.html ?? '')
+          return
+        }
+        if (step.kind === 'test') {
+          setOutcome({ kind: 'test', note: t('subscription:status.testSent') })
           return
         }
         if (step.kind === 'resend') {
@@ -344,6 +374,55 @@ export function NewsletterStatus({
             {t('subscription:status.sendAgainAsk')}
           </Button>
         )
+      ) : null}
+
+      {mayResend ? (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '0.5rem',
+            marginTop: '0.5rem',
+          }}
+        >
+          <Button
+            buttonStyle="secondary"
+            disabled={busy}
+            margin={false}
+            onClick={() =>
+              shown === null ? act({ kind: 'show' }) : setShown(null)
+            }
+            size="medium"
+          >
+            {shown === null
+              ? t('subscription:status.previewMail')
+              : t('subscription:status.closePreview')}
+          </Button>
+          <Button
+            buttonStyle="secondary"
+            disabled={busy}
+            margin={false}
+            onClick={() => act({ kind: 'test' })}
+            size="medium"
+          >
+            {t('subscription:status.sendTest')}
+          </Button>
+        </div>
+      ) : null}
+
+      {shown !== null ? (
+        <iframe
+          // No scripts and no same-origin rights: the mail is only shown.
+          sandbox=""
+          srcDoc={shown}
+          style={{
+            border: '1px solid var(--theme-elevation-150)',
+            height: '32rem',
+            marginTop: '0.5rem',
+            width: '100%',
+          }}
+          title={t('subscription:status.previewMail')}
+        />
       ) : null}
 
       {note ? (

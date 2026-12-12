@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import {
   Body,
   Container,
@@ -157,10 +157,11 @@ export const AccountFooter = ({
 /**
  * The footer of a newsletter issue: why the reader has it, who sent it and
  * where, and the way out. The postal address is the one anti-spam laws ask
- * every mailing to carry. The unsubscribe link is the one a person looks for, whatever the
- * `List-Unsubscribe` header offers the mailbox; it is printed in the
- * reader's language because the footer is the one part of an issue everyone
- * has to be able to read.
+ * every mailing to carry. The unsubscribe link is the one a person looks
+ * for, whatever the `List-Unsubscribe` header offers the mailbox; it is
+ * printed in the reader's language because the footer is the one part of an
+ * issue everyone has to be able to read. Given the topics the reader gets
+ * the issue for, it names them and offers to leave each one or all of them.
  */
 export const NewsletterFooter = ({
   email,
@@ -169,6 +170,7 @@ export const NewsletterFooter = ({
   preferencesUrl,
   site,
   theme,
+  topics = [],
   unsubscribeUrl,
 }: EmailContext & {
   email: string
@@ -179,6 +181,12 @@ export const NewsletterFooter = ({
   postalAddress?: string[]
   /** The account's subscription settings, for readers who have an account. */
   preferencesUrl?: string
+  /**
+   * The topics the reader is mailed this for, each with the link that ends
+   * that one subscription.
+   */
+  topics?: { name: string; unsubscribeUrl: string }[]
+  /** The link that ends every subscription. */
   unsubscribeUrl: string
 }) => {
   const strings = emailMessages(site.locale, messages).newsletter
@@ -196,14 +204,35 @@ export const NewsletterFooter = ({
   return (
     <>
       <Text style={style}>
-        {formatMessage(site.locale, strings.reason, { email, site: site.name })}
+        {topics.length > 0
+          ? formatMessage(site.locale, strings.reasonTopics, {
+              email,
+              site: site.name,
+              topics: new Intl.ListFormat(site.locale, {
+                type: 'conjunction',
+              }).format(topics.map((topic) => topic.name)),
+            })
+          : formatMessage(site.locale, strings.reason, {
+              email,
+              site: site.name,
+            })}
       </Text>
       {postalAddress?.length ? (
         <Text style={style}>{postalAddress.join(', ')}</Text>
       ) : null}
       <Text style={style}>
+        {topics.map((topic) => (
+          <Fragment key={topic.unsubscribeUrl}>
+            <Link href={topic.unsubscribeUrl} style={linkStyle}>
+              {formatMessage(site.locale, strings.unsubscribeTopic, {
+                topic: topic.name,
+              })}
+            </Link>
+            {' · '}
+          </Fragment>
+        ))}
         <Link href={unsubscribeUrl} style={linkStyle}>
-          {strings.unsubscribe}
+          {topics.length > 0 ? strings.unsubscribeAll : strings.unsubscribe}
         </Link>
         {preferencesUrl ? (
           <>

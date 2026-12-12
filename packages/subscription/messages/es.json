@@ -54,6 +54,7 @@
       "subscribers": "{count, plural, one {# suscripción al boletín} other {# suscripciones al boletín}}"
     },
     "refusals": {
+      "captchaFailed": "La verificación falló. Complete el desafío e inténtelo de nuevo.",
       "linkInvalid": "Ese enlace de confirmación ya no es válido.",
       "signInRequired": "Inicia sesión para hacer esto."
     }

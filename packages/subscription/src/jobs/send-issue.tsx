@@ -1,20 +1,31 @@
-import type { TaskConfig } from 'payload'
+import {
+  createPayloadRequest,
+  isolateObjectProperty,
+  type TaskConfig,
+  type TypedLocale,
+} from 'payload'
 import { wait } from 'payload/shared'
 
 import {
   batchMaxOf,
   deliverBatch,
   emailSender,
+  formatMailbox,
   hasBulkTransport,
   type BatchMessage,
 } from '@pravahaone/payload-messaging/server'
 import { idOf } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import {
+  defaultLocaleOf,
+  lockRow,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import {
-  renderIssueMessage,
+  issueRenderer,
   takeSnapshot,
   type IssueSnapshot,
+  type renderIssueMessage,
 } from '../issues/content'
 import {
   candidateSubscribersWhere,
@@ -24,6 +35,7 @@ import {
   type RecipientCandidate,
   type RecipientLimits,
 } from '../issues/recipients'
+import { isSubscribedToTag } from '../lib/eligibility'
 import { postalAddressLines } from '../lib/postal-address'
 import { unsubscribeToken } from '../lib/tokens'
 import type { ResolvedSubscriptionOptions } from '../options'
@@ -138,6 +150,33 @@ export const sendIssueTask = (
         overrideAccess: true,
       })
 
+    // The move to `sending`, under the issue's row lock and on the row read
+    // again, as the cancel endpoint takes it: false where a cancel came
+    // first and put the issue in the trash.
+    const startSending = async (data: Record<string, unknown>) => {
+      const claim = await createPayloadRequest({ payload })
+      return withTransaction(claim, async () => {
+        await lockRow(claim, { collection: ISSUES_SLUG, id: input.issueId })
+        const current = await payload.findOne({
+          collection: ISSUES_SLUG,
+          where: { id: { equals: input.issueId } },
+          depth: 0,
+          overrideAccess: true,
+          req: claim,
+        })
+        if (!current) return false
+        await payload.update({
+          collection: ISSUES_SLUG,
+          id: input.issueId,
+          data,
+          depth: 0,
+          overrideAccess: true,
+          req: claim,
+        })
+        return true
+      })
+    }
+
     // The next run, from the cursor, once the cron reaches `waitUntil`.
     const continueLater = (
       pauses: number,
@@ -176,7 +215,7 @@ export const sendIssueTask = (
       req,
     })) as Issue | null
 
-    if (!issue) {
+    const cancelled = (): { output: SendIssueOutput } => {
       payload.logger.info({
         msg: 'Issue send skipped - the issue was cancelled',
         issueId: input.issueId,
@@ -184,8 +223,17 @@ export const sendIssueTask = (
       return { output: { attempted: 0, failed: 0, status: 'cancelled' } }
     }
 
+    if (!issue) return cancelled()
+
     if (issue.status === 'sent') {
       return { output: { attempted: 0, failed: 0, status: 'sent' } }
+    }
+
+    // Failed, not left scheduled: only a failed issue can be resumed.
+    if (options.disabled) {
+      return fail(
+        'the subscription plugin is disabled; resume the issue once it is enabled',
+      )
     }
 
     if (!hasBulkTransport(payload)) {
@@ -203,15 +251,30 @@ export const sendIssueTask = (
     if (!snapshot || Object.keys(snapshot).length === 0) {
       const taken = await takeSnapshot({ issue, options, payload, req })
       if ('error' in taken) return fail(taken.error)
+      // Its source has nothing to send now: the issue is deleted.
+      if ('declined' in taken) {
+        await payload.delete({
+          collection: ISSUES_SLUG,
+          id: issue.id,
+          overrideAccess: true,
+          req,
+        })
+        payload.logger.info({
+          msg: 'Issue dropped - its source has nothing to send',
+          issueId: issue.id,
+        })
+        return { output: { attempted: 0, failed: 0, status: 'cancelled' } }
+      }
       snapshot = taken.snapshot
 
-      await patchIssue({
+      const started = await startSending({
         content: snapshot,
         startedAt: new Date().toISOString(),
         status: 'sending',
       })
+      if (!started) return cancelled()
     } else if (issue.status !== 'sending') {
-      await patchIssue({ status: 'sending' })
+      if (!(await startSending({ status: 'sending' }))) return cancelled()
     }
 
     // Whom the issue leaves out: those it names, and, for a source only
@@ -271,6 +334,34 @@ export const sendIssueTask = (
 
     const defaultLocale = defaultLocaleOf(payload)
     const listId = new URL(site).hostname
+
+    // The issue's tags by language, for the footer that names them.
+    const tagsIn = new Map<
+      string,
+      Promise<{ id: number | string; slug?: string; title?: string }[]>
+    >()
+    const tagsOf = (locale: string) => {
+      if (!tagsIn.has(locale)) {
+        tagsIn.set(
+          locale,
+          payload
+            .find({
+              collection: options.tags,
+              where: { id: { in: tagIds } },
+              depth: 0,
+              limit: tagIds.length,
+              locale: locale as TypedLocale,
+              overrideAccess: true,
+              pagination: false,
+              req: isolateObjectProperty(req, ['fallbackLocale', 'locale']),
+            })
+            .then(({ docs }) => docs as never),
+        )
+      }
+      return tagsIn.get(locale)!
+    }
+
+    const renderFor = issueRenderer({ options, payload, postalAddress })
 
     let lastId: string | null = issue.lastRecipientId ?? null
     let sentCount = issue.sentCount ?? 0
@@ -339,21 +430,28 @@ export const sendIssueTask = (
           `${payload.config.serverURL}/api/${SUBSCRIBERS_SLUG}/unsubscribe` +
           `?token=${encodeURIComponent(unsubscribeToken(payload.secret, subscriber.id))}&locale=${locale}`
 
-        // Rendered per recipient: the footer names them and carries their
-        // own unsubscribe link, in both parts.
-        const { html, text } = await renderIssueMessage({
+        // The issue's topics they hold, each with the link that ends it.
+        const topics = (await tagsOf(locale)).flatMap((tag) =>
+          tag.slug &&
+          isSubscribedToTag(subscriber.subscriptions, tag.id, issue.createdAt)
+            ? [{ id: tag.id, name: tag.title || tag.slug }]
+            : [],
+        )
+
+        // The footer names the reader and carries their own unsubscribe
+        // links, in both parts.
+        const { html, text } = await renderFor({
           content,
           email: subscriber.email,
           locale,
-          options,
-          payload,
-          postalAddress,
-          preferencesUrl: `${payload.config.serverURL}/${locale}${options.accountPath}`,
+          topics,
           unsubscribeUrl,
         })
 
         messages.push({
           html,
+          // ui-string: what a refusal is logged by, never shown, not the address
+          label: `subscriber ${subscriber.id}`,
           subject: content.subject,
           tags: [{ name: 'issue', value: String(input.issueId) }],
           text,
@@ -370,11 +468,11 @@ export const sendIssueTask = (
       if (messages.length > 0) {
         const result = await deliverBatch(payload, {
           from: sender.from,
-          // Keyed on the first recipient of the chunk, not a chunk index:
-          // under keyset paging the chunk beginning at a given id always
-          // holds the same first member, so the key stays bound to the
-          // same people across retries.
-          idempotencyKey: `issue-${input.issueId}-from-${page.docs[0]!.id}`,
+          // Keyed on the cursor, which moves only once a chunk is accepted:
+          // a reader who leaves between a lost answer and its retry would
+          // change the chunk's first member, and the rest would be mailed
+          // twice.
+          idempotencyKey: `issue-${input.issueId}-after-${lastId ?? 'start'}`,
           listId,
           messages,
           replyTo: sender.replyTo,
@@ -401,6 +499,12 @@ export const sendIssueTask = (
         }
 
         if (result.error) return fail(result.error)
+        if (result.warning) {
+          payload.logger.warn({
+            msg: result.warning,
+            issueId: input.issueId,
+          })
+        }
 
         pausesInRow = 0
         failed += messages.length - result.accepted.length
@@ -443,11 +547,11 @@ export const sendIssueTask = (
 })
 
 /**
- * The sender identity, on the same rule as transactional mail: the
- * messaging module's `mail.sender` over the site's name and contact
- * address, because deliverability is infrastructure and an editor cannot
- * know which domains are verified. The `replyTo` option names where
- * replies and the mailto unsubscribe go; the sender's address otherwise.
+ * Returns the sender and the reply-to address by the same rule as other mail:
+ * the messaging plugin's `mail.sender` over the app's name and contact
+ * address, since an editor cannot know which domains are verified. Undefined
+ * where there is no address; replies go to the sender where `replyTo` is
+ * empty.
  */
 const senderIdentity = async (
   payload: Parameters<typeof renderIssueMessage>[0]['payload'],
@@ -458,7 +562,7 @@ const senderIdentity = async (
   if (!address) return undefined
 
   return {
-    from: `${name || 'Newsletter'} <${address}>`,
+    from: formatMailbox(name || 'Newsletter', address),
     replyTo: replyTo || address,
   }
 }

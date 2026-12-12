@@ -3,14 +3,19 @@ import type { Payload, PayloadRequest, TypedLocale } from 'payload'
 
 import {
   emailImageSource,
+  Link,
+  Paragraph,
   renderEmail,
+  renderEmailTemplate,
   unrenderedBlockTypes,
+  type BlockRenderer,
   type UploadDocument,
 } from '@pravahaone/payload-messaging/email'
 import { siteEmailContext } from '@pravahaone/payload-messaging/server'
 import { idOf } from '@pravahaone/shared'
 import { siteLocaleCodesOf } from '@pravahaone/shared/payload'
 
+import { newsletterEmailMessages } from '../email/messages'
 import { NewsletterIssue } from '../email/newsletter-issue'
 import type {
   IssueContent,
@@ -19,24 +24,27 @@ import type {
 } from '../options'
 import type { Issue } from '../types'
 
+/** The element an email renders from, as `renderEmail` takes it. */
+type IssueElement = Parameters<typeof renderEmail>[0]
+
 /** The message in one language, as kept on the issue. */
 export type IssueLocaleContent = IssueContent & {
   /** The archive copy: the message without a recipient's footer. */
   html: string
-  /** Absolute, for the "view in browser" line. */
+  /** The page's absolute URL, for the "view in browser" line. */
   webUrl?: string
 }
 
-/** The message in every language the site serves. */
+/** The message in every language the app serves. */
 export type IssueSnapshot = Record<string, IssueLocaleContent>
 
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value : undefined
 
 /**
- * The conventional reading of a document: the fields the posts of Payload's
- * website template carry, and the content module's. A collection shaped
- * differently supplies `toIssue`.
+ * Returns an issue's content from the fields of the posts of Payload's
+ * website template and of the content plugin's; a collection of another
+ * shape supplies `toIssue`.
  */
 const conventionalIssue = (
   doc: Record<string, unknown>,
@@ -91,6 +99,7 @@ const conventionalIssue = (
  */
 export const readIssueContent = async ({
   collection,
+  draft,
   id,
   kind,
   locale,
@@ -99,6 +108,8 @@ export const readIssueContent = async ({
   req,
 }: {
   collection: string
+  /** The latest version, a draft included, as a test mail reads it. */
+  draft?: boolean
   id: number | string
   kind: IssueKind
   locale: string
@@ -115,6 +126,7 @@ export const readIssueContent = async ({
     collection: listed.slug,
     id,
     depth: 2,
+    draft,
     locale: locale as TypedLocale,
     overrideAccess: true,
     req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
@@ -144,10 +156,10 @@ const imageOf = (
 }
 
 /**
- * Render an issue's message for one recipient, or the archive copy when no
+ * Builds an issue's message for one recipient, or the archive copy when no
  * recipient is given.
  */
-export const renderIssueMessage = async ({
+const issueMessage = async ({
   content,
   email,
   locale,
@@ -155,6 +167,7 @@ export const renderIssueMessage = async ({
   payload,
   postalAddress,
   preferencesUrl,
+  topics,
   unsubscribeUrl,
 }: {
   content: IssueLocaleContent
@@ -164,12 +177,34 @@ export const renderIssueMessage = async ({
   payload: Payload
   postalAddress?: string[]
   preferencesUrl?: string
+  topics?: { name: string; unsubscribeUrl: string }[]
   unsubscribeUrl?: string
-}): Promise<{ html: string; text: string }> => {
+}): Promise<IssueElement> => {
   const context = await siteEmailContext(payload, locale)
-  return renderEmail(
+  const { webUrl } = content
+  // A block with no email renderer is a line that links to the page, where
+  // the document has one.
+  const onSite: BlockRenderer = (_, { theme }) => (
+    <Paragraph muted theme={theme}>
+      <Link href={webUrl!} theme={theme}>
+        {newsletterEmailMessages(locale, context.messages).issue.onSite}
+      </Link>
+    </Paragraph>
+  )
+  const blocks = webUrl
+    ? {
+        ...Object.fromEntries(
+          unrenderedBlockTypes(content.body, options.blocks).map((type) => [
+            type,
+            onSite,
+          ]),
+        ),
+        ...options.blocks,
+      }
+    : options.blocks
+  return (
     <NewsletterIssue
-      blocks={options.blocks}
+      blocks={blocks}
       body={content.body}
       browserUrl={content.webUrl}
       byline={content.byline}
@@ -180,16 +215,91 @@ export const renderIssueMessage = async ({
       postalAddress={postalAddress}
       preferencesUrl={preferencesUrl}
       preview={content.preheader}
+      topics={topics}
       unsubscribeUrl={unsubscribeUrl}
-    />,
+    />
   )
 }
 
 /**
+ * Renders an issue's message for one recipient, or the archive copy when no
+ * recipient is given.
+ */
+export const renderIssueMessage = async (
+  args: Parameters<typeof issueMessage>[0],
+): Promise<{ html: string; text: string }> =>
+  renderEmail(await issueMessage(args))
+
+/**
+ * Returns what renders one issue for each reader of a mailing. The message
+ * is rendered once for each language and set of topics, and each reader's
+ * address and unsubscribe links are filled into it. Made once per run of
+ * the send job, for one issue.
+ */
+export const issueRenderer = ({
+  options,
+  payload,
+  postalAddress,
+}: {
+  options: ResolvedSubscriptionOptions
+  payload: Payload
+  postalAddress?: string[]
+}) => {
+  const templates = new Map<
+    string,
+    Promise<
+      (values: { email: string; unsubscribeUrl: string }) => {
+        html: string
+        text: string
+      }
+    >
+  >()
+  return async ({
+    content,
+    email,
+    locale,
+    topics,
+    unsubscribeUrl,
+  }: {
+    content: IssueLocaleContent
+    email: string
+    locale: string
+    /** The issue's tags the reader holds, each named in their language. */
+    topics: { id: number | string; name: string }[]
+    unsubscribeUrl: string
+  }): Promise<{ html: string; text: string }> => {
+    const key = [locale, ...topics.map((topic) => topic.id)].join(' ')
+    if (!templates.has(key)) {
+      templates.set(
+        key,
+        renderEmailTemplate(['email', 'unsubscribeUrl'], (slot) =>
+          issueMessage({
+            content,
+            email: slot.email,
+            locale,
+            options,
+            payload,
+            postalAddress,
+            preferencesUrl: `${payload.config.serverURL}/${locale}${options.accountPath}`,
+            topics: topics.map((topic) => ({
+              name: topic.name,
+              unsubscribeUrl: `${slot.unsubscribeUrl}&tag=${encodeURIComponent(String(topic.id))}`,
+            })),
+            unsubscribeUrl: slot.unsubscribeUrl,
+          }),
+        ),
+      )
+    }
+    return (await templates.get(key)!)({ email, unsubscribeUrl })
+  }
+}
+
+/**
  * Take the issue's content from its source in every language, and render
- * the archive copy of each. Refuses a body with a block the mail renderer
- * cannot lay out, which would leave a gap in every copy. A digest supplies
- * its own body and comes through `snapshotFrom` instead.
+ * the archive copy of each. A block the mail renderer cannot lay out
+ * becomes a link to the page; a piece with no page and such a block is
+ * refused, since it would leave a gap in every copy. A digest supplies its
+ * own body and comes through `snapshotFrom` instead.
  */
 export const takeSnapshot = async ({
   issue,
@@ -225,7 +335,10 @@ export const takeSnapshot = async ({
   return snapshotFrom({ contents, options, payload })
 }
 
-/** Render the archive copy of each language's content, refusing unrenderable blocks. */
+/**
+ * Renders the archive copy of each language's content; refuses a block with
+ * no email renderer where there is no page to link to.
+ */
 export const snapshotFrom = async ({
   contents,
   options,
@@ -238,16 +351,16 @@ export const snapshotFrom = async ({
   const snapshot: IssueSnapshot = {}
 
   for (const [locale, content] of Object.entries(contents)) {
+    const webUrl = content.webPath
+      ? `${payload.config.serverURL}/${locale}${content.webPath}`
+      : undefined
     const missing = unrenderedBlockTypes(content.body, options.blocks)
-    if (missing.length > 0) {
+    if (missing.length > 0 && !webUrl) {
       return {
         error: `the body uses blocks the mail renderer cannot lay out: ${missing.join(', ')}`,
       }
     }
 
-    const webUrl = content.webPath
-      ? `${payload.config.serverURL}/${locale}${content.webPath}`
-      : undefined
     const localized: IssueLocaleContent = { ...content, html: '', webUrl }
     const { html } = await renderIssueMessage({
       content: localized,

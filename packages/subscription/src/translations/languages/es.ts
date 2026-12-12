@@ -78,6 +78,11 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'status.sent': 'Enviado el {{when}} a {{sent}} de {{recipients}}',
     'status.sentAgain': ' (reenvío)',
     'status.sentAgainReason': ', reenviado: {{reason}}',
+    'status.closePreview': 'Cerrar la vista previa',
+    'status.couldNotTest': 'No se pudo preparar el correo de prueba.',
+    'status.previewMail': 'Ver la vista previa del correo',
+    'status.sendTest': 'Enviarme una prueba',
+    'status.testSent': 'Prueba enviada a su dirección de correo.',
     'sources.firstPublishedAtDescription':
       'Cuándo se publicó por primera vez. El envío se hace una sola vez, en ese momento.',
     'sources.sendOnPublish':

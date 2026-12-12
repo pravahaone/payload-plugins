@@ -10,7 +10,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import { formError, FormRefusal } from '@pravahaone/shared'
 
@@ -56,12 +56,11 @@ export function ResumeIssue() {
             },
           },
         )
-        const data = (await response.json().catch(() => ({}))) as {
-          error?: string
-        }
         if (!response.ok) {
+          const data: unknown = await response.json().catch(() => null)
           throw new FormRefusal(
-            data.error ?? t('subscription:status.couldNotResume'),
+            parseErrorResponse({ body: data }).nonFieldErrors[0]?.message ||
+              t('subscription:status.couldNotResume'),
           )
         }
         setResumed(true)

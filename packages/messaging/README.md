@@ -120,6 +120,11 @@ await deliverEmail(payload, { to, subject, html, text }, { req })
 entry. The [guide](https://pravahaone.github.io/payload-plugins/docs/messaging#write-a-message-with-the-kit)
 shows one.
 
+A mailing renders once for all its recipients with `renderEmailTemplate`:
+your template gets a placeholder for each value that differs by recipient,
+such as the address and the unsubscribe link, and the function it returns
+fills in each recipient's values.
+
 ## With other plugins
 
 - **SMS** (`@elghaied/payload-plugin-sms`) sends text messages. Add
@@ -149,6 +154,8 @@ Payload `4.0.0-beta.13`. The peer range is
   your scheduled run of the job queue.
 - Queued mail is sent at least once: a run stopped between the provider's
   answer and the end of its job sends the message again.
+- A send waits 15 seconds for the provider's answer, then fails. A queued
+  message is tried again later, so one the provider took late is sent twice.
 
 ## Documentation
 

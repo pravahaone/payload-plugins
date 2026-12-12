@@ -1,4 +1,4 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
@@ -24,15 +24,10 @@ export const resumeIssueEndpoint: Endpoint = {
     const id = routeParams?.id as string | undefined
 
     if (!hasAnyPermission(req, 'resendIssues')) {
-      return Response.json(
-        { error: 'You may not resume an issue.' },
-        { status: 403 },
-      )
+      throw new APIError('You may not resume an issue.', 403)
     }
 
-    if (!id) {
-      return Response.json({ error: 'Missing issue id.' }, { status: 400 })
-    }
+    if (!id) throw new APIError('Missing issue id.', 400)
 
     return withTransaction(req, async () => {
       // A 404 when there is no such issue.
@@ -47,9 +42,9 @@ export const resumeIssueEndpoint: Endpoint = {
       })) as Issue | null
 
       if (issue?.status !== 'failed') {
-        return Response.json(
-          { error: 'Only an issue whose send failed can be resumed.' },
-          { status: 409 },
+        throw new APIError(
+          'Only an issue whose send failed can be resumed.',
+          409,
         )
       }
 

@@ -16,7 +16,7 @@ export type BatchMessage = {
   unsubscribeUrl: string
 }
 
-/** One chunk of a mailing, from `Name <address>`; `listId` fills the `List-Id` header. */
+/** One chunk of a mailing (`from` as `formatMailbox` builds it). */
 export type BatchRequest = {
   from: string
   /**
@@ -30,20 +30,13 @@ export type BatchRequest = {
   replyTo: string
 }
 
-/**
- * A chunk's outcome: `accepted` in request order, without any message the
- * provider refused on its own; `error` when the whole call failed, which
- * stops the mailing.
- */
+/** A chunk's outcome: what was `accepted`, or the `error` that stops it. */
 export type BatchResult = {
   accepted: string[]
   error?: string
   /** Seconds to wait before retrying, when the failure was rate limiting. */
   retryAfterSeconds?: number
-  /**
-   * What the caller logs about a chunk: the messages the provider refused,
-   * or a chunk counted as sent that it cannot be sure of.
-   */
+  /** What the caller logs: messages refused, or a send it cannot confirm. */
   warning?: string
 }
 

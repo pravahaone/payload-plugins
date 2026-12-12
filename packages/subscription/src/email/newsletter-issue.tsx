@@ -4,6 +4,7 @@ import {
   CONTENT_WIDTH,
   emailKit,
   emailMessages,
+  formatMessage,
   Heading,
   Link,
   NewsletterFooter,
@@ -12,12 +13,14 @@ import {
   type RichTextProps,
 } from '@pravahaone/payload-messaging/email'
 
+import { newsletterEmailMessages } from './messages'
+
 export type NewsletterIssueProps = {
   /** The issue's rich-text body. */
   body: unknown
   /** Who wrote it, under the heading. */
   byline?: string
-  /** The issue on the web, for clients that mangle the mail. */
+  /** The issue on the web, which the heading and the closing button link to. */
   browserUrl?: string
   context: EmailContext
   /**
@@ -34,6 +37,11 @@ export type NewsletterIssueProps = {
   preferencesUrl?: string
   /** The inbox preview line. */
   preview?: string
+  /**
+   * The tags the reader is mailed this for, each with its own unsubscribe
+   * link.
+   */
+  topics?: { name: string; unsubscribeUrl: string }[]
   unsubscribeUrl?: string
 } & Pick<RichTextProps, 'blocks' | 'hrefFor'>
 
@@ -56,9 +64,10 @@ export const NewsletterIssue = ({
   postalAddress,
   preferencesUrl,
   preview,
+  topics,
   unsubscribeUrl,
 }: NewsletterIssueProps) => {
-  const { Layout } = emailKit(context)
+  const { ActionButton, Layout } = emailKit(context)
   const { messages, site, theme } = context
   const strings = emailMessages(site.locale, messages).newsletter
   const small = {
@@ -81,6 +90,7 @@ export const NewsletterIssue = ({
             preferencesUrl={preferencesUrl}
             site={site}
             theme={theme}
+            topics={topics}
             unsubscribeUrl={unsubscribeUrl}
           />
         ) : undefined
@@ -122,7 +132,17 @@ export const NewsletterIssue = ({
           style={byline ? { margin: '0 0 4px' } : undefined}
           theme={theme}
         >
-          {heading}
+          {browserUrl ? (
+            <Link
+              href={browserUrl}
+              style={{ color: 'inherit', textDecoration: 'none' }}
+              theme={theme}
+            >
+              {heading}
+            </Link>
+          ) : (
+            heading
+          )}
         </Heading>
       ) : null}
       {byline ? (
@@ -135,6 +155,15 @@ export const NewsletterIssue = ({
         site={site}
         theme={theme}
       />
+      {browserUrl ? (
+        <ActionButton href={browserUrl}>
+          {formatMessage(
+            site.locale,
+            newsletterEmailMessages(site.locale, messages).issue.readOn,
+            { site: site.name },
+          )}
+        </ActionButton>
+      ) : null}
     </Layout>
   )
 }

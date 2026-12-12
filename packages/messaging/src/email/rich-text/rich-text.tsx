@@ -9,7 +9,6 @@ import type {
   SerializedListItemNode,
   SerializedListNode,
   SerializedTextNode,
-  SerializedUploadNode,
 } from '@payloadcms/richtext-lexical'
 import {
   IS_BOLD,
@@ -183,35 +182,44 @@ export const emailImageSource = (
   return { height, src: absolute(source.url, site), width }
 }
 
-/** An image or file placed in the body. */
-const uploadElement = (
-  node: SerializedUploadNode,
-  renderer: Renderer,
-): ReactNode => {
-  const doc = node.value
-  if (typeof doc !== 'object' || doc === null) return null
-  const upload = doc as UploadDocument
-  if (!upload.url) return null
-  const { site, theme } = renderer
-  const fields = node.fields as { alt?: unknown } | undefined
-  const alt =
-    (typeof fields?.alt === 'string' && fields.alt) || upload.alt || ''
+/**
+ * An upload drawn in a mail: an image sized to the card
+ * ({@link emailImageSource}), or a link to a file by its name, at its
+ * absolute URL. An upload that is not populated, or has no URL, draws
+ * nothing.
+ */
+export const EmailUpload = ({
+  alt,
+  site,
+  theme,
+  upload,
+}: {
+  /** The image's description where it is placed, else the upload's `alt`. */
+  alt?: null | string
+  site: EmailSite
+  theme: EmailTheme
+  /** An upload field's value, drawn only when populated. */
+  upload: unknown
+}): ReactNode => {
+  if (typeof upload !== 'object' || upload === null) return null
+  const doc = upload as UploadDocument
+  if (!doc.url) return null
 
-  if (!upload.mimeType?.startsWith('image/')) {
+  if (!doc.mimeType?.startsWith('image/')) {
     return (
       <Paragraph theme={theme}>
-        <Link href={absolute(upload.url, site)} theme={theme}>
-          {upload.filename ?? upload.url}
+        <Link href={absolute(doc.url, site)} theme={theme}>
+          {doc.filename ?? doc.url}
         </Link>
       </Paragraph>
     )
   }
 
-  const source = emailImageSource(upload, site)
+  const source = emailImageSource(doc, site)
 
   return (
     <Img
-      alt={alt}
+      alt={alt || doc.alt || ''}
       height={source.height}
       src={source.src}
       style={{
@@ -386,7 +394,17 @@ const mailConverters = (renderer: Renderer): JSXConverters => {
         <span>{text}</span>
       )
     },
-    upload: ({ node }) => uploadElement(node, renderer),
+    upload: ({ node }) => {
+      const fields = node.fields as { alt?: unknown } | undefined
+      return (
+        <EmailUpload
+          alt={typeof fields?.alt === 'string' ? fields.alt : undefined}
+          site={renderer.site}
+          theme={renderer.theme}
+          upload={node.value}
+        />
+      )
+    },
   }
 }
 
