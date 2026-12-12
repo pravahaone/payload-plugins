@@ -1,7 +1,7 @@
-import { createHmac } from 'node:crypto'
 import { importPKCS8, SignJWT } from 'jose'
 
 import { formatMessage } from '@pravahaone/payload-messaging/server'
+import { labelledHmac } from '@pravahaone/shared/payload'
 import { onZoneClock } from '@pravahaone/shared/zones'
 
 import type { GoogleWalletOptions } from '../../options'
@@ -33,12 +33,8 @@ export const googleClassSuffix = (
   eventId: string,
   locale: string,
 ): string =>
-  `event-${createHmac(
-    'sha256',
-    createHmac('sha256', secret).update(CLASS_HMAC_INFO).digest(),
-  )
-    .update(`${eventId}:${locale}`)
-    .digest('hex')
+  `event-${labelledHmac(secret, CLASS_HMAC_INFO, `${eventId}:${locale}`)
+    .toString('hex')
     .slice(0, 24)}`
 
 const localized = (locale: string, value: string) => ({

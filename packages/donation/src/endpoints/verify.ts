@@ -118,11 +118,7 @@ export const donationVerifyEndpoint: Endpoint = {
       // Read as the module's type: a site with no generated types gets the
       // fallback rather than Payload's untyped document.
       const donation = (candidates.docs as Donation[]).find((candidate) =>
-        verifyDonationCode(
-          req.payload.secret,
-          parsed.tag,
-          String(candidate.id),
-        ),
+        verifyDonationCode(req.payload, parsed.tag, String(candidate.id)),
       )
 
       if (!donation) {
@@ -194,7 +190,7 @@ export const donationVerifyEndpoint: Endpoint = {
     for (const candidate of donorCandidates.docs as User[]) {
       const matched = entities.find((each) =>
         verifyAnnualLetterCode(
-          req.payload.secret,
+          req.payload,
           parsed.tag,
           String(candidate.id),
           parsed.year,

@@ -515,11 +515,7 @@
         "chooseSessions": "Elige al menos una sesión.",
         "captcha": "Completa la verificación antes de inscribirte.",
         "failed": "No se pudo completar la inscripción. Inténtalo de nuevo.",
-        "placed": {
-          "confirmed": "Ya estás inscrito. Tu entrada va de camino a {email}.",
-          "pending": "Hemos recibido tu inscripción. Tu plaza la confirma uno de nosotros, o la confirma tu pago cuando llegue; cómo pagar está en el correo que va de camino a {email}.",
-          "waitlisted": "Una sesión está completa: estás en la lista de espera y te avisaremos en {email} si se libera una plaza."
-        }
+        "sent": "Enviamos los detalles a {email}: su entrada, o su lugar en la lista de espera, y cómo pagar si hay un pago pendiente."
       }
     },
     "refusals": {

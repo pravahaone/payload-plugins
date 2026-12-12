@@ -281,12 +281,13 @@ describe('a visitor’s registration in an app with no accounts of Pravaha’s',
       req,
     )) as Response
     expect(response.status).toBe(201)
-    const { id } = (await response.json()) as { id: string }
-    const stored = await payload.findByID({
+    // The visitor's answer names nothing; the registration is theirs by address.
+    expect(await response.json()).toEqual({ sent: true })
+    const stored = await payload.findOne({
       collection: 'registrations',
       depth: 0,
-      id,
       overrideAccess: true,
+      where: { 'guest.email': { equals: address } },
     })
     expect(stored).toMatchObject({
       guest: { email: address, name: 'Vee Visitor' },

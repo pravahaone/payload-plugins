@@ -76,3 +76,11 @@ describe('verification codes', () => {
     )
   })
 })
+
+describe("a code's tag", () => {
+  it('is the one this server has always issued', () => {
+    expect(computeDonationVerificationCode('s3cret', 'a1b2')).toMatch(
+      /-D1BD9E3650$/,
+    )
+  })
+})

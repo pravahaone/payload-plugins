@@ -1,6 +1,10 @@
-import { createHmac } from 'node:crypto'
-
-import { derivePublicId, safeEqual } from '@pravahaone/shared/payload'
+import {
+  derivePublicId,
+  labelledHmac,
+  linkSecretsOf,
+  safeEqual,
+  type LinkSecrets,
+} from '@pravahaone/shared/payload'
 
 /*
  * A code proves this server issued a receipt or a letter: an HMAC
@@ -14,13 +18,9 @@ const VERIFICATION_HMAC_INFO = 'pravaha:donation-letter-verification:v1'
 /** Hex, uppercased, 40 bits: enough that guessing a tag for a chosen id is pointless. */
 const TAG_LENGTH = 10
 
-const deriveKey = (secret: string): Buffer =>
-  createHmac('sha256', secret).update(VERIFICATION_HMAC_INFO).digest()
-
 const tagFor = (secret: string, message: string): string =>
-  createHmac('sha256', deriveKey(secret))
-    .update(message)
-    .digest('hex')
+  labelledHmac(secret, VERIFICATION_HMAC_INFO, message)
+    .toString('hex')
     .slice(0, TAG_LENGTH)
     .toUpperCase()
 
@@ -85,25 +85,33 @@ export const parseVerificationCode = (
   return null
 }
 
+/** Whether `tag` is the one any of `secrets` makes for `message`. */
+const tagMatches = (
+  secrets: LinkSecrets,
+  tag: string,
+  message: string,
+): boolean =>
+  linkSecretsOf(secrets).some((secret) =>
+    safeEqual(tag, tagFor(secret, message)),
+  )
+
 /**
- * Whether a donation code's tag matches a candidate's real id; `false` is a
- * forgery or a `publicId` collision with another donation.
+ * Whether a donation code's tag matches a candidate's real id, under
+ * Payload's current secret or one it keeps from before a rotation; `false`
+ * is a forgery or a `publicId` collision with another donation.
  */
 export const verifyDonationCode = (
-  secret: string,
+  secrets: LinkSecrets,
   tag: string,
   candidateDonationId: string,
-): boolean => safeEqual(tag, tagFor(secret, `donation:${candidateDonationId}`))
+): boolean => tagMatches(secrets, tag, `donation:${candidateDonationId}`)
 
 /** The annual letter's counterpart of `verifyDonationCode`. */
 export const verifyAnnualLetterCode = (
-  secret: string,
+  secrets: LinkSecrets,
   tag: string,
   candidateDonorId: string,
   year: number,
   entityId?: null | string,
 ): boolean =>
-  safeEqual(
-    tag,
-    tagFor(secret, annualMessage(candidateDonorId, year, entityId)),
-  )
+  tagMatches(secrets, tag, annualMessage(candidateDonorId, year, entityId))

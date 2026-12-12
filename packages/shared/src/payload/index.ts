@@ -10,7 +10,13 @@ export {
   type OptionsSource,
 } from './options-store'
 export { throwOnBulkErrors } from './bulk'
-export { createLinkKey, verifyLinkKey } from './link-key'
+export {
+  createLinkKey,
+  labelledHmac,
+  linkSecretsOf,
+  verifyLinkKey,
+  type LinkSecrets,
+} from './link-key'
 export { defaultLocaleOf, isSiteLocale, siteLocaleCodesOf } from './locales'
 export { lockRow, warnWithoutTransactions } from './lock-row'
 export { mergeTranslations } from './merge-translations'

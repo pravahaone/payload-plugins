@@ -6,6 +6,7 @@ import type {
   TypeWithID,
 } from 'payload'
 
+import { siteLocaleCodesOf } from './locales'
 import { sideEffectsDisabled } from './side-effects'
 
 /**
@@ -30,8 +31,7 @@ export const revalidateEveryLocale = (
   path: string,
 ): void => {
   if (!revalidate) return
-  const { localization } = req.payload.config
-  for (const locale of localization ? localization.localeCodes : ['en']) {
+  for (const locale of siteLocaleCodesOf(req.payload)) {
     revalidate.path(`/${locale}${path}`)
   }
 }

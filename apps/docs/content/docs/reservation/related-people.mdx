@@ -85,7 +85,10 @@ member who booked.
 `POST /api/{registrations,reservations}/:id/not-right` lets the linked guest report
 that the booking is not right. The addresses `notify.bookings` (for a
 registration) or `notify.stays` (for a stay) return are emailed, at most
-once a day for each person and booking, and the booking does not change.
+once a day for each person and booking, however many reports arrive at
+once: the last report is read and written under a lock on the booking's
+row. The booking does not change, except for the `updatedAt` that lock
+writes.
 
 ## The link and the account
 

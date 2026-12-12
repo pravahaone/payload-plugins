@@ -4,6 +4,7 @@ import {
   createToken,
   hashToken,
   verifyLinkKey,
+  type LinkSecrets,
 } from '@pravahaone/shared/payload'
 
 export { createToken, confirmationExpiry, hashToken }
@@ -14,15 +15,18 @@ const UNSUBSCRIBE_LINK = 'pravaha:subscription-unsubscribe:v1'
 export const unsubscribeToken = (secret: string, id: number | string) =>
   `${id}.${createLinkKey(secret, UNSUBSCRIBE_LINK, id)}`
 
-/** The subscriber id an unsubscribe token signs, or undefined when it is not one this server made. */
+/**
+ * The subscriber id an unsubscribe token signs, or undefined when it is not
+ * one this server made under Payload's current or a previous secret.
+ */
 export const subscriberOfUnsubscribeToken = (
-  secret: string,
+  secrets: LinkSecrets,
   token: string,
 ): string | undefined => {
   const dot = token.lastIndexOf('.')
   if (dot < 1) return undefined
   const id = token.slice(0, dot)
-  return verifyLinkKey(secret, UNSUBSCRIBE_LINK, id, token.slice(dot + 1))
+  return verifyLinkKey(secrets, UNSUBSCRIBE_LINK, id, token.slice(dot + 1))
     ? id
     : undefined
 }

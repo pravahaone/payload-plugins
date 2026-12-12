@@ -374,11 +374,19 @@ describe('the link to an account', () => {
 
   it('is never taken from a visitor', async () => {
     const ravi = await createMember('Ravi')
-    const placed = await requestPlace(null, await createEvent(), [
+    const event = await createEvent()
+    const placed = await requestPlace(null, event, [
       { account: ravi.id, ageGroup: 'adult', name: 'Ravi Rivera' },
     ])
     expect(placed.status).toBe(201)
-    expect(await linksOn('registrations', placed.body.id)).toEqual([null])
+    // A visitor's answer names nothing: the event's one registration is theirs.
+    const visitor = await payload.findOne({
+      collection: 'registrations',
+      depth: 0,
+      overrideAccess: true,
+      where: { event: { equals: event.id } },
+    })
+    expect(await linksOn('registrations', visitor!.id)).toEqual([null])
   })
 
   it('is set and cleared by staff in the panel', async () => {

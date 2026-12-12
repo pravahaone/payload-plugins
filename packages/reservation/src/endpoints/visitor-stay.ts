@@ -29,10 +29,7 @@ const resolveVisitorStay = async (
     overrideAccess: true,
     req,
   })) as null | Reservation
-  if (
-    !stay ||
-    !verifyStayLinkKey(req.payload.secret, stay.id, req.query?.key)
-  ) {
+  if (!stay || !verifyStayLinkKey(req.payload, stay.id, req.query?.key)) {
     throw refuse(
       404,
       'reservation.refusals.bookingNotFound',

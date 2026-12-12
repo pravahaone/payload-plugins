@@ -85,7 +85,6 @@ const whereAndWhen = async ({
       .findByID({
         collection: slug as typeof EVENTS_SLUG,
         depth: 0,
-        fallbackLocale: defaultLocaleOf(payload) as never,
         id: found,
         locale: locale as never,
         overrideAccess: true,

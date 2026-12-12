@@ -1,7 +1,5 @@
 import type { Payload, TypedLocale, Where } from 'payload'
 
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
-
 import { eventPlace } from '../lib/event-place'
 import type { CalendarEntry } from '../lib/ics'
 import { EVENTS_SLUG } from '../slugs'
@@ -15,20 +13,18 @@ import { placeZone } from './time-zone'
  * registration.
  */
 export const eventServer = (getPayload: () => Promise<Payload>) => {
-  const localeArgs = (payload: Payload, locale: string) => ({
-    fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
-    locale: locale as TypedLocale,
-  })
-
-  /** Published events with a session still to come, soonest first. */
+  /**
+   * Returns every published event with a session still to come, soonest
+   * first.
+   */
   const getUpcomingEvents = async (locale: string): Promise<Event[]> => {
     const payload = await getPayload()
     const result = await payload.find({
       collection: EVENTS_SLUG,
-      ...localeArgs(payload, locale),
+      locale: locale as TypedLocale,
       depth: 1,
       draft: false,
-      limit: 100,
+      limit: 0,
       overrideAccess: false,
       pagination: false,
       where: { 'sessions.endTime': { greater_than: new Date().toISOString() } },
@@ -49,7 +45,7 @@ export const eventServer = (getPayload: () => Promise<Payload>) => {
     const payload = await getPayload()
     const result = await payload.findOne({
       collection: EVENTS_SLUG,
-      ...localeArgs(payload, locale),
+      locale: locale as TypedLocale,
       depth: 1,
       draft: false,
       overrideAccess: false,
@@ -86,10 +82,10 @@ export const eventServer = (getPayload: () => Promise<Payload>) => {
     if (location) conditions.push({ 'location.slug': { equals: location } })
     const result = await payload.find({
       collection: EVENTS_SLUG,
-      ...localeArgs(payload, locale),
+      locale: locale as TypedLocale,
       depth: 1,
       draft: false,
-      limit: 500,
+      limit: 0,
       overrideAccess: false,
       pagination: false,
       sort: 'startTime',

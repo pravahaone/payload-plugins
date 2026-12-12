@@ -255,7 +255,6 @@ export const sendStayEmail = async ({
           collection: LOCATIONS_SLUG,
           id: locationId,
           depth: 0,
-          fallbackLocale: defaultLocaleOf(payload) as never,
           locale: locale as never,
           overrideAccess: true,
           req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),

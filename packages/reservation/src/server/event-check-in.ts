@@ -28,7 +28,7 @@ import {
 import { largestPartyAt } from './party'
 import { resolveTicketCode, verifyTicketLinkKey } from './ticket-code'
 import { eventTimeZone } from './time-zone'
-import { waiverTextFor } from './waiver'
+import { waiverFallbackOf, waiverTextFor } from './waiver'
 import { walletLinks } from './wallet/links'
 
 /**
@@ -134,10 +134,10 @@ export const checkInOf = async (
 ): Promise<CheckIn> => {
   const { payload, user } = req
   const locale = req.locale ?? defaultLocaleOf(payload)
-  const defaultLocale = defaultLocaleOf(payload)
+  const fallbackLocale = waiverFallbackOf(payload, locale)
   const ticket = parseTicketCode(code)
   const linked = Boolean(
-    key && ticket && verifyTicketLinkKey(payload.secret, code, key),
+    key && ticket && verifyTicketLinkKey(payload, code, key),
   )
   if (!user && !linked) throw new NotFound(req.t)
   const staff = Boolean(user) && checkInGuestsAnywhere(req)
@@ -148,7 +148,6 @@ export const checkInOf = async (
       .findByID({
         collection: EVENTS_SLUG,
         depth: 0,
-        fallbackLocale: defaultLocale as never,
         id: code,
         locale: locale as never,
         overrideAccess: true,
@@ -188,7 +187,6 @@ export const checkInOf = async (
   const registration = (await payload.findByID({
     collection: REGISTRATIONS_SLUG,
     depth: 1,
-    fallbackLocale: defaultLocale as never,
     id: found.id,
     locale: locale as never,
     overrideAccess: true,
@@ -202,7 +200,7 @@ export const checkInOf = async (
         checkInWindow: checkInWindowAt(payload, registration.event),
         confirmers: await whoCanConfirm(req, registration.event),
         currency: reservationOptions(payload).currency,
-        defaultLocale,
+        fallbackLocale,
         locale,
         mayOverrideCapacity: await overridesAt(req, registration.event),
         secret: payload.secret,
@@ -216,7 +214,7 @@ export const checkInOf = async (
     typeof registration.waiver?.snapshot === 'object'
       ? registration.waiver.snapshot
       : null
-  const wording = waiverTextFor(snapshot?.content, locale, defaultLocale)
+  const wording = waiverTextFor(snapshot?.content, locale, fallbackLocale)
   // The venue, read beside the registration: its name and its clock.
   const locationId =
     typeof registration.event === 'object' && registration.event
@@ -229,7 +227,6 @@ export const checkInOf = async (
           .findByID({
             collection: LOCATIONS_SLUG,
             depth: 0,
-            fallbackLocale: defaultLocale as never,
             id: locationId,
             locale: locale as never,
             overrideAccess: true,

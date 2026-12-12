@@ -32,13 +32,20 @@ export const ticketPath = (locale: string, code: string): string =>
 /** A ticket link's key (`ticketLinkKey`), opening that ticket without a session; never on the QR, which a camera roll keeps. */
 export const TICKET_LINK_PARAM = 'k'
 
-/** The ticket's path with the key a link sent to its guest carries. */
+/** A ticket's cancel key (`ticketCancelKey`), which only the guest's own mails carry; the view key never cancels. */
+export const TICKET_CANCEL_PARAM = 'c'
+
+/** The ticket's path with the key a link sent to its guest carries, and, in the guest's own mail, the cancel key. */
 export const ticketLinkPath = (
   locale: string,
   code: string,
   key: string,
+  cancelKey?: string,
 ): string =>
-  `${ticketPath(locale, code)}?${new URLSearchParams({ [TICKET_LINK_PARAM]: key })}`
+  `${ticketPath(locale, code)}?${new URLSearchParams({
+    [TICKET_LINK_PARAM]: key,
+    ...(cancelKey ? { [TICKET_CANCEL_PARAM]: cancelKey } : {}),
+  })}`
 
 /** The wallets a ticket may be added to. */
 export const WALLETS = ['apple', 'google'] as const

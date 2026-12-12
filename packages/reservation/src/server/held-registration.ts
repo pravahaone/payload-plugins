@@ -1,0 +1,54 @@
+import type { PayloadRequest } from 'payload'
+
+import {
+  sendRegistrationEmail,
+  type RegistrationEmailKind,
+} from '../email/registration'
+import { reservationOptions } from '../options'
+import { REGISTRATIONS_SLUG } from '../slugs'
+import type { Registration } from '../types'
+
+/** How long a registration's guest is left alone after being sent it again. */
+const ONE_A_DAY_MS = 24 * 60 * 60 * 1000
+
+/** The message that tells a registration's guest where it stands, by its status. */
+const KIND_OF: Partial<Record<Registration['status'], RegistrationEmailKind>> =
+  {
+    confirmed: 'confirmed',
+    pending: 'pending',
+    waitlisted: 'waitlisted',
+  }
+
+/**
+ * Mails a registration's guest the registration they hold, ticket
+ * included, at most once a day: what a visitor who names a registered
+ * address is told instead of an answer that says so. The limit is kept by
+ * the registration's id, never by the address.
+ */
+export const mailHeldRegistration = async (
+  req: PayloadRequest,
+  id: number | string,
+): Promise<void> => {
+  const { payload } = req
+  const waitKey = `reservation:held-registration:${id}`
+  const last = await payload.kv.get<{ at: number }>(waitKey)
+  if (last && Date.now() - last.at < ONE_A_DAY_MS) return
+  const registration = (await payload.findByID({
+    collection: REGISTRATIONS_SLUG,
+    depth: 1,
+    disableErrors: true,
+    id,
+    overrideAccess: true,
+    req,
+  })) as null | Registration
+  const kind = registration ? KIND_OF[registration.status] : undefined
+  if (!registration || !kind) return
+  await payload.kv.set(waitKey, { at: Date.now() })
+  await sendRegistrationEmail({
+    kind,
+    links: reservationOptions(payload).links,
+    payload,
+    req,
+    registration,
+  })
+}

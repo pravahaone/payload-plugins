@@ -8,7 +8,6 @@ import {
   idOf,
   siteCountryOf,
 } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import {
   reservationEmailMessages,
@@ -75,7 +74,6 @@ export const ticketPass = async ({
   const event = (await payload.findByID({
     collection: EVENTS_SLUG,
     depth: 0,
-    fallbackLocale: defaultLocaleOf(payload) as never,
     id: idOf(registration.event),
     locale: locale as never,
     overrideAccess: true,
@@ -87,7 +85,6 @@ export const ticketPass = async ({
         .findByID({
           collection: LOCATIONS_SLUG,
           depth: 0,
-          fallbackLocale: defaultLocaleOf(payload) as never,
           id: locationId,
           locale: locale as never,
           overrideAccess: true,

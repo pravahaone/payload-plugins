@@ -1,12 +1,15 @@
-import { createHmac, randomInt } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
   createLinkKey,
   derivePublicId,
+  labelledHmac,
+  linkSecretsOf,
   safeEqual,
   verifyLinkKey,
+  type LinkSecrets,
 } from '@pravahaone/shared/payload'
 
 import { parseTicketCode } from '../lib/ticket'
@@ -25,13 +28,9 @@ const TICKET_HMAC_INFO = 'pravaha:reservation-ticket:v1'
 /** Hex, uppercased, 40 bits: enough that guessing a valid tag is pointless. */
 const TAG_LENGTH = 10
 
-const deriveKey = (secret: string): Buffer =>
-  createHmac('sha256', secret).update(TICKET_HMAC_INFO).digest()
-
 const tagFor = (secret: string, registrationId: string): string =>
-  createHmac('sha256', deriveKey(secret))
-    .update(`registration:${registrationId}`)
-    .digest('hex')
+  labelledHmac(secret, TICKET_HMAC_INFO, `registration:${registrationId}`)
+    .toString('hex')
     .slice(0, TAG_LENGTH)
     .toUpperCase()
 
@@ -52,19 +51,72 @@ const TICKET_LINK = 'pravaha:reservation-ticket-link:v1'
 export const ticketLinkKey = (secret: string, code: string): string =>
   createLinkKey(secret, TICKET_LINK, code)
 
-/** Whether a link's key is the one this server makes for the code. */
+/**
+ * Whether a link's key is the one this server makes for the code, under
+ * Payload's current secret or one it keeps from before a rotation.
+ */
 export const verifyTicketLinkKey = (
-  secret: string,
+  secrets: LinkSecrets,
   code: string,
   key: string,
-): boolean => verifyLinkKey(secret, TICKET_LINK, code, key)
+): boolean => verifyLinkKey(secrets, TICKET_LINK, code, key)
 
-/** Whether a parsed code's tag is the one this server computes for a candidate registration. */
+/**
+ * A ticket's cancel key signs the code under a label of its own: the view
+ * key travels on a wallet pass that is made to be shared, and opens and
+ * pays, but never cancels.
+ */
+const TICKET_CANCEL = 'pravaha:reservation-ticket-cancel:v1'
+
+/** The key the guest's own mail carries to cancel this ticket. `secret` is the Payload instance's. */
+export const ticketCancelKey = (secret: string, code: string): string =>
+  createLinkKey(secret, TICKET_CANCEL, code)
+
+/**
+ * Whether a key is the registration's cancel key, under Payload's current
+ * secret or one it keeps from before a rotation.
+ */
+export const verifyRegistrationCancelKey = (
+  secrets: LinkSecrets,
+  registrationId: number | string,
+  key: string,
+): boolean =>
+  linkSecretsOf(secrets).some((secret) =>
+    verifyLinkKey(
+      secret,
+      TICKET_CANCEL,
+      computeTicketCode(secret, registrationId),
+      key,
+    ),
+  )
+
+/**
+ * Whether a link's key opens the registration: made over its ticket code
+ * under Payload's current secret or one it keeps from before a rotation.
+ */
+export const verifyRegistrationLinkKey = (
+  secrets: LinkSecrets,
+  registrationId: number | string,
+  key: string,
+): boolean =>
+  linkSecretsOf(secrets).some((secret) =>
+    verifyLinkKey(
+      secret,
+      TICKET_LINK,
+      computeTicketCode(secret, registrationId),
+      key,
+    ),
+  )
+
+/** Whether a parsed code's tag is one this server computes for a candidate registration, under any of its secrets. */
 const verifyTicketCode = (
-  secret: string,
+  secrets: LinkSecrets,
   tag: string,
   candidateRegistrationId: number | string,
-): boolean => safeEqual(tag, tagFor(secret, String(candidateRegistrationId)))
+): boolean =>
+  linkSecretsOf(secrets).some((secret) =>
+    safeEqual(tag, tagFor(secret, String(candidateRegistrationId))),
+  )
 
 /**
  * The registration whose real id recomputes the code's tag, among those with
@@ -88,7 +140,7 @@ export const resolveTicketCode = async (
   })
   return (
     (candidates.docs as Registration[]).find((candidate) =>
-      verifyTicketCode(payload.secret, parsed.tag, candidate.id),
+      verifyTicketCode(payload, parsed.tag, candidate.id),
     ) ?? null
   )
 }

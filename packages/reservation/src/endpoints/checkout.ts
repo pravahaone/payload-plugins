@@ -13,7 +13,7 @@ import { manageBookings } from '../access/predicates'
 import { reservationOptions } from '../options'
 import { createBookingCheckout } from '../server/checkout'
 import { valueOfStay } from '../server/stay-value'
-import { computeTicketCode, verifyTicketLinkKey } from '../server/ticket-code'
+import { verifyRegistrationLinkKey } from '../server/ticket-code'
 import { EVENTS_SLUG, RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Reservation, Registration, User } from '../types'
 
@@ -58,29 +58,21 @@ const checkoutEndpoint = (
         'reservation.refusals.bookingNotFound',
         'Booking not found.',
       )
-    const ownerId =
-      typeof booking.customer === 'object' && booking.customer
-        ? booking.customer.id
-        : booking.customer
-    // A visitor's registration is opened for payment by its ticket's link,
-    // which only its address was sent, and still is once an account has
-    // claimed it: the key proves the mail was received. Its owner, signed in, pays as the account.
+    const ownerId = idOf(booking.customer)
+    // The ticket's link key proves its email was received, so it opens a
+    // visitor's registration for payment, also after an account claimed it.
     const ownedByCaller =
       Boolean(ownerId) && String(ownerId) === String(req.user?.id)
     const visitor =
       !ownedByCaller &&
       collection === REGISTRATIONS_SLUG &&
       typeof body?.key === 'string' &&
-      verifyTicketLinkKey(
-        req.payload.secret,
-        computeTicketCode(req.payload.secret, booking.id),
-        body.key,
-      )
+      verifyRegistrationLinkKey(req.payload, booking.id, body.key)
     const user = visitor
       ? null
       : requireUser(req, 'reservation.refusals.signInRequired')
     if (!ownerId && !visitor) {
-      // server-string: a record staff must repair; the page shows its own failure sentence
+      // server-string: a record staff must repair; the page shows its own text
       throw new APIError('This booking has no owner.', 400)
     }
     if (user && String(ownerId) !== String(user.id) && !manageBookings(req)) {

@@ -41,7 +41,7 @@ import {
 import { staffToTell } from './staff-to-tell'
 import { computeTicketCode, resolveTicketCode } from './ticket-code'
 import { eventTimeZone } from './time-zone'
-import { waiverTextFor } from './waiver'
+import { waiverFallbackOf, waiverTextFor } from './waiver'
 
 const userName = (user: unknown): string =>
   typeof user === 'object' && user
@@ -79,7 +79,7 @@ export const checkInRegistration = (
   registration: Registration,
   {
     currency,
-    defaultLocale,
+    fallbackLocale,
     locale,
     now = new Date(),
     secret,
@@ -93,7 +93,11 @@ export const checkInRegistration = (
     checkInWindow?: number
     /** The plugin's currency, for a registration whose money names none. */
     currency: string
-    defaultLocale: string
+    /**
+     * The language `locale` falls back to (`waiverFallbackOf`), for the
+     * waiver's wording.
+     */
+    fallbackLocale: string
     locale: string
     /** The moment the desk works at, for which session is now. */
     now?: Date
@@ -116,7 +120,7 @@ export const checkInRegistration = (
     typeof registration.waiver?.snapshot === 'object'
       ? registration.waiver.snapshot
       : null
-  const wording = waiverTextFor(snapshot?.content, locale, defaultLocale)
+  const wording = waiverTextFor(snapshot?.content, locale, fallbackLocale)
   const sessions = sessionsOf(registration.sessions, checkInWindow)
   return {
     asOf: now.toISOString(),
@@ -296,7 +300,6 @@ export const checkInAnswer = async (
   const registration = (await req.payload.findByID({
     collection: REGISTRATIONS_SLUG,
     depth: 1,
-    fallbackLocale: defaultLocale as TypedLocale,
     id,
     locale: locale as TypedLocale,
     overrideAccess: true,
@@ -304,7 +307,7 @@ export const checkInAnswer = async (
   })) as Registration
   return checkInRegistration(registration, {
     currency: reservationOptions(req.payload).currency,
-    defaultLocale,
+    fallbackLocale: waiverFallbackOf(req.payload, locale),
     locale,
     secret: req.payload.secret,
     stay: await stayCheckInOf(req.payload, registration, { locale, req }),

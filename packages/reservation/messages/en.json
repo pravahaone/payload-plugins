@@ -515,11 +515,7 @@
         "chooseSessions": "Choose at least one session.",
         "captcha": "Complete the check before registering.",
         "failed": "Could not register. Please try again.",
-        "placed": {
-          "confirmed": "You're registered. Your ticket is on its way to {email}.",
-          "pending": "Registration received. Your place is confirmed by one of us, or when your payment arrives; how to pay is in the email on its way to {email}.",
-          "waitlisted": "A session is full — you're on the waitlist, and will hear at {email} if a place opens up."
-        }
+        "sent": "We sent the details to {email}: your ticket, or your place on the waitlist, and how to pay where payment is due."
       }
     },
     "refusals": {

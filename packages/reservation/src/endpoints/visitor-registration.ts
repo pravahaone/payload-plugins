@@ -4,18 +4,21 @@ import type { Endpoint } from 'payload'
 import { refuse } from '@pravahaone/shared/payload'
 
 import { BY_BOOKING_LINK } from '../hooks/enforce-cancellation-window'
-import { computeTicketCode, verifyTicketLinkKey } from '../server/ticket-code'
+import { verifyRegistrationCancelKey } from '../server/ticket-code'
 import { REGISTRATIONS_SLUG } from '../slugs'
 import type { Registration } from '../types'
 
 /**
- * `POST /api/registrations/:id/cancel?key=`: a visitor cancels their registration
- * from its ticket, opened by the key its mails carry (`?k=` on the
- * ticket's link), which still opens it once an account has claimed it: the
- * key proves the mail was received. Held to the window a member is
- * (`BY_BOOKING_LINK`), as a stay cancelled by its link is; the guest and
- * staff are told as for any cancellation. Anything else is not found, which
- * tells nothing. Answers the registration's id and status.
+ * The `POST /api/registrations/:id/cancel?key=` endpoint, where a visitor
+ * cancels their registration from its ticket with the cancel key only the
+ * guest's own emails carry (`?c=` on the ticket's link). The key proves the
+ * email was received, so it works also after an account claimed the
+ * registration; the view key, which a shared wallet pass carries, does not
+ * cancel. Answers the registration's id and status.
+ *
+ * It is held to a member's self-service window (`BY_BOOKING_LINK`), and the
+ * guest and staff are told as for any cancellation. Any other request answers
+ * 404, which reveals nothing.
  */
 export const cancelVisitorRegistrationEndpoint: Endpoint = {
   method: 'post',
@@ -38,11 +41,7 @@ export const cancelVisitorRegistrationEndpoint: Endpoint = {
     if (
       !registration ||
       typeof key !== 'string' ||
-      !verifyTicketLinkKey(
-        req.payload.secret,
-        computeTicketCode(req.payload.secret, registration.id),
-        key,
-      )
+      !verifyRegistrationCancelKey(req.payload, registration.id, key)
     ) {
       throw refuse(
         404,

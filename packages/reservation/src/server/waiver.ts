@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
-import { isolateObjectProperty } from 'payload'
-import type { PayloadRequest } from 'payload'
+import { isolateObjectProperty, sanitizeFallbackLocale } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
 import { refuse } from '@pravahaone/shared/payload'
@@ -40,8 +40,8 @@ const waiverHashOf = (content: WaiverContent): string => {
 /**
  * A legal document's current published wording in every site locale it
  * has text for, ready to freeze. A locale the document has no text for is
- * left out, and the reader falls back to the default language, which the
- * acceptance's own `locale` records.
+ * left out, and its reader is shown the language it falls back to
+ * (`waiverTextFor`); the acceptance's own `locale` records the reader's.
  */
 export const readWaiverContent = async (
   req: PayloadRequest,
@@ -344,17 +344,43 @@ export const eventWaiverFrozen = async (
   eventId: number | string,
 ): Promise<boolean> => Boolean(await eventWaiverSnapshot(req, eventId))
 
-/** The wording to show a reader: their locale's, else the default's, else any. */
+/**
+ * Returns the language a reader in `locale` falls back to for a waiver's
+ * wording, by the app's own rule (`sanitizeFallbackLocale`): the locale's
+ * `fallbackLocale`, else the default language. The default language too
+ * where the app turns fallback off, since an accepted waiver always has
+ * words to show.
+ */
+export const waiverFallbackOf = (
+  payload: Pick<Payload, 'config'>,
+  locale: string,
+): string => {
+  const { localization } = payload.config
+  if (!localization) return locale
+  // Left out, the fallback is the app's own, as on a Local API read.
+  const fallback = sanitizeFallbackLocale({
+    fallbackLocale: undefined as never,
+    locale,
+    localization,
+  })
+  const first = Array.isArray(fallback) ? fallback[0] : fallback
+  return typeof first === 'string' ? first : localization.defaultLocale
+}
+
+/**
+ * Returns the wording to show a reader: their locale's, else that of the
+ * language theirs falls back to (`waiverFallbackOf`), else any.
+ */
 export const waiverTextFor = (
   content: unknown,
   locale: string,
-  defaultLocale: string,
+  fallbackLocale: string,
 ): null | WaiverText => {
   if (!content || typeof content !== 'object') return null
   const byLocale = content as WaiverContent
   return (
     byLocale[locale] ??
-    byLocale[defaultLocale] ??
+    byLocale[fallbackLocale] ??
     Object.values(byLocale)[0] ??
     null
   )

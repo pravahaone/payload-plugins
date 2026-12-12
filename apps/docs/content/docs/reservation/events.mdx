@@ -75,9 +75,34 @@ A visitor without an account registers the same way. They add `guest`
 action `register`. Without `captcha.verify`, there is no check.
 
 The registration belongs to that email address, one per address and event.
-The visitor's emails carry a link to their ticket. With the link's key they
-can pay (`POST /api/registrations/:id/checkout`) and cancel
-(`POST /api/registrations/:id/cancel?key=`), within the same deadline as a member.
+A visitor is answered `{ sent: true }` whatever the address, so the answer
+never tells whether an address is registered: an address that holds a
+registration already is mailed it again, at most once a day, and nothing
+new is placed. Whether the visitor is registered, waitlisted or owes a
+payment is in the mail. That mail is made after the answer, through
+`mail.afterResponse` as below, under a lock on the registration's row:
+requests for one registration made at once take turns, and only the
+first mails it.
+
+Where a bed is asked for, whether a room is free is decided before the
+address is looked up, so every address is refused alike with 409
+`reservation.refusals.noRoom`, a registered one included. On an event with
+no bed to book (the app has no `stays`, the event's `lodging.offer` is
+`none`, or the event has no location), the registration is placed after
+the answer, through `mail.afterResponse`, and its mail is sent from there;
+without `mail.afterResponse`, it is placed before the answer.
+
+A visitor's Stripe page for a registration paid now is made after the
+answer is sent, through the messaging plugin's `mail.afterResponse`.
+Without `mail.afterResponse`, the page is made before the answer. If
+Stripe fails, the failure is logged and the seat is released.
+
+The visitor's emails carry a link to their ticket. With the link's key
+(`k`) they can open it and pay (`POST /api/registrations/:id/checkout`). Their own
+emails also carry a cancel key (`c`) for
+`POST /api/registrations/:id/cancel?key=`, within the same deadline as a member. A
+wallet pass carries the first key only, so whoever is handed a pass cannot
+cancel the booking.
 
 ## Move people off the waitlist
 

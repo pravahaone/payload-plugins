@@ -189,6 +189,10 @@ const request = (over: Record<string, unknown> = {}): PayloadRequest => {
         const doc = byId(collection, id)
         return doc ? { ...doc } : null
       },
+      // The secret in use first, then one kept from before a rotation.
+      encryptionKeyring: {
+        all: [{ legacyKey: SECRET }, { legacyKey: 'a secret before' }],
+      },
       logger: { error: logged },
       secret: SECRET,
       update: async ({
@@ -661,6 +665,23 @@ describe('a receipt sent by staff', () => {
       throw fault
     }
     await expect(sendReceiptEndpoint.handler(req)).rejects.toBe(fault)
+  })
+})
+
+describe('a code issued before the secret was rotated', () => {
+  it('still verifies a receipt and a letter', async () => {
+    expect(
+      await verify(computeDonationVerificationCode('a secret before', '1')),
+    ).toMatchObject({ valid: true })
+    expect(
+      await verify(
+        computeAnnualLetterVerificationCode(
+          'a secret before',
+          String(DONOR),
+          2026,
+        ),
+      ),
+    ).toMatchObject({ valid: true })
   })
 })
 

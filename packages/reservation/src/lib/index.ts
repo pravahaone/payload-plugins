@@ -28,6 +28,7 @@ export {
   REGISTRATIONS_PATH,
   scanPath,
   STAYS_SEGMENT,
+  TICKET_CANCEL_PARAM,
   TICKET_LINK_PARAM,
   ticketLinkPath,
   ticketPath,

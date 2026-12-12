@@ -26,7 +26,6 @@ import {
   idOf,
   siteCountryOf,
 } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
 
 import { eventPlace } from '../lib/event-place'
 import { icsEvent } from '../lib/ics'
@@ -40,9 +39,13 @@ import {
 import { currencyOf, type RegistrationLinks } from '../options'
 import { bookerOf, type Booker } from '../server/booker'
 import { guestLocale } from '../server/guest-locale'
-import { computeTicketCode, ticketLinkKey } from '../server/ticket-code'
+import {
+  computeTicketCode,
+  ticketCancelKey,
+  ticketLinkKey,
+} from '../server/ticket-code'
 import { placeZone } from '../server/time-zone'
-import { waiverTextFor } from '../server/waiver'
+import { waiverFallbackOf, waiverTextFor } from '../server/waiver'
 import { walletBadge } from '../server/wallet/badges'
 import { walletLinks } from '../server/wallet/links'
 import { EVENTS_SLUG, WAIVER_SNAPSHOTS_SLUG } from '../slugs'
@@ -341,7 +344,6 @@ export const sendRegistrationEmail = async ({
     collection: EVENTS_SLUG,
     id: idOf(registration.event),
     depth: 1,
-    fallbackLocale: defaultLocaleOf(payload) as never,
     locale: locale as never,
     overrideAccess: true,
     req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
@@ -476,8 +478,14 @@ export const sendRegistrationEmail = async ({
 
   const code = computeTicketCode(payload.secret, registration.id)
   // The ticket's link carries its key, so a guest with no account, or a
-  // member on a phone that is not signed in, opens it from the message.
-  const url = `${payload.config.serverURL}${ticketLinkPath(locale, code, ticketLinkKey(payload.secret, code))}`
+  // member not signed in, opens it from the email. A visitor's link also
+  // carries the cancel key; a member cancels from the account.
+  const url = `${payload.config.serverURL}${ticketLinkPath(
+    locale,
+    code,
+    ticketLinkKey(payload.secret, code),
+    booker === 'visitor' ? ticketCancelKey(payload.secret, code) : undefined,
+  )}`
   const offered = walletLinks(payload, code)
   const ticket: null | Ticket = WITH_TICKET.includes(kind)
     ? {
@@ -520,7 +528,7 @@ export const sendRegistrationEmail = async ({
     const wording = waiverTextFor(
       snapshot?.content,
       locale,
-      defaultLocaleOf(payload),
+      waiverFallbackOf(payload, locale),
     )
     if (wording) waiver = { title: wording.title, url: `${url}#waiver` }
   }

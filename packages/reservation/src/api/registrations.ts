@@ -198,7 +198,10 @@ export const reportNotRight = (
 ): Promise<Outcome<{ reported: true }>> =>
   send(`/${collection}/${id}/not-right`, 'POST')
 
-/** Ask for a place at an event; a visitor answers the page's challenge with `captchaToken`. */
+/**
+ * Ask for a place at an event; a visitor answers the page's challenge with
+ * `captchaToken`, and is answered `{ sent: true }` alone, the rest by mail.
+ */
 export const requestRegistration = (
   request: RegistrationRequest,
   { captchaToken }: { captchaToken?: null | string } = {},
@@ -214,7 +217,7 @@ export const cancelRegistration = (
 ): Promise<Outcome<RegistrationRow>> =>
   send(`${base}/${id}`, 'PATCH', { status: 'cancelled' })
 
-/** Cancel a visitor's registration by its ticket link's key, within the self-service window. */
+/** Cancel a visitor's registration by the cancel key its guest's mail carries, within the self-service window. */
 export const cancelVisitorRegistration = (
   id: number | string,
   key: string,
