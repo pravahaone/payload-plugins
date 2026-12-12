@@ -1,14 +1,24 @@
-import { createHash } from 'node:crypto'
-
 import type { Payload, TaskConfig } from 'payload'
 
 import { bylineNames, formatByline } from '@pravahaone/payload-content/lib'
+import { idOf } from '@pravahaone/shared'
 import { publishedWhere } from '@pravahaone/shared/payload'
 
-import { buildEpub, type EpubChapter, type EpubImage } from '../epub/build'
+import {
+  buildEpub,
+  chapterFile,
+  type EpubChapter,
+  type EpubImage,
+} from '../epub/build'
 import { richTextToXhtml, type EmbeddedImage } from '../epub/html'
-import { entryTree, type EntryNode } from '../lib/tree'
-import { epubLocalesOf } from '../options'
+import { extractHeadings } from '../lib/headings'
+import {
+  entryNumbers,
+  entryTree,
+  flattenTree,
+  type EntryNode,
+} from '../lib/tree'
+import { epubLocalesOf, numberedKind, publicationOptions } from '../options'
 import { ENTRIES_SLUG, FILES_SLUG, PUBLICATIONS_SLUG } from '../slugs'
 import type { Publication, PublicationEntry, PublicationFile } from '../types'
 
@@ -23,20 +33,30 @@ type MediaLike = {
   id: number | string
   mimeType?: null | string
   url?: null | string
+  variants?: null | Record<string, null | { url?: null | string } | undefined>
 }
+
+/** How long one image may take to download before the ePub leaves it out. */
+const IMAGE_TIMEOUT_MS = 15_000
 
 const isMedia = (value: unknown): value is MediaLike =>
   Boolean(value) && typeof value === 'object' && 'id' in (value as object)
 
-/** The bytes of an uploaded image, from wherever the site serves it. */
-const fetchImage = async (
+/**
+ * Fetches an uploaded image's bytes from the app's URL: its `large` variant
+ * where the upload collection makes one, else the original. Returns nothing
+ * on an error or once `IMAGE_TIMEOUT_MS` has passed.
+ */
+export const fetchImage = async (
   payload: Payload,
   media: MediaLike,
 ): Promise<Uint8Array | undefined> => {
-  if (!media.url) return undefined
+  const url = media.variants?.large?.url ?? media.url
+  if (!url) return undefined
   try {
     const response = await fetch(
-      new URL(media.url, payload.config.serverURL).toString(),
+      new URL(url, payload.config.serverURL).toString(),
+      { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) },
     )
     if (!response.ok) return undefined
     return new Uint8Array(await response.arrayBuffer())
@@ -48,14 +68,14 @@ const fetchImage = async (
 /**
  * The images an ePub embeds, collected as the chapters are rendered so each
  * upload is fetched once however many entries use it. An image that cannot
- * be fetched is left out of the book; the entry's text stands on its own.
+ * be fetched is left out; the entry's text is kept.
  */
 class Images {
   private readonly byId = new Map<string, EmbeddedImage | undefined>()
   readonly files: EpubImage[] = []
   private readonly pending: Promise<void>[] = []
 
-  /** Payload, whose site the images are fetched from. */
+  /** Payload, whose `serverURL` relative image URLs are fetched from. */
   constructor(private readonly payload: Payload) {}
 
   resolve(upload: Record<string, unknown>): EmbeddedImage | undefined {
@@ -83,7 +103,10 @@ class Images {
     return this.byId.get(key)
   }
 
-  /** The hrefs that resolved to bytes; a chapter's reference to any other is dropped. */
+  /**
+   * Waits for every fetch and returns the hrefs that got bytes; the caller
+   * drops a chapter's reference to any other.
+   */
   async settle(): Promise<Set<string>> {
     await Promise.all(this.pending)
     return new Set(this.files.map((file) => file.href))
@@ -96,46 +119,39 @@ const stripMissingImages = (body: string, present: Set<string>): string =>
     (match, href: string) => (present.has(href) ? match : ''),
   )
 
-/** A digest of what the book was made from, to tell a regeneration from a repeat. */
-const contentHashOf = (
-  publication: { updatedAt?: string },
-  entries: readonly PublicationEntry[],
-): string =>
-  createHash('sha256')
-    .update(
-      JSON.stringify([
-        publication.updatedAt,
-        entries.map((entry) => [entry.id, entry.path, entry.updatedAt]),
-      ]),
-    )
-    .digest('hex')
-
 const chaptersOf = (
   nodes: readonly EntryNode[],
   depth: number,
   images: Images,
   locale: string,
+  href: (doc: { relationTo?: string; value?: unknown }) => string | undefined,
+  numbers: ReadonlyMap<string, string>,
 ): EpubChapter[] =>
   nodes.flatMap((node) => [
     {
       body: richTextToXhtml(node.entry.body, {
+        href,
         image: (upload) => images.resolve(upload),
       }),
       byline: formatByline(node.entry, locale) || undefined,
       depth,
       id: String(node.entry.id),
-      title: node.entry.title,
+      sections: extractHeadings(node.entry.body)
+        .filter((heading) => heading.level === 2)
+        .map(({ id, text }) => ({ id, title: text })),
+      title: [numbers.get(String(node.entry.id)), node.entry.title]
+        .filter(Boolean)
+        .join(' '),
     },
-    ...chaptersOf(node.children, depth + 1, images, locale),
+    ...chaptersOf(node.children, depth + 1, images, locale, href, numbers),
   ])
 
 /**
- * Generates one language's ePub of a publication from its published
- * entries and stores it as a file of the publication. Queued when the
- * publication publishes and when one of its entries does; a run whose
- * entries have not changed since the stored file was made only clears the
- * stale flag. The previous file of the same language is deleted once the
- * new one is stored, so a reader never finds no download between the two.
+ * The `publicationGenerateEpub` task, which builds one locale's ePub of a
+ * publication from its published entries and stores it in
+ * `publication-files`, with the time its entries were read. The previous
+ * file of that locale is deleted only once the new one is stored, so the
+ * download never goes missing in between.
  */
 export const generateEpubTask: TaskConfig<{
   input: GenerateEpubInput
@@ -163,14 +179,14 @@ export const generateEpubTask: TaskConfig<{
   },
   /*
     No `req` on any call below. The jobs of one run share the runner's
-    request, and the local API keeps a create's `file` and `data` on the
-    request while it works, so two generations passing the same `req` wrote
-    each other's bytes under each other's name. Without it every call gets
-    a request of its own.
+    request, and the Local API keeps a create's `file` and `data` on the
+    request while it works, so two generations given the same `req` would
+    store each other's bytes under each other's name. Without it every call
+    gets a request of its own.
   */
   handler: async ({ input, req: { payload } }) => {
     const { locale, publicationId } = input
-    // Read as the module's type: a site with no generated types gets the
+    // Cast to the plugin's type: an app with no generated types gets the
     // fallback rather than Payload's untyped document.
     const publication = (await payload.findByID({
       collection: PUBLICATIONS_SLUG,
@@ -179,15 +195,18 @@ export const generateEpubTask: TaskConfig<{
       locale: locale as never,
       overrideAccess: true,
     })) as Publication
-    // Nothing for a draft, a digitized edition, or a kind and language the
-    // site's `epub` option leaves out: the option may have changed since
-    // the job was queued.
+    // Nothing for a draft, a digitized publication, or a kind and locale the
+    // `epub` option leaves out: the option may have changed since the job
+    // was queued.
     if (!epubLocalesOf(payload, publication).includes(locale)) {
       return {
         output: { fileId: null, reason: 'not generated for this publication' },
       }
     }
 
+    // Before the entries are read: a change made while the book is built
+    // leaves it out of date.
+    const builtFrom = new Date().toISOString()
     const entries = (
       await payload.find({
         collection: ENTRIES_SLUG,
@@ -200,15 +219,14 @@ export const generateEpubTask: TaskConfig<{
           ],
         },
         depth: 1,
-        limit: 1000,
+        limit: 0,
         locale: locale as never,
         pagination: false,
         overrideAccess: true,
-        sort: '_order',
+        sort: ['_order', 'createdAt'],
       })
     ).docs as PublicationEntry[]
 
-    const contentHash = contentHashOf(publication, entries)
     const previous = await payload.find({
       collection: FILES_SLUG,
       where: {
@@ -219,25 +237,33 @@ export const generateEpubTask: TaskConfig<{
         ],
       },
       depth: 0,
-      limit: 10,
+      limit: 0,
       pagination: false,
       overrideAccess: true,
     })
     const files = previous.docs as PublicationFile[]
-    const current = files.find((file) => file.contentHash === contentHash)
-    if (current) {
-      await markGenerated(
-        payload,
-        publicationId,
-        publication.epubGeneratedAt ?? undefined,
-      )
-      return { output: { fileId: String(current.id), reason: 'unchanged' } }
-    }
-
     const images = new Images(payload)
     const cover = isMedia(publication.cover) ? publication.cover : undefined
     const coverBytes = cover ? await fetchImage(payload, cover) : undefined
-    const chapters = chaptersOf(entryTree(entries), 0, images, locale)
+    const tree = entryTree(entries)
+    // A link to an entry of the book goes to its chapter's file.
+    const chapterFiles = new Map(
+      flattenTree(tree).map(({ entry }, index) => [
+        String(entry.id),
+        chapterFile(index),
+      ]),
+    )
+    const chapters = chaptersOf(
+      tree,
+      0,
+      images,
+      locale,
+      (doc) =>
+        doc.relationTo === ENTRIES_SLUG
+          ? chapterFiles.get(String(idOf(doc.value as never)))
+          : undefined,
+      numberedKind(payload, publication.kind) ? entryNumbers(tree) : new Map(),
+    )
     const present = await images.settle()
     for (const chapter of chapters)
       chapter.body = stripMissingImages(chapter.body, present)
@@ -255,7 +281,9 @@ export const generateEpubTask: TaskConfig<{
             }
           : undefined,
       description: publication.meta?.description ?? undefined,
-      identifier: `urn:pravaha:publication:${publication.id}:${locale}`,
+      // Built from the app's URL and the publication's id, so a change of
+      // slug keeps it.
+      identifier: `${new URL(publicationOptions(payload).basePath, payload.config.serverURL || 'http://localhost').toString()}/${String(publication.id)}/${locale}`,
       images: images.files,
       language: locale,
       modified: new Date(),
@@ -265,8 +293,7 @@ export const generateEpubTask: TaskConfig<{
     const created = await payload.create({
       collection: FILES_SLUG,
       data: {
-        access: publication.access,
-        contentHash,
+        builtFrom,
         kind: 'epub',
         locale,
         publication: publication.id,
@@ -287,24 +314,19 @@ export const generateEpubTask: TaskConfig<{
         overrideAccess: true,
       })
     }
-    await markGenerated(payload, publicationId, new Date().toISOString())
+    await markGenerated(payload, publicationId)
     return { output: { fileId: String(created.id) } }
   },
 }
 
-const markGenerated = (
-  payload: Payload,
-  publicationId: string,
-  epubGeneratedAt: string | undefined,
-) =>
-  payload.update({
+/**
+ * Stamps `epubGeneratedAt` on the publication's stored row through the
+ * adapter, which leaves an editor's pending draft alone.
+ */
+const markGenerated = (payload: Payload, publicationId: string) =>
+  payload.db.updateOne({
     collection: PUBLICATIONS_SLUG,
+    data: { epubGeneratedAt: new Date().toISOString() },
     id: publicationId,
-    data: {
-      epubGeneratedAt: epubGeneratedAt ?? new Date().toISOString(),
-      epubStale: false,
-    },
-    context: { publicationSkip: true },
-    depth: 0,
-    overrideAccess: true,
+    returning: false,
   })

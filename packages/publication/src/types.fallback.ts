@@ -51,7 +51,7 @@ export interface PublicationUntyped {
   authors?: (number | string | UntypedDocument)[] | null
   provenance: 'authored' | 'digitized'
   original?: (number | string | null) | PublicationFileUntyped
-  epubStale?: boolean | null
+  epubChangedAt?: string | null
   epubGeneratedAt?: string | null
   meta?: {
     title?: string | null
@@ -129,7 +129,7 @@ export interface PublicationFileUntyped {
   publication: number | string | PublicationUntyped
   kind: 'epub' | 'original'
   locale?: string | null
-  contentHash?: string | null
+  builtFrom?: string | null
   access?: ('public' | 'member' | 'restricted') | null
   createdBy?: {
     relationTo: 'users'

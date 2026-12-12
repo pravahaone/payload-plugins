@@ -33,10 +33,12 @@ export const enTranslations = {
       'Shown on the landing page and as the ePub cover.',
     'publications.deleteRefused':
       'This publication still has files ({{count}}), which cannot be kept without it. Delete its files first.',
+    'publications.deleteRefusedEntries':
+      'This publication still has entries ({{count}}), which cannot be kept without it. Delete or move its entries first.',
     'publications.editionDescription':
       'The edition as readers know it: "2026", "Spring 2026".',
-    'publications.epubStaleDescription':
-      'Set when an entry changed after the ePub was generated; the download is withheld until the next generation.',
+    'publications.epubChangedAtDescription':
+      'When an entry last changed. An ePub generated from entries read before this time is withheld until the next generation.',
     'publications.originalDescription':
       'The printed edition, offered as the download in place of a generated ePub.',
     'publications.provenanceAuthored': 'Authored here',
@@ -73,8 +75,8 @@ export const enTranslations = {
       'A feature that runs across issues or volumes, so a reader who finds one part finds the rest.',
     'files.collectionDescription':
       'The downloads of a publication. Generated ePubs are written by the platform; an original edition is uploaded here and named on the publication.',
-    'files.contentHashDescription':
-      'A digest of the entries the ePub was generated from.',
+    'files.builtFromDescription':
+      'When the entries this ePub was generated from were read.',
     'files.kindEpub': 'Generated ePub',
     'files.kindOriginal': 'Original edition',
     'files.localeDescription': 'The language the generated ePub is in.',

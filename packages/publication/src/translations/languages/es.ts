@@ -28,10 +28,12 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Se muestra en la página de presentación y como portada del ePub.',
     'publications.deleteRefused':
       'Esta publicación aún tiene archivos ({{count}}), que no pueden conservarse sin ella. Elimine antes sus archivos.',
+    'publications.deleteRefusedEntries':
+      'Esta publicación aún tiene entradas ({{count}}), que no pueden conservarse sin ella. Elimine o mueva antes sus entradas.',
     'publications.editionDescription':
       'La edición tal como la conocen los lectores: “2026”, “Primavera de 2026”.',
-    'publications.epubStaleDescription':
-      'Se marca cuando una entrada cambió después de generarse el ePub; la descarga queda retenida hasta la siguiente generación.',
+    'publications.epubChangedAtDescription':
+      'Cuándo cambió una entrada por última vez. Un ePub generado a partir de entradas leídas antes de esta hora queda retenido hasta la siguiente generación.',
     'publications.originalDescription':
       'La edición impresa, que se ofrece como descarga en lugar de un ePub generado.',
     'publications.provenanceAuthored': 'Escrita aquí',
@@ -69,8 +71,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Una sección que continúa a lo largo de varios números o volúmenes, para que el lector que encuentra una parte encuentre las demás.',
     'files.collectionDescription':
       'Las descargas de una publicación. Los ePub generados los escribe la plataforma; una edición original se sube aquí y se indica en la publicación.',
-    'files.contentHashDescription':
-      'Una huella de las entradas a partir de las que se generó el ePub.',
+    'files.builtFromDescription':
+      'Cuándo se leyeron las entradas a partir de las que se generó este ePub.',
     'files.kindEpub': 'ePub generado',
     'files.kindOriginal': 'Edición original',
     'files.localeDescription': 'El idioma del ePub generado.',

@@ -1,4 +1,4 @@
-import { headingAnchors } from '@pravahaone/payload-content/lib'
+import { headingAnchors, headingText } from '@pravahaone/payload-content/lib'
 
 /** A heading of an entry's body, for the in-page table of contents. */
 export type Heading = { id: string; level: number; text: string }
@@ -12,11 +12,6 @@ type Node = {
 
 const isHeading = (node: Node): node is Node & { tag: string } =>
   node.type === 'heading' && typeof node.tag === 'string'
-
-const textOf = (node: Node): string =>
-  typeof node.text === 'string'
-    ? node.text
-    : (node.children ?? []).map(textOf).join('')
 
 const walk = (node: Node, visit: (node: Node) => void) => {
   visit(node)
@@ -37,7 +32,7 @@ export const extractHeadings = (value: unknown): Heading[] => {
   const found: Heading[] = []
   walk(root, (node) => {
     if (!isHeading(node)) return
-    const text = textOf(node).trim()
+    const text = headingText(node)
     if (!text) return
     found.push({
       id: anchorOf(text),

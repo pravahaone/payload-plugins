@@ -24,7 +24,11 @@ import {
   readByAccess,
 } from '../access'
 import { copyAccess } from '../hooks/copy-access'
-import { markPublicationStale } from '../hooks/entries'
+import {
+  markPublicationStale,
+  markPublicationStaleOnDelete,
+  rememberStoredEntry,
+} from '../hooks/entries'
 import type { ResolvedPublicationOptions } from '../options'
 import { ENTRIES_SLUG, PUBLICATIONS_SLUG, SERIES_SLUG } from '../slugs'
 import { groupLabel, tr } from '../translations/labels'
@@ -78,6 +82,7 @@ export const entries = ({
   hooks: {
     beforeValidate: [deriveSlug],
     beforeChange: [
+      rememberStoredEntry,
       copyAccess,
       storePath({
         collection: ENTRIES_SLUG,
@@ -91,6 +96,7 @@ export const entries = ({
       repathChildren({ collection: ENTRIES_SLUG }),
       markPublicationStale,
     ],
+    afterDelete: [markPublicationStaleOnDelete],
     beforeDelete: [refuseWhileItHasChildren(ENTRIES_SLUG)],
   },
   indexes: [{ fields: ['publication', 'path'], unique: true }],

@@ -15,3 +15,4 @@ export {
   readSeries,
   readSeriesParts,
 } from './read'
+export { addressBookLinks } from './links'

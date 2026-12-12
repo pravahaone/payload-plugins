@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
+import { addressBookLinks } from '../../src/server/links'
+import { readEntries } from '../../src/server/read'
 import { body, paragraph } from '../fixtures'
 
 /**
@@ -282,5 +284,150 @@ describe('moving an entry to another publication', () => {
         overrideAccess: true,
       }),
     ).rejects.toMatchObject({ data: { errors: [{ path: 'publication' }] } })
+  })
+})
+
+describe('siblings that share an order key', () => {
+  it('read in the order they were made, every time', async () => {
+    const book = await publication()
+    const first = await entry(book.id, { slug: 'first', title: 'First' })
+    const second = await entry(book.id, { slug: 'second', title: 'Second' })
+    for (const id of [second.id, first.id]) {
+      // The same key for both, the first written last.
+      await payload.db.updateOne({
+        collection: 'publication-entries',
+        data: { _order: 'a5', title: 'Same key' },
+        id,
+        returning: false,
+      })
+    }
+    const tree = await readEntries(
+      { locale: 'en', payload, user: null },
+      book.id,
+    )
+    expect(tree.map((node) => node.entry.id)).toEqual([first.id, second.id])
+  })
+})
+
+describe('a link to an entry in a rich text', () => {
+  it('goes to the entry’s address within its publication', async () => {
+    const book = await publication()
+    const target = await entry(book.id, { slug: 'second', title: 'Second' })
+    const linked = {
+      root: {
+        children: [
+          {
+            children: [
+              {
+                children: [
+                  { format: 0, text: 'see', type: 'text', version: 1 },
+                ],
+                fields: {
+                  doc: { relationTo: 'publication-entries', value: target.id },
+                  linkType: 'internal',
+                },
+                type: 'link',
+                version: 3,
+              },
+            ],
+            type: 'paragraph',
+            version: 1,
+          },
+        ],
+        type: 'root',
+        version: 1,
+      },
+    }
+    const addressed = (await addressBookLinks(
+      { locale: 'en', payload, user: null },
+      linked,
+    )) as typeof linked
+    const link = addressed.root.children[0]!.children[0]! as unknown as {
+      fields: { linkType: string; url: string }
+    }
+    expect(link.fields).toMatchObject({
+      linkType: 'custom',
+      url: `/en/publications/${book.slug}/second`,
+    })
+  })
+
+  it('goes there from a page’s blocks too, a rich text or a link field', async () => {
+    const book = await publication()
+    const target = await entry(book.id, { slug: 'third', title: 'Third' })
+    const layout = [
+      {
+        blockType: 'content',
+        columns: [
+          {
+            richText: {
+              root: {
+                children: [
+                  {
+                    children: [text('see')],
+                    fields: {
+                      doc: {
+                        relationTo: 'publication-entries',
+                        value: { id: target.id, path: 'third' },
+                      },
+                      linkType: 'internal',
+                    },
+                    type: 'link',
+                    version: 3,
+                  },
+                ],
+                type: 'root',
+                version: 1,
+              },
+            },
+          },
+        ],
+      },
+      {
+        blockType: 'cta',
+        links: [
+          {
+            link: {
+              label: 'Read the book',
+              reference: { relationTo: 'publications', value: book.id },
+              type: 'reference',
+            },
+          },
+        ],
+      },
+    ]
+    const addressed = (await addressBookLinks(
+      { locale: 'en', payload, user: null },
+      layout,
+    )) as typeof layout
+    expect(
+      (
+        addressed[0]!.columns![0]!.richText.root.children[0] as unknown as {
+          fields: unknown
+        }
+      ).fields,
+    ).toMatchObject({
+      linkType: 'custom',
+      url: `/en/publications/${book.slug}/third`,
+    })
+    expect(addressed[1]!.links![0]!.link).toMatchObject({
+      type: 'custom',
+      url: `/en/publications/${book.slug}`,
+    })
+  })
+})
+
+describe('a redirect to an entry', () => {
+  it('goes to the entry’s address within its publication', async () => {
+    const { addressOfReference } =
+      await import('@pravahaone/payload-content/server')
+    const book = await publication()
+    const target = await entry(book.id, { slug: 'moved-here', title: 'Moved' })
+    expect(
+      await addressOfReference(
+        payload,
+        { relationTo: 'publication-entries', value: target.id },
+        'en',
+      ),
+    ).toBe(`/en/publications/${book.slug}/moved-here`)
   })
 })

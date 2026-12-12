@@ -46,7 +46,8 @@ figure { margin: 1em 0; text-align: center; }
 img { max-width: 100%; height: auto; }
 blockquote { margin: 1em 2em; }`
 
-const chapterFile = (index: number) =>
+/** The file of the book's `index`th chapter, from 0. */
+export const chapterFile = (index: number) =>
   `chapter-${String(index + 1).padStart(3, '0')}.xhtml`
 
 const xhtmlDocument = (language: string, title: string, body: string) =>

@@ -15,8 +15,10 @@ import {
 import {
   propagateAccess,
   queueEpubOnPublish,
-  refuseWhileItHasFiles,
+  refuseWhileItHasChildren,
+  rememberLiveWall,
 } from '../hooks/publications'
+import { PAGE_SEGMENT, SERIES_SEGMENT } from '../lib/paths'
 import type { ResolvedPublicationOptions } from '../options'
 import { FILES_SLUG, PUBLICATIONS_SLUG } from '../slugs'
 import { groupLabel, tr } from '../translations/labels'
@@ -31,6 +33,13 @@ const kindOffered =
           'publication:kindUnknown' as never,
           { kind: String(value) } as never,
         )
+
+// The series pages live at `<basePath>/series/<slug>`, the further pages
+// of the publications list at `<basePath>/page/<n>`.
+const slugFree: TextFieldSingleValidation = (value, { req }) =>
+  value === SERIES_SEGMENT || value === PAGE_SEGMENT
+    ? req.t('publication:slugReserved' as never, { slug: value } as never)
+    : true
 
 /**
  * A publication: an issue of a periodical, or of whatever kind the site
@@ -70,11 +79,12 @@ export const publications = ({
   },
   hooks: {
     afterChange: [propagateAccess, queueEpubOnPublish],
-    beforeDelete: [refuseWhileItHasFiles],
+    beforeChange: [rememberLiveWall],
+    beforeDelete: [refuseWhileItHasChildren],
   },
   fields: [
     { name: 'title', type: 'text', required: true, localized: true },
-    { name: 'slug', type: 'slug', useAsSlug: 'title' },
+    { name: 'slug', type: 'slug', useAsSlug: 'title', validate: slugFree },
     // The publication's kind, from the `kinds` option, stored as text so
     // the list may change without a migration.
     {
@@ -215,12 +225,12 @@ export const publications = ({
               },
             },
             {
-              name: 'epubStale',
-              type: 'checkbox',
-              defaultValue: false,
+              name: 'epubChangedAt',
+              type: 'date',
               admin: {
+                date: { pickerAppearance: 'dayAndTime' },
                 description: tr(
-                  'publication:publications.epubStaleDescription',
+                  'publication:publications.epubChangedAtDescription',
                 ),
                 readOnly: true,
               },

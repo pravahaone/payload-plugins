@@ -21,7 +21,7 @@ export {
   type BylineEntry,
   type BylineMode,
 } from './format-byline'
-export { headingAnchors } from './heading-anchors'
+export { headingAnchors, headingText } from './heading-anchors'
 export {
   articleJsonLd,
   breadcrumbJsonLd,

@@ -106,15 +106,31 @@ export const queueEpubOnPublish: CollectionAfterChangeHook<
 }
 
 /**
- * A publication is not deleted from under its files, which cannot stand
- * without it and whose removal is a permission of its own: the refusal says
- * how many there are, where the database would refuse with an error of its
- * own.
+ * A publication is not deleted from under its entries or its files, which
+ * cannot stand without it (the database would keep them, published, with
+ * no publication); removing a file is a permission of its own. The refusal
+ * says how many there are.
  */
-export const refuseWhileItHasFiles: CollectionBeforeDeleteHook = async ({
+export const refuseWhileItHasChildren: CollectionBeforeDeleteHook = async ({
   id,
   req,
 }) => {
+  const entries = await req.payload.count({
+    collection: ENTRIES_SLUG,
+    overrideAccess: true,
+    req,
+    where: { publication: { equals: id } },
+  })
+  if (entries.totalDocs > 0) {
+    // server-string: staff deleting a publication in the panel, worded there by req.t
+    throw new APIError(
+      req.t(
+        'publication:publications.deleteRefusedEntries' as never,
+        { count: entries.totalDocs } as never,
+      ),
+      409,
+    )
+  }
   const { totalDocs } = await req.payload.count({
     collection: FILES_SLUG,
     overrideAccess: true,

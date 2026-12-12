@@ -4,10 +4,9 @@ import { epubLocalesOf, type EpubSubject } from '../options'
 import { GENERATE_EPUB_TASK, type GenerateEpubInput } from './generate-epub'
 
 /**
- * Queue the ePub generation of a publication, one job per language it is
- * generated in. Queued on every publish: the task's concurrency key keeps
- * one pending and one running job per publication and language, and the
- * task skips a run whose entries are unchanged since the stored file.
+ * Queues the ePub generation of a publication, one job per locale it gets
+ * an ePub in. Called on every save: the task's concurrency key keeps one
+ * pending and one running job per publication and locale.
  */
 export const queueEpubForPublication = async (
   payload: Payload,

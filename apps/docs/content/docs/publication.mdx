@@ -191,8 +191,11 @@ publication's `access`. The book's contents list each chapter and, under
 it, the chapter's `h2` headings. One run per publication and language goes at a
 time, and a newer one replaces a pending one. The ePub embeds no fonts.
 
-After an entry changes, the publication is marked `epubStale` and its
-download is withheld until the next run. A digitized publication
+After an entry changes, the publication keeps the time in
+`epubChangedAt`. An entry moved to another publication changes both the
+one it left and the one it joined. Each language's file keeps the time its
+entries were read in `builtFrom`, and a file read before the last change
+is withheld until its language's next run. A digitized publication
 (`provenance: 'digitized'`) generates no ePub and offers its `original`
 file instead.
 
@@ -227,7 +230,7 @@ your route read from the request. They read published versions and apply
 | `ancestors`        | An entry's parents, root first, from the same tree                                                  |
 | `readSeries`       | One series, by slug                                                                                 |
 | `readSeriesParts`  | The parts of a series the user may read, in order                                                   |
-| `readDownload`     | The original, or the ePub in the reader's language, else the default one. Nothing while it is stale |
+| `readDownload`     | The original, or the ePub in the reader's language, else the default one. Nothing while that file is out of date |
 
 A series page goes at `<basePath>/series/<slug>`, and the further pages of
 the publications list at `<basePath>/page/<n>`. No publication may take

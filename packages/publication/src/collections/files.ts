@@ -73,11 +73,12 @@ export const files = ({
       },
     },
     {
-      name: 'contentHash',
-      type: 'text',
+      name: 'builtFrom',
+      type: 'date',
       admin: {
         condition: (data) => data?.kind === 'epub',
-        description: tr('publication:files.contentHashDescription'),
+        date: { pickerAppearance: 'dayAndTime' },
+        description: tr('publication:files.builtFromDescription'),
         readOnly: true,
       },
     },

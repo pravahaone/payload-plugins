@@ -1,5 +1,22 @@
 import { slugify } from 'payload/shared'
 
+/** A rich-text node, as far as its text goes. */
+type TextNode = { children?: unknown[]; text?: unknown }
+
+/**
+ * Returns the text a heading's anchor is derived from: the text of its
+ * descendants joined as written, trimmed. Empty text means the heading has
+ * no anchor. Anchors agree across renderers only while each reads a
+ * heading's text this way.
+ */
+export const headingText = (node: TextNode): string => {
+  const joined = (each: TextNode): string =>
+    typeof each.text === 'string'
+      ? each.text
+      : ((each.children ?? []) as TextNode[]).map(joined).join('')
+  return joined(node).trim()
+}
+
 /**
  * Returns an allocator that derives each heading's anchor from its text,
  * called for a body's headings in order. Lexical's heading node keeps no

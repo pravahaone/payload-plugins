@@ -3,6 +3,7 @@ import { definePlugin, type Config } from 'payload'
 import { staffOnlyAuthorship } from '@pravahaone/payload-content'
 import {
   registerListable,
+  registerReaderLinks,
   registerSearchable,
   registerSearchAccess,
 } from '@pravahaone/payload-content/registries'
@@ -29,6 +30,7 @@ import {
 } from './options'
 import { PUBLICATION_PERMISSIONS } from './roles'
 import { publicationListable, publicationSearchable } from './search'
+import { addressBookLinks } from './server/links'
 import { translations } from './translations'
 
 /** The slug the plugin registers under; a site finds it in `plugins`. */
@@ -113,6 +115,8 @@ const registerWithContent = (
   registerListable(payloadConfig, publicationListable(basePath))
   // An index row of a walled publication is read by the publication's rule.
   registerSearchAccess(payloadConfig, accessValuesOf)
+  // A page's or a post's link to an entry or a publication takes its address.
+  registerReaderLinks(payloadConfig, addressBookLinks)
 }
 
 /**

@@ -39,7 +39,11 @@ export {
   type SearchAccess,
 } from './search/registry'
 export {
+  addressReaderLinks,
   contentRegistry,
   registerAfterPlugins,
+  registerReaderLinks,
   type ContentRegistry,
+  type ReaderLinks,
+  type ReaderLinksContext,
 } from './registry'

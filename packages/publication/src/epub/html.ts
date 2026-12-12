@@ -1,11 +1,12 @@
 import type { DefaultNodeTypes } from '@payloadcms/richtext-lexical'
 import {
   convertLexicalToHTML,
+  LinkHTMLConverter,
   type HTMLConvertersFunction,
 } from '@payloadcms/richtext-lexical/html'
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 
-import { headingAnchors } from '@pravahaone/payload-content/lib'
+import { headingAnchors, headingText } from '@pravahaone/payload-content/lib'
 
 /** Escapes `&`, `<`, `>` and `"` for XML text and attribute values. */
 export const escapeXml = (value: string): string =>
@@ -23,23 +24,25 @@ export type EmbeddedImage = {
 }
 
 export type XhtmlOptions = {
+  /** Resolves a link to a document to its place in the book, or nothing to draw its words alone. */
+  href?: (doc: { relationTo?: string; value?: unknown }) => string | undefined
   /** Resolves an upload node to an embedded image, or nothing to omit it. */
   image?: (upload: Record<string, unknown>) => EmbeddedImage | undefined
 }
 
-const textOf = (node: { children?: unknown[]; text?: unknown }): string =>
-  typeof node.text === 'string'
-    ? node.text
-    : ((node.children ?? []) as { children?: unknown[]; text?: unknown }[])
-        .map(textOf)
-        .join('')
+/** Payload's own link converter, drawn with the href given. */
+const drawLink =
+  (options: Parameters<typeof LinkHTMLConverter>[0]) =>
+  (args: unknown): string =>
+    (LinkHTMLConverter(options).link as (args: never) => string)(args as never)
 
 /**
  * Payload's own HTML converters, which already write well-formed, escaped
  * markup with void elements closed, with two of ours over them: a heading
  * carries the anchor the site derives from its text (`headingAnchors`, one
- * allocator per body), and an upload becomes the image embedded in the
- * book rather than a link to the site.
+ * allocator per body), an upload becomes the image embedded in the
+ * book rather than a link to the site, and a link to a document goes to
+ * its chapter, or is drawn as its words where the book has no such place.
  */
 const converters =
   (options: XhtmlOptions): HTMLConvertersFunction<DefaultNodeTypes> =>
@@ -49,9 +52,20 @@ const converters =
       ...defaultConverters,
       heading: ({ node, nodesToHTML }) => {
         const tag = /^h[1-6]$/.test(node.tag) ? node.tag : 'h2'
-        const text = textOf(node).trim()
+        const text = headingText(node)
         const id = text ? ` id="${escapeXml(anchorOf(text))}"` : ''
         return `<${tag}${id}>${nodesToHTML({ nodes: node.children }).join('')}</${tag}>`
+      },
+      link: (args) => {
+        const { node, nodesToHTML } = args
+        if (node.fields.linkType !== 'internal') {
+          return drawLink({})(args)
+        }
+        const href = options.href?.(
+          (node.fields.doc ?? {}) as { relationTo?: string; value?: unknown },
+        )
+        if (!href) return nodesToHTML({ nodes: node.children }).join('')
+        return drawLink({ internalDocToHref: () => href })(args)
       },
       upload: ({ node }) => {
         const { value } = node

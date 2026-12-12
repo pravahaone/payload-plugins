@@ -162,3 +162,64 @@ describe('buildEpub', () => {
     60_000,
   )
 })
+
+describe('links between entries in the book', () => {
+  const linkTo = (id: string) =>
+    body({
+      children: [
+        {
+          children: [
+            { format: 0, text: 'chapter two', type: 'text', version: 1 },
+          ],
+          fields: {
+            doc: { relationTo: 'publication-entries', value: { id } },
+            linkType: 'internal',
+          },
+          type: 'link',
+          version: 3,
+        },
+      ],
+      type: 'paragraph',
+      version: 1,
+    } as never)
+
+  it('go to the chapter, and are drawn as words where the book has none', () => {
+    const href = (doc: { value?: unknown }) =>
+      (doc.value as { id?: string })?.id === 'two'
+        ? 'chapter-002.xhtml'
+        : undefined
+    expect(richTextToXhtml(linkTo('two'), { href })).toContain(
+      '<a href="chapter-002.xhtml">chapter two</a>',
+    )
+    const elsewhere = richTextToXhtml(linkTo('gone'), { href })
+    expect(elsewhere).toContain('chapter two')
+    expect(elsewhere).not.toContain('<a')
+  })
+})
+
+describe('the images a book embeds', () => {
+  it('are fetched at the large size, and given up on after a while', async () => {
+    const { fetchImage } = await import('../src/jobs/generate-epub')
+    const calls: [string, RequestInit | undefined][] = []
+    const original = globalThis.fetch
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push([url, init])
+      return new Response(new Uint8Array([1, 2, 3]))
+    }) as typeof fetch
+    try {
+      const bytes = await fetchImage(
+        { config: { serverURL: 'https://example.com' } } as never,
+        {
+          id: 1,
+          url: '/media/photo.jpg',
+          variants: { large: { url: '/media/photo-1400.jpg' } },
+        },
+      )
+      expect(bytes).toHaveLength(3)
+    } finally {
+      globalThis.fetch = original
+    }
+    expect(calls[0]![0]).toBe('https://example.com/media/photo-1400.jpg')
+    expect(calls[0]![1]?.signal).toBeInstanceOf(AbortSignal)
+  })
+})

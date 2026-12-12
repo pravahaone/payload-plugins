@@ -20,7 +20,21 @@ export type ContentRegistry = {
   listingVariants: Map<string, ListingVariant[]>
   searchable: Map<string, SearchableEntry>
   searchAccess: SearchAccess[]
+  readerLinks: ReaderLinks[]
 }
+
+/** Who reads a body whose links a module gives their addresses. */
+export type ReaderLinksContext = {
+  locale: string
+  payload: Payload
+  user: Parameters<Payload['find']>[0]['user']
+}
+
+/** A module's step that points the links to its documents in a body at their addresses. */
+export type ReaderLinks = <T>(
+  context: ReaderLinksContext,
+  body: T,
+) => Promise<T>
 
 /** Where the registry is kept on `config.custom`. */
 export const CONTENT_REGISTRY_KEY = 'pravaha.content.registry'
@@ -41,6 +55,7 @@ export const contentRegistry = (
     listingVariants: new Map(),
     searchable: new Map(),
     searchAccess: [],
+    readerLinks: [],
   }
   config.custom = { ...config.custom, [CONTENT_REGISTRY_KEY]: made }
   return made
@@ -52,4 +67,23 @@ export const registerAfterPlugins = (
   step: (config: Config) => void,
 ): void => {
   contentRegistry(config).afterPlugins.push(step)
+}
+
+/** Add a module's step to the ones `addressReaderLinks` runs. */
+export const registerReaderLinks = (
+  config: Config,
+  step: ReaderLinks,
+): void => {
+  contentRegistry(config).readerLinks.push(step)
+}
+
+/** `body` as each installed module's step gives its links; unchanged where none is. */
+export const addressReaderLinks = async <T>(
+  context: ReaderLinksContext,
+  body: T,
+): Promise<T> => {
+  let addressed = body
+  for (const step of contentRegistry(context.payload).readerLinks)
+    addressed = await step(context, addressed)
+  return addressed
 }
