@@ -1,6 +1,8 @@
 import type { Field, NumberFieldSingleValidation } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
+import { refuseStaleSaves } from '@pravahaone/shared/payload'
+
 import {
   cancelOrderEndpoint,
   paidAgainEndpoint,
@@ -66,6 +68,14 @@ export const ordersOverride =
     ],
     hooks: {
       ...defaultCollection.hooks,
+      // A save from a form opened before a payment, a cancellation or a
+      // webhook changed the order would write the old order back.
+      beforeOperation: [
+        refuseStaleSaves((req) =>
+          req.t('store:orders.changedSinceOpened' as never),
+        ),
+        ...(defaultCollection.hooks?.beforeOperation ?? []),
+      ],
       beforeValidate: [
         ...(defaultCollection.hooks?.beforeValidate ?? []),
         buyerFromCustomer,

@@ -741,6 +741,82 @@ describe('a stay settled outside the processor', () => {
       mail.sink = previousSink
     }
   })
+
+  it('refuses a save from a form opened before the inbox settled it', async () => {
+    const guest = await createUser([])
+    const created = await payload.create({
+      collection: 'reservations',
+      data: stay({
+        customer: guest.id,
+        endTime: new Date(Date.now() + 1948 * HOUR).toISOString(),
+        payment: {
+          amountAgreed: 6000,
+          currency: 'usd',
+          settlement: 'on-arrival',
+        },
+        startTime: new Date(Date.now() + 1900 * HOUR).toISOString(),
+      }) as never,
+      overrideAccess: true,
+    })
+    const form = await payload.findByID({
+      collection: 'reservations',
+      id: created.id,
+      depth: 0,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    const req = await createPayloadRequest({ user: admin as never, payload })
+    const { created: rows } = await recordIncomingPayments({
+      payload,
+      req,
+      rows: [
+        {
+          amount: 6000,
+          currency: 'usd',
+          key: `stale-stay-${stamp}`,
+          method: 'zelle',
+          payer: { name: `Stale Stay ${stamp}` },
+          receivedAt: new Date().toISOString(),
+        },
+      ],
+      source: 'test',
+    })
+    await allocateIncomingPayment({
+      id: rows[0]!,
+      member: guest.id,
+      parts: [
+        {
+          amount: 6000,
+          doc: String(created.id),
+          kind: 'settle',
+          target: STAYS_TARGET,
+        },
+      ],
+      payload,
+      req,
+    })
+    await expect(
+      payload.update({
+        collection: 'reservations',
+        id: created.id,
+        data: form as never,
+        overrideAccess: false,
+        user: admin as never,
+      }),
+    ).rejects.toMatchObject({
+      message:
+        'This reservation changed since you opened it. Reload and try again.',
+      status: 409,
+    })
+    const after = await payload.findByID({
+      collection: 'reservations',
+      id: created.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(after.payment).toMatchObject({ amountPaid: 6000, status: 'paid' })
+    expect(after.payment?.entries).toHaveLength(1)
+  })
 })
 
 describe('a hosted guest', () => {

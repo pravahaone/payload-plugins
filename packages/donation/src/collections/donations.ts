@@ -8,7 +8,10 @@ import {
 
 import { wholeAmount } from '@pravahaone/payload-payment'
 import { PAYMENT_METHOD_OPTIONS } from '@pravahaone/payload-payment/lib'
-import { createStampPublicIdHook } from '@pravahaone/shared/payload'
+import {
+  createStampPublicIdHook,
+  refuseStaleSaves,
+} from '@pravahaone/shared/payload'
 
 import { donationsAccess, readDonationsFieldLevel } from '../access/predicates'
 import { createCheckoutEndpoint } from '../endpoints/create-checkout'
@@ -128,6 +131,13 @@ export const donations = ({
     waysToDonateEndpoint,
   ],
   hooks: {
+    // A save from a form opened before a refund or a dispute was recorded
+    // would write the old status and amount back.
+    beforeOperation: [
+      refuseStaleSaves((req) =>
+        req.t('donation:donations.changedSinceOpened' as never),
+      ),
+    ],
     beforeValidate: [
       partyFromDonor,
       ...(places ? [defaultToMainLocation] : []),

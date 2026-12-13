@@ -104,13 +104,15 @@ export const storeOrdersTarget: AllocationTarget = {
   suggest: async ({ isAllocated, member, payload, payment, req }) => {
     // Only an order in the payment's own currency: an amount in another
     // is not this one, however the digits read.
-    const find = async (where: Where[], limit: number) =>
+    const find = async (where: Where[]) =>
       (
         (
           await payload.find({
             collection: ORDERS_SLUG,
             depth: 0,
-            limit,
+            // Every match: what is still owed is worked out after the read,
+            // so a cap would drop an older order that owes the payment.
+            limit: 0,
             pagination: false,
             overrideAccess: true,
             req,
@@ -122,7 +124,21 @@ export const storeOrdersTarget: AllocationTarget = {
     const candidates: AllocationCandidate[] = []
 
     if (!member) {
-      const open = await find([{ 'payment.status': { equals: 'due' } }], 50)
+      // An order owing the amount costs at least the amount.
+      const open = await find([
+        { 'payment.status': { equals: 'due' } },
+        {
+          or: [
+            { 'lines.total': { greater_than_equal: payment.amount } },
+            {
+              and: [
+                { 'lines.total': { exists: false } },
+                { amount: { greater_than_equal: payment.amount } },
+              ],
+            },
+          ],
+        },
+      ])
       for (const order of open
         .filter((candidate) => owingOn(candidate) === payment.amount)
         .slice(0, 5)) {
@@ -140,7 +156,7 @@ export const storeOrdersTarget: AllocationTarget = {
       return candidates
     }
 
-    const theirs = await find([{ customer: { equals: member } }], 25)
+    const theirs = await find([{ customer: { equals: member } }])
     const { from, until } = attachWindow(payment.receivedAt)
     for (const order of theirs) {
       for (const entry of order.payment?.entries ?? []) {

@@ -216,7 +216,10 @@ export const stayWithoutCharge = (req: Req): boolean =>
 /**
  * A stay, to read or change: whoever looks after bookings sees every one, a
  * stay coordinator also those at their grant's locations, an account its
- * own.
+ * own. A guest the party links to is not let in: a query may name any field
+ * without a read rule of its own, so a reader let in could ask about the
+ * fields their view leaves out. They read their view through
+ * `GET /api/reservations/linked`.
  */
 export const stayAccess: Access = ({ req }) => {
   const { user } = req
@@ -227,24 +230,6 @@ export const stayAccess: Access = ({ req }) => {
   if (where === true) return true
   if (where.length === 0) return own
   return { or: [own, { 'resource.location': { in: where } }] }
-}
-
-/** The bookings a person is a linked guest on: a party row names their account (`checkPartyLinks`). */
-const linkedGuestOf = (user: { id: number | string }): Where => ({
-  'party.account': { equals: user.id },
-})
-
-/**
- * A stay, to read: as `stayAccess`, and also one whose party links to the
- * reader's account, which they read as `linkedGuestView` leaves it.
- */
-export const stayReadAccess: Access = (args) => {
-  const access = stayAccess(args)
-  const { user } = args.req
-  if (access === true || !user) return access
-  return access === false
-    ? linkedGuestOf(user)
-    : { or: [access as Where, linkedGuestOf(user)] }
 }
 
 /**
@@ -329,11 +314,12 @@ export const eventReadAccess: Access = ({ req }) =>
 
 /**
  * A registration: its owner and whoever looks after bookings read and change
- * it, a guest its party links to reads it, and only the latter creates or removes one through the collection. An
+ * it, and only the latter creates or removes one through the collection. An
  * event coordinator also reads those at the events of their grant's
  * locations, and acts on them through the approve and vouch endpoints. A member
  * registers through `/api/registrations/request`; the desk reads through its own
- * pages.
+ * pages. A guest the party links to is not let in, as for a stay
+ * (`stayAccess`); they read their view through `GET /api/registrations/linked`.
  */
 export const registrationAccess = (
   ownerField: string,
@@ -344,18 +330,14 @@ export const registrationAccess = (
     if (hasAnyPermission(req, 'manageBookings')) return true
     return { [ownerField]: { equals: user.id } }
   }
-  // A linked guest reads the registration too, as `linkedGuestView` leaves it.
   const read: Access = (args) => {
     const own = ownerOr(args)
     const { req } = args
     if (own === true || !req.user) return own
     const where = whereHolds(req, 'coordinateEventsAt')
     if (where === true) return true
-    const linked = linkedGuestOf(req.user)
-    if (where.length === 0) return { or: [own as Where, linked] }
-    return {
-      or: [own as Where, linked, { 'event.location': { in: where } }],
-    }
+    if (where.length === 0) return own
+    return { or: [own as Where, { 'event.location': { in: where } }] }
   }
   return {
     create: can('manageBookings'),

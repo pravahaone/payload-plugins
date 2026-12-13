@@ -16,6 +16,8 @@ export const enTranslations = {
     'currencies.usd': 'USD',
     'donations.amountDescription':
       'In the smallest unit of the currency: cents for EUR, so €25.00 is 2500. The processor’s own convention, so a card donation’s row copies its amount and no total is summed in euros.',
+    'donations.changedSinceOpened':
+      'This donation changed since you opened it. Reload and try again.',
     'donations.collectionDescription':
       'One row per donation, never a rolled-up total. A card donation arrives from the processor; every other one (a check, cash, a transfer) is entered here by staff, one at a time.',
     'donations.coveredFeeDescription':
@@ -112,6 +114,8 @@ export const enTranslations = {
       'Who gives the donor the tax receipt. A donation that reached us through a giving platform or a donor-advised fund is receipted by them: the donor is thanked here, gets no receipt from us, and it is not a line of our annual letter.',
     'recurringDonations.amountDescription':
       'Per charge, in the smallest unit of the currency, as a donation’s amount.',
+    'recurringDonations.changedSinceOpened':
+      'This recurring donation changed since you opened it. Reload and try again.',
     'recurringDonations.collectionDescription':
       'What the processor knows of a recurring donation: its state and its ids, written by the processor alone. Each charge is a row of donations.',
     'recurringDonations.coveredFeeDescription':

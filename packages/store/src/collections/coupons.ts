@@ -104,6 +104,9 @@ export const coupons = ({ slugs }: ResolvedStoreOptions): CollectionConfig => ({
       name: 'redemptions',
       type: 'number',
       defaultValue: 0,
+      // Counted by the server alone: a form opened before an order would
+      // otherwise write its older count back.
+      access: { update: () => false },
       admin: {
         description: tr('store:coupons.redemptionsDescription'),
         readOnly: true,

@@ -10,8 +10,8 @@ import {
 
 import { locationOfEvent } from '../access/predicates'
 import { sendNotRightEmails } from '../email/linked-guest'
-import { bookerName } from '../hooks/linked-guest-view'
 import { getTransactionKv } from '../server/get-transaction-kv'
+import { bookerName } from '../server/linked-view'
 import { staffToTell } from '../server/staff-to-tell'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 

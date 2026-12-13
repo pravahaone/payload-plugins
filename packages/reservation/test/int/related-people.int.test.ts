@@ -18,6 +18,10 @@ import {
 } from '../../src/endpoints/checkout'
 import { guestSuggestionsEndpoint } from '../../src/endpoints/guest-suggestions'
 import {
+  linkedRegistrationsEndpoint,
+  linkedStaysEndpoint,
+} from '../../src/endpoints/linked'
+import {
   notRightRegistrationEndpoint,
   notRightStayEndpoint,
 } from '../../src/endpoints/not-right'
@@ -198,10 +202,12 @@ const call = async (
   endpoint: { handler: (req: never) => Promise<Response> | Response },
   {
     body,
+    query,
     routeParams,
     user,
   }: {
     body?: unknown
+    query?: Record<string, unknown>
     routeParams?: Record<string, string>
     user: null | User
   },
@@ -211,6 +217,7 @@ const call = async (
     user: (user ?? undefined) as never,
   })
   req.data = body as never
+  req.query = { ...req.query, ...query }
   req.routeParams = routeParams ?? {}
   try {
     const response = await endpoint.handler(req as never)
@@ -561,33 +568,80 @@ describe('what follows from a link', () => {
       { ageGroup: 'minor', name: 'Mia Rivera' },
     ])
 
-    for (const [collection, id] of [
-      ['registrations', placed.body.id],
-      ['reservations', stay.id],
+    for (const [endpoint, collection, id, place] of [
+      [linkedRegistrationsEndpoint, 'registrations', placed.body.id, 'event'],
+      [linkedStaysEndpoint, 'reservations', stay.id, 'location'],
     ] as const) {
-      const { docs } = await payload.find({
+      const { body, status } = await call(endpoint, { user: ravi })
+      expect(status).toBe(200)
+      const docs = (body as { docs: Record<string, unknown>[] }).docs
+      expect(docs.map((doc) => doc.id)).toEqual([id])
+      const seen = docs[0]!
+      expect(Object.keys(seen).sort()).toEqual(
+        [
+          'endTime',
+          'id',
+          'party',
+          'registeredBy',
+          'startTime',
+          'status',
+          place,
+          ...(collection === 'registrations' ? ['sessions'] : []),
+        ].sort(),
+      )
+      expect(seen.startTime).toEqual(expect.any(String))
+      expect(seen.status).toEqual(expect.any(String))
+      expect(seen.registeredBy).toBe('Ana Rivera')
+      expect(seen.party).toEqual([
+        {
+          account: ravi.id,
+          ageGroup: 'adult',
+          gender: '',
+          id: expect.any(String),
+          name: 'Ravi Rivera',
+          ...(collection === 'registrations' ? { needsBed: false } : {}),
+        },
+      ])
+      const house = {
+        id: locationId,
+        name: `Lodge ${stamp}`,
+        timeZone: expect.any(String),
+      }
+      if (collection === 'registrations') {
+        expect(seen.event).toEqual({
+          id: expect.anything(),
+          location: house,
+          title: expect.stringMatching(new RegExp(`^Related ${stamp} `)),
+        })
+        expect(seen.sessions).toEqual([
+          {
+            endTime: expect.any(String),
+            label: null,
+            session: expect.any(String),
+            startTime: expect.any(String),
+          },
+        ])
+      } else {
+        expect(seen.location).toEqual(house)
+      }
+      // The collection's own read does not let them in.
+      const { totalDocs } = await payload.find({
         collection,
         depth: 0,
         overrideAccess: false,
         user: ravi as never,
         where: { 'party.account': { equals: ravi.id } },
       })
-      expect(docs.map((doc) => doc.id)).toEqual([id])
-      const seen = docs[0] as unknown as Record<string, unknown>
-      expect(seen.registeredBy).toBe('Ana Rivera')
-      expect(seen.party).toEqual([
-        expect.objectContaining({ account: ravi.id, name: 'Ravi Rivera' }),
-      ])
-      for (const hidden of [
-        'customer',
-        'payment',
-        'guestCount',
-        'ticketCode',
-        'checkInCode',
-        'resource',
-      ]) {
-        expect(seen, `${collection} shows ${hidden}`).not.toHaveProperty(hidden)
-      }
+      expect(totalDocs).toBe(0)
+      await expect(
+        payload.findByID({
+          collection,
+          depth: 0,
+          id,
+          overrideAccess: false,
+          user: ravi as never,
+        }),
+      ).rejects.toThrow()
       // The member who made it reads it whole.
       const whole = (await payload.findByID({
         collection,
@@ -597,6 +651,99 @@ describe('what follows from a link', () => {
         user: ana as never,
       })) as unknown as { party: unknown[] }
       expect(whole.party).toHaveLength(2)
+    }
+    // A booking of their own is not among those they are linked to, even
+    // where a row of its party names them. A stay's party is changed in
+    // place; a registration's changes only through its change endpoint.
+    await payload.update({
+      collection: 'reservations',
+      data: {
+        party: [
+          { account: ravi.id, ageGroup: 'adult', name: 'Ravi Rivera' },
+          { account: ana.id, ageGroup: 'adult', name: 'Ana Rivera' },
+        ],
+      } as never,
+      id: stay.id,
+      overrideAccess: true,
+    })
+    expect(await linksOn('reservations', stay.id)).toContain(ana.id)
+    const own = await call(linkedStaysEndpoint, { user: ana })
+    expect((own.body as { docs: unknown[] }).docs).toEqual([])
+    // A visitor is asked to sign in.
+    expect(
+      (await call(linkedRegistrationsEndpoint, { user: null })).status,
+    ).toBe(401)
+  })
+
+  it('keeps a linked person from finding what the view hides by asking', async () => {
+    const ana = await createMember('Ana')
+    const ravi = await createMember('Ravi')
+    await relate(ana, ravi, 'spouse')
+    const placed = await requestPlace(ana, await createEvent(), [
+      { account: ravi.id, ageGroup: 'adult', name: 'Ravi Rivera' },
+      { ageGroup: 'minor', name: 'Mia Rivera' },
+    ])
+    const stay = await bookStay(ana, [
+      { account: ravi.id, ageGroup: 'adult', name: 'Ravi Rivera' },
+    ])
+    await payload.update({
+      collection: 'reservations',
+      data: { travelNotes: 'Arriving by the late train' } as never,
+      id: stay.id,
+      overrideAccess: true,
+    })
+
+    for (const [collection, id, field] of [
+      ['registrations', placed.body.id, 'checkInCode'],
+      ['registrations', placed.body.id, 'payment.amountAgreed'],
+      ['reservations', stay.id, 'travelNotes'],
+      ['reservations', stay.id, 'payment.amountAgreed'],
+    ] as const) {
+      const whole = (await payload.findByID({
+        collection,
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })) as unknown as Record<string, unknown>
+      const value = field
+        .split('.')
+        .reduce<unknown>(
+          (at, key) => (at as Record<string, unknown> | undefined)?.[key],
+          whole,
+        )
+      // Asking with the true value finds nothing, as a wrong one would.
+      const found = await payload
+        .find({
+          collection,
+          depth: 0,
+          overrideAccess: false,
+          user: ravi as never,
+          where: {
+            and: [{ id: { equals: id } }, { [field]: { equals: value } }],
+          },
+        })
+        .then(
+          ({ totalDocs }) => totalDocs,
+          () => 0,
+        )
+      expect.soft(found, `${collection}.${field} answers to a question`).toBe(0)
+    }
+    // The linked view takes no question: a `where` or a `sort` the caller
+    // sends changes nothing in the answer.
+    for (const [endpoint, field] of [
+      [linkedRegistrationsEndpoint, 'checkInCode'],
+      [linkedStaysEndpoint, 'travelNotes'],
+    ] as const) {
+      const plain = await call(endpoint, { user: ravi })
+      const asked = await call(endpoint, {
+        query: {
+          sort: field,
+          where: { [field]: { equals: 'no such value' } },
+        },
+        user: ravi,
+      })
+      expect(asked).toEqual(plain)
+      expect((plain.body as { docs: unknown[] }).docs).toHaveLength(1)
     }
   })
 
@@ -824,7 +971,7 @@ describe('what follows from a link', () => {
 })
 
 describe("the link through an account's life", () => {
-  it("is in the linked person's data export, as they may see it", async () => {
+  it("gives the linked person's data export the bookings as they may see them, and nothing more", async () => {
     const ana = await createMember('Ana')
     const ravi = await createMember('Ravi')
     await relate(ana, ravi, 'parent')
@@ -851,11 +998,35 @@ describe("the link through an account's life", () => {
       ['registrations', placed.body.id],
       ['reservations', stay.id],
     ] as const) {
-      expect(records[collection]?.map((doc) => doc.id)).toEqual([id])
-      const kept = records[collection]![0]!
-      expect(kept.registeredBy).toBe('Ana Rivera')
-      expect(kept.party).toHaveLength(1)
-      expect(kept).not.toHaveProperty('payment')
+      // Whatever the export holds of these bookings is the linked view.
+      for (const kept of records[collection] ?? []) {
+        expect(kept).not.toHaveProperty('payment')
+        expect(kept).not.toHaveProperty('customer')
+        expect(kept.party).toHaveLength(1)
+      }
+      // The party's account field names the reader an export uses in
+      // place of the collection's read, which leaves these bookings out.
+      const party = payload.collections[
+        collection
+      ]!.config.flattenedFields.find((field) => field.name === 'party') as {
+        flattenedFields: { custom?: unknown; name: string }[]
+      }
+      const account = party.flattenedFields.find(
+        (field) => field.name === 'account',
+      )!
+      const exportWith = (
+        account.custom as {
+          exportWith: (args: {
+            req: unknown
+            userId: number | string
+          }) => Promise<Record<string, unknown>[]>
+        }
+      ).exportWith
+      const kept = await exportWith({ req, userId: ravi.id })
+      expect(kept.map((doc) => doc.id)).toEqual([id])
+      expect(kept[0]!.registeredBy).toBe('Ana Rivera')
+      expect(kept[0]!.party).toHaveLength(1)
+      expect(kept[0]).not.toHaveProperty('payment')
     }
   })
 

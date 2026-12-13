@@ -19,11 +19,11 @@ pnpm add @pravahaone/shared
 `payload` and `@date-fns/tz` are optional peer dependencies. Only the entry
 that loads one needs it:
 
-| Import                       | Needs          | Holds                                                                                                                                                                                 |
-| ---------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/shared`         | nothing        | The request client (`send`, `read`, `configureRequests`), refusals for pages, `idOf`, date and time formatting, time zones, `formattingLocale`. Safe in the browser                   |
-| `@pravahaone/shared/payload` | `payload`      | Helpers for endpoints and plugins: `refuse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `withOverride`, `mergeTranslations`, `PLUGIN_ORDER`, tokens, and more |
-| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`)                                                                                    |
+| Import                       | Needs          | Holds                                                                                                                                                                                                                                                                                           |
+| ---------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/shared`         | nothing        | The request client (`send`, `read`, `configureRequests`), refusals for pages, `idOf`, date and time formatting, time zones, `formattingLocale`, web storage that never throws (`readStored`, `writeStored`), a package's words for a locale or its language (`shippedFor`). Safe in the browser |
+| `@pravahaone/shared/payload` | `payload`      | Helpers for endpoints and plugins: `refuse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `withOverride`, `mergeTranslations`, `PLUGIN_ORDER`, `refuseStaleSaves`, tokens, and more                                                                                       |
+| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`)                                                                                                                                                                                              |
 
 ## Use
 

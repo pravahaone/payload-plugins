@@ -4,8 +4,8 @@ import { idOf } from '@pravahaone/shared'
 
 import { looksAfterBooking } from '../access/predicates'
 import { sendLinkedGuestEmail } from '../email/linked-guest'
+import { bookerName } from '../server/linked-view'
 import { REGISTRATIONS_SLUG, type RESERVATIONS_SLUG } from '../slugs'
-import { bookerName } from './linked-guest-view'
 
 type Row = { account?: unknown }
 type Booking = {

@@ -159,13 +159,9 @@ export const staysOf = async (
     `${base}?where[customer][equals]=${encodeURIComponent(String(memberId))}&depth=2&limit=0&sort=-startTime`,
   )
 
-/** The stays others made with the member as a linked guest, latest first, with where each is. */
-export const linkedStaysOf = async (
-  memberId: number | string,
-): Promise<null | LinkedBooking[]> =>
-  docsOf<LinkedBooking>(
-    `${base}?where[party.account][equals]=${encodeURIComponent(String(memberId))}&depth=1&limit=0&sort=-startTime`,
-  )
+/** The stays others made with the signed-in member as a linked guest, latest first, with where each is. */
+export const linkedStaysOf = async (): Promise<null | LinkedBooking[]> =>
+  docsOf<LinkedBooking>(`${base}/linked`)
 
 /** Ask for a stay; the answer is the record made, pending or confirmed. */
 export const requestStay = (

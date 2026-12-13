@@ -424,6 +424,12 @@ and Spanish. To add a language or reword one, give the messaging
 plugin's `messages` option `email.<locale>.donation`, in the shape of
 `messages/email/en.json`.
 
+A refund, a dispute or a change at Stripe can arrive while staff have the
+donation or the recurring donation open in the admin panel. A save from a
+form opened before that change is refused, and the message asks to reload
+it. A request that sends no `updatedAt`, such as an API client, is not
+checked.
+
 When a dispute opens, and again when it is won or lost, the addresses
 `notify.failedPayments` returns are emailed. The email gives the donor, the
 donation and its date, the amount and reason, when a response is due,

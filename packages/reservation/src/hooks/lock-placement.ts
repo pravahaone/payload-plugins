@@ -1,7 +1,9 @@
 import { APIError } from 'payload'
 import type {
   CollectionBeforeChangeHook,
+  CollectionBeforeOperationHook,
   CollectionBeforeValidateHook,
+  PayloadRequest,
 } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
@@ -256,4 +258,56 @@ export const holdConfirmToCapacity: CollectionBeforeValidateHook<
     granted.seats.set(session, (granted.seats.get(session) ?? 0) + seats)
   }
   return data
+}
+
+/**
+ * Takes the event's lock first on a staff save from the admin panel that
+ * cancels a registration or moves it into a status that holds a seat, so
+ * the save takes the event's lock and then the registration's, in the
+ * order every write that takes both does.
+ *
+ * Runs before `refuseStaleSaves`, which locks the registration's row when
+ * the save sends `updatedAt`; those two status changes then take the
+ * event's (`lockEventOnRelease`, `holdConfirmToCapacity`). Taken the other
+ * way round, such a save and an approval of the same registration would
+ * each hold the lock the other waits for.
+ */
+export const lockEventBeforeRow: CollectionBeforeOperationHook = async (
+  asked,
+) => {
+  // Payload's type marks one operation of its union deprecated.
+  const { args, operation, overrideAccess, req } = asked as unknown as {
+    args: { data?: { status?: unknown; updatedAt?: unknown }; id?: unknown }
+    operation: string
+    overrideAccess?: boolean
+    req: PayloadRequest
+  }
+  const { data, id } = args
+  // The same saves `refuseStaleSaves` locks the row for.
+  if (
+    operation !== 'update' ||
+    overrideAccess ||
+    (typeof id !== 'number' && typeof id !== 'string') ||
+    typeof data?.updatedAt !== 'string' ||
+    typeof data.status !== 'string' ||
+    !(await req.transactionID)
+  )
+    return
+  const stored = (await req.payload.findByID({
+    collection: REGISTRATIONS_SLUG,
+    depth: 0,
+    disableErrors: true,
+    id,
+    overrideAccess: true,
+    req,
+    select: { event: true, status: true },
+  })) as null | Pick<Registration, 'event' | 'status'>
+  const eventId = idOf(stored?.event)
+  if (!stored || eventId === undefined) return
+  const to = data.status as Registration['status']
+  const cancels = to === 'cancelled' && stored.status !== 'cancelled'
+  const takesSeat =
+    SEAT_HOLDING_STATUSES.includes(to) &&
+    !SEAT_HOLDING_STATUSES.includes(stored.status)
+  if (cancels || takesSeat) await lockEvent(req, eventId)
 }

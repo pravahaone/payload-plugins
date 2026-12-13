@@ -78,7 +78,7 @@ export const useGuestSuggestions = (asked: boolean) =>
  */
 export const useLinkedRegistrations = (userId: UserId, locale: string) =>
   useList([`/${REGISTRATIONS_SLUG}`, 'linked', userId, locale], () =>
-    linkedRegistrationsOf(userId, locale),
+    linkedRegistrationsOf(locale),
   ).list
 
 /**
@@ -86,9 +86,8 @@ export const useLinkedRegistrations = (userId: UserId, locale: string) =>
  * first.
  */
 export const useLinkedStays = (userId: UserId) =>
-  useList([`/${RESERVATIONS_SLUG}`, 'linked', userId], () =>
-    linkedStaysOf(userId),
-  ).list
+  useList([`/${RESERVATIONS_SLUG}`, 'linked', userId], () => linkedStaysOf())
+    .list
 
 /**
  * Returns the member's stays, latest first, and `refresh()` for after a change.

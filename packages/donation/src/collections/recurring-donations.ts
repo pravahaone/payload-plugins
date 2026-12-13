@@ -7,7 +7,7 @@ import type {
 } from 'payload'
 
 import { wholeAmount } from '@pravahaone/payload-payment'
-import { refuse } from '@pravahaone/shared/payload'
+import { refuse, refuseStaleSaves } from '@pravahaone/shared/payload'
 
 import { donationsAccess } from '../access/predicates'
 import { createPortalEndpoint } from '../endpoints/create-portal'
@@ -52,6 +52,13 @@ export const recurringDonations = ({
   },
   endpoints: [createPortalEndpoint],
   hooks: {
+    // A save from a form opened before the processor changed the status
+    // would write the old status back.
+    beforeOperation: [
+      refuseStaleSaves((req) =>
+        req.t('donation:recurringDonations.changedSinceOpened' as never),
+      ),
+    ],
     beforeValidate: [
       partyFromDonor,
       ...(places ? [defaultToMainLocation] : []),

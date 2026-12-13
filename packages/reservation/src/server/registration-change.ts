@@ -49,6 +49,14 @@ export const FULL_FOR_MEMBER = 'The hall is full for one more; ask at the desk.'
 export const FULL_FOR_CHECK_IN =
   'This change goes over capacity; an editor or an admin makes it, with a reason.'
 
+/** The refusal of a change to a registration that is cancelled. */
+const cancelledAlready = () =>
+  refuse(
+    409,
+    'reservation.refusals.registrationCancelled',
+    'This registration is cancelled; register again instead.',
+  )
+
 /**
  * The one audited way a registration's sessions or party change after
  * placement, by its guest only outside the self-service deadline: the
@@ -91,7 +99,7 @@ export const changeRegistration = async ({
   const { changed, supersededCheckout } = await withTransaction(
     req,
     async () => {
-      const registration = (await payload
+      let registration = (await payload
         .findByID({
           collection: REGISTRATIONS_SLUG,
           id,
@@ -122,13 +130,7 @@ export const changeRegistration = async ({
           'Registration not found.',
         )
       }
-      if (registration.status === 'cancelled') {
-        throw refuse(
-          409,
-          'reservation.refusals.registrationCancelled',
-          'This registration is cancelled; register again instead.',
-        )
-      }
+      if (registration.status === 'cancelled') throw cancelledAlready()
       // The guest's own change is held to the self-service deadline, as
       // their cancellation is; staff and the desk are not.
       if (!desk) {
@@ -147,6 +149,16 @@ export const changeRegistration = async ({
       }
       const eventId = idOf(registration.event)
       await lockEvent(req, eventId)
+      // Read again under the lock, which a cancellation takes too: the
+      // write below is worked out from the registration as it is now.
+      registration = (await payload.findByID({
+        collection: REGISTRATIONS_SLUG,
+        id: registration.id,
+        depth: 0,
+        overrideAccess: true,
+        req,
+      })) as Registration
+      if (registration.status === 'cancelled') throw cancelledAlready()
       const event = (await payload.findByID({
         collection: EVENTS_SLUG,
         id: eventId,

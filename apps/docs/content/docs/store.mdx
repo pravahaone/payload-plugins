@@ -233,7 +233,7 @@ destination.
 A `coupons` document is a `code` worth a percentage or a fixed amount
 (`kind`, `value`). It has `active`, an optional `maxRedemptions`, and a
 `validFrom` and `validUntil` window. `redemptions` is counted when an order
-is placed. A coupon with a `customer` belongs to that account: it applies
+is placed, and only the server writes it. A coupon with a `customer` belongs to that account: it applies
 itself at their checkout, and nobody else can use it.
 
 ## Take an order
@@ -368,6 +368,12 @@ Payments are recorded in the order's `payment.entries`, by staff at the
 counter or from the payments inbox for money sent ahead. Once they cover the
 total, the order is `paid`. Until then it cannot be marked collected. The
 customer can cancel while nothing has been paid.
+
+An order can change while staff have it open in the admin panel: a payment
+is recorded, the customer cancels, a hold is released. A save from a form
+opened before that change is refused with "This order changed since you
+opened it. Reload and try again." A request that sends no `updatedAt`, such
+as an API client, is not checked.
 
 ## Show the store on the site
 

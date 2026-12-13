@@ -44,6 +44,12 @@ refund it if money is owed back. The staff email of a cancellation says what
 was paid. A guest's change that leaves more paid than owed emails
 `notify.bookings` what is owed back.
 
+A booking can change while staff have it open in the admin panel: a payment
+arrives from the payments inbox, the guest checks in or cancels. A save from
+a form opened before that change is refused, and the message asks to reload
+the booking. A request that sends no `updatedAt`, such as an API client, is
+not checked.
+
 ## Take payment online
 
 When a registration paid `now` is confirmed, its answer carries

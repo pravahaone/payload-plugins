@@ -11,6 +11,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'currencies.usd': 'USD',
     'donations.amountDescription':
       'En la unidad más pequeña de la moneda: céntimos para EUR, así que €25.00 es 2500. Es la convención del procesador de pagos, de modo que la fila de una donación con tarjeta copia su importe y ningún total se suma en euros.',
+    'donations.changedSinceOpened':
+      'Esta donación cambió desde que la abrió. Vuelva a cargarla e inténtelo de nuevo.',
     'donations.collectionDescription':
       'Una fila por donación, nunca un total acumulado. Una donación con tarjeta llega del procesador de pagos; cualquier otra (un cheque, efectivo, una transferencia) la introduce aquí el personal, una a una.',
     'donations.coveredFeeDescription':
@@ -114,6 +116,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Quién entrega al donante el recibo fiscal. Una donación que nos llegó a través de una plataforma de donaciones o de un fondo asesorado por donantes la recibe esa entidad: aquí se agradece al donante, no recibe recibo nuestro y no figura en nuestra carta anual.',
     'recurringDonations.amountDescription':
       'Por cargo, en la unidad más pequeña de la moneda, como el importe de una donación.',
+    'recurringDonations.changedSinceOpened':
+      'Esta donación periódica cambió desde que la abrió. Vuelva a cargarla e inténtelo de nuevo.',
     'recurringDonations.collectionDescription':
       'Lo que el procesador de pagos sabe de una donación periódica: su estado y sus ids, escritos solo por el procesador. Cada cargo es una fila de donaciones.',
     'recurringDonations.coveredFeeDescription':

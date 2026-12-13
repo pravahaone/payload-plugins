@@ -1,14 +1,16 @@
 import { APIError, isolateObjectProperty, type Endpoint } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { readJsonBody } from '@pravahaone/shared/payload'
+import { readJsonBody, withTransaction } from '@pravahaone/shared/payload'
 
 import {
   manageBookings,
   coordinateEventsAnywhere,
   overridesAt,
 } from '../access/predicates'
+import { lockEvent } from '../server/registration-placement'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
+import type { Registration } from '../types'
 
 // server-strings: staff — whoever looks after bookings, or the event's coordinator, approves a registration from the admin panel
 
@@ -44,54 +46,70 @@ export const approveRegistrationEndpoint: Endpoint = {
       )
     }
 
-    const registration = await req.payload
-      .findByID({
+    // The status is read again under the event's lock, which a cancellation
+    // takes too: a registration cancelled since the first read stays so.
+    const approved = await withTransaction(req, async () => {
+      const found = await req.payload
+        .findByID({
+          collection: REGISTRATIONS_SLUG,
+          id: String(id),
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+        .catch(() => null)
+      if (!found) throw new APIError('Registration not found.', 404)
+      if (!(await overridesAt(req, found.event))) {
+        throw new APIError(NOT_YOURS, 403)
+      }
+      const event = await req.payload
+        .findByID({
+          collection: EVENTS_SLUG,
+          id: idOf(found.event),
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+        .catch(() => null)
+      if (!event) throw new APIError('The event no longer exists.', 404)
+      await lockEvent(req, event.id)
+      const registration = (await req.payload.findByID({
         collection: REGISTRATIONS_SLUG,
-        id: String(id),
+        id: found.id,
         depth: 0,
         overrideAccess: true,
-      })
-      .catch(() => null)
-    if (!registration) throw new APIError('Registration not found.', 404)
-    if (!(await overridesAt(req, registration.event))) {
-      throw new APIError(NOT_YOURS, 403)
-    }
-    if (
-      registration.status !== 'waitlisted' &&
-      registration.status !== 'pending'
-    ) {
-      throw new APIError(
-        registration.status === 'cancelled'
-          ? 'This registration is cancelled; the guest registers again instead.'
-          : 'This registration is already confirmed.',
-        409,
-      )
-    }
-    const event = await req.payload
-      .findByID({
-        collection: EVENTS_SLUG,
-        id: idOf(registration.event),
+        req,
+      })) as Registration
+      if (
+        registration.status !== 'waitlisted' &&
+        registration.status !== 'pending'
+      ) {
+        throw new APIError(
+          req.t(
+            (registration.status === 'cancelled'
+              ? 'reservation:registrations.approveCancelled'
+              : 'reservation:registrations.approveConfirmed') as never,
+          ),
+          409,
+        )
+      }
+      await req.payload.update({
+        collection: REGISTRATIONS_SLUG,
+        id: registration.id,
+        context: { skipRegistrationHooks: true },
+        data: { overrideReason: reason, status: 'confirmed' },
         depth: 0,
         overrideAccess: true,
+        req: isolateObjectProperty(req, 'context'),
       })
-      .catch(() => null)
-    if (!event) throw new APIError('The event no longer exists.', 404)
-
-    await req.payload.update({
-      collection: REGISTRATIONS_SLUG,
-      id: registration.id,
-      context: { skipRegistrationHooks: true },
-      data: { overrideReason: reason, status: 'confirmed' },
-      depth: 0,
-      overrideAccess: true,
-      req: isolateObjectProperty(req, 'context'),
+      return registration.id
     })
     return Response.json(
       await req.payload.findByID({
         collection: REGISTRATIONS_SLUG,
         depth: 0,
         disableErrors: true,
-        id: registration.id,
+        id: approved,
         overrideAccess: false,
         req,
       }),

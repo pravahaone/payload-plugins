@@ -21,6 +21,8 @@ import { siteCountryOf } from '@pravahaone/shared'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
+  refuseStaleSaves,
+  requireCollections,
   requirePermissions,
   requireRecipients,
   staffOnlyAuthorship,
@@ -36,13 +38,13 @@ import {
   makesStay,
   readsBookingInternals,
   stayAccess,
-  stayReadAccess,
   staySetupAccess,
 } from './access/predicates'
 import { events } from './collections/events'
 import { registrations } from './collections/registrations'
 import { waiverSnapshots } from './collections/waiver-snapshots'
 import { reservationCheckoutEndpoint } from './endpoints/checkout'
+import { linkedStaysEndpoint } from './endpoints/linked'
 import { notRightStayEndpoint } from './endpoints/not-right'
 import { requestReservationEndpoint } from './endpoints/request'
 import { STAY_CHECK_IN_ENDPOINTS } from './endpoints/stay-check-in'
@@ -86,7 +88,6 @@ import {
   stampBookedBy,
   stampWaiverAcceptedBy,
 } from './hooks/hosted-guest'
-import { linkedGuestView } from './hooks/linked-guest-view'
 import { notifyStayCancelled } from './hooks/notify-stay-cancelled'
 import { notifyStayChanged } from './hooks/notify-stay-changed'
 import { notifyStayConfirmed } from './hooks/notify-stay-confirmed'
@@ -123,6 +124,7 @@ import {
   reservationAllocationTargets,
   STAYS_TARGET,
 } from './server/inbox-target'
+import { linkedBookingsForExport } from './server/linked-view'
 import { reservationRefunds } from './server/refunds'
 import {
   EVENTS_SLUG,
@@ -347,11 +349,11 @@ const stays = (
       // A stay is read and changed by its owner, by whoever looks after
       // bookings, and by a coordinator of the location its room is at; it is
       // deleted by whoever looks after bookings. A guest its party links to
-      // reads it, as `linkedGuestView` leaves it.
+      // reads their view through `GET /api/reservations/linked`.
       reservations: {
         create: makesStay,
         delete: can('manageBookings'),
-        read: stayReadAccess,
+        read: stayAccess,
         update: stayAccess,
       },
       // The set-up a stay points at: whoever works with stays reads it (a
@@ -501,6 +503,7 @@ const stays = (
           bookedByField(slugs.users),
           guestPartyField({
             ageOfMajority,
+            exportWith: linkedBookingsForExport(RESERVATIONS_SLUG),
             genders,
             names: true,
             users: slugs.users,
@@ -622,11 +625,19 @@ const stays = (
           viewVisitorStayEndpoint,
           cancelVisitorStayEndpoint,
           notRightStayEndpoint,
+          linkedStaysEndpoint,
           stayHousesEndpoint,
           stayPricingEndpoint,
           ...STAY_CHECK_IN_ENDPOINTS,
         ],
         hooks: {
+          // A save from a form opened before a payment, a check-in or a
+          // cancellation changed the stay would write the old one back.
+          beforeOperation: [
+            refuseStaleSaves((req) =>
+              req.t('reservation:stays.changedSinceOpened' as never),
+            ),
+          ],
           beforeChange: [
             checkPartyLinks,
             stampStayLocation,
@@ -659,7 +670,6 @@ const stays = (
             tellLinkedGuests(RESERVATIONS_SLUG) as never,
           ],
           afterDelete: [expireCheckoutOnDelete as never],
-          afterRead: [linkedGuestView(RESERVATIONS_SLUG)],
           beforeDelete: [refuseDeletingPaidBooking],
         },
       },
@@ -762,18 +772,17 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
       ),
     )
     reservationOptionsStore.remember(payloadConfig, resolved)
-    requireAppCollections(payloadConfig, resolved)
+    // Posts, albums and legal documents are optional: an event names them
+    // only where they are there.
+    requireCollections('reservation', payloadConfig, {
+      media: resolved.slugs.media,
+      users: resolved.slugs.users,
+    })
     const disabled = options.disabled === true
     const own = (collection: CollectionConfig) =>
       disabled ? inert(collection) : collection
 
     if (places) locationFields(payloadConfig, resolved)
-    const { users } = resolved.slugs
-    if (!payloadConfig.collections?.some(({ slug }) => slug === users)) {
-      throw new Error(
-        `reservation: no collection with slug "${users}"; list the plugin that adds it before this one.`,
-      )
-    }
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
       staffOnlyAuthorship(
@@ -1083,31 +1092,6 @@ const withoutReserveWrites = (config: Config): Config => ({
     (endpoint) => !RESERVE_WRITE_PATHS.has(endpoint.path),
   ),
 })
-
-/**
- * The site's collections the plugin points at must be in the config when it
- * runs: under Pravaha `pravaha()` adds both before it; another site lists
- * its own, or names them in `slugs`. The location plugin is a dependency
- * and its collection is named by it.
- */
-const requireAppCollections = (
-  payloadConfig: Config,
-  { slugs }: ResolvedReservationOptions,
-) => {
-  const present = new Set((payloadConfig.collections ?? []).map((c) => c.slug))
-  // The posts and albums are optional: an event is named by them only
-  // where they are there; so are the legal documents, without which no
-  // waiver is asked.
-  for (const [role, slug] of Object.entries({
-    media: slugs.media,
-    users: slugs.users,
-  })) {
-    if (present.has(slug)) continue
-    throw new Error(
-      `reservation: the ${role} collection "${slug}" is not in the config. List the plugin after the one that adds it, or name the app's collection in the "slugs.${role}" option.`,
-    )
-  }
-}
 
 /** The post kind "Write the report" starts. */
 const REPORT_KIND = 'report'

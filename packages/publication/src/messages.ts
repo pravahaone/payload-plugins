@@ -1,7 +1,9 @@
+import { shippedFor } from '@pravahaone/shared'
+
 /**
- * The module's UI strings, under the `publication` namespace, for the app to
- * merge into its next-intl messages per request. A locale the module does
- * not ship falls back to English.
+ * The plugin's page strings by locale, under the `publication` namespace,
+ * for the app to merge into its next-intl messages per request. A locale the
+ * plugin does not ship reads its language's strings, else English.
  */
 const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
   en: () => import('../messages/en.json', { with: { type: 'json' } }),
@@ -9,6 +11,6 @@ const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
 }
 
 export const publicationMessages = async (locale: string): Promise<object> =>
-  (await (MESSAGES[locale] ?? MESSAGES.en!)()).default
+  (await shippedFor(MESSAGES, locale)()).default
 
 export type PublicationMessages = typeof import('../messages/en.json')

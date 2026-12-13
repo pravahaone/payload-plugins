@@ -42,6 +42,7 @@ export {
   type Revalidate,
 } from './revalidate'
 export { sideEffectsDisabled } from './side-effects'
+export { refuseStaleSaves } from './stale-save'
 export { createStampPublicIdHook, derivePublicId } from './stamp-public-id'
 export { confirmationExpiry, createToken, hashToken, safeEqual } from './tokens'
 export { withTransaction } from './with-transaction'

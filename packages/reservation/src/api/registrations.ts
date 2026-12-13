@@ -161,7 +161,7 @@ export const guestSuggestions = async (): Promise<GuestSuggestion[]> =>
  */
 export type LinkedBooking = {
   endTime?: null | string
-  event?: {
+  event?: null | {
     id: number | string
     location?:
       | null
@@ -178,18 +178,26 @@ export type LinkedBooking = {
     | { id: number | string; name: string; timeZone?: null | string }
   party: PartyMember[]
   registeredBy: string
+  /** The sessions a registration covers; none on a stay. */
+  sessions?: {
+    endTime: string
+    label: null | string
+    session: string
+    startTime: string
+  }[]
   startTime: string
   status: string
 }
 
-/** The registrations others made with the member as a linked guest, latest first, their events in `locale`. */
+/**
+ * The registrations others made with the signed-in member as a linked
+ * guest, latest first, their events in `locale`. The server knows who
+ * asks, so nothing names the member.
+ */
 export const linkedRegistrationsOf = async (
-  memberId: number | string,
   locale: string,
 ): Promise<null | LinkedBooking[]> =>
-  docsOf<LinkedBooking>(
-    `${base}?where[party.account][equals]=${encodeURIComponent(String(memberId))}&depth=2&limit=0&sort=-startTime&locale=${encodeURIComponent(locale)}&${ROW_POPULATE}`,
-  )
+  docsOf<LinkedBooking>(`${base}/linked?locale=${encodeURIComponent(locale)}`)
 
 /** Tell staff that a booking listing the member as a linked guest is not right; nothing on it changes. */
 export const reportNotRight = (

@@ -475,6 +475,28 @@ describe('a member reports a payment', () => {
       ),
     ).toBe('payment.refusals.reportNotOpen')
   })
+
+  it('is never saved from the admin panel, so a form opened before it changed writes nothing', async () => {
+    const report = await zelle(member.id, 'b1', 'CTIabcdefghi')
+    const form = await payload.findByID({
+      collection: 'payment-reports',
+      depth: 0,
+      id: report.id,
+      overrideAccess: false,
+      user: await userOf(admin.id),
+    })
+    await withdrawReport({ id: report.id, req: await reqAs(member.id) })
+    await expect(
+      payload.update({
+        collection: 'payment-reports',
+        data: form as never,
+        id: report.id,
+        overrideAccess: false,
+        user: await userOf(admin.id),
+      }),
+    ).rejects.toMatchObject({ status: 403 })
+    expect((await reportOf(report.id)).status).toBe('withdrawn')
+  })
 })
 
 describe('an account deleted for good', () => {

@@ -1,4 +1,10 @@
-import type { ArrayField, CollectionSlug, Field, LabelFunction } from 'payload'
+import type {
+  ArrayField,
+  CollectionSlug,
+  Field,
+  LabelFunction,
+  PayloadRequest,
+} from 'payload'
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
 import {
@@ -19,10 +25,14 @@ import { tr } from '../translations/labels'
  * says so: a stay always, a registration where its event asks
  * (`eventAsksNames`), which the request checks. `rowFields` are appended
  * to every row for what one booking kind asks of a guest; `overrides`
- * deep-merge over the generated field.
+ * deep-merge over the generated field. `exportWith` reads the bookings a
+ * person is linked to as they may see them, for a data export
+ * (`custom.exportWith` on the row's `account`): the collection's own read
+ * leaves them out.
  */
 export const guestPartyField = ({
   ageOfMajority,
+  exportWith,
   genders,
   names,
   overrides = {},
@@ -31,6 +41,10 @@ export const guestPartyField = ({
 }: {
   /** The app's age of majority; `0` labels the groups without a number. */
   ageOfMajority: number
+  exportWith?: (args: {
+    req: PayloadRequest
+    userId: number | string
+  }) => Promise<unknown[]>
   genders: readonly GenderOption[]
   /** Whether every party member needs a name. */
   names: boolean
@@ -86,6 +100,7 @@ export const guestPartyField = ({
         index: true,
         label: tr('reservation:party.accountLabel'),
         admin: { description: tr('reservation:party.accountDescription') },
+        ...(exportWith ? { custom: { exportWith } } : {}),
       },
       ...rowFields,
     ],

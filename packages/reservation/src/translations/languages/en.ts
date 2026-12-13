@@ -233,6 +233,11 @@ export const enTranslations = {
     'purposes.other': 'Other',
     'purposes.personalRetreat': 'Personal retreat',
     'purposes.volunteerWork': 'Volunteering / work visit',
+    'registrations.approveCancelled':
+      'This registration is cancelled; the guest registers again instead.',
+    'registrations.approveConfirmed': 'This registration is already confirmed.',
+    'registrations.changedSinceOpened':
+      'This registration changed since you opened it. Reload and try again.',
     'registrations.chosenAmountDescription':
       'The guest’s amount per unit for the bed on a sliding scale or a donation, in the smallest unit; empty for a fixed or free price.',
     'registrations.collectionDescription':
@@ -284,6 +289,8 @@ export const enTranslations = {
     'statuses.waitlisted': 'Waitlisted',
     'stays.accountDeleteRefused':
       'This account has stays ({{count}}) that still hold a room for nights to come. Cancel them first, so the rooms are freed and their guests are told.',
+    'stays.changedSinceOpened':
+      'This reservation changed since you opened it. Reload and try again.',
     'stays.coordinatorDescription':
       'Staff member handling this reservation once approved. Assigned by staff; it grants nothing: whoever holds Stay coordinator at this location confirms a stay here.',
     'stays.guestCountDescription':

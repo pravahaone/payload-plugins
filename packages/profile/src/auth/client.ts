@@ -14,7 +14,7 @@ import { createAuthClient } from 'better-auth/react'
 // Lets the declarations name zod's types that Better Auth's carry (TS2883).
 import type {} from 'zod/v4/core'
 
-import { requestLanguage } from '@pravahaone/shared'
+import { requestLanguage, writeStored } from '@pravahaone/shared'
 
 import { USER_ADDITIONAL_FIELDS } from '../lib/additional-fields'
 
@@ -48,15 +48,12 @@ const passkeyStepClient = () =>
             const methods = (data as { twoFactorMethods?: unknown } | null)
               ?.twoFactorMethods
             if (!Array.isArray(methods)) return
-            try {
-              if (methods.includes('passkey')) {
-                sessionStorage.setItem(PASSKEY_STEP_KEY, '1')
-              } else {
-                sessionStorage.removeItem(PASSKEY_STEP_KEY)
-              }
-            } catch {
-              // Without storage the page shows the codes alone.
-            }
+            // Without storage the page shows the codes alone.
+            writeStored(
+              'session',
+              PASSKEY_STEP_KEY,
+              methods.includes('passkey') ? '1' : null,
+            )
           },
         },
       },

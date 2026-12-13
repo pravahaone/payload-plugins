@@ -2,6 +2,8 @@ import IntlMessageFormat from 'intl-messageformat'
 
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
+import { shippedFor } from '@pravahaone/shared'
+
 // The attribute is what Node's own loader asks of a JSON module, so the
 // built package loads without a bundler.
 import en from '../../messages/en.json' with { type: 'json' }
@@ -12,17 +14,17 @@ type EmailMessages = typeof en
 
 const MESSAGES: Record<string, EmailMessages> = { en, es }
 
-/** A plugin's strings in a locale, else English, with the app's `own` over them key by key. */
+/** A plugin's strings for a locale (`shippedFor`), the app's `own` on top. */
 export const withAppMessages = <T extends object>(
   shipped: Readonly<Record<string, T>>,
   locale: string,
   own: object | undefined,
 ): T => {
-  const base = (shipped[locale] ?? shipped.en)!
+  const base = shippedFor(shipped, locale)
   return own ? deepMergeWithSourceArrays<T>(base, own) : base
 }
 
-/** The shell's own strings for a locale, under the app's, else English. */
+/** The shell's own strings for a locale (`shippedFor`), under the app's. */
 export const emailMessages = (
   locale: string,
   app?: AppMessages,

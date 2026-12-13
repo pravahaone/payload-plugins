@@ -93,6 +93,28 @@ Each hook also honors its own older key, which works alone:
 `publicationSkip`. A hook of your own reads both with
 `sideEffectsDisabled(req.context, ownKey)`.
 
+## Refuse a save from an out-of-date form
+
+A document that a payment, a webhook or a job changes can change while a
+staff member has it open in the admin panel. Saving that form would write
+the old values back. `refuseStaleSaves` from `./payload` is a collection
+`beforeOperation` hook that refuses such a save with a 409 and the message
+you give:
+
+```ts
+hooks: {
+  beforeOperation: [
+    refuseStaleSaves((req) => req.t('myPlugin:changedSinceOpened' as never)),
+  ],
+},
+```
+
+It checks an update by id that keeps access control and sends the
+`updatedAt` the form was opened with, as the panel's edit form does. A
+request that sends no `updatedAt`, such as a job or most API clients, is not
+checked. A write the hook should see must move `updatedAt`: Payload's update
+and `lockRow` do, a `payload.db.updateOne` that leaves it out does not.
+
 ## Place a plugin of your own
 
 Each plugin sets Payload's `order`, so the order of your `plugins` list does
@@ -115,11 +137,11 @@ what each plugin registered.
 
 ## Entry points
 
-| Import                       | Needs          | Holds                                                                                                                                                                                                                 |
-| ---------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/shared`         | nothing        | The request client (`send`, `read`, `configureRequests`, `requestLanguage`, `Outcome`), refusals, `idOf`, `formatDateTime`, `formatDateTimeRange`, time zones, `formattingLocale`, `siteCountryOf`                    |
-| `@pravahaone/shared/payload` | `payload`      | `refuse`, `refusalResponse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `withOverride`, `mergeTranslations`, `PLUGIN_ORDER`, `requirePermissions`, tokens, `createStampPublicIdHook` and more |
-| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`)                                                                                                                    |
+| Import                       | Needs          | Holds                                                                                                                                                                                                                                     |
+| ---------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/shared`         | nothing        | The request client (`send`, `read`, `configureRequests`, `requestLanguage`, `Outcome`), refusals, `idOf`, `formatDateTime`, `formatDateTimeRange`, time zones, `formattingLocale`, `siteCountryOf`                                        |
+| `@pravahaone/shared/payload` | `payload`      | `refuse`, `refusalResponse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `withOverride`, `mergeTranslations`, `PLUGIN_ORDER`, `requirePermissions`, `refuseStaleSaves`, tokens, `createStampPublicIdHook` and more |
+| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`)                                                                                                                                        |
 
 The main entry imports nothing from `payload`, `node:*` or `@date-fns/tz`,
 so a browser, a headless client and a server can all load it. Every export

@@ -722,6 +722,60 @@ describe('a monthly gift as Stripe holds it', () => {
       status: 'canceled',
     })
   })
+
+  it('refuses a save from a form opened before Stripe ended it', async () => {
+    const subscription = `sub_stale_${stamp}`
+    const donor = await account('stale-monthly-donor')
+    const recorder = await account('stale-monthly-recorder', [
+      'donation:recorder',
+    ])
+    const row = await payload.create({
+      collection: 'recurring-donations',
+      data: {
+        amount: 2500,
+        donor: donor.id,
+        processor: 'stripe',
+        processorReference: subscription,
+        startedAt: new Date().toISOString(),
+      } as never,
+      overrideAccess: true,
+    })
+    const form = await payload.findByID({
+      collection: 'recurring-donations',
+      depth: 0,
+      id: row.id,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    const ended = {
+      canceled_at: 1_790_000_000,
+      ended_at: 1_790_100_000,
+      id: subscription,
+      status: 'canceled',
+    }
+    await handlers()['customer.subscription.deleted']!({
+      event: {
+        data: { object: ended },
+        type: 'customer.subscription.deleted',
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: holding(ended),
+    })
+    await expect(
+      payload.update({
+        collection: 'recurring-donations',
+        data: form as never,
+        id: row.id,
+        overrideAccess: false,
+        user: recorder as never,
+      }),
+    ).rejects.toMatchObject({
+      message:
+        'This recurring donation changed since you opened it. Reload and try again.',
+      status: 409,
+    })
+    expect(await pointer(subscription)).toMatchObject({ status: 'canceled' })
+  })
 })
 
 describe('a monthly gift Stripe no longer knows', () => {
@@ -1097,6 +1151,46 @@ describe('a refund through Stripe', () => {
         reverses: [{ collection: 'donations', doc: String(gift.id) }],
       },
     ])
+  })
+
+  it('refuses a save from a form opened before the refund was recorded', async () => {
+    const donor = await account('stale-refund-donor')
+    const recorder = await account('stale-refund-recorder', [
+      'donation:recorder',
+    ])
+    const gift = await donationFor(donor, undefined, {
+      processorReference: `pi_stale_${stamp}`,
+      method: 'card',
+    })
+    const form = await payload.findByID({
+      collection: 'donations',
+      depth: 0,
+      id: gift.id,
+      overrideAccess: false,
+      user: recorder as never,
+    })
+    await deliver('charge.refunded', refunded(`pi_stale_${stamp}`))
+    await expect(
+      payload.update({
+        collection: 'donations',
+        data: form as never,
+        id: gift.id,
+        overrideAccess: false,
+        user: recorder as never,
+      }),
+    ).rejects.toMatchObject({
+      message:
+        'This donation changed since you opened it. Reload and try again.',
+      status: 409,
+    })
+    expect(
+      await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id: gift.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({ refundedAmount: 2500, status: 'refunded' })
   })
 })
 

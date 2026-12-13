@@ -228,6 +228,11 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'purposes.other': 'Otro',
     'purposes.personalRetreat': 'Retiro personal',
     'purposes.volunteerWork': 'Voluntariado / visita de trabajo',
+    'registrations.approveCancelled':
+      'Esta inscripción está cancelada; el invitado vuelve a inscribirse en su lugar.',
+    'registrations.approveConfirmed': 'Esta inscripción ya está confirmada.',
+    'registrations.changedSinceOpened':
+      'Esta inscripción cambió desde que la abrió. Vuelva a cargarla e inténtelo de nuevo.',
     'registrations.chosenAmountDescription':
       'El importe por unidad que elige el invitado para la cama con escala variable o donativo, en la unidad más pequeña; vacío para un precio fijo o gratuito.',
     'registrations.collectionDescription':
@@ -280,6 +285,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'statuses.waitlisted': 'En lista de espera',
     'stays.accountDeleteRefused':
       'Esta cuenta tiene estancias ({{count}}) que aún ocupan una habitación para noches futuras. Cancélelas antes, para liberar las habitaciones y avisar a sus huéspedes.',
+    'stays.changedSinceOpened':
+      'Esta reserva cambió desde que la abrió. Vuelva a cargarla e inténtelo de nuevo.',
     'stays.coordinatorDescription':
       'Miembro del personal que se ocupa de esta reserva una vez aprobada. Lo asigna el personal y no concede nada: confirma una estancia aquí quien tiene el rol de coordinador de estancias en esta sede.',
     'stays.guestCountDescription':

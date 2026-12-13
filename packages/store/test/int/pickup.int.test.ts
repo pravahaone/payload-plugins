@@ -729,6 +729,46 @@ describe('a coupon with a limit, redeemed', () => {
       'transactionID',
     )
   })
+
+  it('keeps its count when a form opened before the order is saved', async () => {
+    const coupon = (await payload.create({
+      collection: 'coupons',
+      data: {
+        active: true,
+        code: `STALE-${stamp}`,
+        kind: 'fixed',
+        maxRedemptions: 5,
+        value: 100,
+      } as never,
+      overrideAccess: true,
+    })) as { code: string; id: string }
+    const form = await payload.findByID({
+      collection: 'coupons',
+      depth: 0,
+      id: coupon.id,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    const buyer = await createUser([])
+    await adapter.confirmOrder({
+      data: { transactionID: (await open(buyer, coupon.code)).transactionID },
+      req: await createPayloadRequest({ user: buyer as never, payload }),
+    } as never)
+    await payload.update({
+      collection: 'coupons',
+      data: { ...form, value: 150 } as never,
+      id: coupon.id,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    expect(
+      await payload.findByID({
+        collection: 'coupons',
+        id: coupon.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({ redemptions: 1, value: 150 })
+  })
 })
 
 describe('a cart that changes while its checkout opens', () => {
@@ -762,4 +802,231 @@ describe('a cart that changes while its checkout opens', () => {
     expect(transaction.amount).toBe(2000)
     expect(transaction.items?.map((item) => item.quantity)).toEqual([1])
   })
+})
+
+describe('an order form opened before the order changed', () => {
+  /** The order as the admin panel's edit form holds it when staff open it. */
+  const openForm = async (id: number | string) =>
+    (await payload.findByID({
+      collection: 'orders',
+      depth: 0,
+      id,
+      overrideAccess: false,
+      user: admin as never,
+    })) as Order
+
+  /** Saves the form as the panel does: everything it holds, as staff. */
+  const saveForm = (form: Order) =>
+    payload.update({
+      collection: 'orders',
+      data: form as never,
+      id: form.id,
+      overrideAccess: false,
+      user: admin as never,
+    })
+
+  it('is refused once the order is cancelled, and the order stays cancelled', async () => {
+    const customer = await createUser(['member'])
+    const { order } = await place(customer)
+    const form = await openForm(order.id)
+    expect(await cancelOrder({ order, payload })).toBe('none')
+    await expect(saveForm(form)).rejects.toMatchObject({
+      message: 'This order changed since you opened it. Reload and try again.',
+      status: 409,
+    })
+    const stored = await readOrder(order.id)
+    expect(stored.status).toBe('cancelled')
+    expect(stored.payment?.status).toBe('released')
+  })
+
+  it('is refused once a payment from the payments inbox is settled onto it', async () => {
+    const customer = await createUser(['member'])
+    const { order } = await place(customer)
+    const form = await openForm(order.id)
+    const req = await createPayloadRequest({ user: admin as never, payload })
+    const { created } = await recordIncomingPayments({
+      payload,
+      req,
+      rows: [
+        {
+          amount: 2000,
+          currency: 'usd',
+          key: `stale-${stamp}`,
+          method: 'zelle',
+          payer: { name: `Stale ${stamp}` },
+          receivedAt: new Date().toISOString(),
+          reference: `stale-${stamp}`,
+        },
+      ],
+      source: 'test',
+    })
+    await allocateIncomingPayment({
+      id: created[0]!,
+      member: customer.id,
+      parts: [
+        {
+          amount: 2000,
+          doc: String(order.id),
+          kind: 'settle',
+          target: STORE_ORDERS_TARGET,
+        },
+      ],
+      payload,
+      req,
+    })
+    await expect(saveForm(form)).rejects.toMatchObject({ status: 409 })
+    const stored = await readOrder(order.id)
+    expect(stored.payment?.status).toBe('paid')
+    expect(stored.payment?.entries).toHaveLength(1)
+  })
+
+  it('saves twice from one form, and a save that sends no updatedAt is not checked', async () => {
+    const customer = await createUser(['member'])
+    const { order } = await place(customer)
+    const form = await openForm(order.id)
+    const saved = await saveForm(form)
+    // After a save the panel holds the saved document's updatedAt.
+    await saveForm({ ...form, updatedAt: saved.updatedAt })
+    const { updatedAt: _sent, ...withoutStamp } = form
+    await saveForm(withoutStamp as Order)
+  })
+})
+
+describe('more orders than one read used to hold', () => {
+  const made: string[] = []
+
+  /** Places an order now, with `paid` of it already recorded by staff. */
+  const placeOwing = async (customer: User, paid = 0) => {
+    const { order } = await place(customer)
+    made.push(String(order.id))
+    if (paid === 0) return order
+    return (await payload.update({
+      collection: 'orders',
+      data: {
+        payment: {
+          entries: [
+            {
+              amount: paid,
+              method: 'zelle',
+              receivedAt: new Date().toISOString(),
+            },
+          ],
+        },
+      } as never,
+      id: order.id,
+      user: admin as never,
+      overrideAccess: true,
+    })) as Order
+  }
+
+  const paymentOf = async (key: string, amount: number) => {
+    const req = await createPayloadRequest({ user: admin as never, payload })
+    const { created } = await recordIncomingPayments({
+      payload,
+      req,
+      rows: [
+        {
+          amount,
+          currency: 'usd',
+          key: `${key}-${stamp}`,
+          method: 'zelle',
+          payer: { name: `${key} ${stamp}` },
+          receivedAt: new Date().toISOString(),
+          reference: `${key}-${stamp}`,
+        },
+      ],
+      source: 'test',
+    })
+    const payment = (await payload.findByID({
+      collection: 'incoming-payments' as never,
+      depth: 0,
+      id: created[0]!,
+      overrideAccess: true,
+    })) as unknown as IncomingPaymentRow
+    return { payment, req }
+  }
+
+  afterAll(async () => {
+    const { errors } = await payload.delete({
+      collection: 'orders',
+      overrideAccess: true,
+      where: { id: { in: made } },
+    })
+    expect(errors).toEqual([])
+  })
+
+  it('offers an unknown payer an older order owing the amount', async () => {
+    const customer = await createUser(['member'])
+    // Owes 1263 of 2000; the 50 placed after it owe 2000 each.
+    const older = await placeOwing(customer, 737)
+    for (let index = 0; index < 50; index += 1) await placeOwing(customer)
+    const { payment, req } = await paymentOf('Stranger', 1263)
+    const offer = await suggestAllocations({
+      member: null,
+      payload,
+      payment,
+      req,
+    })
+    expect(
+      offer.candidates
+        .filter((candidate) => candidate.target === STORE_ORDERS_TARGET)
+        .map((candidate) => candidate.doc),
+    ).toContain(String(older.id))
+  }, 300_000)
+
+  it('offers an unknown payer an order with no frozen lines', async () => {
+    const customer = await createUser(['member'])
+    // Written by hand in the panel: its total is its amount.
+    const order = (await payload.create({
+      collection: 'orders',
+      data: {
+        amount: 1471,
+        currency: 'USD',
+        customer: customer.id,
+        fulfillmentMethod: 'pickup',
+        items: [{ product: product.id, quantity: 1 }],
+        payment: { status: 'due' },
+        pickupLocation: location.id,
+        status: 'processing',
+      } as never,
+      overrideAccess: true,
+    })) as Order
+    made.push(String(order.id))
+    expect(order.lines?.total ?? null).toBeNull()
+    const { payment, req } = await paymentOf('Hand', 1471)
+    const offer = await suggestAllocations({
+      member: null,
+      payload,
+      payment,
+      req,
+    })
+    expect(
+      offer.candidates
+        .filter((candidate) => candidate.target === STORE_ORDERS_TARGET)
+        .map((candidate) => candidate.doc),
+    ).toEqual([String(order.id)])
+  })
+
+  it('offers a member an older order of theirs, behind 25 newer', async () => {
+    const customer = await createUser(['member'])
+    // Staff typed in 911 toward it, which the payment may be.
+    const older = await placeOwing(customer, 911)
+    for (let index = 0; index < 25; index += 1) await placeOwing(customer)
+    const { payment, req } = await paymentOf('Member', 911)
+    const offer = await suggestAllocations({
+      member: customer.id,
+      payload,
+      payment,
+      req,
+    })
+    const theirs = offer.candidates.filter(
+      (candidate) =>
+        candidate.target === STORE_ORDERS_TARGET &&
+        candidate.doc === String(older.id),
+    )
+    expect(theirs.map((candidate) => candidate.kind).sort()).toEqual([
+      'attach',
+      'settle',
+    ])
+  }, 300_000)
 })

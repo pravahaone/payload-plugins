@@ -2277,6 +2277,161 @@ describe('the endpoints', () => {
     expect(refused.status).toBe(409)
     expect(refused.message).toMatch(/cancelled/)
   })
+
+  it('keeps a registration cancelled while staff approve it', async () => {
+    const event = await createEvent({ capacity: 1 })
+    await register(await createUser([]), event)
+    const waitlisted = await register(await createUser([]), event)
+    // The guest cancels just after the approval has read the registration.
+    let cancelled = false
+    const read = payload.findByID.bind(payload)
+    const spy = vi.spyOn(payload, 'findByID').mockImplementation((async (
+      args: Parameters<typeof read>[0],
+    ) => {
+      const found = await read(args)
+      if (
+        !cancelled &&
+        args.collection === 'registrations' &&
+        String(args.id) === String(waitlisted.id)
+      ) {
+        cancelled = true
+        await payload.update({
+          collection: 'registrations',
+          data: { status: 'cancelled' } as never,
+          depth: 0,
+          id: waitlisted.id,
+          overrideAccess: true,
+        })
+      }
+      return found
+    }) as never)
+    let approved: Awaited<ReturnType<typeof call>>
+    try {
+      approved = await call(approveRegistrationEndpoint, {
+        body: { reason: 'Speaker' },
+        routeParams: { id: String(waitlisted.id) },
+        user: admin,
+      })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(cancelled).toBe(true)
+    expect((await storedRegistration(waitlisted.id)).status).toBe('cancelled')
+    expect(approved.status).toBe(409)
+    expect(approved.message).toMatch(/is cancelled/)
+  })
+
+  it('takes the event before the registration when staff save a cancellation during an approval', async () => {
+    const event = await createEvent({ capacity: 1 })
+    await register(await createUser([]), event)
+    const waitlisted = await register(await createUser([]), event)
+    const staff = await createUser(['reservation:bookings'])
+    const opened = (await storedRegistration(waitlisted.id)).updatedAt
+    /** Whether some statement waits on a lock another transaction holds. */
+    const waiting = async () => {
+      const { rows } = (await payload.db.drizzle.execute(
+        'select count(*)::int as n from pg_locks where not granted',
+      )) as unknown as { rows: { n: number }[] }
+      return (rows[0]?.n ?? 0) > 0
+    }
+    // Once the approval holds the event, staff save the form they opened
+    // before it, cancelling.
+    let saving: Promise<unknown> | undefined
+    let reads = 0
+    const read = payload.findByID.bind(payload)
+    const spy = vi.spyOn(payload, 'findByID').mockImplementation((async (
+      args: Parameters<typeof read>[0],
+    ) => {
+      const found = await read(args)
+      if (
+        args.collection === 'registrations' &&
+        String(args.id) === String(waitlisted.id) &&
+        args.req?.user?.id === admin.id &&
+        (reads += 1) === 2
+      ) {
+        saving = payload.update({
+          collection: 'registrations',
+          data: { status: 'cancelled', updatedAt: opened } as never,
+          depth: 0,
+          id: waitlisted.id,
+          overrideAccess: false,
+          user: staff as never,
+        })
+        saving.catch(() => undefined)
+        for (let i = 0; i < 50 && !(await waiting()); i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+      }
+      return found
+    }) as never)
+    let approved: Awaited<ReturnType<typeof call>>
+    try {
+      approved = await call(approveRegistrationEndpoint, {
+        body: { reason: 'Speaker' },
+        routeParams: { id: String(waitlisted.id) },
+        user: admin,
+      })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(saving).toBeDefined()
+    // A database error is told by its cause: "deadlock detected".
+    const saved = await saving!.then(
+      () => null,
+      (error: Error) =>
+        (error.cause as Error | undefined)?.message ?? error.message,
+    )
+    expect(approved.message).toBeUndefined()
+    expect(approved.status).toBe(200)
+    // The save waited for the approval, then found its form out of date.
+    expect(saved).toMatch(/changed since you opened it/)
+    expect((await storedRegistration(waitlisted.id)).status).toBe('confirmed')
+  })
+
+  it('keeps a registration cancelled while staff change it', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const held = await register(await createUser([]), event)
+    expect(held.status).toBe('confirmed')
+    // The guest cancels just after the change has read the registration.
+    let cancelled = false
+    const read = payload.findByID.bind(payload)
+    const spy = vi.spyOn(payload, 'findByID').mockImplementation((async (
+      args: Parameters<typeof read>[0],
+    ) => {
+      const found = await read(args)
+      if (
+        !cancelled &&
+        args.collection === 'registrations' &&
+        String(args.id) === String(held.id)
+      ) {
+        cancelled = true
+        await payload.update({
+          collection: 'registrations',
+          data: { status: 'cancelled' } as never,
+          depth: 0,
+          id: held.id,
+          overrideAccess: true,
+        })
+      }
+      return found
+    }) as never)
+    let changed: Awaited<ReturnType<typeof call>>
+    try {
+      changed = await call(changeRegistrationEndpoint, {
+        body: { party: party(1), reason: 'Family' },
+        routeParams: { id: String(held.id) },
+        user: admin,
+      })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(cancelled).toBe(true)
+    expect((await storedRegistration(held.id)).status).toBe('cancelled')
+    expect(changed.status).toBe(409)
+    expect(changed.refusal?.key).toBe(
+      'reservation.refusals.registrationCancelled',
+    )
+  })
 })
 
 describe('an event coordinator', () => {
@@ -10562,6 +10717,55 @@ describe('a registration paid through the payments inbox', () => {
     expect(
       (await suggestAllocations({ payload, payment: again, req })).candidates,
     ).toEqual([])
+  })
+
+  it('refuses a save from a form opened before the inbox settled it', async () => {
+    const event = await pricedEvent()
+    const member = await createUser([])
+    const registration = await register(member, event, { size: 1 })
+    const form = await payload.findByID({
+      collection: 'registrations',
+      id: registration.id,
+      depth: 0,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    const payment = await arrive({ amount: 2500, reference: `stale-${stamp}` })
+    await allocateIncomingPayment({
+      id: payment.id,
+      member: member.id,
+      parts: [
+        {
+          amount: 2500,
+          doc: String(registration.id),
+          kind: 'settle',
+          target: REGISTRATIONS_TARGET,
+        },
+      ],
+      payload,
+      req: await createPayloadRequest({ user: admin as never, payload }),
+    })
+    await expect(
+      payload.update({
+        collection: 'registrations',
+        id: registration.id,
+        data: form as never,
+        overrideAccess: false,
+        user: admin as never,
+      }),
+    ).rejects.toMatchObject({
+      message:
+        'This registration changed since you opened it. Reload and try again.',
+      status: 409,
+    })
+    const after = await payload.findByID({
+      collection: 'registrations',
+      id: registration.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(after.payment?.entries).toHaveLength(1)
+    expect(after.payment?.amountPaid).toBe(2500)
   })
 })
 

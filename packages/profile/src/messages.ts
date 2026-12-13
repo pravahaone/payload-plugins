@@ -1,8 +1,11 @@
+import { shippedFor } from '@pravahaone/shared'
+
 /**
  * The plugin's page strings, under the `profile` namespace, for the app to
  * merge into its next-intl messages per request. A locale the plugin does
- * not ship falls back to English. The import attribute is what Node's own
- * loader asks of a JSON module, so the built package loads without a bundler.
+ * not ship reads its language's words, else English. The import attribute
+ * is what Node's own loader asks of a JSON module, so the built package
+ * loads without a bundler.
  */
 const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
   en: () => import('../messages/en.json', { with: { type: 'json' } }),
@@ -18,10 +21,11 @@ export type ProfileMessages = typeof import('../messages/en.json')
  * library, so the library's own translation shows instead.
  */
 export const profileMessages = async (locale: string): Promise<object> => {
-  const shipped = MESSAGES[locale]
-  if (shipped) return (await shipped()).default
-  const { default: en } = (await MESSAGES.en!()) as { default: ProfileMessages }
-  if (locale.split('-')[0] === 'en') return en
-  const { authUI: _, ...rest } = en.profile
+  const shipped = shippedFor(MESSAGES, locale)
+  const { default: messages } = (await shipped()) as {
+    default: ProfileMessages
+  }
+  if (shipped !== MESSAGES.en || locale.split('-')[0] === 'en') return messages
+  const { authUI: _, ...rest } = messages.profile
   return { profile: rest }
 }

@@ -1,6 +1,7 @@
 import type { CollectionConfig, Field } from 'payload'
 
 import { wholeAmount } from '@pravahaone/payload-payment'
+import { refuseStaleSaves } from '@pravahaone/shared/payload'
 
 import { readsBookingInternals, registrationAccess } from '../access/predicates'
 import {
@@ -12,6 +13,7 @@ import {
 } from '../endpoints/check-in'
 import { registrationCheckoutEndpoint } from '../endpoints/checkout'
 import { guestSuggestionsEndpoint } from '../endpoints/guest-suggestions'
+import { linkedRegistrationsEndpoint } from '../endpoints/linked'
 import { notRightRegistrationEndpoint } from '../endpoints/not-right'
 import { approveRegistrationEndpoint } from '../endpoints/registration-approve'
 import { changeRegistrationEndpoint } from '../endpoints/registration-change'
@@ -42,11 +44,11 @@ import {
   expireCheckoutOnDelete,
 } from '../hooks/expire-checkout-on-cancel'
 import { enforceOccupant, stampBookedBy } from '../hooks/hosted-guest'
-import { linkedGuestView } from '../hooks/linked-guest-view'
 import { linkedStayFollows } from '../hooks/linked-stay-follows'
 import {
   holdConfirmToCapacity,
   holdCreateToPlacement,
+  lockEventBeforeRow,
   lockPlacement,
 } from '../hooks/lock-placement'
 import { memberEditsOnly } from '../hooks/member-edits-only'
@@ -64,6 +66,7 @@ import { stampWaiverAcceptance } from '../hooks/stamp-waiver-acceptance'
 import { tellLinkedGuests } from '../hooks/tell-linked-guests'
 import { stampCheckInCode, stampRegistrationPublicId } from '../hooks/ticket'
 import type { ResolvedReservationOptions } from '../options'
+import { linkedBookingsForExport } from '../server/linked-view'
 import { computeTicketCode } from '../server/ticket-code'
 import { EVENTS_SLUG, RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import { groupLabel, tr } from '../translations/labels'
@@ -172,6 +175,7 @@ export const registrations = ({
     vouchRegistrationEndpoint,
     changeRegistrationEndpoint,
     notRightRegistrationEndpoint,
+    linkedRegistrationsEndpoint,
     cancelVisitorRegistrationEndpoint,
     registrationCheckoutEndpoint,
     ticketQrEndpoint,
@@ -186,6 +190,14 @@ export const registrations = ({
     checkInWaiverEndpoint,
   ],
   hooks: {
+    // A save from a form opened before a payment, a check-in or a
+    // cancellation changed the registration would write the old one back.
+    beforeOperation: [
+      lockEventBeforeRow,
+      refuseStaleSaves((req) =>
+        req.t('reservation:registrations.changedSinceOpened' as never),
+      ),
+    ],
     beforeValidate: [
       stampBookedBy,
       enforceOccupant,
@@ -219,7 +231,6 @@ export const registrations = ({
       settleReportWhenPaid,
     ],
     afterDelete: [expireCheckoutOnDelete],
-    afterRead: [linkedGuestView(REGISTRATIONS_SLUG)],
     beforeDelete: [refuseDeletingPaidBooking],
   },
   indexes: [
@@ -351,6 +362,7 @@ export const registrations = ({
     },
     guestPartyField({
       ageOfMajority,
+      exportWith: linkedBookingsForExport(REGISTRATIONS_SLUG),
       genders,
       names: false,
       rowFields: stays ? [NEEDS_BED] : [],
