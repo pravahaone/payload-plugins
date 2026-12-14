@@ -8,7 +8,10 @@ import type {
   TypeWithID,
 } from 'payload'
 
-import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+import {
+  defaultLocaleOf,
+  sideEffectsDisabled,
+} from '@pravahaone/shared/payload'
 
 import { deriveSchema } from './derive'
 import { resolveField } from './resolve'
@@ -48,11 +51,6 @@ export const queueTask = (
     task: TRANSLATE_CONTENT_TASK,
   } as unknown as QueueArgs)
 
-const defaultLocaleOf = (req: PayloadRequest): string | undefined =>
-  req.payload.config.localization
-    ? req.payload.config.localization.defaultLocale
-    : undefined
-
 /** Set by the job on a write that only fills empty fields. */
 export const FILLING_CONTEXT = 'pravahaTranslateFilling'
 
@@ -89,7 +87,7 @@ const textsOf = async (
 export const trackTranslationSync: CollectionBeforeChangeHook<Translatable> &
   GlobalBeforeChangeHook = async (args) => {
   const { context, data, originalDoc, req } = args
-  if (req.locale && req.locale !== defaultLocaleOf(req)) {
+  if (req.locale && req.locale !== defaultLocaleOf(req.payload)) {
     if (context[FILLING_CONTEXT] && originalDoc?.localeSyncedAt) return data
     return { ...data, localeSyncedAt: new Date().toISOString() }
   }
@@ -125,7 +123,7 @@ export const queueAutoTranslate = ({
     const { payload, context, locale } = req
     if (
       sideEffectsDisabled(context, 'disableAutoTranslate') ||
-      locale !== defaultLocaleOf(req)
+      locale !== defaultLocaleOf(req.payload)
     ) {
       return doc
     }
@@ -158,7 +156,7 @@ export const queueAutoTranslateGlobal = ({
     const { payload, context, locale } = req
     if (
       sideEffectsDisabled(context, 'disableAutoTranslate') ||
-      locale !== defaultLocaleOf(req)
+      locale !== defaultLocaleOf(req.payload)
     ) {
       return
     }

@@ -42,3 +42,23 @@ describe('a save that asks for no side effects', () => {
     expect(queue).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('a save on a site in one language', () => {
+  it('queues no translation: there is nothing to translate into', async () => {
+    const queue = vi.fn()
+    const req = {
+      context: {},
+      payload: {
+        config: {},
+        jobs: { queue },
+        logger: { info: () => undefined },
+      },
+    } as never
+    await queueAutoTranslate({ collection: 'posts' })({
+      doc: { id: 1 },
+      req,
+    } as never)
+    await queueAutoTranslateGlobal({ global: 'header' })({ req } as never)
+    expect(queue).not.toHaveBeenCalled()
+  })
+})
