@@ -17,6 +17,7 @@ import {
 
 import config from '../../dev/payload.config'
 import { quoteEndpoint } from '../../src/endpoints/quote'
+import { storeOptions } from '../../src/options'
 import { cancelOrder } from '../../src/payments/hold'
 import { STORE_ORDERS_TARGET } from '../../src/payments/inbox-target'
 import { pickupAdapter } from '../../src/payments/pickup'
@@ -77,6 +78,7 @@ const place = async (
     method: 'pickup',
     pickupLocationId: String(location.id),
   },
+  body: Record<string, unknown> = {},
 ) => {
   const cart = await payload.create({
     collection: 'carts',
@@ -87,7 +89,7 @@ const place = async (
     overrideAccess: true,
   })
   const req = await createPayloadRequest({ user: customer as never, payload })
-  req.data = { fulfillment }
+  req.data = { fulfillment, ...body }
   const opened = (await adapter.initiatePayment({
     data: { cart },
     req,
@@ -308,6 +310,167 @@ describe('an order paid when collected', () => {
         })) as Transaction
       ).status,
     ).toBe('succeeded')
+  })
+
+  it('is marked ready for pickup, which tells the customer where, and is still collected only once paid', async () => {
+    const customer = await createUser(['member'])
+    const { order } = await place(customer)
+    const save = (data: Record<string, unknown>) =>
+      payload.update({
+        collection: 'orders',
+        data: data as never,
+        id: order.id,
+        user: admin as never,
+        overrideAccess: true,
+      })
+    const before = mails().length
+    // A mail written in the save waits on the mail queue for its commit.
+    const sent = () => payload.jobs.run({ overrideAccess: true, queue: 'mail' })
+    const ready = await save({ fulfillment: { status: 'ready' } })
+    await sent()
+    expect(ready.fulfillment?.status).toBe('ready')
+    expect(ready.fulfillment?.fulfilledAt ?? null).toBeNull()
+    const told = mails()
+      .slice(before)
+      .filter((mail) => mail.to === customer.email)
+    expect(told.map((mail) => mail.subject)).toEqual([
+      expect.stringMatching(/is ready to collect/),
+    ])
+    expect(told[0]!.text).toContain(`Counter ${stamp}`)
+    // Saved again as ready, nobody is told twice.
+    await save({ fulfillment: { status: 'ready' } })
+    await sent()
+    expect(
+      mails()
+        .slice(before)
+        .filter((mail) => mail.to === customer.email),
+    ).toHaveLength(1)
+    // Still in the store's hands, and still paid before it leaves.
+    await expect(
+      save({ fulfillment: { status: 'collected' } }),
+    ).rejects.toThrow(/not paid yet/)
+    const collected = await save({
+      fulfillment: { status: 'collected' },
+      payment: { entries: [{ amount: 2000, method: 'cash' }] },
+    })
+    expect(collected.fulfillment?.fulfilledAt).toBeTruthy()
+  })
+
+  it('is ready for pickup only when it is collected, not shipped', async () => {
+    const customer = await createUser(['member'])
+    const shipped = (await payload.create({
+      collection: 'orders',
+      data: {
+        amount: 2000,
+        contactPhone: '+13125550100',
+        currency: 'USD',
+        customer: customer.id,
+        fulfillmentMethod: 'ship',
+        items: [{ product: product.id, quantity: 1 }],
+        payment: { status: 'paid' },
+        status: 'processing',
+      } as never,
+      overrideAccess: true,
+    })) as Order
+    await expect(
+      payload.update({
+        collection: 'orders',
+        data: { fulfillment: { status: 'ready' } } as never,
+        id: shipped.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow(/ready for pickup/)
+  })
+
+  it('carries the buyer’s note to the order and the staff mail, and staff cannot change it', async () => {
+    const customer = await createUser(['member'])
+    const cart = await payload.create({
+      collection: 'carts',
+      data: {
+        customer: customer.id,
+        items: [{ product: product.id, quantity: 1 }],
+      } as never,
+      overrideAccess: true,
+    })
+    const req = await createPayloadRequest({ user: customer as never, payload })
+    req.data = {
+      fulfillment: { method: 'pickup', pickupLocationId: String(location.id) },
+      note: '  Please wrap it as a gift.  ',
+    }
+    const opened = (await adapter.initiatePayment({
+      data: { cart },
+      req,
+      transactionsSlug: 'transactions',
+    } as never)) as unknown as { transactionID: string }
+    const before = mails().length
+    const placed = (await adapter.confirmOrder({
+      data: { transactionID: opened.transactionID },
+      req,
+    } as never)) as unknown as { orderID: string }
+    const order = await readOrder(placed.orderID)
+    expect(order.note).toBe('Please wrap it as a gift.')
+    expect(
+      mails()
+        .slice(before)
+        .some(
+          (mail) =>
+            mail.to === admin.email &&
+            mail.text.includes(
+              'The customer wrote: “Please wrap it as a gift.”',
+            ),
+        ),
+    ).toBe(true)
+    await payload.update({
+      collection: 'orders',
+      data: { note: 'Changed' } as never,
+      id: order.id,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    expect((await readOrder(order.id)).note).toBe('Please wrap it as a gift.')
+  })
+
+  it('needs the terms tick while terms are published, and records the version, which staff cannot change', async () => {
+    const customer = await createUser(['member'])
+    const unasked = await place(customer)
+    expect(unasked.order.termsAcceptedVersion ?? null).toBeNull()
+
+    const options = storeOptions(payload)
+    options.currentTermsVersion = () =>
+      Promise.resolve({ version: '2026-03', versionId: 41 })
+    try {
+      await expect(place(customer)).rejects.toMatchObject({
+        data: { refusal: { key: 'store.refusals.termsNeeded' } },
+        status: 400,
+      })
+      const { order } = await place(customer, undefined, {
+        acceptedTerms: true,
+        termsAcceptedVersion: 'forged',
+      })
+      expect(order).toMatchObject({
+        termsAcceptedVersion: '2026-03',
+        termsAcceptedVersionId: '41',
+      })
+      expect(order.termsAcceptedAt).toBeTruthy()
+      await payload.update({
+        collection: 'orders',
+        data: {
+          termsAcceptedAt: null,
+          termsAcceptedVersion: 'changed',
+          termsAcceptedVersionId: null,
+        } as never,
+        id: order.id,
+        overrideAccess: false,
+        user: admin as never,
+      })
+      expect(await readOrder(order.id)).toMatchObject({
+        termsAcceptedAt: order.termsAcceptedAt,
+        termsAcceptedVersion: '2026-03',
+        termsAcceptedVersionId: '41',
+      })
+    } finally {
+      options.currentTermsVersion = () => Promise.resolve(null)
+    }
   })
 
   it('keeps how it is paid to the store: a save cannot mark it paid', async () => {

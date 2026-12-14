@@ -20,6 +20,7 @@ export const PAYMENT_STATUSES = [
   'due',
   'authorized',
   'paid',
+  'partiallyRefunded',
   'failed',
   'released',
   'refunded',
@@ -41,18 +42,20 @@ export const payAgainBy = (declinedAt: Date | string): Date =>
   new Date(new Date(declinedAt).getTime() + PAY_AGAIN_DAYS * DAY)
 
 export type HoldState = {
-  fulfillment: 'collected' | 'pending' | 'shipped'
+  fulfillment: 'collected' | 'pending' | 'ready' | 'shipped'
   payment: PaymentStatus
   status: 'cancelled' | 'completed' | 'processing' | 'refunded'
 }
 
-/** Whether the order is still in the store's hands: paid for or held, and not yet fulfilled. */
+/** Whether the order is still in the store's hands: paid for or held, and not yet handed over, though it may be ready to collect. */
 export const isPending = (order: HoldState): boolean =>
-  order.status === 'processing' && order.fulfillment === 'pending'
+  order.status === 'processing' &&
+  (order.fulfillment === 'pending' || order.fulfillment === 'ready')
 
 /**
  * What cancelling does: release the hold, refund the money, end an order to
- * be paid at pickup, or nothing once shipped, collected, ended or declined.
+ * be paid at pickup, or nothing once shipped, collected, ended, declined or
+ * partly refunded, which staff finish from the admin panel.
  */
 export const cancellation = (
   order: HoldState,
@@ -63,6 +66,14 @@ export const cancellation = (
   if (order.payment === 'paid') return 'refund'
   return 'nothing'
 }
+
+/** Whether money is held on the card or taken, and not all given back: only then may the goods leave. */
+export const holdsMoney = (payment: null | string | undefined): boolean =>
+  payment === 'authorized' || tookMoney(payment)
+
+/** Whether money was taken for the order and not all given back. */
+export const tookMoney = (payment: null | string | undefined): boolean =>
+  payment === 'paid' || payment === 'partiallyRefunded'
 
 /** Whether the capture job, or staff fulfilling, has a hold to capture. */
 export const needsCapture = (order: HoldState): boolean =>

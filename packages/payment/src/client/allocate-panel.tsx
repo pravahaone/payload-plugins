@@ -18,7 +18,7 @@ import {
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
 import type { CollectionSlug } from 'payload'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import {
   formError,
@@ -35,7 +35,6 @@ import type {
   PaymentTranslationKeys,
   PaymentTranslations,
 } from '../translations'
-import { refusalOf } from './refusal'
 
 type Member = { id: string; label: string }
 /**
@@ -202,7 +201,10 @@ export function AllocatePanel() {
         })
         if (!response.ok) {
           const data: unknown = await response.json().catch(() => null)
-          throw new FormRefusal(refusalOf(data) ?? t('payment:inbox.failed'))
+          throw new FormRefusal(
+            parseErrorResponse({ body: data }).nonFieldErrors[0]?.message ||
+              t('payment:inbox.failed'),
+          )
         }
         toast.success(done)
         setOutcome(next)

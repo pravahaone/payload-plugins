@@ -20,6 +20,8 @@ export type OrderRow = {
   }
   fulfillmentMethod?: FulfillmentMethod | null
   id: number | string
+  /** What the buyer wrote to the store at checkout. */
+  note?: null | string
   items?:
     | null
     | {
@@ -38,7 +40,12 @@ export type OrderRow = {
         }[]
     shipping?: null | { amount?: null | number; label?: null | string }
     subtotal?: null | number
-    tax?: null | { amount?: null | number; rate?: null | number }
+    tax?: null | {
+      amount?: null | number
+      /** Inside the prices, so not added to the total. */
+      included?: boolean | null
+      rate?: null | number
+    }
     total?: null | number
   }
   payment?: null | {
@@ -51,6 +58,8 @@ export type OrderRow = {
     method?: null | string
     paidAt?: null | string
     payAgainBy?: null | string
+    /** What has been refunded of the payment, in the smallest unit of the currency. */
+    refundedAmount?: null | number
     /** The payment the customer says they sent ahead, while it waits for the bank. */
     report?: null | number | PaymentReportView | string
     status?: null | PaymentStatus

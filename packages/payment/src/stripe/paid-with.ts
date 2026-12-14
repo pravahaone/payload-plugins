@@ -1,11 +1,12 @@
-import Stripe from 'stripe'
+import type Stripe from 'stripe'
 
 import type { PaymentMethod } from '../lib/payment-methods'
+import { stripeResourceMissing } from './client'
 import { paymentMethodOf } from './method'
 
 /** What a Stripe payment was paid with, as a record stores it. */
 export type StripePaidWith = {
-  /** What of the charge went back already; none where nothing did. */
+  /** The part of the charge already refunded; none where nothing was. */
   amountRefunded?: number
   /** A card's brand, for a statement. */
   cardBrand?: string
@@ -19,27 +20,22 @@ export type StripePaidWith = {
   method: PaymentMethod
   /** When the charge was made; now, where no charge could be read. */
   paidAt: string
-  /** Stripe's own name for the instrument (`link`, `us_bank_account`, `cashapp`). */
+  /**
+   * Stripe's own name for the payment method type (`link`,
+   * `us_bank_account`, `cashapp`).
+   */
   processorMethod?: string
 }
 
 /**
- * Whether Stripe answered that the thing asked for does not exist: an
- * answer that will not change, so not one to retry.
- */
-export const stripeResourceMissing = (error: unknown): boolean =>
-  error instanceof Stripe.errors.StripeInvalidRequestError &&
-  error.code === 'resource_missing'
-
-/**
- * The charge behind a payment intent: the intent by id, read with its
- * latest charge expanded, or an intent already in hand with its
- * `latest_charge` an id or an object. An intent with no charge, or one
- * Stripe says does not exist, gives `other` and now, the reference kept
- * for the Dashboard. A read that fails otherwise throws, so a webhook
- * handler fails and Stripe delivers the event again, rather than the
- * record saying `other` for good; a caller that would rather record what
- * it has catches.
+ * Returns what a payment intent was paid with, read from its latest charge.
+ * `intent` is an id, read with its latest charge expanded, or an intent
+ * already in hand whose `latest_charge` is an id or an object.
+ *
+ * An intent with no charge, or one Stripe says does not exist, gives
+ * `other` and now. Any other failed read throws, so a webhook handler fails
+ * and Stripe delivers the event again, rather than the record saying
+ * `other` for good; a caller that would rather record what it has catches.
  */
 export const stripePaidWith = async (
   stripe: Stripe,

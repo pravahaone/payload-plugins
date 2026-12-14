@@ -110,7 +110,13 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
                 name: 'amount',
                 type: 'number',
                 validate: wholeAmount,
-                admin: { width: '50%' },
+                admin: { width: '30%' },
+              },
+              {
+                // Inside the prices, so not added to the total.
+                name: 'included',
+                type: 'checkbox',
+                admin: { width: '20%' },
               },
             ],
           },

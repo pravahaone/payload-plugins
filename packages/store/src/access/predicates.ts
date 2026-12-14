@@ -109,7 +109,7 @@ const cartCustomerFieldLevel: FieldAccess = ({ data, doc, req }) => {
 }
 
 /** The fields whoever manages the inventory may change on a product or a variant. */
-const STOCK_FIELDS: readonly string[] = ['inventoryByLocation']
+const STOCK_FIELDS: readonly string[] = ['inventoryByLocation', 'trackStock']
 
 const both =
   (own: FieldAccess, also: FieldAccess): FieldAccess =>

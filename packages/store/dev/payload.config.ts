@@ -2,6 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { postgresAdapter } from '@payloadcms/db-postgres'
+import { importExportPlugin } from '@payloadcms/plugin-import-export'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import {
   buildConfig,
@@ -26,6 +27,7 @@ import { profilePlugin, type ProfileAccess } from '@pravahaone/payload-profile'
 import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
 
 import { storePlugin, type StoreAccess } from '../src'
+import { storeImportExport } from '../src/import-export'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -233,6 +235,9 @@ export default buildConfig({
       notify: { orders: holdersOf('manageOrders') },
       payAtPickup: true,
     }),
+    // The catalog's spreadsheets, added as the docs tell an app to: after
+    // the store, which makes the collections.
+    Object.assign(importExportPlugin(storeImportExport()), { order: 100 }),
     searchIndex,
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-store-dev',

@@ -2,9 +2,18 @@
 export const FULFILLMENT_METHODS = ['ship', 'pickup'] as const
 export type FulfillmentMethod = (typeof FULFILLMENT_METHODS)[number]
 
-/** Where an order is in the hands that fulfill it. */
-export const FULFILLMENT_STATUSES = ['pending', 'shipped', 'collected'] as const
+/** The stages of an order's fulfillment. */
+export const FULFILLMENT_STATUSES = [
+  'pending',
+  'ready',
+  'shipped',
+  'collected',
+] as const
 export type FulfillmentStatus = (typeof FULFILLMENT_STATUSES)[number]
+
+/** Returns whether the goods have left the store: shipped, or collected. */
+export const handedOver = (status: null | string | undefined): boolean =>
+  status === 'shipped' || status === 'collected'
 
 /** An address a shipment goes to as the checkout gives it, without saving it: a guest's. */
 export type ShippingAddressInput = {

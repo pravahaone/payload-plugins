@@ -4,12 +4,15 @@ import {
   cancellation,
   canPayAgain,
   captureBy,
+  holdsMoney,
   isPending,
   needsCapture,
   needsReminder,
   payAgainBy,
   payAgainOver,
+  PAYMENT_STATUSES,
   reminderDates,
+  tookMoney,
   type HoldState,
 } from '../src/lib/hold'
 
@@ -80,5 +83,18 @@ describe('what each state allows', () => {
     // A decline always sets the time; without one there is no job to race.
     expect(payAgainOver(null)).toBe(false)
     expect(payAgainOver(undefined)).toBe(false)
+  })
+})
+
+describe('the money behind an order', () => {
+  it('stands behind goods leaving while it is held or taken, and not once it went back or never came', () => {
+    const held = PAYMENT_STATUSES.filter(holdsMoney)
+    expect(held).toEqual(['authorized', 'paid', 'partiallyRefunded'])
+    expect(PAYMENT_STATUSES.filter(tookMoney)).toEqual([
+      'paid',
+      'partiallyRefunded',
+    ])
+    expect(holdsMoney(null)).toBe(false)
+    expect(holdsMoney(undefined)).toBe(false)
   })
 })

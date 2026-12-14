@@ -234,6 +234,16 @@ To change a collection, `overrides.incomingPayments`,
 `({ defaultCollection }) => CollectionConfig`, as Payload's ecommerce
 plugin does. The slug cannot change.
 
+With `disabled: true`, the plugin adds only what shapes the database, so the
+schema and its migrations stay the same, as Payload's plugin template does:
+the collections, the global, the `stripeCustomerId` field, the translations
+and the jobs' tasks, whose names are values in Payload's jobs table. The bank
+feed's tasks then find no feed and do nothing. It adds no webhook route,
+endpoint, command or start-up check, hides the inbox's and the reports' action
+panels, and a plugin that charges finds no processor. The hooks on the auth
+collection that delete a person's reports and payer pairings stay: a report's
+required member would otherwise stop the delete.
+
 ## Entry points
 
 | Import                                                     | Runs in | Holds                                                                                                                            |

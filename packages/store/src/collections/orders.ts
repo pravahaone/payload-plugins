@@ -16,13 +16,17 @@ import {
   fulfillmentFields,
 } from '../fields/fulfillment'
 import { orderLinesFields } from '../fields/order-lines'
+import { orderStockField } from '../fields/order-stock'
 import { paymentFields } from '../fields/payment'
+import { termsAcceptanceFields } from '../fields/terms'
 import {
   captureOnFulfillment,
   closeWhenPaidAtPickup,
   mailOnCollected,
+  mailOnReady,
   mailOnShipped,
   paidBeforeCollected,
+  readyOnlyForPickup,
   requirePhoneForShipping,
   settleAtPickup,
   settleReportWhenPaid,
@@ -32,7 +36,9 @@ import {
   settleStatusChange,
   tellStatusCancellation,
 } from '../hooks/status-change'
+import { giveBackStock } from '../hooks/stock'
 import type { ResolvedStoreOptions } from '../options'
+import { refundOrderEndpoint } from '../payments/refund'
 import { tr } from '../translations/labels'
 import type { EcommerceOverride } from './products'
 
@@ -54,6 +60,7 @@ export const ordersOverride =
       ...(defaultCollection.endpoints || []),
       cancelOrderEndpoint,
       payAgainEndpoint,
+      refundOrderEndpoint,
       paidAgainEndpoint,
       viewOrderEndpoint,
     ],
@@ -62,9 +69,11 @@ export const ordersOverride =
         withBuyer(defaultCollection.fields, { required: true }),
       ),
       shippingAddressField,
+      ...termsAcceptanceFields(),
       ...orderLinesFields(weightUnit),
       ...paymentFields(slugs.users),
       ...fulfillmentFields({ places }),
+      ...(places ? [orderStockField()] : []),
     ],
     hooks: {
       ...defaultCollection.hooks,
@@ -83,17 +92,20 @@ export const ordersOverride =
       beforeChange: [
         ...(defaultCollection.hooks?.beforeChange ?? []),
         requirePhoneForShipping,
+        readyOnlyForPickup,
         settleAtPickup,
         paidBeforeCollected,
         captureOnFulfillment,
         stampFulfilledAt,
         settleStatusChange,
+        ...(places ? [giveBackStock] : []),
       ],
       afterChange: [
         ...(defaultCollection.hooks?.afterChange ?? []),
         closeWhenPaidAtPickup,
         settleReportWhenPaid,
         mailOnShipped,
+        mailOnReady,
         mailOnCollected,
         tellStatusCancellation,
       ],
@@ -173,6 +185,7 @@ export const transactionsOverride =
         withBuyer(defaultCollection.fields, { required: false }),
       ),
       shippingAddressField,
+      ...termsAcceptanceFields(),
       ...orderLinesFields(weightUnit),
       ...fulfillmentChoiceFields({ places }),
     ],

@@ -27,3 +27,4 @@ export {
 export { PICKUP_PAYMENT_METHOD } from './hold'
 export { IDENTIFIER_TYPE_OPTIONS } from './identifiers'
 export { orderNumberOf } from './orders'
+export { isSoldOut } from './stock'

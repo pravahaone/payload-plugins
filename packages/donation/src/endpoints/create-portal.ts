@@ -1,5 +1,6 @@
 import type { Endpoint } from 'payload'
 
+import { loggedError } from '@pravahaone/payload-payment/stripe'
 import {
   readJsonBody,
   refuse,
@@ -78,7 +79,7 @@ export const createPortalEndpoint: Endpoint = {
       return Response.json({ url: session.url })
     } catch (error) {
       req.payload.logger.error({
-        err: error,
+        ...loggedError(error),
         msg: 'recurring-donations/portal: failed to create a Stripe Billing Portal session',
       })
 

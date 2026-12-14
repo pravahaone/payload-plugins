@@ -10,6 +10,8 @@ export type QuoteItem = {
   /** The unit price, or nothing for an item whose price is unavailable. */
   unitPrice: number | undefined
   quantity: number
+  /** The product's tax class; none is the standard rate. */
+  taxClass?: null | string
   /** In the store's unit; a variant's when it has one, else the product's. */
   weight: number
 }
@@ -30,17 +32,23 @@ export type ShippingRate = {
   freeAbove?: number | null
 }
 
-/** One tax rate: a country, a region within it when the country needs one, and the percentage. */
+/**
+ * One tax rate: a country, a region within it when the country needs one,
+ * the tax class it is for (none: the standard rate), and the percentage.
+ */
 export type TaxRate = {
   country: string
   region?: null | string
   percent: number
+  taxClass?: null | string
 }
 
 export type StoreRules = {
   volumeTiers: VolumeTier[]
   shippingRates: ShippingRate[]
   taxRates: TaxRate[]
+  /** Whether the prices already hold the tax, which is then taken out of them rather than added. */
+  pricesIncludeTax?: boolean
 }
 
 export type Coupon = {
@@ -60,9 +68,9 @@ export type Fulfillment =
   | { method: 'ship'; country: string; region?: string }
 
 /**
- * A discount the quote applied. `label` is what the admin and the mail
- * show: the coupon's code, or the volume tier as the default language
- * writes it; a page words a volume discount itself from `percent`.
+ * A discount the quote applied. `label` is what the admin shows: the
+ * coupon's code, or the volume tier in English; a page and a customer's
+ * mail word a volume discount themselves from `percent`.
  */
 type DiscountLine = {
   kind: 'coupon' | 'volume'
@@ -86,7 +94,8 @@ export type Quote = {
   discounts: DiscountLine[]
   /** The subtotal less the discounts: what tax and free shipping are measured on. */
   discounted: number
-  tax: { rate: number; amount: number }
+  /** The tax charged, and its rate where every item had the same; `included` when it is inside the prices. */
+  tax: { amount: number; included: boolean; rate: null | number }
   shipping: ShippingLine
   /** Undefined while the order cannot be completed: a line is missing a price, or it cannot ship. */
   total: number | undefined
@@ -140,25 +149,37 @@ export const shippingFor = (
   return { available: true, label: rate.label, amount: free ? 0 : band.amount }
 }
 
+/** A tax class as rates and products are matched on it; none is the standard rate. */
+const classOf = (taxClass: null | string | undefined): string =>
+  taxClass?.trim().toLowerCase() ?? ''
+
 /**
- * The percentage a destination is taxed at: the rate naming its country
- * and region, else the country's own rate with no region, else nothing.
+ * The percentage a destination taxes a tax class at: of the class's rates
+ * for the country, the one naming the region, else the one with no region;
+ * a class with neither is taxed at the standard rate, found the same way;
+ * an unmatched destination at nothing.
  */
 export const taxRateFor = (
   rates: readonly TaxRate[],
   destination: { country?: string; region?: string },
+  taxClass?: null | string,
 ): number => {
   const country = destination.country?.toUpperCase()
   if (!country) return 0
   const region = destination.region?.trim().toUpperCase()
-  const matching = rates.filter(
-    (rate) => rate.country.toUpperCase() === country,
-  )
-  const exact = region
-    ? matching.find((rate) => rate.region?.trim().toUpperCase() === region)
-    : undefined
-  const whole = matching.find((rate) => !rate.region?.trim())
-  return (exact ?? whole)?.percent ?? 0
+  const ofClass = (kind: string) => {
+    const matching = rates.filter(
+      (rate) =>
+        rate.country.toUpperCase() === country &&
+        classOf(rate.taxClass) === kind,
+    )
+    const exact = region
+      ? matching.find((rate) => rate.region?.trim().toUpperCase() === region)
+      : undefined
+    return (exact ?? matching.find((rate) => !rate.region?.trim()))?.percent
+  }
+  const kind = classOf(taxClass)
+  return (kind ? ofClass(kind) : undefined) ?? ofClass('') ?? 0
 }
 
 /** What a coupon takes off a remainder: its percentage or its amount, never more than the remainder. */
@@ -172,25 +193,26 @@ const couponAmount = (coupon: Coupon, remainder: number): number =>
 
 /**
  * Prices a cart. The volume discount is taken first, on the subtotal; the
- * coupon from what remains; tax is the destination's rate on the
- * discounted goods, nothing where the table names no rate; shipping is the
- * band the cart's weight falls in under the destination's rate, nothing
- * for a pickup; the total is what the card is charged. An item without a
- * price, or a cart no rate can carry, leaves the total undefined rather
- * than guessing.
+ * coupon from what remains; tax is each tax class's rate at the
+ * destination on the class's share of the discounted goods, nothing where
+ * the table names no rate, added to them or, where the prices include it,
+ * taken out of them; shipping is the band the cart's weight falls in under
+ * the destination's rate, nothing for a pickup; the total is what the card
+ * is charged. An item without a price, or a cart no rate can carry, leaves
+ * the total undefined rather than guessing.
  */
 export const quote = ({
   coupon,
   fulfillment,
   items,
   rules,
-  taxRate = taxRateFor(rules.taxRates ?? [], fulfillment),
+  taxRate,
 }: {
   coupon?: Coupon | null
   fulfillment: Fulfillment
   items: readonly QuoteItem[]
   rules: StoreRules
-  /** A percentage of the discounted goods, in place of the table's rate for the destination. */
+  /** A percentage that replaces the table's rate for the destination. */
   taxRate?: number
 }): Quote => {
   const priced = items.every((item) => typeof item.unitPrice === 'number')
@@ -227,7 +249,31 @@ export const quote = ({
   }
   const discounted = remainder
 
-  const tax = { rate: taxRate, amount: round((discounted * taxRate) / 100) }
+  // Each tax class's share of the goods, discounted in proportion, is taxed
+  // at its rate.
+  const shares = new Map<string, number>()
+  for (const item of items) {
+    const kind = classOf(item.taxClass)
+    shares.set(
+      kind,
+      (shares.get(kind) ?? 0) + (item.unitPrice ?? 0) * item.quantity,
+    )
+  }
+  if (shares.size === 0) shares.set('', 0)
+  const included = Boolean(rules.pricesIncludeTax)
+  const rates = new Set<number>()
+  let taxed = 0
+  for (const [kind, goods] of shares) {
+    const rate = taxRate ?? taxRateFor(rules.taxRates ?? [], fulfillment, kind)
+    rates.add(rate)
+    const base = subtotal > 0 ? (goods * discounted) / subtotal : 0
+    taxed += included ? base - base / (1 + rate / 100) : (base * rate) / 100
+  }
+  const tax = {
+    amount: round(taxed),
+    included,
+    rate: rates.size === 1 ? [...rates][0]! : null,
+  }
 
   const shipping: ShippingLine =
     fulfillment.method === 'pickup'
@@ -240,7 +286,7 @@ export const quote = ({
 
   const total =
     priced && shipping.available
-      ? discounted + tax.amount + shipping.amount
+      ? discounted + (included ? 0 : tax.amount) + shipping.amount
       : undefined
 
   return { subtotal, weight, discounts, discounted, tax, shipping, total }

@@ -6,6 +6,7 @@ import type { PayloadRequest } from 'payload'
 
 import { applyRefundsAndDisputes } from '@pravahaone/payload-payment'
 import {
+  loggedError,
   stripePaidWith,
   type StripePaidWith,
 } from '@pravahaone/payload-payment/stripe'
@@ -14,22 +15,19 @@ import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
 import { sendOrderConfirmationEmail } from '../email/order-confirmation'
 import { sendStaffPaymentMismatchEmail } from '../email/staff-order'
+import { pickupLocationName } from '../lib/delivery'
 import { captureBy } from '../lib/hold'
 import { totalOf } from '../lib/orders'
 import { orderCurrencyOf } from '../options'
 import { resolveBuyer } from '../server/buyer'
 import { holdsCart } from '../server/cart'
 import { orderLinkKey } from '../server/order-link'
-import {
-  CARTS_SLUG,
-  LOCATIONS_SLUG,
-  ORDERS_SLUG,
-  TRANSACTIONS_SLUG,
-} from '../slugs'
+import { takeStock } from '../server/stock'
+import { CARTS_SLUG, ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import type { Order, Transaction } from '../types'
 import { countRedemptions } from './coupon-hold'
 import { scheduleHold, staffFor, storeStripe, tellStaff } from './hold'
-import { mailItemsOf, mailLinesOf, orderNumberOf } from './lines'
+import { mailItemsOf, orderNumberOf } from './lines'
 
 /**
  * Serializes the confirmation of one payment: the transaction is locked for
@@ -112,11 +110,56 @@ export const settlementMismatch = (
   return null
 }
 
+const refusalKeyOf = (error: unknown): string | undefined =>
+  error instanceof APIError
+    ? (error.data as null | { refusal?: { key?: string } })?.refusal?.key
+    : undefined
+
 /** Whether an error is the refusal of a payment that does not match its transaction. */
 export const isPaymentMismatch = (error: unknown): boolean =>
-  error instanceof APIError &&
-  (error.data as null | { refusal?: { key?: string } })?.refusal?.key ===
-    PAYMENT_MISMATCH
+  refusalKeyOf(error) === PAYMENT_MISMATCH
+
+/** Whether an error is the refusal of an order an item of which sold out. */
+export const isSoldOut = (error: unknown): boolean => {
+  const key = refusalKeyOf(error)
+  return (
+    key === 'store.refusals.soldOut' ||
+    key === 'store.refusals.soldOutWhilePaying'
+  )
+}
+
+/** The refusal of a checkout for more than stock holds, before any payment. */
+export const soldOut = () =>
+  refuse(409, 'store.refusals.soldOut', 'An item in the cart is sold out.')
+
+/**
+ * Gives back a payment made for an order that was not placed: a hold is
+ * released, a payment already taken is refunded. One Stripe cannot act on
+ * now is logged; a hold nobody captures ends by itself within seven days.
+ */
+const giveBackUnplaced = async (
+  req: PayloadRequest,
+  paymentIntentId: string,
+): Promise<void> => {
+  const stripe = storeStripe.client(req.payload)
+  try {
+    const intent = await stripe.paymentIntents.retrieve(paymentIntentId)
+    if (intent.status === 'succeeded') {
+      await stripe.refunds.create(
+        { payment_intent: paymentIntentId },
+        { idempotencyKey: `unplaced-${paymentIntentId}` },
+      )
+    } else if (intent.status !== 'canceled') {
+      await stripe.paymentIntents.cancel(paymentIntentId)
+    }
+  } catch (error) {
+    req.payload.logger.error({
+      ...loggedError(error),
+      msg: 'store: the payment for an order that sold out was not given back',
+      paymentIntentId,
+    })
+  }
+}
 
 /**
  * The transaction a PaymentIntent pays, or nothing when the intent is not
@@ -193,6 +236,9 @@ const cartOrdered = async (
  * order of, records no order: the transaction is marked failed, staff are
  * told once of a Stripe payment, by whichever caller found it first, and
  * every caller is refused (`isPaymentMismatch` tells the refusal apart).
+ * An item that tracks stock and has too few left records no order either:
+ * the transaction is marked failed, the payment given back, and every
+ * caller refused (`isSoldOut`). The order keeps what it took from stock.
  */
 export const recordOrder = async ({
   payment,
@@ -217,6 +263,7 @@ export const recordOrder = async ({
   let mismatchFound = false
   let mismatched = false
   let alreadyOrdered = false
+  let unplaced = false
   await withTransaction(req, async () => {
     await lockTransaction(req, transaction.id)
     const current = (await req.payload.findByID({
@@ -255,7 +302,41 @@ export const recordOrder = async ({
         req,
         overrideAccess: true,
       })) as Order
+    } else if (current.status === 'failed') {
+      // Refused once, for a sold-out item: it stays refused.
+      unplaced = true
     } else {
+      // Each item that tracks stock is taken now, under its document's lock:
+      // of two orders for the last one, the second finds none.
+      const taken = await takeStock(
+        req,
+        current.items ?? [],
+        current.fulfillmentMethod === 'pickup'
+          ? (idOf(current.pickupLocation) ?? null)
+          : null,
+      )
+      if (!taken) {
+        unplaced = true
+        await req.payload.update({
+          collection: TRANSACTIONS_SLUG,
+          data: {
+            status: 'failed',
+            ...(paymentIntent.id
+              ? {
+                  stripe: {
+                    ...current.stripe,
+                    paymentIntentID: paymentIntent.id,
+                  },
+                }
+              : {}),
+          },
+          depth: 0,
+          id: current.id,
+          req,
+          overrideAccess: true,
+        })
+        return
+      }
       order = (await req.payload.create({
         collection: ORDERS_SLUG,
         data: {
@@ -275,6 +356,7 @@ export const recordOrder = async ({
             variant: idOf(item.variant),
           })),
           lines: current.lines,
+          note: current.note,
           payment: payment ?? {
             authorizedAt: new Date().toISOString(),
             captureBy: captureBy(new Date()).toISOString(),
@@ -283,6 +365,10 @@ export const recordOrder = async ({
           pickupLocation: idOf(current.pickupLocation),
           shippingAddress: current.shippingAddress,
           status: 'processing',
+          ...(taken.length > 0 ? { stock: { taken } } : {}),
+          termsAcceptedAt: current.termsAcceptedAt,
+          termsAcceptedVersion: current.termsAcceptedVersion,
+          termsAcceptedVersionId: current.termsAcceptedVersionId,
           transactions: [current.id],
         } as never,
         req,
@@ -336,6 +422,22 @@ export const recordOrder = async ({
     }
   })
 
+  if (unplaced) {
+    if (paymentIntent.id) await giveBackUnplaced(req, paymentIntent.id)
+    throw paymentIntent.id
+      ? refuse(
+          409,
+          'store.refusals.soldOutWhilePaying',
+          'An item sold out while you were paying, so the order was not placed. The hold on your card is released.',
+        )
+      : soldOut()
+  }
+
+  // A payment of a cart that is already an order goes back, as a sold-out
+  // item's does.
+  if (alreadyOrdered && paymentIntent.id) {
+    await giveBackUnplaced(req, paymentIntent.id)
+  }
   if (mismatched || !order) {
     req.payload.logger.error({
       intentAmount: paymentIntent.amount,
@@ -408,35 +510,16 @@ export const recordOrder = async ({
 const mailConfirmation = async (req: PayloadRequest, order: Order) => {
   const buyer = await resolveBuyer(req.payload, order, req)
   if (!buyer) return
-  const locationId = idOf(order.pickupLocation)
-  const location = locationId
-    ? await req.payload
-        .findByID({
-          collection: LOCATIONS_SLUG,
-          depth: 0,
-          disableErrors: true,
-          id: locationId,
-          req,
-          overrideAccess: true,
-        })
-        .catch(() => null)
-    : null
-  const to = order.shippingAddress
-  const delivery =
-    order.fulfillmentMethod === 'pickup'
-      ? `Collect at ${location?.name ?? 'the location you chose'}`
-      : `Ship to ${[to?.addressLine1, to?.city, to?.country]
-          .filter(Boolean)
-          .join(', ')}`
 
   await sendOrderConfirmationEmail({
     currency: orderCurrencyOf(order, req.payload),
     customerEmail: buyer.email,
     customerLocale: buyer.locale,
     customerName: buyer.name,
-    delivery,
+    fulfillment: order,
     items: await mailItemsOf(req.payload, order.items, req),
-    lines: mailLinesOf(order.lines ?? {}),
+    lines: order.lines ?? {},
+    locationName: await pickupLocationName(req.payload, order, req),
     orderNumber: orderNumberOf(order.id),
     orderUrl: buyer.orderUrl,
     payAtPickup: order.payment?.status === 'due',

@@ -113,7 +113,10 @@ const PLANS = {
     types: ['./types'],
   },
   '@pravahaone/payload-store': {
-    needs: { './client/react': ['@tanstack/react-query'] },
+    needs: {
+      './client/react': ['@tanstack/react-query'],
+      './import-export': ['@payloadcms/plugin-import-export'],
+    },
     types: ['./types'],
   },
   '@pravahaone/payload-subscription': {

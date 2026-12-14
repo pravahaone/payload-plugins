@@ -141,6 +141,9 @@ dist
 **/public/media/
 **/publication-files/
 **/album-photos/
+# The import-export plugin's spreadsheets, read through Payload's routes.
+**/imports/
+**/exports/
 
 # Avatar uploads - deliberately OUTSIDE public/, so they are only ever
 # served through Payload's access-controlled /api/avatar-uploads/file/…

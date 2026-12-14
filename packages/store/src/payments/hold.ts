@@ -14,6 +14,7 @@ import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 import type { CancelledMoney } from '../api/orders'
 import { sendOrderUpdateEmail, type OrderUpdate } from '../email/order-updates'
 import { sendStaffOrderEmail, type StaffNotice } from '../email/staff-order'
+import { deliveryPhrase, pickupLocationName } from '../lib/delivery'
 import {
   cancellation,
   canPayAgain,
@@ -28,7 +29,7 @@ import {
 import { totalOf } from '../lib/orders'
 import { orderCurrencyOf, storeOptions } from '../options'
 import { resolveBuyer } from '../server/buyer'
-import { LOCATIONS_SLUG, ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
+import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import type { Order, Transaction } from '../types'
 import { countRedemptions } from './coupon-hold'
 import { orderNumberOf } from './lines'
@@ -77,7 +78,7 @@ const readOrder = (
  * made; the caller mails after this returns, on the request it answers,
  * so a mail waits for the commit.
  */
-const turnOrder = async (
+export const turnOrder = async (
   payload: Payload,
   orderId: number | string,
   given: PayloadRequest | undefined,
@@ -144,29 +145,9 @@ const updateTransaction = (
       })
     : Promise.resolve(null)
 
-/** "Ship to Eastfield, GB" or "Collect at Side Hall", for staff. */
-const deliveryPhrase = async (
-  payload: Payload,
-  order: Order,
-): Promise<string> => {
-  if (order.fulfillmentMethod === 'pickup') {
-    const locationId = idOf(order.pickupLocation)
-    const location = locationId
-      ? await payload
-          .findByID({
-            collection: LOCATIONS_SLUG,
-            depth: 0,
-            disableErrors: true,
-            id: locationId,
-            overrideAccess: true,
-          })
-          .catch(() => null)
-      : null
-    return `Collect at ${location?.name ?? 'a location'}`
-  }
-  const to = order.shippingAddress
-  return `Ship to ${[to?.city, to?.country].filter(Boolean).join(', ') || 'the address on the order'}`
-}
+/** Returns an order's delivery in English: "Collect at North Branch". */
+const staffDelivery = async (payload: Payload, order: Order): Promise<string> =>
+  deliveryPhrase(order, await pickupLocationName(payload, order))
 
 /**
  * Returns the addresses `notify.orders` names, each once. None is chosen by
@@ -223,7 +204,11 @@ export const tellStaff = async (
   try {
     await sendStaffOrderEmail({
       currency: orderCurrencyOf(order, payload),
-      delivery: await deliveryPhrase(payload, order),
+      delivery: await staffDelivery(payload, order),
+      note:
+        notice.kind === 'placed' || notice.kind === 'placedUnpaid'
+          ? order.note
+          : null,
       notice,
       orderId: order.id,
       orderNumber: orderNumberOf(order.id),
@@ -725,7 +710,11 @@ export const refundedOnStripe = async (
         payload,
         order.id,
         {
-          payment: { ...order.payment, status: 'refunded' },
+          payment: {
+            ...order.payment,
+            refundedAmount: totalOf(order),
+            status: 'refunded',
+          },
           status: order.status === 'cancelled' ? 'cancelled' : 'refunded',
         },
         req,
@@ -742,4 +731,57 @@ export const refundedOnStripe = async (
     refunded.req,
   )
   return 'refunded'
+}
+
+/**
+ * Records a partial refund Stripe reports, from the admin panel's refund or
+ * its own dashboard: the order records what has gone back in
+ * all (`refunded`, Stripe's count now, which a failed refund lowers) and
+ * is partially refunded while any has, and the customer is told of what
+ * was added. A count the order already holds changes nothing.
+ */
+export const partRefundedOnStripe = async (
+  req: PayloadRequest,
+  paymentIntentId: string,
+  refunded: number,
+): Promise<'recorded' | 'skipped'> => {
+  const { payload } = req
+  const found = await orderOfIntent(payload, paymentIntentId, req)
+  if (!found) return 'skipped'
+  let added = 0
+  const recorded = await turnOrder(
+    payload,
+    found.order.id,
+    req,
+    async (order) => {
+      const status = order.payment?.status
+      if (status !== 'paid' && status !== 'partiallyRefunded') return null
+      const was = order.payment?.refundedAmount ?? 0
+      const now = Math.min(Math.max(refunded, 0), totalOf(order))
+      if (now === was) return null
+      added = now - was
+      return updateOrder(
+        payload,
+        order.id,
+        {
+          payment: {
+            ...order.payment,
+            refundedAmount: now,
+            status: now > 0 ? 'partiallyRefunded' : 'paid',
+          },
+        },
+        req,
+      )
+    },
+  )
+  if (!recorded) return 'skipped'
+  if (added > 0) {
+    await tellCustomer(
+      payload,
+      recorded.order,
+      { amount: added, kind: 'partRefunded' },
+      recorded.req,
+    )
+  }
+  return 'recorded'
 }

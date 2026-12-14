@@ -163,19 +163,26 @@ person. A record paid another way settles its open report through the
 
 ## Read the bank account automatically
 
-`bank.feed: stripeBankFeed({ profile, days? })` reads your organization's
-own bank account through Stripe Financial Connections, with no export to
-upload. It needs:
+`bank.feed: stripeBankFeed({ profile, days?, ownAccount? })` reads your
+organization's own bank account through Stripe Financial Connections, with
+no export to upload. It needs:
 
 - the Stripe adapter in `processors`
 - Stripe's approval of Financial Connections for transactions
 - the webhook endpoint subscribed to
   `financial_connections.account.refreshed_transactions`
 
-It reads only the accounts linked under the Stripe customer marked
-`OWN_ACCOUNT_METADATA`, never an account a member linked to pay. Each read
-covers the last `days` (30 by default). It runs every hour, asking Stripe
-to fetch the bank again when Stripe allows it, and after Stripe's event.
+It reads only the accounts linked under the Stripe customer whose metadata
+carries the `ownAccount` pair, never an account a member linked to pay. The
+pair is `{ key: 'bank_feed', value: 'own-account' }` by default, and the
+first link makes that customer. A key is 1 to 40 characters and a value 1
+to 500, with no quotes or backslashes, and no square brackets in the key.
+If your account was linked under another pair, name that pair in
+`ownAccount`, or rename the pair on the customer in Stripe's Dashboard.
+
+Each read covers the last `days` (30 by default). It runs every hour,
+asking Stripe to fetch the bank again when Stripe allows it, and after
+Stripe's event.
 
 The inbox's list has a "Bank feed" menu. It shows the linked accounts and
 when each was last read, "Link a bank account" (for

@@ -16,6 +16,7 @@ import type { Transaction } from '../types'
 import {
   isHeldOrPaid,
   isPaymentMismatch,
+  isSoldOut,
   paymentSummaryOf,
   recordOrder,
   transactionOfIntent,
@@ -23,6 +24,7 @@ import {
 import {
   orderOfIntent,
   paidOnStripe,
+  partRefundedOnStripe,
   refundedOnStripe,
   releasedOnStripe,
 } from './hold'
@@ -33,7 +35,8 @@ import { recordPayAgain } from './pay-again'
  * Runs `recordOrder` for a Stripe event. A payment that does not match its
  * transaction is answered as handled: staff have been told and nothing a
  * retry could change will make it match, so Stripe is not asked to send it
- * again.
+ * again. So is one for an order whose item sold out, whose payment was
+ * given back.
  */
 const recordFromWebhook = async (
   args: Parameters<typeof recordOrder>[0],
@@ -41,7 +44,7 @@ const recordFromWebhook = async (
   try {
     await recordOrder(args)
   } catch (error) {
-    if (!isPaymentMismatch(error)) throw error
+    if (!isPaymentMismatch(error) && !isSoldOut(error)) throw error
   }
 }
 
@@ -167,10 +170,14 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
  * How orders meet refunds: an order is found by the
  * payment intent its transaction opened, and a whole refund of it marks
  * the order and its transaction refunded and tells the customer, as the
- * Stripe dashboard's refund always has; a part of one refunded is raised
- * in the payments inbox for a person. Once marked, a failed refund is a
- * person's to undo: what the order was before (paid, shipped, collected)
- * is not kept.
+ * Stripe dashboard's refund always has. A part refunded, from the admin
+ * panel or Stripe's dashboard, is recorded on the order as its
+ * `refundedAmount`, partially refunded, and the customer told; the
+ * payments inbox raises it too, as it does every part. Once marked, the
+ * order stays refunded, even when the refund later fails at Stripe: what
+ * it was before (paid, shipped, collected) is not kept, and staff cannot
+ * set a refunded order going again. Such a failure is a person's to settle
+ * with the customer.
  */
 export const storeRefunds: RefundRegistration = {
   find: async ({ paymentId, req }) => {
@@ -188,6 +195,9 @@ export const storeRefunds: RefundRegistration = {
         label: `Order ${orderNumberOf(order.id)} (${formatAmount(amount, currency, formattingLocale('en', siteCountryOf(req.payload)))})`,
       },
     ]
+  },
+  markPartRefunded: async ({ paymentId, refunded, req }) => {
+    await partRefundedOnStripe(req, paymentId, refunded)
   },
   markRefunded: async ({ paymentId, req }) => {
     await refundedOnStripe(req, paymentId)

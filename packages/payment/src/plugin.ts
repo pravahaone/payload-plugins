@@ -1,4 +1,4 @@
-import { definePlugin } from 'payload'
+import { definePlugin, type CollectionConfig } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import {
@@ -16,6 +16,8 @@ import { readBankFeedCommand } from './cli/read-bank-feed'
 import { queueBankFeedRead, readBankFeedTask } from './feed/bank-feed'
 import { stripeCustomerField } from './fields/stripe-customer'
 import {
+  deleteCustomerOfErased,
+  deleteCustomerWithMember,
   deletePayerRecordsWithMember,
   erasePayerRecords,
 } from './inbox/erase-with-member'
@@ -27,6 +29,7 @@ import {
   paymentOptionsStore,
   resolvePaymentOptions,
   type PaymentOptions,
+  type ResolvedPaymentOptions,
 } from './options'
 import { REFUND_STRIPE_WEBHOOKS } from './refunds/webhooks'
 import { reportsStaff } from './reports/access'
@@ -46,6 +49,21 @@ import { translations } from './translations'
  * it in `plugins`.
  */
 export const PAYMENT_PLUGIN_SLUG = '@pravahaone/payload-payment'
+
+/**
+ * Returns the plugin's collection as a disabled plugin adds it: no endpoint,
+ * and each panel that acts through one disabled; its documents can still be
+ * read.
+ */
+const inert = (collection: CollectionConfig): CollectionConfig => ({
+  ...collection,
+  endpoints: [],
+  fields: collection.fields.map((field) =>
+    field.type === 'ui'
+      ? { ...field, admin: { ...field.admin, disabled: true } }
+      : field,
+  ),
+})
 
 declare module 'payload' {
   interface RegisteredPlugins {
@@ -69,57 +87,62 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
   slug: PAYMENT_PLUGIN_SLUG,
   order: PLUGIN_ORDER.payments,
   plugin: async ({ config: payloadConfig, options }) => {
-    // A row lock refuses where no transaction opens; said at boot.
-    const { onInit: earlier } = payloadConfig
-    payloadConfig.onInit = async (payload) => {
-      await earlier?.(payload)
-      await warnWithoutTransactions(payload, 'payment')
-    }
     requirePermissions('payment', PAYMENT_PERMISSIONS, options.access)
     const resolved = resolvePaymentOptions(options)
-    paymentOptionsStore.remember(payloadConfig, resolved)
+    // Disabled, it charges nothing and reads no bank: a module that asks
+    // finds no processor, and the inbox offers no import.
+    const used: ResolvedPaymentOptions = options.disabled
+      ? {
+          ...resolved,
+          bank: { ...resolved.bank, feed: undefined, profiles: new Map() },
+          processors: [],
+        }
+      : resolved
+    paymentOptionsStore.remember(payloadConfig, used)
     mergeTranslations(payloadConfig, translations)
-    requireCollections('payment', payloadConfig, resolved.slugs)
+    requireCollections('payment', payloadConfig, used.slugs)
 
-    payloadConfig.collections = [
-      ...(payloadConfig.collections ?? []),
+    const own = [
       await withOverride(
         'payment',
-        incomingPayments(resolved),
-        resolved.overrides.incomingPayments,
+        incomingPayments(used),
+        used.overrides.incomingPayments,
       ),
       await withOverride(
         'payment',
-        payerPairings(resolved),
-        resolved.overrides.payerPairings,
+        payerPairings(used),
+        used.overrides.payerPairings,
       ),
       // A member reads their own reports: the stamps are staff's.
       staffOnlyAuthorship(
         await withOverride(
           'payment',
-          paymentReports(resolved),
-          resolved.overrides.paymentReports,
+          paymentReports(used),
+          used.overrides.paymentReports,
         ),
         reportsStaff,
       ),
     ]
+    payloadConfig.collections = [
+      ...(payloadConfig.collections ?? []),
+      ...(options.disabled ? own.map(inert) : own),
+    ]
     payloadConfig.globals = [
       ...(payloadConfig.globals ?? []),
-      staffOnlyAuthorship(paymentInstructions(resolved)),
+      staffOnlyAuthorship(paymentInstructions(used)),
     ]
-    payloadConfig.jobs = {
-      ...payloadConfig.jobs,
-      tasks: [...(payloadConfig.jobs?.tasks ?? []), settlePaidReportTask],
-    }
-    const { users } = resolved.slugs
-    if (!payloadConfig.collections?.some(({ slug }) => slug === users)) {
+    const { users } = used.slugs
+    if (!payloadConfig.collections.some(({ slug }) => slug === users)) {
       throw new Error(
         `payment: no collection with slug "${users}"; list the plugin that adds it before this one.`,
       )
     }
-    // The plugin's column takes the place of a site's of the same name: a
-    // customer id is guarded, never written by its account. An account's
-    // payment reports go with it, since only this module knows they exist.
+    // The plugin's field replaces an app field of the same name, so a
+    // customer id is never written by its account. The account hooks stay
+    // when disabled, as a report's required member would stop the delete.
+    // The documents go inside the write's transaction; the Stripe customer
+    // goes after it, once no later plugin's hook can refuse the write, since
+    // Stripe cannot undo a deleted customer.
     payloadConfig.collections = payloadConfig.collections.map((collection) =>
       collection.slug === users
         ? {
@@ -130,10 +153,18 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
                 ...(collection.hooks?.beforeChange ?? []),
                 erasePayerRecords,
               ],
+              afterChange: [
+                ...(collection.hooks?.afterChange ?? []),
+                deleteCustomerOfErased,
+              ],
               beforeDelete: [
                 ...(collection.hooks?.beforeDelete ?? []),
                 deleteMemberReports,
                 deletePayerRecordsWithMember,
+              ],
+              afterDelete: [
+                ...(collection.hooks?.afterDelete ?? []),
+                deleteCustomerWithMember,
               ],
             },
             fields: [
@@ -146,24 +177,43 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
           }
         : collection,
     )
-    registerStripeWebhooks(payloadConfig, 'payment', REFUND_STRIPE_WEBHOOKS)
     const stripe = resolved.processors.find(({ name }) => name === 'stripe')
     const feed = resolved.bank.feed
+    if (feed?.processor === 'stripe' && !stripe) {
+      throw new Error(
+        'payment: the bank feed reads through Stripe, and no Stripe adapter is configured. List `stripeAdapter({ secretKey, … })` in `processors` too.',
+      )
+    }
+    // A task's slug is a value in Payload's jobs table, and a schedule adds
+    // its stats global, so the tasks stay when disabled: the feed's two find
+    // no feed, and the report's runs only when another plugin queues it.
+    payloadConfig.jobs = {
+      ...payloadConfig.jobs,
+      tasks: [
+        ...(payloadConfig.jobs?.tasks ?? []),
+        settlePaidReportTask,
+        ...(feed
+          ? [
+              readBankFeedTask(resolved.bank.schedule.read),
+              // Only a feed shows a payment soon enough to call a report's
+              // number unfound.
+              flagUnfoundReportsTask(resolved.bank.schedule.flagUnfound),
+            ]
+          : []),
+      ],
+    }
+    // The schema stays when disabled, so migrations do not change.
+    if (options.disabled) return payloadConfig
+
+    // A row lock fails where no transaction opens; the plugin warns at
+    // start-up.
+    const { onInit: earlier } = payloadConfig
+    payloadConfig.onInit = async (payload) => {
+      await earlier?.(payload)
+      await warnWithoutTransactions(payload, 'payment')
+    }
+    registerStripeWebhooks(payloadConfig, 'payment', REFUND_STRIPE_WEBHOOKS)
     if (feed) {
-      if (feed.processor === 'stripe' && !stripe) {
-        throw new Error(
-          'payment: the bank feed reads through Stripe, and no Stripe adapter is configured. List `stripeAdapter({ secretKey, … })` in `processors` too.',
-        )
-      }
-      payloadConfig.jobs = {
-        ...payloadConfig.jobs,
-        tasks: [
-          ...(payloadConfig.jobs?.tasks ?? []),
-          readBankFeedTask(resolved.bank.schedule.read),
-          // Only a feed shows a payment soon enough to call a report's number unfound.
-          flagUnfoundReportsTask(resolved.bank.schedule.flagUnfound),
-        ],
-      }
       registerStripeWebhooks(
         payloadConfig,
         'payment:bank-feed',
@@ -180,14 +230,17 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
       // nothing to verify a signature with, and no plugin can have charged.
       ...(stripe ? [stripeWebhookEndpoint(stripe)] : []),
     ]
-    const cli = payloadConfig.cli || {}
-    payloadConfig.cli = {
-      ...cli,
-      commands: {
-        'payment:import-bank-csv': importBankCsvCommand,
-        ...(feed ? { 'payment:import-bank-feed': readBankFeedCommand } : {}),
-        ...cli.commands,
-      },
+    // `cli: false` turns Payload's CLI off, which the commands must not undo.
+    if (payloadConfig.cli !== false) {
+      const cli = payloadConfig.cli || {}
+      payloadConfig.cli = {
+        ...cli,
+        commands: {
+          'payment:import-bank-csv': importBankCsvCommand,
+          ...(feed ? { 'payment:import-bank-feed': readBankFeedCommand } : {}),
+          ...cli.commands,
+        },
+      }
     }
 
     return payloadConfig

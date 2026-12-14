@@ -1,0 +1,111 @@
+{
+  "greeting": "Estimado/a {name}:",
+  "labels": {
+    "items": "{count, plural, one {Artículo} other {Artículos}}",
+    "untitled": "Artículo",
+    "total": "Total",
+    "delivery": "Entrega",
+    "payBy": "Pagar con {method}",
+    "tracking": "Seguimiento"
+  },
+  "lines": {
+    "subtotal": "Subtotal del pedido",
+    "coupon": "Cupón {label}",
+    "volume": "Descuento por volumen, {percent}% menos",
+    "tax": "Impuestos",
+    "taxRate": "Impuestos ({rate}%)",
+    "taxIncluded": "Impuestos incluidos",
+    "taxIncludedRate": "Impuestos incluidos ({rate}%)",
+    "shipping": "Envío"
+  },
+  "delivery": {
+    "collectAt": "Recoger en {location}",
+    "collectAtChosen": "Recoger en el lugar elegido",
+    "shipTo": "Enviar a {place}",
+    "shipToOrder": "Enviar a la dirección del pedido"
+  },
+  "confirmation": {
+    "subject": "Pedido {number} confirmado",
+    "heading": "Gracias por su pedido",
+    "held": "Hemos recibido su pedido {number}. Se ha autorizado el total en su tarjeta, que se cobra cuando el pedido se envía o se recoge, o a los seis días como máximo. Esto es lo que pidió.",
+    "payAtPickup": "Hemos recibido su pedido {number}. No se ha cobrado nada: paga el total al recogerlo, o antes si lo prefiere, y se le entrega una vez pagado. Esto es lo que pidió.",
+    "button": "Ver su pedido",
+    "after": "Le escribiremos de nuevo cuando esté en camino o listo para recoger."
+  },
+  "shipped": {
+    "subject": "Su pedido {number} está en camino",
+    "heading": "Su pedido está en camino",
+    "body": "Hemos enviado su pedido {number}. Esto es lo que contiene el paquete.",
+    "after": "Gracias por su pedido."
+  },
+  "updates": {
+    "charged": {
+      "subject": "Pedido {number}: se ha cobrado en su tarjeta",
+      "heading": "Se ha cobrado en su tarjeta",
+      "body": [
+        "La retención hecha al realizar el pedido ya se ha cobrado: {total} por el pedido {number}.",
+        "Su pedido aún se está preparando; le escribiremos cuando esté en camino o listo para recoger."
+      ]
+    },
+    "ready": {
+      "subject": "El pedido {number} está listo para recoger",
+      "heading": "Su pedido está listo para recoger",
+      "at": "El pedido {number} está listo para que lo recoja en {location}.",
+      "here": "El pedido {number} está listo para que lo recoja.",
+      "body": [
+        "Traiga su número de pedido. Si se hizo una retención en su tarjeta por el pedido, se cobra cuando lo recoja."
+      ]
+    },
+    "collected": {
+      "subject": "Pedido {number} recogido",
+      "heading": "Su pedido se ha recogido",
+      "body": [
+        "El pedido {number} se ha entregado. Esperamos que el viaje haya valido la pena."
+      ]
+    },
+    "cancelled": {
+      "subject": "Pedido {number} cancelado",
+      "heading": "Su pedido se ha cancelado",
+      "none": "El pedido {number} está cancelado. Se iba a pagar al recogerlo, así que no se cobró nada.",
+      "released": "El pedido {number} está cancelado. No se cobró nada en su tarjeta: la retención de {total} se ha liberado y desaparece de su extracto en unos días.",
+      "refunded": "El pedido {number} está cancelado y se han reembolsado {total} a la tarjeta con la que pagó. Aparece en su extracto en un plazo de cinco a diez días."
+    },
+    "refunded": {
+      "subject": "Pedido {number} reembolsado",
+      "heading": "Su pedido se ha reembolsado",
+      "body": [
+        "Se han reembolsado {total} del pedido {number} a la tarjeta con la que pagó. Aparece en su extracto en un plazo de cinco a diez días."
+      ]
+    },
+    "partRefunded": {
+      "subject": "Pedido {number}: se ha reembolsado parte de su pago",
+      "heading": "Se ha reembolsado parte de su pago",
+      "body": [
+        "Se han reembolsado {amount} de los {total} que pagó por el pedido {number} a la tarjeta con la que pagó. Aparece en su extracto en un plazo de cinco a diez días."
+      ]
+    },
+    "lapsed": {
+      "subject": "El pedido {number} ha caducado",
+      "heading": "Su pedido ha caducado",
+      "body": [
+        "El pedido {number} no se volvió a pagar después de que su tarjeta lo rechazara, así que se ha cancelado y no se ha cobrado nada. Puede volver a hacer un pedido cuando quiera."
+      ]
+    },
+    "paid": {
+      "subject": "El pedido {number} está pagado",
+      "heading": "Gracias: su pedido está pagado",
+      "body": [
+        "Se han pagado {total} por el pedido {number}. Su pedido se está preparando; le escribiremos cuando esté en camino o listo para recoger."
+      ]
+    },
+    "declined": {
+      "subject": "Pedido {number}: su tarjeta fue rechazada",
+      "heading": "Su tarjeta fue rechazada",
+      "body": [
+        "Al cobrar el pedido {number}, su tarjeta rechazó el cargo de {total}. No se ha cobrado nada.",
+        "Puede volver a pagar con otra tarjeta, desde el botón de abajo, hasta el {deadline}; después, el pedido caduca y los artículos vuelven a estar a la venta."
+      ],
+      "action": "Pagar de nuevo"
+    }
+  }
+}

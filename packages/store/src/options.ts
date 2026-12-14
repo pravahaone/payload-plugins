@@ -1,5 +1,6 @@
 import type { Currency } from '@payloadcms/plugin-ecommerce/types'
 import type {
+  BasePayload,
   CollectionSlug,
   GlobalConfig,
   Payload,
@@ -62,6 +63,14 @@ export type Recipients = (args: {
   req?: PayloadRequest
 }) => Promise<readonly string[]> | readonly string[]
 
+/** The terms of use in force: their version and the id of the published text's version. */
+export type PublishedTerms = { version: string; versionId: number | string }
+
+/** Where the terms in force come from, supplied by the site. */
+export type TermsVersionSource = (
+  payload: BasePayload,
+) => Promise<null | PublishedTerms>
+
 /** The unit every weight in the store is entered and priced in. */
 export type WeightUnit = 'g' | 'oz'
 
@@ -85,6 +94,12 @@ export type StoreOptions = {
   }
   /** The one currency the store sells in, an ISO 4217 code (the site's `currency`), prices in its smallest unit. Default `USD`. */
   currency?: string
+  /**
+   * The terms of use in force, read when a payment is started: while it
+   * answers a version, every order needs the buyer's tick and records the
+   * version accepted. None, or `null`, asks nothing.
+   */
+  currentTermsVersion?: TermsVersionSource
   /** Who is told of an order to fulfill, a hold to charge, a card payment that did not match: an empty list tells nobody. */
   notify: { orders: Recipients }
   /** The store's own collections and global as the site would have them, slug aside. */
@@ -127,6 +142,7 @@ export type ResolvedStoreOptions = {
   access: StoreAccess
   captcha: { verify: NonNullable<StoreOptions['captcha']>['verify'] }
   currency: Currency
+  currentTermsVersion: TermsVersionSource
   notify: StoreOptions['notify']
   overrides: NonNullable<StoreOptions['overrides']>
   payAtPickup: boolean
@@ -161,6 +177,8 @@ export const resolveStoreOptions = (
   access: options.access,
   captcha: { verify: options.captcha?.verify },
   currency: storeCurrencyOf(options.currency),
+  currentTermsVersion:
+    options.currentTermsVersion ?? (() => Promise.resolve(null)),
   notify: options.notify,
   overrides: options.overrides ?? {},
   payAtPickup: options.payAtPickup ?? false,

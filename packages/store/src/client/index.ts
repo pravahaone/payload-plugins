@@ -3,4 +3,5 @@
  * path.
  * @packageDocumentation
  */
+export { OrderRefund } from './order-refund'
 export { ScanCodePreview } from './scan-code-preview'

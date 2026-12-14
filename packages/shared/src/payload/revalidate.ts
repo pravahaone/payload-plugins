@@ -36,9 +36,15 @@ export const revalidateEveryLocale = (
   }
 }
 
-/** Whether a version shows on the site: published, or a collection without drafts. */
+/**
+ * Whether a version shows on the site: published, or a collection without
+ * drafts. A stored row of a localized collection holds a status per
+ * language; it shows where any language is published.
+ */
 const shows = (doc: unknown): boolean => {
   const status = (doc as { _status?: unknown } | null | undefined)?._status
+  if (status && typeof status === 'object')
+    return Object.values(status).includes('published')
   return status === undefined || status === 'published'
 }
 

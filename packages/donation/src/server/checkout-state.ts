@@ -1,5 +1,7 @@
 import type { Payload } from 'payload'
 
+import { loggedError } from '@pravahaone/payload-payment/stripe'
+
 import { getStripeClient } from '../stripe/client'
 
 /**
@@ -19,7 +21,10 @@ export const checkoutStateOf = async (
     if (session.status !== 'complete') return undefined
     return session.payment_status === 'unpaid' ? 'processing' : 'paid'
   } catch (error) {
-    payload.logger.warn({ err: error, msg: 'checkout state: unreadable' })
+    payload.logger.warn({
+      ...loggedError(error),
+      msg: 'checkout state: unreadable',
+    })
     return undefined
   }
 }

@@ -120,6 +120,17 @@ describe('storePlugin() without pravaha()', () => {
     ).toBe(true)
   })
 
+  it('brings no spreadsheets: Payload’s import-export plugin is the app’s to add', () => {
+    for (const slug of ['exports', 'imports']) {
+      expect(payload.collections[slug as never], slug).toBeUndefined()
+    }
+    expect(
+      payload.config.endpoints.some((endpoint) =>
+        /import|export/.test(endpoint.path),
+      ),
+    ).toBe(false)
+  })
+
   it('registers with the payment plugin', () => {
     expect(stripeWebhooksOf(payload).map((entry) => entry.owner)).toContain(
       'store',

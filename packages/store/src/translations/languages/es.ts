@@ -29,6 +29,12 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'images.description':
       'Marque como máximo una imagen como principal; la tienda usa la primera imagen si no hay ninguna marcada.',
     'images.primary': 'Principal',
+    'sku.label': 'SKU',
+    'sku.description':
+      'Su propio código para este artículo, único en la tienda. Una importación de hoja de cálculo busca las filas por él, así que una importación actualiza este artículo en lugar de añadir otro.',
+    'compareAtPrice.label': 'Precio de comparación',
+    'compareAtPrice.description':
+      'Un precio más alto que se muestra tachado junto al precio, para una oferta. Solo se muestra, nunca se cobra. En la unidad más pequeña de la moneda; déjelo vacío si no hay.',
     'identifiers.identifier': 'Identificador',
     'identifiers.identifiers': 'Identificadores',
     'identifiers.description':
@@ -51,6 +57,13 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'stock.stockByLocation': 'Existencias por sede',
     'stock.description':
       'Existencias disponibles en cada sede con recogida habilitada. Una sede que no figure en esta lista no se controla aquí en absoluto: considérela no disponible para recogida, no como cero existencias.',
+    'stock.trackStock': 'Controlar existencias',
+    'stock.trackStockDescription':
+      'Si está marcado, se rechaza un pago por más de lo que tienen las sedes de abajo, y un pedido realizado reduce sus cantidades. Un pedido cancelado o vencido devuelve sus artículos. Si no está marcado, las cantidades son solo un registro.',
+    'stock.orderDescription':
+      'Lo que este pedido tomó de las existencias al realizarse, por sede. Se devuelve una vez si el pedido se cancela o vence.',
+    'stock.returnedAtDescription':
+      'Cuándo se devolvieron las existencias. Vacío mientras el pedido las retiene.',
     'productCollections.descriptionDescription':
       'Texto breve para la página de destino de esta colección; no es la descripción propia del producto.',
     'productCollections.heroImageDescription':
@@ -96,7 +109,13 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'storeSettings.taxRate': 'Tasa de impuestos',
     'storeSettings.taxRates': 'Tasas de impuestos',
     'storeSettings.taxRatesDescription':
-      'Una tasa según el destino del pedido: el país y la región de la sede de recogida, o los de la dirección de envío. Los destinos sin coincidencia tributan al 0 %.',
+      'Una tasa según el destino del pedido: el país y la región de la sede de recogida, o los de la dirección de envío, y según la clase de impuesto para los productos que nombran una. Los destinos sin coincidencia tributan al 0 %.',
+    'storeSettings.pricesIncludeTaxDescription':
+      'Márquelo si sus precios ya incluyen los impuestos, como es habitual donde los precios se muestran con IVA. Entonces el impuesto se saca de los precios para la línea de impuestos del pedido, en lugar de sumarse.',
+    'storeSettings.taxClassDescription':
+      'Vacío para la tasa general. Un código como reduced o zero hace de esta la tasa para los productos de esa clase de impuesto.',
+    'products.taxClassDescription':
+      'Vacío para la tasa general. Un código de las tasas de impuesto en los ajustes de la tienda, como reduced o zero, grava este producto con la tasa de esa clase, o con la tasa general donde el destino no tiene ninguna.',
     'storeSettings.regionDescription':
       'El código de un estado o una provincia, cuando el país lo requiere; déjelo vacío para todo el país.',
     'storeSettings.regionUnknown':
@@ -109,17 +128,32 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Dónde recogerá el cliente este pedido. Solo se pueden elegir sedes con `offersPickup` activado.',
     'fulfillment.contactPhoneDescription':
       'Cómo contactar con el cliente sobre este pedido. Obligatorio para un envío; opcional para una recogida.',
+    'fulfillment.noteDescription':
+      'Lo que el comprador escribió a la tienda al pagar, tal como lo escribió.',
     'fulfillment.groupDescription':
-      'Lo registra el personal cuando el pedido se entrega o se despacha. Marcarlo como enviado envía un correo al cliente.',
+      'Lo registra el personal a medida que avanza el pedido: listo para recoger, enviado o recogido. Cada paso envía un correo al cliente, y enviado o recogido cobra la retención.',
     'fulfillment.statuses.pending': 'Pendiente',
+    'fulfillment.statuses.ready': 'Listo para recoger',
     'fulfillment.statuses.shipped': 'Enviado',
     'fulfillment.statuses.collected': 'Recogido',
     'fulfillment.trackingReferenceDescription':
       'La referencia del transportista, si la hay; va en el correo.',
     'fulfillment.statusAtDescription':
-      'Se registra cuando el estado deja de ser pendiente.',
+      'Se registra cuando el pedido se envía o se recoge.',
+    'orders.changedSinceOpened':
+      'Este pedido cambió desde que lo abrió. Vuelva a cargarlo e inténtelo de nuevo.',
     'orders.paymentStillOpen':
-      'El pago de este pedido sigue retenido o pendiente. Cobre el pago, o cancele el pedido, antes de marcarlo como completado o reembolsado.',
+      'El pago de este pedido sigue retenido o pendiente. Cobre el pago, o cancele el pedido, antes de marcarlo como completado.',
+    'orders.notPaid':
+      'Este pedido no está pagado, así que no se puede marcar como completado. Podrá marcarse cuando el cliente vuelva a pagar; si no, cancélelo.',
+    'orders.refundFirst':
+      'Un pedido se marca como reembolsado cuando se reembolsa su pago, y el de este no lo está. Reembólselo desde el panel Reembolso, que marca el pedido, o cancele el pedido mientras esté pendiente.',
+    'orders.refundBeforeCancel':
+      'Se cobró dinero por este pedido, y cancelarlo aquí retendría el dinero. Devuélvalo primero: un pago con tarjeta desde el panel Reembolso, donde un reembolso total marca el pedido como reembolsado, y el dinero cobrado en el mostrador anulando el pago en el registro de pagos del pedido.',
+    'orders.statusEnded':
+      'Este pedido se canceló o se reembolsó, y eso no se puede deshacer: si se reactivara, se entregaría sin pagar. Haga un pedido nuevo.',
+    'orders.noMoneyBehind':
+      'No hay ningún pago retenido ni cobrado para este pedido, así que no se puede marcar como enviado ni recogido.',
     'orders.customerEmailDescription':
       'Adonde se envía el correo del pedido, salvo que esté vinculado a una cuenta, cuya propia dirección se usa.',
     'orders.customerNameDescription':
@@ -128,6 +162,12 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'La zona horaria del navegador desde el que se hizo el pedido, en la que se leen las horas de su correo cuando la cuenta del comprador no indica ninguna.',
     'orders.preferredLocaleDescription':
       'El idioma en que se hizo el pedido, en el que se escribe al comprador cuando su cuenta no indica ninguno.',
+    'orders.termsAcceptedAtDescription':
+      'Cuándo el comprador aceptó las condiciones de uso. Se establece automáticamente.',
+    'orders.termsAcceptedVersionDescription':
+      'La versión de las condiciones de uso que el comprador aceptó con este pedido. Vacío donde no había condiciones publicadas. Se establece automáticamente.',
+    'orders.termsAcceptedVersionIdDescription':
+      'El id de la versión publicada del texto de las condiciones que se aceptó. Se establece automáticamente.',
     'orders.shippingAddress': 'Dirección de envío',
     'lines.description':
       'Lo que se cobró, línea por línea, con los precios de la confirmación.',
@@ -140,6 +180,18 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'payment.statuses.failed': 'Fallido: la retención se rechazó al cobrarla',
     'payment.statuses.released': 'Liberado: se canceló la retención',
     'payment.statuses.refunded': 'Reembolsado',
+    'payment.statuses.partiallyRefunded': 'Reembolsado en parte',
+    'payment.refundedAmountDescription':
+      'Lo que se ha reembolsado del pago hasta ahora, en la unidad más pequeña de la moneda.',
+    'refund.heading': 'Reembolso',
+    'refund.left':
+      'Aún se pueden reembolsar {{amount}} de los {{total}} pagados.',
+    'refund.amount': 'Importe a reembolsar',
+    'refund.start': 'Reembolsar',
+    'refund.confirm': 'Reembolsar {{amount}} ahora',
+    'refund.working': 'Reembolsando…',
+    'refund.done': '{{amount}} reembolsados.',
+    'refund.failed': 'No se pudo hacer el reembolso. Inténtelo de nuevo.',
     'payment.description':
       'La retención en la tarjeta y cómo se pagó el pedido, tal como lo ve el cliente. La transacción guarda el resto. El cobro se hace cuando el pedido se marca como enviado o recogido, o mediante la tarea del sexto día.',
     'payment.methodDescription':

@@ -11,6 +11,7 @@ import type {
 import { configOf } from '@pravahaone/shared/payload'
 
 import type { StripeAdapter } from './adapter'
+import { loggedError } from './client'
 
 /** A function a plugin runs when Stripe reports an event it registered for. */
 export type StripeWebhookHandler = (args: {
@@ -110,7 +111,7 @@ export const stripeWebhookEndpoint = (adapter: StripeAdapter): Endpoint => ({
       } catch (error) {
         failed = true
         req.payload.logger.error({
-          err: error,
+          ...loggedError(error),
           eventId: event.id,
           eventType: event.type,
           msg: `Stripe webhook: ${owner} handler failed`,

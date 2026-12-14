@@ -295,8 +295,9 @@ describe('the store', () => {
       collections: [gifts.id],
     })
     await product(`Shawl-${stamp}`, { categories: [apparel.id] })
+    // Searched for the run's own, past what other suites made.
     const titles = async (facet: { category?: string; collection?: string }) =>
-      (await getCatalog({ ...facet, locale: 'en' })).products
+      (await getCatalog({ ...facet, locale: 'en', search: stamp })).products
         .map((item) => item.title)
         .filter((title) => title.endsWith(`-${stamp}`))
 
@@ -313,6 +314,170 @@ describe('the store', () => {
       `Daybook-${stamp}`,
       `Shawl-${stamp}`,
     ])
+  })
+
+  it('reads every variant of a card, so its from-price sees the cheapest', async () => {
+    const { storeServer } = await import('../../src/server/catalog')
+    const { getCatalog } = storeServer(async () => payload)
+    const mark = `many-${stamp}`
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        _status: 'published',
+        enableVariants: true,
+        title: `Shirt ${mark}`,
+        weight: 100,
+      } as never,
+      overrideAccess: true,
+    })
+    const type = await payload.create({
+      collection: 'variantTypes',
+      data: { label: 'Size', name: `size-${mark}` } as never,
+      overrideAccess: true,
+    })
+    for (let index = 0; index < 11; index++) {
+      const option = await payload.create({
+        collection: 'variantOptions',
+        data: {
+          label: `Size ${index}`,
+          value: `size-${index}-${mark}`,
+          variantType: type.id,
+        } as never,
+        overrideAccess: true,
+      })
+      await payload.create({
+        collection: 'variants',
+        data: {
+          _status: 'published',
+          options: [option.id],
+          priceInUSD: 2000 - index * 100,
+          priceInUSDEnabled: true,
+          product: product.id,
+          sku: `SHIRT-${index}-${mark}`,
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    const [card] = (await getCatalog({ locale: 'en', search: mark })).products
+    const variants = (card as { variants?: { docs?: unknown[] } }).variants
+    expect(variants?.docs).toHaveLength(11)
+  })
+
+  it('pages the catalog past one page, searches its titles, and lets no product go missing', async () => {
+    const { CATALOG_PAGE_SIZE, storeServer } =
+      await import('../../src/server/catalog')
+    const { getCatalog } = storeServer(async () => payload)
+    const shelf = await payload.create({
+      collection: 'categories',
+      data: { slug: `shelf-${stamp}`, title: `Shelf ${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const count = CATALOG_PAGE_SIZE + 6
+    for (let index = 0; index < count; index++) {
+      await payload.create({
+        collection: 'products',
+        data: {
+          _status: 'published',
+          categories: [shelf.id],
+          title: `${index % 2 ? 'Candle' : 'Notebook'} ${String(index).padStart(2, '0')} ${stamp}`,
+          weight: 100,
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    const facet = { category: `shelf-${stamp}`, locale: 'en' }
+    const first = await getCatalog(facet)
+    expect(first).toMatchObject({
+      page: 1,
+      totalPages: 2,
+      totalProducts: count,
+    })
+    expect(first.products).toHaveLength(CATALOG_PAGE_SIZE)
+    const second = await getCatalog({ ...facet, page: '2' })
+    expect(second.products).toHaveLength(6)
+    const seen = new Set(
+      [...first.products, ...second.products].map((item) => item.id),
+    )
+    expect(seen.size).toBe(count)
+    // A page past the last is the last.
+    expect((await getCatalog({ ...facet, page: 9 })).page).toBe(2)
+
+    const candles = await getCatalog({ ...facet, search: `  candle  ${stamp}` })
+    expect(candles.totalProducts).toBe(count / 2)
+    expect(candles.search).toBe(`candle ${stamp}`)
+    expect(candles.products.every((item) => /^Candle/.test(item.title))).toBe(
+      true,
+    )
+  })
+
+  it('keeps a compare-at price on a product, a whole amount', async () => {
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        _status: 'published',
+        compareAtPrice: 3000,
+        priceInUSD: 2400,
+        priceInUSDEnabled: true,
+        title: `Sale ${stamp}`,
+        weight: 100,
+      } as never,
+      overrideAccess: true,
+    })
+    expect(product.compareAtPrice).toBe(3000)
+    await expect(
+      payload.update({
+        collection: 'products',
+        data: { compareAtPrice: 29.5 } as never,
+        id: product.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow()
+  })
+
+  it('shows every variant of a product, past the join’s first ten', async () => {
+    const { storeServer } = await import('../../src/server/catalog')
+    const { getProductBySlug } = storeServer(async () => payload)
+    const size = await payload.create({
+      collection: 'variantTypes',
+      data: { label: 'Size', name: `fit-${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const shirt = await payload.create({
+      collection: 'products',
+      data: {
+        _status: 'published',
+        enableVariants: true,
+        slug: `many-${stamp}`,
+        title: `Many ${stamp}`,
+        variantTypes: [size.id],
+        weight: 200,
+      } as never,
+      overrideAccess: true,
+    })
+    for (let index = 0; index < 12; index++) {
+      const option = await payload.create({
+        collection: 'variantOptions',
+        data: {
+          label: `Size ${index}`,
+          value: `fit-${index}-${stamp}`,
+          variantType: size.id,
+        } as never,
+        overrideAccess: true,
+      })
+      await payload.create({
+        collection: 'variants',
+        data: {
+          _status: 'published',
+          options: [option.id],
+          priceInUSD: 1000 + index,
+          priceInUSDEnabled: true,
+          product: shirt.id,
+        } as never,
+        overrideAccess: true,
+      })
+    }
+    const page = await getProductBySlug({ locale: 'en', slug: `many-${stamp}` })
+    expect(page?.variants?.docs).toHaveLength(12)
   })
 })
 
@@ -496,6 +661,38 @@ describe('who reaches the store', () => {
     ).rejects.toThrow(/not allowed/)
     await payload.find({ collection: 'transactions', ...actingAs(fulfillment) })
   })
+
+  it('shows who created or changed a category or a product collection to staff alone', async () => {
+    // Signed in: Payload stamps the user of the request's auth collection.
+    const merchandiser = {
+      ...(await account('stamps-merch', ['store:merchandiser'])),
+      collection: 'users',
+    }
+    const member = await account('stamps-member')
+    const by = { relationTo: 'users', value: merchandiser.id }
+    for (const collection of ['categories', 'product-collections'] as const) {
+      const made = await payload.create({
+        collection,
+        data: { slug: `stamped-${stamp}`, title: `Stamped ${stamp}` } as never,
+        overrideAccess: true,
+        user: merchandiser as never,
+      })
+      const read = async (user?: unknown) => {
+        const doc = (await payload.findByID({
+          collection,
+          depth: 0,
+          id: made.id,
+          overrideAccess: false,
+          user: user as never,
+        })) as unknown as Record<string, unknown>
+        return { createdBy: doc.createdBy, updatedBy: doc.updatedBy }
+      }
+      const none = { createdBy: undefined, updatedBy: undefined }
+      expect(await read()).toEqual(none)
+      expect(await read(member)).toEqual(none)
+      expect(await read(merchandiser)).toEqual({ createdBy: by, updatedBy: by })
+    }
+  })
 })
 
 describe('a checkout nobody finished', () => {
@@ -594,5 +791,50 @@ describe('a checkout nobody finished', () => {
     expect(await exists(left.id)).toBe(false)
     expect(await exists(checkingOut.id)).toBe(true)
     expect(await exists(fresh.id)).toBe(true)
+  })
+})
+
+describe('a product on a cached page', () => {
+  it('purges the address it leaves when a draft moves its slug and is published', async () => {
+    const { storeOptions } = await import('../../src/options')
+    const options = storeOptions(payload) as {
+      revalidate?: { path: (path: string) => void; tag: (tag: string) => void }
+    }
+    const before = options.revalidate
+    const paths: string[] = []
+    options.revalidate = { path: (path) => paths.push(path), tag: () => {} }
+    try {
+      const lantern = await payload.create({
+        collection: 'products',
+        data: {
+          _status: 'published',
+          priceInUSD: 1500,
+          priceInUSDEnabled: true,
+          slug: `lantern-${stamp}`,
+          title: `Lantern ${stamp}`,
+          weight: 400,
+        } as never,
+        overrideAccess: true,
+      })
+      // The new slug is saved as a draft first: the live page stays put.
+      await payload.update({
+        collection: 'products',
+        data: { slug: `brass-lantern-${stamp}` } as never,
+        draft: true,
+        id: lantern.id,
+        overrideAccess: true,
+      })
+      paths.length = 0
+      await payload.update({
+        collection: 'products',
+        data: { _status: 'published' } as never,
+        id: lantern.id,
+        overrideAccess: true,
+      })
+      expect(paths).toContain(`/en/store/products/lantern-${stamp}`)
+      expect(paths).toContain(`/en/store/products/brass-lantern-${stamp}`)
+    } finally {
+      options.revalidate = before
+    }
   })
 })

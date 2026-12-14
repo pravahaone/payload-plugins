@@ -5,11 +5,11 @@ import { tr } from '../translations/labels'
 import { fulfillmentMethodOptions, fulfillmentStatusOptions } from './options'
 
 /**
- * The customer's choice at checkout: collected at
- * a location that offers pickup, or shipped to the address the document
- * carries; and the contact phone, required for a shipment and optional
- * for a pickup. Carried by the transaction that opens the payment and by
- * the order it becomes. A site without locations ships only (`places`).
+ * The customer's choice at checkout: collected at a location that offers
+ * pickup, or shipped to the address the document carries; the contact phone,
+ * required for a shipment and optional for a pickup; and a note to the store,
+ * if the buyer wrote one. The transaction that opens the payment carries
+ * them, and so does its order. Without the location plugin, orders only ship.
  */
 export const fulfillmentChoiceFields = ({
   places,
@@ -49,6 +49,17 @@ export const fulfillmentChoiceFields = ({
     type: 'text',
     admin: {
       description: tr('store:fulfillment.contactPhoneDescription'),
+    },
+  },
+  {
+    name: 'note',
+    type: 'textarea',
+    maxLength: 500,
+    // The buyer's words, as they gave them at checkout.
+    access: { update: () => false },
+    admin: {
+      description: tr('store:fulfillment.noteDescription'),
+      readOnly: true,
     },
   },
 ]

@@ -31,6 +31,7 @@
     "./api": "./src/api/index.ts",
     "./client": "./src/client/index.ts",
     "./client/react": "./src/client/react/index.ts",
+    "./import-export": "./src/import-export.ts",
     "./lib": "./src/lib/index.ts",
     "./messages": "./src/messages.ts",
     "./options": "./src/options.ts",
@@ -63,6 +64,11 @@
         "types": "./dist/client/react/index.d.ts",
         "import": "./dist/client/react/index.js",
         "default": "./dist/client/react/index.js"
+      },
+      "./import-export": {
+        "types": "./dist/import-export.d.ts",
+        "import": "./dist/import-export.js",
+        "default": "./dist/import-export.js"
       },
       "./lib": {
         "types": "./dist/lib/index.d.ts",
@@ -140,6 +146,7 @@
   "devDependencies": {
     "@payloadcms/db-postgres": "catalog:payload",
     "@payloadcms/plugin-ecommerce": "catalog:payload",
+    "@payloadcms/plugin-import-export": "catalog:payload",
     "@payloadcms/plugin-seo": "catalog:payload",
     "@payloadcms/richtext-lexical": "catalog:payload",
     "@payloadcms/translations": "catalog:payload",
@@ -165,6 +172,7 @@
   },
   "peerDependencies": {
     "@payloadcms/plugin-ecommerce": "catalog:peers",
+    "@payloadcms/plugin-import-export": "catalog:peers",
     "@payloadcms/plugin-seo": "catalog:peers",
     "@payloadcms/richtext-lexical": "catalog:peers",
     "@payloadcms/translations": "catalog:peers",
@@ -176,6 +184,9 @@
     "react": "catalog:peers"
   },
   "peerDependenciesMeta": {
+    "@payloadcms/plugin-import-export": {
+      "optional": true
+    },
     "@pravahaone/payload-content": {
       "optional": true
     },

@@ -128,6 +128,19 @@ describe('revalidateAddressed', () => {
       '/en/notes/a',
       '/es/notes/a',
     ])
+    purged.paths = []
+    // The same, where the stored row keeps a status per language.
+    await save(
+      { _status: { en: 'published' } as never, id: '1', slug: 'a' },
+      { _status: 'published', id: '1', slug: 'b' },
+      { _status: 'draft', id: '1', slug: 'b' },
+    )
+    expect(purged.paths).toEqual([
+      '/en/notes/b',
+      '/es/notes/b',
+      '/en/notes/a',
+      '/es/notes/a',
+    ])
   })
 
   it('purges nothing under disableSideEffects, the key every plugin honors', () => {

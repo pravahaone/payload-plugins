@@ -10,14 +10,16 @@ export {
   stripeAdapter,
   type StripeAdapter,
 } from './adapter'
-export { stripeConfigured, stripeOf, stripePublishableKeyOf } from './client'
+export {
+  loggedError,
+  stripeConfigured,
+  stripeOf,
+  stripePublishableKeyOf,
+  stripeResourceMissing,
+} from './client'
 export { adoptStripeCustomer, ensureStripeCustomer } from './customer'
 export { paymentMethodOf } from './method'
-export {
-  stripePaidWith,
-  stripeResourceMissing,
-  type StripePaidWith,
-} from './paid-with'
+export { stripePaidWith, type StripePaidWith } from './paid-with'
 export {
   registerStripeWebhooks,
   STRIPE_WEBHOOK_PATH,
@@ -27,8 +29,4 @@ export {
   type StripeWebhookHandlers,
 } from './webhooks'
 export { REFUND_STRIPE_WEBHOOKS } from '../refunds/webhooks'
-export {
-  feedTransactionOf,
-  OWN_ACCOUNT_METADATA,
-  stripeBankFeed,
-} from '../feed/stripe-feed'
+export { feedTransactionOf, stripeBankFeed } from '../feed/stripe-feed'

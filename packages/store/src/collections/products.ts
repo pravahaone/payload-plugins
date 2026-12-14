@@ -5,11 +5,17 @@ import { fieldAffectsData } from 'payload/shared'
 import { metaGroup } from '@pravahaone/payload-fields/seo'
 import { revalidateAddressed } from '@pravahaone/shared/payload'
 
-import { inventoryByLocationField } from '../fields/inventory-by-location'
+import { compareAtPriceField } from '../fields/compare-at-price'
+import {
+  inventoryByLocationField,
+  trackStockField,
+} from '../fields/inventory-by-location'
 import { productIdentifiersField } from '../fields/product-identifiers'
 import { productImagesField } from '../fields/product-images'
 import { scanCodeFields } from '../fields/scan-code'
+import { skuField } from '../fields/sku'
 import { weightField } from '../fields/weight'
+import { keepSoldCounts } from '../hooks/stock'
 import { STORE_SEGMENT } from '../lib/routes'
 import { storeOptions, type ResolvedStoreOptions } from '../options'
 import {
@@ -73,10 +79,13 @@ export const productsOverride =
       {
         name: 'title',
         type: 'text',
+        // The catalog searches it.
+        index: true,
         required: true,
         localized: true,
       },
       { name: 'slug', type: 'slug', useAsSlug: 'title' },
+      skuField(),
       {
         name: 'description',
         type: 'richText',
@@ -108,6 +117,11 @@ export const productsOverride =
       productIdentifiersField(),
       ...scanCodeFields(),
       weightField({ required: true, unit: weightUnit }),
+      {
+        name: 'taxClass',
+        type: 'text',
+        admin: { description: tr('store:products.taxClassDescription') },
+      },
       {
         name: 'isBundle',
         type: 'checkbox',
@@ -148,6 +162,9 @@ export const productsOverride =
       },
       ...(places
         ? [
+            trackStockField({
+              condition: ({ enableVariants }) => !enableVariants,
+            }),
             inventoryByLocationField({
               condition: ({ enableVariants }) => !enableVariants,
             }),
@@ -158,10 +175,16 @@ export const productsOverride =
       ...defaultCollection.fields.filter(
         (field) => !(fieldAffectsData(field) && field.name === 'inventory'),
       ),
+      compareAtPriceField(),
       ...(seo ? [metaGroup({ media: slugs.media })] : []),
     ],
     hooks: {
       ...defaultCollection.hooks,
+      beforeChange: [
+        ...(defaultCollection.hooks?.beforeChange ?? []),
+        ...(places ? [keepSoldCounts] : []),
+        revalidateProduct.beforeChange,
+      ],
       afterChange: [
         ...(defaultCollection.hooks?.afterChange ?? []),
         revalidateProduct.afterChange,

@@ -1,7 +1,10 @@
+import type { ReactNode } from 'react'
+
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
   emailKit,
+  formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
@@ -13,14 +16,38 @@ import { formatAmount } from '@pravahaone/payload-payment/lib'
 import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
 import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
-/** One line of the order as the mail lists it. */
-export type ShippedItem = { title: string; quantity: number }
+import { storeEmailMessages, type StoreEmailMessages } from './messages'
+
+/** One line of the order as the mail lists it; the mail words a null title. */
+export type ShippedItem = { title: null | string; quantity: number }
+
+/**
+ * Returns a sentence with the order's number in bold, the number standing
+ * for `{number}` so the sentence reads whole in the text part.
+ */
+export const withNumber = (
+  locale: string,
+  template: string,
+  orderNumber: string,
+): ReactNode => {
+  const [before, after] = formatMessage(locale, template, {
+    number: '\u0000',
+  }).split('\u0000')
+  return (
+    <>
+      {before}
+      <strong>{orderNumber}</strong>
+      {after}
+    </>
+  )
+}
 
 const Shipped = ({
   context,
   customerName,
   items,
   orderNumber,
+  strings,
   total,
   trackingReference,
 }: {
@@ -28,32 +55,39 @@ const Shipped = ({
   customerName: string
   items: ShippedItem[]
   orderNumber: string
+  strings: StoreEmailMessages
   total: string
   trackingReference?: null | string
 }) => {
   const { Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const locale = context.site.locale
+  const copy = strings.shipped
+  const labels = strings.labels
   return (
-    <Layout preview={`Your order ${orderNumber} is on its way`}>
-      <Heading>Your order is on its way</Heading>
-      <Paragraph>Dear {customerName},</Paragraph>
+    <Layout
+      preview={formatMessage(locale, copy.subject, { number: orderNumber })}
+    >
+      <Heading>{copy.heading}</Heading>
       <Paragraph>
-        We have posted your order <strong>{orderNumber}</strong>. Here is what
-        is in the parcel.
+        {formatMessage(locale, strings.greeting, { name: customerName })}
       </Paragraph>
+      <Paragraph>{withNumber(locale, copy.body, orderNumber)}</Paragraph>
       <Facts
         items={[
           {
-            label: items.length > 1 ? 'Items' : 'Item',
-            value: items.map((item) => `${item.title} × ${item.quantity}`),
+            label: formatMessage(locale, labels.items, { count: items.length }),
+            value: items.map(
+              (item) => `${item.title ?? labels.untitled} × ${item.quantity}`,
+            ),
           },
-          { label: 'Total', value: total },
+          { label: labels.total, value: total },
           ...(trackingReference
-            ? [{ label: 'Tracking', value: trackingReference }]
+            ? [{ label: labels.tracking, value: trackingReference }]
             : []),
         ]}
       />
       <Paragraph style={{ margin: 0 }}>
-        Thank you for your order.
+        {copy.after}
         <br />
         {context.site.name}
       </Paragraph>
@@ -62,9 +96,10 @@ const Shipped = ({
 }
 
 /**
- * The message a customer gets when staff mark their order shipped: what
- * was posted, the total, and the carrier's reference when there is one,
- * in their language, on the email kit.
+ * Sends the message a customer gets when staff mark their order shipped:
+ * what was posted, the total, and the carrier's reference when there is
+ * one, in their language, its amount written for it, in the messaging
+ * plugin's layout.
  */
 export const sendOrderShippedEmail = async ({
   currency,
@@ -85,7 +120,10 @@ export const sendOrderShippedEmail = async ({
   items: ShippedItem[]
   orderNumber: string
   payload: Payload
-  /** The write the message tells of: inside its transaction the message waits for its commit. */
+  /**
+   * The request whose database transaction the email is queued in; the email
+   * waits for its commit.
+   */
   req?: PayloadRequest
   total: number
   trackingReference?: null | string
@@ -94,6 +132,7 @@ export const sendOrderShippedEmail = async ({
     ? customerLocale
     : defaultLocaleOf(payload)
   const context = await siteEmailContext(payload, locale)
+  const strings = storeEmailMessages(locale, context.messages)
 
   const { html, text } = await renderEmail(
     <Shipped
@@ -101,11 +140,11 @@ export const sendOrderShippedEmail = async ({
       customerName={customerName}
       items={items}
       orderNumber={orderNumber}
-      // English, as the message is, in the site's country.
+      strings={strings}
       total={formatAmount(
         total,
         currency,
-        formattingLocale('en', siteCountryOf(payload)),
+        formattingLocale(locale, siteCountryOf(payload)),
       )}
       trackingReference={trackingReference}
     />,
@@ -115,7 +154,9 @@ export const sendOrderShippedEmail = async ({
     payload,
     {
       html,
-      subject: `Your order ${orderNumber} is on its way`,
+      subject: formatMessage(locale, strings.shipped.subject, {
+        number: orderNumber,
+      }),
       text,
       to: customerEmail,
     },

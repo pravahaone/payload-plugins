@@ -13,6 +13,7 @@ import {
   requireCollections,
   requirePermissions,
   requireRecipients,
+  staffOnlyAuthorship,
   warnWithoutTransactions,
   withOverride,
 } from '@pravahaone/shared/payload'
@@ -134,11 +135,16 @@ export const storePlugin = definePlugin<StoreOptions>({
 
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      await withOverride('store', categories, resolved.overrides.categories),
-      await withOverride(
-        'store',
-        productCollections(resolved),
-        resolved.overrides.productCollections,
+      // Read by anyone: the stamps are staff's.
+      staffOnlyAuthorship(
+        await withOverride('store', categories, resolved.overrides.categories),
+      ),
+      staffOnlyAuthorship(
+        await withOverride(
+          'store',
+          productCollections(resolved),
+          resolved.overrides.productCollections,
+        ),
       ),
       await withOverride(
         'store',
@@ -237,13 +243,9 @@ export const storePlugin = definePlugin<StoreOptions>({
       payments: { paymentMethods },
     })(payloadConfig)
     // The plugin may hand its config back asynchronously.
-    const finish = (config: Config) =>
-      guardPaymentEndpoints(paymentMethods)(
-        withoutAddressBook(config, ownAddresses),
-      )
-    return configured instanceof Promise
-      ? configured.then(finish)
-      : finish(configured)
+    return guardPaymentEndpoints(paymentMethods)(
+      withoutAddressBook(await configured, ownAddresses),
+    )
   },
 })
 

@@ -69,9 +69,9 @@ const ownOrder = async (req: PayloadRequest): Promise<Order> => {
 }
 
 /**
- * What a guest's order page shows (`OrderRow`), and nothing else: the
- * link is read with every field rule skipped, so the account that claimed
- * the order, staff's notes on payments taken and the transactions stay out.
+ * The fields a guest's order page shows (`OrderRow`), and nothing else: the
+ * order is read with `overrideAccess`, so the account that claimed it,
+ * staff's notes on payments taken and the transactions are left out here.
  */
 const GUEST_VIEW = {
   amount: true,
@@ -82,6 +82,7 @@ const GUEST_VIEW = {
   fulfillmentMethod: true,
   items: true,
   lines: true,
+  note: true,
   payment: {
     authorizedAt: true,
     captureBy: true,
@@ -91,6 +92,7 @@ const GUEST_VIEW = {
     method: true,
     paidAt: true,
     payAgainBy: true,
+    refundedAmount: true,
     status: true,
   },
   pickupLocation: true,
@@ -99,8 +101,8 @@ const GUEST_VIEW = {
 } as const
 
 /**
- * `GET /api/orders/:id/view?key=`: a guest's order as its page shows it,
- * opened by the link's key.
+ * The `GET /api/orders/:id/view?key=` endpoint, which returns a guest's order
+ * as its page shows it, opened by the link's key.
  */
 export const viewOrderEndpoint: Endpoint = {
   method: 'get',
@@ -127,10 +129,10 @@ export const viewOrderEndpoint: Endpoint = {
 }
 
 /**
- * `POST /api/orders/:id/cancel`: the customer cancels an order of theirs
- * that is still pending. The hold is released, or
- * the money refunded once it was charged, and both sides are mailed.
- * Answers which of the two happened, or 409 once the order has moved on.
+ * The `POST /api/orders/:id/cancel` endpoint, by which the customer cancels
+ * a pending order of theirs. The hold is released, or the money refunded
+ * once it was charged, and both sides are emailed. Answers what became of
+ * the money, or 409 once the order has moved on.
  */
 export const cancelOrderEndpoint: Endpoint = {
   method: 'post',

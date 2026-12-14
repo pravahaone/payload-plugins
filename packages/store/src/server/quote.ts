@@ -40,7 +40,9 @@ const rulesOf = (settings: null | StoreSettings | undefined): StoreRules => ({
     country: rate.country,
     region: rate.region,
     percent: rate.percent,
+    taxClass: rate.taxClass,
   })),
+  pricesIncludeTax: Boolean(settings?.pricesIncludeTax),
 })
 
 /**
@@ -86,6 +88,8 @@ const quoteItemsOf = (cart: Cart, currencyCode: string): QuoteItem[] =>
         : !product?.enableVariants)
     return {
       quantity: item.quantity,
+      // A variant is taxed as its product is.
+      taxClass: product?.taxClass,
       unitPrice: !sold
         ? undefined
         : variant

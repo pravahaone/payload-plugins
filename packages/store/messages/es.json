@@ -27,7 +27,18 @@
       "countIn": "{count, plural, one {# producto} other {# productos}} en {name}",
       "empty": "Todavía no hay productos aquí.",
       "bundle": "Lote",
-      "from": "Desde {price}"
+      "from": "Desde {price}",
+      "searchLabel": "Buscar los productos",
+      "searchPlaceholder": "Buscar los productos",
+      "searchButton": "Buscar",
+      "countFor": "{count, plural, one {# producto} other {# productos}} para «{search}»",
+      "pages": "Páginas de productos",
+      "pageOf": "Página {page} de {total}",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "previousPage": "Página anterior",
+      "nextPage": "Página siguiente",
+      "wasPrice": "Antes"
     },
     "product": {
       "loading": "Cargando…",
@@ -40,7 +51,9 @@
       "adding": "Añadiendo…",
       "add": "Añadir al carrito",
       "addFailed": "No se pudo añadir al carrito. Inténtalo de nuevo.",
-      "added": "Añadido a tu carrito."
+      "added": "Añadido a tu carrito.",
+      "soldOut": "Agotado",
+      "wasPrice": "Antes"
     },
     "checkout": {
       "loading": "Cargando tu compra…",
@@ -104,7 +117,8 @@
       "contactPhone": "Teléfono de contacto",
       "contactPhoneOptional": "Teléfono de contacto (opcional)",
       "phoneHelpShip": "Para el transportista, y para nosotros si hay alguna duda sobre el paquete.",
-      "phoneHelpPickup": "Por si hay alguna duda sobre tu pedido."
+      "phoneHelpPickup": "Por si hay alguna duda sobre tu pedido.",
+      "note": "Una nota para nosotros (opcional)"
     },
     "summary": {
       "refusals": {
@@ -131,7 +145,9 @@
       "total": "Importe total",
       "pricing": "Calculando tu pedido…",
       "chooseFirst": "Elige cómo recibir tu pedido para ver el total.",
-      "quoteFailed": "No se pudo calcular el precio del pedido."
+      "quoteFailed": "No se pudo calcular el precio del pedido.",
+      "taxIncluded": "Impuestos incluidos",
+      "taxIncludedRate": "Impuestos incluidos ({rate}%)"
     },
     "orders": {
       "title": "Pedidos",
@@ -167,7 +183,8 @@
         "paymentNeeded": "Pago pendiente",
         "paid": "Pagado",
         "placed": "Realizado",
-        "payAtPickup": "Se paga al recoger"
+        "payAtPickup": "Se paga al recoger",
+        "partlyRefunded": "Reembolsado en parte"
       },
       "progress": {
         "declined": "A la espera del pago: la retención en tu tarjeta fue rechazada.",
@@ -176,7 +193,9 @@
         "shippedTracking": "Enviado: seguimiento {reference}",
         "preparingCollection": "En preparación para su recogida",
         "preparingCollectionAt": "En preparación para su recogida en {location}",
-        "preparingShipping": "En preparación para su envío"
+        "preparingShipping": "En preparación para su envío",
+        "ready": "Listo para recoger",
+        "readyAt": "Listo para recoger en {location}"
       },
       "item": "Artículo",
       "charges": "Cargos",
@@ -212,11 +231,16 @@
         "heldBy": "{label}: retenido; se cobra cuando el pedido se envía o se recoge, o el {date} como muy tarde.",
         "held": "{label}: retenido; se cobra cuando el pedido se envía o se recoge.",
         "dueAtPickup": "Se paga al recogerlo: {amount}. No se ha cobrado nada.",
-        "neverCharged": "No se ha cobrado nada."
+        "neverCharged": "No se ha cobrado nada.",
+        "partlyRefunded": "{amount} reembolsados a {label}; el resto del pago se mantiene."
       },
       "wayHeading": "{method}:",
       "confirmCancelDue": "¿Cancelar este pedido? No se ha cobrado nada.",
-      "cancelledUnpaid": "El pedido {number} está cancelado. No se ha cobrado nada."
+      "cancelledUnpaid": "El pedido {number} está cancelado. No se ha cobrado nada.",
+      "note": "Su nota: {note}",
+      "taxIncluded": "Impuestos incluidos ({rate}%)",
+      "taxIncludedMixed": "Impuestos incluidos",
+      "taxMixed": "Impuestos"
     },
     "records": {
       "carts": "{count, plural, one {# carrito} other {# carritos}}",
@@ -238,6 +262,7 @@
       "payAgainOver": "El plazo para volver a pagar este pedido ha terminado.",
       "paymentIncomplete": "El pago aún no se ha completado.",
       "paymentMismatch": "Este pago no coincidía con tu pedido, así que el pedido no se realizó. Ponte en contacto con nosotros.",
+      "termsNeeded": "Acepta las condiciones de uso para hacer el pedido.",
       "phoneNeeded": "Un pedido con envío necesita un número de teléfono para contactarte.",
       "pickupPlaceNeeded": "Elige dónde recoger el pedido.",
       "savedAddressNeeded": "Elige una de tus direcciones guardadas.",
@@ -246,7 +271,10 @@
       "payAtPickupNeedsPickup": "Solo un pedido que recoges puede pagarse al recogerlo.",
       "emailNeeded": "Indica la dirección de correo a la que se envía tu pedido.",
       "captcha": "La verificación falló. Completa el desafío e inténtalo de nuevo.",
-      "paymentPageFailed": "Stripe no devolvió una página de pago."
+      "paymentPageFailed": "Stripe no devolvió una página de pago.",
+      "soldOut": "Un artículo de su carrito está agotado. Quítelo o reduzca la cantidad, e inténtelo de nuevo.",
+      "soldOutWhilePaying": "Un artículo se agotó mientras usted pagaba, así que el pedido no se realizó. Se libera la retención en su tarjeta.",
+      "cartOrdered": "Este carrito ya es un pedido. Sus pedidos lo muestran."
     }
   }
 }

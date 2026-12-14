@@ -16,7 +16,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import {
   formatDateTime,
@@ -263,12 +263,11 @@ const RegistrationEditor = ({
           throw new Error(t('reservation:panel.couldNotReach'))
         })
         const data = (await response.json().catch(() => ({}))) as {
-          errors?: { message?: string }[]
           status?: string
         }
         if (!response.ok) {
           throw new Error(
-            data.errors?.[0]?.message ??
+            parseErrorResponse({ body: data }).nonFieldErrors[0]?.message ||
               t('reservation:panel.failed', { status: response.status }),
           )
         }

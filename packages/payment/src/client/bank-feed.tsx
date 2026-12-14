@@ -20,7 +20,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import {
   browserZone,
@@ -38,7 +38,6 @@ import type {
   PaymentTranslationKeys,
   PaymentTranslations,
 } from '../translations'
-import { refusalOf } from './refusal'
 
 const noSubscription = () => () => {}
 
@@ -87,7 +86,11 @@ const useFeedRequests = () => {
       },
     })
     const body = (await response.json().catch(() => ({}))) as unknown
-    if (!response.ok) throw new FormRefusal(refusalOf(body) ?? fallback)
+    if (!response.ok) {
+      throw new FormRefusal(
+        parseErrorResponse({ body }).nonFieldErrors[0]?.message || fallback,
+      )
+    }
     return body as T
   }
   return call
@@ -259,7 +262,8 @@ export function BankFeedMenu() {
   }
 
   const error = accounts.refused
-    ? (refusalOf(accounts.refused) ?? t('payment:bankFeed.loadFailed'))
+    ? parseErrorResponse({ body: accounts.refused }).nonFieldErrors[0]
+        ?.message || t('payment:bankFeed.loadFailed')
     : null
   const status = {
     active: t('payment:bankFeed.statusActive'),

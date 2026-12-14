@@ -2,6 +2,7 @@ import type { Payload, PayloadRequest } from 'payload'
 
 import {
   emailKit,
+  formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
@@ -20,6 +21,7 @@ import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
 import type { CancelledMoney } from '../api/orders'
 import { ORDERS_PATH } from '../lib/routes'
+import { storeEmailMessages, type StoreEmailMessages } from './messages'
 
 /** What happened to the order, in the customer's words. */
 export type OrderUpdate =
@@ -29,83 +31,49 @@ export type OrderUpdate =
   | { kind: 'declined'; payAgainBy: Date }
   | { kind: 'lapsed' }
   | { kind: 'paid' }
+  | { amount: number; kind: 'partRefunded' }
+  | { kind: 'ready'; location: null | string }
   | { kind: 'refunded' }
 
-/** A deadline: a time, on the customer's clock, its zone named. */
-const momentLabel = (date: Date, locale: string, timeZone: string) =>
-  formatDateTime(date.toISOString(), locale, timeZone)
-
+/**
+ * Returns the subject, heading, paragraphs and button of an update, in the
+ * mail's strings, with the order's number, its amounts and the deadline
+ * already written for the reader's language.
+ */
 const wording = (
   update: OrderUpdate,
-  orderNumber: string,
-  total: string,
+  strings: StoreEmailMessages['updates'],
   locale: string,
-  timeZone: string,
+  values: { deadline?: string; number: string; total: string },
+  money: (amount: number) => string,
 ): { body: string[]; heading: string; subject: string; action?: string } => {
-  switch (update.kind) {
-    case 'charged':
-      return {
-        subject: `Order ${orderNumber}: your card has been charged`,
-        heading: 'Your card has been charged',
-        body: [
-          `The hold placed when you ordered has now been charged: ${total} for order ${orderNumber}.`,
-          'Your order is still being prepared, and we will write when it is on its way or ready to collect.',
-        ],
-      }
-    case 'collected':
-      return {
-        subject: `Order ${orderNumber} collected`,
-        heading: 'Your order has been collected',
-        body: [
-          `Order ${orderNumber} has been handed over. We hope it was worth the trip.`,
-        ],
-      }
-    case 'cancelled':
-      return {
-        subject: `Order ${orderNumber} cancelled`,
-        heading: 'Your order has been cancelled',
-        body: [
-          update.money === 'none'
-            ? `Order ${orderNumber} is cancelled. It was to be paid when collected, so nothing was charged.`
-            : update.money === 'released'
-              ? `Order ${orderNumber} is cancelled. Your card was never charged: the hold of ${total} has been released, and it disappears from your statement within a few days.`
-              : `Order ${orderNumber} is cancelled and ${total} has been refunded to the card you paid with. It reaches your statement within five to ten days.`,
-        ],
-      }
-    case 'refunded':
-      return {
-        subject: `Order ${orderNumber} refunded`,
-        heading: 'Your order has been refunded',
-        body: [
-          `${total} for order ${orderNumber} has been refunded to the card you paid with. It reaches your statement within five to ten days.`,
-        ],
-      }
-    case 'lapsed':
-      return {
-        subject: `Order ${orderNumber} has lapsed`,
-        heading: 'Your order has lapsed',
-        body: [
-          `Order ${orderNumber} was not paid again after your card declined, so it has been cancelled and nothing has been charged. You are welcome to order again at any time.`,
-        ],
-      }
-    case 'paid':
-      return {
-        subject: `Order ${orderNumber} is paid`,
-        heading: 'Thank you — your order is paid',
-        body: [
-          `${total} for order ${orderNumber} has been paid. Your order is being prepared, and we will write when it is on its way or ready to collect.`,
-        ],
-      }
-    case 'declined':
-      return {
-        subject: `Order ${orderNumber}: your card was declined`,
-        heading: 'Your card was declined',
-        body: [
-          `When we went to charge order ${orderNumber}, your card declined the ${total}. Nothing has been taken.`,
-          `You can pay again with another card, from the button below, until ${momentLabel(update.payAgainBy, locale, timeZone)}; after that the order lapses and the items go back on the shelf.`,
-        ],
-        action: 'Pay again',
-      }
+  const text = (template: string, extra: Record<string, string> = {}) =>
+    formatMessage(locale, template, { ...values, ...extra })
+  const copy = strings[update.kind]
+  const paragraphs = (() => {
+    switch (update.kind) {
+      case 'ready':
+        return [
+          update.location
+            ? text(strings.ready.at, { location: update.location })
+            : text(strings.ready.here),
+          ...strings.ready.body.map((line) => text(line)),
+        ]
+      case 'cancelled':
+        return [text(strings.cancelled[update.money])]
+      case 'partRefunded':
+        return strings.partRefunded.body.map((line) =>
+          text(line, { amount: money(update.amount) }),
+        )
+      default:
+        return strings[update.kind].body.map((line) => text(line))
+    }
+  })()
+  return {
+    subject: text(copy.subject),
+    heading: text(copy.heading),
+    body: paragraphs,
+    ...(update.kind === 'declined' ? { action: strings.declined.action } : {}),
   }
 }
 
@@ -113,14 +81,14 @@ const Update = ({
   action,
   body,
   context,
-  customerName,
+  greeting,
   heading,
   ordersUrl,
 }: {
   action?: string
   body: string[]
   context: EmailContext
-  customerName: string
+  greeting: string
   heading: string
   ordersUrl: string
 }) => {
@@ -128,7 +96,7 @@ const Update = ({
   return (
     <Layout preview={heading}>
       <Heading>{heading}</Heading>
-      <Paragraph>Dear {customerName},</Paragraph>
+      <Paragraph>{greeting}</Paragraph>
       {body.map((line) => (
         <Paragraph key={line}>{line}</Paragraph>
       ))}
@@ -139,10 +107,11 @@ const Update = ({
 }
 
 /**
- * The customer hears at each turn of their order after the confirmation:
- * charged on the sixth day, collected, cancelled with the hold released
- * or the money refunded, refunded by staff, or declined with the deadline
- * to pay again. In their language, on the email kit.
+ * Sends the customer a change to their order after the confirmation:
+ * charged on the sixth day, ready, collected, cancelled with the hold
+ * released or the money refunded, refunded by staff in whole or in part,
+ * paid, lapsed, or declined with the deadline to pay again. In their
+ * language, its amounts and the deadline written for it, on the email kit.
  */
 export const sendOrderUpdateEmail = async ({
   currency,
@@ -182,22 +151,37 @@ export const sendOrderUpdateEmail = async ({
     ? customerLocale
     : defaultLocaleOf(payload)
   const context = await siteEmailContext(payload, locale)
-  // The message is written in English: its amounts and days too, in the
-  // site's country.
-  const english = formattingLocale('en', siteCountryOf(payload))
+  const strings = storeEmailMessages(locale, context.messages)
+  const formatting = formattingLocale(locale, siteCountryOf(payload))
+  const money = (amount: number) => formatAmount(amount, currency, formatting)
   const words = wording(
     update,
-    orderNumber,
-    formatAmount(total, currency, english),
-    english,
-    readerZoneOf(payload, { timezone: customerTimeZone }),
+    strings.updates,
+    locale,
+    {
+      number: orderNumber,
+      total: money(total),
+      ...(update.kind === 'declined'
+        ? {
+            // A deadline: a time, on the customer's clock, its zone named.
+            deadline: formatDateTime(
+              update.payAgainBy.toISOString(),
+              formatting,
+              readerZoneOf(payload, { timezone: customerTimeZone }),
+            ),
+          }
+        : {}),
+    },
+    money,
   )
   const { html, text } = await renderEmail(
     <Update
       action={words.action}
       body={words.body}
       context={context}
-      customerName={customerName}
+      greeting={formatMessage(locale, strings.greeting, {
+        name: customerName,
+      })}
       heading={words.heading}
       ordersUrl={
         orderUrl ?? `${payload.config.serverURL}/${locale}${ORDERS_PATH}`

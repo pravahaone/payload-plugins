@@ -1,7 +1,5 @@
 import type { Payload, TypedLocale, Where } from 'payload'
 
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
-
 import {
   buildCategoryTree,
   collectCategoryIds,
@@ -22,23 +20,31 @@ import type {
   ProductCollection,
 } from '../types'
 
+/** How many products a page of the catalog shows. */
+export const CATALOG_PAGE_SIZE = 24
+
+/**
+ * Returns the words a visitor searched the catalog for, as `like` takes
+ * them, or null.
+ */
+const searchOf = (query: null | string | undefined): null | string => {
+  const words = query?.trim().replace(/\s+/g, ' ').slice(0, 100)
+  return words || null
+}
+
 /**
  * Returns the catalog readers, bound once to the app's Payload. Every reader
  * runs as a signed-out visitor would (`overrideAccess: false`), so the
  * products collection's own rule, published only, does the filtering.
  */
 export const storeServer = (getPayload: () => Promise<Payload>) => {
-  const localeArgs = (payload: Payload, locale: string) => ({
-    fallbackLocale: defaultLocaleOf(payload) as TypedLocale,
-    locale: locale as TypedLocale,
-  })
-
   /**
    * One published product by slug, with its relations two hops deep: the
    * variants join resolves to variant documents in one hop, and each
    * variant's options to option documents in the second, which the
    * picker needs to group options by their type. Depth two also covers
-   * the images, categories, collections and bundle items.
+   * the images, categories, collections and bundle items. Every variant is
+   * read, past the join's ten.
    */
   const getProductBySlug = async ({
     locale,
@@ -50,8 +56,9 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
     const payload = await getPayload()
     const result = await payload.findOne({
       collection: PRODUCTS_SLUG,
-      ...localeArgs(payload, locale),
+      locale: locale as TypedLocale,
       depth: 2,
+      joins: { variants: { limit: 0 } },
       overrideAccess: false,
       where: { slug: { equals: slug } },
     })
@@ -61,8 +68,8 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
   }
 
   /**
-   * The published products `where` holds, by title, two hundred at most:
-   * a facet past that needs pages, not a higher cap.
+   * Every published product `where` holds, by title. A page of them is
+   * `getCatalog`'s.
    */
   const getPublishedProducts = async ({
     locale,
@@ -74,8 +81,7 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
     const payload = await getPayload()
     const result = await payload.find({
       collection: PRODUCTS_SLUG,
-      ...localeArgs(payload, locale),
-      limit: 200,
+      locale: locale as TypedLocale,
       overrideAccess: false,
       pagination: false,
       sort: 'title',
@@ -95,9 +101,8 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
     const payload = await getPayload()
     const result = await payload.find({
       collection: CATEGORIES_SLUG,
-      ...localeArgs(payload, locale),
+      locale: locale as TypedLocale,
       depth: 0,
-      limit: 200,
       overrideAccess: false,
       pagination: false,
       sort: 'title',
@@ -116,9 +121,8 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
     const payload = await getPayload()
     const result = await payload.find({
       collection: PRODUCT_COLLECTIONS_SLUG,
-      ...localeArgs(payload, locale),
+      locale: locale as TypedLocale,
       depth: 0,
-      limit: 200,
       overrideAccess: false,
       pagination: false,
       sort: 'title',
@@ -138,9 +142,8 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
     if (!storeOptions(payload).places) return []
     const result = await payload.find({
       collection: LOCATIONS_SLUG,
-      ...localeArgs(payload, locale),
+      locale: locale as TypedLocale,
       depth: 0,
-      limit: 100,
       overrideAccess: false,
       pagination: false,
       where: { active: { equals: true }, offersPickup: { equals: true } },
@@ -152,25 +155,35 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
   }
 
   /**
-   * The catalog as the URL's facets choose it: every category and
-   * merchandising group, for the sidebar, and the published products in
-   * the category `category` names or any beneath it, and in the group
-   * `collection` names. A slug that names nothing filters nothing.
+   * The catalog as the URL chooses it: every category and merchandising
+   * group, for the sidebar, and one page of the published products in the
+   * category `category` names or any beneath it, in the group `collection`
+   * names, and with every word of `search` in the title. A slug that names
+   * nothing filters nothing; a page past the last is the last.
    */
   const getCatalog = async ({
     category,
     collection,
     locale,
+    page,
+    search,
   }: {
     category?: null | string
     collection?: null | string
     locale: string
+    /** From 1; anything else is the first. */
+    page?: null | number | string
+    search?: null | string
   }): Promise<{
     activeCategory: CategoryNode | null
     activeCollection: null | ProductCollection
     categories: Category[]
     collections: ProductCollection[]
+    page: number
     products: Product[]
+    search: null | string
+    totalPages: number
+    totalProducts: number
   }> => {
     const [categories, collections] = await Promise.all([
       getProductCategories({ locale }),
@@ -182,25 +195,59 @@ export const storeServer = (getPayload: () => Promise<Payload>) => {
     const activeCollection = collection
       ? (collections.find((group) => group.slug === collection) ?? null)
       : null
-    const products = await getPublishedProducts({
-      locale,
-      where: {
-        and: [
-          ...(activeCategory
-            ? [{ categories: { in: collectCategoryIds(activeCategory) } }]
-            : []),
-          ...(activeCollection
-            ? [{ collections: { in: [activeCollection.id] } }]
-            : []),
-        ],
-      },
-    })
+    const words = searchOf(search)
+    const where: Where = {
+      and: [
+        ...(activeCategory
+          ? [{ categories: { in: collectCategoryIds(activeCategory) } }]
+          : []),
+        ...(activeCollection
+          ? [{ collections: { in: [activeCollection.id] } }]
+          : []),
+        ...(words ? [{ title: { like: words } }] : []),
+      ],
+    }
+    const payload = await getPayload()
+    const asked = Number(page)
+    const read = (pageNumber: number) =>
+      payload.find({
+        collection: PRODUCTS_SLUG,
+        locale: locale as TypedLocale,
+        // A card shows its pictures and its variants' prices: one level,
+        // and every variant, so the from-price sees the cheapest.
+        depth: 1,
+        joins: { variants: { limit: 0 } },
+        limit: CATALOG_PAGE_SIZE,
+        overrideAccess: false,
+        page: pageNumber,
+        sort: 'title',
+        where,
+      })
+    const first = Number.isInteger(asked) && asked > 0 ? asked : 1
+    let result = await read(first)
+    // Past the last page the adapter counts nothing, so the count is asked.
+    if (result.docs.length === 0 && first > 1) {
+      const { totalDocs } = await payload.count({
+        collection: PRODUCTS_SLUG,
+        locale: locale as TypedLocale,
+        overrideAccess: false,
+        where,
+      })
+      const last = Math.ceil(totalDocs / CATALOG_PAGE_SIZE)
+      if (last > 0) result = await read(last)
+    }
     return {
       activeCategory,
       activeCollection,
       categories,
       collections,
-      products,
+      page: result.page ?? 1,
+      // Read as the plugin's type: an app with no generated types gets the
+      // fallback rather than Payload's untyped document.
+      products: result.docs as Product[],
+      search: words,
+      totalPages: Math.max(result.totalPages, 1),
+      totalProducts: result.totalDocs,
     }
   }
 

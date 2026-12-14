@@ -74,6 +74,21 @@ describe('taxRateFor', () => {
     expect(taxRateFor(taxRates, { country: 'FR' })).toBe(0)
     expect(taxRateFor(taxRates, {})).toBe(0)
   })
+
+  it("takes a tax class's own rate where the table has one, else the standard rate", () => {
+    const classed = [
+      { country: 'GB', percent: 20 },
+      { country: 'GB', percent: 5, taxClass: 'reduced' },
+      { country: 'GB', percent: 0, taxClass: 'zero' },
+    ]
+    expect(taxRateFor(classed, { country: 'GB' }, 'reduced')).toBe(5)
+    expect(taxRateFor(classed, { country: 'GB' }, ' Zero ')).toBe(0)
+    expect(taxRateFor(classed, { country: 'GB' }, 'luxury')).toBe(20)
+    expect(taxRateFor(classed, { country: 'GB' })).toBe(20)
+    expect(
+      taxRateFor(taxRates, { country: 'US', region: 'IL' }, 'reduced'),
+    ).toBe(10)
+  })
 })
 
 describe('shippingFor', () => {
@@ -111,7 +126,7 @@ describe('quote', () => {
     ])
     expect(result.discounted).toBe(5700)
     expect(result.shipping).toMatchObject({ label: 'Domestic', amount: 900 })
-    expect(result.tax).toEqual({ rate: 0, amount: 0 })
+    expect(result.tax).toEqual({ amount: 0, included: false, rate: 0 })
     expect(result.total).toBe(6600)
   })
 
@@ -168,7 +183,7 @@ describe('quote', () => {
       rules,
       taxRate: 10,
     })
-    expect(result.tax).toEqual({ rate: 10, amount: 200 })
+    expect(result.tax).toEqual({ amount: 200, included: false, rate: 10 })
     expect(result.total).toBe(2000 + 200 + 500)
   })
 
@@ -178,20 +193,54 @@ describe('quote', () => {
       items: [book],
       rules: taxed,
     })
-    expect(shipped.tax).toEqual({ rate: 10, amount: 200 })
+    expect(shipped.tax).toEqual({ amount: 200, included: false, rate: 10 })
     const collected = quote({
       fulfillment: { method: 'pickup', country: 'US', region: 'NY' },
       items: [book],
       rules: taxed,
     })
-    expect(collected.tax).toEqual({ rate: 5, amount: 100 })
+    expect(collected.tax).toEqual({ amount: 100, included: false, rate: 5 })
     expect(collected.total).toBe(2100)
     const unknown = quote({
       fulfillment: { method: 'pickup' },
       items: [book],
       rules: taxed,
     })
-    expect(unknown.tax).toEqual({ rate: 0, amount: 0 })
+    expect(unknown.tax).toEqual({ amount: 0, included: false, rate: 0 })
+  })
+
+  it('taxes each tax class at its own rate, on its share of the discounted goods', () => {
+    const classed: StoreRules = {
+      ...rules,
+      taxRates: [
+        { country: 'GB', percent: 20 },
+        { country: 'GB', percent: 5, taxClass: 'reduced' },
+      ],
+      volumeTiers: [{ threshold: 2000, percent: 10 }],
+    }
+    const result = quote({
+      fulfillment: { method: 'pickup', country: 'GB' },
+      items: [book, { ...book, taxClass: 'Reduced' }],
+      rules: classed,
+    })
+    // 4000 less 10% is 3600: half at 20%, half at 5%.
+    expect(result.tax).toEqual({ amount: 450, included: false, rate: null })
+    expect(result.total).toBe(3600 + 450)
+  })
+
+  it('takes the tax out of prices that include it, and adds nothing to the total', () => {
+    const inclusive: StoreRules = {
+      ...rules,
+      pricesIncludeTax: true,
+      taxRates: [{ country: 'GB', percent: 20 }],
+    }
+    const result = quote({
+      fulfillment: { method: 'pickup', country: 'GB' },
+      items: [{ ...book, unitPrice: 1200 }],
+      rules: inclusive,
+    })
+    expect(result.tax).toEqual({ amount: 200, included: true, rate: 20 })
+    expect(result.total).toBe(1200)
   })
 
   it('ships free above the rate threshold, measured after discounts', () => {

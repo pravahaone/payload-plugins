@@ -15,7 +15,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import { formError, FormRefusal } from '@pravahaone/shared'
 
@@ -24,7 +24,6 @@ import type {
   PaymentTranslationKeys,
   PaymentTranslations,
 } from '../translations'
-import { refusalOf } from './refusal'
 
 /** A bank profile as the drawer offers it: the key the import takes, and its name. */
 export type BankProfileOption = { key: string; label: string }
@@ -85,7 +84,8 @@ export function ReadBankExport({
         }
         if (!response.ok) {
           throw new FormRefusal(
-            refusalOf(data) ?? t('payment:inbox.readFailed'),
+            parseErrorResponse({ body: data }).nonFieldErrors[0]?.message ||
+              t('payment:inbox.readFailed'),
           )
         }
         const recorded = t('payment:inbox.readResult', {

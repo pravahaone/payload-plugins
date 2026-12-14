@@ -1,18 +1,18 @@
-import type { ArrayField, Condition } from 'payload'
+import type { ArrayField, CheckboxField, Condition } from 'payload'
 
 import { LOCATIONS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
 
 /**
- * Per-location stock for products and variants, replacing the plugin's flat
- * `inventory` number: one count per place the item is kept, with no total
- * beside it as a second source of truth. A row means "tracked, this many on
- * hand there"; a location left out is not tracked there, which says more
- * than zero. The picker offers only locations that `offersPickup`, so stock
- * is never recorded where an order cannot be collected.
+ * Stock per location for products and variants, in place of the ecommerce
+ * plugin's flat `inventory` number: one count per location the item is kept
+ * at, with no total beside it. A location left out is not tracked there,
+ * which says more than zero. Only locations that `offersPickup` can be
+ * chosen, so stock is never recorded where an order cannot be collected.
  *
- * Staff keep the count: nothing checks it at the cart or decrements it on
- * confirmation, as oversell is a staff correction at this scale.
+ * Staff keep the count. Where the item's `trackStock` is on, an order takes
+ * from it when placed and gives it back once when cancelled or lapsed;
+ * otherwise the count is a record only.
  *
  * `condition` is the caller's: a product shows the field only while it has
  * no variants (the ecommerce plugin's own condition for `inventory`); a
@@ -51,4 +51,24 @@ export const inventoryByLocationField = ({
       min: 0,
     },
   ],
+})
+
+/**
+ * The `trackStock` checkbox: whether orders take from the item's counts and
+ * give back to them (`takeStock`, `returnStock`); off, the counts are a
+ * record only.
+ */
+export const trackStockField = ({
+  condition,
+}: {
+  condition?: Condition
+} = {}): CheckboxField => ({
+  name: 'trackStock',
+  type: 'checkbox',
+  defaultValue: false,
+  label: tr('store:stock.trackStock'),
+  admin: {
+    description: tr('store:stock.trackStockDescription'),
+    ...(condition ? { condition } : {}),
+  },
 })

@@ -167,6 +167,14 @@ export const storeSettings = (weightUnit: WeightUnit): GlobalConfig => ({
       ],
     },
     {
+      name: 'pricesIncludeTax',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description: tr('store:storeSettings.pricesIncludeTaxDescription'),
+      },
+    },
+    {
       name: 'taxRates',
       type: 'array',
       labels: {
@@ -192,8 +200,16 @@ export const storeSettings = (weightUnit: WeightUnit): GlobalConfig => ({
               type: 'text',
               validate: regionCode,
               admin: {
-                width: '30%',
+                width: '25%',
                 description: tr('store:storeSettings.regionDescription'),
+              },
+            },
+            {
+              name: 'taxClass',
+              type: 'text',
+              admin: {
+                width: '20%',
+                description: tr('store:storeSettings.taxClassDescription'),
               },
             },
             {
@@ -202,7 +218,7 @@ export const storeSettings = (weightUnit: WeightUnit): GlobalConfig => ({
               required: true,
               min: 0,
               max: 100,
-              admin: { width: '30%' },
+              admin: { width: '15%' },
             },
           ],
         },

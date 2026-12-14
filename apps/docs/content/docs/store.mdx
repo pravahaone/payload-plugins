@@ -158,8 +158,8 @@ customer can always read and change their own carts and orders.
 | `manageStoreSettings` | Settings, coupons and anyone's carts                          |
 
 `notify.orders` names the email addresses told of an order to fulfill, a
-hold to charge and a card payment that does not match its order.
-`() => []` tells nobody.
+hold to charge, a card payment that does not match its order, and a
+dispute of an order's payment. `() => []` tells nobody.
 
 The public reads a product once it is published. A save by someone with
 only `manageInventory` changes the stock counts and keeps the product's
@@ -174,16 +174,102 @@ A product has a title, slug and description, and:
 - `identifiers`: ISBN, UPC, ASIN and others
 - `scanCode`: a barcode or QR code, with a preview in the admin panel
 - `weight`, in `weightUnit`
+- `sku`: your own code, unique, which an import matches on
+- `compareAtPrice`: a higher price shown struck through beside the price, for a sale
 - `isBundle` and `bundleItems`: the products a bundle includes
 
 Prices and variants are the ecommerce plugin's. A variant can have its own
-description, images, identifiers, scan code and weight. Products and
+description, images, identifiers, scan code, weight, `sku` and
+`compareAtPrice`. Products and
 variants have drafts.
 
 `categories` and `product-collections` are the store's own collections.
 `buildCategoryTree` in `/lib` builds the tree from their rows. The fields
 are exported for another collection to use: `productImagesField`,
 `productIdentifiersField`, `scanCodeFields` and `inventoryByLocationField`.
+
+## Import and export the catalog
+
+Spreadsheets are optional. Install Payload's
+[import-export plugin](https://payloadcms.com/docs/plugins/import-export)
+and add it with the store's options from `/import-export`:
+
+```sh
+pnpm add @payloadcms/plugin-import-export
+```
+
+```ts
+import { importExportPlugin } from '@payloadcms/plugin-import-export'
+import { storeImportExport } from '@pravahaone/payload-store/import-export'
+
+plugins: [
+  // ...
+  storePlugin({ /* ... */ }),
+  // After the store, which makes the collections.
+  Object.assign(importExportPlugin(storeImportExport()), { order: 100 }),
+]
+```
+
+It covers `products`, `variants`, `categories`, `product-collections`,
+`variantTypes` and `variantOptions`, and exports `orders`. Pass
+`storeImportExport({ collections: [...] })` to add your own collections.
+Each list view in the admin panel then gains **Export** and **Import**. A
+file is CSV or JSON. An export runs as a job on your job runner. An import
+runs in the request that uploads it, so it never fetches the file back
+from a private bucket; split a very large file.
+
+Give each product or variant a `sku`. It is unique in its collection. To
+update rows instead of adding new ones, import with **Upsert** and match on
+`sku`.
+
+Where Payload's columns take an id, an import also takes a code a person
+reads:
+
+| Collection       | Column        | Also takes                     |
+| ---------------- | ------------- | ------------------------------ |
+| `products`       | `categories_0`, `categories_1` … | A category's `slug`            |
+| `products`       | `collections_0` …             | A merchandising group's `slug` |
+| `variants`       | `product`     | The product's `sku` or `slug`  |
+| `categories`     | `parent`      | The parent category's `slug`   |
+| `variantOptions` | `variantType` | The variant type's `name`      |
+
+A value that matches no code is read as an id. One that is neither leaves
+the row refused, with its reason in the import's summary.
+
+To load a catalog with variants, import in this order: `variantTypes`,
+`variantOptions`, `products`, then `variants`. Images, variant options and
+stock locations are named by id: upload the images to the media library
+first. Stock is one pair of columns per location,
+`inventoryByLocation_0_location` and `inventoryByLocation_0_quantity`.
+
+### Export the orders for the books
+
+`orders` has **Export** only. Filter the orders list first, for example by
+`createdAt` for a month, then export. A CSV export of the orders is one
+row an order, each amount in the currency's main unit, whatever columns
+the export form lists:
+
+| Column                           | What it holds                                           |
+| -------------------------------- | ------------------------------------------------------- |
+| `date`                           | When the order was placed                               |
+| `orderNumber`                    | The number the customer sees                            |
+| `status`, `paymentStatus`        | Where the order and its payment stand                   |
+| `paymentMethod`, `fulfillment`   | How it was paid, and whether it shipped or was collected |
+| `currency`                       | The order's currency                                    |
+| `subtotal`, `discounts`          | The goods, and every discount added up                  |
+| `taxRate`, `tax`                 | The tax rate and the tax charged                        |
+| `taxIncluded`                    | `yes` where the tax is inside the prices and the total  |
+| `shipping`, `total`, `refunded`  | Shipping, what was charged, and what went back          |
+
+Choose JSON for Payload's own rows instead. Matching
+Stripe's payouts to orders is left to Stripe's payout reconciliation
+report.
+
+A file is in the `imports` or `exports` collection. Staff open the files of
+the store's collections their permissions cover, so someone who manages
+products never opens a file of orders. A file of a collection you added
+is the superuser's alone. The rows an import writes keep each
+collection's own access.
 
 ## Keep stock at your locations
 
@@ -193,8 +279,29 @@ is on the product while the product has no variants, and on each variant
 otherwise. A location not in the list is not tracked there. Each location
 gains `offersPickup`, which says it can hand out orders.
 
-Stock is a record that staff keep. Nothing checks it when an item is added
-to a cart, and nothing lowers it when an order is placed.
+Tick `trackStock` on a product, or on a variant, to make orders draw on
+its counts. With it on:
+
+- A checkout is refused when the cart wants more than the counts hold: at
+  the pickup location for a pickup, across every location for a shipment.
+- A placed order takes its items from the counts. A shipment takes from the
+  locations in the order they are listed. The order's `stock.taken` keeps
+  what came from where.
+- A cancelled order gives its items back once, whoever cancels it: the
+  customer, a lapse, Stripe's release of the hold, or staff in the admin
+  panel. So does an order refunded whole before it is shipped or
+  collected. `stock.returnedAt` records when.
+- The product page shows "Sold out" when no location has any left.
+
+With it off, the counts are a record only, and nothing checks or lowers
+them.
+
+Two customers can pay for the last item at once. The order is placed for
+the first. The second is refused, and the hold on their card is released.
+
+Orders lower the counts in the database directly, as Payload's ecommerce
+plugin lowers its own `inventory`. A product form opened before a sale
+keeps the sold count when it is saved, unless staff typed a new count.
 
 ## Set shipping, tax and discounts
 
@@ -205,7 +312,8 @@ The `store-settings` global holds the store's rules. Only
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `volumeTiers`   | A subtotal `threshold` and a `percent`. The highest tier reached applies to the whole order.                                    |
 | `shippingRates` | A `label` in each language, the `countries` covered (none means everywhere else), weight `bands` of an `upTo` and an `amount`, and an optional `freeAbove` subtotal. |
-| `taxRates`      | A `country`, an optional `region`, and a `percent`.                                                                             |
+| `pricesIncludeTax` | Whether your prices already hold the tax. Off: tax is added. On: tax is taken out of the prices for the tax line.          |
+| `taxRates`      | A `country`, an optional `region`, an optional `taxClass`, and a `percent`.                                                     |
 
 Weights and bands are whole numbers in `weightUnit`. Amounts are whole
 numbers in the smallest unit of `currency`, so `400` is 4.00.
@@ -219,9 +327,18 @@ A cart is priced in this order:
    the destination. It is free at or above `freeAbove`, measured after
    discounts. A cart heavier than the last band cannot ship there. A
    pickup has no shipping.
-4. Tax is the destination's rate on the discounted goods. A region's rate
-   wins over its country's. No tax applies where neither matches.
-5. The total is the discounted goods, plus tax, plus shipping.
+4. Tax is worked out for each tax class on its share of the discounted
+   goods, at the destination's rate for that class. A region's rate wins
+   over its country's. A class with no rate there takes the standard rate,
+   the one with no `taxClass`. No tax applies where nothing matches.
+5. The total is the discounted goods, plus shipping, plus tax unless
+   `pricesIncludeTax` is on.
+
+A product's `taxClass` is a code you choose, such as `reduced` or `zero`,
+matched against `taxRates[].taxClass` without regard to case. A variant is
+taxed as its product is. With `pricesIncludeTax` on, the order's
+`lines.tax.included` is set and its tax line reads "Includes tax". Tax on
+shipping is not charged.
 
 `priceCart` in `/lib` is the arithmetic. In `/server`, `quoteCart` prices a
 real cart, `readStoreRules` reads the settings, `resolveCoupon` finds a
@@ -284,6 +401,22 @@ transaction keeps the session's id in `stripe.checkoutSessionID`.
   and the customer is refused. Refund the payment in Stripe.
 </Callout>
 
+## Ask for the terms of use
+
+Pass `currentTermsVersion` to have every order accepted under your
+published terms of use. The content plugin's `publishedTermsVersion`
+answers it. It is read when a payment starts, by card or at pickup.
+
+- While it answers a version, the endpoints that start a payment refuse a
+  request without `acceptedTerms: true` (`store.refusals.termsNeeded`).
+  Your checkout shows a terms tick and sends it.
+- The transaction, then the order, records `termsAcceptedVersion`,
+  `termsAcceptedVersionId` (the published version's id) and
+  `termsAcceptedAt`. These are the server's: a version the request sends is
+  ignored, and staff can read them but not change them.
+- While it answers `null`, or without the option, nothing is asked or
+  recorded. Publishing a terms document turns the tick on.
+
 ## Charge the hold
 
 The hold is charged once, by whichever comes first:
@@ -299,14 +432,51 @@ ship. The customer is emailed a three-day deadline to pay again, and
 
 Staff who set a pending order's status to `cancelled` in the admin panel do
 the same: the hold is released or the money refunded, and both sides are
-emailed. An order whose payment is still held or due cannot be set to
-`completed` or `refunded`.
+emailed. An order whose money cancelling cannot give back, because it has
+shipped, been collected or been partly refunded, or has money taken at the
+counter on its ledger, is not cancelled until the money is given back: a
+card payment from the **Refund** panel, money taken at the counter on the
+order's ledger. An order can be set to `completed` only once its money is
+taken, and to `refunded` only once its payment is refunded. A cancelled or
+refunded order stays so: staff cannot set it back to `processing`. Goods
+are marked shipped or collected only against a payment held on the card or
+taken.
 
 Stripe's events keep the order right whatever happens there. A charge made
 in the Stripe Dashboard marks the order paid. A hold released there, or
 expired, cancels the order. A whole refund, which the payment plugin reads,
-marks the order refunded and emails the customer. A partial refund or a
-dispute goes to the payments inbox for a person, and changes no order.
+marks the order refunded and emails the customer. A partial refund sets
+the order's `payment.refundedAmount` and status `partiallyRefunded`, and
+emails the customer. Every partial refund and every dispute also goes to
+the payments inbox for a person. A dispute is mailed to `notify.orders`
+when it opens and when it is won or lost, linking the order and its line
+in the inbox. It changes nothing on the order, which can still be shipped
+or collected, and the customer is not written to.
+
+## Refund an order
+
+Staff who manage orders refund a card payment from the order's edit view
+in the admin panel. The **Refund** panel offers what is left to refund,
+and staff may lower it for a partial refund. A second press confirms.
+
+The plugin asks Stripe for the refund, then records it as Stripe's own
+event would:
+
+- A part sets `payment.refundedAmount` to what has gone back in all, and
+  `payment.status` to `partiallyRefunded`. The order stays where it was.
+- The whole, or the rest after a part, marks the order and its payment
+  `refunded`.
+- The customer is emailed each time.
+
+The same is `POST /api/orders/:id/refund` with `amount` in the smallest
+unit of the currency. It is refused for an order whose card is only held:
+cancel that order to release the hold. A refund made in the Stripe
+Dashboard is recorded the same way when its event arrives.
+
+<Callout type="info">
+  Money taken at pickup, outside Stripe, is given back by hand. Record it
+  in the payments inbox.
+</Callout>
 
 ## Let a customer cancel or pay again
 
@@ -334,21 +504,30 @@ carry it. The link stops opening the order after
 An order keeps a copy of everything it was placed with:
 
 - the customer's choice: `fulfillmentMethod`, `pickupLocation`,
-  `contactPhone` and `shippingAddress`
+  `contactPhone` and `shippingAddress`, and the `note` they wrote at
+  checkout, up to 500 characters, which the staff email for a new order
+  repeats and nobody can change
 - the buyer: `customerEmail`, `customerName`, `preferredLocale` and
   `deviceTimezone`
 - `lines`: subtotal, discounts, tax, shipping with the rate's label and the
   weight, and total, frozen when the payment was opened
 
 Its `payment` group says where the money stands: `status` (`due`,
-`authorized`, `paid`, `failed`, `released`, `refunded`), when the card was
+`authorized`, `paid`, `partiallyRefunded`, `failed`, `released`,
+`refunded`), `refundedAmount`, when the card was
 held and when it will be charged, when it was paid, the method, and a
 card's brand and last four digits.
 
-Its `fulfillment` group is for staff: `status` (`pending`, `shipped` or
-`collected`), `trackingReference` and `fulfilledAt`. Marking an order
-shipped or collected charges the hold and emails the customer. The
-transaction holds the Stripe ids and is for staff only.
+Its `fulfillment` group is for staff: `status` (`pending`, `ready`,
+`shipped` or `collected`), `trackingReference` and `fulfilledAt`. Each step
+emails the customer:
+
+- `ready` is for an order to be collected. The email says where to collect
+  it. Nothing is charged yet, and the customer can still cancel.
+- `shipped` or `collected` charges the hold and stamps `fulfilledAt`. An
+  order paid at pickup is collected only once it is paid.
+
+The transaction holds the Stripe ids and is for staff only.
 
 ## Take payment at pickup
 
@@ -382,6 +561,21 @@ as an API client, is not checked.
 `getCatalog`, `getProductBySlug` and `getPickupLocations`. Each reads as
 a visitor, so the collection's access decides what is shown.
 
+`getCatalog` reads one page of products, 24 at a
+time, sorted by title. It takes:
+
+| Argument     | What it does                                                         |
+| ------------ | -------------------------------------------------------------------- |
+| `category`   | A category's slug. Its products and those of every category under it. |
+| `collection` | A merchandising group's slug.                                        |
+| `search`     | Words that must all be in the title.                                 |
+| `page`       | The page, from 1. A page past the last is the last.                  |
+
+It answers the page's `products` with `page`, `totalPages` and
+`totalProducts`, and every category and group for the sidebar.
+`getPublishedProducts` reads every product a `where` holds, with no page.
+`getProductBySlug` reads all of a product's variants.
+
 `STORE_PATHS` (`/store` and `/account/orders`) are the paths your app
 mounts pages at. `storePath`, `productPath`, `checkoutPath` and
 `ordersPath` build links. `returnedSessionOf` and `returnedPaymentOf` read
@@ -407,6 +601,7 @@ or is renamed. Without `revalidate`, nothing is purged.
 | `product-collections` | The store                                     |
 | `coupons`             | The store                                     |
 | `store-settings`      | The store (global)                            |
+| `exports`, `imports`  | Import-export plugin, where you add it; staff only |
 
 The ecommerce plugin's `addresses` collection is turned off
 (`addresses: false`): an order and its transaction keep their own

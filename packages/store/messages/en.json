@@ -27,7 +27,18 @@
       "countIn": "{count, plural, one {# product} other {# products}} in {name}",
       "empty": "No products here yet.",
       "bundle": "Bundle",
-      "from": "From {price}"
+      "from": "From {price}",
+      "searchLabel": "Search the products",
+      "searchPlaceholder": "Search the products",
+      "searchButton": "Search",
+      "countFor": "{count, plural, one {# product} other {# products}} for “{search}”",
+      "pages": "Pages of products",
+      "pageOf": "Page {page} of {total}",
+      "previous": "Previous",
+      "next": "Next",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "wasPrice": "Was"
     },
     "product": {
       "loading": "Loading…",
@@ -40,7 +51,9 @@
       "adding": "Adding…",
       "add": "Add to cart",
       "addFailed": "We could not add that to your cart. Try again.",
-      "added": "Added to your cart."
+      "added": "Added to your cart.",
+      "soldOut": "Sold out",
+      "wasPrice": "Was"
     },
     "checkout": {
       "loading": "Loading your checkout…",
@@ -104,7 +117,8 @@
       "contactPhone": "Contact phone",
       "contactPhoneOptional": "Contact phone (optional)",
       "phoneHelpShip": "For the carrier, and for us if there is a question about the parcel.",
-      "phoneHelpPickup": "In case there is a question about your order."
+      "phoneHelpPickup": "In case there is a question about your order.",
+      "note": "A note for us (optional)"
     },
     "summary": {
       "refusals": {
@@ -131,7 +145,9 @@
       "total": "Total",
       "pricing": "Pricing your order…",
       "chooseFirst": "Choose how to receive your order to see the total.",
-      "quoteFailed": "The order could not be priced."
+      "quoteFailed": "The order could not be priced.",
+      "taxIncluded": "Includes tax",
+      "taxIncludedRate": "Includes tax ({rate}%)"
     },
     "orders": {
       "title": "Orders",
@@ -167,7 +183,8 @@
         "paymentNeeded": "Payment needed",
         "paid": "Paid",
         "placed": "Placed",
-        "payAtPickup": "To pay at pickup"
+        "payAtPickup": "To pay at pickup",
+        "partlyRefunded": "Partly refunded"
       },
       "progress": {
         "declined": "Waiting for payment: the hold on your card declined.",
@@ -176,7 +193,9 @@
         "shippedTracking": "Shipped: tracking {reference}",
         "preparingCollection": "Being prepared for collection",
         "preparingCollectionAt": "Being prepared for collection at {location}",
-        "preparingShipping": "Being prepared for shipping"
+        "preparingShipping": "Being prepared for shipping",
+        "ready": "Ready to collect",
+        "readyAt": "Ready to collect at {location}"
       },
       "item": "Item",
       "charges": "Charges",
@@ -212,11 +231,16 @@
         "heldBy": "{label}: held, charged when the order ships or is collected, or on {date} at the latest.",
         "held": "{label}: held, charged when the order ships or is collected.",
         "dueAtPickup": "To pay when you collect it: {amount}. Nothing has been charged.",
-        "neverCharged": "Nothing was charged."
+        "neverCharged": "Nothing was charged.",
+        "partlyRefunded": "{amount} refunded to {label}; the rest of the payment stands."
       },
       "wayHeading": "{method}:",
       "confirmCancelDue": "Cancel this order? Nothing has been charged.",
-      "cancelledUnpaid": "Order {number} is cancelled. Nothing was charged."
+      "cancelledUnpaid": "Order {number} is cancelled. Nothing was charged.",
+      "note": "Your note: {note}",
+      "taxIncluded": "Includes tax ({rate}%)",
+      "taxIncludedMixed": "Includes tax",
+      "taxMixed": "Tax"
     },
     "records": {
       "carts": "{count, plural, one {# cart} other {# carts}}",
@@ -238,6 +262,7 @@
       "payAgainOver": "The time to pay for this order again is over.",
       "paymentIncomplete": "The payment has not gone through yet.",
       "paymentMismatch": "This payment did not match your order, so the order was not placed. Get in touch with us.",
+      "termsNeeded": "Accept the terms of use to place the order.",
       "phoneNeeded": "An order that is shipped needs a phone number to reach you on.",
       "pickupPlaceNeeded": "Choose where to collect the order.",
       "savedAddressNeeded": "Choose one of your saved addresses.",
@@ -246,7 +271,10 @@
       "payAtPickupNeedsPickup": "Only an order you collect can be paid when you collect it.",
       "emailNeeded": "Give the email address your order is sent to.",
       "captcha": "Verification failed. Please complete the challenge and try again.",
-      "paymentPageFailed": "Stripe did not return a payment page."
+      "paymentPageFailed": "Stripe did not return a payment page.",
+      "soldOut": "An item in your cart is sold out. Remove it or lower the quantity, and try again.",
+      "soldOutWhilePaying": "An item sold out while you were paying, so the order was not placed. The hold on your card is released.",
+      "cartOrdered": "This cart is already an order. Your orders show it."
     }
   }
 }

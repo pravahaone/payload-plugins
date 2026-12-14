@@ -336,6 +336,7 @@ export interface ProductUntyped {
   id: number | string
   title: string
   slug: string
+  sku?: string | null
   description?: RichText | null
   images?:
     | {
@@ -357,6 +358,7 @@ export interface ProductUntyped {
   scanCode?: string | null
   scanCodeFormat?: ('qr' | 'code128' | 'ean13' | 'upc-a') | null
   weight: number
+  taxClass?: string | null
   isBundle?: boolean | null
   bundleItems?:
     | {
@@ -365,6 +367,7 @@ export interface ProductUntyped {
         id?: string | null
       }[]
     | null
+  trackStock?: boolean | null
   inventoryByLocation?:
     | {
         location: number | string | Location
@@ -381,6 +384,7 @@ export interface ProductUntyped {
   }
   priceInUSDEnabled?: boolean | null
   priceInUSD?: number | null
+  compareAtPrice?: number | null
   meta?: {
     title?: string | null
     image?: (number | string | null) | Media
@@ -398,6 +402,8 @@ export interface VariantUntyped {
   options: (number | string | VariantOptionUntyped)[]
   priceInUSDEnabled?: boolean | null
   priceInUSD?: number | null
+  sku?: string | null
+  compareAtPrice?: number | null
   description?: string | null
   images?:
     | {
@@ -417,6 +423,7 @@ export interface VariantUntyped {
   scanCode?: string | null
   scanCodeFormat?: ('qr' | 'code128' | 'ean13' | 'upc-a') | null
   weight?: number | null
+  trackStock?: boolean | null
   inventoryByLocation?:
     | {
         location: number | string | Location
@@ -538,6 +545,9 @@ export interface OrderUntyped {
     country?: string | null
     phone?: string | null
   }
+  termsAcceptedVersion?: string | null
+  termsAcceptedVersionId?: string | null
+  termsAcceptedAt?: string | null
   lines?: {
     subtotal?: number | null
     total?: number | null
@@ -554,6 +564,7 @@ export interface OrderUntyped {
     tax?: {
       rate?: number | null
       amount?: number | null
+      included?: boolean | null
     }
     shipping?: {
       label?: string | null
@@ -563,11 +574,20 @@ export interface OrderUntyped {
   }
   payment?: {
     status?:
-      | ('due' | 'authorized' | 'paid' | 'failed' | 'released' | 'refunded')
+      | (
+          | 'due'
+          | 'authorized'
+          | 'paid'
+          | 'partiallyRefunded'
+          | 'failed'
+          | 'released'
+          | 'refunded'
+        )
       | null
     method?: string | null
     cardBrand?: string | null
     cardLast4?: string | null
+    refundedAmount?: number | null
     processorMethod?: string | null
     authorizedAt?: string | null
     captureBy?: string | null
@@ -598,10 +618,23 @@ export interface OrderUntyped {
   fulfillmentMethod: 'ship' | 'pickup'
   pickupLocation?: (number | string | null) | Location
   contactPhone?: string | null
+  note?: string | null
   fulfillment: {
-    status: 'pending' | 'shipped' | 'collected'
+    status: 'pending' | 'ready' | 'shipped' | 'collected'
     trackingReference?: string | null
     fulfilledAt?: string | null
+  }
+  stock?: {
+    taken?:
+      | {
+          product: number | string | ProductUntyped
+          variant?: (number | string | null) | VariantUntyped
+          location: number | string | Location
+          quantity: number
+          id?: string | null
+        }[]
+      | null
+    returnedAt?: string | null
   }
   updatedAt: string
   createdAt: string
@@ -655,6 +688,9 @@ export interface TransactionUntyped {
     country?: string | null
     phone?: string | null
   }
+  termsAcceptedVersion?: string | null
+  termsAcceptedVersionId?: string | null
+  termsAcceptedAt?: string | null
   lines?: {
     subtotal?: number | null
     total?: number | null
@@ -671,6 +707,7 @@ export interface TransactionUntyped {
     tax?: {
       rate?: number | null
       amount?: number | null
+      included?: boolean | null
     }
     shipping?: {
       label?: string | null
@@ -681,6 +718,7 @@ export interface TransactionUntyped {
   fulfillmentMethod: 'ship' | 'pickup'
   pickupLocation?: (number | string | null) | Location
   contactPhone?: string | null
+  note?: string | null
   updatedAt: string
   createdAt: string
 }
@@ -981,6 +1019,7 @@ export interface StoreSettingUntyped {
         id?: string | null
       }[]
     | null
+  pricesIncludeTax?: boolean | null
   taxRates?:
     | {
         country:
@@ -1235,6 +1274,7 @@ export interface StoreSettingUntyped {
           | 'ZM'
           | 'ZW'
         region?: string | null
+        taxClass?: string | null
         percent: number
         id?: string | null
       }[]

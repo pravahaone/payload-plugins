@@ -6,6 +6,7 @@ import {
 } from '@pravahaone/payload-messaging/server'
 import { idOf } from '@pravahaone/shared'
 
+import { storeEmailMessages, type StoreEmailMessages } from '../email/messages'
 import { orderNumberOf } from '../lib/orders'
 import type { Quote } from '../lib/pricing'
 import { storeMessages, type StoreMessages } from '../messages'
@@ -54,7 +55,11 @@ export const linesOf = (
     percent: discount.percent,
     coupon: discount.kind === 'coupon' && coupon ? coupon.id : undefined,
   })),
-  tax: { rate: quote.tax.rate, amount: quote.tax.amount },
+  tax: {
+    amount: quote.tax.amount,
+    included: quote.tax.included,
+    rate: quote.tax.rate,
+  },
   shipping: {
     label:
       quote.shipping.available && !quote.shipping.pickup
@@ -65,28 +70,66 @@ export const linesOf = (
   },
 })
 
-/** The lines as a mail lists them: the subtotal, then every non-zero adjustment. */
+/**
+ * Returns the lines as a mail lists them, in `locale`: the subtotal, then
+ * every non-zero adjustment. A volume discount is worded from its
+ * percentage, as the page words it; a shipping rate keeps its own label,
+ * which the editor wrote in the language the order was placed in. A
+ * percentage is written as `formatting` writes numbers (the locale the
+ * mail's amounts use), with every decimal the rate has.
+ */
 export const mailLinesOf = (
   lines: OrderLines,
-): { label: string; amount: number }[] => [
-  { label: 'Subtotal', amount: lines.subtotal ?? 0 },
-  ...(lines.discounts ?? []).map((discount) => ({
-    label:
-      discount.kind === 'coupon' ? `Coupon ${discount.label}` : discount.label,
-    amount: -discount.amount,
-  })),
-  ...(lines.tax?.amount
-    ? [{ label: `Tax (${lines.tax.rate ?? 0}%)`, amount: lines.tax.amount }]
-    : []),
-  ...(lines.shipping?.amount
-    ? [
-        {
-          label: lines.shipping.label || 'Shipping',
-          amount: lines.shipping.amount,
-        },
-      ]
-    : []),
-]
+  locale: string,
+  {
+    formatting = locale,
+    words = storeEmailMessages(locale).lines,
+  }: { formatting?: string; words?: StoreEmailMessages['lines'] } = {},
+): { label: string; amount: number }[] => {
+  const number = new Intl.NumberFormat(formatting, {
+    maximumFractionDigits: 20,
+  })
+  const rate = lines.tax?.rate
+  return [
+    { label: words.subtotal, amount: lines.subtotal ?? 0 },
+    ...(lines.discounts ?? []).map((discount) => ({
+      label:
+        discount.kind === 'coupon'
+          ? formatMessage(locale, words.coupon, { label: discount.label })
+          : typeof discount.percent === 'number'
+            ? formatMessage(locale, words.volume, {
+                percent: number.format(discount.percent),
+              })
+            : discount.label,
+      amount: -discount.amount,
+    })),
+    ...(lines.tax?.amount
+      ? [
+          {
+            label:
+              typeof rate === 'number'
+                ? formatMessage(
+                    locale,
+                    lines.tax.included ? words.taxIncludedRate : words.taxRate,
+                    { rate: number.format(rate) },
+                  )
+                : lines.tax.included
+                  ? words.taxIncluded
+                  : words.tax,
+            amount: lines.tax.amount,
+          },
+        ]
+      : []),
+    ...(lines.shipping?.amount
+      ? [
+          {
+            label: lines.shipping.label || words.shipping,
+            amount: lines.shipping.amount,
+          },
+        ]
+      : []),
+  ]
+}
 
 /**
  * Returns a cart's lines as an order or transaction records them: ids and
@@ -130,15 +173,16 @@ const titlesOf = async (
 }
 
 /**
- * An order's items as its mails list them: the variant's title where the
- * item is one ("T-shirt — Large", the product's title and its options),
- * else the product's, and the quantity.
+ * Returns an order's items as its emails list them: the variant's title
+ * where the item is one ("T-shirt — Large", the product's title and its
+ * options), else the product's, and the quantity; null where neither is
+ * found, for the email to word in its own language.
  */
 export const mailItemsOf = async (
   payload: Payload,
   items: Order['items'],
   req?: PayloadRequest,
-): Promise<{ quantity: number; title: string }[]> => {
+): Promise<{ quantity: number; title: null | string }[]> => {
   const [products, variants] = await Promise.all([
     titlesOf(
       payload,
@@ -158,6 +202,6 @@ export const mailItemsOf = async (
     title:
       variants.get(String(idOf(item.variant))) ||
       products.get(String(idOf(item.product))) ||
-      'Item',
+      null,
   }))
 }

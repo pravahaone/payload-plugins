@@ -163,6 +163,7 @@ const Notice = ({
 export const sendStaffOrderEmail = async ({
   currency,
   delivery,
+  note,
   notice,
   orderId,
   orderNumber,
@@ -173,6 +174,8 @@ export const sendStaffOrderEmail = async ({
   currency: string
   /** "Ship to Eastfield, GB" or "Collect at Side Hall", for the subject. */
   delivery: string
+  /** The buyer's note to the store, told with a new order. */
+  note?: null | string
   notice: StaffNotice
   orderId: number | string
   orderNumber: string
@@ -208,7 +211,9 @@ export const sendStaffOrderEmail = async ({
         path: `/collections/${ORDERS_SLUG}/${orderId}`,
         serverURL: payload.config.serverURL,
       })}
-      body={words.body}
+      body={
+        note ? [...words.body, `The customer wrote: “${note}”`] : words.body
+      }
       context={context}
       heading={words.heading}
     />,

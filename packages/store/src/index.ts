@@ -2,10 +2,12 @@ export { STORE_PLUGIN_SLUG, storePlugin } from './plugin'
 export {
   storeOptions,
   type Permission,
+  type PublishedTerms,
   type Recipients,
   type ResolvedStoreOptions,
   type StoreAccess,
   type StoreOptions,
+  type TermsVersionSource,
 } from './options'
 export { STORE_PERMISSIONS } from './roles'
 export {
@@ -29,7 +31,10 @@ export {
   STORE_SEGMENT,
   storePath,
 } from './lib/routes'
-export { inventoryByLocationField } from './fields/inventory-by-location'
+export {
+  inventoryByLocationField,
+  trackStockField,
+} from './fields/inventory-by-location'
 export {
   IDENTIFIER_TYPE_OPTIONS,
   productIdentifiersField,

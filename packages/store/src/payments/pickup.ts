@@ -4,15 +4,18 @@ import { APIError } from 'payload'
 import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
 
 import { PICKUP_PAYMENT_METHOD } from '../lib/hold'
-import { quoteCart } from '../server/quote'
 import { CARTS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
 import type { Cart, Transaction } from '../types'
 import { orderKeyFor, placesOrder, recordOrder } from './confirm'
 import { holdCoupon } from './coupon-hold'
 import { storeStripe } from './hold'
-import { admitInitiate, pendingTransactionOf } from './initiate'
-import { itemsOf, linesOf } from './lines'
+import {
+  admitInitiate,
+  priceCheckout,
+  pendingTransactionOf,
+  refuseOrderedCart,
+} from './initiate'
 
 /**
  * Returns the ecommerce plugin payment adapter for paying when the order is
@@ -54,6 +57,7 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
       buyer,
       request,
       resolved: { fulfillment, location },
+      terms,
       user,
     } = await admitInitiate({ body: req.data, req })
     if (fulfillment.method !== 'pickup') {
@@ -67,37 +71,24 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
     // the fallback rather than the ecommerce plugin's default cart.
     const cart = data.cart as unknown as Cart
     const cartId = String(cart.id)
-    const priced = await quoteCart({
+    const { priced, record: common } = await priceCheckout({
+      buyer,
       cartId,
-      couponCode: request.coupon,
       currencyCode,
       customerId: user ? String(user.id) : null,
       fulfillment,
-      locale: request.locale,
-      payload: req.payload,
+      location,
       req,
+      request,
+      terms,
     })
-    const total = priced.quote.total
-    if (typeof total !== 'number') {
-      throw refuse(
-        400,
-        'store.refusals.itemUnpriced',
-        'An item in the cart has no price.',
-      )
-    }
-    if (total <= 0) {
-      throw refuse(
-        400,
-        'store.refusals.nothingToCharge',
-        'There is nothing to charge for this order.',
-      )
-    }
 
     // The coupon's hold and the transaction that carries it are written
     // together, under the cart's lock: a checkout still writing its own
     // is waited for.
     return withTransaction(req, async () => {
       await lockRow(req, { collection: CARTS_SLUG, id: cartId })
+      await refuseOrderedCart(req, cartId)
       await holdCoupon(req, priced, {
         cartId,
         entered: Boolean(request.coupon?.trim()),
@@ -117,20 +108,9 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
           .catch(() => undefined)
       }
       const record = {
-        amount: total,
-        cart: cartId,
-        contactPhone: request.contactPhone || undefined,
-        currency: currencyCode.toUpperCase() as Transaction['currency'],
-        ...buyer,
-        fulfillmentMethod: fulfillment.method,
-        // What was priced, not the plugin's earlier read of the cart: one
-        // changed in between is recorded as it was charged.
-        items: itemsOf(priced.cart),
-        lines: linesOf({ ...priced.quote, total }, priced.coupon),
+        ...common,
         paymentMethod: PICKUP_PAYMENT_METHOD,
         pickup: { agreedAt: new Date().toISOString() },
-        pickupLocation: location?.id,
-        status: 'pending' as const,
       }
       // One pending transaction per cart, repriced in place when the
       // customer changes their mind before placing the order.

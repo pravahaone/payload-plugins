@@ -62,6 +62,16 @@ export type PaymentOptions = {
   }
   /** The currency a payment or a member's report is recorded in when its source names none, a three-letter code. Default `usd`. */
   currency?: string
+  /**
+   * Whether the plugin adds only what shapes the database: its collections,
+   * its global, the `stripeCustomerId` field and its tasks, of which the
+   * bank feed's then find no feed. No route, endpoint, command or start-up
+   * check, and a plugin that charges finds no processor. The
+   * account hooks that delete a person's reports and payer pairings stay, or
+   * deleting an account with a report fails.
+   * @default false
+   */
+  disabled?: boolean
   /** The plugin's collections as the site would have them, slug aside. */
   overrides?: {
     incomingPayments?: CollectionOverride

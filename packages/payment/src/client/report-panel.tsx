@@ -14,7 +14,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import { formError, FormRefusal } from '@pravahaone/shared'
 
@@ -24,7 +24,6 @@ import type {
   PaymentTranslationKeys,
   PaymentTranslations,
 } from '../translations'
-import { refusalOf } from './refusal'
 
 /**
  * The panel on a reported payment's edit view while it is open: record it
@@ -83,7 +82,8 @@ export function ReportPanel() {
         if (!response.ok) {
           const data: unknown = await response.json().catch(() => null)
           throw new FormRefusal(
-            refusalOf(data) ?? t('payment:paymentReports.failed'),
+            parseErrorResponse({ body: data }).nonFieldErrors[0]?.message ||
+              t('payment:paymentReports.failed'),
           )
         }
         setReason('')

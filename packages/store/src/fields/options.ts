@@ -24,6 +24,7 @@ const METHOD_KEYS = {
 const FULFILLMENT_STATUS_KEYS = {
   collected: 'store:fulfillment.statuses.collected',
   pending: 'store:fulfillment.statuses.pending',
+  ready: 'store:fulfillment.statuses.ready',
   shipped: 'store:fulfillment.statuses.shipped',
 } as const satisfies Record<FulfillmentStatus, StoreTranslationKeys>
 
@@ -32,6 +33,7 @@ const PAYMENT_STATUS_KEYS = {
   due: 'store:payment.statuses.due',
   failed: 'store:payment.statuses.failed',
   paid: 'store:payment.statuses.paid',
+  partiallyRefunded: 'store:payment.statuses.partiallyRefunded',
   refunded: 'store:payment.statuses.refunded',
   released: 'store:payment.statuses.released',
 } as const satisfies Record<PaymentStatus, StoreTranslationKeys>

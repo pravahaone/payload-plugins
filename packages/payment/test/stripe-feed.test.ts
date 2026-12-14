@@ -105,7 +105,7 @@ describe('the Stripe bank feed', () => {
     })
 
     expect(client.customers.search).toHaveBeenCalledWith({
-      query: "metadata['pravaha_bank_feed']:'own-account'",
+      query: "metadata['bank_feed']:'own-account'",
     })
     expect(client.financialConnections.accounts.subscribe.mock.calls).toEqual([
       ['fca_new', { features: ['transactions'] }],
@@ -281,7 +281,7 @@ describe('the Stripe bank feed', () => {
     })
     expect(client.customers.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        metadata: { pravaha_bank_feed: 'own-account' },
+        metadata: { bank_feed: 'own-account' },
       }),
     )
     expect(client.financialConnections.sessions.create).toHaveBeenCalledWith({
@@ -298,6 +298,80 @@ describe('the Stripe bank feed', () => {
         payload: payloadOver(client),
       }),
     ).rejects.toThrow('publishable key')
+  })
+
+  it('finds and makes the own-account customer by the pair the app names', async () => {
+    const client = {
+      customers: {
+        create: vi.fn(async () => ({ id: 'cus_new' })),
+        search: vi.fn(() => paged([])),
+      },
+      financialConnections: {
+        sessions: {
+          create: vi.fn(async () => ({ client_secret: 'fcsess_secret' })),
+        },
+      },
+    }
+    await stripeBankFeed({
+      ownAccount: { key: 'books', value: 'main-account' },
+      profile: EXAMPLE_BANK,
+    }).link({ payload: payloadOver(client, 'pk_test_1') })
+
+    expect(client.customers.search).toHaveBeenCalledWith({
+      query: "metadata['books']:'main-account'",
+    })
+    expect(client.customers.create).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: { books: 'main-account' } }),
+    )
+  })
+
+  it.each([
+    ['an empty key', { key: '', value: 'own-account' }, 'ownAccount.key'],
+    [
+      'a key over 40 characters',
+      { key: 'k'.repeat(41), value: 'x' },
+      'ownAccount.key',
+    ],
+    [
+      'a key with a bracket',
+      { key: 'bank[feed]', value: 'x' },
+      'ownAccount.key',
+    ],
+    ['a key with a quote', { key: "bank'feed", value: 'x' }, 'ownAccount.key'],
+    ['an empty value', { key: 'books', value: '' }, 'ownAccount.value'],
+    [
+      'a value over 500 characters',
+      { key: 'books', value: 'v'.repeat(501) },
+      'ownAccount.value',
+    ],
+    [
+      'a value with a quote',
+      { key: 'books', value: "own'account" },
+      'ownAccount.value',
+    ],
+    [
+      'a value with a double quote',
+      { key: 'books', value: 'own"account' },
+      'ownAccount.value',
+    ],
+    [
+      'a value with a backslash',
+      { key: 'books', value: 'own\\account' },
+      'ownAccount.value',
+    ],
+  ])('refuses %s when the feed is built', (_case, ownAccount, named) => {
+    expect(() => stripeBankFeed({ ownAccount, profile: EXAMPLE_BANK })).toThrow(
+      named,
+    )
+  })
+
+  it('takes a pair at the limits Stripe sets', () => {
+    expect(() =>
+      stripeBankFeed({
+        ownAccount: { key: 'k'.repeat(40), value: 'v'.repeat(500) },
+        profile: EXAMPLE_BANK,
+      }),
+    ).not.toThrow()
   })
 
   it('refuses a link session that comes back without a client secret, rather than handing the browser none', async () => {

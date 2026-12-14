@@ -1,0 +1,111 @@
+{
+  "greeting": "Dear {name},",
+  "labels": {
+    "items": "{count, plural, one {Item} other {Items}}",
+    "untitled": "Item",
+    "total": "Total",
+    "delivery": "Delivery",
+    "payBy": "Pay by {method}",
+    "tracking": "Tracking"
+  },
+  "lines": {
+    "subtotal": "Subtotal",
+    "coupon": "Coupon {label}",
+    "volume": "Volume discount, {percent}% off",
+    "tax": "Tax",
+    "taxRate": "Tax ({rate}%)",
+    "taxIncluded": "Includes tax",
+    "taxIncludedRate": "Includes tax ({rate}%)",
+    "shipping": "Shipping"
+  },
+  "delivery": {
+    "collectAt": "Collect at {location}",
+    "collectAtChosen": "Collect at the chosen location",
+    "shipTo": "Ship to {place}",
+    "shipToOrder": "Ship to the address on the order"
+  },
+  "confirmation": {
+    "subject": "Order {number} confirmed",
+    "heading": "Thank you for your order",
+    "held": "We have received your order {number}. Your card has been authorized for the total and is charged when the order ships or is collected, or after six days at the latest. Here is what you ordered.",
+    "payAtPickup": "We have received your order {number}. Nothing has been charged: you pay the total when you collect it, or before if you prefer, and it is handed over once it is paid. Here is what you ordered.",
+    "button": "See your order",
+    "after": "We will write again when it is on its way or ready to collect."
+  },
+  "shipped": {
+    "subject": "Your order {number} is on its way",
+    "heading": "Your order is on its way",
+    "body": "We have posted your order {number}. Here is what is in the parcel.",
+    "after": "Thank you for your order."
+  },
+  "updates": {
+    "charged": {
+      "subject": "Order {number}: your card has been charged",
+      "heading": "Your card has been charged",
+      "body": [
+        "The hold placed when you ordered has now been charged: {total} for order {number}.",
+        "Your order is still being prepared, and we will write when it is on its way or ready to collect."
+      ]
+    },
+    "ready": {
+      "subject": "Order {number} is ready to collect",
+      "heading": "Your order is ready to collect",
+      "at": "Order {number} is ready for you to collect at {location}.",
+      "here": "Order {number} is ready for you to collect.",
+      "body": [
+        "Bring your order number. If your card was held for the order, it is charged when you collect it."
+      ]
+    },
+    "collected": {
+      "subject": "Order {number} collected",
+      "heading": "Your order has been collected",
+      "body": [
+        "Order {number} has been handed over. We hope it was worth the trip."
+      ]
+    },
+    "cancelled": {
+      "subject": "Order {number} cancelled",
+      "heading": "Your order has been cancelled",
+      "none": "Order {number} is cancelled. It was to be paid when collected, so nothing was charged.",
+      "released": "Order {number} is cancelled. Your card was never charged: the hold of {total} has been released, and it disappears from your statement within a few days.",
+      "refunded": "Order {number} is cancelled and {total} has been refunded to the card you paid with. It reaches your statement within five to ten days."
+    },
+    "refunded": {
+      "subject": "Order {number} refunded",
+      "heading": "Your order has been refunded",
+      "body": [
+        "{total} for order {number} has been refunded to the card you paid with. It reaches your statement within five to ten days."
+      ]
+    },
+    "partRefunded": {
+      "subject": "Order {number}: part of your payment refunded",
+      "heading": "Part of your payment has been refunded",
+      "body": [
+        "{amount} of the {total} you paid for order {number} has been refunded to the card you paid with. It reaches your statement within five to ten days."
+      ]
+    },
+    "lapsed": {
+      "subject": "Order {number} has lapsed",
+      "heading": "Your order has lapsed",
+      "body": [
+        "Order {number} was not paid again after your card declined, so it has been cancelled and nothing has been charged. You are welcome to order again at any time."
+      ]
+    },
+    "paid": {
+      "subject": "Order {number} is paid",
+      "heading": "Thank you: your order is paid",
+      "body": [
+        "{total} for order {number} has been paid. Your order is being prepared, and we will write when it is on its way or ready to collect."
+      ]
+    },
+    "declined": {
+      "subject": "Order {number}: your card was declined",
+      "heading": "Your card was declined",
+      "body": [
+        "When we went to charge order {number}, your card declined the {total}. Nothing has been taken.",
+        "You can pay again with another card, from the button below, until {deadline}; after that the order lapses and the items go back on the shelf."
+      ],
+      "action": "Pay again"
+    }
+  }
+}

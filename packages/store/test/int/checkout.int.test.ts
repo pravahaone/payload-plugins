@@ -10,11 +10,16 @@ import {
   messagingOptions,
 } from '@pravahaone/payload-messaging/server'
 import { paymentOptions } from '@pravahaone/payload-payment'
+import { formatAmount } from '@pravahaone/payload-payment/lib'
+import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
 
 import config from '../../dev/payload.config'
+import { sendOrderShippedEmail } from '../../src/email/order-shipped'
 import { quoteEndpoint } from '../../src/endpoints/quote'
 import { isPaymentMismatch, recordOrder } from '../../src/payments/confirm'
+import { tellCustomer } from '../../src/payments/hold'
 import { admitInitiate } from '../../src/payments/initiate'
+import { mailItemsOf, orderNumberOf } from '../../src/payments/lines'
 import { resolveFulfillment } from '../../src/server/fulfillment'
 import { couponRefusal, quoteCart, resolveCoupon } from '../../src/server/quote'
 import type { Coupon, Order, Transaction } from '../../src/types'
@@ -154,6 +159,64 @@ describe('a quoted cart', () => {
     })
     expect(collected.quote.shipping).toMatchObject({ amount: 0 })
     expect(collected.quote.total).toBe(5400)
+  })
+
+  it('takes the tax out of prices that include it, at the rate of each product’s tax class', async () => {
+    const before = await payload.findGlobal({
+      slug: 'store-settings',
+      depth: 0,
+      overrideAccess: true,
+    })
+    await payload.updateGlobal({
+      slug: 'store-settings',
+      data: {
+        pricesIncludeTax: true,
+        taxRates: [
+          { country: 'US', region: 'IL', percent: 20 },
+          { country: 'US', percent: 5, taxClass: 'reduced' },
+        ],
+      } as never,
+      overrideAccess: true,
+    })
+    try {
+      const reduced = await payload.create({
+        collection: 'products',
+        data: {
+          _status: 'published',
+          priceInUSD: 2100,
+          priceInUSDEnabled: true,
+          taxClass: 'reduced',
+          title: `Primer ${stamp}`,
+          weight: 100,
+        } as never,
+        overrideAccess: true,
+      })
+      const customer = await createUser(['member'])
+      const cart = await cartFor(customer, [
+        { product: product.id, quantity: 1 },
+        { product: reduced.id, quantity: 1 },
+      ])
+      const { quote } = await quoteCart({
+        cartId: String(cart.id),
+        currencyCode: 'USD',
+        customerId: customer.id,
+        fulfillment: { country: 'US', method: 'pickup', region: 'IL' },
+        payload,
+      })
+      // 2000 holds 20% (333.33); 2100 holds 5% (100), from the country's
+      // reduced rate since the region names none.
+      expect(quote.tax).toEqual({ amount: 433, included: true, rate: null })
+      expect(quote.total).toBe(4100)
+    } finally {
+      await payload.updateGlobal({
+        slug: 'store-settings',
+        data: {
+          pricesIncludeTax: false,
+          taxRates: before.taxRates,
+        } as never,
+        overrideAccess: true,
+      })
+    }
   })
 
   it('refuses to ship a cart heavier than the destination rate carries', async () => {
@@ -737,7 +800,7 @@ describe('the fulfillment', () => {
     }
     const response = (await quoteEndpoint('USD').handler(req)) as Response
     const body = await response.json()
-    expect(body.quote.tax).toEqual({ rate: 10, amount: 200 })
+    expect(body.quote.tax).toEqual({ amount: 200, included: false, rate: 10 })
     expect(body.quote.total).toBe(2000 + 200 + 400)
   })
 })
@@ -907,7 +970,7 @@ describe('a paid transaction', () => {
               coupon: coupon.id,
             },
           ],
-          tax: { rate: 0, amount: 0 },
+          tax: { amount: 0, included: false, rate: 0 },
           shipping: { label: 'Domestic', amount: 400, weight: 600 },
         },
         paymentMethod: 'stripe',
@@ -1080,5 +1143,137 @@ describe('a card payment that does not match its transaction', () => {
     // staff are not told twice.
     expect(isPaymentMismatch(await attempt())).toBe(true)
     expect(staffMails(before)).toHaveLength(1)
+  })
+})
+
+describe("a Spanish customer's mail", () => {
+  it('is in Spanish, its amounts and dates written for Spanish', async () => {
+    const customer = await createUser(['member'])
+    await payload.update({
+      collection: 'users',
+      id: customer.id,
+      data: { preferredLocale: 'es' } as never,
+      overrideAccess: true,
+    })
+    const cart = await cartFor(customer, [{ product: product.id, quantity: 3 }])
+    const transaction = (await payload.create({
+      collection: 'transactions',
+      data: {
+        amount: 6840,
+        cart: cart.id,
+        contactPhone: '+13125550100',
+        currency: 'USD',
+        customer: customer.id,
+        fulfillmentMethod: 'ship',
+        items: [{ product: product.id, quantity: 3 }],
+        lines: {
+          subtotal: 6000,
+          total: 6840,
+          discounts: [
+            { kind: 'volume', label: '10% off', amount: 600, percent: 10 },
+          ],
+          tax: { amount: 540, included: false, rate: 10 },
+          shipping: { label: 'Doméstico', amount: 900, weight: 900 },
+        },
+        paymentMethod: 'stripe',
+        shippingAddress: {
+          addressLine1: '1 State St',
+          city: 'Springfield',
+          country: 'US',
+          firstName: 'Ada',
+        },
+        status: 'pending',
+        stripe: { customerID: 'cus_test', paymentIntentID: `pi_es_${stamp}` },
+      } as never,
+      overrideAccess: true,
+    })) as Transaction
+    const mailsTo = (since: number) =>
+      readdirSync(sinkDir)
+        .sort()
+        .slice(since)
+        .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
+        .filter((mail) => mail.to === customer.email)
+    const spanish = formattingLocale('es', siteCountryOf(payload))
+    const money = (amount: number) => formatAmount(amount, 'USD', spanish)
+
+    let before = readdirSync(sinkDir).length
+    const order = await recordOrder({
+      payment: { method: 'card', status: 'paid' },
+      paymentIntent: { amount: 6840, currency: 'usd', id: `pi_es_${stamp}` },
+      req: await createPayloadRequest({ payload }),
+      transaction,
+    })
+    await deliverQueuedMail(payload)
+    const number = orderNumberOf(order.id)
+    const [confirmation] = mailsTo(before)
+    expect(confirmation?.subject).toBe(`Pedido ${number} confirmado`)
+    for (const words of [
+      `Hemos recibido su pedido ${number}.`,
+      'Estimado/a Ada Customer',
+      `Book ${stamp} × 3`,
+      'Subtotal del pedido',
+      'Descuento por volumen, 10% menos',
+      'Impuestos (10%)',
+      'Doméstico',
+      'Enviar a 1 State St, Springfield, US',
+      money(6840),
+      money(-600),
+    ]) {
+      expect(confirmation?.text).toContain(words)
+    }
+    expect(confirmation?.text).not.toContain('$68.40')
+
+    before = readdirSync(sinkDir).length
+    await payload.update({
+      collection: 'orders',
+      id: order.id,
+      data: { fulfillment: { status: 'shipped' } } as never,
+      overrideAccess: true,
+    })
+    await deliverQueuedMail(payload)
+    const [shipped] = mailsTo(before)
+    expect(shipped?.subject).toBe(`Su pedido ${number} está en camino`)
+    expect(shipped?.text).toContain('Esto es lo que contiene el paquete.')
+    expect(shipped?.text).toContain(money(6840))
+
+    before = readdirSync(sinkDir).length
+    await tellCustomer(payload, order, {
+      kind: 'declined',
+      payAgainBy: new Date('2026-09-27T15:00:00.000Z'),
+    })
+    await deliverQueuedMail(payload)
+    const [declined] = mailsTo(before)
+    expect(declined?.subject).toBe(`Pedido ${number}: su tarjeta fue rechazada`)
+    expect(declined?.text).toContain(`rechazó el cargo de ${money(6840)}`)
+    expect(declined?.text).toContain('hasta el 27 de septiembre de 2026')
+    expect(declined?.text).toContain('Pagar de nuevo')
+  })
+
+  it('words an item whose product is gone in Spanish', async () => {
+    expect(
+      await mailItemsOf(payload, [
+        { product: crypto.randomUUID(), quantity: 1 },
+      ]),
+    ).toEqual([{ quantity: 1, title: null }])
+    const to = `gone-${stamp}@example.test`
+    const before = readdirSync(sinkDir).length
+    await sendOrderShippedEmail({
+      currency: 'USD',
+      customerEmail: to,
+      customerLocale: 'es',
+      customerName: 'Ada Customer',
+      items: [{ quantity: 1, title: null }],
+      orderNumber: 'A1',
+      payload,
+      total: 2000,
+    })
+    await deliverQueuedMail(payload)
+    const mail = readdirSync(sinkDir)
+      .sort()
+      .slice(before)
+      .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
+      .find((each) => each.to === to)
+    expect(mail?.text).toContain('Artículo × 1')
+    expect(mail?.text).not.toContain('Item')
   })
 })

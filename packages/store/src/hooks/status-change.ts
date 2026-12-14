@@ -4,7 +4,10 @@ import {
   type CollectionBeforeChangeHook,
 } from 'payload'
 
+import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
+
 import type { CancelledMoney } from '../api/orders'
+import { tookMoney } from '../lib/hold'
 import { settleCancellation, tellCustomer, tellStaff } from '../payments/hold'
 import type { Order } from '../types'
 
@@ -15,12 +18,15 @@ import type { Order } from '../types'
 const CANCELLED_BY_STATUS = 'pravaha.store.cancelledByStatus'
 
 /**
- * Takes the money steps of a status set by hand, as staff set it in the
- * panel: `cancelled` releases the hold or refunds the charge
- * (`settleCancellation`), and an order whose payment is still held or due
- * is not marked completed or refunded. A save by no person (a webhook, a
- * job) or one that moves the payment itself is the plugin's own, and is
- * left alone.
+ * Takes the money steps of a status that staff set by hand in the admin
+ * panel, and keeps the status where the money is. `cancelled` releases the
+ * hold or refunds the charge (`settleCancellation`); an order whose money a
+ * person must give back first (a charge, or payments recorded on it) is not
+ * cancelled here. `completed` needs the money taken, and `refunded` a
+ * payment already refunded. An order cancelled or refunded stays so: its
+ * money and its stock went back, and set going again it would ship unpaid. A
+ * save by no person (a webhook, a job) or one that changes the payment
+ * itself is the plugin's own, and is left alone.
  */
 export const settleStatusChange: CollectionBeforeChangeHook<Order> = async ({
   data,
@@ -37,20 +43,35 @@ export const settleStatusChange: CollectionBeforeChangeHook<Order> = async ({
   ) {
     return data
   }
+  if (originalDoc.status === 'cancelled' || originalDoc.status === 'refunded') {
+    // server-string: staff saving an order in the panel, worded there by req.t
+    throw new APIError(req.t('store:orders.statusEnded' as never), 409)
+  }
   const paying = originalDoc.payment?.status
   if (data.payment?.status && data.payment.status !== paying) return data
   if (data.status === 'cancelled') {
     const settled = await settleCancellation(req.payload, originalDoc, req)
-    if (!settled) return data
+    if (!settled) {
+      const kept =
+        tookMoney(paying) || sumPaymentEntries(originalDoc.payment?.entries) > 0
+      if (!kept) return data
+      // server-string: staff saving an order in the panel, worded there by req.t
+      throw new APIError(req.t('store:orders.refundBeforeCancel' as never), 409)
+    }
     req.context[CANCELLED_BY_STATUS] = settled.money
     return { ...data, payment: settled.payment }
   }
-  if (
-    (data.status === 'completed' || data.status === 'refunded') &&
-    (paying === 'authorized' || paying === 'due')
-  ) {
+  if (data.status === 'completed' && !tookMoney(paying)) {
+    const key =
+      paying === 'authorized' || paying === 'due'
+        ? 'store:orders.paymentStillOpen'
+        : 'store:orders.notPaid'
     // server-string: staff saving an order in the panel, worded there by req.t
-    throw new APIError(req.t('store:orders.paymentStillOpen' as never), 409)
+    throw new APIError(req.t(key as never), 409)
+  }
+  if (data.status === 'refunded' && paying !== 'refunded') {
+    // server-string: staff saving an order in the panel, worded there by req.t
+    throw new APIError(req.t('store:orders.refundFirst' as never), 409)
   }
   return data
 }

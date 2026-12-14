@@ -9,7 +9,9 @@ import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
 import { refuse } from '@pravahaone/shared/payload'
 
 import { sendOrderShippedEmail } from '../email/order-shipped'
-import { needsCapture } from '../lib/hold'
+import { pickupLocationName } from '../lib/delivery'
+import { handedOver } from '../lib/fulfillment'
+import { holdsMoney, needsCapture } from '../lib/hold'
 import { orderNumberOf, totalOf } from '../lib/orders'
 import { orderCurrencyOf } from '../options'
 import { captureHold, stateOf, tellCustomer } from '../payments/hold'
@@ -18,7 +20,7 @@ import { resolveBuyer } from '../server/buyer'
 import { TRANSACTIONS_SLUG } from '../slugs'
 import type { Order } from '../types'
 
-/** The date leaves pending with the status, once. */
+/** Sets the date the order is shipped or collected, once. */
 export const stampFulfilledAt: CollectionBeforeChangeHook<Order> = ({
   data,
   originalDoc,
@@ -26,9 +28,8 @@ export const stampFulfilledAt: CollectionBeforeChangeHook<Order> = ({
   const status = data.fulfillment?.status
   const was = originalDoc?.fulfillment?.status ?? 'pending'
   if (
-    status &&
-    status !== 'pending' &&
-    (was === 'pending' || !data.fulfillment?.fulfilledAt)
+    handedOver(status) &&
+    (!handedOver(was) || !data.fulfillment?.fulfilledAt)
   ) {
     return {
       ...data,
@@ -70,21 +71,21 @@ export const settleAtPickup: CollectionBeforeChangeHook<Order> = ({
 }
 
 /**
- * At a counter the goods do not leave on trust: an
- * order still `due` cannot be marked collected, nor one whose hold declined
- * marked shipped or collected. The payment recorded on its ledger is the
+ * The goods leave only against money held on the card or taken
+ * (`holdsMoney`): an order still `due` cannot be marked collected, nor one
+ * whose hold declined, or whose money went back, marked shipped or
+ * collected. At a counter the payment recorded on the ledger is the
  * approval, and may be entered in the same save. An order cancelled,
  * refunded or completed is not marked shipped or collected at all.
  */
 export const paidBeforeCollected: CollectionBeforeChangeHook<Order> = ({
   data,
   originalDoc,
+  req,
 }) => {
   const status = data.fulfillment?.status
   const was = originalDoc?.fulfillment?.status ?? 'pending'
-  if (!originalDoc || !status || status === 'pending' || was !== 'pending') {
-    return data
-  }
+  if (!originalDoc || !handedOver(status) || handedOver(was)) return data
   if ((data.status ?? originalDoc.status) !== 'processing') {
     // server-string: said to staff, who mark an order fulfilled from the admin panel
     throw new APIError(
@@ -93,6 +94,7 @@ export const paidBeforeCollected: CollectionBeforeChangeHook<Order> = ({
     )
   }
   const payment = data.payment?.status ?? originalDoc.payment?.status
+  if (holdsMoney(payment)) return data
   if (payment === 'failed') {
     // server-string: said to staff, who mark an order fulfilled from the admin panel
     throw new APIError(
@@ -100,12 +102,15 @@ export const paidBeforeCollected: CollectionBeforeChangeHook<Order> = ({
       409,
     )
   }
-  if (payment !== 'due') return data
-  // server-string: said to staff, who mark an order collected from the admin panel
-  throw new APIError(
-    'This order is to be paid when collected and is not paid yet. Record the payment on it first (it can be in the same save); it can then be marked collected.',
-    409,
-  )
+  if (payment === 'due') {
+    // server-string: said to staff, who mark an order collected from the admin panel
+    throw new APIError(
+      'This order is to be paid when collected and is not paid yet. Record the payment on it first (it can be in the same save); it can then be marked collected.',
+      409,
+    )
+  }
+  // server-string: staff saving an order in the panel, worded there by req.t
+  throw new APIError(req.t('store:orders.noMoneyBehind' as never), 409)
 }
 
 /**
@@ -124,9 +129,7 @@ export const captureOnFulfillment: CollectionBeforeChangeHook<Order> = async ({
   if (operation === 'validate') return data
   const status = data.fulfillment?.status
   const was = originalDoc?.fulfillment?.status ?? 'pending'
-  if (!originalDoc || !status || status === 'pending' || was !== 'pending') {
-    return data
-  }
+  if (!originalDoc || !handedOver(status) || handedOver(was)) return data
   if (!needsCapture(stateOf(originalDoc))) return data
   const result = await captureHold({
     order: originalDoc,
@@ -191,6 +194,35 @@ export const closeWhenPaidAtPickup: CollectionAfterChangeHook<Order> = async ({
   return doc
 }
 
+/**
+ * Ready for pickup is a step of an order collected at a location, from
+ * pending, while it is processing and its money is held, taken or due at
+ * the counter: not when its card declined or its money went back. It
+ * charges nothing: the hold is charged when the order is collected.
+ */
+export const readyOnlyForPickup: CollectionBeforeChangeHook<Order> = ({
+  data,
+  originalDoc,
+}) => {
+  if (data.fulfillment?.status !== 'ready') return data
+  const was = originalDoc?.fulfillment?.status ?? 'pending'
+  if (was === 'ready') return data
+  const order = { ...originalDoc, ...data }
+  if (
+    was !== 'pending' ||
+    order.fulfillmentMethod !== 'pickup' ||
+    order.status !== 'processing' ||
+    !(order.payment?.status === 'due' || holdsMoney(order.payment?.status))
+  ) {
+    // server-string: said to staff, who mark an order ready from the admin panel
+    throw new APIError(
+      'Only an order to be collected, still pending and not declined, can be marked ready for pickup.',
+      409,
+    )
+  }
+  return data
+}
+
 /** A shipment needs a phone to reach the customer about; a pickup does not. */
 export const requirePhoneForShipping: CollectionBeforeChangeHook<Order> = ({
   data,
@@ -203,6 +235,34 @@ export const requirePhoneForShipping: CollectionBeforeChangeHook<Order> = ({
     )
   }
   return data
+}
+
+/**
+ * The customer hears when their order is ready to collect, where: the
+ * transition to `ready` mails them once.
+ */
+export const mailOnReady: CollectionAfterChangeHook<Order> = async ({
+  doc,
+  previousDoc,
+  req,
+}) => {
+  const now = doc.fulfillment?.status
+  const before = previousDoc?.fulfillment?.status
+  if (now !== 'ready' || before === 'ready') return doc
+  await tellCustomer(
+    req.payload,
+    doc,
+    {
+      kind: 'ready',
+      location: await pickupLocationName(
+        req.payload,
+        { ...doc, fulfillmentMethod: 'pickup' },
+        req,
+      ),
+    },
+    req,
+  )
+  return doc
 }
 
 /**

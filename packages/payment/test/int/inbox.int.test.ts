@@ -9,6 +9,7 @@ import {
 } from 'vitest'
 
 import {
+  APIError,
   commitTransaction,
   createPayloadRequest,
   getPayload,
@@ -698,6 +699,168 @@ describe('who may', () => {
       }),
     ).rejects.toThrow()
     expect(await find({ id: { equals: line!.id } })).toHaveLength(1)
+  })
+})
+
+/** An account with a Stripe customer and a pairing of its name, as a site holds a paying member. */
+const memberWithCustomer = async (name: string) => {
+  const created = (await payload.create({
+    collection: 'users',
+    data: { email: `inbox-${name}@example.org`, password: 'inbox-password-1' },
+    overrideAccess: true,
+  })) as { id: string }
+  await payload.db.updateOne({
+    collection: 'users',
+    data: { stripeCustomerId: `cus_${name}` },
+    id: created.id,
+  })
+  await payload.create({
+    collection: 'payer-pairings',
+    data: {
+      identity: `zelle:${name}`,
+      label: name.toUpperCase(),
+      member: created.id,
+      method: 'zelle',
+    },
+    overrideAccess: true,
+  })
+  return created
+}
+
+/** Stubs the Stripe client for `run`, returning the stub of `customers.del`. */
+const withStripeStub = async (run: () => Promise<unknown>) => {
+  const del = vi.fn(async () => ({ deleted: true }))
+  const client = vi
+    .spyOn(paymentOptions(payload).processors[0]!, 'client')
+    .mockReturnValue({ customers: { del } } as never)
+  try {
+    await run()
+  } finally {
+    client.mockRestore()
+  }
+  return del
+}
+
+/**
+ * Adds a hook to the accounts after the plugin's own for `run`, as a plugin
+ * listed later adds its guard: donation's refusal while a monthly gift runs.
+ */
+const withLaterHook = async (
+  kind: 'beforeChange' | 'beforeDelete',
+  hook: (args: never) => unknown,
+  run: () => Promise<unknown>,
+) => {
+  const hooks = payload.collections.users.config.hooks[kind] as unknown[]
+  hooks.push(hook)
+  try {
+    await run()
+  } finally {
+    hooks.splice(hooks.indexOf(hook), 1)
+  }
+}
+
+/** What is left of the member: their customer id, or undefined once the account is gone, and their pairings. */
+const leftOf = async (member: { id: string }) => {
+  const account = (await payload.findByID({
+    collection: 'users',
+    depth: 0,
+    disableErrors: true,
+    id: member.id,
+    overrideAccess: true,
+  })) as null | { stripeCustomerId?: null | string }
+  const pairings = await payload.count({
+    collection: 'payer-pairings',
+    overrideAccess: true,
+    where: { member: { equals: member.id } },
+  })
+  return {
+    customer: account ? (account.stripeCustomerId ?? null) : undefined,
+    pairings: pairings.totalDocs,
+  }
+}
+
+const refuseDelete = () => {
+  throw new APIError('Cancel the recurring donation first.', 409)
+}
+
+describe('a member whose delete a later check refuses', () => {
+  it('keeps the customer Stripe keeps for them, and their pairings', async () => {
+    const kept = await memberWithCustomer('refused-delete')
+    const del = await withStripeStub(() =>
+      withLaterHook('beforeDelete', refuseDelete, async () => {
+        await expect(
+          payload.delete({
+            collection: 'users',
+            id: kept.id,
+            overrideAccess: true,
+          }),
+        ).rejects.toThrow('Cancel the recurring donation first.')
+      }),
+    )
+    expect(del).not.toHaveBeenCalled()
+    expect(await leftOf(kept)).toEqual({
+      customer: 'cus_refused-delete',
+      pairings: 1,
+    })
+  })
+
+  it('keeps the customer when the delete names the account by a query', async () => {
+    const kept = await memberWithCustomer('refused-bulk')
+    const del = await withStripeStub(() =>
+      withLaterHook('beforeDelete', refuseDelete, async () => {
+        const { errors } = await payload.delete({
+          collection: 'users',
+          overrideAccess: true,
+          where: { id: { equals: kept.id } },
+        })
+        expect(errors).toHaveLength(1)
+      }),
+    )
+    expect(del).not.toHaveBeenCalled()
+    expect((await leftOf(kept)).customer).toBe('cus_refused-bulk')
+  })
+})
+
+describe('a deleted member, answered with only some fields', () => {
+  it('still loses the customer Stripe keeps for them', async () => {
+    const gone = await memberWithCustomer('deleted-select')
+    const del = await withStripeStub(() =>
+      payload.delete({
+        collection: 'users',
+        id: gone.id,
+        overrideAccess: true,
+        select: { email: true },
+      }),
+    )
+    expect(del).toHaveBeenCalledWith('cus_deleted-select')
+    expect(await leftOf(gone)).toEqual({ customer: undefined, pairings: 0 })
+  })
+})
+
+describe('a member whose erasure a later check refuses', () => {
+  it('keeps the customer Stripe keeps for them, and their pairings', async () => {
+    const kept = await memberWithCustomer('refused-erasure')
+    const refuseErasure = ({ data }: { data: { erasedAt?: unknown } }) => {
+      if (data.erasedAt) throw new APIError('The erasure is refused.', 409)
+      return data
+    }
+    const del = await withStripeStub(() =>
+      withLaterHook('beforeChange', refuseErasure, async () => {
+        await expect(
+          payload.update({
+            collection: 'users',
+            data: { erasedAt: new Date().toISOString() } as never,
+            id: kept.id,
+            overrideAccess: true,
+          }),
+        ).rejects.toThrow('The erasure is refused.')
+      }),
+    )
+    expect(del).not.toHaveBeenCalled()
+    expect(await leftOf(kept)).toEqual({
+      customer: 'cus_refused-erasure',
+      pairings: 1,
+    })
   })
 })
 

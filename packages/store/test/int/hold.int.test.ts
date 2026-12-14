@@ -17,6 +17,7 @@ import {
   cancelOrderEndpoint,
   viewOrderEndpoint,
 } from '../../src/endpoints/orders'
+import { storeOptions } from '../../src/options'
 import { isPaymentMismatch, recordOrder } from '../../src/payments/confirm'
 import {
   cancelOrder,
@@ -24,6 +25,7 @@ import {
   captureByJob,
   LAPSE_ORDER_TASK,
   lapseOrder,
+  refundedOnStripe,
   REMIND_STAFF_TASK,
   remindStaff,
   storeStripe,
@@ -31,6 +33,7 @@ import {
 import { orderNumberOf } from '../../src/payments/lines'
 import { confirmPayAgain, openPayAgain } from '../../src/payments/pay-again'
 import { pickupAdapter } from '../../src/payments/pickup'
+import { refundOrderEndpoint } from '../../src/payments/refund'
 import { storeStripeAdapter } from '../../src/payments/stripe'
 import { STORE_STRIPE_WEBHOOKS } from '../../src/payments/webhooks'
 import { resolveBuyer } from '../../src/server/buyer'
@@ -152,8 +155,23 @@ const fakeStripe = {
       },
   },
   refunds: {
-    create: async (params: { payment_intent: string }) => {
+    create: async (params: { amount?: number; payment_intent: string }) => {
       calls.push(`refund:${params.payment_intent}`)
+      // A charge the suite keeps for the intent gives the amount back.
+      const charge = fakeCharges.get(`ch_${params.payment_intent}`)
+      if (charge) {
+        const paid = charge.amount_captured as number
+        const refunded =
+          (charge.amount_refunded as number) + (params.amount ?? paid)
+        Object.assign(charge, {
+          amount_refunded: refunded,
+          refunded: refunded >= paid,
+          refunds: {
+            data: [{ amount: refunded, status: 'succeeded' }],
+            has_more: false,
+          },
+        })
+      }
       return { id: `re_${stamp}` }
     },
   },
@@ -776,6 +794,202 @@ describe("staff's change of an order's status in the panel", () => {
     ).rejects.toThrow(/payment/i)
     expect((await readOrder(open.order.id)).status).toBe('processing')
   })
+
+  /** Staff save an order's status from the panel. */
+  const setStatus = (id: number | string, status: string) =>
+    payload.update({
+      collection: 'orders',
+      data: { status } as never,
+      id,
+      overrideAccess: false,
+      user: admin as never,
+    })
+
+  it('keeps a cancelled or refunded order where it ended', async () => {
+    const customer = await createUser(['member'])
+    // Cancelled with the hold released, and cancelled with the charge refunded.
+    const released = await placeHold(customer)
+    await cancelOrder({ order: released.order, payload })
+    const charged = await placeHold(customer)
+    await captureByJob(payload, String(charged.order.id))
+    await cancelOrder({ order: await readOrder(charged.order.id), payload })
+    // Refunded whole at Stripe.
+    const refunded = await placeHold(customer)
+    await captureByJob(payload, String(refunded.order.id))
+    await refundedOnStripe(
+      await createPayloadRequest({ payload }),
+      refunded.intentId,
+    )
+    for (const [{ order }, ended] of [
+      [released, 'cancelled'],
+      [charged, 'cancelled'],
+      [refunded, 'refunded'],
+    ] as const) {
+      for (const status of [
+        'processing',
+        'completed',
+        'cancelled',
+        'refunded',
+      ]) {
+        if (status === ended) continue
+        await expect(setStatus(order.id, status)).rejects.toMatchObject({
+          status: 409,
+        })
+        expect((await readOrder(order.id)).status).toBe(ended)
+      }
+    }
+  })
+
+  it('refuses marking refunded an order whose payment was not refunded', async () => {
+    const customer = await createUser(['member'])
+    const paid = await placeHold(customer)
+    await captureByJob(payload, String(paid.order.id))
+    calls.length = 0
+    await expect(setStatus(paid.order.id, 'refunded')).rejects.toMatchObject({
+      status: 409,
+    })
+    const after = await readOrder(paid.order.id)
+    expect(after.status).toBe('processing')
+    expect(after.payment?.status).toBe('paid')
+    // The payment's status is the store's to write: one sent with the save is dropped.
+    await expect(
+      payload.update({
+        collection: 'orders',
+        data: { payment: { status: 'refunded' }, status: 'refunded' } as never,
+        id: paid.order.id,
+        overrideAccess: false,
+        user: admin as never,
+      }),
+    ).rejects.toMatchObject({ status: 409 })
+    expect((await readOrder(paid.order.id)).payment?.status).toBe('paid')
+    expect(calls).toEqual([])
+  })
+
+  it('refuses completing an order whose card declined', async () => {
+    const customer = await createUser(['member'])
+    const declined = await placeHold(customer)
+    declineCapture = true
+    try {
+      await captureByJob(payload, String(declined.order.id))
+    } finally {
+      declineCapture = false
+    }
+    expect((await readOrder(declined.order.id)).payment?.status).toBe('failed')
+    await expect(
+      setStatus(declined.order.id, 'completed'),
+    ).rejects.toMatchObject({ status: 409 })
+    expect((await readOrder(declined.order.id)).status).toBe('processing')
+  })
+
+  it('refuses cancelling an order shipped and paid, whose money a refund gives back', async () => {
+    const customer = await createUser(['member'])
+    const shipped = await placeHold(customer)
+    await payload.update({
+      collection: 'orders',
+      data: { fulfillment: { status: 'shipped' } } as never,
+      id: shipped.order.id,
+      overrideAccess: true,
+    })
+    calls.length = 0
+    await expect(
+      setStatus(shipped.order.id, 'cancelled'),
+    ).rejects.toMatchObject({ status: 409 })
+    const after = await readOrder(shipped.order.id)
+    expect(after.status).toBe('processing')
+    expect(after.payment?.status).toBe('paid')
+    expect(calls).toEqual([])
+  })
+
+  it('refuses cancelling an order to be paid at pickup that has money on its ledger', async () => {
+    const customer = await createUser(['member'])
+    const { order } = await placeHold(customer)
+    // Staff took part of the money at the counter.
+    await payload.update({
+      collection: 'orders',
+      data: {
+        fulfillmentMethod: 'pickup',
+        payment: {
+          entries: [{ amount: 1000, method: 'cash' }],
+          status: 'due',
+        },
+      } as never,
+      id: order.id,
+      overrideAccess: true,
+    })
+    expect((await readOrder(order.id)).payment?.status).toBe('due')
+    await expect(setStatus(order.id, 'cancelled')).rejects.toMatchObject({
+      status: 409,
+    })
+    expect((await readOrder(order.id)).status).toBe('processing')
+  })
+})
+
+describe('an order whose money went back, read as processing again', () => {
+  /** A save by no person, as a script might make, sets the order back: the hooks of a staff save do not run. */
+  const setBack = (id: number | string) =>
+    payload.update({
+      collection: 'orders',
+      data: { status: 'processing' } as never,
+      id,
+      overrideAccess: true,
+    })
+
+  it('is not marked shipped or collected, and the customer is not told', async () => {
+    const customer = await createUser(['member'])
+    const released = await placeHold(customer)
+    await cancelOrder({ order: released.order, payload })
+    const charged = await placeHold(customer)
+    await captureByJob(payload, String(charged.order.id))
+    await cancelOrder({ order: await readOrder(charged.order.id), payload })
+    await payload.jobs.run({ limit: 100, overrideAccess: true, queue: 'mail' })
+    const before = mails().length
+    calls.length = 0
+    for (const { order } of [released, charged]) {
+      await setBack(order.id)
+      for (const fulfillment of ['shipped', 'collected']) {
+        await expect(
+          payload.update({
+            collection: 'orders',
+            data: { fulfillment: { status: fulfillment } } as never,
+            id: order.id,
+            overrideAccess: false,
+            user: admin as never,
+          }),
+        ).rejects.toMatchObject({ status: 409 })
+      }
+      expect((await readOrder(order.id)).fulfillment?.status).toBe('pending')
+    }
+    await payload.jobs.run({ limit: 100, overrideAccess: true, queue: 'mail' })
+    expect(mailsTo(customer.email, before)).toEqual([])
+    expect(calls).toEqual([])
+  })
+
+  it('is not marked ready for pickup, as an order whose hold stands is', async () => {
+    const customer = await createUser(['member'])
+    const held = await placeHold(customer)
+    const released = await placeHold(customer)
+    await cancelOrder({ order: released.order, payload })
+    await setBack(released.order.id)
+    const markReady = (id: number | string) =>
+      payload.update({
+        collection: 'orders',
+        data: {
+          fulfillment: { status: 'ready' },
+          fulfillmentMethod: 'pickup',
+        } as never,
+        id,
+        overrideAccess: false,
+        user: admin as never,
+      })
+    await markReady(held.order.id)
+    expect((await readOrder(held.order.id)).fulfillment?.status).toBe('ready')
+    await expect(markReady(released.order.id)).rejects.toMatchObject({
+      status: 409,
+    })
+    expect((await readOrder(released.order.id)).fulfillment?.status).toBe(
+      'pending',
+    )
+  })
 })
 
 describe('a pay-at-pickup agreement', () => {
@@ -886,6 +1100,8 @@ describe("the customer's cancel", () => {
     const refunded = await readOrder(charged.order.id)
     expect(refunded.status).toBe('cancelled')
     expect(refunded.payment?.status).toBe('refunded')
+    // The books read what went back.
+    expect(refunded.payment?.refundedAmount).toBe(2400)
     expect((await readTransaction(charged.transaction.id)).status).toBe(
       'refunded',
     )
@@ -1012,11 +1228,12 @@ describe("Stripe's word", () => {
     expect(mailsTo(customer.email, at)).toHaveLength(1)
   })
 
-  it('leaves an order a part of whose charge was refunded as it is, and raises the part in the payments inbox', async () => {
+  it('records the part of a charge refunded on its order, tells the customer, and raises the part in the payments inbox', async () => {
     const customer = await createUser(['member'])
     const charged = await placeHold(customer)
     await captureByJob(payload, String(charged.order.id))
     const before = await readOrder(charged.order.id)
+    const at = mails().length
     const total = (await readTransaction(charged.transaction.id)).amount!
     await chargeRefunded(
       {
@@ -1032,7 +1249,13 @@ describe("Stripe's word", () => {
     )
     const after = await readOrder(charged.order.id)
     expect(after.status).toBe(before.status)
-    expect(after.payment?.status).toBe(before.payment?.status)
+    expect(after.payment).toMatchObject({
+      refundedAmount: 400,
+      status: 'partiallyRefunded',
+    })
+    expect(mailsTo(customer.email, at).map((mail) => mail.subject)).toEqual([
+      expect.stringMatching(/part of your payment refunded/),
+    ])
     const { docs } = await payload.find({
       collection: 'incoming-payments',
       depth: 0,
@@ -1044,6 +1267,98 @@ describe("Stripe's word", () => {
       amount: 400,
       kind: 'refund',
       reverses: [{ collection: 'orders', doc: String(charged.order.id) }],
+    })
+  })
+})
+
+describe('a refund from the admin panel', () => {
+  /** A captured hold, with the charge Stripe keeps for it. */
+  const paidOrder = async (customer: User) => {
+    const charged = await placeHold(customer)
+    await captureByJob(payload, String(charged.order.id))
+    const charge = {
+      amount: 2400,
+      amount_captured: 2400,
+      amount_refunded: 0,
+      currency: 'usd',
+      disputed: false,
+      id: `ch_${charged.intentId}`,
+      payment_intent: charged.intentId,
+      refunded: false,
+      refunds: { data: [], has_more: false },
+    }
+    fakeCharges.set(charge.id, charge)
+    fakeIntents.set(charged.intentId, {
+      id: charged.intentId,
+      latest_charge: charge,
+      status: 'succeeded',
+    })
+    return charged
+  }
+
+  const refund = async (
+    user: User,
+    orderId: number | string,
+    amount: unknown,
+  ) => {
+    const req = await createPayloadRequest({ payload, user: user as never })
+    req.routeParams = { id: String(orderId) }
+    req.data = { amount }
+    try {
+      const response = (await refundOrderEndpoint.handler(req)) as Response
+      // A mail written inside the refund's write waits on the mail queue.
+      await payload.jobs.run({ overrideAccess: true, queue: 'mail' })
+      return { body: await response.json(), status: response.status }
+    } catch (error) {
+      return {
+        message: (error as Error).message,
+        status: (error as { status?: number }).status,
+      }
+    }
+  }
+
+  it('refunds a part, then the rest, and the order says so at each step', async () => {
+    const customer = await createUser(['member'])
+    const charged = await paidOrder(customer)
+    const at = mails().length
+
+    expect(await refund(admin, charged.order.id, 900)).toEqual({
+      body: { refundedAmount: 900, status: 'partiallyRefunded' },
+      status: 200,
+    })
+    expect(calls).toContain(`refund:${charged.intentId}`)
+    expect((await readOrder(charged.order.id)).status).toBe('processing')
+    expect(mailsTo(customer.email, at)[0]?.subject).toMatch(
+      /part of your payment refunded/,
+    )
+    // More than is left is refused, and nothing moves.
+    expect(await refund(admin, charged.order.id, 1600)).toMatchObject({
+      status: 400,
+    })
+
+    expect(await refund(admin, charged.order.id, 1500)).toEqual({
+      body: { refundedAmount: 2400, status: 'refunded' },
+      status: 200,
+    })
+    expect((await readOrder(charged.order.id)).status).toBe('refunded')
+    // Stripe's own event for the same refund, arriving after, changes nothing.
+    const now = mails().length
+    await chargeRefunded(
+      { ...fakeCharges.get(`ch_${charged.intentId}`)! },
+      { amount_refunded: 900 },
+    )
+    expect(mailsTo(customer.email, now)).toEqual([])
+  })
+
+  it('is for whoever manages orders, and only for an order whose card was charged', async () => {
+    const customer = await createUser(['member'])
+    const held = await placeHold(customer)
+    expect(await refund(customer, held.order.id, 100)).toMatchObject({
+      status: 403,
+    })
+    expect(await refund(admin, held.order.id, 100)).toMatchObject({
+      message: expect.stringMatching(/cancel the order/),
+      status: 409,
     })
   })
 })
@@ -1226,6 +1541,94 @@ describe("the browser's confirm", () => {
     expect(String((await call(customer)).body.orderID)).toBe(String(order.id))
   })
 
+  it('needs the terms tick while terms are published, and the order records the version read on the server', async () => {
+    const location = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Terms desk ${stamp}`,
+        offersPickup: true,
+      } as never,
+      overrideAccess: true,
+    })
+    const route = payload.config.endpoints.find(
+      (endpoint) =>
+        endpoint.path === '/payments/stripe/confirm-order' &&
+        endpoint.method === 'post',
+    )!
+    /** A guest's cart, paid on Stripe's page and confirmed: the order it made. */
+    const checkout = async (body: Record<string, unknown>) => {
+      const cart = (await payload.create({
+        collection: 'carts',
+        data: { items: [{ product: product.id, quantity: 1 }] } as never,
+        overrideAccess: true,
+      })) as { id: string; secret?: string }
+      const req = await createPayloadRequest({ payload })
+      req.data = {
+        customerEmail: `terms-${stamp}@example.test`,
+        fulfillment: {
+          method: 'pickup',
+          pickupLocationId: String(location.id),
+        },
+        ...body,
+      }
+      const opened = (await storeStripeAdapter('USD').initiatePayment({
+        data: { cart },
+        req,
+        transactionsSlug: 'transactions',
+      } as never)) as unknown as { sessionID: string }
+      expect(
+        fakeSessions.get(opened.sessionID)!.consent_collection,
+      ).toBeUndefined()
+      paySession(opened.sessionID, 'requires_capture')
+      const confirm = await createPayloadRequest({ payload })
+      confirm.data = { secret: cart.secret, sessionID: opened.sessionID }
+      const response = (await route.handler(confirm)) as Response
+      const { orderID } = (await response.json()) as { orderID: string }
+      return readOrder(orderID)
+    }
+
+    // No terms published: no tick asked for, nothing recorded.
+    const unasked = await checkout({})
+    expect(unasked.termsAcceptedVersion ?? null).toBeNull()
+    expect(unasked.termsAcceptedAt ?? null).toBeNull()
+
+    const options = storeOptions(payload)
+    options.currentTermsVersion = () =>
+      Promise.resolve({ version: '2026-03', versionId: 41 })
+    try {
+      await expect(checkout({})).rejects.toMatchObject({
+        data: { refusal: { key: 'store.refusals.termsNeeded' } },
+        status: 400,
+      })
+      await expect(checkout({ acceptedTerms: 'yes' })).rejects.toMatchObject({
+        data: { refusal: { key: 'store.refusals.termsNeeded' } },
+      })
+      const before = Date.now()
+      // A version the browser sends is never what is recorded.
+      const order = await checkout({
+        acceptedTerms: true,
+        termsAcceptedVersion: 'forged',
+        termsAcceptedVersionId: '1',
+      })
+      expect(order).toMatchObject({
+        termsAcceptedVersion: '2026-03',
+        termsAcceptedVersionId: '41',
+      })
+      expect(Date.parse(order.termsAcceptedAt!)).toBeGreaterThanOrEqual(
+        before - 1000,
+      )
+      expect(
+        await readTransaction(idOf(order.transactions?.[0])!),
+      ).toMatchObject({
+        termsAcceptedVersion: '2026-03',
+        termsAcceptedVersionId: '41',
+      })
+    } finally {
+      options.currentTermsVersion = () => Promise.resolve(null)
+    }
+  })
+
   it('records a guest’s hold by their cart’s secret, and opens the order by its link', async () => {
     const route = payload.config.endpoints.find(
       (endpoint) =>
@@ -1403,6 +1806,41 @@ describe("a member's second order", () => {
       ),
     ).toBe(String(next.id))
 
+    // A guest's cart is read by its secret from any tab: once it is an
+    // order, a checkout of it is refused.
+    const guestCart = (await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: product.id, quantity: 1 }] } as never,
+      overrideAccess: true,
+    })) as { id: string; secret: string }
+    await payload.db.updateOne({
+      collection: 'carts',
+      data: { purchasedAt: new Date().toISOString() },
+      id: guestCart.id,
+    })
+    const desk = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Old tab desk ${stamp}`,
+        offersPickup: true,
+      } as never,
+      overrideAccess: true,
+    })
+    const guestTab = await createPayloadRequest({ payload })
+    guestTab.data = {
+      customerEmail: `old-tab-${stamp}@example.test`,
+      fulfillment: { method: 'pickup', pickupLocationId: String(desk.id) },
+      secret: guestCart.secret,
+    }
+    await expect(
+      storeStripeAdapter('USD').initiatePayment({
+        data: { cart: guestCart },
+        req: guestTab,
+        transactionsSlug: 'transactions',
+      } as never),
+    ).rejects.toMatchObject({ status: 409 })
+
     // A Stripe page of the ordered cart, left open and paid after.
     const again = (await payload.create({
       collection: 'transactions',
@@ -1421,17 +1859,21 @@ describe("a member's second order", () => {
       overrideAccess: true,
     })) as Transaction
     const before = mails().length
+    const paidAgain = `pi_again_${stamp}_${++intents}`
+    calls.length = 0
     await expect(
       recordOrder({
         paymentIntent: {
           amount: 2400,
           currency: 'usd',
-          id: `pi_again_${stamp}_${++intents}`,
+          id: paidAgain,
         },
         req: await createPayloadRequest({ payload }),
         transaction: again,
       }),
     ).rejects.toSatisfy(isPaymentMismatch)
+    // Its money goes back by itself, as a sold-out item's does.
+    expect(calls).toContain(`refund:${paidAgain}`)
     expect((await readTransaction(again.id)).status).toBe('failed')
     expect(
       (

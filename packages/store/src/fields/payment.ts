@@ -3,6 +3,7 @@ import type { CollectionSlug, Field } from 'payload'
 import {
   paymentEntriesField,
   PAYMENT_REPORTS_SLUG,
+  wholeAmount,
 } from '@pravahaone/payload-payment'
 
 import { ordersFieldLevel } from '../access/predicates'
@@ -67,6 +68,26 @@ export const paymentFields = (users: CollectionSlug): Field[] => [
             admin: { width: '20%', readOnly: true },
           },
         ],
+      },
+      {
+        name: 'refundedAmount',
+        access: serverOnly,
+        type: 'number',
+        validate: wholeAmount,
+        admin: {
+          description: tr('store:payment.refundedAmountDescription'),
+          readOnly: true,
+        },
+      },
+      // Staff refund a card payment here, in whole or in part.
+      {
+        name: 'refund',
+        type: 'ui',
+        admin: {
+          components: {
+            Field: '@pravahaone/payload-store/client#OrderRefund',
+          },
+        },
       },
       {
         name: 'processorMethod',

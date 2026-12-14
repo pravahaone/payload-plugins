@@ -14,15 +14,18 @@ import {
 
 import type { ShippingAddressInput } from '../lib/fulfillment'
 import { checkoutPath } from '../lib/routes'
+import { storeOptions } from '../options'
 import {
   isFulfillmentRequest,
   resolveFulfillment,
   type FulfillmentRequest,
   type ResolvedFulfillment,
 } from '../server/fulfillment'
-import { quoteCart } from '../server/quote'
+import { quoteCart, type CartQuote } from '../server/quote'
+import { stockSuffices } from '../server/stock'
 import { CARTS_SLUG } from '../slugs'
 import type { Cart, Transaction, User } from '../types'
+import { soldOut } from './confirm'
 import { holdCoupon } from './coupon-hold'
 import { storeStripe } from './hold'
 import { itemsOf, linesOf, stripeLineOf } from './lines'
@@ -32,13 +35,23 @@ import { resolveRevenueLocation } from './revenue-location'
  * What the checkout sends with `initiatePayment`, beside the ecommerce
  * plugin's own fields.
  */
-export type InitiateRequest = {
+type InitiateRequest = {
+  /** Whether the buyer accepts the app's terms of use; only `true` does. */
+  acceptedTerms?: boolean
   contactPhone?: null | string
   coupon?: null | string
   fulfillment: FulfillmentRequest
-  /** The language the order is placed in, which its shipping rate's label is kept in. */
+  /** What the buyer wants the store to know, up to 500 characters. */
+  note?: null | string
+  /**
+   * The language the order is placed in, in which its shipping rate's label
+   * is kept.
+   */
   locale?: null | string
-  /** The zone the buyer's browser reports, which a guest's mail reads its times on. */
+  /**
+   * The time zone the buyer's browser reports, in which a guest's emails
+   * show times.
+   */
   timeZone?: null | string
 }
 
@@ -73,17 +86,19 @@ const requestOf = (data: unknown): InitiateRequest => {
     )
   }
   return {
+    acceptedTerms: body.acceptedTerms === true,
     contactPhone:
       typeof body.contactPhone === 'string' ? body.contactPhone.trim() : '',
     coupon: typeof body.coupon === 'string' ? body.coupon : null,
     fulfillment: body.fulfillment,
     locale: typeof body.locale === 'string' ? body.locale : null,
+    note: typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '',
     timeZone: isZoneName(body.timeZone) ? body.timeZone : null,
   }
 }
 
-/** Who the order is for, as the transaction records it and the order copies it. */
-export type BuyerRecord = Pick<
+/** Who the order is for, as the transaction records it for the order. */
+type BuyerRecord = Pick<
   Transaction,
   | 'customer'
   | 'customerEmail'
@@ -92,19 +107,63 @@ export type BuyerRecord = Pick<
   | 'preferredLocale'
 >
 
-/** Each request's admission, read once: the guard and the adapter both ask. */
-const admitted = new WeakMap<PayloadRequest, ReturnType<typeof admit>>()
+/**
+ * The terms acceptance a transaction carries to its order; all empty where
+ * no terms are published.
+ */
+type TermsRecord = Pick<
+  Transaction,
+  'termsAcceptedAt' | 'termsAcceptedVersion' | 'termsAcceptedVersionId'
+>
+
+/** What an admitted checkout says: who buys, how, on what terms, as whom. */
+type Admitted = {
+  buyer: BuyerRecord
+  request: InitiateRequest
+  resolved: ResolvedFulfillment
+  terms: TermsRecord
+  user: null | User
+}
 
 /**
- * What a checkout must say before a payment is opened: who buys, a
- * delivery that names one of the customer's own addresses, an address
- * given or a location that offers pickup, and a phone for a shipment.
- * Throws the refusal as a 400 with its reason; the adapter and the guard
- * in front of the plugin's endpoint both run it, so the customer reads the
- * reason and the plugin's generic 500 is kept for what nobody foresaw. The
- * buyer is the signed-in customer, or a guest by the address and name they
- * give, in the language the order is placed in. Asked again on the same
- * request, it answers what it found the first time.
+ * Each request's checked checkout, worked out once: the guard and the
+ * adapter both ask for it.
+ */
+const admitted = new WeakMap<PayloadRequest, Promise<Admitted>>()
+
+/**
+ * The transaction a priced checkout opens, before the adapter adds its own
+ * fields.
+ */
+export type CheckoutRecord = BuyerRecord &
+  TermsRecord &
+  Pick<
+    Transaction,
+    | 'amount'
+    | 'cart'
+    | 'contactPhone'
+    | 'currency'
+    | 'fulfillmentMethod'
+    | 'items'
+    | 'lines'
+    | 'note'
+    | 'pickupLocation'
+    | 'status'
+  >
+
+/**
+ * Checks what a checkout must give before a payment is opened: who buys, a
+ * delivery that names one of the customer's own addresses, an address given
+ * or a location that offers pickup, a phone for a shipment, and the buyer's
+ * acceptance while the app has terms published, whose version is read here
+ * and never taken from the request. The buyer is the signed-in customer, or
+ * a guest by the address and name they give.
+ *
+ * Throws the refusal as a 400 with its reason; the adapter and the guard in
+ * front of the ecommerce plugin's endpoint both run it, so the customer
+ * reads the reason and the ecommerce plugin's generic 500 is kept for what
+ * nobody foresaw. Asked again on the same request, it returns what it found
+ * the first time.
  */
 export const admitInitiate = ({
   body,
@@ -112,12 +171,7 @@ export const admitInitiate = ({
 }: {
   body: unknown
   req: PayloadRequest
-}): Promise<{
-  buyer: BuyerRecord
-  request: InitiateRequest
-  resolved: ResolvedFulfillment
-  user: null | User
-}> => {
+}): Promise<Admitted> => {
   const known = admitted.get(req)
   if (known) return known
   const admission = admit(body, req)
@@ -125,7 +179,7 @@ export const admitInitiate = ({
   return admission
 }
 
-const admit = async (body: unknown, req: PayloadRequest) => {
+const admit = async (body: unknown, req: PayloadRequest): Promise<Admitted> => {
   // The customer as the plugin reads them: an app with no generated types
   // gets the fallback rather than Payload's untyped user.
   const user = req.user as null | User
@@ -152,7 +206,22 @@ const admit = async (body: unknown, req: PayloadRequest) => {
       'A shipped order needs a contact phone.',
     )
   }
-  return { buyer, request, resolved, user }
+  const published = await storeOptions(req.payload).currentTermsVersion(
+    req.payload,
+  )
+  if (published && !request.acceptedTerms) {
+    throw refuse(
+      400,
+      'store.refusals.termsNeeded',
+      'Accept the terms of use to place the order.',
+    )
+  }
+  const terms: TermsRecord = {
+    termsAcceptedAt: published ? new Date().toISOString() : null,
+    termsAcceptedVersion: published?.version ?? null,
+    termsAcceptedVersionId: published ? String(published.versionId) : null,
+  }
+  return { buyer, request, resolved, terms, user }
 }
 
 /**
@@ -231,6 +300,120 @@ export const pendingTransactionOf = async (
 }
 
 /**
+ * Refuses, under the cart's lock, a checkout of a cart that is already an
+ * order: a page left open in another tab would charge for it again.
+ */
+export const refuseOrderedCart = async (
+  req: PayloadRequest,
+  cartId: string,
+): Promise<void> => {
+  const cart = (await req.payload.findByID({
+    collection: CARTS_SLUG,
+    depth: 0,
+    disableErrors: true,
+    id: cartId,
+    overrideAccess: true,
+    req,
+    select: { purchasedAt: true },
+  })) as null | { purchasedAt?: null | string }
+  if (cart?.purchasedAt) {
+    throw refuse(
+      409,
+      'store.refusals.cartOrdered',
+      'This cart is already an order. Your orders show it.',
+    )
+  }
+}
+
+/**
+ * Prices a checkout and refuses one that cannot be paid: an item with no
+ * price, a parcel no rate carries, nothing to charge, or an item out of
+ * stock where it is collected or shipped from. Both payment adapters ask it,
+ * and add their own fields to the transaction `record` it returns.
+ */
+export const priceCheckout = async ({
+  buyer,
+  cartId,
+  currencyCode,
+  customerId,
+  fulfillment,
+  location,
+  req,
+  request,
+  terms,
+}: {
+  buyer: Admitted['buyer']
+  cartId: string
+  currencyCode: string
+  customerId: null | string
+  fulfillment: Admitted['resolved']['fulfillment']
+  location: Admitted['resolved']['location']
+  req: PayloadRequest
+  request: Admitted['request']
+  terms: Admitted['terms']
+}): Promise<{ priced: CartQuote; record: CheckoutRecord; total: number }> => {
+  const priced = await quoteCart({
+    cartId,
+    couponCode: request.coupon,
+    currencyCode,
+    customerId,
+    fulfillment,
+    locale: request.locale,
+    payload: req.payload,
+    req,
+  })
+  const total = priced.quote.total
+  if (typeof total !== 'number') {
+    throw priced.quote.shipping.available
+      ? refuse(
+          400,
+          'store.refusals.itemUnpriced',
+          'An item in the cart has no price.',
+        )
+      : refuse(
+          400,
+          'store.refusals.cannotShipThere',
+          'The cart cannot be shipped to that address.',
+        )
+  }
+  if (total <= 0) {
+    throw refuse(
+      400,
+      'store.refusals.nothingToCharge',
+      'There is nothing to charge for this order.',
+    )
+  }
+  // Refused here, before a payment, while the refusal is simple; the order
+  // takes its items under their documents' locks when it is placed.
+  if (
+    !(await stockSuffices(
+      req,
+      priced.cart.items ?? [],
+      fulfillment.method === 'pickup' ? (location?.id ?? null) : null,
+    ))
+  ) {
+    throw soldOut()
+  }
+  const record: CheckoutRecord = {
+    amount: total,
+    cart: cartId,
+    contactPhone: request.contactPhone || undefined,
+    currency: currencyCode.toUpperCase() as Transaction['currency'],
+    ...buyer,
+    fulfillmentMethod: fulfillment.method,
+    // What was priced, not the plugin's earlier read of the cart: one
+    // changed in between is recorded as it was charged.
+    items: itemsOf(priced.cart),
+    lines: linesOf({ ...priced.quote, total }, priced.coupon),
+    note: request.note || undefined,
+    pickupLocation: location?.id,
+    status: 'pending',
+    ...terms,
+  }
+  return { priced, record, total }
+}
+
+/**
  * The module's `initiatePayment`: prices the cart exactly as the estimate
  * did (the fulfillment, the coupon, the rules), and opens a Stripe
  * Checkout session for the order's total, not the cart's subtotal, on the
@@ -250,6 +433,7 @@ export const initiateStorePayment =
       buyer,
       request,
       resolved: { address, fulfillment, location },
+      terms,
       user,
     } = await admitInitiate({ body: req.data, req })
     // The cart as the plugin shapes it: an app with no generated types gets
@@ -259,37 +443,21 @@ export const initiateStorePayment =
     const cartId = String(cart.id)
     const customerId = user ? String(user.id) : null
 
-    const priced = await quoteCart({
+    const {
+      priced,
+      record: common,
+      total,
+    } = await priceCheckout({
+      buyer,
       cartId,
-      couponCode: request.coupon,
       currencyCode,
       customerId,
       fulfillment,
-      locale: request.locale,
-      payload: req.payload,
+      location,
       req,
+      request,
+      terms,
     })
-    const total = priced.quote.total
-    if (typeof total !== 'number') {
-      throw priced.quote.shipping.available
-        ? refuse(
-            400,
-            'store.refusals.itemUnpriced',
-            'An item in the cart has no price.',
-          )
-        : refuse(
-            400,
-            'store.refusals.cannotShipThere',
-            'The cart cannot be shipped to that address.',
-          )
-    }
-    if (total <= 0) {
-      throw refuse(
-        400,
-        'store.refusals.nothingToCharge',
-        'There is nothing to charge for this order.',
-      )
-    }
     const locale = isSiteLocale(req.payload, request.locale)
       ? request.locale
       : defaultLocaleOf(req.payload)
@@ -307,6 +475,7 @@ export const initiateStorePayment =
     // for the first and then takes up its pending transaction.
     return withTransaction(req, async () => {
       await lockRow(req, { collection: CARTS_SLUG, id: cartId })
+      await refuseOrderedCart(req, cartId)
       await holdCoupon(req, priced, {
         cartId,
         entered: Boolean(request.coupon?.trim()),
@@ -343,20 +512,9 @@ export const initiateStorePayment =
             })
         : null
       const record = {
-        amount: total,
-        cart: cartId,
-        contactPhone: request.contactPhone || undefined,
-        currency: currencyCode.toUpperCase() as Transaction['currency'],
-        ...buyer,
-        fulfillmentMethod: fulfillment.method,
-        // What was priced, not the plugin's earlier read of the cart: one
-        // changed in between is recorded as it was charged.
-        items: itemsOf(priced.cart),
-        lines: linesOf({ ...priced.quote, total }, priced.coupon),
+        ...common,
         paymentMethod: 'stripe' as const,
-        pickupLocation: location?.id,
         shippingAddress: address ? shippingAddressOf(address) : undefined,
-        status: 'pending' as const,
         stripe: {
           checkoutSessionID: null,
           customerID: stripeCustomerId,
