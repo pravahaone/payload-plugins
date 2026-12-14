@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requestPhoneVerificationEndpoint } from '../src/users/endpoints/request-phone-verification'
+import { answerOf } from './answer'
 
 // The endpoint's own limits, per account: the rows, the gateway and Better
 // Auth are fakes, `payload.kv` a map, and the clock is set by hand.
@@ -58,19 +59,21 @@ const payload = {
   logger: { error: vi.fn() },
 }
 
+/** The answer's status, and a refusal's key and countdown from its data. */
 const ask = async (data: Record<string, unknown>) => {
-  const response = (await requestPhoneVerificationEndpoint.handler({
-    data,
-    payload,
-    user: { id: 'member' },
-  } as never)) as Response
-  return {
-    body: (await response.json()) as {
-      refusal?: { key: string }
-      retryAfterMs?: number
-    },
-    status: response.status,
+  const response = await answerOf(
+    requestPhoneVerificationEndpoint.handler({
+      data,
+      payload,
+      user: { id: 'member' },
+    } as never),
+  )
+  const body = (await response.json()) as {
+    errors?: {
+      data?: { refusal?: { key: string }; retryAfterMs?: number }
+    }[]
   }
+  return { data: body.errors?.[0]?.data, status: response.status }
 }
 
 const start = new Date('2026-10-16T09:00:00.000Z').getTime()
@@ -92,7 +95,7 @@ describe('request-phone-verification', () => {
     for (const data of [{}, { number: '' }, { number: 7 }]) {
       const refused = await ask(data)
       expect(refused.status).toBe(400)
-      expect(refused.body.refusal?.key).toBe('profile.refusals.invalidPhone')
+      expect(refused.data?.refusal?.key).toBe('profile.refusals.invalidPhone')
     }
     expect(store.size).toBe(0)
   })
@@ -100,7 +103,7 @@ describe('request-phone-verification', () => {
   it('refuses a number in a country the site does not text, before counting', async () => {
     const refused = await ask({ number: '+882100000000' })
     expect(refused.status).toBe(400)
-    expect(refused.body.refusal?.key).toBe(
+    expect(refused.data?.refusal?.key).toBe(
       'profile.refusals.phoneCountryNotTexted',
     )
     expect(store.size).toBe(0)
@@ -113,8 +116,8 @@ describe('request-phone-verification', () => {
     at(MINUTE - 1)
     const early = await ask({ number: SECOND })
     expect(early.status).toBe(429)
-    expect(early.body.refusal?.key).toBe('profile.refusals.codeSentRecently')
-    expect(early.body.retryAfterMs).toBe(1)
+    expect(early.data?.refusal?.key).toBe('profile.refusals.codeSentRecently')
+    expect(early.data?.retryAfterMs).toBe(1)
 
     at(MINUTE)
     expect((await ask({ number: SECOND })).status).toBe(200)
@@ -130,8 +133,8 @@ describe('request-phone-verification', () => {
     at(DAILY_CAP * MINUTE)
     const capped = await ask({ number: SECOND })
     expect(capped.status).toBe(429)
-    expect(capped.body.refusal?.key).toBe('profile.refusals.tooManyCodesToday')
-    expect(capped.body.retryAfterMs).toBeUndefined()
+    expect(capped.data?.refusal?.key).toBe('profile.refusals.tooManyCodesToday')
+    expect(capped.data?.retryAfterMs).toBeUndefined()
 
     at(DAY - 1)
     expect((await ask({ number: SECOND })).status).toBe(429)

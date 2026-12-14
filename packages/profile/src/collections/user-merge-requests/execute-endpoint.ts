@@ -1,4 +1,4 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 import { readJsonBody } from '@pravahaone/shared/payload'
@@ -30,18 +30,10 @@ export const executeMergeEndpoint: Endpoint = {
     const id = routeParams?.id as string | undefined
 
     if (!user || !hasAnyPermission(req, 'mergeUsers', 'manageUserRecords')) {
-      return Response.json(
-        { message: 'Only staff may execute a merge.' },
-        { status: 403 },
-      )
+      throw new APIError('Only staff may execute a merge.', 403)
     }
 
-    if (!id) {
-      return Response.json(
-        { message: 'Missing merge request id.' },
-        { status: 400 },
-      )
-    }
+    if (!id) throw new APIError('Missing merge request id.', 400)
 
     const body = await readJsonBody<{
       confirmLoserEmail?: unknown
@@ -58,38 +50,27 @@ export const executeMergeEndpoint: Endpoint = {
         : ''
 
     if (!confirmSurvivorEmail || !confirmLoserEmail) {
-      return Response.json(
-        {
-          message:
-            'Both accounts’ current email addresses must be entered to confirm this merge.',
-        },
-        { status: 400 },
+      throw new APIError(
+        'Both accounts’ current email addresses must be entered to confirm this merge.',
+        400,
       )
     }
 
-    let mergeRequest
-    try {
-      mergeRequest = await payload.findByID({
-        id: String(id),
-        collection: 'user-merge-requests',
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })
-    } catch {
-      return Response.json(
-        { message: 'Merge request not found.' },
-        { status: 404 },
-      )
-    }
+    // Null only where there is no such request; a database fault throws.
+    const mergeRequest = await payload.findByID({
+      id: String(id),
+      collection: 'user-merge-requests',
+      depth: 0,
+      disableErrors: true,
+      overrideAccess: true,
+      req,
+    })
+    if (!mergeRequest) throw new APIError('Merge request not found.', 404)
 
     if (mergeRequest.status !== 'confirmed') {
-      return Response.json(
-        {
-          message:
-            'Both accounts must confirm the merge by email before it can be executed.',
-        },
-        { status: 400 },
+      throw new APIError(
+        'Both accounts must confirm the merge by email before it can be executed.',
+        400,
       )
     }
 
@@ -103,9 +84,9 @@ export const executeMergeEndpoint: Endpoint = {
         : mergeRequest.loser
 
     if (!survivorId || !loserId) {
-      return Response.json(
-        { message: 'This merge request is missing one of its accounts.' },
-        { status: 400 },
+      throw new APIError(
+        'This merge request is missing one of its accounts.',
+        400,
       )
     }
 
@@ -130,12 +111,9 @@ export const executeMergeEndpoint: Endpoint = {
       survivor.email.toLowerCase() !== confirmSurvivorEmail ||
       loser.email.toLowerCase() !== confirmLoserEmail
     ) {
-      return Response.json(
-        {
-          message:
-            'Those addresses do not match the accounts’ current email addresses.',
-        },
-        { status: 400 },
+      throw new APIError(
+        'Those addresses do not match the accounts’ current email addresses.',
+        400,
       )
     }
 
@@ -151,13 +129,16 @@ export const executeMergeEndpoint: Endpoint = {
       // answer: the merge's summary for staff: ids, the loser's email, what moved, and the loser's values where the survivor kept its own
       return Response.json({ ...result, ok: true })
     } catch (error) {
+      // The merge's transaction is already rolled back. Both 500s are public:
+      // staff read which step failed, or the admin panel's retry sentence,
+      // rather than Payload's generic one; the cause is logged here.
       if (error instanceof MergeAbortedError) {
         payload.logger.error(
           { err: error, loserId, survivorId },
           'execute-merge: aborted, nothing kept',
         )
 
-        return Response.json({ message: error.message }, { status: 500 })
+        throw new APIError(error.message, 500, null, true)
       }
 
       payload.logger.error(
@@ -165,9 +146,11 @@ export const executeMergeEndpoint: Endpoint = {
         'execute-merge: unexpected failure',
       )
 
-      return Response.json(
-        { message: 'The merge failed unexpectedly. Try again.' },
-        { status: 500 },
+      throw new APIError(
+        'The merge failed unexpectedly. Try again.',
+        500,
+        null,
+        true,
       )
     }
   },

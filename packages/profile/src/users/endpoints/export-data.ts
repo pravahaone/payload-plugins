@@ -1,6 +1,6 @@
 import type { CollectionSlug, Endpoint } from 'payload'
 
-import { signInRequired } from '@pravahaone/shared/payload'
+import { requireUser } from '@pravahaone/shared/payload'
 
 import {
   sentRecordFields,
@@ -62,8 +62,8 @@ export const exportDataEndpoint: Endpoint = {
   method: 'get',
   path: '/export-data',
   handler: async (req) => {
-    const { payload, user } = req
-    if (!user) return signInRequired('profile.refusals.signInRequired')
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const account = await payload.findByID({
       collection: 'users',

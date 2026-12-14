@@ -3,7 +3,7 @@ import type { Endpoint } from 'payload'
 import {
   hashToken,
   readJsonBody,
-  refusalResponse,
+  refuse,
   throwOnBulkErrors,
 } from '@pravahaone/shared/payload'
 
@@ -35,7 +35,7 @@ export const revertEmailEndpoint: Endpoint = {
     const { payload } = req
 
     const invalid = () =>
-      refusalResponse(
+      refuse(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
@@ -45,7 +45,7 @@ export const revertEmailEndpoint: Endpoint = {
 
     const token = typeof body.token === 'string' ? body.token : ''
 
-    if (!token) return invalid()
+    if (!token) throw invalid()
 
     const tokenHash = hashToken(token)
 
@@ -65,19 +65,19 @@ export const revertEmailEndpoint: Endpoint = {
       (candidate) => candidate.revertTokenHash === tokenHash,
     )
 
-    if (!owner || !row) return invalid()
+    if (!owner || !row) throw invalid()
 
     const expiresAt = row.revertTokenExpiresAt
       ? new Date(row.revertTokenExpiresAt).getTime()
       : 0
 
-    if (!expiresAt || expiresAt < Date.now()) return invalid()
+    if (!expiresAt || expiresAt < Date.now()) throw invalid()
 
     const ownerId = owner.id
 
     // A bearer link never changes a closed, memorialized or erased account.
     if (owner.deletedAt || owner.memorializedAt || owner.erasedAt) {
-      return invalid()
+      throw invalid()
     }
 
     // Already primary again: the token is cleared and nothing else changes.

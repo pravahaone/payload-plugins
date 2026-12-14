@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { removeEmailEndpoint } from '../src/users/endpoints/remove-email'
+import { answerOf } from './answer'
 
 // The stand-in Payload keeps no transaction and locks no row; that the
 // writes take one is the integration suite's to show.
@@ -73,7 +74,7 @@ const makeReq = (
 }
 
 const call = (req: unknown) =>
-  removeEmailEndpoint.handler(req as never) as unknown as Promise<Response>
+  answerOf(removeEmailEndpoint.handler(req as never))
 
 describe('POST /api/users/remove-email', () => {
   beforeEach(() => {
@@ -88,7 +89,9 @@ describe('POST /api/users/remove-email', () => {
 
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({
-      refusal: { key: 'profile.refusals.undoLinkEmailStays' },
+      errors: [
+        { data: { refusal: { key: 'profile.refusals.undoLinkEmailStays' } } },
+      ],
     })
     expect(payload.update).not.toHaveBeenCalled()
   })
@@ -103,7 +106,7 @@ describe('POST /api/users/remove-email', () => {
 
     expect(response.status).toBe(403)
     expect(await response.json()).toMatchObject({
-      refusal: { key: 'profile.refusals.signInAgain' },
+      errors: [{ data: { refusal: { key: 'profile.refusals.signInAgain' } } }],
     })
     expect(payload.update).not.toHaveBeenCalled()
   })
@@ -166,10 +169,16 @@ describe('POST /api/users/remove-email', () => {
 
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({
-      refusal: {
-        key: 'profile.refusals.onlySignInUsesEmail',
-        values: { provider: 'Google' },
-      },
+      errors: [
+        {
+          data: {
+            refusal: {
+              key: 'profile.refusals.onlySignInUsesEmail',
+              values: { provider: 'Google' },
+            },
+          },
+        },
+      ],
     })
     expect(deleteAccount).not.toHaveBeenCalled()
     expect(payload.update).not.toHaveBeenCalled()

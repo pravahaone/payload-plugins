@@ -5,6 +5,8 @@ import { isPasswordCompromised } from 'better-auth/plugins'
 import type { BasePayload } from 'payload'
 
 import { COMMON_PASSWORDS } from './common-passwords'
+import type { AuthDeps } from './database-hooks'
+import { authErrorWording } from './error-language'
 import { hashPassword, needsRehash, verifyPassword } from './password-hash'
 
 /** The routes that set a password, and the body field each takes it in. */
@@ -16,68 +18,106 @@ const SETS_PASSWORD: Readonly<Record<string, 'newPassword' | 'password'>> = {
 }
 
 /**
- * Whether a new password is refused: a common one, or with `breached` one
- * Have I Been Pwned knows. A failed check is passed to `failed` and the
- * password accepted.
+ * How long the breached-password service is given to answer. Better Auth
+ * sets no limit; a check that takes longer has failed.
+ */
+export const PASSWORD_CHECK_TIMEOUT_MS = 5_000
+
+/**
+ * Returns the code a new password is refused with, or undefined when it is
+ * accepted. A common password is refused before any service is asked. With
+ * `breached`, the breached-password service (Have I Been Pwned) is asked
+ * next; a check that fails or passes `PASSWORD_CHECK_TIMEOUT_MS` is passed
+ * to `failed` and refuses the password as `PASSWORD_CHECK_UNAVAILABLE`,
+ * unless `breached` is `'bestEffort'`, which accepts it.
  */
 export const refusesPassword = async (
   password: string,
-  breached: boolean,
+  breached: boolean | 'bestEffort',
   failed: (error: unknown) => void,
-): Promise<boolean> => {
-  if (COMMON_PASSWORDS.has(password.toLowerCase())) return true
-  if (!breached) return false
+): Promise<
+  'PASSWORD_CHECK_UNAVAILABLE' | 'PASSWORD_COMPROMISED' | undefined
+> => {
+  if (COMMON_PASSWORDS.has(password.toLowerCase()))
+    return 'PASSWORD_COMPROMISED'
+  if (!breached) return undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    return await isPasswordCompromised(password)
+    const known = await Promise.race([
+      isPasswordCompromised(password),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `The breached-password service did not answer within ${PASSWORD_CHECK_TIMEOUT_MS} ms`,
+              ),
+            ),
+          PASSWORD_CHECK_TIMEOUT_MS,
+        )
+      }),
+    ])
+    return known ? 'PASSWORD_COMPROMISED' : undefined
   } catch (error) {
     failed(error)
-    return false
+    return breached === 'bestEffort' ? undefined : 'PASSWORD_CHECK_UNAVAILABLE'
+  } finally {
+    clearTimeout(timer)
   }
 }
 
 /**
- * Refuses a common password, and with `breached` one the breached-password
- * service (Have I Been Pwned) knows, wherever a password is set or changed,
- * never at sign-in. The service is sent the first five characters of the
- * password's SHA-1; when it cannot be reached the password is accepted and
- * the failure logged. The refusal is Better Auth's own
- * `PASSWORD_COMPROMISED`, which the sign-in screens show on the field.
+ * Refuses a common password, and with `auth.breachedPasswords` one the
+ * breached-password service (Have I Been Pwned) knows, wherever a password
+ * is set or changed, never at sign-in. The service is sent the first five
+ * characters of the password's SHA-1. A known password is refused as
+ * `PASSWORD_COMPROMISED`, which the sign-in screens show on the field. Each
+ * refusal is worded in the request's language.
+ *
+ * When the service fails or does not answer in time, the failure is logged
+ * and, unless the option is `'bestEffort'`, the request is refused with a
+ * 503 as `PASSWORD_CHECK_UNAVAILABLE`, which asks the person to try again
+ * later: nothing is known to be wrong with the password.
  */
-export const passwordPolicyPlugin = ({
-  breached,
-}: {
-  breached: boolean
-}): BetterAuthPlugin => ({
-  id: 'pravaha-password-policy',
-  hooks: {
-    before: [
-      {
-        matcher: (ctx) => Boolean(ctx.path && ctx.path in SETS_PASSWORD),
-        handler: createAuthMiddleware(async (ctx) => {
-          const field = SETS_PASSWORD[ctx.path ?? '']!
-          const password = (ctx.body as Record<string, unknown> | undefined)?.[
-            field
-          ]
-          if (typeof password !== 'string') return
-          if (
-            await refusesPassword(password, breached, (error) =>
+export const passwordPolicyPlugin = (
+  deps: Pick<AuthDeps, 'getPayload' | 'options'>,
+): BetterAuthPlugin => {
+  const breached = deps.options.auth.breachedPasswords
+  const word = authErrorWording(deps)
+  return {
+    id: 'pravaha-password-policy',
+    hooks: {
+      before: [
+        {
+          matcher: (ctx) => Boolean(ctx.path && ctx.path in SETS_PASSWORD),
+          handler: createAuthMiddleware(async (ctx) => {
+            const field = SETS_PASSWORD[ctx.path ?? '']!
+            const password = (
+              ctx.body as Record<string, unknown> | undefined
+            )?.[field]
+            if (typeof password !== 'string') return
+            const refusal = await refusesPassword(password, breached, (error) =>
               ctx.context.logger.error(
-                'The breached-password check failed; the password was accepted',
+                breached === 'bestEffort'
+                  ? 'The breached-password check failed; the password was accepted'
+                  : 'The breached-password check failed; the password was refused',
                 error,
               ),
             )
-          ) {
-            // Worded by `errorLanguagePlugin` from the code.
-            throw new APIError('BAD_REQUEST', {
-              code: 'PASSWORD_COMPROMISED',
-              message: 'PASSWORD_COMPROMISED',
-            })
-          }
-        }),
-      },
-    ],
-  },
-})
+            if (!refusal) return
+            // server-string: worded in the request's language, with its code
+            throw new APIError(
+              refusal === 'PASSWORD_COMPROMISED'
+                ? 'BAD_REQUEST'
+                : 'SERVICE_UNAVAILABLE',
+              { code: refusal, message: word(refusal, ctx.headers) },
+            )
+          }),
+        },
+      ],
+    },
+  }
+}
 
 /**
  * Returns Better Auth's `emailAndPassword.password`: scrypt at today's cost. A

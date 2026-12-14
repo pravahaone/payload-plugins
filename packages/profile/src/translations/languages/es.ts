@@ -112,7 +112,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     mergeLoserEmailSnapshotDescription:
       'La dirección principal de la cuenta absorbida en el momento de la solicitud: el único rastro duradero de la identidad de esa cuenta una vez eliminada. Consulte el comentario de cabecera de la colección.',
     mergeMemberStartedDescription:
-      'Iniciada por el miembro desde su cuenta, que se conserva. Se ejecuta cuando las dos cuentas confirman, sin un paso del personal.',
+      'Iniciada por el miembro desde su cuenta, que se conserva. Se ejecuta cuando el miembro confirma la fusión desde las dos cuentas, sin un paso del personal.',
     mergeNoteDescription:
       'Contexto opcional del personal registrado al hacer la solicitud (cómo se detectó el duplicado, etc.). Texto libre: se revela en una solicitud de acceso del interesado, con la misma cautela que UserJournal.detail.',
     mergeRequestedByDescription:
@@ -205,12 +205,12 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'panel.merge.couldNotStart': 'No se pudo iniciar la fusión.',
     'panel.merge.discarded': 'Descartado: {{items}}.',
     'panel.merge.emailsSent':
-      'Correos de confirmación enviados a ambas direcciones. No se fusiona nada hasta que ambas confirmen; vea la nueva fila en User Merge Requests.',
+      'Correos de confirmación enviados a ambas direcciones. No se fusiona nada hasta que el miembro confirme la fusión desde las dos cuentas; vea la nueva fila en User Merge Requests.',
     'panel.merge.emailsFailed':
       'Se creó la solicitud de fusión, pero el correo de confirmación no se pudo enviar a: {{sides}}. Revise los registros de correo antes de esperar un clic.',
     'panel.merge.execute': 'Ejecutar la fusión',
     'panel.merge.executeDescription':
-      'Ambas cuentas confirmadas por correo electrónico. Esto es irreversible: la cuenta absorbida se elimina definitivamente al ejecutarse. Escriba la dirección de correo ACTUAL de cada cuenta (no necesariamente la que tenía cuando se creó esta solicitud) para confirmar que se refiere a estas dos cuentas, ahora mismo.',
+      'El miembro confirmó la fusión desde las dos cuentas por correo electrónico. Esto es irreversible: la cuenta absorbida se elimina definitivamente al ejecutarse. Escriba la dirección de correo ACTUAL de cada cuenta (no necesariamente la que tenía cuando se creó esta solicitud) para confirmar que se refiere a estas dos cuentas, ahora mismo.',
     'panel.merge.executeHeading': 'Ejecutar esta fusión',
     'panel.merge.failed': 'La fusión falló. Inténtelo de nuevo.',
     'panel.merge.inProgress':
@@ -228,7 +228,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'panel.merge.repointed': 'Reasignado: {{items}}.',
     'panel.merge.start': 'Iniciar la fusión',
     'panel.merge.startDescription':
-      'Esta cuenta se conserva. Introduzca el correo de la OTRA cuenta (la duplicada): no se fusiona nada hasta que ambas direcciones lo confirmen por correo electrónico y un miembro del personal la ejecute después.',
+      'Esta cuenta se conserva. Introduzca el correo de la OTRA cuenta (la duplicada): no se fusiona nada hasta que el miembro confirme la fusión desde las dos cuentas por correo electrónico y un miembro del personal la ejecute después.',
     'panel.merge.startHeading': 'Fusionar una cuenta duplicada con esta',
     'panel.merge.starting': 'Iniciando…',
     'panel.merge.survivorEmailPlaceholder':

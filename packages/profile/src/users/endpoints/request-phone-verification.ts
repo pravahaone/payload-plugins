@@ -10,8 +10,8 @@ import { smsConfigured } from '@pravahaone/payload-messaging/server'
 import {
   lockRow,
   readJsonBody,
-  refusalResponse,
-  signInRequired,
+  refuse,
+  requireUser,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
@@ -22,6 +22,7 @@ import {
   textsReach,
   updatePhoneRows,
 } from '../../account/phones'
+import { withData } from '../../account/refusals'
 import { authOf } from '../../auth/instance'
 
 /**
@@ -111,11 +112,8 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
   method: 'post',
   path: '/request-phone-verification',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ number?: unknown }>(req)
 
@@ -125,7 +123,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
         : undefined
 
     if (!number) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.invalidPhone',
         'That is not a valid phone number.',
@@ -135,7 +133,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
     // Only to the countries the app texts: a premium number abroad costs
     // the app whatever its carrier charges.
     if (!textsReach(number, payload)) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.phoneCountryNotTexted',
         'This site does not send text messages to numbers in that country.',
@@ -146,7 +144,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
     const row = rows.find((candidate) => candidate.number === number)
 
     if (!row) {
-      return refusalResponse(
+      throw refuse(
         404,
         'profile.refusals.notYourNumber',
         'That number is not on your account.',
@@ -161,7 +159,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
     // `sendSms` throws, and the person is told the channel is not
     // set up instead of that a code is on its way.
     if (!smsConfigured(payload)) {
-      return refusalResponse(
+      throw refuse(
         503,
         'profile.refusals.textsNotSetUp',
         'Text messages are not set up on this site yet, so phone numbers cannot be verified here.',
@@ -170,16 +168,18 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
 
     const limited = await takeText(req, user.id, true)
     if (limited?.retryAfterMs !== undefined) {
-      return refusalResponse(
-        429,
-        'profile.refusals.codeSentRecently',
-        'A code was sent recently. Wait a minute before asking for another.',
-        { extra: { retryAfterMs: limited.retryAfterMs } },
+      throw withData(
+        refuse(
+          429,
+          'profile.refusals.codeSentRecently',
+          'A code was sent recently. Wait a minute before asking for another.',
+        ),
+        { retryAfterMs: limited.retryAfterMs },
       )
     }
     // No `retryAfterMs`: the page counts that down as a cooldown.
     if (limited) {
-      return refusalResponse(
+      throw refuse(
         429,
         'profile.refusals.tooManyCodesToday',
         'Too many codes were sent today. Try again tomorrow.',
@@ -209,7 +209,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
         'request-phone-verification: sendPhoneNumberOTP failed',
       )
 
-      return refusalResponse(
+      throw refuse(
         502,
         'profile.refusals.codeNotSent',
         'Could not send a code right now. Try again in a minute.',

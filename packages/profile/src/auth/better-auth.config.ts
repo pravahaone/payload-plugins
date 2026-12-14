@@ -59,6 +59,7 @@ import {
 } from './two-factor-changes'
 import { twoFactorResetPlugin } from './two-factor-reset'
 import { sendVerificationMail } from './verification-mail'
+import { whichAddressPlugin } from './which-address'
 
 /**
  * Returns the language a user record names, which Better Auth passes because
@@ -140,7 +141,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   // A passkey needs no second step, so it proves its PIN or fingerprint too.
   passkey({ authenticatorSelection: { userVerification: 'required' } }),
   enrollmentGuardPlugin(),
-  passwordPolicyPlugin({ breached: deps.options.auth.breachedPasswords }),
+  passwordPolicyPlugin(deps),
   recentSignInPlugin(),
   errorLanguagePlugin(deps),
 
@@ -200,6 +201,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   secondStepPlugin(deps.getPayload),
   twoFactorChangesPlugin(deps.getPayload),
   twoFactorResetPlugin(deps.getPayload),
+  whichAddressPlugin(deps.getPayload),
 
   // Registered for its code only: every route it adds is in `disabledPaths`,
   // and the phone endpoints call it on the server.
@@ -268,25 +270,28 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   newDeviceNoticePlugin({ getPayload: deps.getPayload }),
 ]
 
-/**
- * The plugins, with the site's captcha where it passes one; without it the
- * boot report warns that sign-up is open.
- */
+/** Returns the Better Auth plugins, with the app's captcha where it has one. */
 const buildPlugins = (deps: AuthDeps) => [
   ...alwaysOnPlugins(deps),
   ...(deps.options.captcha ? [signUpCaptcha(deps.options.captcha)] : []),
 ]
 
 /**
- * Better Auth's captcha on sign-up only, by default: the adapter's admin
- * login view sends no token, so sign-in and reset are held by `rateLimit`
- * instead. A link request is a sign-up when it carries the terms tick; one
- * without it signs in, and sends no token.
+ * Returns Better Auth's captcha plugin, on sign-up and on "which address did I
+ * use?" by default: the adapter's admin login view sends no token, so sign-in
+ * and reset are held by `rateLimit` instead. A link request is a sign-up when
+ * it carries the terms checkbox; one without it signs in, and sends no token.
+ * `/which-address` is held whatever `endpoints` the app lists: it mails an
+ * address it is given, and no staff screen calls it.
  */
 export const signUpCaptcha = (options: CaptchaOptions) => {
+  const endpoints = options.endpoints ?? [
+    '/sign-up/email',
+    '/sign-in/magic-link',
+  ]
   const plugin = captcha({
-    endpoints: ['/sign-up/email', '/sign-in/magic-link'],
     ...options,
+    endpoints: [...new Set([...endpoints, '/which-address'])],
   })
   return {
     ...plugin,
@@ -304,9 +309,10 @@ export const signUpCaptcha = (options: CaptchaOptions) => {
 }
 
 /**
- * The Better Auth options, bound to the site. Callbacks reach Payload
- * through `getPayload`, so the same shape serves schema derivation before
- * Payload exists (with a getter that throws) and the live instance after.
+ * Returns the Better Auth options, bound to the app's Payload. Callbacks reach
+ * Payload through `getPayload`, so the same shape serves schema derivation
+ * before Payload exists (with a getter that throws) and the live instance
+ * after.
  */
 const createBetterAuthOptions = (deps: AuthDeps) => {
   const { getPayload } = deps
@@ -328,6 +334,7 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
     advanced: {
       // The literal `false`: the database makes every id, Payload's uuidv7.
       database: { generateId: false },
+      ipAddress: deps.options.auth.ipAddress,
     },
     baseURL,
     ...(deps.options.auth.secret ? { secret: deps.options.auth.secret } : {}),
@@ -415,6 +422,8 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
         '/two-factor/send-otp': { max: 5, window: 60 },
         // Each one mails a link.
         '/two-factor/reset': { max: 5, window: 600 },
+        // Each one can mail an address the caller names.
+        '/which-address': { max: 5, window: 600 },
         // A profile save: Better Auth keeps one counter per address and
         // path.
         '/update-user': { max: 5, window: 3600 },

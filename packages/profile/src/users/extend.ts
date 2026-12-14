@@ -15,8 +15,9 @@ import {
   type GenderOption,
 } from '@pravahaone/payload-fields/gender'
 import type { HonorificOption } from '@pravahaone/payload-fields/name'
+import { staffOnlyAuthorship } from '@pravahaone/shared/payload'
 
-import { manageCredentialsFieldLevel } from '../access'
+import { manageCredentialsFieldLevel, readUsersFieldLevel } from '../access'
 import { queueRecordClaims } from '../account/claim-records'
 import { hasStrongSecondStep } from '../auth/second-step'
 import { sessionStrategy } from '../auth/session-strategy'
@@ -67,7 +68,6 @@ import { requestPhoneVerificationEndpoint } from './endpoints/request-phone-veri
 import { resendVerificationEndpoint } from './endpoints/resend-verification'
 import { revertEmailEndpoint } from './endpoints/revert-email'
 import { verifyPhoneEndpoint } from './endpoints/verify-phone'
-import { whichAddressEndpoint } from './endpoints/which-address'
 import { composeName } from './hooks/compose-name'
 import { deleteAuthRecords } from './hooks/delete-auth-records'
 import { enforceMinorRestriction } from './hooks/enforce-minor-restriction'
@@ -273,9 +273,7 @@ export const usersExtension =
         cancelRelationshipInvitationEndpoint,
         previewRelationshipInvitationEndpoint,
         answerRelationshipInvitationEndpoint,
-        // Duplicate accounts: which address has one (no session, the same
-        // answer for every address), and a merge the member starts.
-        whichAddressEndpoint,
+        // Duplicate accounts: a merge the member starts.
         requestOwnMergeEndpoint,
         // The member's own data, as one file.
         exportDataEndpoint,
@@ -673,32 +671,38 @@ export const usersExtension =
       if (collection.slug !== USERS_SLUG) return collection
       const named = new Set(collection.fields.flatMap((f) => nameOf(f) ?? []))
       const appAuth = typeof collection.auth === 'object' ? collection.auth : {}
-      return {
-        ...collection,
-        // The site's auth settings stand; Better Auth's session signs in,
-        // from the site's origins, ahead of any strategy the site adds, and
-        // Payload's password sign-in is off.
-        auth: {
-          ...appAuth,
-          disableLocalStrategy: true,
-          strategies: [sessionStrategy(), ...(appAuth.strategies ?? [])],
-        },
-        endpoints: [
-          ...(collection.endpoints || []),
-          ...(account.endpoints || []),
-        ],
-        fields: [
-          ...collection.fields.map(
-            (field) => replacing.get(nameOf(field) ?? '') ?? field,
+      // Who made or changed an account is for whoever reads people.
+      return staffOnlyAuthorship(
+        {
+          ...collection,
+          // The app's auth settings stand; Better Auth's session signs in,
+          // from the app's origins, ahead of any strategy the app adds, and
+          // Payload's password sign-in is off.
+          auth: {
+            ...appAuth,
+            disableLocalStrategy: true,
+            strategies: [sessionStrategy(), ...(appAuth.strategies ?? [])],
+          },
+          endpoints: [
+            ...(collection.endpoints || []),
+            ...(account.endpoints || []),
+          ],
+          fields: [
+            ...collection.fields.map(
+              (field) => replacing.get(nameOf(field) ?? '') ?? field,
+            ),
+            ...account.fields.filter(
+              (field) => !named.has(nameOf(field) ?? ''),
+            ),
+          ],
+          hooks: deepMergeWithCombinedArrays(
+            collection.hooks ?? {},
+            account.hooks ?? {},
           ),
-          ...account.fields.filter((field) => !named.has(nameOf(field) ?? '')),
-        ],
-        hooks: deepMergeWithCombinedArrays(
-          collection.hooks ?? {},
-          account.hooks ?? {},
-        ),
-        trash: account.trash,
-      }
+          trash: account.trash,
+        },
+        readUsersFieldLevel,
+      )
     })
     const users = config.collections.find(({ slug }) => slug === USERS_SLUG)
     if (users) addUserPreferences(users, preferenceFields(locales))

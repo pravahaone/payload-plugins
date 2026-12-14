@@ -1,10 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import {
-  readJsonBody,
-  refusalResponse,
-  signInRequired,
-} from '@pravahaone/shared/payload'
+import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
 
 import {
   findPhoneOwner,
@@ -41,11 +37,8 @@ export const verifyPhoneEndpoint: Endpoint = {
   method: 'post',
   path: '/verify-phone',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ code?: unknown; number?: unknown }>(req)
 
@@ -56,7 +49,7 @@ export const verifyPhoneEndpoint: Endpoint = {
     const code = typeof body.code === 'string' ? body.code.trim() : ''
 
     if (!number || !code) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.numberAndCodeNeeded',
         'Enter the number and the code you received.',
@@ -67,7 +60,7 @@ export const verifyPhoneEndpoint: Endpoint = {
     const row = rows.find((candidate) => candidate.number === number)
 
     if (!row) {
-      return refusalResponse(
+      throw refuse(
         404,
         'profile.refusals.notYourNumber',
         'That number is not on your account.',
@@ -85,7 +78,7 @@ export const verifyPhoneEndpoint: Endpoint = {
         body: { code, phoneNumber: number },
       })
     } catch {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.codeInvalidOrExpired',
         'That code is not valid or has expired.',
@@ -94,7 +87,7 @@ export const verifyPhoneEndpoint: Endpoint = {
 
     const holder = await findPhoneOwner({ number, payload, req })
     if (holder?.row.verified && String(holder.owner.id) !== String(user.id)) {
-      return refusalResponse(
+      throw refuse(
         409,
         'profile.refusals.phoneVerifiedElsewhere',
         'That number is already verified on another account. If it is yours, contact us.',

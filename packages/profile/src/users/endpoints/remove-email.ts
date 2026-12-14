@@ -1,11 +1,7 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
-import {
-  readJsonBody,
-  refusalResponse,
-  signInRequired,
-} from '@pravahaone/shared/payload'
+import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
 
 import { stepUp } from '../../account/step-up'
 import { listEmailRows, updateEmailRows } from '../../account/user-emails'
@@ -29,11 +25,8 @@ export const removeEmailEndpoint: Endpoint = {
   method: 'post',
   path: '/remove-email',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ address?: unknown }>(req)
 
@@ -42,14 +35,14 @@ export const removeEmailEndpoint: Endpoint = {
 
     if (!address) {
       // server-string: a request no page sends
-      return Response.json({ message: 'Missing address.' }, { status: 400 })
+      throw new APIError('Missing address.', 400)
     }
 
     const rows = await listEmailRows({ payload, req, userId: user.id })
     const row = rows.find((candidate) => candidate.address === address)
 
     if (!row) {
-      return refusalResponse(
+      throw refuse(
         404,
         'profile.refusals.notYourEmail',
         'That address is not on your account.',
@@ -57,7 +50,7 @@ export const removeEmailEndpoint: Endpoint = {
     }
 
     if (row.isPrimary) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.primaryEmailStays',
         'That is your primary address - make a different address primary before removing it.',
@@ -69,7 +62,7 @@ export const removeEmailEndpoint: Endpoint = {
       row.revertTokenExpiresAt &&
       new Date(row.revertTokenExpiresAt).getTime() >= Date.now()
     ) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.undoLinkEmailStays',
         'A link to undo a recent email change was sent to that address - it stays on the account until that link expires.',
@@ -87,17 +80,16 @@ export const removeEmailEndpoint: Endpoint = {
 
     // Better Auth's own test of a last connection (`unlinkAccount`).
     if (provider && accounts.length === 1) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.onlySignInUsesEmail',
         `${provider} sign-in uses this address, and it is your only way to sign in besides an emailed link. Add a password first, then remove this address.`,
-        { values: { provider } },
+        { provider },
       )
     }
 
     // An address is a way in, and the way an undo or a reset arrives.
-    const refused = await stepUp(req)
-    if (refused) return refused
+    await stepUp(req)
 
     // The link first, by its own write: Better Auth's rows join no Payload
     // transaction, and the address gone with its link left would be the

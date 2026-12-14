@@ -19,8 +19,13 @@ const ownOrIdentity: Access = ({ req }) => {
 /**
  * A member's request to add an address, one row each, held until the mailed
  * token redeems it into `users.emails` or it is cancelled or expires. Only
- * the add-email endpoints write here, with `overrideAccess`, after the claim
- * guard; the owner may read a row to see a request is pending.
+ * the add-email endpoints write here, with `overrideAccess`; the owner may
+ * read a row to see a request is pending.
+ *
+ * An address another account holds gets a row too, so the owner's list
+ * says nothing about who holds it. Its `tokenHash` is the hash of a token
+ * that was never sent, and redeeming checks the claim again, so that row
+ * never adds the address.
  */
 export const PendingEmailLinks: CollectionConfig = {
   slug: 'pending-email-links',

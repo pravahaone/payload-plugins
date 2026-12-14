@@ -12,7 +12,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import type {
   ProfileTranslationKeys,
@@ -64,19 +64,22 @@ export function StartMergeButton() {
       )
       const data = (await response.json().catch(() => ({}))) as {
         failedSides?: string[]
-        message?: string
         ok?: boolean
       }
+      // A refusal is Payload's error body; the server's sentence is staff's.
+      const refused = response.ok
+        ? undefined
+        : parseErrorResponse({ body: data }).nonFieldErrors[0]?.message
 
       if (response.status === 409) {
         setState('idle')
-        toast.error(data.message ?? t('profile:panel.merge.inProgress'))
+        toast.error(refused || t('profile:panel.merge.inProgress'))
         return
       }
 
       if (!response.ok || !data.ok) {
         setState('idle')
-        toast.error(data.message ?? t('profile:panel.merge.couldNotStart'))
+        toast.error(refused || t('profile:panel.merge.couldNotStart'))
         return
       }
 

@@ -13,7 +13,7 @@ import {
   useTranslation,
 } from '@payloadcms/ui'
 import { requests } from '@payloadcms/ui/shared'
-import { formatAdminURL } from 'payload/shared'
+import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import type {
   ProfileTranslationKeys,
@@ -86,14 +86,19 @@ export function ExecuteMergePanel() {
       })
       const data = (await response.json().catch(() => ({}))) as {
         discarded?: string[]
-        message?: string
         ok?: boolean
         repointed?: string[]
       }
 
       if (!response.ok || !data.ok) {
         setExecuteState('idle')
-        toast.error(data.message ?? t('profile:panel.merge.failed'))
+        // A refusal is Payload's error body; the server's sentence is staff's.
+        toast.error(
+          (response.ok
+            ? undefined
+            : parseErrorResponse({ body: data }).nonFieldErrors[0]?.message) ||
+            t('profile:panel.merge.failed'),
+        )
         return
       }
 

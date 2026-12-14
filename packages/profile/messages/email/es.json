@@ -271,32 +271,32 @@
     },
     "mergeSurvivor": {
       "subject": "Confirme la fusión de sus cuentas",
-      "preview": "Un miembro del personal empezó a fusionar esta cuenta con {other}.",
+      "preview": "Hemos empezado a fusionar esta cuenta en {site} con {other}.",
       "heading": "Confirme la fusión de sus cuentas",
       "body": [
-        "Un miembro del personal de {site} empezó a fusionar esta cuenta con {other}.",
-        "Su cuenta, esta, se conservaría, y todo lo de {other} pasaría a ella.",
-        "Esto solo ocurre cuando ambas cuentas confirman; nada cambia hasta entonces, y el personal revisa la fusión después. Si es usted y quiere continuar, confirme aquí:"
+        "Hemos empezado a fusionar esta cuenta en {site} con {other}.",
+        "Cuando la fusión se complete, esta será su única cuenta activa. Su otra cuenta, {other}, se fusionará con esta, y sus registros y actividades pasarán de esa cuenta a esta.",
+        "Las cuentas se fusionarán solo después de que usted haya confirmado desde las dos y nosotros hayamos revisado la fusión. Si las dos cuentas son suyas y quiere la fusión, por favor confírmela aquí:"
       ],
       "button": "Confirmar la fusión",
       "after": [
         "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
-        "Si no esperaba esto, puede ignorar este mensaje; no ocurre nada a menos que ambas cuentas confirmen."
+        "Si no esperaba esto, por favor ignore este mensaje. Las cuentas no se fusionarán a menos que se confirme la fusión desde las dos."
       ]
     },
     "mergeLoser": {
       "subject": "Confirme la fusión de sus cuentas",
-      "preview": "Un miembro del personal empezó a fusionar esta cuenta con {other}.",
+      "preview": "Hemos empezado a fusionar esta cuenta en {site} con {other}.",
       "heading": "Confirme la fusión de sus cuentas",
       "body": [
-        "Un miembro del personal de {site} empezó a fusionar esta cuenta con {other}.",
-        "Esta cuenta se cerraría, y todo lo que contiene pasaría a su otra cuenta, {other}.",
-        "Esto solo ocurre cuando ambas cuentas confirman; nada cambia hasta entonces, y el personal revisa la fusión después. Si es usted y quiere continuar, confirme aquí:"
+        "Hemos empezado a fusionar esta cuenta en {site} con {other}.",
+        "Cuando la fusión se complete, {other} será su única cuenta activa. Esta cuenta se fusionará con esa, y sus registros y actividades pasarán de esta cuenta a esa. Después, esta cuenta se eliminará.",
+        "Las cuentas se fusionarán solo después de que usted haya confirmado desde las dos y nosotros hayamos revisado la fusión. Si las dos cuentas son suyas y quiere la fusión, por favor confírmela aquí:"
       ],
       "button": "Confirmar la fusión",
       "after": [
         "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
-        "Si no esperaba esto, puede ignorar este mensaje; no ocurre nada a menos que ambas cuentas confirmen."
+        "Si no esperaba esto, por favor ignore este mensaje. Las cuentas no se fusionarán a menos que se confirme la fusión desde las dos."
       ]
     },
     "relationshipInvite": {
@@ -358,29 +358,29 @@
       "preview": "Usted pidió unir {other} a esta cuenta en {site}.",
       "heading": "Confirme la unión de sus cuentas",
       "body": [
-        "Con la sesión iniciada en esta cuenta de {site}, usted pidió unir a ella su otra cuenta, {other}.",
-        "Esta cuenta se conservaría, y todo lo de {other} pasaría a ella. Después {other} se cerraría, y su dirección quedaría en esta cuenta como dirección añadida.",
-        "Esto ocurre en cuanto las dos cuentas confirmen. Confirme aquí:"
+        "Usted pidió unir esta cuenta con {other}. Si {other} pertenece a una cuenta que se puede unir, también hemos enviado un enlace a esa dirección. Las cuentas se unirán cuando usted haya confirmado desde las dos.",
+        "Cuando la unión se complete, esta será su única cuenta activa. Su otra cuenta, {other}, se unirá a esta, y sus registros y actividades pasarán de esa cuenta a esta. La dirección de correo de esa cuenta quedará en esta cuenta como dirección añadida.",
+        "Por favor, confirme la unión aquí:"
       ],
       "button": "Confirmar la unión",
       "after": [
-        "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
-        "Si usted no lo pidió, no haga nada; no ocurre nada a menos que las dos cuentas confirmen. Después cambie su contraseña, porque puede que alguien haya iniciado sesión en su cuenta."
+        "Este enlace funciona durante 48 horas.",
+        "Si usted no lo pidió, por favor no haga nada. Las cuentas no se unirán a menos que se confirme la unión desde las dos. Por favor, cambie también su contraseña, porque puede que otra persona haya iniciado sesión en su cuenta."
       ]
     },
     "mergeLoserMember": {
       "subject": "Confirme la unión de sus cuentas",
-      "preview": "Se pidió unir esta cuenta a {other} en {site}.",
+      "preview": "Alguien con la sesión iniciada en la cuenta {other} en {site} ha pedido unir esta cuenta a esa.",
       "heading": "Confirme la unión de sus cuentas",
       "body": [
-        "La cuenta {other} en {site} pidió unir esta cuenta a ella, indicando que las dos son suyas.",
-        "Esta cuenta se cerraría, y todo lo que contiene, incluida esta dirección, pasaría a {other}.",
-        "Esto ocurre en cuanto las dos cuentas confirmen. Si {other} también es suya y lo desea, confirme aquí:"
+        "Alguien con la sesión iniciada en la cuenta {other} en {site} ha pedido unir esta cuenta a esa, y ha indicado que las dos cuentas son suyas.",
+        "Cuando la unión se complete, {other} será la única cuenta activa. Esta cuenta se unirá a esa, y sus registros y actividades, junto con esta dirección de correo, pasarán a esa cuenta. Después, esta cuenta se eliminará.",
+        "Si {other} también es su cuenta y usted quiere la unión, por favor confírmela aquí:"
       ],
       "button": "Confirmar la unión",
       "after": [
         "Este enlace funciona durante 48 horas. Después, o una vez usado, deja de funcionar.",
-        "Si {other} no es suya, no haga nada; no ocurre nada a menos que las dos cuentas confirmen."
+        "Si {other} no es su cuenta, por favor no haga nada. Las cuentas no se unirán a menos que se confirme la unión desde las dos."
       ]
     },
     "accountHere": {

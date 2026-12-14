@@ -1,11 +1,7 @@
 import type { Endpoint } from 'payload'
 
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import {
-  readJsonBody,
-  refusalResponse,
-  signInRequired,
-} from '@pravahaone/shared/payload'
+import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
 
 import {
   clearAccountDeletionRequest,
@@ -13,6 +9,7 @@ import {
   sendAccountDeletionConfirmationEmail,
 } from '../../account/account-deletion'
 import { undoLinkLive } from '../../account/email-change-revert'
+import { shown } from '../../account/refusals'
 import {
   checkSecondStepCode,
   passStepUp,
@@ -36,26 +33,22 @@ export const requestAccountDeletionEndpoint: Endpoint = {
   method: 'post',
   path: '/request-account-deletion',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<Record<string, unknown>>(req)
     const password = typeof body.password === 'string' ? body.password : ''
 
     // Closing would end the undo link the old address holds.
     if (undoLinkLive(await listEmailRows({ payload, req, userId: user.id }))) {
-      return refusalResponse(
+      throw refuse(
         409,
         'profile.refusals.undoLinkHoldsClosing',
         'A link to undo a recent email address change is still live. The account can be closed once it expires.',
       )
     }
 
-    const refused = await stepUp(req, { password })
-    if (refused) return refused
+    await stepUp(req, { password })
 
     // `twoFactorEnabled` is a Better Auth core field appended to `users` and
     // not always reflected in the generated Payload type.
@@ -69,15 +62,15 @@ export const requestAccountDeletionEndpoint: Endpoint = {
         headers: req.headers,
       })
       if (codeRefused === 'codeNeeded') {
-        return refusalResponse(
+        throw refuse(
           400,
           'profile.refusals.secondFactorNeeded',
           'Enter a code from your second-factor method to confirm this.',
         )
       }
-      if (codeRefused === 'locked') return tooManyTries()
+      if (codeRefused === 'locked') throw tooManyTries()
       if (codeRefused) {
-        return refusalResponse(
+        throw refuse(
           400,
           'profile.refusals.codeRejected',
           'That code was not accepted.',
@@ -87,10 +80,12 @@ export const requestAccountDeletionEndpoint: Endpoint = {
     await passStepUp(payload, user.id)
 
     if (typeof user.email !== 'string' || !user.email) {
-      return refusalResponse(
-        500,
-        'profile.refusals.confirmationNotSent',
-        'Could not send a confirmation email.',
+      throw shown(
+        refuse(
+          500,
+          'profile.refusals.confirmationNotSent',
+          'Could not send a confirmation email.',
+        ),
       )
     }
 
@@ -128,10 +123,12 @@ export const requestAccountDeletionEndpoint: Endpoint = {
         }
       }
 
-      return refusalResponse(
-        500,
-        'profile.refusals.confirmationNotSent',
-        'Could not send a confirmation email. Try again.',
+      throw shown(
+        refuse(
+          500,
+          'profile.refusals.confirmationNotSent',
+          'Could not send a confirmation email. Try again.',
+        ),
       )
     }
 

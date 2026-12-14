@@ -11,6 +11,7 @@ import { messagingOptions } from '@pravahaone/payload-messaging/server'
 import config from '../../dev/payload.config'
 import { authOf, describeTwoFactorReset } from '../../src/auth'
 import { profileOptions, type ResolvedProfileOptions } from '../../src/options'
+import { answerOf } from '../answer'
 
 /**
  * Signing in and two-step verification against a real database: which
@@ -984,7 +985,7 @@ describe('phone verification', () => {
           data: { number: '+13125550199' },
           user: { collection: 'users', id },
         })
-        return ((await endpoint.handler(req)) as Response).status
+        return (await answerOf(endpoint.handler(req))).status
       }
       const statuses = await Promise.all([ask(), ask(), ask(), ask(), ask()])
       expect(statuses.filter((status) => status === 200)).toHaveLength(1)
@@ -1025,12 +1026,240 @@ describe('closing an account with two-step on', () => {
         headers: new Headers({ cookie: session }),
         user: { ...person, collection: 'users', twoFactorEnabled: true },
       })
-      return ((await endpoint.handler(req)) as Response).status
+      return (await answerOf(endpoint.handler(req))).status
     }
     for (let wrong = 0; wrong < 5; wrong += 1) {
       expect(await close()).toBe(400)
     }
     expect(await close()).toBe(429)
+  })
+})
+
+describe('a right answer sent at once with eight wrong ones', () => {
+  const TIMED = '429 with the time left'
+  type Check = (args: {
+    body: { code?: string; password?: string }
+  }) => Promise<unknown>
+
+  /**
+   * Sends one right answer and eight wrong ones at once, and gives the
+   * answers, the wrong ones sorted. The wrong ones are checked only once
+   * the right one has reached its check, and the right one's check ends only
+   * once the wrong ones have answered: the right one has read the lock
+   * before any wrong one is counted, and its check ends after the lock.
+   */
+  const burst = async (
+    check: 'verifyPassword' | 'verifyTOTP',
+    right: () => string,
+    send: (answer: string) => Promise<string>,
+  ): Promise<{ right: string; wrong: string[] }> => {
+    const api = authOf(payload).api as unknown as Record<string, Check>
+    const original = api[check]!
+    const answer = right()
+    const wrongAnswer = answer === '000000' ? '111111' : '000000'
+    let reached = () => {}
+    const rightReached = new Promise<void>((resolve) => {
+      reached = resolve
+    })
+    let answered = () => {}
+    const wrongAnswered = new Promise<void>((resolve) => {
+      answered = resolve
+    })
+    api[check] = async (args) => {
+      if ((args.body.code ?? args.body.password) === answer) {
+        reached()
+        await wrongAnswered
+      } else {
+        await rightReached
+      }
+      return original(args)
+    }
+    try {
+      const rightStatus = send(answer)
+      const wrong = await Promise.all(
+        Array.from({ length: 8 }, () => send(wrongAnswer)),
+      )
+      answered()
+      return { right: await rightStatus, wrong: wrong.sort() }
+    } finally {
+      api[check] = original
+    }
+  }
+
+  /** Five wrong answers are counted; those past them find the lock. */
+  const COUNTED_THEN_LOCKED = [
+    '400',
+    '400',
+    '400',
+    '400',
+    '400',
+    '429',
+    '429',
+    '429',
+  ]
+
+  /** The same, where each 429 says how long the lock has left. */
+  const COUNTED_THEN_TIMED = COUNTED_THEN_LOCKED.map((status) =>
+    status === '429' ? TIMED : status,
+  )
+
+  /** The status alone of each answer. */
+  const statusesOf = (answers: string[]) =>
+    answers.map((answer) => answer.slice(0, 3))
+
+  /**
+   * Sends a request to close the account, and gives its status, and whether
+   * a 429 says how long the lock has left.
+   */
+  const closing =
+    (id: number | string, cookie: string, body: Record<string, unknown>) =>
+    async (answer: string): Promise<string> => {
+      const endpoint = (payload.collections.users!.config.endpoints || []).find(
+        (candidate) => candidate.path === '/request-account-deletion',
+      )!
+      const person = await payload.findByID({
+        collection: 'users',
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })
+      const req = await createPayloadRequest({ payload })
+      Object.assign(req, {
+        data: { ...body, [body.method ? 'code' : 'password']: answer },
+        headers: new Headers({ cookie }),
+        user: { ...person, collection: 'users' },
+      })
+      const response = await answerOf(endpoint.handler(req))
+      if (response.status !== 429) return String(response.status)
+      const { errors } = (await response.json()) as {
+        errors: { data?: { retryAfterMs?: number } }[]
+      }
+      return errors[0]?.data?.retryAfterMs === undefined ? '429' : TIMED
+    }
+
+  /** Asks to turn two-step off on the server, past the per-address limit. */
+  const turningOff =
+    (cookie: string, body: Record<string, unknown>) =>
+    (answer: string): Promise<string> =>
+      authOf(payload)
+        .api.disableTwoFactor({
+          body: {
+            ...body,
+            [body.method ? 'code' : 'password']: answer,
+          } as never,
+          headers: new Headers({ cookie }),
+        })
+        .then(
+          () => '200',
+          (error: { statusCode?: number }) => String(error.statusCode ?? 500),
+        )
+
+  /** Whether two-step is still on for the account. */
+  const stillOn = async (id: number | string) =>
+    (
+      (await payload.findByID({
+        collection: 'users',
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })) as { twoFactorEnabled?: boolean }
+    ).twoFactorEnabled
+
+  it('is refused for a code to close the account, once the wrong ones have locked it', async () => {
+    const { cookie: signedIn, id } = await member('code-burst')
+    const { cookie, uri } = await addApp(signedIn)
+
+    const statuses = await burst(
+      'verifyTOTP',
+      () => totpCode(uri),
+      closing(id, cookie, { method: 'totp', password: PASSWORD }),
+    )
+
+    // The wrong ones still hashing the password when the right one reached
+    // its code may find the lock at the password, with its time left.
+    expect(statusesOf(statuses.wrong)).toEqual(COUNTED_THEN_LOCKED)
+    expect(statuses.right).toBe('429')
+  })
+
+  it('is refused for a password to close the account, once the wrong ones have locked it', async () => {
+    const { cookie, id } = await member('password-burst')
+
+    const statuses = await burst(
+      'verifyPassword',
+      () => PASSWORD,
+      closing(id, cookie, {}),
+    )
+
+    // Alike to the last detail, so the refusal does not tell the right one.
+    expect(statuses.wrong).toEqual(COUNTED_THEN_TIMED)
+    expect(statuses.right).toBe(TIMED)
+  })
+
+  it('is refused for a password to close the account, after a lock that has run out', async () => {
+    const { cookie, id } = await member('lapsed-burst')
+    await payload.db.updateOne({
+      collection: 'users',
+      data: {
+        stepUpAttempts: 5,
+        stepUpLockUntil: new Date(Date.now() - 1000).toISOString(),
+      },
+      where: { id: { equals: id } },
+    })
+    // A slow read of the lock, so the wrong ones overlap on any machine:
+    // each finds the run-out lock before any of them starts the count again.
+    const db = payload.db as unknown as {
+      findOne: (args: { select?: object }) => Promise<unknown>
+    }
+    const read = db.findOne.bind(db)
+    db.findOne = async (args) => {
+      const value = await read(args)
+      if (args.select && 'stepUpLockUntil' in args.select) {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
+      return value
+    }
+    try {
+      const statuses = await burst(
+        'verifyPassword',
+        () => PASSWORD,
+        closing(id, cookie, {}),
+      )
+
+      expect(statuses.wrong).toEqual(COUNTED_THEN_TIMED)
+      expect(statuses.right).toBe(TIMED)
+    } finally {
+      db.findOne = read
+    }
+  })
+
+  it('is refused for a code to turn two-step off, which stays on', async () => {
+    const { cookie: signedIn, id } = await member('off-burst')
+    const { cookie, uri } = await addApp(signedIn)
+
+    const statuses = await burst(
+      'verifyTOTP',
+      () => totpCode(uri),
+      turningOff(cookie, { method: 'totp', password: PASSWORD }),
+    )
+
+    expect(statuses.wrong).toEqual(COUNTED_THEN_LOCKED)
+    expect(statuses.right).toBe('429')
+    expect(await stillOn(id)).toBe(true)
+  })
+
+  it('does not tell which password was right when turning two-step off without a code', async () => {
+    const { cookie: signedIn, id } = await member('off-password-burst')
+    const { cookie } = await addApp(signedIn)
+
+    const statuses = await burst(
+      'verifyPassword',
+      () => PASSWORD,
+      turningOff(cookie, {}),
+    )
+
+    expect(statuses.wrong).toEqual(COUNTED_THEN_LOCKED)
+    expect(statuses.right).toBe('429')
+    expect(await stillOn(id)).toBe(true)
   })
 })
 
@@ -1055,7 +1284,7 @@ describe('a second-step code before a sensitive change', () => {
       headers: new Headers({ cookie }),
       user: { ...person, collection: 'users' },
     })
-    const closing = ((await endpoint.handler(req)) as Response).status
+    const closing = (await answerOf(endpoint.handler(req))).status
     await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
     const turningOff = await call(
       '/two-factor/disable',

@@ -4,6 +4,7 @@ import { hashToken } from '@pravahaone/shared/payload'
 
 import { confirmAddEmailEndpoint } from '../src/users/endpoints/confirm-add-email'
 import { previewAddEmailEndpoint } from '../src/users/endpoints/preview-add-email'
+import { answerOf } from './answer'
 
 // The stand-in Payload keeps no transaction and locks no row; that the
 // writes take one is the integration suite's to show.
@@ -67,9 +68,9 @@ const makeReq = ({
 }
 
 const preview = (req: unknown) =>
-  previewAddEmailEndpoint.handler(req as never) as unknown as Promise<Response>
+  answerOf(previewAddEmailEndpoint.handler(req as never))
 const confirm = (req: unknown) =>
-  confirmAddEmailEndpoint.handler(req as never) as unknown as Promise<Response>
+  answerOf(confirmAddEmailEndpoint.handler(req as never))
 
 describe('POST /api/users/preview-add-email', () => {
   it('shows the account that asked by its masked address alone, and changes nothing', async () => {
@@ -93,7 +94,9 @@ describe('POST /api/users/preview-add-email', () => {
       expect(response.status).toBe(400)
       const body = await response.json()
       expect(body).toMatchObject({
-        refusal: { key: 'profile.refusals.linkInvalid' },
+        errors: [
+          { data: { refusal: { key: 'profile.refusals.linkInvalid' } } },
+        ],
       })
       expect(JSON.stringify(body)).not.toMatch(/Sam|example\.test/)
     }

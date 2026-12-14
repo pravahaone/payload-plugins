@@ -11,7 +11,7 @@ export type PhoneCodeSent = { alreadyVerified?: boolean }
 
 /**
  * Texts a verification code to one of the account's phones. Refused while a
- * code was sent too recently, with `retryAfterMs` in the refusal.
+ * code was sent too recently, with `retryAfterMs` at `errors[0].data`.
  */
 export const requestPhoneVerification = (
   number: string,

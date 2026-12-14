@@ -19,7 +19,9 @@ import { executeMergeEndpoint } from './execute-endpoint'
  * process record for one merge attempt, from staff or the member starting
  * it through to execution (or cancellation/expiry). A member starts one
  * from their account (`requestOwnMergeEndpoint`), their account surviving;
- * it runs once both sides confirm, with no staff step.
+ * it runs once both sides confirm, with no staff step. Where no live
+ * account holds the address the member gave, the row names no `loser` and
+ * holds no loser token, so it never runs.
  *
  * Merge is an account-takeover primitive if ownership is not proven, which
  * is why this collection exists rather than a merge being a single staff

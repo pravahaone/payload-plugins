@@ -38,10 +38,15 @@ const makeReq = () => {
   return { headers: new Headers(), payload, user: { id: 'member-1' } }
 }
 
-const keyOf = async (refused: Response | undefined) =>
-  refused ? (await refused.json()).refusal.key : undefined
-
-const take = (typed?: { password: string }) => stepUp(makeReq() as never, typed)
+/** The status and message key the step-up refused with, or undefined where it passed. */
+const take = (typed?: { password: string }) =>
+  stepUp(makeReq() as never, typed).then(
+    () => undefined,
+    (error: { data: { refusal: { key: string } }; status: number }) => ({
+      key: error.data.refusal.key,
+      status: error.status,
+    }),
+  )
 
 describe('the step-up for a change to how an account is reached', () => {
   beforeEach(() => {
@@ -62,7 +67,7 @@ describe('the step-up for a change to how an account is reached', () => {
     const refused = await take()
 
     expect(refused?.status).toBe(403)
-    expect(await keyOf(refused)).toBe('profile.refusals.signInAgain')
+    expect(refused?.key).toBe('profile.refusals.signInAgain')
   })
 
   it('passes the account’s password typed now, however old the sign-in', async () => {
@@ -78,10 +83,10 @@ describe('the step-up for a change to how an account is reached', () => {
     getSession.mockResolvedValue(signedIn(1))
     verifyPassword.mockRejectedValueOnce(new Error('no'))
 
-    expect(await keyOf(await take({ password: 'wrong' }))).toBe(
+    expect((await take({ password: 'wrong' }))?.key).toBe(
       'profile.refusals.passwordWrong',
     )
-    expect(await keyOf(await take({ password: '' }))).toBe(
+    expect((await take({ password: '' }))?.key).toBe(
       'profile.refusals.passwordNeeded',
     )
   })
@@ -93,7 +98,7 @@ describe('the step-up for a change to how an account is reached', () => {
     expect(await take({ password: '' })).toBe(undefined)
 
     getSession.mockResolvedValue(signedIn(30))
-    expect(await keyOf(await take({ password: '' }))).toBe(
+    expect((await take({ password: '' }))?.key).toBe(
       'profile.refusals.signInAgain',
     )
     expect(verifyPassword).not.toHaveBeenCalled()

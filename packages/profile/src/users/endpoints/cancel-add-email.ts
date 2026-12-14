@@ -1,24 +1,19 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
-import { readJsonBody, signInRequired } from '@pravahaone/shared/payload'
+import { readJsonBody, requireUser } from '@pravahaone/shared/payload'
 
 /**
- * `POST /api/users/cancel-add-email`: withdraws one of the caller's pending
- * "add an email" requests. A pending row is no claim, so this is a plain
- * delete with no guard or journal entry; `EmailManagementSection` shows it as
- * unverified, and a row nobody could remove after a typo would be worse than
- * none.
+ * The `POST /api/users/cancel-add-email` endpoint, which withdraws one of the
+ * caller's pending requests to add an address. A pending row holds no claim,
+ * so this is a plain delete with no guard or journal entry.
  */
 export const cancelAddEmailEndpoint: Endpoint = {
   method: 'post',
   path: '/cancel-add-email',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ address?: unknown }>(req)
 
@@ -27,7 +22,7 @@ export const cancelAddEmailEndpoint: Endpoint = {
 
     if (!address) {
       // server-string: a request no page sends
-      return Response.json({ message: 'Missing address.' }, { status: 400 })
+      throw new APIError('Missing address.', 400)
     }
 
     const row = await payload.findOne({
@@ -39,8 +34,8 @@ export const cancelAddEmailEndpoint: Endpoint = {
     })
 
     if (!row) {
-      // Confirmed, swept or never there: nothing to cancel, so success, not a
-      // 404 the page would have to tell from a failure.
+      // Confirmed, expired or never there: nothing to cancel, so success, not
+      // a 404 the page would have to tell from a failure.
       return Response.json({ ok: true })
     }
 

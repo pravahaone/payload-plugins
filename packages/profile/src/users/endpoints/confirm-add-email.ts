@@ -1,6 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refusalResponse } from '@pravahaone/shared/payload'
+import { readJsonBody, refuse } from '@pravahaone/shared/payload'
 
 import { findLiveAddEmailLink } from '../../account/email-add-link'
 import { findClaimOwner } from '../../account/email-claim'
@@ -25,7 +25,7 @@ export const confirmAddEmailEndpoint: Endpoint = {
     const { payload } = req
 
     const invalid = () =>
-      refusalResponse(
+      refuse(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
@@ -35,11 +35,11 @@ export const confirmAddEmailEndpoint: Endpoint = {
 
     const token = typeof body.token === 'string' ? body.token : ''
 
-    if (!token) return invalid()
+    if (!token) throw invalid()
 
     const link = await findLiveAddEmailLink(req, token)
 
-    if (!link) return invalid()
+    if (!link) throw invalid()
 
     const { pending } = link
     const ownerId = link.owner.id
@@ -70,7 +70,7 @@ export const confirmAddEmailEndpoint: Endpoint = {
       // Claimed by someone else in the meantime - the link no longer names a
       // request this owner can complete. The pending row is stale either way.
       await deletePending()
-      return invalid()
+      throw invalid()
     }
 
     if (claimedBy !== undefined) {

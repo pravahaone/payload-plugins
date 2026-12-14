@@ -5,9 +5,9 @@ import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload'
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
 import { closedNoticeKey } from '../auth/closed-account-notice'
+import { whichAddressKey } from '../auth/which-address'
 import { profileOptions } from '../options'
 import type { User } from '../types'
-import { whichAddressKey } from '../users/endpoints/which-address'
 import { sentRecordFields } from './records-registry'
 import { erasureTombstone } from './tombstones'
 
@@ -68,20 +68,18 @@ export const eraseAccount = async ({
   }
 
   async function erase() {
-    let user: User
-    try {
-      user = (await payload.findByID({
-        collection: 'users',
-        id: String(id),
-        depth: 0,
-        // The row is usually closed, and Payload defaults to `trash: false`.
-        trash: true,
-        overrideAccess: true,
-        req,
-      })) as unknown as User
-    } catch {
-      return null
-    }
+    // Null only where there is no such row; a database fault throws.
+    const user = (await payload.findByID({
+      collection: 'users',
+      id: String(id),
+      depth: 0,
+      disableErrors: true,
+      // The row is usually closed, and Payload defaults to `trash: false`.
+      trash: true,
+      overrideAccess: true,
+      req,
+    })) as unknown as null | User
+    if (!user) return null
 
     const alreadyErased = Boolean(user.erasedAt)
     const tombstone = erasureTombstone(user.id)

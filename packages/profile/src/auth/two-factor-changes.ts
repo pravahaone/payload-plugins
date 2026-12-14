@@ -146,9 +146,12 @@ const checkCurrentCode = async (
         () => false,
       )
     if (!right) {
-      await failStepUp(payload, userId)
+      if (await failStepUp(payload, userId)) throw locked()
       throw refusal('INVALID_PASSWORD', 'BAD_REQUEST')
     }
+    // The lock again, as Payload's login reads it after a right password:
+    // wrong ones sent at once may have locked it while this one was checked.
+    if (await stepUpLocked(payload, userId)) throw locked()
   }
 
   const refused = await checkSecondStepCode(payload, userId, {

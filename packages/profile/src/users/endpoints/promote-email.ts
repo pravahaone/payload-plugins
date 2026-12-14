@@ -1,11 +1,7 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
-import {
-  readJsonBody,
-  refusalResponse,
-  signInRequired,
-} from '@pravahaone/shared/payload'
+import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
 
 import { passStepUp, stepUp } from '../../account/step-up'
 import { listEmailRows } from '../../account/user-emails'
@@ -31,11 +27,8 @@ export const promoteEmailEndpoint: Endpoint = {
   method: 'post',
   path: '/promote-email',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ address?: unknown; password?: unknown }>(
       req,
@@ -47,11 +40,10 @@ export const promoteEmailEndpoint: Endpoint = {
 
     if (!address) {
       // server-string: a request no page sends
-      return Response.json({ message: 'Missing address.' }, { status: 400 })
+      throw new APIError('Missing address.', 400)
     }
 
-    const refused = await stepUp(req, { password })
-    if (refused) return refused
+    await stepUp(req, { password })
     await passStepUp(payload, user.id)
 
     const rows = await listEmailRows({ payload, req, userId: user.id })
@@ -61,7 +53,7 @@ export const promoteEmailEndpoint: Endpoint = {
       // Either not on file at all, or on file for someone else. Both look
       // identical from here, and this endpoint must not confirm which to a
       // caller probing addresses that are not theirs.
-      return refusalResponse(
+      throw refuse(
         404,
         'profile.refusals.notYourEmail',
         'That address is not on your account.',

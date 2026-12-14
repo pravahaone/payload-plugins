@@ -119,9 +119,10 @@ their accounts without ever saying on a page whether an address has one.
   accepts, and told to sign in with an older address instead if it has one.
 - After accepting from another address, the page offers to add the invited
   address through the usual confirmation link.
-- "Which address did I use?" (`POST /api/users/which-address`, linked from
+- "Which address did I use?" (`POST /api/auth/which-address`, linked from
   the sign-in screen) mails an address that has an account, at most once a
-  day. The answer is the same for every address.
+  day. The answer is the same for every address. It passes the captcha, and
+  one visitor address may ask five times in ten minutes.
 - A member can merge their other account into the one they are signed in
   to. See [Fix two accounts for one person](/docs/profile/closing-accounts#fix-two-accounts-for-one-person).
 

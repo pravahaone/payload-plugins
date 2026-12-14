@@ -20,6 +20,18 @@ export const confirmMerge = (
 export const requestOwnMerge = (email: string): Promise<Outcome<unknown>> =>
   recentlySignedIn(send('/users/request-own-merge', 'POST', { email }))
 
-/** Ask which address has an account: a mail goes to it if one does, and the answer is the same either way. */
-export const whichAddress = (email: string): Promise<Outcome<unknown>> =>
-  send('/users/which-address', 'POST', { email })
+/**
+ * Asks which address has an account: a mail goes to it if one does, and the
+ * answer is the same either way. `captchaToken` is the token of the app's
+ * captcha, which the server asks for where the app has one.
+ */
+export const whichAddress = (
+  email: string,
+  captchaToken?: null | string,
+): Promise<Outcome<unknown>> =>
+  send(
+    '/auth/which-address',
+    'POST',
+    { email },
+    captchaToken ? { headers: { 'x-captcha-response': captchaToken } } : {},
+  )

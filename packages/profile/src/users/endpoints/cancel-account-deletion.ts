@@ -1,6 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import { signInRequired } from '@pravahaone/shared/payload'
+import { requireUser } from '@pravahaone/shared/payload'
 
 import { clearAccountDeletionRequest } from '../../account/account-deletion'
 
@@ -14,11 +14,8 @@ export const cancelAccountDeletionEndpoint: Endpoint = {
   method: 'post',
   path: '/cancel-account-deletion',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     await clearAccountDeletionRequest({ payload, req, userId: user.id })
 

@@ -572,12 +572,12 @@
       },
       "form": {
         "title": "Delete your account",
-        "description": "This closes your account. Your data is kept, but you and staff will not be able to use it until it's restored. For a while afterward, we can restore it if you contact us. After that, we erase it, and its email addresses can be used for a new account. You can also ask us to erase it sooner.",
-        "descriptionKept": "This closes your account. Your data is kept, but you and staff will not be able to use it until it's restored. For a while afterward, we can restore it if you contact us. After that, its email addresses can be used for a new account. You can ask us to erase your data.",
+        "description": "This closes your account. Once it is closed, the account cannot be used. We hold its data for a short while afterward. If you change your mind, contact us right away and we will try to restore it. After that, the account is erased completely, and its email addresses can be used to create a new account. You can also ask us to erase it sooner.",
+        "descriptionKept": "This closes your account. Once it is closed, the account cannot be used. If you change your mind, contact us right away: for a short while afterward we will try to restore it. After that, it cannot be restored, and its email addresses can be used to create a new account. Your data is kept until you ask us to erase it.",
         "warning": "Once this is confirmed, you will be signed out and will not be able to sign back in. All of your communication, donation, and order history becomes inaccessible while your account is closed.",
-        "checkingImpact": "Checking what's on your account…",
+        "checkingImpact": "Checking what is on your account…",
         "impactHeading": "This account currently has:",
-        "securityHint": "Changed your mind about your address, not your account? A staff member can help — see the <link>{tab}</link> tab first if you just need to update sign-in details.",
+        "securityHint": "Changed your mind about your address, not your account? We can help. See the <link>{tab}</link> tab first if you just need to update sign-in details.",
         "sending": "Sending…",
         "submit": "Send confirmation email",
         "impactOther": "{count, plural, one {# other record ({collection})} other {# other records ({collection})}}"
@@ -588,14 +588,14 @@
         "action": "Delete my account"
       },
       "confirm": {
-        "prompt": "Close your account? You will be signed out, and will not be able to sign back in until it's restored.",
+        "prompt": "Close your account? You will be signed out, and will not be able to sign back in until it is restored.",
         "action": "Yes, close my account",
         "working": "Closing your account…",
         "invalid": "That link is no longer valid. It may have already been used, or it may have expired. Sign in and request closure again if you still want to.",
         "already": "This account was already closed.",
-        "done": "Done — your account is closed.",
-        "doneDetail": "We're sorry to see you go. If you change your mind, contact us: for a while, we can restore your account. After that, we erase it, and we email you before we do.",
-        "doneDetailKept": "We're sorry to see you go. If you change your mind, contact us: for a while, we can restore your account."
+        "done": "Done. Your account is closed.",
+        "doneDetail": "We are sorry to see you go. If you change your mind, contact us: for a while, we can restore your account. After that, we erase it, and we email you before we do.",
+        "doneDetailKept": "We are sorry to see you go. If you change your mind, contact us: for a while, we can restore your account."
       },
       "downloadFirst": "Download a copy of your data first. Once your account is erased, this site no longer holds it.",
       "backToSite": "Back to the site"
@@ -606,18 +606,18 @@
       "action": "Download"
     },
     "merge": {
-      "prompt": "A staff member started merging this account with another one. Confirming does not change anything by itself — nothing happens until the other account confirms too, and a staff member still reviews the merge afterward.",
-      "action": "Yes, confirm this merge",
+      "prompt": "We have started merging your two accounts into one. Please confirm the merge here. Once you have confirmed from both accounts, we will review and complete the merge.",
+      "action": "Yes, confirm the merge",
       "working": "Confirming…",
-      "invalid": "That link is no longer valid. It may have already been used, or it may have expired. Contact us if you still want this merge to happen.",
-      "confirmed": "Confirmed.",
-      "bothConfirmed": "Both accounts have now confirmed. A staff member will review and complete the merge.",
-      "waiting": "We’re waiting on the other account to confirm too before anything happens.",
+      "invalid": "This link is no longer valid. It may have been used already, or it may have expired. Please contact us if you still want to merge your accounts.",
+      "bothConfirmed": "Thank you. You have now confirmed the merge from both accounts. We will review and complete the merge.",
+      "waiting": "Thank you. You have confirmed the merge from this account. Please confirm the merge from your other account too. We will then review and complete the merge.",
       "backToSite": "Back to the site",
-      "promptMember": "You asked to merge two of your accounts. Confirming here counts for this account; the merge happens once the other account confirms too.",
-      "stays": "This account stays. Everything from the other account moves onto it.",
-      "goes": "This account will be closed, and everything on it, this address included, moves onto the other account.",
-      "merged": "Both accounts confirmed, and they are now merged. Sign in with the address of the account that stayed."
+      "promptMember": "You are about to merge your two accounts into one. Please confirm the merge here. They will be merged once you have confirmed from both accounts.",
+      "waitingMember": "Thank you. You have confirmed the merge from this account. To complete the process, please confirm the merge from your other account too.",
+      "stays": "When the merge is successful, this will be your only active account. Your other account will be merged into this one, and your records and activities will be moved from that account to this one.",
+      "goes": "When the merge is successful, your other account will be your only active account. This account will be merged into that one, and your records and activities, together with this email address, will be moved to that one. This account will then be removed.",
+      "merged": "Thank you. You have confirmed the merge from both accounts, and they are now merged into one. Please sign in with the email address of your active account."
     },
     "revertEmail": {
       "prompt": "Undo the recent email address change on this account? Your previous address will be the sign-in address again, and every other address on the account will be removed. You can add your own again afterward. Everyone will be signed out, and the password will stop working until you set a new one. Passkeys and connected sign-ins added since the change will be removed too, along with any connected sign-in that used a removed address. Two-factor authentication will be turned off; you can turn it on again afterward.",
@@ -625,7 +625,7 @@
       "working": "Undoing the change…",
       "invalid": "That link is no longer valid. It may have already been used, or it may have expired.",
       "already": "This change was already undone, or never took effect.",
-      "done": "Done — the previous email address is back in place.",
+      "done": "Done. The previous email address is back in place.",
       "doneDetail": "Everyone has been signed out, and every other address on the account has been removed. You can add your own again from your account page. To set a new password, use the link we sent to your previous address, or choose \"Forgot password?\" on the sign-in page. Passkeys and connected sign-ins added since the change were removed too, along with any connected sign-in that used a removed address.",
       "backToSite": "Back to the site"
     },
@@ -849,11 +849,11 @@
     },
     "ownMerge": {
       "title": "I have another account",
-      "description": "If you made a second account here with another email address, you can merge it into this one. This account stays, and everything from the other moves onto it.",
+      "description": "If you have a second account with us under another email address, you can merge the two into one. This will be your only active account, and your records and activities will be moved from the other account to this one.",
       "label": "An email address of the other account",
       "submit": "Merge into this account",
-      "sent": "If {email} has an account here, both accounts were sent a link. The merge happens once both links are confirmed.",
-      "failed": "Could not start the merge. Try again."
+      "sent": "We have emailed you a link to confirm the account merge. If {email} belongs to an account that can be merged, we have sent a link there too. The accounts will be merged once you have confirmed from both.",
+      "failed": "We could not start the account merge. Please try again."
     }
   }
 }

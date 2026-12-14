@@ -10,6 +10,7 @@ import {
 
 import { heldRecordFields } from '../src/account/records-registry'
 import { reassignRecordsEndpoint } from '../src/users/endpoints/reassign-records'
+import { answerOf } from './answer'
 import { payloadWith, testPermissions, type TestUser } from './options'
 
 /** Payload as the plugin leaves it, the site's permissions read off the person asked about. */
@@ -84,7 +85,7 @@ const makeReq = ({
 }
 
 const call = (req: unknown) =>
-  reassignRecordsEndpoint.handler(req as never) as unknown as Promise<Response>
+  answerOf(reassignRecordsEndpoint.handler(req as never))
 
 const jsonOf = async (response: Response) =>
   (await response.json()) as Record<string, unknown>
@@ -278,11 +279,14 @@ describe('reassignRecordsEndpoint: a failure partway through', () => {
     const response = await call(req)
     expect(response.status).toBe(500)
 
-    const body = await jsonOf(response)
+    const body = (await jsonOf(response)) as {
+      errors: { data: { step: string }; message: string }[]
+    }
     expect(
-      body.error,
+      body.errors[0]!.message,
       'the response must name WHICH step failed, mirroring eraseEndpoint.ts',
     ).toContain('reassigning reservations')
+    expect(body.errors[0]!.data.step).toBe('reassigning reservations.customer')
 
     // The first collection's update ran inside the transaction, which the
     // failure rolls back; no journal entry is written for either.

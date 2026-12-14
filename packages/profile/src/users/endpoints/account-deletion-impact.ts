@@ -1,6 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import { signInRequired } from '@pravahaone/shared/payload'
+import { requireUser } from '@pravahaone/shared/payload'
 
 import { profileRecordCounts } from '../../account/records-registry'
 
@@ -21,11 +21,8 @@ export const accountDeletionImpactEndpoint: Endpoint = {
   method: 'get',
   path: '/account-deletion-impact',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const counts = await profileRecordCounts(payload, user.id)
 

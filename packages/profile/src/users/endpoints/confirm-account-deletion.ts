@@ -1,10 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import {
-  hashToken,
-  readJsonBody,
-  refusalResponse,
-} from '@pravahaone/shared/payload'
+import { hashToken, readJsonBody, refuse } from '@pravahaone/shared/payload'
 
 import { clearAccountDeletionRequest } from '../../account/account-deletion'
 import { undoLinkLive } from '../../account/email-change-revert'
@@ -30,7 +26,7 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
     const { payload } = req
 
     const invalid = () =>
-      refusalResponse(
+      refuse(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
@@ -40,7 +36,7 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
 
     const token = typeof body.token === 'string' ? body.token : ''
 
-    if (!token) return invalid()
+    if (!token) throw invalid()
 
     // `trash: true` is required: a repeat click after the account is already
     // closed must still find the row so the answer is idempotent.
@@ -56,7 +52,7 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
       req,
     })
 
-    if (!owner) return invalid()
+    if (!owner) throw invalid()
 
     // The link carries only the token, so an expired one is indistinguishable
     // from a valid one until looked up.
@@ -64,12 +60,12 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
       ? new Date(owner.deletionTokenExpiresAt).getTime()
       : 0
 
-    if (!expiresAt || expiresAt < Date.now()) return invalid()
+    if (!expiresAt || expiresAt < Date.now()) throw invalid()
 
     // A memorialized account has its own protections; this self-service flow
     // must never be the thing that closes one, even if a token was set just
     // before memorialization took effect.
-    if (owner.memorializedAt) return invalid()
+    if (owner.memorializedAt) throw invalid()
 
     // Idempotent rather than an error: the link may already have been used
     // (a second click, or a mail client that fetched it).
@@ -83,7 +79,7 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
 
     // An undo link set since the closure was asked for holds it too.
     if (undoLinkLive(owner.emails ?? undefined)) {
-      return refusalResponse(
+      throw refuse(
         409,
         'profile.refusals.undoLinkHoldsClosing',
         'A link to undo a recent email address change is still live. The account can be closed once it expires.',

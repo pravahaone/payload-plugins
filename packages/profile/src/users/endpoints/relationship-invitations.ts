@@ -1,12 +1,12 @@
-import { isolateObjectProperty, type Endpoint } from 'payload'
+import { APIError, isolateObjectProperty, type Endpoint } from 'payload'
 
 import {
   confirmationExpiry,
   createToken,
   hashToken,
   readJsonBody,
-  refusalResponse,
-  signInRequired,
+  refuse,
+  requireUser,
 } from '@pravahaone/shared/payload'
 
 import { requesterOf } from '../../account/email-add-link'
@@ -28,11 +28,7 @@ import {
 import type { User } from '../../types'
 
 const invalidLink = () =>
-  refusalResponse(
-    400,
-    'profile.refusals.linkInvalid',
-    'That link is no longer valid.',
-  )
+  refuse(400, 'profile.refusals.linkInvalid', 'That link is no longer valid.')
 
 const tokenIn = async (req: Parameters<Endpoint['handler']>[0]) => {
   const body = await readJsonBody<{ accept?: unknown; token?: unknown }>(req)
@@ -64,21 +60,18 @@ export const inviteRelationshipEndpoint: Endpoint = {
   method: 'post',
   path: '/relationship-invitations',
   handler: async (req) => {
-    const { payload, user } = req
-    if (!user) return signInRequired('profile.refusals.signInRequired')
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ email?: unknown; type?: unknown }>(req)
     if (!isMemberRelationshipType(body.type)) {
       // server-string: a request no page sends
-      return Response.json(
-        { message: 'Missing relationship.' },
-        { status: 400 },
-      )
+      throw new APIError('Missing relationship.', 400)
     }
     const email =
       typeof body.email === 'string' ? normalizeEmail(body.email) : ''
     if (email && !email.includes('@')) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.fields.invalidEmail',
         'That does not look like an email address.',
@@ -88,11 +81,11 @@ export const inviteRelationshipEndpoint: Endpoint = {
     const own = await ownAccount(req)
     const waiting = invitationsOf(own)
     if (waiting.length >= MAX_PENDING_INVITATIONS) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.tooManyInvitations',
         `At most ${MAX_PENDING_INVITATIONS} invitations can wait at once. Withdraw one first.`,
-        { values: { max: MAX_PENDING_INVITATIONS } },
+        { max: MAX_PENDING_INVITATIONS },
       )
     }
 
@@ -102,7 +95,7 @@ export const inviteRelationshipEndpoint: Endpoint = {
     const sent = await payload.kv.get<{ count: number; day: string }>(countKey)
     const count = sent?.day === today ? sent.count : 0
     if (count >= INVITATIONS_PER_DAY) {
-      return refusalResponse(
+      throw refuse(
         429,
         'profile.refusals.invitationsToday',
         'Too many invitations were sent today. Try again tomorrow.',
@@ -174,7 +167,7 @@ export const cancelRelationshipInvitationEndpoint: Endpoint = {
   method: 'post',
   path: '/cancel-relationship-invitation',
   handler: async (req) => {
-    if (!req.user) return signInRequired('profile.refusals.signInRequired')
+    requireUser(req, 'profile.refusals.signInRequired')
     const body = await readJsonBody<{ id?: unknown }>(req)
     const own = await ownAccount(req)
     const rows = invitationsOf(own)
@@ -206,7 +199,7 @@ export const previewRelationshipInvitationEndpoint: Endpoint = {
   handler: async (req) => {
     const { token } = await tokenIn(req)
     const found = await findInvitation(req.payload, token, req)
-    if (!found) return invalidLink()
+    if (!found) throw invalidLink()
     const { invitation, inviter } = found
     const reader = req.user
       ? ((await ownAccount(req)) as User & { createdAt?: string })
@@ -238,14 +231,14 @@ export const answerRelationshipInvitationEndpoint: Endpoint = {
   method: 'post',
   path: '/answer-relationship-invitation',
   handler: async (req) => {
-    const { payload, user } = req
-    if (!user) return signInRequired('profile.refusals.signInRequired')
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
     const { accept, token } = await tokenIn(req)
     const found = await findInvitation(payload, token, req)
-    if (!found) return invalidLink()
+    if (!found) throw invalidLink()
     const { invitation, inviter } = found
     if (String(inviter.id) === String(user.id)) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.ownInvitation',
         'This is your own invitation. Send the link to the person you invited.',

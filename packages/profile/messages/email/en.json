@@ -6,7 +6,7 @@
       "heading": "Verify your email address",
       "body": [
         "An account was just created at {site} with {email}.",
-        "If you confirm, this address becomes the sign-in address of that account. Earlier gifts, registrations and orders made with it will appear in that account.",
+        "If you confirm, this address becomes the sign-in address of that account. Earlier donations, registrations and orders made with it will appear in that account.",
         "If you created it, open the page below and confirm there:"
       ],
       "button": "Verify email address",
@@ -21,7 +21,7 @@
       "heading": "Confirm your new email address",
       "body": [
         "The account {requester} at {site} asked to make {email} its sign-in address.",
-        "If you confirm, this address becomes the sign-in address of that account. Earlier gifts, registrations and orders made with it will appear in that account.",
+        "If you confirm, this address becomes the sign-in address of that account. Earlier donations, registrations and orders made with it will appear in that account.",
         "If that account is yours, open the page below and confirm there:"
       ],
       "button": "Confirm new address",
@@ -244,7 +244,7 @@
       "heading": "Confirm this email address",
       "body": [
         "The account {requester} at {site} asked to add {email} as one of its addresses.",
-        "If you confirm, this address becomes a way to sign in to that account. Earlier gifts, registrations and orders made with this address will appear in that account.",
+        "If you confirm, this address becomes a way to sign in to that account. Earlier donations, registrations and orders made with this address will appear in that account.",
         "If that account is yours, open the page below and confirm there:"
       ],
       "button": "Review this request",
@@ -269,32 +269,32 @@
     },
     "mergeSurvivor": {
       "subject": "Confirm merging your accounts",
-      "preview": "A staff member started merging this account with {other}.",
+      "preview": "We have started merging this account at {site} with {other}.",
       "heading": "Confirm merging your accounts",
       "body": [
-        "A staff member at {site} started merging this account with {other}.",
-        "Your account, this one, would stay, and everything from {other} would move onto it.",
-        "This only happens once both accounts confirm; nothing changes until then, and staff still review the merge afterwards. If this is you and you want to proceed, confirm here:"
+        "We have started merging this account at {site} with {other}.",
+        "When the merge is successful, this will be your only active account. Your other account, {other}, will be merged into this one, and your records and activities will be moved from that account to this one.",
+        "The accounts will be merged only after you have confirmed from both and we have reviewed the merge. If both accounts are yours and you want the merge, please confirm it here:"
       ],
       "button": "Confirm the merge",
       "after": [
         "This link works for 48 hours. After that, or once used, it stops working.",
-        "If you did not expect this, you can ignore this message; nothing happens unless both accounts confirm."
+        "If you did not expect this, please ignore this message. The accounts will not be merged unless the merge is confirmed from both."
       ]
     },
     "mergeLoser": {
       "subject": "Confirm merging your accounts",
-      "preview": "A staff member started merging this account with {other}.",
+      "preview": "We have started merging this account at {site} with {other}.",
       "heading": "Confirm merging your accounts",
       "body": [
-        "A staff member at {site} started merging this account with {other}.",
-        "This account would be closed, and everything on it would move onto your other account, {other}.",
-        "This only happens once both accounts confirm; nothing changes until then, and staff still review the merge afterwards. If this is you and you want to proceed, confirm here:"
+        "We have started merging this account at {site} with {other}.",
+        "When the merge is successful, {other} will be your only active account. This account will be merged into that one, and your records and activities will be moved from this account to that one. This account will then be removed.",
+        "The accounts will be merged only after you have confirmed from both and we have reviewed the merge. If both accounts are yours and you want the merge, please confirm it here:"
       ],
       "button": "Confirm the merge",
       "after": [
         "This link works for 48 hours. After that, or once used, it stops working.",
-        "If you did not expect this, you can ignore this message; nothing happens unless both accounts confirm."
+        "If you did not expect this, please ignore this message. The accounts will not be merged unless the merge is confirmed from both."
       ]
     },
     "relationshipInvite": {
@@ -356,29 +356,29 @@
       "preview": "You asked to merge {other} into this account at {site}.",
       "heading": "Confirm merging your accounts",
       "body": [
-        "You asked, while signed in to this account at {site}, to merge your other account, {other}, into it.",
-        "This account would stay, and everything from {other} would move onto it. {other} would then be closed, and its address kept on this account as an added address.",
-        "This happens as soon as both accounts confirm. Confirm here:"
+        "You asked to merge this account with {other}. If {other} belongs to an account that can be merged, we have sent a link there too. The accounts will be merged once you have confirmed from both.",
+        "When the merge is successful, this will be your only active account. Your other account, {other}, will be merged into this one, and your records and activities will be moved from that account to this one. Its email address will be kept on this account as an added address.",
+        "Please confirm the merge here:"
       ],
       "button": "Confirm the merge",
       "after": [
-        "This link works for 48 hours. After that, or once used, it stops working.",
-        "If you did not ask for this, do nothing; nothing happens unless both accounts confirm. Then change your password, as someone may be signed in to your account."
+        "This link works for 48 hours.",
+        "If you did not ask for this, please do nothing. The accounts will not be merged unless the merge is confirmed from both. Please also change your password, as someone else may be signed in to your account."
       ]
     },
     "mergeLoserMember": {
       "subject": "Confirm merging your accounts",
-      "preview": "You asked to merge this account into {other} at {site}.",
+      "preview": "Someone signed in to the account {other} at {site} has asked to merge this account into that one.",
       "heading": "Confirm merging your accounts",
       "body": [
-        "The account {other} at {site} asked to merge this account into it, saying both are yours.",
-        "This account would be closed, and everything on it, this address included, would move onto {other}.",
-        "This happens as soon as both accounts confirm. If {other} is yours too and you want this, confirm here:"
+        "Someone signed in to the account {other} at {site} has asked to merge this account into that one, and said that both accounts are theirs.",
+        "When the merge is successful, {other} will be the only active account. This account will be merged into that one, and its records and activities, together with this email address, will be moved to that one. This account will then be removed.",
+        "If {other} is your account too and you want the merge, please confirm it here:"
       ],
       "button": "Confirm the merge",
       "after": [
         "This link works for 48 hours. After that, or once used, it stops working.",
-        "If {other} is not yours, do nothing; nothing happens unless both accounts confirm."
+        "If {other} is not your account, please do nothing. The accounts will not be merged unless the merge is confirmed from both."
       ]
     },
     "accountHere": {

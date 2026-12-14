@@ -1,4 +1,4 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { readJsonBody, withTransaction } from '@pravahaone/shared/payload'
 
@@ -35,7 +35,7 @@ import {
  * something to lose", and this endpoint is the tool that clears that gate.
  *
  * One transaction: a failure at any collection, or at the journal, keeps
- * nothing moved, and the response names the step that failed.
+ * nothing moved, and the answer names the step that failed.
  *
  * `reason` is required and logged, as for any staff action that overrides an
  * ordinary boundary. It is written into a `user-journal` entry on both
@@ -53,15 +53,13 @@ export const reassignRecordsEndpoint: Endpoint = {
     const fromId = routeParams?.id as string | undefined
 
     if (!hasAnyPermission(req, 'reassignUserRecords')) {
-      return Response.json(
-        { error: 'Only an admin may reassign records between profiles.' },
-        { status: 403 },
+      throw new APIError(
+        'Only an admin may reassign records between profiles.',
+        403,
       )
     }
 
-    if (!fromId) {
-      return Response.json({ error: 'Missing user id.' }, { status: 400 })
-    }
+    if (!fromId) throw new APIError('Missing user id.', 400)
 
     const body = await readJsonBody<{
       collections?: unknown
@@ -80,19 +78,14 @@ export const reassignRecordsEndpoint: Endpoint = {
         )
       : undefined
 
-    if (!toId) {
-      return Response.json({ error: 'Missing toUserId.' }, { status: 400 })
-    }
+    if (!toId) throw new APIError('Missing toUserId.', 400)
     if (String(fromId) === toId) {
-      return Response.json(
-        { error: 'toUserId must be a different profile.' },
-        { status: 400 },
-      )
+      throw new APIError('toUserId must be a different profile.', 400)
     }
     if (!reason) {
-      return Response.json(
-        { error: 'A reason is required and is logged with this action.' },
-        { status: 400 },
+      throw new APIError(
+        'A reason is required and is logged with this action.',
+        400,
       )
     }
 
@@ -192,6 +185,8 @@ export const reassignRecordsEndpoint: Endpoint = {
         return Response.json({ ok: true, reassigned })
       })
     } catch (error) {
+      // The transaction is already rolled back. The cause is logged here;
+      // the answer names only the step, so it is public.
       payload.logger.error({
         err: error,
         fromUserId: fromId,
@@ -199,9 +194,11 @@ export const reassignRecordsEndpoint: Endpoint = {
         toUserId: toId,
       })
 
-      return Response.json(
-        { error: `Could not reassign records (failed while ${step}).` },
-        { status: 500 },
+      throw new APIError(
+        `Could not reassign records (failed while ${step}).`,
+        500,
+        { step },
+        true,
       )
     }
   },

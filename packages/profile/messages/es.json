@@ -577,7 +577,7 @@
         "warning": "Una vez confirmado, se cerrará tu sesión y no podrás volver a iniciarla. Todo tu historial de comunicaciones, donaciones y pedidos queda inaccesible mientras tu cuenta esté cerrada.",
         "checkingImpact": "Comprobando qué hay en tu cuenta…",
         "impactHeading": "Esta cuenta tiene actualmente:",
-        "securityHint": "¿Lo que quieres cambiar es tu dirección y no tu cuenta? Un miembro del personal puede ayudarte; consulta primero la pestaña <link>{tab}</link> si solo necesitas actualizar tus datos de inicio de sesión.",
+        "securityHint": "¿Lo que quieres cambiar es tu dirección y no tu cuenta? Podemos ayudarte; consulta primero la pestaña <link>{tab}</link> si solo necesitas actualizar tus datos de inicio de sesión.",
         "sending": "Enviando…",
         "submit": "Enviar correo de confirmación",
         "impactOther": "{count, plural, one {# registro más ({collection})} other {# registros más ({collection})}}"
@@ -606,18 +606,18 @@
       "action": "Descargar"
     },
     "merge": {
-      "prompt": "Un miembro del personal inició la fusión de esta cuenta con otra. Confirmar no cambia nada por sí solo: no ocurre nada hasta que la otra cuenta también confirme, y después un miembro del personal aún revisa la fusión.",
-      "action": "Sí, confirmar esta fusión",
+      "prompt": "Hemos empezado a unir tus dos cuentas en una. Por favor, confirma la unión aquí. Cuando hayas confirmado desde las dos cuentas, revisaremos y completaremos la unión.",
+      "action": "Sí, confirmar la unión",
       "working": "Confirmando…",
-      "invalid": "Ese enlace ya no es válido. Puede que ya se haya usado o que haya caducado. Contáctanos si aún quieres que se haga esta fusión.",
-      "confirmed": "Confirmado.",
-      "bothConfirmed": "Ambas cuentas ya han confirmado. Un miembro del personal revisará y completará la fusión.",
-      "waiting": "Estamos esperando a que la otra cuenta también confirme antes de que ocurra algo.",
+      "invalid": "Este enlace ya no es válido. Puede que ya se haya usado o que haya caducado. Por favor, contáctanos si aún quieres unir tus cuentas.",
+      "bothConfirmed": "Gracias. Ya has confirmado la unión desde las dos cuentas. Revisaremos y completaremos la unión.",
+      "waiting": "Gracias. Has confirmado la unión desde esta cuenta. Por favor, confirma la unión también desde tu otra cuenta. Después revisaremos y completaremos la unión.",
       "backToSite": "Volver al sitio",
-      "promptMember": "Pediste unir dos de tus cuentas. Confirmar aquí cuenta para esta cuenta; la unión ocurre cuando la otra cuenta también confirme.",
-      "stays": "Esta cuenta se conserva. Todo lo de la otra cuenta pasa a ella.",
-      "goes": "Esta cuenta se cerrará, y todo lo que contiene, incluida esta dirección, pasa a la otra cuenta.",
-      "merged": "Las dos cuentas confirmaron y ya están unidas. Inicia sesión con la dirección de la cuenta que se conservó."
+      "promptMember": "Estás a punto de unir tus dos cuentas en una. Por favor, confirma la unión aquí. Se unirán cuando hayas confirmado desde las dos cuentas.",
+      "waitingMember": "Gracias. Has confirmado la unión desde esta cuenta. Para completar el proceso, por favor confirma la unión también desde tu otra cuenta.",
+      "stays": "Cuando la unión se complete, esta será tu única cuenta activa. Tu otra cuenta se unirá a esta, y tus registros y actividades pasarán de esa cuenta a esta.",
+      "goes": "Cuando la unión se complete, tu otra cuenta será tu única cuenta activa. Esta cuenta se unirá a esa, y tus registros y actividades, junto con esta dirección de correo, pasarán a esa cuenta. Después, esta cuenta se eliminará.",
+      "merged": "Gracias. Has confirmado la unión desde las dos cuentas, y ya se han unido en una. Por favor, inicia sesión con la dirección de correo de tu cuenta activa."
     },
     "revertEmail": {
       "prompt": "¿Deshacer el cambio reciente de dirección de correo de esta cuenta? Tu dirección anterior volverá a ser la de inicio de sesión y todas las demás direcciones de la cuenta se quitarán. Podrás volver a añadir las tuyas después. Se cerrarán todas las sesiones y la contraseña dejará de funcionar hasta que crees una nueva. También se quitarán las llaves de acceso y los inicios de sesión vinculados añadidos desde el cambio, así como cualquier inicio de sesión vinculado que usara una dirección quitada. La autenticación de dos factores se desactivará; puedes volver a activarla después.",
@@ -849,11 +849,11 @@
     },
     "ownMerge": {
       "title": "Tengo otra cuenta",
-      "description": "Si creaste aquí una segunda cuenta con otra dirección de correo, puedes unirla a esta. Esta cuenta se conserva, y todo lo de la otra pasa a ella.",
+      "description": "Si tienes con nosotros una segunda cuenta con otra dirección de correo, puedes unir las dos en una. Esta será tu única cuenta activa, y tus registros y actividades pasarán de la otra cuenta a esta.",
       "label": "Una dirección de correo de la otra cuenta",
       "submit": "Unir a esta cuenta",
-      "sent": "Si {email} tiene una cuenta aquí, se envió un enlace a las dos cuentas. La unión ocurre cuando se confirmen los dos enlaces.",
-      "failed": "No se pudo iniciar la unión. Inténtalo de nuevo."
+      "sent": "Te hemos enviado por correo un enlace para confirmar la unión de las cuentas. Si {email} pertenece a una cuenta que se puede unir, también hemos enviado un enlace a esa dirección. Las cuentas se unirán cuando hayas confirmado desde las dos.",
+      "failed": "No pudimos iniciar la unión de las cuentas. Por favor, inténtalo de nuevo."
     }
   }
 }

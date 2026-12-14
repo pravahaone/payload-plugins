@@ -22,19 +22,48 @@ Phone numbers never sign in: Better Auth's phone routes are closed. Only
 the primary email address signs in by password, link or code.
 
 The routes that answer the same whatever the address (sign-up, password
-reset, magic link, emailed code and `POST /api/users/which-address`) mail
+reset, magic link, emailed code and `POST /api/auth/which-address`) mail
 only an address with an account. Where the site passes Next's `after` to
 the messaging plugin as `mail.afterResponse`, that mail is sent after the
 answer, so the answer also takes the same time. Without it, the mail is sent
 first.
+
+The account page's routes that take another address answer the same
+whoever holds it, and do the same: adding an address
+(`POST /api/users/request-add-email`) and starting a merge
+(`POST /api/users/request-own-merge`). With `mail.afterResponse`, the link
+and the merge's mails go after the answer.
+Adding an address leaves a row in the member's pending list either way,
+with the same expiry; only a free address is mailed its link, and the
+row for an address another account holds can never be confirmed.
+Asking for a code for a phone number
+(`POST /api/users/request-phone-verification`) sets the row's
+`verificationRequestedAt` either way; a number another account has verified
+is not texted.
+
+Starting a merge mails the member's own address the same confirmation
+either way. Where no live account holds the other address, or that account
+is already in a merge, the request names no other account and is mailed to
+the member alone; it can never run. A new ask, after the one-minute wait,
+replaces the member's earlier request that has not completed: its links
+stop working on both sides. The daily `profileDeleteExpired` job deletes a
+request that named no other account once it has expired or been replaced.
 
 ## Set the password rules
 
 A new or changed password needs at least 15 characters, and is refused if
 it is on a list of common passwords. With `auth.breachedPasswords`, it is
 also refused when Have I Been Pwned knows it from a data breach. Only the
-first five characters of the password's SHA-1 are sent. If the service
-cannot be reached, the password is accepted and the failure is logged.
+first five characters of the password's SHA-1 are sent. The common list is
+checked first, without the network.
+
+If the service cannot be reached, or does not answer within five seconds,
+the request is refused with a 503 and the code
+`PASSWORD_CHECK_UNAVAILABLE`, and the failure is logged. The person is asked
+to try again in a few minutes, not to choose another password: nothing is
+known to be wrong with this one. Set `auth.breachedPasswords` to
+`'bestEffort'` to accept the password instead when the check fails, and
+only log the failure.
 
 These rules apply when a password is set, never at sign-in, so an older,
 shorter password still signs in. Passwords are hashed with scrypt (N=2^16,
@@ -178,8 +207,37 @@ Google, Apple and a passkey still ask for no second step.
 
 `captcha` takes Better Auth's captcha options: the provider and its secret.
 It covers `/sign-up/email`, and an emailed-link request that sends the terms
-tick, unless you set `endpoints`. Sign-in sends no token, because the admin
+tick, unless you set `endpoints`. It always covers `/which-address`, which
+mails an address it is given. Sign-in sends no token, because the admin
 panel's login cannot. Without it, sign-up has no captcha.
+
+## Behind a proxy
+
+Better Auth's rate limits count per visitor address, which it reads from one
+address in `x-forwarded-for` by default. A proxy that adds its own address
+makes the header hold two, and Better Auth then counts every visitor in one
+shared bucket. Set `auth.ipAddress` to tell it where to read:
+
+```ts
+profilePlugin({
+  // ...
+  auth: {
+    ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
+  },
+})
+```
+
+- `ipAddressHeaders` names the headers to read, in order. Name one only
+  when your server accepts traffic from that proxy alone, because anyone
+  else can send the header.
+- `trustedProxies` lists your proxies' addresses or CIDR ranges. Better
+  Auth then reads `x-forwarded-for` from the right and takes the first
+  address that is not one of them.
+
+A header that is not a valid name, or a proxy that is not an address or a
+range, stops the start. The same address is stored on each session and
+sent to the captcha provider. When it works, the server log has no "could
+not determine a client IP" warning from Better Auth.
 
 ## Accept other origins
 

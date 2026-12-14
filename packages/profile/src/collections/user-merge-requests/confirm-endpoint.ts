@@ -1,11 +1,11 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
 import {
   hashToken,
   lockRow,
   readJsonBody,
-  refusalResponse,
+  refuse,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
@@ -26,9 +26,6 @@ import type { UserMergeRequest } from '../../types'
  * a GET, so an email scanner fetching the link cannot confirm a merge; the
  * page at `/account/merge/confirm` asks for a click first.
  */
-/** Thrown where the link names no merge request. */
-const NO_REQUEST = new Error('No merge request has that id.')
-
 export const confirmMergeRequestEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/confirm',
@@ -37,52 +34,56 @@ export const confirmMergeRequestEndpoint: Endpoint = {
     const id = routeParams?.id as string | undefined
 
     const invalid = () =>
-      refusalResponse(
+      refuse(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
       )
 
-    if (!id) return invalid()
+    if (!id) throw invalid()
 
     const body = await readJsonBody<{ token?: unknown }>(req)
 
     const token = typeof body.token === 'string' ? body.token : ''
-    if (!token) return invalid()
+    if (!token) throw invalid()
 
     // The row is taken first, so a confirmation of the other side made at
     // the same moment is read here once it has committed, never written over.
     const confirmed = await withTransaction(req, async () => {
-      await lockRow(req, {
-        collection: 'user-merge-requests',
-        id: String(id),
-      }).catch(() => {
-        throw NO_REQUEST
-      })
-      let mergeRequest: UserMergeRequest
+      // A link naming no request is invalid; any other failure is the
+      // server's. Every refusal below comes before the request's update, so
+      // the rollback a throw brings undoes only the lock's touch.
       try {
-        mergeRequest = (await payload.findByID({
-          id: String(id),
+        await lockRow(req, {
           collection: 'user-merge-requests',
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })) as UserMergeRequest
-      } catch {
-        return invalid()
+          id: String(id),
+        })
+      } catch (error) {
+        throw error instanceof APIError && error.status === 404
+          ? invalid()
+          : error
       }
+      const mergeRequest = (await payload.findByID({
+        id: String(id),
+        collection: 'user-merge-requests',
+        depth: 0,
+        disableErrors: true,
+        overrideAccess: true,
+        req,
+      })) as null | UserMergeRequest
+      if (!mergeRequest) throw invalid()
 
       if (
         mergeRequest.status !== 'pending' &&
         mergeRequest.status !== 'confirmed'
       ) {
         // Completed, cancelled, or expired: nothing left to confirm.
-        return invalid()
+        throw invalid()
       }
 
       // A side's link ran out before it confirmed; the daily purge marks the
       // request expired.
-      if (isMergeRequestDead(mergeRequest)) return invalid()
+      if (isMergeRequestDead(mergeRequest)) throw invalid()
 
       const now = Date.now()
 
@@ -100,7 +101,7 @@ export const confirmMergeRequestEndpoint: Endpoint = {
         mergeRequest.loserTokenExpiresAt &&
         new Date(mergeRequest.loserTokenExpiresAt).getTime() > now
 
-      if (!survivorTokenValid && !loserTokenValid) return invalid()
+      if (!survivorTokenValid && !loserTokenValid) throw invalid()
 
       const side: 'loser' | 'survivor' = survivorTokenValid
         ? 'survivor'
@@ -141,11 +142,7 @@ export const confirmMergeRequestEndpoint: Endpoint = {
       }
 
       return { bothConfirmed, mergeRequest, side }
-    }).catch((error: unknown) => {
-      if (error === NO_REQUEST) return invalid()
-      throw error
     })
-    if (confirmed instanceof Response) return confirmed
     const { bothConfirmed, mergeRequest, side } = confirmed
 
     // A merge the member started runs once both have confirmed; a failed

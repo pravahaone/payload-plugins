@@ -114,7 +114,7 @@ export const enTranslations = {
     mergeLoserEmailSnapshotDescription:
       "The loser's primary address at request time - the one durable trace of that account's identity once it is deleted. See the collection header comment.",
     mergeMemberStartedDescription:
-      'Started by the member from their account, which stays. It runs once both accounts confirm, without a staff step.',
+      'Started by the member from their account, which stays. It runs once the member confirms the merge from both accounts, without a staff step.',
     mergeNoteDescription:
       'Optional staff context captured at request time (how the duplicate was noticed, etc). Free text - disclosable on a subject access request, same caution as UserJournal.detail.',
     mergeRequestedByDescription:
@@ -210,12 +210,12 @@ export const enTranslations = {
     'panel.merge.couldNotStart': 'Could not start the merge.',
     'panel.merge.discarded': 'Discarded: {{items}}.',
     'panel.merge.emailsSent':
-      'Confirmation emails sent to both addresses. Nothing is merged until both confirm — see the new row in User Merge Requests.',
+      'Confirmation emails sent to both addresses. Nothing is merged until the member confirms the merge from both accounts. See the new row in User Merge Requests.',
     'panel.merge.emailsFailed':
       'Merge request created, but the confirmation email failed to send to: {{sides}}. Check the mail logs before waiting on a click.',
     'panel.merge.execute': 'Execute merge',
     'panel.merge.executeDescription':
-      'Both accounts confirmed by email. This is irreversible — the loser account is hard-deleted once it runs. Type each account’s CURRENT email address (not necessarily what it was when this request was created) to confirm you mean these two accounts, right now.',
+      'The member confirmed the merge from both accounts by email. This is irreversible: the loser account is hard-deleted once it runs. Type each account’s CURRENT email address (not necessarily what it was when this request was created) to confirm you mean these two accounts, right now.',
     'panel.merge.executeHeading': 'Execute this merge',
     'panel.merge.failed': 'The merge failed. Try again.',
     'panel.merge.inProgress':
@@ -232,7 +232,7 @@ export const enTranslations = {
     'panel.merge.repointed': 'Repointed: {{items}}.',
     'panel.merge.start': 'Start merge',
     'panel.merge.startDescription':
-      'This account stays. Enter the OTHER (duplicate) account’s email — nothing is merged until both addresses confirm by email and a staff member executes it afterward.',
+      'This account stays. Enter the OTHER (duplicate) account’s email. Nothing is merged until the member confirms the merge from both accounts by email and a staff member executes it afterward.',
     'panel.merge.startHeading': 'Merge a duplicate account into this one',
     'panel.merge.starting': 'Starting…',
     'panel.merge.survivorEmailPlaceholder': 'Survivor’s current email',

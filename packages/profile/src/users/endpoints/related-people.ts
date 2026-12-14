@@ -1,7 +1,7 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { readJsonBody, signInRequired } from '@pravahaone/shared/payload'
+import { readJsonBody, requireUser } from '@pravahaone/shared/payload'
 
 import { relatedPeopleOf } from '../../account/related-people'
 import { isMemberRelationshipType } from '../../lib/relationship-types'
@@ -17,10 +17,10 @@ export const relatedPeopleEndpoint: Endpoint = {
   method: 'get',
   path: '/related-people',
   handler: async (req) => {
-    if (!req.user) return signInRequired('profile.refusals.signInRequired')
+    const user = requireUser(req, 'profile.refusals.signInRequired')
     // answer: the member's related people: account id, name and type
     return Response.json({
-      people: await relatedPeopleOf(req.payload, req.user.id, req, {
+      people: await relatedPeopleOf(req.payload, user.id, req, {
         closed: true,
       }),
     })
@@ -37,8 +37,8 @@ export const endRelationshipEndpoint: Endpoint = {
   method: 'post',
   path: '/end-relationship',
   handler: async (req) => {
-    const { payload, user } = req
-    if (!user) return signInRequired('profile.refusals.signInRequired')
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ relatedUser?: unknown; type?: unknown }>(
       req,
@@ -50,10 +50,7 @@ export const endRelationshipEndpoint: Endpoint = {
         : ''
     if (!relatedUser || !isMemberRelationshipType(body.type)) {
       // server-string: a request no page sends
-      return Response.json(
-        { message: 'Missing relationship.' },
-        { status: 400 },
-      )
+      throw new APIError('Missing relationship.', 400)
     }
 
     const own = (await payload.findByID({

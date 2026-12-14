@@ -40,10 +40,18 @@ Better Auth's are under `/api/auth`.
 | `POST /api/users/:id/reassign-records`      | `reassignUserRecords`                   | Moves the account's records to another account              |
 | `POST /api/users/:id/merge-requests`        | `mergeUsers`, `manageUserRecords`       | Starts a merge                                              |
 | `POST /api/users/request-own-merge`         | The member, after the step-up           | Starts a merge of another account into the member's         |
-| `POST /api/users/which-address`             | Anyone                                  | Mails an address that has an account; answers the same      |
+| `POST /api/auth/which-address` | Anyone, through the captcha | Mails an address that has an account; answers the same |
 | `POST /api/users/:id/resend-verification`   | `writeUserRecords`, `manageUserRecords` | Sends the verification email again                          |
 | `POST /api/user-merge-requests/:id/confirm` | Each account's owner                    | Confirms one side of a merge                                |
 | `POST /api/user-merge-requests/:id/execute` | `mergeUsers`, `manageUserRecords`       | Carries out a merge both sides confirmed                    |
+
+A refused request to these endpoints is answered as Payload's own
+endpoints answer one: `{ errors: [{ message, data }] }`, logged, and passed
+to your `afterError` hooks. A refusal a member or a visitor reads carries
+the message key it is worded by at `errors[0].data.refusal`, and a request
+made too soon carries the wait in milliseconds at
+`errors[0].data.retryAfterMs`. A failed erasure names its phase or its
+failed steps in `data`, for the admin who runs it again.
 
 ## Jobs
 

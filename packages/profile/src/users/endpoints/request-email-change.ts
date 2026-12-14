@@ -1,13 +1,10 @@
 import type { Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
-import {
-  readJsonBody,
-  refusalResponse,
-  signInRequired,
-} from '@pravahaone/shared/payload'
+import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
 
 import { findClaimOwner } from '../../account/email-claim'
+import { shown } from '../../account/refusals'
 import { passStepUp, stepUp } from '../../account/step-up'
 import { authOf } from '../../auth/instance'
 
@@ -27,11 +24,8 @@ export const requestEmailChangeEndpoint: Endpoint = {
   method: 'post',
   path: '/request-email-change',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ newEmail?: unknown; password?: unknown }>(
       req,
@@ -42,7 +36,7 @@ export const requestEmailChangeEndpoint: Endpoint = {
     const password = typeof body.password === 'string' ? body.password : ''
 
     if (!newEmail) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.newEmailNeeded',
         'Enter the new email address.',
@@ -50,15 +44,14 @@ export const requestEmailChangeEndpoint: Endpoint = {
     }
 
     if (typeof user.email === 'string' && user.email === newEmail) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.emailAlreadyPrimary',
         'That is already your email address.',
       )
     }
 
-    const refused = await stepUp(req, { password })
-    if (refused) return refused
+    await stepUp(req, { password })
     await passStepUp(payload, user.id)
 
     // The claim guard. `findClaimOwner` already accounts for a lapsed claim
@@ -81,10 +74,12 @@ export const requestEmailChangeEndpoint: Endpoint = {
         'request-email-change: changeEmail call failed',
       )
 
-      return refusalResponse(
-        500,
-        'profile.refusals.emailChangeNotStarted',
-        'Could not start the email change. Try again.',
+      throw shown(
+        refuse(
+          500,
+          'profile.refusals.emailChangeNotStarted',
+          'Could not start the email change. Try again.',
+        ),
       )
     }
 

@@ -1,4 +1,4 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { hasAnyPermission } from '../../access'
 import { ErasureFailed, eraseAccount } from '../../account/erase-account'
@@ -19,17 +19,15 @@ export const eraseEndpoint: Endpoint = {
 
     // The narrowest permission: erasure cannot be undone.
     if (!hasAnyPermission(req, 'eraseUsers')) {
-      return Response.json(
-        { error: 'Only an admin may erase a user.' },
-        { status: 403 },
-      )
+      throw new APIError('Only an admin may erase a user.', 403)
     }
 
-    if (!id)
-      return Response.json({ error: 'Missing user id.' }, { status: 400 })
+    if (!id) throw new APIError('Missing user id.', 400)
 
-    // The erasure is not atomic, and Payload's REST layer masks and does not
-    // log a throw that escapes a handler, so the phase reached is reported.
+    // The erasure is not atomic, so the phase reached is logged with its cause
+    // and named in the answer. Only a holder of `eraseUsers` reaches here and
+    // must act on the cause, so the 500 is public and carries the cause's
+    // message; the stack is not sent.
     let result: Awaited<ReturnType<typeof eraseAccount>>
     try {
       result = await eraseAccount({ id, payload, req })
@@ -42,31 +40,25 @@ export const eraseEndpoint: Endpoint = {
         userId: id,
       })
 
-      // Only an admin reaches here and must act on the cause, so the
-      // message is returned; the stack is not.
       const detail = error instanceof Error ? error.message : String(error)
 
-      return Response.json(
-        {
-          error: `Erasure failed during "${phase}" and may be incomplete. Re-run once the cause is fixed — erase is idempotent.`,
-          detail,
-          phase,
-        },
-        { status: 500 },
+      throw new APIError(
+        `Erasure failed during "${phase}" and may be incomplete. Re-run once the cause is fixed: erase is idempotent.`,
+        500,
+        { detail, phase },
+        true,
       )
     }
 
-    if (!result) {
-      return Response.json({ error: 'User not found.' }, { status: 404 })
-    }
+    if (!result) throw new APIError('User not found.', 404)
 
+    // Each failed step was logged with its cause where it failed.
     if (result.failed.length > 0) {
-      return Response.json(
-        {
-          error: `Erasure is incomplete: ${result.failed.join(', ')} failed. Re-run once the cause is fixed — erase is idempotent.`,
-          failed: result.failed,
-        },
-        { status: 500 },
+      throw new APIError(
+        `Erasure is incomplete: ${result.failed.join(', ')} failed. Re-run once the cause is fixed: erase is idempotent.`,
+        500,
+        { failed: result.failed },
+        true,
       )
     }
 

@@ -1,5 +1,6 @@
 import type { PayloadRequest } from 'payload'
 
+import { idOf } from '@pravahaone/shared'
 import {
   confirmationExpiry,
   createToken,
@@ -17,17 +18,29 @@ import { mergeUsers } from './merge-users'
 /**
  * Starts a merge of `loser` into `survivor`: a `user-merge-requests` row
  * and a confirmation link mailed to each account's own address. Nothing is
- * merged here. Where either account already has a live request, nothing
- * starts and its id is returned; a dead one is marked `expired` first.
+ * merged here. Where the survivor has a live request, or the loser has one
+ * and staff asked, nothing starts and its id is returned; a dead one is
+ * marked `expired` first. When a member asks, a live request they started
+ * for their own account is `cancelled` instead, with both links, and the
+ * new one takes its place.
+ *
+ * Where `loser` is `null`, or a member asked and the loser has a live
+ * request, the row names no loser and holds no loser token, and only the
+ * survivor is mailed. Its survivor link confirms as any other; the loser
+ * side cannot, so the request ends when its links expire or a new ask
+ * replaces it, and the daily purge then deletes it.
  */
 export const startMerge = async ({
-  loser,
+  askedAddress,
+  loser: givenLoser,
   memberStarted = false,
   note,
   req,
   survivor,
 }: {
-  loser: User
+  /** The other account's address as given; the survivor's mail names it. */
+  askedAddress: string
+  loser: null | User
   memberStarted?: boolean
   note?: string
   req: PayloadRequest
@@ -37,32 +50,28 @@ export const startMerge = async ({
   | { failedSides: ('loser' | 'survivor')[]; mergeRequestId: number | string }
 > => {
   const { payload } = req
-  const existingRequest = (await payload.findOne({
-    collection: 'user-merge-requests',
-    where: {
-      and: [
-        { status: { in: ['pending', 'confirmed'] } },
-        {
-          or: [
-            { survivor: { equals: survivor.id } },
-            { survivor: { equals: loser.id } },
-            { loser: { equals: survivor.id } },
-            { loser: { equals: loser.id } },
-          ],
-        },
-      ],
-    },
-    depth: 0,
-    overrideAccess: true,
-    req,
-  })) as UserMergeRequest | null
 
-  if (existingRequest) {
+  /** Returns the account's live request, after marking a dead one expired. */
+  const getLiveRequest = async (id: number | string) => {
+    const existingRequest = (await payload.findOne({
+      collection: 'user-merge-requests',
+      where: {
+        and: [
+          { status: { in: ['pending', 'confirmed'] } },
+          {
+            or: [{ survivor: { equals: id } }, { loser: { equals: id } }],
+          },
+        ],
+      },
+      depth: 0,
+      overrideAccess: true,
+      req,
+    })) as UserMergeRequest | null
     // A `pending` request whose unconfirmed side's link has run out can
     // never reach `confirmed`. The daily purge marks it expired; a new
     // request between the same accounts does not wait for it.
-    if (!isMergeRequestDead(existingRequest)) {
-      return { existingMergeRequestId: existingRequest.id }
+    if (!existingRequest || !isMergeRequestDead(existingRequest)) {
+      return existingRequest
     }
     await payload.update({
       id: existingRequest.id,
@@ -72,18 +81,47 @@ export const startMerge = async ({
       overrideAccess: true,
       req,
     })
+    return null
   }
 
+  const survivorRequest = await getLiveRequest(survivor.id)
+  if (survivorRequest) {
+    const isOwnAsk =
+      memberStarted &&
+      survivorRequest.memberStarted &&
+      String(idOf(survivorRequest.survivor)) === String(survivor.id)
+    if (!isOwnAsk) return { existingMergeRequestId: survivorRequest.id }
+    await payload.update({
+      id: survivorRequest.id,
+      collection: 'user-merge-requests',
+      data: {
+        cancelledAt: new Date().toISOString(),
+        loserTokenHash: null,
+        status: 'cancelled',
+        survivorTokenHash: null,
+      },
+      depth: 0,
+      overrideAccess: true,
+      req,
+    })
+  }
+  const loserRequest = givenLoser ? await getLiveRequest(givenLoser.id) : null
+  if (loserRequest && !memberStarted) {
+    return { existingMergeRequestId: loserRequest.id }
+  }
+  // The member is mailed as for an address with no account.
+  const loser = loserRequest ? null : givenLoser
+
   const survivorToken = createToken()
-  const loserToken = createToken()
+  const loserToken = loser ? createToken() : null
   const tokenExpiresAt = confirmationExpiry()
 
   const mergeRequest = await payload.create({
     collection: 'user-merge-requests',
     data: {
-      loser: loser.id,
-      loserEmailSnapshot: loser.email,
-      loserTokenHash: hashToken(loserToken),
+      loser: loser?.id,
+      loserEmailSnapshot: loser?.email ?? askedAddress,
+      loserTokenHash: loserToken ? hashToken(loserToken) : undefined,
       loserTokenExpiresAt: tokenExpiresAt,
       memberStarted,
       note,
@@ -97,19 +135,36 @@ export const startMerge = async ({
     req,
   })
 
-  const sides = [
-    { other: loser, self: survivor, side: 'survivor', token: survivorToken },
-    { other: survivor, self: loser, side: 'loser', token: loserToken },
-  ] as const
+  const sides: {
+    otherEmail: string
+    side: 'loser' | 'survivor'
+    to: string
+    token: string
+  }[] = [
+    {
+      otherEmail: askedAddress,
+      side: 'survivor',
+      to: survivor.email,
+      token: survivorToken,
+    },
+  ]
+  if (loser && loserToken) {
+    sides.push({
+      otherEmail: survivor.email,
+      side: 'loser',
+      to: loser.email,
+      token: loserToken,
+    })
+  }
   const emailResults = await Promise.allSettled(
-    sides.map(({ other, self, side, token }) =>
+    sides.map(({ otherEmail, side, to, token }) =>
       sendMergeConfirmationEmail({
         memberStarted,
         mergeRequestId: mergeRequest.id,
-        otherEmail: other.email,
+        otherEmail,
         payload,
         side,
-        to: self.email,
+        to,
         token,
       }),
     ),

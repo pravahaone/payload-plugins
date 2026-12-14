@@ -7,17 +7,20 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { createToken, hashToken } from '@pravahaone/shared/payload'
 
 import config from '../../dev/payload.config'
 import { relatedPeople } from '../../src/account'
 import { eraseAccount } from '../../src/account/erase-account'
+import { startMerge } from '../../src/account/merge-flow'
 import { purgeExpired } from '../../src/account/purge-expired'
 import type { User } from '../../src/types'
+import { answerOf } from '../answer'
 
 /**
  * The member's side of `users.relationships`: what a member reads of it,
@@ -83,7 +86,26 @@ const call = async (
     data: data ?? {},
     user: user ? { ...user, collection: 'users' } : null,
   })
-  return (await endpoint.handler(req)) as Response
+  return await answerOf(endpoint.handler(req))
+}
+
+/**
+ * "Which address did I use?" over HTTP, each time from another address so
+ * the rate limit never answers instead.
+ */
+const whichAddress = async (body: { email: string }) => {
+  const { authOf } = await import('../../src/auth')
+  return authOf(payload).handler(
+    new Request('http://localhost:3000/api/auth/which-address', {
+      body: JSON.stringify(body),
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost:3000',
+        'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 250) + 1}`,
+      },
+      method: 'POST',
+    }),
+  )
 }
 
 const relationshipsOf = async (id: number | string) =>
@@ -498,8 +520,8 @@ describe('"Which address did I use?"', () => {
   it('answers the same for every address, and mails only one with an account', async () => {
     const ana = await account('Ana')
     await mail()
-    const known = await call('/which-address', null, { email: ana.email })
-    const unknown = await call('/which-address', null, {
+    const known = await whichAddress({ email: ana.email })
+    const unknown = await whichAddress({
       email: `nobody-${stamp()}@example.test`,
     })
     expect(known.status).toBe(200)
@@ -510,7 +532,7 @@ describe('"Which address did I use?"', () => {
     expect(sent[0]!.subject).toBe('You have an account here')
 
     // Once a day to an address.
-    await call('/which-address', null, { email: ana.email })
+    await whichAddress({ email: ana.email })
     expect(await mail()).toEqual([])
   })
 
@@ -529,8 +551,8 @@ describe('"Which address did I use?"', () => {
       overrideAccess: true,
     })
     const before = new Set(await payload.kv.keys())
-    await call('/which-address', null, { email: ana.email })
-    await call('/which-address', null, { email: added })
+    await whichAddress({ email: ana.email })
+    await whichAddress({ email: added })
     const written = (await payload.kv.keys()).filter((key) => !before.has(key))
     expect(written).toHaveLength(2)
     for (const key of written) {
@@ -545,6 +567,77 @@ describe('"Which address did I use?"', () => {
   })
 })
 
+/** A member signed in just now, as a step-up asks, with the request's cookie. */
+const signedIn = async (name: string) => {
+  const { authOf } = await import('../../src/auth')
+  const auth = authOf(payload)
+  const email = `${name.toLowerCase()}-${stamp()}@example.test`
+  const password = 'int-test-password-1'
+  await auth.api.signUpEmail({ body: { email, name, password } })
+  const person = (
+    await payload.find({
+      collection: 'users',
+      depth: 0,
+      overrideAccess: true,
+      where: { email: { equals: email } },
+    })
+  ).docs[0] as User
+  await payload.update({
+    collection: 'users',
+    data: { emailVerified: true } as never,
+    id: person.id,
+    overrideAccess: true,
+  })
+  const session = await auth.api.signInEmail({
+    body: { email, password },
+    returnHeaders: true,
+  })
+  const cookie = session.headers
+    .getSetCookie()
+    .map((each) => each.split(';')[0])
+    .join('; ')
+  return { cookie, person }
+}
+
+/** An endpoint of `users` called as a signed-in member, with their session's cookie. */
+const asMember = async (
+  path: string,
+  { cookie, person }: { cookie: string; person: User },
+  data: Record<string, unknown>,
+) => {
+  const endpoint = (payload.collections.users!.config.endpoints || []).find(
+    (candidate) => candidate.path === path,
+  )!
+  const req = await createPayloadRequest({ payload })
+  Object.assign(req, {
+    data,
+    headers: new Headers({ cookie }),
+    user: { ...person, collection: 'users' },
+  })
+  return await answerOf(endpoint.handler(req))
+}
+
+/**
+ * Holds the work a route leaves for after its answer, as a site that sends
+ * mail after the response does, until `drain` runs it.
+ */
+const holdAnswers = () => {
+  const tasks: (() => Promise<void>)[] = []
+  const options = messagingOptions(payload).mail as {
+    afterResponse?: (task: () => Promise<void>) => void
+  }
+  options.afterResponse = (task) => void tasks.push(task)
+  return {
+    drain: async () => {
+      while (tasks.length) await tasks.shift()!()
+    },
+    release: () => {
+      delete options.afterResponse
+    },
+    tasks,
+  }
+}
+
 describe('the doors that answer the same for every address', () => {
   it('mail only after the answer, where the site sends mail after the response', async () => {
     const ana = await account('Ana')
@@ -555,7 +648,7 @@ describe('the doors that answer the same for every address', () => {
     }
     options.afterResponse = (task) => void tasks.push(task)
     try {
-      await call('/which-address', null, { email: ana.email })
+      await whichAddress({ email: ana.email })
       const { authOf } = await import('../../src/auth')
       const reset = await authOf(payload).handler(
         new Request('http://localhost:3000/api/auth/request-password-reset', {
@@ -579,55 +672,350 @@ describe('the doors that answer the same for every address', () => {
       delete options.afterResponse
     }
   })
+
+  it('mail a link to add an address only after the answer, whoever holds the address', async () => {
+    const asking = await signedIn('Ana')
+    const holder = await account('Holder')
+    const free = `ana-new-${stamp()}@example.test`
+    const waitKey = `profile:add-email:${asking.person.id}`
+    const pending = async () =>
+      (
+        await payload.find({
+          collection: 'pending-email-links',
+          depth: 0,
+          overrideAccess: true,
+          where: { owner: { equals: asking.person.id } },
+        })
+      ).docs.map((row) => row.address)
+    await mail()
+    const held = holdAnswers()
+    try {
+      const toFree = await asMember('/request-add-email', asking, {
+        newEmail: free,
+      })
+      expect(toFree.status).toBe(200)
+      expect(await toFree.json()).toEqual({ ok: true })
+      // Answered with the wait started, and nothing written or sent yet.
+      expect(await payload.kv.get(waitKey)).not.toBeNull()
+      expect(await mail()).toEqual([])
+      expect(await pending()).toEqual([])
+
+      await payload.kv.delete(waitKey)
+      const toHeld = await asMember('/request-add-email', asking, {
+        newEmail: holder.email,
+      })
+      expect(toHeld.status).toBe(200)
+      expect(await toHeld.json()).toEqual({ ok: true })
+      expect(await payload.kv.get(waitKey)).not.toBeNull()
+      // Each answer leaves the same work for after it.
+      expect(held.tasks).toHaveLength(2)
+
+      await held.drain()
+      expect((await mail()).map((each) => each.to)).toEqual([free])
+      expect((await pending()).sort()).toEqual([free, holder.email].sort())
+    } finally {
+      held.release()
+    }
+  })
+
+  it('start a merge only after the answer, whether or not the address has an account', async () => {
+    const asking = await signedIn('Ravi')
+    const other = await account('RaviSecond')
+    const waitKey = `profile:own-merge:${asking.person.id}`
+    const requests = async () =>
+      (
+        await payload.find({
+          collection: 'user-merge-requests',
+          depth: 0,
+          overrideAccess: true,
+          where: { survivor: { equals: asking.person.id } },
+        })
+      ).docs
+    await mail()
+    const held = holdAnswers()
+    try {
+      const toHeld = await asMember('/request-own-merge', asking, {
+        email: other.email,
+      })
+      expect(toHeld.status).toBe(200)
+      expect(await toHeld.json()).toEqual({ ok: true })
+      // Answered with the wait started, and nothing written or sent yet.
+      expect(await payload.kv.get(waitKey)).not.toBeNull()
+      expect(await mail()).toEqual([])
+      expect(await requests()).toEqual([])
+
+      await payload.kv.delete(waitKey)
+      const toNobody = await asMember('/request-own-merge', asking, {
+        email: `nobody-${stamp()}@example.test`,
+      })
+      expect(toNobody.status).toBe(200)
+      expect(await toNobody.json()).toEqual({ ok: true })
+      expect(await payload.kv.get(waitKey)).not.toBeNull()
+      // Each answer leaves the same work for after it.
+      expect(held.tasks).toHaveLength(2)
+
+      // The second ask replaces the first request and mails the asker again.
+      await held.drain()
+      expect((await mail()).map((each) => each.to).sort()).toEqual(
+        [asking.person.email, asking.person.email, other.email].sort(),
+      )
+      expect((await requests()).map((row) => row.status).sort()).toEqual([
+        'cancelled',
+        'pending',
+      ])
+    } finally {
+      held.release()
+    }
+  })
+})
+
+describe('an address another account holds, asked for by a member', () => {
+  type Member = { cookie: string; person: User }
+
+  /** Returns the member's pending links, as the member reads them. */
+  const getOwnLinks = async ({ person }: Member) =>
+    (
+      await payload.find({
+        collection: 'pending-email-links',
+        depth: 0,
+        overrideAccess: false,
+        sort: 'createdAt',
+        user: { ...person, collection: 'users' },
+        where: { owner: { equals: person.id } },
+      })
+    ).docs as unknown as Record<string, unknown>[]
+
+  /** Returns every row holding `address`, whoever asked. */
+  const getLinksTo = async (address: string) =>
+    (
+      await payload.find({
+        collection: 'pending-email-links',
+        depth: 0,
+        overrideAccess: true,
+        where: { address: { equals: address } },
+      })
+    ).docs
+
+  /**
+   * Returns what a row shows its owner, but for the address and when it was
+   * written.
+   */
+  const getRowShape = (row: Record<string, unknown>) => ({
+    fields: Object.keys(row).sort(),
+    lifetime:
+      Date.parse(String(row.tokenExpiresAt)) -
+      Date.parse(String(row.createdAt)),
+    owner: row.owner,
+  })
+
+  /** Fails unless two rows have the same shape, lifetimes to the second. */
+  const assertSameShape = (
+    one: Record<string, unknown>,
+    other: Record<string, unknown>,
+  ) => {
+    const [a, b] = [getRowShape(one), getRowShape(other)]
+    expect(b.fields).toEqual(a.fields)
+    expect(b.owner).toEqual(a.owner)
+    expect(Math.abs(b.lifetime - a.lifetime)).toBeLessThan(1000)
+  }
+
+  /** Calls an endpoint once the minute's wait is over: its status and body. */
+  const callAfterWait = async (
+    path: '/cancel-add-email' | '/request-add-email',
+    member: Member,
+    data: Record<string, unknown>,
+  ) => {
+    await payload.kv.delete(`profile:add-email:${member.person.id}`)
+    const answer = await asMember(path, member, data)
+    return { body: await answer.json(), status: answer.status }
+  }
+
+  /** Returns the token in a mailed add-address link. */
+  const getLinkToken = (text: string) =>
+    decodeURIComponent(/add-email\?token=([^\s&]+)/.exec(text)![1]!)
+
+  const getAddresses = async (id: number | string) =>
+    (
+      (await payload.findByID({
+        collection: 'users',
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })) as User
+    ).emails?.map((row) => row.address) ?? []
+
+  /** Writes the address onto `holder` as a verified secondary one. */
+  const ensureSecondaryAddress = (holder: User, address: string) =>
+    payload.update({
+      collection: 'users',
+      data: {
+        emails: [
+          { address: holder.email, isPrimary: true },
+          { address, isPrimary: false },
+        ],
+      } as never,
+      id: holder.id,
+      overrideAccess: true,
+    })
+
+  it('looks the same to the asker as a free address: the answer, the list, send again, cancel and the mail', async () => {
+    const asker = await signedIn('Ana')
+    const holder = await account('Holder')
+    const free = `ana-new-${stamp()}@example.test`
+    await mail()
+
+    const asked = [
+      await callAfterWait('/request-add-email', asker, { newEmail: free }),
+      await callAfterWait('/request-add-email', asker, {
+        newEmail: holder.email,
+      }),
+    ]
+    expect(asked[0]).toEqual({ body: { ok: true }, status: 200 })
+    expect(asked[1]).toEqual(asked[0])
+    const sent = await mail()
+    // Nothing is mailed to the asker; only the free address gets its link.
+    expect(sent.filter((each) => each.to === asker.person.email)).toEqual([])
+    expect(sent.map((each) => each.to)).toEqual([free])
+
+    const listed = await getOwnLinks(asker)
+    expect(listed.map((row) => row.address)).toEqual([free, holder.email])
+    assertSameShape(listed[0]!, listed[1]!)
+    expect(listed[1]).not.toHaveProperty('tokenHash')
+
+    // Send again: the same answer, and each row keeps its id with a new expiry.
+    const again = [
+      await callAfterWait('/request-add-email', asker, { newEmail: free }),
+      await callAfterWait('/request-add-email', asker, {
+        newEmail: holder.email,
+      }),
+    ]
+    expect(again[1]).toEqual(again[0])
+    const relisted = await getOwnLinks(asker)
+    expect(relisted.map((row) => row.id)).toEqual(listed.map((row) => row.id))
+    for (const [index, row] of relisted.entries()) {
+      expect(Date.parse(String(row.tokenExpiresAt))).toBeGreaterThanOrEqual(
+        Date.parse(String(listed[index]!.tokenExpiresAt)),
+      )
+    }
+    assertSameShape(relisted[0]!, relisted[1]!)
+    expect(
+      (await mail()).filter((each) => each.to === asker.person.email),
+    ).toEqual([])
+
+    // Read again later, the list is the same.
+    expect(await getOwnLinks(asker)).toEqual(relisted)
+
+    const cancelled = [
+      await callAfterWait('/cancel-add-email', asker, { address: free }),
+      await callAfterWait('/cancel-add-email', asker, {
+        address: holder.email,
+      }),
+    ]
+    expect(cancelled[0]).toEqual({ body: { ok: true }, status: 200 })
+    expect(cancelled[1]).toEqual(cancelled[0])
+    expect(await getOwnLinks(asker)).toEqual([])
+  })
+
+  it('never confirms the row of an address another account holds, with a forged token or a real one', async () => {
+    const asker = await signedIn('Ravi')
+    const holder = await account('Holder')
+    const address = `ravi-other-${stamp()}@example.test`
+    await mail()
+
+    // Asked while the address is free, so a real link is mailed to it.
+    await callAfterWait('/request-add-email', asker, { newEmail: address })
+    const [link] = await mail()
+    const realToken = getLinkToken(link!.text)
+
+    // Another account takes the address, and the asker sends again.
+    await ensureSecondaryAddress(holder, address)
+    await callAfterWait('/request-add-email', asker, { newEmail: address })
+    expect(await mail()).toEqual([])
+    const before = await getOwnLinks(asker)
+    expect(before.map((row) => row.address)).toEqual([address])
+
+    for (const token of [createToken(), realToken]) {
+      const confirmed = await call('/confirm-add-email', null, { token })
+      expect(confirmed.status).toBe(400)
+    }
+    expect(await getOwnLinks(asker)).toEqual(before)
+
+    // A token whose hash the row holds is refused too: the address is held.
+    const known = createToken()
+    await payload.update({
+      collection: 'pending-email-links',
+      data: { tokenHash: hashToken(known) },
+      id: before[0]!.id as number | string,
+      overrideAccess: true,
+    })
+    const confirmed = await call('/confirm-add-email', null, { token: known })
+    expect(confirmed.status).toBe(400)
+
+    expect(await getAddresses(asker.person.id)).not.toContain(address)
+    expect(await getAddresses(holder.id)).toContain(address)
+    expect(await mail()).toEqual([])
+  })
+
+  it('leaves no row behind when the asker is erased', async () => {
+    const asker = await signedIn('Ana')
+    const holder = await account('Holder')
+    await callAfterWait('/request-add-email', asker, { newEmail: holder.email })
+    expect(await getLinksTo(holder.email)).toHaveLength(1)
+
+    const req = await createPayloadRequest({ payload })
+    await eraseAccount({ id: asker.person.id, payload, req })
+    expect(await getLinksTo(holder.email)).toEqual([])
+  })
+
+  it('leaves no row that confirms once the holder lets go of the address, and none past its expiry', async () => {
+    const asker = await signedIn('Ravi')
+    const holder = await signedIn('Holder')
+    const address = `holder-second-${stamp()}@example.test`
+    await ensureSecondaryAddress(holder.person, address)
+    await mail()
+
+    await callAfterWait('/request-add-email', asker, { newEmail: address })
+    expect(await mail()).toEqual([])
+    expect(await getLinksTo(address)).toHaveLength(1)
+
+    const released = await asMember('/remove-email', holder, { address })
+    expect(released.status).toBe(200)
+    expect(await getAddresses(holder.person.id)).not.toContain(address)
+
+    // Nothing was mailed for the row, so no token names it.
+    const forged = await call('/confirm-add-email', null, {
+      token: createToken(),
+    })
+    expect(forged.status).toBe(400)
+    expect(await getAddresses(asker.person.id)).not.toContain(address)
+
+    // Past its expiry the daily purge takes it, as any other row.
+    const [row] = await getLinksTo(address)
+    await payload.update({
+      collection: 'pending-email-links',
+      data: { tokenExpiresAt: new Date(Date.now() - 1000).toISOString() },
+      id: row!.id,
+      overrideAccess: true,
+    })
+    await purgeExpired(payload)
+    expect(await getLinksTo(address)).toEqual([])
+
+    // Asked again, now that the address is free, a link goes to it and works.
+    await callAfterWait('/request-add-email', asker, { newEmail: address })
+    const [link] = await mail()
+    expect(link!.to).toBe(address)
+    const confirmed = await call('/confirm-add-email', null, {
+      token: getLinkToken(link!.text),
+    })
+    expect(confirmed.status).toBe(200)
+    expect(await getAddresses(asker.person.id)).toContain(address)
+    expect(await getLinksTo(address)).toEqual([])
+  })
 })
 
 describe('a merge the member starts', () => {
-  /** A member signed in just now, as a step-up asks, with the request's cookie. */
-  const signedIn = async (name: string) => {
-    const { authOf } = await import('../../src/auth')
-    const auth = authOf(payload)
-    const email = `${name.toLowerCase()}-${stamp()}@example.test`
-    const password = 'int-test-password-1'
-    await auth.api.signUpEmail({ body: { email, name, password } })
-    const person = (
-      await payload.find({
-        collection: 'users',
-        depth: 0,
-        overrideAccess: true,
-        where: { email: { equals: email } },
-      })
-    ).docs[0] as User
-    await payload.update({
-      collection: 'users',
-      data: { emailVerified: true } as never,
-      id: person.id,
-      overrideAccess: true,
-    })
-    const session = await auth.api.signInEmail({
-      body: { email, password },
-      returnHeaders: true,
-    })
-    const cookie = session.headers
-      .getSetCookie()
-      .map((each) => each.split(';')[0])
-      .join('; ')
-    return { cookie, person }
-  }
-  const ask = async (
-    { cookie, person }: { cookie: string; person: User },
-    email: string,
-  ) => {
-    const endpoint = (payload.collections.users!.config.endpoints || []).find(
-      (candidate) => candidate.path === '/request-own-merge',
-    )!
-    const req = await createPayloadRequest({ payload })
-    Object.assign(req, {
-      data: { email },
-      headers: new Headers({ cookie }),
-      user: { ...person, collection: 'users' },
-    })
-    return (await endpoint.handler(req)) as Response
-  }
+  const ask = (member: { cookie: string; person: User }, email: string) =>
+    asMember('/request-own-merge', member, { email })
   const confirmLink = (text: string) => {
     const url = new URL(/http:\/\/\S+merge\/confirm\S+/.exec(text)![0])
     return {
@@ -641,7 +1029,7 @@ describe('a merge the member starts', () => {
     ).find((candidate) => candidate.path === '/:id/confirm')!
     const req = await createPayloadRequest({ payload })
     Object.assign(req, { data: { token }, routeParams: { id }, user: null })
-    return (await endpoint.handler(req)) as Response
+    return await answerOf(endpoint.handler(req))
   }
 
   it('runs once both addresses confirm, the asking account staying', async () => {
@@ -653,8 +1041,17 @@ describe('a merge the member starts', () => {
     const sent = await mail()
     const toSurvivor = sent.find((each) => each.to === asking.person.email)!
     const toLoser = sent.find((each) => each.to === other.email)!
-    expect(toSurvivor.text).toContain('This account would stay')
-    expect(toLoser.text).toContain('This account would be closed')
+    expect(toSurvivor.text).toContain(
+      'When the merge is successful, this will be your only active account.',
+    )
+    // The other account's mail never says its reader asked.
+    expect(toLoser.text).toContain(
+      `Someone signed in to the account ${asking.person.email} at`,
+    )
+    expect(toLoser.text).not.toContain('You asked')
+    expect(toLoser.text).toContain(
+      `When the merge is successful, ${asking.person.email} will be the only active account. This account will be merged into that one, and its records and activities, together with this email address, will be moved to that one. This account will then be removed.`,
+    )
 
     const first = await confirm(confirmLink(toLoser.text))
     expect(await first.json()).toMatchObject({ bothConfirmed: false })
@@ -680,11 +1077,10 @@ describe('a merge the member starts', () => {
     expect(request).toMatchObject({ memberStarted: true, status: 'completed' })
   })
 
-  it('answers an address with no account as one with, and refuses its own address, a second ask at once, and a visitor', async () => {
-    const asking = await signedIn('Ravi')
-    const nobody = await ask(asking, `nobody-${stamp()}@example.test`)
-    expect(nobody.status).toBe(200)
-    expect(await nobody.json()).toEqual({ ok: true })
+  it('lists no merge request to the member who asked, whoever holds the address', async () => {
+    const asking = await signedIn('Ana')
+    const other = await account('AnaSecond')
+    expect((await ask(asking, other.email)).status).toBe(200)
     expect(
       (
         await payload.find({
@@ -693,7 +1089,39 @@ describe('a merge the member starts', () => {
           where: { survivor: { equals: asking.person.id } },
         })
       ).docs,
-    ).toEqual([])
+    ).toHaveLength(1)
+    const user = { ...asking.person, collection: 'users' as const }
+    await expect(
+      payload.find({
+        collection: 'user-merge-requests',
+        depth: 0,
+        overrideAccess: false,
+        user,
+      }),
+    ).rejects.toThrow()
+    await expect(
+      payload.count({
+        collection: 'user-merge-requests',
+        overrideAccess: false,
+        user,
+      }),
+    ).rejects.toThrow()
+  })
+
+  it('answers an address with no account as one with, and refuses its own address, a second ask at once, and a visitor', async () => {
+    const asking = await signedIn('Ravi')
+    const nobody = await ask(asking, `nobody-${stamp()}@example.test`)
+    expect(nobody.status).toBe(200)
+    expect(await nobody.json()).toEqual({ ok: true })
+    const [request, ...more] = (
+      await payload.find({
+        collection: 'user-merge-requests',
+        overrideAccess: true,
+        where: { survivor: { equals: asking.person.id } },
+      })
+    ).docs
+    expect(more).toEqual([])
+    expect(request!.loser ?? null).toBeNull()
     expect((await ask(asking, `another-${stamp()}@example.test`)).status).toBe(
       429,
     )
@@ -703,5 +1131,507 @@ describe('a merge the member starts', () => {
       (await call('/request-own-merge', null, { email: 'a@example.test' }))
         .status,
     ).toBe(401)
+  })
+
+  type Member = { cookie: string; person: User }
+
+  /** Asks once the minute's wait is over: the answer's status and body. */
+  const askAfterWait = async (member: Member, email: string) => {
+    await payload.kv.delete(`profile:own-merge:${member.person.id}`)
+    const answer = await ask(member, email)
+    return { body: await answer.json(), status: answer.status }
+  }
+
+  /** Confirms a link: the answer's status and body. */
+  const callConfirm = async (link: { id: string; token: string }) => {
+    const answer = await confirm(link)
+    return { body: await answer.json(), status: answer.status }
+  }
+
+  /**
+   * Returns a mail's words, with `address`, the recipient and the link's id
+   * and token masked.
+   */
+  const getMaskedMail = (
+    sent: { subject: string; text: string; to: string },
+    address: string,
+  ) => ({
+    subject: sent.subject,
+    text: sent.text
+      .replaceAll(address, '<address>')
+      .replaceAll(sent.to, '<to>')
+      .replace(/requestId=[^&\s]+/g, 'requestId=<id>')
+      .replace(/token=[^&\s]+/g, 'token=<token>'),
+  })
+
+  /** Returns the merge link's parameter names and the values that choose words. */
+  const getLinkShape = (text: string) => {
+    const url = new URL(/http:\/\/\S+merge\/confirm\S+/.exec(text)![0])
+    return {
+      by: url.searchParams.get('by'),
+      names: [...url.searchParams.keys()].sort(),
+      side: url.searchParams.get('side'),
+    }
+  }
+
+  /** Returns every merge request the member is the staying account of. */
+  const getOwnRequests = async ({ person }: Member) =>
+    (
+      await payload.find({
+        collection: 'user-merge-requests',
+        depth: 0,
+        overrideAccess: true,
+        where: { survivor: { equals: person.id } },
+      })
+    ).docs
+
+  /**
+   * Returns what the member can read of their own account: the account, the
+   * data export but for when it was made, and whether merge requests can be
+   * listed or counted. The account's `updatedAt` is left out: every ask
+   * moves it, as `takeTurn` locks the account's row before the answer.
+   */
+  const getOwnView = async (member: Member) => {
+    const user = { ...member.person, collection: 'users' as const }
+    const exported = (await (
+      await asMember('/export-data', member, {})
+    ).json()) as { account: Record<string, unknown>; exportedAt?: string }
+    delete exported.exportedAt
+    delete exported.account.updatedAt
+    const account = (await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: member.person.id,
+      overrideAccess: false,
+      user,
+    })) as unknown as Record<string, unknown>
+    delete account.updatedAt
+    const merges = await Promise.allSettled([
+      payload.find({
+        collection: 'user-merge-requests',
+        depth: 0,
+        overrideAccess: false,
+        user,
+      }),
+      payload.count({
+        collection: 'user-merge-requests',
+        overrideAccess: false,
+        user,
+      }),
+    ])
+    return {
+      account,
+      exported,
+      merges: merges.map((each) => each.status),
+    }
+  }
+
+  it('looks the same to the asker whoever holds the address: the answer, the mail, the link and the account an hour later', async () => {
+    const holder = await account('Holder')
+    const secondHolder = await account('SecondHolder')
+    const secondary = `second-holder-other-${stamp()}@example.test`
+    await payload.update({
+      collection: 'users',
+      data: {
+        emails: [
+          { address: secondHolder.email, isPrimary: true },
+          { address: secondary, isPrimary: false },
+        ],
+      } as never,
+      id: secondHolder.id,
+      overrideAccess: true,
+    })
+    const closed = await account('Closed')
+    await payload.update({
+      collection: 'users',
+      data: { deletedAt: new Date().toISOString() } as never,
+      id: closed.id,
+      overrideAccess: true,
+    })
+    // An account already in a merge with a third account.
+    const busy = await account('Busy')
+    const third = await account('Third')
+    const later = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    await payload.create({
+      collection: 'user-merge-requests',
+      data: {
+        loser: third.id,
+        loserEmailSnapshot: third.email,
+        loserTokenExpiresAt: later,
+        status: 'pending',
+        survivor: busy.id,
+        survivorEmailSnapshot: busy.email,
+        survivorTokenExpiresAt: later,
+      } as never,
+      overrideAccess: true,
+    })
+    const cases = [
+      { address: holder.email, name: 'held' },
+      { address: `free-${stamp()}@example.test`, name: 'free' },
+      { address: secondary, name: 'held as an added address' },
+      { address: closed.email, name: 'held by a closed account' },
+      { address: busy.email, name: 'held by an account in a merge' },
+    ]
+    const askers = await Promise.all(
+      cases.map((_, index) => signedIn(`Asker${index}`)),
+    )
+    const before = await Promise.all(askers.map(getOwnView))
+    await mail()
+
+    type Answer = Awaited<ReturnType<typeof askAfterWait>>
+    const answers: Answer[] = []
+    for (const [index, { address }] of cases.entries()) {
+      answers.push(await askAfterWait(askers[index]!, address))
+    }
+    const sent = await mail()
+    const links: { id: string; token: string }[] = []
+    const seen = cases.map(({ address }, index) => {
+      const own = sent.filter((each) => each.to === askers[index]!.person.email)
+      if (own[0]) links[index] = confirmLink(own[0].text)
+      return {
+        answer: answers[index],
+        link: own.map((each) => getLinkShape(each.text)),
+        mail: own.map((each) => getMaskedMail(each, address)),
+      }
+    })
+    expect(seen).toEqual(cases.map(() => seen[0]))
+    expect(seen[0]!.answer).toEqual({ body: { ok: true }, status: 200 })
+    expect(seen[0]!.link).toEqual([
+      {
+        by: 'member',
+        names: ['by', 'requestId', 'side', 'token'],
+        side: 'survivor',
+      },
+    ])
+    expect(seen[0]!.mail[0]!.text).toContain(
+      'You asked to merge this account with <address>. If <address> belongs to an account that can be merged, we have sent a link there too. The accounts will be merged once you have confirmed from both.',
+    )
+    // The other address is mailed only where a live account holds it and
+    // can start a merge.
+    const askerAddresses = askers.map(({ person }) => person.email)
+    expect(
+      sent
+        .map((each) => each.to)
+        .filter((to) => !askerAddresses.includes(to))
+        .sort(),
+    ).toEqual([holder.email, secondHolder.email].sort())
+
+    // Following the link, twice, and asking again: the same answers.
+    const confirmed: Answer[] = []
+    for (const link of links) confirmed.push(await callConfirm(link))
+    expect(confirmed).toEqual(cases.map(() => confirmed[0]))
+    expect(confirmed[0]).toEqual({
+      body: { bothConfirmed: false, ok: true, side: 'survivor' },
+      status: 200,
+    })
+    const again: Answer[] = []
+    for (const link of links) again.push(await callConfirm(link))
+    expect(again).toEqual(confirmed)
+
+    // Asking again replaces the request: the same answers, the same new
+    // mail to each asker, and the old links refused alike.
+    const askedAgain: Answer[] = []
+    for (const [index, { address }] of cases.entries()) {
+      askedAgain.push(await askAfterWait(askers[index]!, address))
+    }
+    expect(askedAgain).toEqual(answers)
+    const resent = await mail()
+    expect(
+      cases.map(({ address }, index) =>
+        resent
+          .filter((each) => each.to === askers[index]!.person.email)
+          .map((each) => getMaskedMail(each, address)),
+      ),
+    ).toEqual(seen.map((each) => each.mail))
+    const oldLinks: Answer[] = []
+    for (const link of links) oldLinks.push(await callConfirm(link))
+    expect(oldLinks).toEqual(cases.map(() => oldLinks[0]))
+    expect(oldLinks[0]!.status).toBe(400)
+
+    // An hour later, each asker reads their account as before they asked.
+    vi.useFakeTimers({ now: Date.now() + 60 * 60 * 1000, toFake: ['Date'] })
+    try {
+      const after = await Promise.all(askers.map(getOwnView))
+      expect(after).toEqual(before)
+      expect(after[0]!.merges).toEqual(['rejected', 'rejected'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('merges nothing from a request for an address with no account, confirmed by the asker, and leaves no row once it ends', async () => {
+    const asker = await signedIn('Ana')
+    const address = `ana-other-${stamp()}@example.test`
+    await mail()
+    await askAfterWait(asker, address)
+    const [own] = (await mail()).filter(
+      (each) => each.to === asker.person.email,
+    )
+    expect(own).toBeDefined()
+    const link = confirmLink(own!.text)
+    const waiting = {
+      body: { bothConfirmed: false, ok: true, side: 'survivor' },
+      status: 200,
+    }
+    expect(await callConfirm(link)).toEqual(waiting)
+
+    // The request names no other account and holds no token for one.
+    const [row] = await getOwnRequests(asker)
+    expect(row).toMatchObject({
+      loserEmailSnapshot: address,
+      memberStarted: true,
+      status: 'pending',
+    })
+    expect(row!.loser ?? null).toBeNull()
+    expect(row!.loserTokenHash ?? null).toBeNull()
+    expect(row!.loserTokenExpiresAt).toBe(row!.survivorTokenExpiresAt)
+
+    // An account made later with the address changes nothing.
+    const late = await account('Late')
+    await payload.update({
+      collection: 'users',
+      data: {
+        email: address,
+        emails: [{ address, isPrimary: true }],
+      } as never,
+      id: late.id,
+      overrideAccess: true,
+    })
+    expect(
+      (await callConfirm({ id: link.id, token: createToken() })).status,
+    ).toBe(400)
+    expect(await callConfirm(link)).toEqual(waiting)
+    const [unchanged] = await getOwnRequests(asker)
+    expect(unchanged).toMatchObject({ status: 'pending' })
+    expect(unchanged!.loser ?? null).toBeNull()
+
+    // Past the expiry a real request has, the link is refused, and the daily
+    // purge leaves no row.
+    const past = new Date(Date.now() - 1000).toISOString()
+    await payload.update({
+      collection: 'user-merge-requests',
+      data: { loserTokenExpiresAt: past, survivorTokenExpiresAt: past },
+      id: row!.id,
+      overrideAccess: true,
+    })
+    expect((await callConfirm(link)).status).toBe(400)
+    await purgeExpired(payload)
+    expect(await getOwnRequests(asker)).toEqual([])
+    expect(
+      await payload.find({
+        collection: 'user-merge-requests',
+        overrideAccess: true,
+        where: { loserEmailSnapshot: { equals: address } },
+      }),
+    ).toMatchObject({ docs: [] })
+    const kept = await payload.find({
+      collection: 'users',
+      depth: 0,
+      overrideAccess: true,
+      where: { id: { in: [asker.person.id, late.id] } },
+    })
+    expect(kept.docs).toHaveLength(2)
+
+    // Asked again, the account that now holds the address gets its link.
+    await askAfterWait(asker, address)
+    expect((await mail()).map((each) => each.to).sort()).toEqual(
+      [address, asker.person.email].sort(),
+    )
+  })
+
+  /** Returns the asker's mail since the last read, and the link in it. */
+  const getOwnLink = async ({ person }: Member) => {
+    const own = (await mail()).filter((each) => each.to === person.email)
+    expect(own).toHaveLength(1)
+    return confirmLink(own[0]!.text)
+  }
+
+  /** Returns every merge request that holds `address` as the other account's. */
+  const getRequestsTo = async (address: string) =>
+    (
+      await payload.find({
+        collection: 'user-merge-requests',
+        depth: 0,
+        overrideAccess: true,
+        where: { loserEmailSnapshot: { equals: address } },
+      })
+    ).docs
+
+  it('starts the real merge when the right address follows a mistyped one a minute later', async () => {
+    const asker = await signedIn('Ana')
+    const other = await account('AnaSecond')
+    const typo = `ana-typo-${stamp()}@example.test`
+    await mail()
+    await askAfterWait(asker, typo)
+    const typoLink = await getOwnLink(asker)
+
+    await askAfterWait(asker, other.email)
+    const sent = await mail()
+    expect(sent.map((each) => each.to).sort()).toEqual(
+      [asker.person.email, other.email].sort(),
+    )
+    expect((await callConfirm(typoLink)).status).toBe(400)
+    const toOther = sent.find((each) => each.to === other.email)!
+    const toAsker = sent.find((each) => each.to === asker.person.email)!
+    expect((await callConfirm(confirmLink(toOther.text))).status).toBe(200)
+    expect(await callConfirm(confirmLink(toAsker.text))).toMatchObject({
+      body: { bothConfirmed: true, merged: true },
+      status: 200,
+    })
+
+    // The replaced request is gone after the daily purge.
+    await purgeExpired(payload)
+    expect(await getRequestsTo(typo)).toEqual([])
+    expect((await getOwnRequests(asker)).map((row) => row.status)).toEqual([
+      'completed',
+    ])
+  })
+
+  it('leaves nothing that can complete a real request replaced by another address', async () => {
+    const asker = await signedIn('Ravi')
+    const other = await account('RaviSecond')
+    await mail()
+    await askAfterWait(asker, other.email)
+    const first = await mail()
+    const oldOther = confirmLink(
+      first.find((each) => each.to === other.email)!.text,
+    )
+    const oldAsker = confirmLink(
+      first.find((each) => each.to === asker.person.email)!.text,
+    )
+    // The other account confirms its side before the asker asks again.
+    expect((await callConfirm(oldOther)).status).toBe(200)
+
+    await askAfterWait(asker, `ravi-new-${stamp()}@example.test`)
+    expect((await mail()).map((each) => each.to)).toEqual([asker.person.email])
+    expect((await callConfirm(oldAsker)).status).toBe(400)
+    expect((await callConfirm(oldOther)).status).toBe(400)
+    const replaced = (await getOwnRequests(asker)).find(
+      (row) => String(row.id) === oldAsker.id,
+    )!
+    expect(replaced).toMatchObject({ status: 'cancelled' })
+    expect(replaced.loserTokenHash ?? null).toBeNull()
+    expect(replaced.survivorTokenHash ?? null).toBeNull()
+    expect(
+      await payload.find({
+        collection: 'users',
+        overrideAccess: true,
+        where: { id: { equals: other.id } },
+      }),
+    ).toMatchObject({ totalDocs: 1 })
+
+    // Asked again for the first address, the other account gets a new link.
+    await askAfterWait(asker, other.email)
+    expect((await mail()).map((each) => each.to).sort()).toEqual(
+      [asker.person.email, other.email].sort(),
+    )
+    await purgeExpired(payload)
+    expect(
+      (await getOwnRequests(asker)).map((row) => row.status).sort(),
+    ).toEqual(['cancelled', 'pending'])
+  })
+
+  it('looks the same to the asker in every pairing of a free and a held address', async () => {
+    const pairings = [
+      ['free', 'free'],
+      ['free', 'held'],
+      ['held', 'free'],
+      ['held', 'held'],
+    ] as const
+    type Answer = Awaited<ReturnType<typeof askAfterWait>>
+    type Link = { id: string; token: string }
+    const seen: {
+      answers: Answer[]
+      mails: ReturnType<typeof getMaskedMail>[][]
+      newLink: Answer
+      oldLink: Answer
+    }[] = []
+    for (const pairing of pairings) {
+      const asker = await signedIn('Asker')
+      const addresses: string[] = []
+      for (const kind of pairing) {
+        addresses.push(
+          kind === 'free'
+            ? `free-${stamp()}@example.test`
+            : (await account('Holder')).email,
+        )
+      }
+      await mail()
+      const answers: Answer[] = []
+      const mails: ReturnType<typeof getMaskedMail>[][] = []
+      const links: Link[][] = []
+      for (const address of addresses) {
+        answers.push(await askAfterWait(asker, address))
+        const own = (await mail()).filter(
+          (each) => each.to === asker.person.email,
+        )
+        mails.push(own.map((each) => getMaskedMail(each, address)))
+        links.push(own.map((each) => confirmLink(each.text)))
+      }
+      seen.push({
+        answers,
+        mails,
+        newLink: await callConfirm(links[1]![0]!),
+        oldLink: await callConfirm(links[0]![0]!),
+      })
+      // The replaced request leaves nothing once the daily purge runs.
+      await purgeExpired(payload)
+      const left = await getOwnRequests(asker)
+      expect(left.filter((row) => row.status === 'pending')).toHaveLength(1)
+      expect(
+        left.filter(
+          (row) => (row.loser ?? null) === null && row.status !== 'pending',
+        ),
+      ).toEqual([])
+    }
+    expect(seen).toEqual(pairings.map(() => seen[0]))
+    expect(seen[0]!.oldLink.status).toBe(400)
+    expect(seen[0]!.newLink.status).toBe(200)
+  })
+
+  it('answers as before and replaces nothing while a merge staff started is under way', async () => {
+    const asker = await signedIn('Mira')
+    const other = await account('MiraSecond')
+    await mail()
+    await startMerge({
+      askedAddress: other.email,
+      loser: other,
+      req: await createPayloadRequest({ payload }),
+      survivor: asker.person,
+    })
+    const staffMail = await mail()
+    expect(staffMail).toHaveLength(2)
+    expect(
+      await askAfterWait(asker, `mira-new-${stamp()}@example.test`),
+    ).toEqual({ body: { ok: true }, status: 200 })
+    expect(await mail()).toEqual([])
+    const rows = await getOwnRequests(asker)
+    expect(rows.map((row) => [row.memberStarted, row.status])).toEqual([
+      [false, 'pending'],
+    ])
+    const toAsker = staffMail.find((each) => each.to === asker.person.email)!
+    expect((await callConfirm(confirmLink(toAsker.text))).status).toBe(200)
+  })
+
+  it('leaves nothing of an address with no account when the asker is erased', async () => {
+    const asker = await signedIn('Ravi')
+    const address = `ravi-other-${stamp()}@example.test`
+    await askAfterWait(asker, address)
+    expect(await getOwnRequests(asker)).toHaveLength(1)
+
+    const req = await createPayloadRequest({ payload })
+    await eraseAccount({ id: asker.person.id, payload, req })
+    expect(
+      await payload.find({
+        collection: 'user-merge-requests',
+        overrideAccess: true,
+        where: {
+          or: [
+            { loserEmailSnapshot: { equals: address } },
+            { survivorEmailSnapshot: { equals: asker.person.email } },
+          ],
+        },
+      }),
+    ).toMatchObject({ docs: [] })
   })
 })

@@ -1,4 +1,4 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 import { readJsonBody } from '@pravahaone/shared/payload'
@@ -27,15 +27,10 @@ export const requestMergeEndpoint: Endpoint = {
     const survivorId = routeParams?.id as string | undefined
 
     if (!user || !hasAnyPermission(req, 'mergeUsers', 'manageUserRecords')) {
-      return Response.json(
-        { message: 'Only staff may start a merge.' },
-        { status: 403 },
-      )
+      throw new APIError('Only staff may start a merge.', 403)
     }
 
-    if (!survivorId) {
-      return Response.json({ message: 'Missing user id.' }, { status: 400 })
-    }
+    if (!survivorId) throw new APIError('Missing user id.', 400)
 
     const body = await readJsonBody<{ loserEmail?: unknown; note?: unknown }>(
       req,
@@ -46,30 +41,22 @@ export const requestMergeEndpoint: Endpoint = {
     const note = typeof body.note === 'string' ? body.note : undefined
 
     if (!loserEmail) {
-      return Response.json(
-        { message: 'Enter the duplicate account’s email address.' },
-        { status: 400 },
-      )
+      throw new APIError('Enter the duplicate account’s email address.', 400)
     }
 
-    let survivor: User
-    try {
-      survivor = (await payload.findByID({
-        id: String(survivorId),
-        collection: 'users',
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })) as User
-    } catch {
-      return Response.json({ message: 'Account not found.' }, { status: 404 })
-    }
+    // Null only where there is no such account; a database fault throws.
+    const survivor = (await payload.findByID({
+      id: String(survivorId),
+      collection: 'users',
+      depth: 0,
+      disableErrors: true,
+      overrideAccess: true,
+      req,
+    })) as null | User
+    if (!survivor) throw new APIError('Account not found.', 404)
 
     if (survivor.email.toLowerCase() === loserEmail) {
-      return Response.json(
-        { message: 'That is this account’s own email address.' },
-        { status: 400 },
-      )
+      throw new APIError('That is this account’s own email address.', 400)
     }
 
     const loser = (await payload.findOne({
@@ -81,21 +68,21 @@ export const requestMergeEndpoint: Endpoint = {
     })) as User | null
 
     if (!loser) {
-      return Response.json(
-        { message: 'No account found with that email address.' },
-        { status: 404 },
-      )
+      throw new APIError('No account found with that email address.', 404)
     }
 
-    const started = await startMerge({ loser, note, req, survivor })
+    const started = await startMerge({
+      askedAddress: loser.email,
+      loser,
+      note,
+      req,
+      survivor,
+    })
     if ('existingMergeRequestId' in started) {
-      return Response.json(
-        {
-          existingMergeRequestId: started.existingMergeRequestId,
-          message:
-            'One of these accounts already has a merge request in progress.',
-        },
-        { status: 409 },
+      throw new APIError(
+        'One of these accounts already has a merge request in progress.',
+        409,
+        { existingMergeRequestId: started.existingMergeRequestId },
       )
     }
 

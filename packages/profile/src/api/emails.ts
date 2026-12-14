@@ -13,7 +13,7 @@ export const pendingEmailsOf = async (
 
 /**
  * Add a secondary address, mailing it a link. The answer never says whether
- * it was free; a 429 carries `retryAfterMs`.
+ * it was free; a 429 carries `retryAfterMs` at `errors[0].data`.
  */
 export const requestAddEmail = (newEmail: string): Promise<Outcome<unknown>> =>
   recentlySignedIn(send('/users/request-add-email', 'POST', { newEmail }))

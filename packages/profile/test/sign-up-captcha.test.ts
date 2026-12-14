@@ -4,6 +4,8 @@ import { signUpCaptcha } from '../src/auth/better-auth.config'
 
 // The captcha holds sign-up: the email form, and a link request that carries
 // the terms tick. A link that only signs in sends no token and is let by.
+// It holds "which address did I use?" too, which mails an address it is
+// given and has no staff caller.
 
 const plugin = signUpCaptcha({
   provider: 'cloudflare-turnstile',
@@ -47,5 +49,25 @@ describe('the sign-up captcha', () => {
     expect(
       await post('/sign-in/magic-link', { email: 'known@example.test' }),
     ).toBe(undefined)
+  })
+
+  it('asks a token of "which address did I use?", whatever endpoints the site lists', async () => {
+    expect(
+      await statusOf(post('/which-address', { email: 'a@example.test' })),
+    ).toBe(400)
+    const listed = signUpCaptcha({
+      endpoints: ['/sign-up/email'],
+      provider: 'cloudflare-turnstile',
+      secretKey: 'test-secret',
+    })
+    const answer = await listed.onRequest(
+      new Request('http://localhost:3000/api/auth/which-address', {
+        body: JSON.stringify({ email: 'a@example.test' }),
+        headers: { 'content-type': 'application/json' },
+        method: 'POST',
+      }),
+      ctx,
+    )
+    expect(await statusOf(Promise.resolve(answer))).toBe(400)
   })
 })

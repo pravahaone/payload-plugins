@@ -1,6 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refusalResponse } from '@pravahaone/shared/payload'
+import { readJsonBody, refuse } from '@pravahaone/shared/payload'
 
 import { findLiveAddEmailLink, requesterOf } from '../../account/email-add-link'
 
@@ -23,7 +23,7 @@ export const previewAddEmailEndpoint: Endpoint = {
         : undefined
 
     if (!link) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',

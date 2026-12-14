@@ -1,10 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import {
-  readJsonBody,
-  refusalResponse,
-  signInRequired,
-} from '@pravahaone/shared/payload'
+import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
 
 import {
   listPhoneRows,
@@ -24,11 +20,8 @@ export const promotePhoneEndpoint: Endpoint = {
   method: 'post',
   path: '/promote-phone',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ number?: unknown }>(req)
 
@@ -38,7 +31,7 @@ export const promotePhoneEndpoint: Endpoint = {
         : undefined
 
     if (!number) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.invalidPhone',
         'That is not a valid phone number.',
@@ -49,7 +42,7 @@ export const promotePhoneEndpoint: Endpoint = {
     const row = rows.find((candidate) => candidate.number === number)
 
     if (!row) {
-      return refusalResponse(
+      throw refuse(
         404,
         'profile.refusals.notYourNumber',
         'That number is not on your account.',
@@ -57,7 +50,7 @@ export const promotePhoneEndpoint: Endpoint = {
     }
 
     if (!row.verified) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.verifyBeforePrimary',
         'Verify that number before making it primary.',
@@ -69,8 +62,7 @@ export const promotePhoneEndpoint: Endpoint = {
     }
 
     // The primary number is where second-factor codes by text go.
-    const refused = await stepUp(req)
-    if (refused) return refused
+    await stepUp(req)
 
     await updatePhoneRows({
       mutate: (current) =>

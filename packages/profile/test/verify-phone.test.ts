@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { findPhoneOwner } from '../src/account/phones'
 import { verifyPhoneEndpoint } from '../src/users/endpoints/verify-phone'
+import { answerOf } from './answer'
 
 // A number is unique only once verified: two accounts may type it, one may
 // verify it.
@@ -22,11 +23,13 @@ vi.mock('../src/account/phones', () => ({
 }))
 
 const verify = async () => {
-  const response = (await verifyPhoneEndpoint.handler({
-    data: { code: '123456', number: NUMBER },
-    payload: { create: vi.fn(), logger: { error: vi.fn() } },
-    user: { id: 'member' },
-  } as never)) as Response
+  const response = await answerOf(
+    verifyPhoneEndpoint.handler({
+      data: { code: '123456', number: NUMBER },
+      payload: { create: vi.fn(), logger: { error: vi.fn() } },
+      user: { id: 'member' },
+    } as never),
+  )
   return { body: await response.json(), status: response.status }
 }
 
@@ -43,7 +46,9 @@ describe('verifying a phone number', () => {
     } as never)
     const { body, status } = await verify()
     expect(status).toBe(409)
-    expect(body.refusal.key).toBe('profile.refusals.phoneVerifiedElsewhere')
+    expect(body.errors[0].data.refusal.key).toBe(
+      'profile.refusals.phoneVerifiedElsewhere',
+    )
     expect(updatePhoneRows).not.toHaveBeenCalled()
   })
 

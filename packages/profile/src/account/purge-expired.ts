@@ -8,17 +8,18 @@ import { updateEmailRows } from './user-emails'
 
 const PURGE_EXPIRED_TASK = 'profileDeleteExpired'
 
-/** A rate-limit row is past every window (the longest is an hour) after a day. */
+/** How long a rate-limit row is kept: past every window (at most an hour). */
 const RATE_LIMIT_KEPT_MS = 1000 * 60 * 60 * 24
 
 /**
  * Deletes what has expired: Better Auth's sessions, verifications and
- * rate-limit rows, the pending address links and the expired invitations to
- * record a relationship, with the address each was sent to; clears the hash of
- * every expired closure, undo and merge link; marks expired a merge request
- * a side can no longer confirm; and lifts a minor's restriction once they
- * are of age. Better Auth deletes an expired
- * row only when it next reads it. Returns how many rows it touched.
+ * rate-limit rows, the pending address links, and the expired invitations to
+ * record a relationship. Clears the hash of every expired closure, undo and
+ * merge link; marks expired a merge request a side can no longer confirm, and
+ * deletes an expired or cancelled one a member started that names no other
+ * account; lifts a minor's restriction once they are of age. Returns how many
+ * rows it changed. Better Auth deletes an expired row only when it next
+ * reads it.
  */
 export const purgeExpired = async (payload: Payload): Promise<number> => {
   const now = new Date().toISOString()
@@ -29,6 +30,7 @@ export const purgeExpired = async (payload: Payload): Promise<number> => {
       | 'pending-email-links'
       | 'rateLimits'
       | 'sessions'
+      | 'user-merge-requests'
       | 'verifications',
     where: Where,
   ) => {
@@ -96,6 +98,14 @@ export const purgeExpired = async (payload: Payload): Promise<number> => {
     throwOnBulkErrors(dead)
     touched += dead.docs.length
   }
+  // An ended request the member started that names no other account.
+  await deleted('user-merge-requests', {
+    and: [
+      { status: { in: ['cancelled', 'expired'] } },
+      { memberStarted: { equals: true } },
+      { loser: { exists: false } },
+    ],
+  })
 
   // The undo link lives on an address row, so each account is written
   // through the rows' own helper.

@@ -58,7 +58,6 @@ export function ResendVerificationButton() {
       )
       const data = (await response.json().catch(() => ({}))) as {
         alreadyVerified?: boolean
-        error?: string
         ok?: boolean
       }
 

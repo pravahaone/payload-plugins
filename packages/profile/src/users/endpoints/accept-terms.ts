@@ -1,6 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import { refusalResponse, signInRequired } from '@pravahaone/shared/payload'
+import { refuse, requireUser } from '@pravahaone/shared/payload'
 
 import {
   termsAcceptance,
@@ -22,18 +22,15 @@ export const acceptTermsEndpoint = (
   method: 'post',
   path: '/accept-terms',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const terms = await currentTermsVersion(payload)
 
     if (!terms) {
       // Nothing published to accept: a well-formed request the app cannot
       // honor, so a 409 the client does not retry, not a 500.
-      return refusalResponse(
+      throw refuse(
         409,
         'profile.refusals.noTermsToAccept',
         'There is no published terms document to accept.',

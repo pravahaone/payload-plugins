@@ -9,14 +9,21 @@ import type { AuthDeps } from './database-hooks'
 
 type Dictionary = Record<string, string>
 
-/** The password refusals, worded to state the rule. */
+/**
+ * The password refusals: a refused password states the rule, and an
+ * unchecked one asks the person to try again later.
+ */
 const PASSWORD_REFUSALS: Readonly<Record<string, Dictionary>> = {
   en: {
+    PASSWORD_CHECK_UNAVAILABLE:
+      'We could not check this password right now. Please try again in a few minutes.',
     PASSWORD_COMPROMISED:
       'This password is too common or has appeared in a data breach. Choose a different password.',
     PASSWORD_TOO_SHORT: `The password must have at least ${MIN_PASSWORD_LENGTH} characters.`,
   },
   es: {
+    PASSWORD_CHECK_UNAVAILABLE:
+      'No pudimos comprobar esta contraseña en este momento. Por favor, inténtelo de nuevo en unos minutos.',
     PASSWORD_COMPROMISED:
       'Esta contraseña es demasiado común o ha aparecido en una filtración de datos. Elija otra contraseña.',
     PASSWORD_TOO_SHORT: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`,
@@ -80,6 +87,27 @@ export const errorLanguage = (
     headers,
   })
   return dictionaryFor(dictionaries, language) ?? language
+}
+
+/**
+ * Returns a function that words a refusal's code in the language
+ * `errorLanguage` picks for the request, else in English, else leaves the
+ * code. Better Auth's `i18n` plugin words only what an endpoint throws, not
+ * what a `before` hook throws, so a plugin's own hook words its refusal here.
+ */
+export const authErrorWording = ({
+  getPayload,
+  options,
+}: Pick<AuthDeps, 'getPayload' | 'options'>) => {
+  const dictionaries = authDictionaries(options.auth.translations)
+  return (code: string, headers: Headers | undefined): string => {
+    const language = errorLanguage(
+      getPayload().config,
+      headers ?? new Headers(),
+      dictionaries,
+    )
+    return dictionaries[language]?.[code] ?? dictionaries.en?.[code] ?? code
+  }
 }
 
 /** Better Auth's refusals in the language `errorLanguage` picks. */

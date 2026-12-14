@@ -19,6 +19,7 @@ import { MergeAbortedError, mergeUsers } from '../src/account/merge-users'
 import { confirmMergeRequestEndpoint } from '../src/collections/user-merge-requests/confirm-endpoint'
 import { executeMergeEndpoint } from '../src/collections/user-merge-requests/execute-endpoint'
 import { requestMergeEndpoint } from '../src/users/endpoints/request-merge'
+import { answerOf } from './answer'
 import { payloadWith, testPermissions, type TestUser } from './options'
 
 /** Payload as the plugin leaves it, the site's permissions read off the person asked about. */
@@ -144,7 +145,7 @@ const makeRequestReq = ({
 }
 
 const callRequest = (req: unknown) =>
-  requestMergeEndpoint.handler(req as never) as unknown as Promise<Response>
+  answerOf(requestMergeEndpoint.handler(req as never))
 
 describe('requestMergeEndpoint: refusals', () => {
   it('refuses a non-staff caller, and touches nothing', async () => {
@@ -208,9 +209,8 @@ describe('requestMergeEndpoint: refusals', () => {
   it('404s when the survivor account cannot be found', async () => {
     const { req } = makeRequestReq({
       body: { loserEmail: 'loser@example.com' },
-      findSurvivorImpl: async () => {
-        throw new Error('not found')
-      },
+      // `disableErrors`: no such row is null, not a throw.
+      findSurvivorImpl: async () => null,
       user: { id: 'staff-1', may: 'all' },
     })
 
@@ -247,6 +247,9 @@ describe('requestMergeEndpoint: refusals', () => {
 
     const response = await callRequest(req)
     expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({
+      errors: [{ data: { existingMergeRequestId: 'existing-1' } }],
+    })
     expect(create).not.toHaveBeenCalled()
   })
 })
@@ -374,10 +377,8 @@ const makeConfirmReq = ({
 }) => {
   const findByID = vi.fn(
     findImpl ??
-      (async () => {
-        if (!mergeRequest) throw new Error('not found')
-        return mergeRequest
-      }),
+      // `disableErrors`: no such row is null, not a throw.
+      (async () => mergeRequest ?? null),
   )
   const update = vi.fn().mockResolvedValue({})
   const payload = {
@@ -396,9 +397,7 @@ const makeConfirmReq = ({
 }
 
 const callConfirm = (req: unknown) =>
-  confirmMergeRequestEndpoint.handler(
-    req as never,
-  ) as unknown as Promise<Response>
+  answerOf(confirmMergeRequestEndpoint.handler(req as never))
 
 describe('confirmMergeRequestEndpoint: refusals', () => {
   it('rejects when there is no id in the route', async () => {
@@ -569,10 +568,8 @@ const makeExecuteReq = ({
   user: MockUser | null
 }) => {
   const findByID = vi.fn(async (args: { collection: string; id: string }) => {
-    if (args.collection === 'user-merge-requests') {
-      if (!mergeRequest) throw new Error('not found')
-      return mergeRequest
-    }
+    // `disableErrors`: no such row is null, not a throw.
+    if (args.collection === 'user-merge-requests') return mergeRequest ?? null
     if (args.collection === 'users') {
       if (args.id === 'survivor-1') return survivor
       if (args.id === 'loser-1') return loser
@@ -603,7 +600,7 @@ const makeExecuteReq = ({
 }
 
 const callExecute = (req: unknown) =>
-  executeMergeEndpoint.handler(req as never) as unknown as Promise<Response>
+  answerOf(executeMergeEndpoint.handler(req as never))
 
 const validExecuteBody = {
   confirmLoserEmail: 'loser@example.com',
@@ -760,10 +757,10 @@ describe('executeMergeEndpoint: a failed execution', () => {
     })
 
     const response = await callExecute(req)
-    const body = (await response.json()) as Record<string, unknown>
+    const body = (await response.json()) as { errors: { message: string }[] }
 
     expect(response.status).toBe(500)
-    expect(body.message).toBe('field-conflict rules failed: boom')
+    expect(body.errors[0]!.message).toBe('field-conflict rules failed: boom')
     expect(update).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
   })
@@ -777,9 +774,12 @@ describe('executeMergeEndpoint: a failed execution', () => {
     })
 
     const response = await callExecute(req)
-    const body = (await response.json()) as Record<string, unknown>
+    const body = (await response.json()) as { errors: { message: string }[] }
 
     expect(response.status).toBe(500)
-    expect(body.message).not.toContain('unexpected db blip')
+    expect(body.errors[0]!.message).toBe(
+      'The merge failed unexpectedly. Try again.',
+    )
+    expect(JSON.stringify(body)).not.toContain('unexpected db blip')
   })
 })

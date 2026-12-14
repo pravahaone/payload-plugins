@@ -4,6 +4,7 @@ import { hashToken } from '@pravahaone/shared/payload'
 
 import { resetMailKind } from '../src/account/email-change-revert'
 import { revertEmailEndpoint } from '../src/users/endpoints/revert-email'
+import { answerOf } from './answer'
 
 // The stand-in Payload keeps no transaction and locks no row; that the
 // writes take one is the integration suite's to show.
@@ -96,7 +97,7 @@ const makeReq = () => {
 }
 
 const call = (req: unknown) =>
-  revertEmailEndpoint.handler(req as never) as unknown as Promise<Response>
+  answerOf(revertEmailEndpoint.handler(req as never))
 
 describe('POST /api/users/revert-email', () => {
   beforeEach(() => {

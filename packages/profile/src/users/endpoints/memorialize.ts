@@ -1,4 +1,4 @@
-import type { Endpoint } from 'payload'
+import { APIError, type Endpoint } from 'payload'
 
 import { readJsonBody, throwOnBulkErrors } from '@pravahaone/shared/payload'
 
@@ -21,30 +21,23 @@ export const memorializeEndpoint: Endpoint = {
     const id = routeParams?.id as string | undefined
 
     if (!hasAnyPermission(req, 'memorializeUsers')) {
-      return Response.json(
-        { error: 'Only an admin may memorialize an account.' },
-        { status: 403 },
-      )
+      throw new APIError('Only an admin may memorialize an account.', 403)
     }
 
-    if (!id)
-      return Response.json({ error: 'Missing user id.' }, { status: 400 })
+    if (!id) throw new APIError('Missing user id.', 400)
 
     const body = await readJsonBody<{ note?: unknown }>(req)
 
-    let user
-
-    try {
-      user = await payload.findByID({
-        collection: 'users',
-        id: String(id),
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })
-    } catch {
-      return Response.json({ error: 'User not found.' }, { status: 404 })
-    }
+    // Null only where there is no such account; a database fault throws.
+    const user = await payload.findByID({
+      collection: 'users',
+      id: String(id),
+      depth: 0,
+      disableErrors: true,
+      overrideAccess: true,
+      req,
+    })
+    if (!user) throw new APIError('User not found.', 404)
 
     if (user.memorializedAt) {
       return Response.json({ ok: true, alreadyMemorialized: true })

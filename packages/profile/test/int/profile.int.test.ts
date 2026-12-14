@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto'
 import { hashPassword as betterAuthHash } from 'better-auth/crypto'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 import {
   createPayloadRequest,
@@ -21,8 +30,17 @@ import {
 } from '../../src/account'
 import { validateUserInfo } from '../../src/account/email-claim'
 import { mergeUsers } from '../../src/account/merge-users'
-import { authOf } from '../../src/auth'
+import { authOf, type Auth } from '../../src/auth'
+import { createAuth } from '../../src/auth/better-auth.config'
 import { preferredLocaleOf } from '../../src/email/context'
+import {
+  profileOptions,
+  resolveProfileOptions,
+  type ProfileOptions,
+} from '../../src/options'
+import { profilePlugin } from '../../src/plugin'
+import { answerOf } from '../answer'
+import { testPermissions } from '../options'
 
 /**
  * The plugin in a site that is not Pravaha, against a real database: what
@@ -197,6 +215,64 @@ describe('users', () => {
       number: `+442079460${line}8`,
     })
   })
+
+  it('shows who on staff made or changed an account to staff, never to its member', async () => {
+    const stamp = Date.now().toString(36)
+    const staff = await payload.create({
+      collection: 'users',
+      data: {
+        email: `stamps-staff-${stamp}${STAFF_DOMAIN}`,
+        name: 'Stamping Staff',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const asStaff = { ...staff, collection: 'users' } as never
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `stamps-member-${stamp}@example.test`,
+        name: 'Stamped Member',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+      user: asStaff,
+    })
+    await payload.update({
+      collection: 'users',
+      data: { timezone: 'Europe/London' } as never,
+      id: member.id,
+      overrideAccess: true,
+      user: asStaff,
+    })
+    const read = (user: never) =>
+      payload.findByID({
+        collection: 'users',
+        depth: 0,
+        id: member.id,
+        overrideAccess: false,
+        user,
+      })
+    const own = await read({ ...member, collection: 'users' } as never)
+    expect(own).not.toHaveProperty('createdBy')
+    expect(own).not.toHaveProperty('updatedBy')
+    expect(await read(asStaff)).toMatchObject({
+      createdBy: { value: staff.id },
+      updatedBy: { value: staff.id },
+    })
+
+    const { exportDataEndpoint } =
+      await import('../../src/users/endpoints/export-data')
+    const response = (await exportDataEndpoint.handler(
+      await createPayloadRequest({
+        payload,
+        user: { ...member, collection: 'users' } as never,
+      }),
+    )) as Response
+    const body = (await response.json()) as { account: object }
+    expect(body.account).not.toHaveProperty('createdBy')
+    expect(body.account).not.toHaveProperty('updatedBy')
+  })
 })
 
 describe('deleting an account another profile relates to', () => {
@@ -341,7 +417,7 @@ describe('the bearer tokens on an account', () => {
   const redeem = async (path: string, token: string) => {
     const req = await createPayloadRequest({ payload })
     Object.assign(req, { data: { token } })
-    return (await endpoint(path).handler(req)) as Response
+    return await answerOf(endpoint(path).handler(req))
   }
   const read = (id: number | string, showHiddenFields = false) =>
     payload.findByID({
@@ -488,6 +564,34 @@ describe('a password', () => {
         )
     expect(await refusal('short-pass1')).toBe('PASSWORD_TOO_SHORT')
     expect(await refusal('1q2w3e4r5t6y7u8i9o0p')).toBe('PASSWORD_COMPROMISED')
+    const compromised = await auth
+      .handler(
+        new Request('http://localhost:3000/api/auth/sign-up/email', {
+          body: JSON.stringify({
+            acceptedTerms: true,
+            email,
+            name: 'Password',
+            password: '1q2w3e4r5t6y7u8i9o0p',
+          }),
+          headers: {
+            'content-language': 'es',
+            'content-type': 'application/json',
+            origin: 'http://localhost:3000',
+          },
+          method: 'POST',
+        }),
+      )
+      .then(async (response) => ({
+        body: (await response.json()) as { code?: string; message?: string },
+        status: response.status,
+      }))
+    expect(compromised).toEqual({
+      body: expect.objectContaining({
+        code: 'PASSWORD_COMPROMISED',
+        message: expect.stringContaining('demasiado común'),
+      }),
+      status: 400,
+    })
 
     await auth.api.signUpEmail({
       body: { email, name: 'Password', password: 'int-test-password-1' },
@@ -531,6 +635,108 @@ describe('a password', () => {
     })
     await auth.api.signInEmail({ body: { email, password: 'short-pass1' } })
     expect((await credential()).password).toMatch(/^scrypt\$65536\$8\$2\$/)
+  })
+
+  describe('when the breached-password service cannot be reached', () => {
+    /** A Better Auth instance for a site that sets `auth.breachedPasswords`. */
+    const authWith = (breachedPasswords: boolean | 'bestEffort') => {
+      const options = profileOptions(payload)
+      const custom = {
+        ...payload.config.custom,
+        'pravaha.profile': {
+          ...options,
+          auth: { ...options.auth, breachedPasswords },
+        },
+      }
+      const site = Object.create(payload, {
+        config: { value: { ...payload.config, custom } },
+      }) as Payload
+      return createAuth(site, () => Promise.resolve(null))
+    }
+    const pwned = vi.fn()
+
+    beforeEach(() => {
+      pwned.mockReset()
+      const fetch = globalThis.fetch
+      vi.stubGlobal(
+        'fetch',
+        (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+          const url = input instanceof Request ? input.url : String(input)
+          if (!url.startsWith('https://api.pwnedpasswords.com/')) {
+            return fetch(input, init)
+          }
+          pwned(url)
+          return Promise.reject(new TypeError('fetch failed'))
+        },
+      )
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const accountsAt = async (email: string) =>
+      (
+        await payload.find({
+          collection: 'users',
+          depth: 0,
+          overrideAccess: true,
+          where: { email: { equals: email } },
+        })
+      ).totalDocs
+
+    it('refuses a sign-up by default, asking in the page’s language to try again', async () => {
+      const email = `unchecked-${Date.now().toString(36)}@example.test`
+      const refused = await authWith(true)
+        .handler(
+          new Request('http://localhost:3000/api/auth/sign-up/email', {
+            body: JSON.stringify({
+              acceptedTerms: true,
+              email,
+              name: 'Unchecked',
+              password: 'int-test-password-1',
+            }),
+            headers: {
+              'content-language': 'es',
+              'content-type': 'application/json',
+              origin: 'http://localhost:3000',
+            },
+            method: 'POST',
+          }),
+        )
+        .then(async (response) => ({
+          body: (await response.json()) as { code?: string; message?: string },
+          status: response.status,
+        }))
+      expect(pwned).toHaveBeenCalledOnce()
+      expect(refused).toEqual({
+        body: expect.objectContaining({
+          code: 'PASSWORD_CHECK_UNAVAILABLE',
+          message:
+            'No pudimos comprobar esta contraseña en este momento. Por favor, inténtelo de nuevo en unos minutos.',
+        }),
+        status: 503,
+      })
+      expect(await accountsAt(email)).toBe(0)
+    })
+
+    it('accepts a sign-up when the site makes the check best-effort', async () => {
+      const email = `best-effort-${Date.now().toString(36)}@example.test`
+      await authWith('bestEffort').api.signUpEmail({
+        body: { email, name: 'Best Effort', password: 'int-test-password-1' },
+      })
+      expect(pwned).toHaveBeenCalledOnce()
+      expect(await accountsAt(email)).toBe(1)
+    })
+
+    it('is never asked when the site leaves the check off', async () => {
+      const email = `unasked-${Date.now().toString(36)}@example.test`
+      await authWith(false).api.signUpEmail({
+        body: { email, name: 'Unasked', password: 'int-test-password-1' },
+      })
+      expect(pwned).not.toHaveBeenCalled()
+      expect(await accountsAt(email)).toBe(1)
+    })
   })
 })
 
@@ -633,7 +839,7 @@ describe('a step-up', () => {
         headers: new Headers({ cookie }),
         user: { ...person, collection: 'users' },
       })
-      return (await endpoint.handler(req)) as Response
+      return await answerOf(endpoint.handler(req))
     }
     const attempts = async () =>
       (
@@ -649,7 +855,7 @@ describe('a step-up', () => {
     }
     const locked = await changeTo(password)
     expect(locked.status).toBe(429)
-    expect((await locked.json()).retryAfterMs).toBeGreaterThan(0)
+    expect((await locked.json()).errors[0].data.retryAfterMs).toBeGreaterThan(0)
 
     await payload.db.updateOne({
       collection: 'users',
@@ -708,7 +914,7 @@ describe('promoting an address', () => {
         headers: new Headers({ cookie }),
         user: { ...person, collection: 'users' },
       })
-      return (await endpoint.handler(req)) as Response
+      return await answerOf(endpoint.handler(req))
     }
     const stored = () =>
       payload.findByID({
@@ -825,7 +1031,7 @@ describe('adding an address', () => {
         headers: new Headers({ cookie }),
         user: { ...person!, collection: 'users' },
       })
-      return (await endpoint.handler(req)) as Response
+      return await answerOf(endpoint.handler(req))
     }
     const lapse = () =>
       payload.kv.set(`profile:add-email:${person!.id}`, {
@@ -835,7 +1041,7 @@ describe('adding an address', () => {
     expect((await add(`second-${stamp}@example.test`)).status).toBe(200)
     const again = await add(`third-${stamp}@example.test`)
     expect(again.status).toBe(429)
-    expect((await again.json()).retryAfterMs).toBeGreaterThan(0)
+    expect((await again.json()).errors[0].data.retryAfterMs).toBeGreaterThan(0)
 
     await lapse()
     expect((await add(holder!.email as string)).status).toBe(200)
@@ -891,6 +1097,88 @@ describe('the sign-in limit', () => {
       overrideAccess: true,
     })
     expect(totalDocs).toBeGreaterThan(0)
+  })
+})
+
+describe('the visitor’s address the limits count by', () => {
+  // `/two-factor/send-otp` allows 5 a minute, the lowest limit.
+  const LIMIT = 5
+  const send = async (auth: Auth, headers: Record<string, string>) =>
+    (
+      await auth.handler(
+        new Request('http://localhost:3000/api/auth/two-factor/send-otp', {
+          body: '{}',
+          headers: { 'content-type': 'application/json', ...headers },
+          method: 'POST',
+        }),
+      )
+    ).status
+  const spendLimit = async (auth: Auth, headers: Record<string, string>) => {
+    for (let sent = 0; sent < LIMIT; sent += 1) {
+      expect(await send(auth, headers)).not.toBe(429)
+    }
+    expect(await send(auth, headers)).toBe(429)
+  }
+  /** A Better Auth instance as `createAuth` builds it for a site that sets `auth.ipAddress`. */
+  const authWith = (
+    ipAddress: NonNullable<ProfileOptions['auth']>['ipAddress'],
+  ) => {
+    const options = profileOptions(payload)
+    const custom = {
+      ...payload.config.custom,
+      'pravaha.profile': {
+        ...options,
+        auth: {
+          ...options.auth,
+          ipAddress: resolveProfileOptions({ auth: { ipAddress } }).auth
+            .ipAddress,
+        },
+      },
+    }
+    const site = Object.create(payload, {
+      config: { value: { ...payload.config, custom } },
+    }) as Payload
+    return createAuth(site, () => Promise.resolve(null))
+  }
+
+  beforeEach(async () => {
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+  })
+
+  it('counts every visitor behind two proxies as one when nothing is set', async () => {
+    const auth = authOf(payload)
+    await spendLimit(auth, { 'x-forwarded-for': '203.0.113.7, 10.0.0.2' })
+    expect(
+      await send(auth, { 'x-forwarded-for': '198.51.100.9, 10.0.0.2' }),
+    ).toBe(429)
+  })
+
+  it('counts each visitor apart by the header the site names', async () => {
+    const auth = authWith({ ipAddressHeaders: ['cf-connecting-ip'] })
+    await spendLimit(auth, { 'cf-connecting-ip': '203.0.113.7' })
+    expect(await send(auth, { 'cf-connecting-ip': '198.51.100.9' })).toBe(401)
+  })
+
+  it('reads the visitor past the proxies the site trusts', async () => {
+    const auth = authWith({ trustedProxies: ['10.0.0.0/8'] })
+    await spendLimit(auth, { 'x-forwarded-for': '203.0.113.7, 10.0.0.2' })
+    expect(
+      await send(auth, { 'x-forwarded-for': '198.51.100.9, 10.0.0.2' }),
+    ).toBe(401)
+  })
+
+  it('refuses to start on a proxy that is not an address or a range, or an empty header', async () => {
+    const start = (ipAddress: object) =>
+      profilePlugin({
+        access: testPermissions,
+        auth: { ipAddress },
+      })({ db: { defaultIDType: 'text' } } as never)
+    await expect(start({ trustedProxies: ['10.0.0.0/33'] })).rejects.toThrow(
+      'auth.ipAddress.trustedProxies: "10.0.0.0/33" is not an IP address or CIDR range',
+    )
+    await expect(start({ ipAddressHeaders: [' '] })).rejects.toThrow(
+      'auth.ipAddress.ipAddressHeaders: " " is not a header name',
+    )
   })
 })
 
@@ -1044,9 +1332,9 @@ describe('an erasure', () => {
         user: { ...eraser, collection: 'users' } as never,
       })
       req.routeParams = { id: String(member!.id) }
-      const response = (await eraseEndpoint.handler(req)) as Response
+      const response = await answerOf(eraseEndpoint.handler(req))
       expect(response.status).toBe(500)
-      expect((await response.json()).failed).toContain(
+      expect((await response.json()).errors[0].data.failed).toContain(
         'clearing pending addresses',
       )
     } finally {
@@ -1160,7 +1448,7 @@ describe('an erasure', () => {
       user: { ...eraser, collection: 'users' } as never,
     })
     req.routeParams = { id: String(member.id) }
-    const response = (await eraseEndpoint.handler(req)) as Response
+    const response = await answerOf(eraseEndpoint.handler(req))
     expect(response.status).toBe(200)
 
     const erased = (await payload.findByID({
@@ -1205,7 +1493,7 @@ describe('an erasure', () => {
     )
 
     // Asked again, the clean-up runs again and the answer says so.
-    const again = (await eraseEndpoint.handler(req)) as Response
+    const again = await answerOf(eraseEndpoint.handler(req))
     expect(await again.json()).toEqual({ alreadyErased: true, ok: true })
     // And the line that says what the erasure did survives the rerun, once.
     const record = await payload.find({
@@ -1443,15 +1731,15 @@ describe('a member’s data export', () => {
     })
 
     const visitor = await createPayloadRequest({ payload })
-    expect(
-      ((await exportDataEndpoint.handler(visitor)) as Response).status,
-    ).toBe(401)
+    expect((await answerOf(exportDataEndpoint.handler(visitor))).status).toBe(
+      401,
+    )
 
     const req = await createPayloadRequest({
       payload,
       user: { ...member, collection: 'users' } as never,
     })
-    const response = (await exportDataEndpoint.handler(req)) as Response
+    const response = await answerOf(exportDataEndpoint.handler(req))
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Disposition')).toMatch(/attachment/)
     const body = (await response.json()) as {
@@ -1627,7 +1915,7 @@ describe('a terms acceptance', () => {
       } as never,
     })
     req.routeParams = { id: String(member.id) }
-    const response = (await eraseEndpoint.handler(req)) as Response
+    const response = await answerOf(eraseEndpoint.handler(req))
     expect(response.status).toBe(200)
     const entries = await entriesOf(member.id)
     expect(entries).toHaveLength(1)
@@ -1798,7 +2086,7 @@ describe('reassigning records between profiles', () => {
     const endpoint = (payload.collections.users!.config.endpoints || []).find(
       (candidate) => candidate.path === '/:id/reassign-records',
     )!
-    return (await endpoint.handler(req)) as Response
+    return await answerOf(endpoint.handler(req))
   }
   const count = (collection: 'twoFactors' | 'user-journal', user: unknown) =>
     payload
@@ -1947,7 +2235,7 @@ describe('a merge confirmed from both links at the same moment', () => {
       ).find((candidate) => candidate.path === '/:id/confirm')!
       const req = await createPayloadRequest({ payload })
       Object.assign(req, { data: { token }, routeParams: { id }, user: null })
-      return (await endpoint.handler(req)) as Response
+      return await answerOf(endpoint.handler(req))
     }
     const later = new Date(Date.now() + 60 * 60 * 1000).toISOString()
     for (const round of [1, 2, 3]) {
@@ -2265,7 +2553,7 @@ describe('the sign-in records in a data export', () => {
     )!
     const req = await createPayloadRequest({ payload })
     Object.assign(req, { user: { ...member, collection: 'users' } })
-    const text = await ((await endpoint.handler(req)) as Response).text()
+    const text = await (await answerOf(endpoint.handler(req))).text()
     const file = JSON.parse(text) as {
       records: Record<string, Record<string, unknown>[]>
     }
@@ -2362,7 +2650,7 @@ describe('the write that erases or memorializes an account', () => {
         routeParams: { id: remembered.id },
         user: { ...steward, collection: 'users' },
       })
-      expect(((await endpoint.handler(req)) as Response).status).toBe(200)
+      expect((await answerOf(endpoint.handler(req))).status).toBe(200)
 
       for (const [user, name] of [
         [erased, 'erased'],

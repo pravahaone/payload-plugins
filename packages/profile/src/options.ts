@@ -1,5 +1,6 @@
 import type { CaptchaOptions } from 'better-auth/plugins'
 import { isSupportedCountry, type CountryCode } from 'libphonenumber-js'
+import * as z from 'zod'
 
 import type { PayloadRequest, Where } from 'payload'
 
@@ -109,8 +110,20 @@ export type ProfileOptions = {
     trustedOrigins?: readonly string[]
     /** Better Auth's error messages by Payload language code (error code to message), merged over its own dictionaries. */
     translations?: Readonly<Record<string, Record<string, string>>>
-    /** Whether a new password is also checked against Have I Been Pwned (five characters of its SHA-1 are sent). Off unless said. */
-    breachedPasswords?: boolean
+    /**
+     * Whether a new password is also checked against Have I Been Pwned (the
+     * first five characters of its SHA-1 are sent). With `true`, a check that
+     * fails or takes more than five seconds refuses the request, asking the
+     * person to try again later; with `'bestEffort'`, the password is
+     * accepted then and the failure logged.
+     * @default false
+     */
+    breachedPasswords?: boolean | 'bestEffort'
+    /** Where Better Auth reads the visitor's address for its rate limits and sessions (its `advanced.ipAddress`): the headers, and the proxies whose addresses a forwarded header may end with. Absent or empty, Better Auth's default: one address in `x-forwarded-for`. */
+    ipAddress?: {
+      ipAddressHeaders?: readonly string[]
+      trustedProxies?: readonly string[]
+    }
   }
   /**
    * Overrides for the collections the plugin owns: any setting but the slug,
@@ -125,7 +138,11 @@ export type ProfileOptions = {
   }
   /** Where local storage keeps documents staff upload for members (`user-documents` by default); a storage adapter takes over. */
   documents?: { staticDir?: string }
-  /** Better Auth's captcha on email/password sign-up, the provider the site's; `endpoints` defaults to sign-up alone, as the panel's login sends no token. Absent, sign-up is unprotected. */
+  /**
+   * Better Auth's captcha, the provider the app's. `endpoints` defaults to
+   * sign-up alone, as the panel's login sends no token; `/which-address` is
+   * held whatever it lists. Absent, neither has a captcha.
+   */
   captcha?: CaptchaOptions
   /**
    * Keys for Payload's `encrypt` on what members write about themselves, the
@@ -247,7 +264,8 @@ export type ResolvedProfileOptions = {
     secret: string | undefined
     translations: Readonly<Record<string, Record<string, string>>>
     trustedOrigins: readonly string[]
-    breachedPasswords: boolean
+    breachedPasswords: boolean | 'bestEffort'
+    ipAddress: { ipAddressHeaders?: string[]; trustedProxies?: string[] }
   }
   captcha: CaptchaOptions | undefined
   overrides: NonNullable<ProfileOptions['overrides']>
@@ -322,6 +340,59 @@ const checkedHonorifics = (
   return honorifics
 }
 
+// An HTTP header name, which `Headers.get` throws on otherwise.
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
+
+/**
+ * Returns whether `entry` is an IP address or `address/prefix`, as Better
+ * Auth's `trustedProxies` takes it.
+ */
+const isAddressOrRange = (entry: string): boolean => {
+  const slash = entry.lastIndexOf('/')
+  const address = slash === -1 ? entry : entry.slice(0, slash)
+  const v4 = z.ipv4().safeParse(address).success
+  if (!v4 && !z.ipv6().safeParse(address).success) return false
+  if (slash === -1) return true
+  const prefix = entry.slice(slash + 1)
+  // An IPv4-mapped IPv6 range passes up to /128, though Better Auth ignores
+  // one longer than /32.
+  return /^\d+$/.test(prefix) && Number(prefix) <= (v4 ? 32 : 128)
+}
+
+/**
+ * Returns where the visitor's IP address is read, and throws on a header that
+ * is not a header name or a proxy that is not an address or a range: Better
+ * Auth skips such a proxy, and every visitor would share one rate-limit
+ * count. Empty lists are left out, so Better Auth's default applies.
+ */
+const checkedIpAddress = ({
+  ipAddressHeaders = [],
+  trustedProxies = [],
+}: NonNullable<NonNullable<ProfileOptions['auth']>['ipAddress']> = {}) => {
+  for (const header of ipAddressHeaders) {
+    if (!HEADER_NAME.test(header)) {
+      throw new Error(
+        `auth.ipAddress.ipAddressHeaders: "${header}" is not a header name`,
+      )
+    }
+  }
+  for (const proxy of trustedProxies) {
+    if (!isAddressOrRange(proxy)) {
+      throw new Error(
+        `auth.ipAddress.trustedProxies: "${proxy}" is not an IP address or CIDR range`,
+      )
+    }
+  }
+  return {
+    ...(ipAddressHeaders.length > 0
+      ? { ipAddressHeaders: [...ipAddressHeaders] }
+      : {}),
+    ...(trustedProxies.length > 0
+      ? { trustedProxies: [...trustedProxies] }
+      : {}),
+  }
+}
+
 /**
  * Returns the member policy, and throws on an age that is not a whole number
  * of years.
@@ -378,6 +449,7 @@ export const resolveProfileOptions = (
     translations: options.auth?.translations ?? {},
     trustedOrigins: options.auth?.trustedOrigins ?? [],
     breachedPasswords: options.auth?.breachedPasswords ?? false,
+    ipAddress: checkedIpAddress(options.auth?.ipAddress),
   },
   captcha: options.captcha,
   overrides: options.overrides ?? {},

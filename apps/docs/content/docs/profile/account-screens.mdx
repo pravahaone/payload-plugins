@@ -61,7 +61,7 @@ Your pages use four entry points:
 | `cancelAccountDeletion()`          | `POST /api/users/cancel-account-deletion`    | `{ ok }`                                            |
 | `confirmMerge(requestId, token)`   | `POST /api/user-merge-requests/:id/confirm`  | `{ ok, bothConfirmed, side, merged? }`              |
 | `requestOwnMerge(email)`           | `POST /api/users/request-own-merge`          | `{ ok }`, the same for every address                |
-| `whichAddress(email)`              | `POST /api/users/which-address`              | `{ ok }`, the same for every address                |
+| `whichAddress(email, captchaToken?)` | `POST /api/auth/which-address` | `{ ok }`, the same for every address                |
 | `relatedPeopleOf()`                | `GET /api/users/related-people`              | The member's related people, or `null`              |
 | `endRelationship(id, type)`        | `POST /api/users/end-relationship`           | `{ ok }`. Ended on both people                       |
 | `inviteRelative(type, email?)`     | `POST /api/users/relationship-invitations`   | `{ ok, url, mailed }`: the link to copy, and whether the mail left |

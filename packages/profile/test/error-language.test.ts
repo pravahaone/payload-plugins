@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import type { SanitizedConfig } from 'payload'
+import type { BasePayload, SanitizedConfig } from 'payload'
 
-import { authDictionaries, errorLanguage } from '../src/auth/error-language'
+import {
+  authDictionaries,
+  authErrorWording,
+  errorLanguage,
+} from '../src/auth/error-language'
+import { resolveProfileOptions } from '../src/options'
 
 describe("Better Auth's error dictionaries", () => {
   it("are Better Auth's own", () => {
@@ -34,6 +39,46 @@ describe('the password refusals', () => {
     expect(dictionaries.en?.PASSWORD_COMPROMISED).toContain('common')
     expect(dictionaries.es?.PASSWORD_COMPROMISED).toContain('común')
     expect(dictionaries.es?.PASSWORD_TOO_SHORT).toBe('Demasiado corta')
+  })
+
+  it('ask to try again when the password could not be checked, not for another password', () => {
+    const dictionaries = authDictionaries({})
+    const english = dictionaries.en?.PASSWORD_CHECK_UNAVAILABLE
+    const spanish = dictionaries.es?.PASSWORD_CHECK_UNAVAILABLE
+    expect(english).toContain('try again')
+    expect(spanish).toContain('inténtelo de nuevo')
+    expect(english).not.toMatch(/different|another|other/i)
+    expect(spanish).not.toMatch(/otra|distinta|diferente/i)
+  })
+})
+
+describe('a refusal a plugin hook words itself', () => {
+  const config = {
+    cookiePrefix: 'payload',
+    i18n: { fallbackLanguage: 'en', supportedLanguages: { en: {}, es: {} } },
+  } as unknown as SanitizedConfig
+  const word = authErrorWording({
+    getPayload: () => ({ config }) as BasePayload,
+    options: resolveProfileOptions({
+      auth: {
+        translations: { es: { PASSWORD_COMPROMISED: 'Otra, por favor' } },
+      },
+    }),
+  })
+
+  it('is in the page’s language, with the app’s own words first', () => {
+    const spanish = new Headers({ 'content-language': 'es' })
+    expect(word('PASSWORD_COMPROMISED', spanish)).toBe('Otra, por favor')
+    expect(word('PASSWORD_CHECK_UNAVAILABLE', spanish)).toContain(
+      'inténtelo de nuevo',
+    )
+  })
+
+  it('is in English where the language has no words for it, or no request names one', () => {
+    const german = new Headers({ 'content-language': 'de' })
+    expect(word('PASSWORD_CHECK_UNAVAILABLE', german)).toContain('try again')
+    expect(word('PASSWORD_CHECK_UNAVAILABLE', undefined)).toContain('try again')
+    expect(word('NOT_A_CODE', german)).toBe('NOT_A_CODE')
   })
 })
 

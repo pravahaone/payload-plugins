@@ -6,12 +6,14 @@ import {
   createToken,
   hashToken,
   readJsonBody,
-  refusalResponse,
-  signInRequired,
+  refuse,
+  requireUser,
 } from '@pravahaone/shared/payload'
 
+import { afterAnswerWith } from '../../account/after-answer'
 import { requesterOf, sendAddEmailLink } from '../../account/email-add-link'
 import { findClaimOwner } from '../../account/email-claim'
+import { withData } from '../../account/refusals'
 import { stepUp } from '../../account/step-up'
 
 /** How soon an account may ask for another link, as a phone code. */
@@ -29,20 +31,21 @@ const LINK_COOLDOWN_MS = 60 * 1000
  * `users.email` or signs anyone out, so the account's sign-in identity cannot
  * change as a side effect.
  *
- * The response is generic on purpose, to prevent enumeration: identical
- * whether the address was free (a link was sent) or already claimed by
- * someone else (nothing was sent). The one exception is when the caller
- * already owns the address, which reveals nothing about anyone else.
+ * Nothing the caller sees says whether another account holds the address: the
+ * answer, and the `pending-email-links` row it leaves, with the same fields and
+ * expiry, are the same either way. Only a free address is mailed its link; a
+ * held one's row stores the hash of a token that is never sent, so no link
+ * confirms it. The one exception is when the caller already owns the address,
+ * which reveals nothing about anyone else. The row is written and the link
+ * emailed after the answer, where the app sends email after the response, so
+ * its timing says nothing either.
  */
 export const requestAddEmailEndpoint: Endpoint = {
   method: 'post',
   path: '/request-add-email',
   handler: async (req) => {
-    const { payload, user } = req
-
-    if (!user) {
-      return signInRequired('profile.refusals.signInRequired')
-    }
+    const { payload } = req
+    const user = requireUser(req, 'profile.refusals.signInRequired')
 
     const body = await readJsonBody<{ newEmail?: unknown }>(req)
 
@@ -50,15 +53,14 @@ export const requestAddEmailEndpoint: Endpoint = {
       typeof body.newEmail === 'string' ? normalizeEmail(body.newEmail) : ''
 
     if (!newEmail?.includes('@')) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.emailNeeded',
         'Enter the email address to add.',
       )
     }
 
-    const refused = await stepUp(req)
-    if (refused) return refused
+    await stepUp(req)
 
     // At most one link a minute per account, whatever the address.
     const waitKey = `profile:add-email:${user.id}`
@@ -66,11 +68,13 @@ export const requestAddEmailEndpoint: Endpoint = {
     const sinceLast = last ? Date.now() - last.at : Infinity
 
     if (sinceLast < LINK_COOLDOWN_MS) {
-      return refusalResponse(
-        429,
-        'profile.refusals.linkSentRecently',
-        'A link was sent a moment ago. Wait a minute before asking for another.',
-        { extra: { retryAfterMs: LINK_COOLDOWN_MS - sinceLast } },
+      throw withData(
+        refuse(
+          429,
+          'profile.refusals.linkSentRecently',
+          'A link was sent a moment ago. Wait a minute before asking for another.',
+        ),
+        { retryAfterMs: LINK_COOLDOWN_MS - sinceLast },
       )
     }
 
@@ -82,7 +86,7 @@ export const requestAddEmailEndpoint: Endpoint = {
     // risk (it is a fact about the caller's own account page) and is more
     // useful than pretending to send a link that would do nothing.
     if (ownerId !== undefined && String(ownerId) === String(user.id)) {
-      return refusalResponse(
+      throw refuse(
         400,
         'profile.refusals.emailAlreadyYours',
         'That address is already on your account.',
@@ -93,68 +97,76 @@ export const requestAddEmailEndpoint: Endpoint = {
     // says nothing about anyone else.
     await payload.kv.set(waitKey, { at: Date.now() })
 
-    // Claimed by someone else: deliberately identical to the real-send
-    // response below.
-    if (ownerId !== undefined) return Response.json({ ok: true })
+    // Everything that depends on the address happens after the answer.
+    await afterAnswerWith(
+      req,
+      async (later) => {
+        const token = createToken()
 
-    const token = createToken()
+        try {
+          // One pending row per (owner, address) pair: a repeat request for
+          // the same unconfirmed address reissues the token and resends the
+          // link rather than accumulating duplicate rows.
+          const pendingRow = await payload.findOne({
+            collection: 'pending-email-links',
+            where: {
+              address: { equals: newEmail },
+              owner: { equals: user.id },
+            },
+            depth: 0,
+            overrideAccess: true,
+            req: later,
+          })
 
-    try {
-      // One pending row per (owner, address) pair: a repeat request for the
-      // same unconfirmed address reissues the token and resends the link
-      // rather than accumulating duplicate rows.
-      const pendingRow = await payload.findOne({
-        collection: 'pending-email-links',
-        where: { address: { equals: newEmail }, owner: { equals: user.id } },
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })
+          if (pendingRow) {
+            await payload.update({
+              collection: 'pending-email-links',
+              id: pendingRow.id,
+              data: {
+                tokenExpiresAt: confirmationExpiry(),
+                tokenHash: hashToken(token),
+              },
+              depth: 0,
+              overrideAccess: true,
+              req: later,
+            })
+          } else {
+            await payload.create({
+              collection: 'pending-email-links',
+              data: {
+                address: newEmail,
+                owner: user.id,
+                tokenExpiresAt: confirmationExpiry(),
+                tokenHash: hashToken(token),
+              },
+              depth: 0,
+              overrideAccess: true,
+              req: later,
+            })
+          }
 
-      if (pendingRow) {
-        await payload.update({
-          collection: 'pending-email-links',
-          id: pendingRow.id,
-          data: {
-            tokenExpiresAt: confirmationExpiry(),
-            tokenHash: hashToken(token),
-          },
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-      } else {
-        await payload.create({
-          collection: 'pending-email-links',
-          data: {
+          // Another account's address gets the same row and no mail: its
+          // token is dropped here, so nothing can ever redeem the row.
+          if (ownerId !== undefined) return
+
+          await sendAddEmailLink({
             address: newEmail,
-            owner: user.id,
-            tokenExpiresAt: confirmationExpiry(),
-            tokenHash: hashToken(token),
-          },
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-      }
-
-      await sendAddEmailLink({
-        address: newEmail,
-        payload,
-        preferred: (user as { preferredLocale?: unknown }).preferredLocale,
-        requester: requesterOf(user),
-        token,
-      })
-    } catch (error) {
-      // Logged, never surfaced: a 500 here would distinguish "this address
-      // broke something" from "this address is fine", the oracle the generic
-      // response exists to avoid.
-      payload.logger.error({
-        err: error,
-        msg: 'request-add-email: failed to issue or send the link',
-        userId: user.id,
-      })
-    }
+            payload,
+            preferred: (user as { preferredLocale?: unknown }).preferredLocale,
+            requester: requesterOf(user),
+            token,
+          })
+        } catch (error) {
+          // Logged, never surfaced: the answer is the same for every address.
+          payload.logger.error({
+            err: error,
+            msg: 'request-add-email: failed to issue or send the link',
+            userId: user.id,
+          })
+        }
+      },
+      'request-add-email: failed to issue or send the link',
+    )
 
     return Response.json({ ok: true })
   },
