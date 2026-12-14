@@ -5,6 +5,8 @@ import type {
 } from 'payload'
 import { number } from 'payload/shared'
 
+import { wholeAmount } from '@pravahaone/payload-payment'
+
 import { canManage } from '../access/predicates'
 import { couponKindOptions } from '../fields/options'
 import type { ResolvedStoreOptions } from '../options'
@@ -75,16 +77,16 @@ export const coupons = ({ slugs }: ResolvedStoreOptions): CollectionConfig => ({
           type: 'number',
           required: true,
           min: 0,
-          // A percentage takes off at most the whole.
+          // A percentage takes off at most the whole; a fixed amount is a
+          // whole number of the smallest unit, as a price is.
           validate: ((value, args) =>
-            number(value, {
-              ...args,
-              max:
-                (args.siblingData as { kind?: string } | undefined)?.kind ===
-                'percent'
-                  ? 100
-                  : args.max,
-            })) satisfies NumberFieldValidation,
+            (args.siblingData as { kind?: string } | undefined)?.kind ===
+            'percent'
+              ? number(value, { ...args, max: 100 })
+              : wholeAmount(
+                  value as never,
+                  args as never,
+                )) satisfies NumberFieldValidation,
           admin: {
             width: '50%',
             description: tr('store:coupons.valueDescription'),

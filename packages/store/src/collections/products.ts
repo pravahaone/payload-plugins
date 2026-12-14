@@ -15,6 +15,7 @@ import { productImagesField } from '../fields/product-images'
 import { scanCodeFields } from '../fields/scan-code'
 import { skuField } from '../fields/sku'
 import { weightField } from '../fields/weight'
+import { withWholePrices } from '../fields/whole-prices'
 import { keepSoldCounts } from '../hooks/stock'
 import { STORE_SEGMENT } from '../lib/routes'
 import { storeOptions, type ResolvedStoreOptions } from '../options'
@@ -172,8 +173,10 @@ export const productsOverride =
         : []),
       // The ecommerce plugin's own fields (the variants join and the prices)
       // follow this plugin's in the admin form.
-      ...defaultCollection.fields.filter(
-        (field) => !(fieldAffectsData(field) && field.name === 'inventory'),
+      ...withWholePrices(
+        defaultCollection.fields.filter(
+          (field) => !(fieldAffectsData(field) && field.name === 'inventory'),
+        ),
       ),
       compareAtPriceField(),
       ...(seo ? [metaGroup({ media: slugs.media })] : []),

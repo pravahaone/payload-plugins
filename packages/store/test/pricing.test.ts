@@ -243,6 +243,33 @@ describe('quote', () => {
     expect(result.total).toBe(1200)
   })
 
+  it('rounds an ISK discount and tax to whole krónur', () => {
+    // Stripe counts ISK in hundredths but refuses any that are not 00.
+    const result = quote({
+      chargeStep: 100,
+      coupon: { code: 'SALE', kind: 'percent', value: 15 },
+      fulfillment: { method: 'ship', country: 'IS' },
+      items: [{ unitPrice: 249000, quantity: 1, weight: 0 }],
+      rules: {
+        volumeTiers: [{ threshold: 100000, percent: 3 }],
+        shippingRates: [
+          {
+            label: 'Iceland',
+            countries: ['IS'],
+            bands: [{ upTo: 1, amount: 99000 }],
+          },
+        ],
+        taxRates: [{ country: 'IS', percent: 11 }],
+      },
+    })
+    expect(result.discounts.map((line) => line.amount)).toEqual([7500, 36200])
+    expect(result.tax.amount).toBe(22600)
+    expect(result.total).toBe(205300 + 22600 + 99000)
+    for (const amount of [result.discounted, result.tax.amount, result.total]) {
+      expect((amount ?? 1) % 100).toBe(0)
+    }
+  })
+
   it('ships free above the rate threshold, measured after discounts', () => {
     const result = quote({
       fulfillment: { method: 'ship', country: 'US' },

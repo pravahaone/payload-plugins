@@ -481,6 +481,41 @@ describe('the store', () => {
   })
 })
 
+describe('a price', () => {
+  it('is a whole number of cents, not below zero, on a product and a variant', async () => {
+    const product = (price: number) =>
+      payload.create({
+        collection: 'products',
+        data: {
+          _status: 'published',
+          priceInUSD: price,
+          priceInUSDEnabled: true,
+          title: `Priced ${crypto.randomUUID()}`,
+          weight: 100,
+        } as never,
+        overrideAccess: true,
+      })
+    await expect(product(19.99)).rejects.toThrow()
+    await expect(product(-500)).rejects.toThrow()
+    await expect(product(1999)).resolves.toBeDefined()
+  })
+
+  it('off a fixed coupon is a whole number of cents too', async () => {
+    const coupon = (value: number) =>
+      payload.create({
+        collection: 'coupons',
+        data: {
+          code: `WHOLE-${crypto.randomUUID().slice(0, 8)}`,
+          kind: 'fixed',
+          value,
+        } as never,
+        overrideAccess: true,
+      })
+    await expect(coupon(9.99)).rejects.toThrow()
+    await expect(coupon(999)).resolves.toBeDefined()
+  })
+})
+
 describe('who reaches the store', () => {
   it('keeps the saved versions of products and variants from a visitor', async () => {
     for (const collection of ['products', 'variants'] as const) {

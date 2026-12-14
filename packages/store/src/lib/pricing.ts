@@ -1,28 +1,21 @@
-/*
- * The order's arithmetic, as pure functions the server runs to price a
- * checkout and the tests run without one: subtotal, the volume discount
- * and the coupon, tax by destination, shipping by country and weight, and
- * the total. Every amount is a whole number in the currency's smallest
- * unit; every weight is in the store's one unit, whichever it is.
- */
-
+/** A cart item as {@link priceCart} reads it. */
 export type QuoteItem = {
-  /** The unit price, or nothing for an item whose price is unavailable. */
+  /** The unit price, or undefined for an item whose price is unavailable. */
   unitPrice: number | undefined
   quantity: number
   /** The product's tax class; none is the standard rate. */
   taxClass?: null | string
-  /** In the store's unit; a variant's when it has one, else the product's. */
+  /** In the store's unit: the variant's if set, else the product's. */
   weight: number
 }
 
-/** A tier of the storewide volume discount: the subtotal it starts at and the percentage. */
+/** A tier of the volume discount: the subtotal it starts at and the percent. */
 export type VolumeTier = {
   threshold: number
   percent: number
 }
 
-/** One shipping rate: the countries it covers (none means everywhere else) and its weight bands. */
+/** A shipping rate: its countries (none: everywhere else) and weight bands. */
 export type ShippingRate = {
   label: string
   countries: string[]
@@ -43,11 +36,12 @@ export type TaxRate = {
   taxClass?: null | string
 }
 
+/** The store's pricing options, as {@link priceCart} reads them. */
 export type StoreRules = {
   volumeTiers: VolumeTier[]
   shippingRates: ShippingRate[]
   taxRates: TaxRate[]
-  /** Whether the prices already hold the tax, which is then taken out of them rather than added. */
+  /** Whether the prices hold the tax, which is then taken out, not added. */
   pricesIncludeTax?: boolean
 }
 
@@ -110,7 +104,11 @@ export type CouponRefusal =
   | 'unknown'
   | 'used-up'
 
-const round = (value: number) => Math.round(value)
+/**
+ * Rounds a worked-out amount to the nearest one the currency is charged
+ * in: one minor unit, or 100 of them for ISK and UGX (`chargeStepOf`).
+ */
+const roundTo = (value: number, step: number) => Math.round(value / step) * step
 
 /** The tier a subtotal reaches, the highest threshold at or below it, or nothing. */
 export const volumeTierFor = (
@@ -183,10 +181,14 @@ export const taxRateFor = (
 }
 
 /** What a coupon takes off a remainder: its percentage or its amount, never more than the remainder. */
-const couponAmount = (coupon: Coupon, remainder: number): number =>
+const couponAmount = (
+  coupon: Coupon,
+  remainder: number,
+  step: number,
+): number =>
   Math.min(
     coupon.kind === 'percent'
-      ? round((remainder * coupon.value) / 100)
+      ? roundTo((remainder * coupon.value) / 100, step)
       : coupon.value,
     remainder,
   )
@@ -202,12 +204,15 @@ const couponAmount = (coupon: Coupon, remainder: number): number =>
  * the total undefined rather than guessing.
  */
 export const quote = ({
+  chargeStep = 1,
   coupon,
   fulfillment,
   items,
   rules,
   taxRate,
 }: {
+  /** The currency's charge step (`chargeStepOf`); discounts and tax are rounded to it. */
+  chargeStep?: number
   coupon?: Coupon | null
   fulfillment: Fulfillment
   items: readonly QuoteItem[]
@@ -229,7 +234,10 @@ export const quote = ({
   let remainder = subtotal
   const tier = volumeTierFor(rules.volumeTiers, subtotal)
   if (tier) {
-    const amount = Math.min(round((subtotal * tier.percent) / 100), remainder)
+    const amount = Math.min(
+      roundTo((subtotal * tier.percent) / 100, chargeStep),
+      remainder,
+    )
     if (amount > 0) {
       discounts.push({
         kind: 'volume',
@@ -241,7 +249,7 @@ export const quote = ({
     }
   }
   if (coupon) {
-    const amount = couponAmount(coupon, remainder)
+    const amount = couponAmount(coupon, remainder, chargeStep)
     if (amount > 0) {
       discounts.push({ kind: 'coupon', label: coupon.code, amount })
       remainder -= amount
@@ -270,7 +278,7 @@ export const quote = ({
     taxed += included ? base - base / (1 + rate / 100) : (base * rate) / 100
   }
   const tax = {
-    amount: round(taxed),
+    amount: roundTo(taxed, chargeStep),
     included,
     rate: rates.size === 1 ? [...rates][0]! : null,
   }

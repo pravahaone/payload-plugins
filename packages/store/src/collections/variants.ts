@@ -21,6 +21,7 @@ import { productImagesField } from '../fields/product-images'
 import { scanCodeFields } from '../fields/scan-code'
 import { skuField } from '../fields/sku'
 import { weightField } from '../fields/weight'
+import { withWholePrices } from '../fields/whole-prices'
 import { keepSoldCounts } from '../hooks/stock'
 import { storeOptions, type ResolvedStoreOptions } from '../options'
 import { PRODUCTS_SLUG } from '../slugs'
@@ -105,8 +106,10 @@ export const variantsOverride =
     // The value is the ecommerce plugin's own, so the schema does not change.
     versions: { drafts: { autosave: true } },
     fields: [
-      ...defaultCollection.fields.filter(
-        (field) => !(fieldAffectsData(field) && field.name === 'inventory'),
+      ...withWholePrices(
+        defaultCollection.fields.filter(
+          (field) => !(fieldAffectsData(field) && field.name === 'inventory'),
+        ),
       ),
       skuField(),
       compareAtPriceField(),

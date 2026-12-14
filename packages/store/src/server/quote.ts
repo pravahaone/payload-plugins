@@ -1,5 +1,6 @@
 import type { Payload, PayloadRequest, TypedLocale } from 'payload'
 
+import { chargeStepOf } from '@pravahaone/payload-payment/lib'
 import { idOf, siteZoneOf } from '@pravahaone/shared'
 import { dayInZone } from '@pravahaone/shared/zones'
 
@@ -308,6 +309,7 @@ export const quoteCart = async ({
     resolveCoupon({ cartId, code: couponCode, customerId, payload, req }),
   ])
   const result = quote({
+    chargeStep: chargeStepOf(currencyCode),
     coupon: resolved.coupon ? asCoupon(resolved.coupon) : null,
     fulfillment,
     items: quoteItemsOf(cart, currencyCode),
