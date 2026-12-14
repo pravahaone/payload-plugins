@@ -27,9 +27,8 @@ export type ReaderContext = {
   user: Parameters<Payload['find']>[0]['user']
 }
 
-export const readerArgs = ({ locale, payload, user }: ReaderContext) => ({
+export const readerArgs = ({ locale, user }: ReaderContext) => ({
   draft: false,
-  fallbackLocale: defaultLocaleOf(payload) as never,
   locale: locale as never,
   overrideAccess: false,
   user,

@@ -19,11 +19,13 @@ const isPurpose = (value: unknown): value is PaymentPurpose =>
   PAYMENT_PURPOSES.some((purpose) => purpose === value)
 
 /**
- * The organization's ways to pay outside the processor, worded for a reader: in the order the admin keeps them, those offered for the
- * purpose asked about, in the reader's language. The plugin's sentences
- * come in every language; the organization's own note and names fall back
- * to the default language where a row has none in theirs. Empty when the
- * site has written none, which is how a page knows to say nothing.
+ * The organization's ways to pay outside the processor, worded for a
+ * reader: in the order the admin keeps them, those offered for the purpose
+ * asked about, in the reader's language. The plugin's sentences come in
+ * every language; the organization's own note and names, where a row has
+ * none in the reader's language, are in the language the app falls back
+ * to. Empty when the site has written none, which is how a page knows to
+ * say nothing.
  */
 export const paymentInstructionsFor = async (
   payload: Payload,
@@ -35,9 +37,6 @@ export const paymentInstructionsFor = async (
     slug: PAYMENT_INSTRUCTIONS_SLUG as never,
     // The code to scan is an upload; its URL is what a reader needs.
     depth: 1,
-    fallbackLocale: (payload.config.localization
-      ? payload.config.localization.defaultLocale
-      : undefined) as never,
     locale: locale as never,
     overrideAccess: true,
     req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
