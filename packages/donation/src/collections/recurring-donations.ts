@@ -6,7 +6,7 @@ import type {
   TypeWithID,
 } from 'payload'
 
-import { wholeAmount } from '@pravahaone/payload-payment'
+import { currencyOptions, wholeAmount } from '@pravahaone/payload-payment'
 import { refuse, refuseStaleSaves } from '@pravahaone/shared/payload'
 
 import { donationsAccess } from '../access/predicates'
@@ -14,7 +14,6 @@ import { createPortalEndpoint } from '../endpoints/create-portal'
 import { ENDED_RECURRING_DONATION_STATUSES } from '../lib/recurring-status'
 import type { ResolvedDonationOptions } from '../options'
 import { groupLabel, tr } from '../translations/labels'
-import { currencyOptions } from './currency'
 import {
   defaultToMainLocation,
   donationLocationField,

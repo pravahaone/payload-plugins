@@ -41,12 +41,6 @@ const RECEIPTED_BY = [
   },
 ] as const
 
-/** What the receipt email calls another receipter when the row names none. */
-const OTHER_RECEIPTERS: Record<string, string> = {
-  'donor-advised-fund': 'a donor-advised fund',
-  'giving-platform': 'a giving platform',
-}
-
 /**
  * Returns the legal entity that receipts a donation, as the record, by the
  * rule of `receiptingEntityIdOf`.
@@ -64,11 +58,20 @@ export const receiptingEntityOf = async (
   return entity ?? readIssuer(payload, donation.location, options)
 }
 
-/** The name a donor reads for whoever else receipts a donation. */
-export const otherReceipterName = (donation: DonationReceipt): string =>
+/**
+ * Returns the name a donor reads for whoever else receipts a donation: the
+ * one entered, else `names`' word for the kind of receipter.
+ */
+export const otherReceipterName = (
+  donation: DonationReceipt,
+  names: { donorAdvisedFund: string; givingPlatform: string; other: string },
+): string =>
   donation.receiptedByName?.trim() ||
-  OTHER_RECEIPTERS[donation.receiptedBy ?? ''] ||
-  'another organization'
+  (donation.receiptedBy === 'donor-advised-fund'
+    ? names.donorAdvisedFund
+    : donation.receiptedBy === 'giving-platform'
+      ? names.givingPlatform
+      : names.other)
 
 /** The three fields, for a donation; the entity only where the site keeps legal entities. */
 export const donationReceiptFields = (places: boolean): Field[] => [

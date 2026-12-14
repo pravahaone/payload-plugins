@@ -1,16 +1,19 @@
 import type { PayloadRequest } from 'payload'
 
 import { sendDonationReceiptEmail } from '../email/receipt'
+import { DONATIONS_SLUG } from '../slugs'
 import type { Donation } from '../types'
 import { recipientOf } from './recipient'
 
 /**
  * A gift whose money is proven and whose donor asked for it (a card the
  * processor took, a Zelle or check the donor reported and the bank showed)
- * is receipted at once, to the address on its row, and marked so. A mail
- * that fails is logged and leaves the receipt for a person to send. Inside
- * the caller's transaction the receipt is queued with it, so a write
- * rolled back sends none.
+ * is receipted at once, to the address on its row. A mail that fails is
+ * logged and leaves the receipt for a person to send. Inside the caller's
+ * transaction the receipt is queued with it, so a write rolled back sends
+ * none. The gift is marked `receiptSent` only once the receipt is sent: by
+ * the mail job when it was queued, so a receipt the provider never takes
+ * is never marked.
  */
 export const sendReceiptNow = async ({
   donation,
@@ -29,14 +32,11 @@ export const sendReceiptNow = async ({
       ...(await recipientOf(req, donation)),
       payload: req.payload,
       req,
-    })
-    await req.payload.update({
-      collection: 'donations',
-      id: donation.id,
-      data: { receiptSent: true },
-      depth: 0,
-      overrideAccess: true,
-      req,
+      sentMark: {
+        collection: DONATIONS_SLUG,
+        field: 'receiptSent',
+        id: donation.id,
+      },
     })
   } catch (error) {
     // A failed write rolls back the transaction it joined (the payments

@@ -15,7 +15,7 @@ import {
   donationLocationOrMain,
   zoneOfPlace,
 } from '../collections/donation-location'
-import { isDonationCurrency } from '../lib/currency'
+import { isCurrencyCode } from '../lib/currency'
 import { giftZoneOf } from '../lib/gift-zone'
 import { DONATION_DONATIONS_TARGET } from '../lib/inbox'
 import { donationOptions } from '../options'
@@ -73,7 +73,7 @@ const giftReports: ReportHooks = {
  * the same method and amount within a few days (attaching creates
  * nothing), and otherwise a new row: one per donation, entered
  * by the person who confirmed it, its receipt unsent.
- * A payment in a currency donations do not take is offered as none.
+ * A payment whose code is not a currency is offered as none.
  */
 export const donationsTarget: AllocationTarget = {
   key: DONATION_DONATIONS_TARGET,
@@ -84,7 +84,7 @@ export const donationsTarget: AllocationTarget = {
 
   suggest: async ({ isAllocated, member, payload, payment, req }) => {
     const currency = payment.currency.toLowerCase()
-    if (!member || !isDonationCurrency(currency)) return []
+    if (!member || !isCurrencyCode(currency)) return []
     const { from, until } = attachWindow(payment.receivedAt)
     // Every match in the window: those already matched to a payment are
     // dropped after the read, so a cap could hide one that is not.

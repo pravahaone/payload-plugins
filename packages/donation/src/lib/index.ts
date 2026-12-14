@@ -2,7 +2,6 @@
  * Helpers of the donation plugin that need no Payload instance and no React.
  * @packageDocumentation
  */
-export { isDonationCurrency } from './currency'
 export { giftYearOf, giftZoneOf } from './gift-zone'
 export { DONATION_DONATIONS_TARGET } from './inbox'
 export { coveredFeeOf, type ProcessingFeeRates } from './processing-fee'

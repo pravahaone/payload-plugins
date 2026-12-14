@@ -9,7 +9,10 @@ import {
   recordIncomingPayments,
   recordRefund,
 } from '@pravahaone/payload-payment'
-import { formatAmount } from '@pravahaone/payload-payment/lib'
+import {
+  formatAmount,
+  type CurrencyCode,
+} from '@pravahaone/payload-payment/lib'
 import {
   adoptStripeCustomer,
   stripePaidWith,
@@ -32,7 +35,7 @@ import {
   sendDonationPaymentFailedEmail,
   sendDonationPaymentFailedNotice,
 } from '../email/payment-failed'
-import { isDonationCurrency, type DonationCurrency } from '../lib/currency'
+import { isCurrencyCode } from '../lib/currency'
 import { isRecurringDonationStatus } from '../lib/recurring-status'
 import { donationOptions } from '../options'
 import { sendReceiptNow } from '../server/receipt-now'
@@ -77,45 +80,26 @@ const giftOf = (
 }
 
 /**
- * The currency a charge was taken in, when donations take it (the plugin's
- * where Stripe names none); else nothing, and the charge is raised in the
- * payments inbox for a person to refund or record by hand, and logged. A
- * charge in another currency is never recorded as the plugin's: its amount
- * would be read, and receipted, in a currency it was not paid in. Stripe
- * is answered all the same, since delivering the event again cannot change
- * its currency.
+ * The currency a charge was taken in (the plugin's where Stripe names
+ * none), when it is a currency at all; else nothing, and the charge is
+ * logged as an error for a person to refund or record by hand. A donation
+ * is kept in the currency it was paid in, whatever the plugin's. A code
+ * that is not a currency cannot be raised in the payments inbox either,
+ * whose currency field takes the same codes. Stripe is answered all the
+ * same, since delivering the event again cannot change its currency.
  */
-async function takenCurrencyOf(
+function takenCurrencyOf(
   raw: string | null | undefined,
   req: PayloadRequest,
   charge: { amount: number; context: string; reference: null | string },
-): Promise<DonationCurrency | null> {
+): CurrencyCode | null {
   const lowered = (raw ?? donationOptions(req.payload).currency).toLowerCase()
-  if (isDonationCurrency(lowered)) return lowered
+  if (isCurrencyCode(lowered)) return lowered
   req.payload.logger.error({
     ...charge,
-    msg: 'donations webhook: a charge in a currency donations do not take was neither recorded nor receipted; it is raised in the payments inbox to refund or record by hand.',
+    msg: 'donations webhook: a charge in a code that is not a currency was neither recorded nor receipted; refund it in Stripe, or record it by hand.',
     reportedCurrency: raw,
   })
-  if (charge.reference) {
-    await recordIncomingPayments({
-      payload: req.payload,
-      req,
-      rows: [
-        {
-          amount: charge.amount,
-          currency: lowered,
-          key: `${charge.reference}:currency`,
-          memo: `A gift through Stripe in ${lowered.toUpperCase()}, a currency donations do not take: no donation was recorded and no receipt sent. Refund it in Stripe, or record it by hand, and set this aside saying which.`,
-          method: 'other',
-          raw: { context: charge.context },
-          receivedAt: new Date().toISOString(),
-          reference: charge.reference,
-        },
-      ],
-      source: 'stripe',
-    })
-  }
   return null
 }
 
@@ -295,7 +279,7 @@ async function createDonationFromCharge({
   amount: number
   /** Of the amount, what the donor added to cover the processor's fee. */
   coveredFee?: number
-  currency: DonationCurrency
+  currency: CurrencyCode
   /** The processor's id for the charge: the payment intent, or a month's invoice. */
   processorReference: string
   /** What the gift came with, when it was a line in another payment. */
@@ -415,7 +399,7 @@ async function recordOneTimeDonationFromSession(
   const party = await partyOf(session, req)
   if (!party) return raiseUnaddressed(session, amount, req)
 
-  const currency = await takenCurrencyOf(session.currency, req, {
+  const currency = takenCurrencyOf(session.currency, req, {
     amount,
     context: 'recordOneTimeDonationFromSession',
     reference: session.payment_intent,
@@ -492,7 +476,7 @@ const handleCheckoutSessionCompleted: StripeWebhookHandler = async ({
       status: 'active',
     })
     const amount = session.amount_total ?? 0
-    const currency = await takenCurrencyOf(session.currency, req, {
+    const currency = takenCurrencyOf(session.currency, req, {
       amount,
       context: 'handleCheckoutSessionCompleted',
       reference: subscriptionId,
@@ -539,8 +523,9 @@ const handleCheckoutSessionCompleted: StripeWebhookHandler = async ({
 
 /**
  * A donation's charge with no `recurring-donations` row. Its start was
- * raised in the payments inbox (no address, or a currency donations do
- * not take): each later charge is raised too, the first being the start's.
+ * raised in the payments inbox (no address; before donations took every
+ * currency, one they did not take): each later charge is raised too, the
+ * first being the start's.
  * Otherwise `checkout.session.completed` has not made the row yet, since
  * Stripe does not order its events: the error makes Stripe deliver this
  * again. Another module's subscription is not ours.
@@ -552,6 +537,14 @@ const raiseOrWait = async (
 ): Promise<void> => {
   const metadata = invoice.parent?.subscription_details?.metadata
   if (metadata?.paymentType !== DONATION_PAYMENT_TYPE) return
+  // A start in a code that is not a currency was logged, not raised, and
+  // so is each of its charges.
+  const currency = takenCurrencyOf(invoice.currency, req, {
+    amount: invoice.amount_paid,
+    context: 'raiseOrWait',
+    reference: invoice.id ?? null,
+  })
+  if (!currency) return
   const raised = await req.payload.count({
     collection: INCOMING_PAYMENTS_SLUG,
     overrideAccess: true,
@@ -580,7 +573,7 @@ const raiseOrWait = async (
     rows: [
       {
         amount: invoice.amount_paid,
-        currency: invoice.currency,
+        currency,
         key: `${invoice.id}:unrecorded`,
         memo: 'A monthly charge through Stripe for a gift whose start is raised here and was never recorded: no donation was recorded and no receipt sent. Record it by hand, or refund it in Stripe, and set this aside saying which; cancel the subscription in Stripe to stop the charges.',
         method: 'other',
@@ -634,7 +627,7 @@ const handleInvoicePaid: StripeWebhookHandler = async ({
   // as it is now where there is one, else the recurring donation's email.
   const donor = idOf(row.donor)
   const linked = donor ? await accountParty(req, donor) : null
-  const currency = await takenCurrencyOf(invoice.currency, req, {
+  const currency = takenCurrencyOf(invoice.currency, req, {
     amount: invoice.amount_paid,
     context: 'handleInvoicePaid',
     reference: invoice.id ?? null,

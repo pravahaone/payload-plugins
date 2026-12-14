@@ -149,7 +149,7 @@ describe('a donation from the payments inbox', () => {
     ])
   })
 
-  it('offers nothing for a payment in a currency donations do not take, and refuses one asked for in words', async () => {
+  it('offers a donation for a payment in yen, and records it in yen', async () => {
     const admin = await user('inbox-yen-admin', {
       grants: [{ role: 'superuser' }],
     })
@@ -164,29 +164,19 @@ describe('a donation from the payments inbox', () => {
       req,
     })
     expect(
-      offer.candidates.filter(
-        (candidate) => candidate.target === DONATION_DONATIONS_TARGET,
-      ),
-    ).toEqual([])
+      offer.candidates
+        .filter((candidate) => candidate.target === DONATION_DONATIONS_TARGET)
+        .map((candidate) => candidate.kind),
+    ).toEqual(['create'])
 
-    await expect(
-      allocateIncomingPayment({
-        id: yen.id,
-        member: donor.id,
-        parts: [
-          { amount: 15000, kind: 'create', target: DONATION_DONATIONS_TARGET },
-        ],
-        payload,
-        req,
-      }),
-    ).rejects.toMatchObject({
-      data: {
-        refusal: {
-          key: 'donation.refusals.currencyNotTaken',
-          values: { currency: 'JPY' },
-        },
-      },
-      status: 400,
+    await allocateIncomingPayment({
+      id: yen.id,
+      member: donor.id,
+      parts: [
+        { amount: 15000, kind: 'create', target: DONATION_DONATIONS_TARGET },
+      ],
+      payload,
+      req,
     })
     expect(
       (
@@ -197,17 +187,7 @@ describe('a donation from the payments inbox', () => {
           where: { donor: { equals: donor.id } },
         })
       ).docs,
-    ).toEqual([])
-    expect(
-      (
-        await payload.findByID({
-          collection: 'incoming-payments',
-          depth: 0,
-          id: yen.id,
-          overrideAccess: true,
-        })
-      ).status,
-    ).toBe(yen.status)
+    ).toMatchObject([{ amount: 15000, currency: 'jpy' }])
   })
 
   it('attaches to the donation a person already typed in, and records nothing twice', async () => {
@@ -472,20 +452,25 @@ describe('a gift taken in person beside another module’s money', () => {
       (donation as { createdBy?: { value?: unknown } }).createdBy?.value,
     ).toBe(coordinator.id)
 
-    // A gift in a currency donations do not take is refused before
-    // anything is written; one of theirs is kept as they write it.
+    // A code that is not a currency is refused before anything is
+    // written; any currency is kept as written, in lower case.
     await expect(
       recordGift!({
         amount: 3000,
-        currency: 'JPY',
+        currency: 'XYZ',
         donor: donor.id,
-        key: `house-desk:${stamp}:yen`,
+        key: `house-desk:${stamp}:unknown`,
         method: 'cash',
         receivedAt: '2026-10-02T15:30:00.000Z',
         req,
       }),
     ).rejects.toMatchObject({
-      data: { refusal: { key: 'donation.refusals.currencyNotTaken' } },
+      data: {
+        refusal: {
+          key: 'donation.refusals.notACurrency',
+          values: { currency: 'XYZ' },
+        },
+      },
       status: 400,
     })
     expect(
@@ -494,29 +479,36 @@ describe('a gift taken in person beside another module’s money', () => {
           collection: 'donations',
           depth: 0,
           overrideAccess: true,
-          where: { externalReference: { equals: `house-desk:${stamp}:yen` } },
+          where: {
+            externalReference: { equals: `house-desk:${stamp}:unknown` },
+          },
         })
       ).docs,
     ).toEqual([])
-    const euros = await recordGift!({
-      amount: 3000,
-      currency: 'EUR',
-      donor: donor.id,
-      key: `house-desk:${stamp}:euros`,
-      method: 'cash',
-      receivedAt: '2026-10-02T15:45:00.000Z',
-      req,
-    })
-    expect(
-      (
-        await payload.findByID({
-          collection: 'donations',
-          depth: 0,
-          id: euros.doc,
-          overrideAccess: true,
-        })
-      ).currency,
-    ).toBe('eur')
+    for (const [currency, stored] of [
+      ['EUR', 'eur'],
+      ['JPY', 'jpy'],
+    ]) {
+      const kept = await recordGift!({
+        amount: 3000,
+        currency: currency!,
+        donor: donor.id,
+        key: `house-desk:${stamp}:${stored}`,
+        method: 'cash',
+        receivedAt: '2026-10-02T15:45:00.000Z',
+        req,
+      })
+      expect(
+        (
+          await payload.findByID({
+            collection: 'donations',
+            depth: 0,
+            id: kept.doc,
+            overrideAccess: true,
+          })
+        ).currency,
+      ).toBe(stored)
+    }
 
     // A cash gift has no reference of its own: the caller's key stands in.
     const cash = await recordGift!({
@@ -621,8 +613,9 @@ describe('a gift its donor reports', () => {
       amount: 4000,
       location: north.id,
       method: 'zelle',
-      // The donor asked, and the bank showed it: receipted at once.
-      receiptSent: true,
+      // The donor asked, and the bank showed it: receipted at once, and
+      // marked so only once the receipt is sent.
+      receiptSent: false,
       status: 'completed',
     })
     // The receipt is queued in the allocation's transaction: one rolled
@@ -633,6 +626,15 @@ describe('a gift its donor reports', () => {
       where: { 'input.to': { equals: donor.email } },
     })
     expect(queued.totalDocs).toBe(1)
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
+    expect(
+      await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id: docs[0]!.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({ receiptSent: true })
 
     // The bank voids it: the gift stands for a person to decide, and the
     // line says its receipt is out.

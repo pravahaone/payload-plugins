@@ -5,7 +5,7 @@ import { refuse } from '@pravahaone/shared/payload'
 
 import { donationLocationOrMain } from '../collections/donation-location'
 import { accountParty } from '../collections/donation-party'
-import { isDonationCurrency } from '../lib/currency'
+import { isCurrencyCode } from '../lib/currency'
 import { DONATIONS_SLUG } from '../slugs'
 import type { Location } from '../types.fallback'
 
@@ -14,9 +14,9 @@ import type { Location } from '../types.fallback'
  * person on the request (Payload stamps `createdBy` from it), completed, its
  * receipt unsent until whoever keeps the ledger sends it. The payments inbox
  * records a new donation this way, and another module through the payment
- * seam's gift recorder (a house desk's gift beside a stay). A gift in a
- * currency donations do not take is refused, in words, before anything is
- * written.
+ * seam's gift recorder (a house desk's gift beside a stay). A gift is
+ * kept in the currency it was made in; a code that is not a currency is
+ * refused, in words, before anything is written.
  */
 export const recordCounterGift: GiftRecorder = async ({
   amount,
@@ -32,11 +32,11 @@ export const recordCounterGift: GiftRecorder = async ({
   req,
 }) => {
   const code = currency.trim().toLowerCase()
-  if (!isDonationCurrency(code)) {
+  if (!isCurrencyCode(code)) {
     throw refuse(
       400,
-      'donation.refusals.currencyNotTaken',
-      `Donations are not taken in ${code.toUpperCase()}.`,
+      'donation.refusals.notACurrency',
+      `${code.toUpperCase()} is not a currency.`,
       { currency: code.toUpperCase() },
     )
   }

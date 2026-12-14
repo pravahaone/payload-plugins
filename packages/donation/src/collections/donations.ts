@@ -6,7 +6,7 @@ import {
   type NumberFieldSingleValidation,
 } from 'payload'
 
-import { wholeAmount } from '@pravahaone/payload-payment'
+import { currencyOptions, wholeAmount } from '@pravahaone/payload-payment'
 import { PAYMENT_METHOD_OPTIONS } from '@pravahaone/payload-payment/lib'
 import {
   createStampPublicIdHook,
@@ -20,7 +20,6 @@ import type { ResolvedDonationOptions } from '../options'
 import { waysToDonateEndpoint } from '../server/ways-to-donate'
 import { groupLabel, tr } from '../translations/labels'
 import type { Donation } from '../types'
-import { currencyOptions } from './currency'
 import {
   dayWhereGiven,
   defaultToMainLocation,

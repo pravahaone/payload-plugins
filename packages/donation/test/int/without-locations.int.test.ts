@@ -220,9 +220,17 @@ describe('a receipt where the app has no locations', () => {
         where: { processorReference: { equals: `pi_nowhere_${stamp}` } },
       })
     ).docs
-    expect(gift).toMatchObject({ email: address, receiptSent: true })
+    expect(gift).toMatchObject({ email: address, receiptSent: false })
     expect(gift).not.toHaveProperty('location')
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
+    expect(
+      await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id: gift!.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({ receiptSent: true })
     const [mail] = readdirSync(sink).map(
       (file) =>
         JSON.parse(readFileSync(join(sink, file), 'utf8')) as {

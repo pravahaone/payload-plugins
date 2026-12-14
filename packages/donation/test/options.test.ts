@@ -7,14 +7,49 @@ import { resolveDonationOptions } from '../src/options'
 const access = { manageDonations: () => false, readDonations: () => false }
 
 describe('the currency', () => {
-  it('is usd unless the app says, one donations take, in either case', () => {
+  it('is usd unless the app says, any ISO 4217 code, in either case', () => {
     expect(resolveDonationOptions({ access }).currency).toBe('usd')
     expect(resolveDonationOptions({ access, currency: 'GBP' }).currency).toBe(
       'gbp',
     )
-    expect(() => resolveDonationOptions({ access, currency: 'jpy' })).toThrow(
-      /usd, eur, gbp, cad/,
+    expect(resolveDonationOptions({ access, currency: 'inr' }).currency).toBe(
+      'inr',
     )
+    expect(resolveDonationOptions({ access, currency: 'jpy' }).currency).toBe(
+      'jpy',
+    )
+  })
+
+  it('refuses a code that is not a currency, naming the plugin', () => {
+    expect(() => resolveDonationOptions({ access, currency: 'euro' })).toThrow(
+      /^donation: currency must be an ISO 4217 currency code/,
+    )
+  })
+})
+
+describe('the amounts the donate page offers', () => {
+  it('are 25, 50, 100 and 250 of the currency unless the app says', () => {
+    expect(resolveDonationOptions({ access }).presetAmounts).toEqual([
+      25, 50, 100, 250,
+    ])
+  })
+
+  it('are the app’s own, in whole units of its currency', () => {
+    expect(
+      resolveDonationOptions({
+        access,
+        currency: 'inr',
+        presetAmounts: [500, 1000, 2500],
+      }).presetAmounts,
+    ).toEqual([500, 1000, 2500])
+  })
+
+  it('refuses an empty list, a fraction and an amount below one', () => {
+    for (const presetAmounts of [[], [10, 2.5], [0, 10], [-5]]) {
+      expect(() => resolveDonationOptions({ access, presetAmounts })).toThrow(
+        /presetAmounts/,
+      )
+    }
   })
 })
 

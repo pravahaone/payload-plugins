@@ -218,7 +218,9 @@ const letterIdentitiesEndpoint: Endpoint = {
     return Response.json(
       {
         entities: entities.map((entity) => ({
-          // What its letters say of goods or services given in return.
+          // What its letters say of goods or services given in return, in
+          // English: the letters are written in English, and a letter is
+          // never in two languages.
           acknowledgment: acknowledgmentOf(entity),
           taxId: entity.taxId ?? null,
           id: String(entity.id),

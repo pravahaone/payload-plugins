@@ -5,10 +5,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
   donation: {
     group: 'Donaciones',
     donor: 'Donante',
-    'currencies.cad': 'CAD',
-    'currencies.eur': 'EUR',
-    'currencies.gbp': 'GBP',
-    'currencies.usd': 'USD',
     'donations.amountDescription':
       'En la unidad más pequeña de la moneda: céntimos para EUR, así que €25.00 es 2500. Es la convención del procesador de pagos, de modo que la fila de una donación con tarjeta copia su importe y ningún total se suma en euros.',
     'donations.changedSinceOpened':

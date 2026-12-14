@@ -10,10 +10,6 @@ export const enTranslations = {
   donation: {
     group: 'Donations',
     donor: 'Donor',
-    'currencies.cad': 'CAD',
-    'currencies.eur': 'EUR',
-    'currencies.gbp': 'GBP',
-    'currencies.usd': 'USD',
     'donations.amountDescription':
       'In the smallest unit of the currency: cents for EUR, so €25.00 is 2500. The processor’s own convention, so a card donation’s row copies its amount and no total is summed in euros.',
     'donations.changedSinceOpened':

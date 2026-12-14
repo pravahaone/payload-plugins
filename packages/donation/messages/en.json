@@ -125,8 +125,8 @@
       "captcha": "Verification failed. Please complete the challenge and try again.",
       "checkoutNotStarted": "Could not start checkout. Nothing was charged; try again.",
       "closeWithRecurring": "You have a recurring donation that is still running, so your account cannot be closed yet. Cancel it on the Donations page of your account, then close your account.",
-      "currencyNotTaken": "Donations are not taken in {currency}.",
       "noRecurringDonation": "No recurring donation was found for your account.",
+      "notACurrency": "{currency} is not a currency.",
       "portalNotOpened": "Could not open the billing portal. Try again.",
       "signInRequired": "Sign in to do this."
     },

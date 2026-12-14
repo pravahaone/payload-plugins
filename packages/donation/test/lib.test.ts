@@ -5,16 +5,13 @@ import {
   donationPath,
   giftYearOf,
   giftZoneOf,
-  isDonationCurrency,
   isOrganizationsOwn,
   isRecurringDonationStatus,
   receiptingEntityIdOf,
 } from '../src/lib'
 
 describe('donation lib', () => {
-  it('names the supported currencies and recurring statuses', () => {
-    expect(isDonationCurrency('gbp')).toBe(true)
-    expect(isDonationCurrency('inr')).toBe(false)
+  it('names the recurring statuses', () => {
     expect(isRecurringDonationStatus('active')).toBe(true)
     expect(isRecurringDonationStatus('nonsense')).toBe(false)
   })

@@ -149,9 +149,17 @@ describe('a guest’s gift in an app with no accounts of Pravaha’s', () => {
     expect(gift).toMatchObject({
       email: address,
       name: 'Gail Guest',
-      receiptSent: true,
+      receiptSent: false,
     })
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
+    expect(
+      await payload.findByID({
+        collection: 'donations',
+        depth: 0,
+        id: gift!.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({ receiptSent: true })
     const sent = readdirSync(sink).map(
       (file) =>
         JSON.parse(readFileSync(join(sink, file), 'utf8')) as { to: string },

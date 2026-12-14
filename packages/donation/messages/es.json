@@ -125,8 +125,8 @@
       "captcha": "La verificación falló. Completa el desafío e inténtalo de nuevo.",
       "checkoutNotStarted": "No se pudo iniciar el pago. No se cobró nada; inténtalo de nuevo.",
       "closeWithRecurring": "Tienes una donación periódica en curso, así que tu cuenta aún no se puede cerrar. Cancélala en la página Donaciones de tu cuenta y después cierra la cuenta.",
-      "currencyNotTaken": "No se aceptan donaciones en {currency}.",
       "noRecurringDonation": "No se encontró ninguna donación periódica en tu cuenta.",
+      "notACurrency": "{currency} no es una moneda.",
       "portalNotOpened": "No se pudo abrir el portal de facturación. Inténtalo de nuevo.",
       "signInRequired": "Inicia sesión para hacer esto."
     },

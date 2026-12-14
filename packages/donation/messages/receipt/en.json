@@ -1,0 +1,39 @@
+{
+  "subject": "Thank you for your donation to {site}",
+  "preview": "Thank you for your donation of {amount}",
+  "heading": "Thank you for your donation",
+  "greeting": "Dear {name},",
+  "thanks": "Thank you for your generous donation of {amount} on {date}. Your support makes our work possible.",
+  "facts": {
+    "amount": "Amount",
+    "including": "Including",
+    "coveredFee": "{fee} toward processing fees",
+    "date": "Date",
+    "givenWith": "Given with",
+    "givenWithPrice": "{givenWith} (its price is not part of this donation)",
+    "givenWithValue": "{givenWith} (estimated value {value}; its price is not part of this donation)",
+    "for": "For",
+    "receivedBy": "Received by",
+    "receivedByTaxId": "{legalName}, Tax ID {taxId}",
+    "taxReceiptFrom": "Tax receipt from"
+  },
+  "taxStatus": {
+    "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Contributions are tax-deductible to the extent allowed by law.",
+    "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Contributions are tax-deductible to the extent allowed by law."
+  },
+  "acknowledgment": {
+    "us501c3": "No goods or services were provided in exchange for these contributions.",
+    "us501c3Religious": "No goods or services were provided in exchange for these contributions, except for intangible religious benefits, if any."
+  },
+  "receiptedBy": {
+    "donorAdvisedFund": "a donor-advised fund",
+    "givingPlatform": "a giving platform",
+    "other": "another organization"
+  },
+  "elsewhere": "This donation reached us through {receiptedBy}, which gives you the tax receipt for it; it is not part of our annual letter.",
+  "elsewhereRecord": "A record of it is available any time from {link}.",
+  "record": "A record of this donation is available any time from {link}. An annual tax substantiation letter aggregating every donation in a calendar year is generated separately.",
+  "recordLink": "your account",
+  "keep": "Keep this email as your record of this donation. To change or stop a monthly gift, reply to it.",
+  "signOff": "With gratitude,"
+}

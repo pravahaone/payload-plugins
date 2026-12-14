@@ -10,6 +10,7 @@ import {
   resolveDonationOptions,
   type DonationOptions,
 } from '../src/options'
+import { sendReceiptNow } from '../src/server/receipt-now'
 import { donationStripeWebhooks } from '../src/stripe/webhooks'
 
 vi.mock('@pravahaone/payload-messaging/server', async (original) => ({
@@ -34,8 +35,12 @@ type Query = {
 
 const access = { manageDonations: () => false, readDonations: () => false }
 
-/** A request over a database that keeps what is created, with a main location; the site's `notify` where it gives one. */
-const requestOver = (rows: Row[], notify?: DonationOptions['notify']) => {
+/** A request over a database that keeps what is created, with a main location; the site's `notify` and currency where it gives them. */
+const requestOver = (
+  rows: Row[],
+  notify?: DonationOptions['notify'],
+  currency?: string,
+) => {
   const config = {
     custom: {},
     routes: { admin: '/admin' },
@@ -43,7 +48,7 @@ const requestOver = (rows: Row[], notify?: DonationOptions['notify']) => {
   }
   donationOptionsStore.remember(
     config as never,
-    resolveDonationOptions({ access, notify }),
+    resolveDonationOptions({ access, currency, notify }),
   )
   const matching = ({ collection, where }: Query) =>
     collection === 'locations'
@@ -129,6 +134,49 @@ describe('the donation webhooks', () => {
     expect(dataOf('donations')).toMatchObject([
       { amount: 50_000, donatedAt: new Date(BEGAN * 1000).toISOString() },
     ])
+  })
+
+  it('record and receipt a gift in rupees on a site that takes them', async () => {
+    const stripe = {
+      paymentIntents: {
+        retrieve: async () => ({
+          latest_charge: {
+            created: BEGAN,
+            id: 'ch_1',
+            payment_method_details: { type: 'card' },
+          },
+        }),
+      },
+    }
+    vi.mocked(sendReceiptNow).mockClear()
+    const rupees = {
+      ...session('paid'),
+      amount_total: 250_000,
+      currency: 'inr',
+    }
+    await donationStripeWebhooks['checkout.session.completed']!({
+      event: { created: BEGAN, data: { object: rupees } },
+      req: requestOver(rows, undefined, 'inr'),
+      stripe,
+    } as never)
+    expect(dataOf('donations')).toMatchObject([
+      { amount: 250_000, currency: 'inr' },
+    ])
+    expect(sendReceiptNow).toHaveBeenCalledTimes(1)
+  })
+
+  it('record nothing for a charge in a code that is not a currency, and still answer', async () => {
+    const req = requestOver(rows)
+    const unknown = { ...session('paid'), currency: 'xyz' }
+    await donationStripeWebhooks['checkout.session.completed']!({
+      event: { created: BEGAN, data: { object: unknown } },
+      req,
+      stripe: {},
+    } as never)
+    expect(rows).toEqual([])
+    expect(req.payload.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ reportedCurrency: 'xyz' }),
+    )
   })
 
   it('tell the donor and the payments inbox of a debit that failed, once', async () => {

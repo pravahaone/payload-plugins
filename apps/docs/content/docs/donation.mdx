@@ -372,9 +372,40 @@ when staff send it. It shows the amount after any refund, the covered fee,
 the date, what it was given with, the location and the legal entity that
 received it.
 
-The receipt email is written in English, tax wording included. Its dates
-and amounts are written for your site's country when
-`admin.custom.country` holds an ISO country code, such as `GB`.
+The receipt email is written whole in one language, tax wording
+included: the donor's, where your app gives the receipt's words in it,
+else English. The plugin ships English only. Its dates and amounts are
+written as that language writes them for your site's country when
+`admin.custom.country` holds an ISO country code, such as `GB`. The
+receipt PDF and the annual letter are written in English.
+
+### Add a language for the receipt
+
+A receipt is a tax document, so add a language once its wording has
+been checked. Put the receipt's words in your mail messages for that
+language under `donation.receipt`, in the shape of the plugin's
+`messages/receipt/en.json`, and give them to the messaging plugin's
+`messages` option:
+
+```ts title="src/payload.config.ts"
+import jaEmail from './messages/email/ja.json' with { type: 'json' }
+
+messagingPlugin({ messages: { email: { ja: jaEmail } } })
+```
+
+Here `messages/email/ja.json` is `{ "donation": { "receipt": { … } } }`,
+beside any other plugin's mail words in Japanese.
+
+The receipt is written in that language only when every message of
+`messages/receipt/en.json` is there and not empty. If one is missing,
+the donor gets the whole receipt in English, never part of it in each
+language. A plugin update that adds a message leaves your set without
+it, and the receipt is in English until you add it. Words you give
+under `email.en.donation.receipt` reword the English receipt.
+
+The legal entity's own `taxStatement` is read in the language the
+receipt is written in. What your app stores in one language, such as
+the entity's `acknowledgment` or a location's name, prints as stored.
 
 The plugin does not build the PDFs. The receipt PDF and the annual letter
 are built in the donor's browser from what the plugin's endpoints return. They are listed under

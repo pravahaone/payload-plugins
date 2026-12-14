@@ -3,6 +3,7 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatMessage } from '@pravahaone/payload-messaging/server'
 import { idOf } from '@pravahaone/shared'
 
+import english from '../../messages/receipt/en.json' with { type: 'json' }
 import { donationMessages, type DonationMessages } from '../messages'
 import { LEGAL_ENTITIES_SLUG, LOCATIONS_SLUG } from '../slugs'
 import type { LegalEntity, Location } from '../types.fallback'
@@ -116,20 +117,19 @@ export const readLegalEntitiesByLocation = async (
 }
 
 /**
- * What a legal entity says of its tax status to a reader: its own sentence where it wrote one, else the plugin's
- * wording of a status it knows, in the reader's language, else nothing. The
- * entity is read in the reader's locale for its own sentence to be theirs.
+ * Returns what a legal entity says of its tax status: its own sentence
+ * where it wrote one, else `words`' wording of a status the plugin knows,
+ * filled in for `locale`, else null.
  */
-export const readTaxStatement = async (
+export const taxStatementOf = (
   entity: LegalEntity | null | undefined,
   locale: string,
-): Promise<null | string> => {
+  words: DonationMessages['donation']['taxStatus'],
+): null | string => {
   if (!entity) return null
   const own = entity.taxStatement?.trim()
   if (own) return own
   if (entity.taxStatus !== 'us-501c3') return null
-  const words = ((await donationMessages(locale)) as DonationMessages).donation
-    .taxStatus
   const taxId = entity.taxId?.trim()
   return formatMessage(
     locale,
@@ -140,23 +140,34 @@ export const readTaxStatement = async (
   )
 }
 
-const US_501C3_ACKNOWLEDGMENT =
-  'No goods or services were provided in exchange for these contributions.'
-const US_501C3_RELIGIOUS_ACKNOWLEDGMENT =
-  'No goods or services were provided in exchange for these contributions, except for intangible religious benefits, if any.'
+/**
+ * Returns what a legal entity says of its tax status on the plugin's pages,
+ * by {@link taxStatementOf} with the page strings of the reader's
+ * language. The entity is read in that locale for its own sentence to be
+ * the reader's.
+ */
+export const readTaxStatement = async (
+  entity: LegalEntity | null | undefined,
+  locale: string,
+): Promise<null | string> =>
+  taxStatementOf(
+    entity,
+    locale,
+    ((await donationMessages(locale)) as DonationMessages).donation.taxStatus,
+  )
 
 /**
- * What a receipt and an annual letter say of goods or services given in
- * return: the entity's own sentence, else the 501(c)(3) one where that is
- * its status, else nothing. English, like the letter.
+ * Returns what a receipt and an annual letter say of goods or services
+ * given in return: the entity's own sentence, else `words`' sentence for a
+ * 501(c)(3), else null. English unless given the words of a receipt in
+ * another language.
  */
 export const acknowledgmentOf = (
   entity: LegalEntity | null | undefined,
+  words: (typeof english)['acknowledgment'] = english.acknowledgment,
 ): null | string => {
   const own = entity?.acknowledgment?.trim()
   if (own) return own
   if (entity?.taxStatus !== 'us-501c3') return null
-  return entity.religiousBenefitsOnly
-    ? US_501C3_RELIGIOUS_ACKNOWLEDGMENT
-    : US_501C3_ACKNOWLEDGMENT
+  return entity.religiousBenefitsOnly ? words.us501c3Religious : words.us501c3
 }

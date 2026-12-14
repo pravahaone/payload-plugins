@@ -331,7 +331,9 @@ describe('the ledger', () => {
       processorMethod: 'link',
     })
     // Receipted at once, to the donor's address, which the webhook reads
-    // as the server although it has no user.
+    // as the server although it has no user, and marked so once the mail
+    // queue's run has sent it.
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
     const receipted = await payload.find({
       collection: 'donations',
       depth: 0,
@@ -424,6 +426,8 @@ describe('the ledger', () => {
       req: await createPayloadRequest({ payload }),
       stripe: stripeThatPaidWith('card') as never,
     })
+    // The gift's receipt is marked sent once the mail queue's run sends it.
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
     const [gift] = (
       await payload.find({
         collection: 'donations',
@@ -1972,6 +1976,62 @@ describe('the donate page, generated for a visitor', () => {
       mail.sink = previousSink
     }
   })
+
+  it('reads a legal entity’s own tax statement in the receipt’s language', async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'donation-receipt-statement-'))
+    const mail = messagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const entity = await payload.create({
+        collection: 'legal-entities',
+        data: {
+          legalName: `Example Foundation ${stamp} statement`,
+          taxStatement: 'Gifts are deductible where the law allows.',
+        } as never,
+        locale: 'en',
+        overrideAccess: true,
+      })
+      await payload.update({
+        collection: 'legal-entities',
+        data: {
+          taxStatement: 'Las donaciones son deducibles según la ley.',
+        } as never,
+        id: entity.id,
+        locale: 'es',
+        overrideAccess: true,
+      })
+      const address = `declaracion-${stamp}@example.test`
+      await sendDonationReceiptEmail({
+        donation: {
+          amount: 2500,
+          currency: 'usd',
+          donatedAt: '2026-12-10T18:00:00.000Z',
+          receiptingEntity: entity.id,
+        } as never,
+        donorEmail: address,
+        donorMailLocale: 'es',
+        donorName: 'Lucía Lectora',
+        payload,
+      })
+      const [receipt] = readdirSync(sinkDir)
+        .map(
+          (file) =>
+            JSON.parse(readFileSync(join(sinkDir, file), 'utf8')) as {
+              text: string
+              to: string
+            },
+        )
+        .filter((sent) => sent.to === address)
+      // No Spanish receipt is shipped, so the whole of it is English.
+      expect(receipt?.text).toContain(
+        'Gifts are deductible where the law allows.',
+      )
+      expect(receipt?.text).not.toContain('Las donaciones son deducibles')
+    } finally {
+      mail.sink = previousSink
+    }
+  })
 })
 
 describe('a donor may cover the processor’s fee', () => {
@@ -2170,19 +2230,19 @@ describe('a donor may cover the processor’s fee', () => {
       coveredFee: 144,
     })
 
-    // A charge in a currency donations do not take is neither recorded nor
-    // receipted as the plugin's: not a gift, not a monthly one, not an
-    // invoice of one. It is raised for a person instead.
+    // A charge in a code that is not a currency is neither recorded nor
+    // receipted: not a gift, not a monthly one, not an invoice of one.
+    // The payments inbox cannot hold the code either, so it is logged.
     await handlers['checkout.session.completed']!({
       event: {
         data: {
           object: {
             amount_total: 5000,
             client_reference_id: user.publicId,
-            currency: 'jpy',
+            currency: 'xyz',
             metadata: { paymentType: 'donation' },
             mode: 'payment',
-            payment_intent: `pi_yen_${stamp}`,
+            payment_intent: `pi_unknown_${stamp}`,
             payment_status: 'paid',
           },
         },
@@ -2190,18 +2250,18 @@ describe('a donor may cover the processor’s fee', () => {
       req: await createPayloadRequest({ payload }),
       stripe: stripeThatPaidWith('card') as never,
     })
-    expect(await recorded(`pi_yen_${stamp}`)).toBeUndefined()
+    expect(await recorded(`pi_unknown_${stamp}`)).toBeUndefined()
     await handlers['checkout.session.completed']!({
       event: {
         data: {
           object: {
             amount_total: 5000,
             client_reference_id: user.publicId,
-            currency: 'jpy',
-            customer: `cus_yen_${stamp}`,
+            currency: 'xyz',
+            customer: `cus_unknown_${stamp}`,
             metadata: { paymentType: 'donation' },
             mode: 'subscription',
-            subscription: `sub_yen_${stamp}`,
+            subscription: `sub_unknown_${stamp}`,
           },
         },
       } as never,
@@ -2214,35 +2274,49 @@ describe('a donor may cover the processor’s fee', () => {
           collection: 'recurring-donations',
           depth: 0,
           overrideAccess: true,
-          where: { processorReference: { equals: `sub_yen_${stamp}` } },
+          where: { processorReference: { equals: `sub_unknown_${stamp}` } },
         })
       ).docs,
     ).toEqual([])
-    // Each is raised in the payments inbox, for a person to refund or record.
-    const raised = await payload.find({
-      collection: 'incoming-payments' as never,
-      depth: 0,
-      overrideAccess: true,
-      where: {
-        sourceKey: {
-          in: [`pi_yen_${stamp}:currency`, `sub_yen_${stamp}:currency`],
-        },
-      },
-    })
     expect(
-      raised.docs.map((doc) => {
-        const { amount, currency, source, status } = doc as unknown as {
-          amount: number
-          currency: string
-          source: string
-          status: string
-        }
-        return { amount, currency, source, status }
+      (
+        await payload.find({
+          collection: 'incoming-payments' as never,
+          depth: 0,
+          overrideAccess: true,
+          where: {
+            sourceKey: {
+              in: [
+                `pi_unknown_${stamp}:currency`,
+                `sub_unknown_${stamp}:currency`,
+              ],
+            },
+          },
+        })
+      ).docs,
+    ).toEqual([])
+    // Its charges are logged too, never waited for as if its start were late.
+    await expect(
+      handlers['invoice.paid']!({
+        event: {
+          data: {
+            object: {
+              amount_paid: 5000,
+              currency: 'xyz',
+              id: `in_unknown_start_${stamp}`,
+              parent: {
+                subscription_details: {
+                  metadata: { paymentType: 'donation' },
+                  subscription: `sub_unknown_${stamp}`,
+                },
+              },
+            },
+          },
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: stripeThatPaidWith('card') as never,
       }),
-    ).toEqual([
-      { amount: 5000, currency: 'jpy', source: 'stripe', status: 'unmatched' },
-      { amount: 5000, currency: 'jpy', source: 'stripe', status: 'unmatched' },
-    ])
+    ).resolves.toBeUndefined()
 
     // A monthly gift: every charge of the amount chosen carries the fee,
     // and a charge of any other amount none.
@@ -2302,15 +2376,15 @@ describe('a donor may cover the processor’s fee', () => {
       event: {
         data: {
           object: {
-            ...invoice(`in_yen_${stamp}`, 2500).data.object,
-            currency: 'jpy',
+            ...invoice(`in_unknown_${stamp}`, 2500).data.object,
+            currency: 'xyz',
           },
         },
       } as never,
       req: await createPayloadRequest({ payload }),
       stripe: stripeThatPaidWith('card') as never,
     })
-    expect(await recorded(`in_yen_${stamp}`)).toBeUndefined()
+    expect(await recorded(`in_unknown_${stamp}`)).toBeUndefined()
   })
 
   const monthlyFeeOf = () => coveredFeeOf(5000, rates, 'monthly')
@@ -2464,17 +2538,105 @@ describe('a guest donates with no account', () => {
       email: address,
       name: 'Gail Guest',
       preferredLocale: 'es',
-      receiptSent: true,
+      receiptSent: false,
     })
     expect(gift?.donor ?? null).toBeNull()
-    // Queued with the row, and sent by the mail queue's run.
+    // Queued with the row, and sent by the mail queue's run, which marks it.
     expect(mailsTo(address)).toEqual([])
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
+    expect(await recorded(`pi_guest_${stamp}`)).toMatchObject({
+      receiptSent: true,
+    })
     const [receipt] = mailsTo(address)
     expect(receipt?.subject).toMatch(/Thank you for your donation/)
     // No account to point at: the mail is the record.
     expect(receipt?.text).toMatch(/Keep this email/)
     expect(receipt?.text).not.toMatch(/your account/)
+  })
+
+  it('records and receipts a gift in rupees', async () => {
+    messagingOptions(payload).mail.sink = sinkDir
+    const address = `rupee-guest-${stamp}@example.test`
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 250_000,
+            currency: 'inr',
+            customer_details: { email: address, name: 'Ravi Rupee' },
+            metadata: { paymentType: 'donation' },
+            mode: 'payment',
+            payment_intent: `pi_rupee_${stamp}`,
+            payment_status: 'paid',
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect(await recorded(`pi_rupee_${stamp}`)).toMatchObject({
+      amount: 250_000,
+      currency: 'inr',
+      email: address,
+    })
+    await payload.jobs.run({ allQueues: true, overrideAccess: true })
+    expect(await recorded(`pi_rupee_${stamp}`)).toMatchObject({
+      receiptSent: true,
+    })
+    expect(mailsTo(address)).toHaveLength(1)
+  })
+
+  it('keeps a monthly gift in yen, and records its charge in yen', async () => {
+    const address = `yen-guest-${stamp}@example.test`
+    await handlers()['checkout.session.completed']!({
+      event: {
+        data: {
+          object: {
+            amount_total: 3000,
+            currency: 'jpy',
+            customer: `cus_monthly_yen_${stamp}`,
+            customer_details: { email: address, name: 'Yui Yen' },
+            metadata: { paymentType: 'donation' },
+            mode: 'subscription',
+            subscription: `sub_monthly_yen_${stamp}`,
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect(
+      (
+        await payload.find({
+          collection: 'recurring-donations',
+          depth: 0,
+          overrideAccess: true,
+          where: { processorReference: { equals: `sub_monthly_yen_${stamp}` } },
+        })
+      ).docs,
+    ).toMatchObject([{ amount: 3000, currency: 'jpy' }])
+    await handlers()['invoice.paid']!({
+      event: {
+        data: {
+          object: {
+            amount_paid: 3000,
+            currency: 'jpy',
+            id: `in_monthly_yen_${stamp}`,
+            parent: {
+              subscription_details: {
+                subscription: `sub_monthly_yen_${stamp}`,
+              },
+            },
+          },
+        },
+      } as never,
+      req: await createPayloadRequest({ payload }),
+      stripe: stripeThatPaidWith('card') as never,
+    })
+    expect(await recorded(`in_monthly_yen_${stamp}`)).toMatchObject({
+      amount: 3000,
+      currency: 'jpy',
+    })
   })
 
   it('records each charge of a guest’s monthly gift under the address it began with', async () => {
@@ -2528,10 +2690,13 @@ describe('a guest donates with no account', () => {
       email: address,
       name: 'Mo Monthly',
       preferredLocale: 'es',
-      receiptSent: true,
+      receiptSent: false,
     })
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
     expect(mailsTo(address)).toHaveLength(1)
+    expect(await recorded(`in_guest_${stamp}`)).toMatchObject({
+      receiptSent: true,
+    })
   })
 
   it('raises a gift whose address the ledger refuses, rather than failing it', async () => {

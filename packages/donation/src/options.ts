@@ -10,11 +10,7 @@ import {
 
 export type { CollectionOverride } from '@pravahaone/shared/payload'
 
-import {
-  DONATION_CURRENCIES,
-  isDonationCurrency,
-  type DonationCurrency,
-} from './lib/currency'
+import { currencyCodeOf } from '@pravahaone/payload-payment/lib'
 
 /**
  * A permission the app gives: a function that answers whether the request's
@@ -94,10 +90,10 @@ export type DonationOptions = {
     ) => Promise<{ ok: boolean; reason?: string }>
   }
   /**
-   * One of `usd`, `eur`, `gbp` and `cad`, in either case: what the give form
-   * asks in, a new row's default, and what a charge is read in where Stripe
-   * names no currency. A charge in a currency outside the four is raised in
-   * the payments inbox, never recorded. Default `usd`.
+   * An ISO 4217 code, in either case: what the donate form asks in, a new
+   * row's default, and what a charge is read in where Stripe names no
+   * currency. A charge in another currency is recorded in that currency.
+   * Default `usd`.
    */
   currency?: string
   /**
@@ -122,6 +118,13 @@ export type DonationOptions = {
     donations?: CollectionOverride
     recurringDonations?: CollectionOverride
   }
+  /**
+   * The amounts the donate page offers to choose from, in whole units of
+   * `currency` (`[500, 1000]` is ₹500 and ₹1,000). Default
+   * `[25, 50, 100, 250]`, which suits few currencies: set them for the
+   * site's own, at or above Stripe's least charge in it.
+   */
+  presetAmounts?: number[]
   /** Who issues the receipts where the site has no location plugin. */
   receipt?: { issuer?: DonationIssuer }
   /** The site's auth collection, whose accounts donate and enter rows. */
@@ -133,7 +136,7 @@ export type ResolvedDonationOptions = {
   access: DonationAccess
   accountPath: string
   captcha: { verify: NonNullable<DonationOptions['captcha']>['verify'] }
-  currency: DonationCurrency
+  currency: string
   /** `receipt.issuer`, or none. */
   issuer: DonationIssuer | null
   letter: { logo: string }
@@ -141,21 +144,28 @@ export type ResolvedDonationOptions = {
   overrides: NonNullable<DonationOptions['overrides']>
   /** Whether the site has the location plugin's `locations`, which a donation is then for. */
   places: boolean
+  /** The donate page's amounts, in whole units of `currency`. */
+  presetAmounts: number[]
   slugs: { users: CollectionSlug }
 }
 
 /** The default `accountPath`. */
 export const DEFAULT_ACCOUNT_PATH = '/account/donations'
 
-const currencyOf = (code: string | undefined): DonationCurrency => {
-  if (code === undefined) return 'usd'
-  const lowered = code.trim().toLowerCase()
-  if (!isDonationCurrency(lowered)) {
+/** The donate page's default amounts, in whole units of the currency. */
+const DEFAULT_PRESET_AMOUNTS = [25, 50, 100, 250]
+
+const presetAmountsOf = (amounts: number[] | undefined): number[] => {
+  if (amounts === undefined) return DEFAULT_PRESET_AMOUNTS
+  if (
+    amounts.length === 0 ||
+    !amounts.every((amount) => Number.isInteger(amount) && amount >= 1)
+  ) {
     throw new Error(
-      `donation: currency must be one of ${DONATION_CURRENCIES.join(', ')}, not ${code}.`,
+      `donation: \`presetAmounts\` must be one or more whole amounts of 1 or more, in whole units of the currency, not [${amounts.join(', ')}].`,
     )
   }
-  return lowered
+  return amounts
 }
 
 const issuerOf = (
@@ -195,7 +205,7 @@ export const resolveDonationOptions = (
   access: options.access,
   accountPath: options.accountPath ?? DEFAULT_ACCOUNT_PATH,
   captcha: { verify: options.captcha?.verify },
-  currency: currencyOf(options.currency),
+  currency: currencyCodeOf('donation', options.currency),
   issuer: issuerOf(options.receipt?.issuer),
   letter: {
     logo:
@@ -206,6 +216,7 @@ export const resolveDonationOptions = (
   overrides: options.overrides ?? {},
   // The plugin reads this off the site's collections.
   places: true,
+  presetAmounts: presetAmountsOf(options.presetAmounts),
   slugs: { users: options.slugs?.users ?? 'users' },
 })
 
