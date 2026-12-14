@@ -69,6 +69,7 @@ export type OrderRow = {
     addressLine1?: null | string
     addressLine2?: null | string
     city?: null | string
+    company?: null | string
     country?: null | string
     firstName?: null | string
     lastName?: null | string

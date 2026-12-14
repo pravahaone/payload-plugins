@@ -12,6 +12,8 @@ import { loadGoogleMapsScript } from './load-google-maps-script'
 /** An address in `addressFields()`'s names, not Google's. */
 export type AddressInput = {
   country: string
+  // Sent as Google's `sublocality`.
+  dependentLocality?: string
   city: string
   state: string
   streetAddress: string
@@ -37,6 +39,7 @@ type FetchAddressValidation = (options: {
     locality?: string
     postalCode?: string
     regionCode?: string
+    sublocality?: string
   }
   uspsCASSEnabled?: boolean
 }) => Promise<{
@@ -47,6 +50,7 @@ type FetchAddressValidation = (options: {
       locality?: string
       postalCode?: string
       regionCode?: string
+      sublocality?: string
     }
     unconfirmedComponentTypes?: string[]
   }
@@ -115,6 +119,7 @@ export async function validateAddress(
         locality: input.city || undefined,
         postalCode: input.postalCode || undefined,
         regionCode: input.country || undefined,
+        sublocality: input.dependentLocality || undefined,
       },
       ...(uspsCass && USPS_REGIONS.has(region)
         ? { uspsCASSEnabled: true }
@@ -151,6 +156,7 @@ export async function validateAddress(
       streetAddress: returnedLines[0] || input.streetAddress,
       extendedAddress:
         returnedLines.slice(1).join(' ').trim() || input.extendedAddress,
+      dependentLocality: postal?.sublocality || input.dependentLocality,
       city: postal?.locality || input.city,
       state,
       postalCode: postal?.postalCode || input.postalCode,

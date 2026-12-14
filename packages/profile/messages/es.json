@@ -431,6 +431,13 @@
           "post_town": "Ciudad postal",
           "suburb": "Localidad"
         },
+        "dependentLocalityLabel": {
+          "district": "Distrito",
+          "neighborhood": "Barrio",
+          "suburb": "Localidad",
+          "townland": "Townland",
+          "village_township": "Pueblo o municipio"
+        },
         "stateLabel": {
           "area": "Área",
           "county": "Condado",

@@ -36,7 +36,26 @@ describe('addressRules', () => {
     expect(ie.parts).toContain('state')
   })
 
-  it('keeps every part for a country the data does not hold', () => {
+  it('has a dependent locality where the country’s format has one', () => {
+    expect(addressRules('BR').parts).toEqual([
+      'streetAddress',
+      'dependentLocality',
+      'city',
+      'state',
+      'postalCode',
+    ])
+    // Iran writes the street after the neighborhood.
+    expect(addressRules('IR').parts).toEqual([
+      'state',
+      'city',
+      'dependentLocality',
+      'streetAddress',
+      'postalCode',
+    ])
+    expect(addressRules('US').parts).not.toContain('dependentLocality')
+  })
+
+  it('keeps the four common parts for a country the data does not hold', () => {
     expect(addressRules('ZZ').parts).toEqual([
       'streetAddress',
       'city',

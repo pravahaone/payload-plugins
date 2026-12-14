@@ -98,6 +98,7 @@ export interface UserUntyped {
         label?: string | null
         streetAddress?: string | null
         extendedAddress?: string | null
+        dependentLocality?: string | null
         city?: string | null
         state?: string | null
         postalCode?: string | null
@@ -105,6 +106,7 @@ export interface UserUntyped {
         isPrimary?: boolean | null
         appleMapsAuid?: string | null
         googleMapsPlaceId?: string | null
+        openStreetMapId?: string | null
         latitude?: number | null
         longitude?: number | null
         addressValidationStatus?: string | null

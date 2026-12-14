@@ -72,7 +72,7 @@ that returns an ISO country code, read on each write:
 | `genderField`             | `./gender`    | `genders` (required): your list of options. `overrides`: field config to merge                                           |
 | `phoneNumberField`        | `./phone`     | `defaultCountry` (required), `name` (default `number`), `required`, `unique`                                             |
 | `phoneFields`             | `./phone`     | `defaultCountry` (required), `placeholder`, `required`, `unique`                                                         |
-| `addressFields`           | `./address`   | `defaultCountry` (required)                                                                                              |
+| `addressFields`           | `./address`   | `defaultCountry` (required). `recipient`: adds `recipient` and `organization` (default `false`)                          |
 | `googleAddressValidation` | `./address`   | `apiKey`, `uspsCass`                                                                                                     |
 | `hoursField`              | `./hours`     | `description`                                                                                                            |
 | `metaTab`, `metaGroup`    | `./seo`       | `image` (`false` leaves the image out), `media` (default `media`)                                                        |

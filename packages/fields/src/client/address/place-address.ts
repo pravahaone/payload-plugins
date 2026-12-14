@@ -9,10 +9,21 @@ export type AddressComponent = {
   types?: string[]
 }
 
+type LatLng = { lat: () => number; lng: () => number }
+
+/** A place chosen in Google's search, once its fields are fetched. */
+export type ChosenPlace = {
+  addressComponents?: AddressComponent[]
+  id?: string
+  location?: LatLng | null
+}
+
 /** The parts of an address row a place chosen in Google's search fills. */
 export type PlaceAddress = {
   city: string
   country?: string
+  /** Empty where the country's address has no such line. */
+  dependentLocality: string
   postalCode: string
   state: string
   streetAddress: string
@@ -51,6 +62,26 @@ const stateOf = (
 }
 
 /**
+ * Returns the neighborhood or district below the city, Google's sublocality,
+ * where the country's address has such a line; empty otherwise.
+ */
+const dependentLocalityOf = (
+  country: string | undefined,
+  components: AddressComponent[] | undefined,
+): string =>
+  addressRules(country ?? '').parts.includes('dependentLocality')
+    ? (
+        getComponent(components, 'sublocality_level_1') ??
+        getComponent(components, 'sublocality') ??
+        getComponent(components, 'neighborhood')
+      )?.longText || ''
+    : ''
+
+// Six decimals, the step the latitude and longitude inputs take: about ten
+// centimeters, finer than any address needs.
+const coordinate = (degrees: number): number => Math.round(degrees * 1e6) / 1e6
+
+/**
  * Returns the address parts a place's components fill, as the row stores
  * them: the state as its country's code. Loads the country's address data
  * first, so a name in any language the data has is matched.
@@ -68,8 +99,31 @@ export const placeAddress = async (
       getComponent(components, 'postal_town')?.longText ||
       '',
     country,
+    dependentLocality: dependentLocalityOf(country, components),
     postalCode: getComponent(components, 'postal_code')?.longText || '',
     state: stateOf(country, components),
     streetAddress: [streetNumber, route].filter(Boolean).join(' '),
+  }
+}
+
+/**
+ * Returns what a place chosen in Google's search writes to the row, by
+ * field name: its address parts, its place id and its coordinates, each
+ * cleared where the place has none. Apple's and OpenStreetMap's ids are
+ * cleared too: they named the place that was there before, and a map link
+ * prefers an id to the address.
+ */
+export const placeRowValues = async (
+  place: ChosenPlace,
+): Promise<Record<string, null | number | string>> => {
+  const { country, ...parts } = await placeAddress(place.addressComponents)
+  return {
+    ...parts,
+    ...(country ? { country } : {}),
+    appleMapsAuid: null,
+    googleMapsPlaceId: place.id || null,
+    latitude: place.location ? coordinate(place.location.lat()) : null,
+    longitude: place.location ? coordinate(place.location.lng()) : null,
+    openStreetMapId: null,
   }
 }

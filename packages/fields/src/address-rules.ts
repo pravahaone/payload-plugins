@@ -1,7 +1,16 @@
 import { getCountryData } from 'lib-address/lite'
 
-/** The parts of an `addressFields()` row a country's address can have. */
-export type AddressPart = 'city' | 'postalCode' | 'state' | 'streetAddress'
+/**
+ * The parts of an `addressFields()` row a country's address can have.
+ * `dependentLocality` is a neighborhood, district, colonia or bairro, below
+ * the city, which only some countries' addresses have.
+ */
+export type AddressPart =
+  | 'city'
+  | 'dependentLocality'
+  | 'postalCode'
+  | 'state'
+  | 'streetAddress'
 
 /** A state, province or other first-level division a country lists. */
 export type Subdivision = { key: string; name: string }
@@ -23,6 +32,7 @@ export type AddressRules = {
 const PART_BY_TOKEN: Record<string, AddressPart> = {
   '%A': 'streetAddress',
   '%C': 'city',
+  '%D': 'dependentLocality',
   '%S': 'state',
   '%Z': 'postalCode',
 }
@@ -30,6 +40,7 @@ const PART_BY_TOKEN: Record<string, AddressPart> = {
 const PART_BY_LETTER: Record<string, AddressPart> = {
   A: 'streetAddress',
   C: 'city',
+  D: 'dependentLocality',
   S: 'state',
   Z: 'postalCode',
 }
@@ -37,7 +48,10 @@ const PART_BY_LETTER: Record<string, AddressPart> = {
 /** libaddressinput's default where a country names none: street and city. */
 const DEFAULT_REQUIRED = 'AC'
 
-/** A country the metadata does not hold keeps every part and requires only the street. */
+/**
+ * A country the metadata does not hold has the four parts most countries
+ * have, and requires only the street.
+ */
 const UNKNOWN_COUNTRY: AddressRules = {
   parts: ['streetAddress', 'city', 'state', 'postalCode'],
   postalPattern: null,

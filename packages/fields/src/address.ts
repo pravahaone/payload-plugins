@@ -8,6 +8,7 @@ import type {
 } from 'payload'
 import { text } from 'payload/shared'
 
+import { OPEN_STREET_MAP_ID } from './address-maps'
 import {
   addressRules,
   isPostalCodeValid,
@@ -23,6 +24,7 @@ export {
   appleMapsUrl,
   formatAddressLine,
   googleMapsUrl,
+  openStreetMapUrl,
   type PostalAddressRow,
 } from './address-maps'
 export {
@@ -57,10 +59,31 @@ type AddressRow = Partial<
 const FILLED_PARTS = [
   'streetAddress',
   'extendedAddress',
+  'dependentLocality',
   'city',
   'state',
   'postalCode',
 ] as const
+
+/**
+ * Returns the fields of who an address is for: a person and an organization.
+ */
+const recipientFields = (): Field[] => [
+  {
+    name: 'recipient',
+    type: 'text',
+    maxLength: 200,
+    hooks: { beforeValidate: [cleanText] },
+    label: tr('payload-fields:addressRecipient'),
+  },
+  {
+    name: 'organization',
+    type: 'text',
+    maxLength: 200,
+    hooks: { beforeValidate: [cleanText] },
+    label: tr('payload-fields:addressOrganization'),
+  },
+]
 
 /**
  * Returns a validator that runs Payload's own check of a part, then its
@@ -108,7 +131,9 @@ const partCheck =
  * schema.org/PostalAddress's names; `city`, `state` and `country` are the
  * names Stripe's address and Payload's ecommerce address use, written as
  * schema.org's `addressLocality`, `addressRegion` and `addressCountry` where
- * structured data is written.
+ * structured data is written. `dependentLocality` is Google's name for a
+ * neighborhood or district below the city; the panel shows it only for a
+ * country whose address has one.
  *
  * Every write is held to the country's rules, the row's own or
  * `defaultCountry()`'s where it names none: a row with any part filled has
@@ -116,12 +141,27 @@ const partCheck =
  * country lists (a name is turned into its code), and a postal code is written
  * the country's way, in capitals. An empty row saves. The country defaults to
  * `defaultCountry()` per document. Spread into an array's row or a named group.
+ *
+ * With `recipient: true`, the row also has `recipient` and `organization`, who
+ * the address is for, first; neither counts as a filled part, since neither
+ * names a place.
+ *
+ * @example
+ * addressFields({ defaultCountry: () => 'US', recipient: true })
  */
 export const addressFields = ({
   defaultCountry,
+  recipient = false,
 }: {
   defaultCountry: () => string
+  /**
+   * Whether the row has a recipient and an organization, for an address a
+   * parcel is sent to.
+   * @default false
+   */
+  recipient?: boolean
 }): Field[] => [
+  ...(recipient ? recipientFields() : []),
   {
     name: 'streetAddress',
     type: 'text',
@@ -147,6 +187,24 @@ export const addressFields = ({
       placeholder: everyLanguage(
         (file) => file['payload-fields'].addressExtendedPlaceholder,
       ),
+    },
+  },
+  {
+    // Google's dependent locality (`%D`), named as Google's metadata and
+    // libaddressinput name it; schema.org has no name for it.
+    name: 'dependentLocality',
+    type: 'text',
+    maxLength: 100,
+    hooks: { beforeValidate: [cleanText] },
+    validate: partCheck('dependentLocality', defaultCountry),
+    label: tr('payload-fields:addressDependentLocality'),
+    admin: {
+      // Shown only for a country whose address has the line.
+      condition: (_, siblingData: AddressRow) =>
+        addressRules(siblingData?.country || defaultCountry()).parts.includes(
+          'dependentLocality',
+        ),
+      width: '15%',
     },
   },
   {
@@ -208,7 +266,13 @@ export const addressFields = ({
   },
 ]
 
-/** The place ids a map link reads: Apple's AUID alone, or Google's place id with the coordinates. */
+/**
+ * Returns the fields of the place ids a map link reads: Apple's AUID,
+ * Google's place id and OpenStreetMap's element id (`node/123`, `way/123`
+ * or `relation/123`). OpenStreetMap has no permanent place id: the element
+ * is the map's own record, which a mapper's edit can delete or replace, so
+ * the id may need updating; without one, the link uses the coordinates.
+ */
 export const placeIdFields = (): Field[] => [
   {
     name: 'appleMapsAuid',
@@ -219,6 +283,23 @@ export const placeIdFields = (): Field[] => [
     name: 'googleMapsPlaceId',
     type: 'text',
     label: tr('payload-fields:addressGoogleMapsPlaceId'),
+  },
+  {
+    name: 'openStreetMapId',
+    type: 'text',
+    hooks: { beforeValidate: [cleanText] },
+    validate: ((value, options) => {
+      const own = text(value, options)
+      if (own !== true || !value) return own
+      return (
+        OPEN_STREET_MAP_ID.test(value) ||
+        options.req.t('payload-fields:addressOpenStreetMapIdInvalid' as never)
+      )
+    }) satisfies TextFieldSingleValidation,
+    label: tr('payload-fields:addressOpenStreetMapId'),
+    admin: {
+      description: tr('payload-fields:addressOpenStreetMapIdDescription'),
+    },
   },
 ]
 

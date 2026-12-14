@@ -4,6 +4,7 @@ import {
   addressLines,
   formatAddressLine,
   googleMapsUrl,
+  openStreetMapUrl,
 } from '../src/address-maps'
 
 describe('a printed address', () => {
@@ -74,6 +75,43 @@ describe('a printed address', () => {
     ).toEqual(['1 Main Street', 'Kowloon'])
   })
 
+  it('prints the dependent locality where the country’s format puts it', () => {
+    expect(
+      addressLines({
+        city: 'Ciudad de México',
+        country: 'MX',
+        dependentLocality: 'Centro',
+        postalCode: '06000',
+        state: 'CMX',
+        streetAddress: 'Calle 5 de Mayo 1',
+      }),
+    ).toEqual([
+      'Calle 5 de Mayo 1',
+      'Centro',
+      '06000 Ciudad de México, Ciudad de México',
+    ])
+    expect(
+      addressLines({
+        city: 'Makati',
+        country: 'PH',
+        dependentLocality: 'Poblacion',
+        postalCode: '1210',
+        streetAddress: '1 Main St',
+      }),
+    ).toEqual(['1 Main St', 'Poblacion, Makati', '1210'])
+    // A country whose format has no such line leaves a stored one out.
+    expect(
+      addressLines({
+        city: 'Springfield',
+        country: 'US',
+        dependentLocality: 'Downtown',
+        postalCode: '62701',
+        state: 'IL',
+        streetAddress: '123 Main St',
+      }),
+    ).toEqual(['123 Main St', 'Springfield, IL 62701'])
+  })
+
   it('writes a state the country does not list as it is stored', () => {
     expect(
       addressLines({
@@ -112,5 +150,102 @@ describe('a printed address', () => {
     expect(new URL(url!).searchParams.get('query')).toBe(
       'Musterstraße 1, 10117 Berlin',
     )
+  })
+})
+
+describe('the recipient and organization of a printed address', () => {
+  const sent = {
+    city: 'Springfield',
+    country: 'US',
+    organization: 'Example Organization',
+    postalCode: '62701',
+    recipient: 'Ada Lovelace',
+    state: 'IL',
+    streetAddress: '123 Main St',
+  }
+
+  it('are printed where the country’s format puts them', () => {
+    expect(addressLines(sent)).toEqual([
+      'Ada Lovelace',
+      'Example Organization',
+      '123 Main St',
+      'Springfield, IL 62701',
+    ])
+    // Austria writes the organization above the person.
+    expect(
+      addressLines({
+        city: 'Wien',
+        country: 'AT',
+        organization: 'Example Organization',
+        postalCode: '1010',
+        recipient: 'Ada Lovelace',
+        streetAddress: 'Musterstraße 1',
+      }),
+    ).toEqual([
+      'Example Organization',
+      'Ada Lovelace',
+      'Musterstraße 1',
+      '1010 Wien',
+    ])
+  })
+
+  it('stay out of the one-line address a map searches', () => {
+    expect(formatAddressLine(sent)).toBe('123 Main St, Springfield, IL 62701')
+    expect(new URL(googleMapsUrl(sent)!).searchParams.get('query')).toBe(
+      '123 Main St, Springfield, IL 62701',
+    )
+    expect(new URL(openStreetMapUrl(sent)!).searchParams.get('query')).toBe(
+      '123 Main St, Springfield, IL 62701',
+    )
+  })
+})
+
+describe('an OpenStreetMap link', () => {
+  const address = {
+    city: 'Berlin',
+    country: 'DE',
+    postalCode: '10117',
+    streetAddress: 'Musterstraße 1',
+  }
+
+  it('opens the element when the row names one', () => {
+    expect(
+      openStreetMapUrl({
+        ...address,
+        latitude: 52.5,
+        longitude: 13.4,
+        openStreetMapId: 'way/123',
+      }),
+    ).toBe('https://www.openstreetmap.org/way/123')
+  })
+
+  it('marks the coordinates when the row has no element', () => {
+    expect(
+      openStreetMapUrl({ ...address, latitude: 52.5, longitude: 13.4 }),
+    ).toBe(
+      'https://www.openstreetmap.org/?mlat=52.5&mlon=13.4#map=17/52.5/13.4',
+    )
+    // Zero is a latitude and a longitude.
+    expect(openStreetMapUrl({ latitude: 0, longitude: 0 })).toBe(
+      'https://www.openstreetmap.org/?mlat=0&mlon=0#map=17/0/0',
+    )
+  })
+
+  it('searches the address as its country writes it otherwise', () => {
+    const url = new URL(openStreetMapUrl(address)!)
+    expect(url.origin + url.pathname).toBe(
+      'https://www.openstreetmap.org/search',
+    )
+    expect(url.searchParams.get('query')).toBe('Musterstraße 1, 10117 Berlin')
+  })
+
+  it('builds no path from an element id that is not one', () => {
+    expect(
+      openStreetMapUrl({ ...address, openStreetMapId: '../user/someone' }),
+    ).toMatch(/^https:\/\/www\.openstreetmap\.org\/search\?/)
+  })
+
+  it('is nothing when the row has nothing to find', () => {
+    expect(openStreetMapUrl({})).toBeUndefined()
   })
 })

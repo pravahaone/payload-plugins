@@ -134,12 +134,22 @@ typed with its `+`.
 ## Store a postal address
 
 `addressFields({ defaultCountry })` from `./address` adds a postal address
-as sibling fields: `streetAddress`, `extendedAddress`, `city`, `state`,
-`postalCode` and `country`. Three are schema.org's PostalAddress names
-(`streetAddress`, `extendedAddress`, `postalCode`). `city`, `state` and
-`country` are the names Stripe's and Payload's ecommerce addresses use,
-written as `addressLocality`, `addressRegion` and `addressCountry` where
-structured data is written. Use it in an array row or a named group.
+as sibling fields: `streetAddress`, `extendedAddress`, `dependentLocality`,
+`city`, `state`, `postalCode` and `country`. Three are schema.org's
+PostalAddress names (`streetAddress`, `extendedAddress`, `postalCode`).
+`city`, `state` and `country` are the names Stripe's and Payload's
+ecommerce addresses use, written as `addressLocality`, `addressRegion` and
+`addressCountry` where structured data is written. `dependentLocality` is
+Google's name for a neighborhood or district below the city (a colonia in
+Mexico, a bairro in Brazil); the admin panel shows it only for a country
+whose address has that line. Use it in an array row or a named group.
+
+For an address a parcel is sent to, `addressFields({ defaultCountry,
+recipient: true })` adds `recipient` and `organization` first, each up to
+200 characters. They are off unless asked for: neither counts as a filled
+part, and `addressLines` prints them where the country's format puts them
+(the organization above the person in Austria, below it in the United
+States). `formatAddressLine` and the map links leave them out.
 
 Every save is held to the country's rules, from Google's address data
 through `lib-address`, whoever writes it:
@@ -153,25 +163,38 @@ through `lib-address`, whoever writes it:
   is in their own script (`東京都`, not `Tokyo`). Anything else is refused.
 - The postal code must match the country's pattern, and is stored in
   capitals. The refusal's English text is `INVALID_POSTAL_CODE`.
-- The street lines are at most 200 characters, the city and the state 100,
-  and the postal code 20. A control character becomes a space, a character
+- The street lines are at most 200 characters, the dependent locality, the
+  city and the state 100, and the postal code 20. A control character becomes a space, a character
   that reverses the text direction is removed, and the text is stored in
   Unicode's composed form (NFC).
 
 The country select names each country in the admin panel's language.
-`placeIdFields()` and `coordinatesField()` add what a map link needs.
+`placeIdFields()` and `coordinatesField()` add what a map link needs:
+`appleMapsAuid`, `googleMapsPlaceId`, `openStreetMapId`, `latitude` and
+`longitude`. `openStreetMapId` is an OpenStreetMap element, written
+`node/123`, `way/123` or `relation/123`, and anything else is refused.
+OpenStreetMap has no permanent place id: a mapper's edit can delete or
+replace the element, so check the link from time to time.
 
 The same path exports `addressRules`, `isPostalCodeValid`, `subdivisionKey`
 (a state's code from its name), the country list
 (`COUNTRY_CODES`, `countryLabel`, `countryOptions`), and helpers that print
 an address and its map links (`addressLines`, `formatAddressLine`,
-`appleMapsUrl`, `googleMapsUrl`). `./countries` holds the country list
-alone, without `lib-address`.
+`appleMapsUrl`, `googleMapsUrl`, `openStreetMapUrl`). `./countries` holds
+the country list alone, without `lib-address`.
 
-`addressLines` writes a listed state by its name in the country's data
-(`West Bengal` for `WB`, `東京都` for `13`), except in Australia, Brazil,
-Canada, Hong Kong, Italy and the United States, whose post writes it as it
-is stored (`IL`).
+`openStreetMapUrl` links to the element when the row has `openStreetMapId`,
+else marks the coordinates, else searches the formatted address. A place
+chosen in the admin panel's Google search clears `appleMapsAuid` and
+`openStreetMapId`, which named the place before, and sets Google's place
+id and the coordinates.
+
+`addressLines` prints each part where the country's format puts it, and
+leaves out a part the format does not have, such as a dependent locality
+in the United States. It writes a listed state by its name in the
+country's data (`West Bengal` for `WB`, `東京都` for `13`), except in
+Australia, Brazil, Canada, Hong Kong, Italy and the United States, whose
+post writes it as it is stored (`IL`).
 
 ### Validate addresses with Google
 

@@ -431,6 +431,13 @@
           "post_town": "Post town",
           "suburb": "Suburb"
         },
+        "dependentLocalityLabel": {
+          "district": "District",
+          "neighborhood": "Neighborhood",
+          "suburb": "Suburb",
+          "townland": "Townland",
+          "village_township": "Village or township"
+        },
         "stateLabel": {
           "area": "Area",
           "county": "County",

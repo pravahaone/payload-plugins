@@ -6,6 +6,7 @@ import { Button, useConfig, useForm, useTranslation } from '@payloadcms/ui'
 import { formatDate } from '@payloadcms/ui/shared'
 import type { UIFieldClientProps } from 'payload'
 
+import { formatAddressLine } from '../../address-maps'
 import {
   validateAddress,
   type AddressInput,
@@ -22,6 +23,7 @@ type RowAddressData = {
   addressValidationStatus?: 'confirmed' | 'needs-review'
   city?: string
   country?: string
+  dependentLocality?: string
   state?: string
   streetAddress?: string
   postalCode?: string
@@ -117,6 +119,7 @@ export function AddressValidationField({
           {
             city: row.city || '',
             country: row.country || '',
+            dependentLocality: row.dependentLocality || '',
             state: row.state || '',
             streetAddress: row.streetAddress || '',
             postalCode: row.postalCode || '',
@@ -151,6 +154,11 @@ export function AddressValidationField({
       path: siblingPath(path, 'streetAddress'),
       type: 'UPDATE',
       value: suggested.streetAddress,
+    })
+    dispatchFields({
+      path: siblingPath(path, 'dependentLocality'),
+      type: 'UPDATE',
+      value: suggested.dependentLocality ?? '',
     })
     dispatchFields({
       path: siblingPath(path, 'city'),
@@ -222,7 +230,7 @@ export function AddressValidationField({
         <div style={{ marginTop: '0.4rem' }}>
           <p style={noteStyle}>
             {t('payload-fields:addressSuggests', {
-              address: `${suggested.streetAddress}, ${suggested.city}, ${suggested.state} ${suggested.postalCode} (${suggested.country})`,
+              address: `${formatAddressLine(suggested)} (${suggested.country})`,
             })}
           </p>
           <Button buttonStyle="link" margin={false} onClick={applySuggested}>

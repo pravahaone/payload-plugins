@@ -4,7 +4,10 @@ vi.mock('../src/react/address/load-google-maps-script', () => ({
   loadGoogleMapsScript: () => Promise.resolve(),
 }))
 
-type Request = { uspsCASSEnabled?: boolean }
+type Request = {
+  address?: { sublocality?: string }
+  uspsCASSEnabled?: boolean
+}
 
 /** Google's library, answering with `answer` and keeping each request. */
 const stubGoogle = (answer: Record<string, unknown>) => {
@@ -122,5 +125,36 @@ describe('the state in Google’s suggestion', () => {
     const validate = await load(false)
     stubGoogle(suggesting('Atlantis', 'US'))
     expect(await validate(US)).toMatchObject({ suggested: { state: 'IL' } })
+  })
+})
+
+describe('the dependent locality on the Google check', () => {
+  it('is sent as Google’s sublocality, and taken back from the suggestion', async () => {
+    const validate = await load(false)
+    const requests = stubGoogle({
+      address: {
+        postalAddress: {
+          addressLines: ['Calle 5 de Mayo 1'],
+          administrativeArea: 'CDMX',
+          locality: 'Ciudad de México',
+          postalCode: '06000',
+          regionCode: 'MX',
+          sublocality: 'Centro Histórico',
+        },
+      },
+      verdict: { addressComplete: false },
+    })
+    const result = await validate({
+      city: 'Ciudad de México',
+      country: 'MX',
+      dependentLocality: 'Centro',
+      postalCode: '06000',
+      state: 'CMX',
+      streetAddress: 'Calle 5 de Mayo 1',
+    })
+    expect(requests[0]?.address?.sublocality).toBe('Centro')
+    expect(result).toMatchObject({
+      suggested: { dependentLocality: 'Centro Histórico' },
+    })
   })
 })

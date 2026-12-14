@@ -41,6 +41,7 @@ type Guest = {
 const ADDRESS_PARTS = [
   'streetAddress',
   'extendedAddress',
+  'dependentLocality',
   'city',
   'state',
   'postalCode',
@@ -50,6 +51,7 @@ const ADDRESS_PARTS = [
 export const NO_ADDRESS = {
   city: null,
   country: null,
+  dependentLocality: null,
   extendedAddress: null,
   postalCode: null,
   state: null,

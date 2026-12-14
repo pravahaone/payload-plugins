@@ -35,6 +35,16 @@ type PostalLabel = (typeof POSTAL_LABELS)[number]
 const CITY_LABELS = ['city', 'district', 'post_town', 'suburb'] as const
 type CityLabel = (typeof CITY_LABELS)[number]
 
+/** What a country calls the line below the city (`dependentLocality`). */
+const DEPENDENT_LOCALITY_LABELS = [
+  'district',
+  'neighborhood',
+  'suburb',
+  'townland',
+  'village_township',
+] as const
+type DependentLocalityLabel = (typeof DEPENDENT_LOCALITY_LABELS)[number]
+
 /**
  * `addressRules()` with what a form shows: the name of each part, an
  * example postal code, and each subdivision named in the reader's language
@@ -42,13 +52,19 @@ type CityLabel = (typeof CITY_LABELS)[number]
  * country writes it otherwise.
  */
 export type AddressFormat = AddressRules & {
-  labels: { city: CityLabel; postalCode: PostalLabel; state: StateLabel }
+  labels: {
+    city: CityLabel
+    dependentLocality: DependentLocalityLabel
+    postalCode: PostalLabel
+    state: StateLabel
+  }
   postalExample?: string
 }
 
 /** The fields of a `lib-address/countries/<code>.json` file this reads. */
 type CountryFile = {
   locality_name_type?: string
+  sublocality_name_type?: string
   state_name_type?: string
   sub_regions?: { key: string; name: Record<string, string | undefined> }[]
   zip_name_type?: string
@@ -112,6 +128,11 @@ export const addressFormat = (
     ...rules,
     labels: {
       city: pick(file?.locality_name_type, CITY_LABELS, 'city'),
+      dependentLocality: pick(
+        file?.sublocality_name_type,
+        DEPENDENT_LOCALITY_LABELS,
+        'suburb',
+      ),
       postalCode: pick(file?.zip_name_type, POSTAL_LABELS, 'postal'),
       state: pick(file?.state_name_type, STATE_LABELS, 'province'),
     },

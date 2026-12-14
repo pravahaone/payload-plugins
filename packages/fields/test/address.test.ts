@@ -24,12 +24,13 @@ const named = (name: string) =>
   fields.find((field) => fieldAffectsData(field) && field.name === name)
 
 describe('the address fields', () => {
-  it('are the six parts, flat, with the place ids and coordinates beside them', () => {
+  it('are the seven parts, flat, with the place ids and coordinates beside them', () => {
     expect(
       fields.map((field) => fieldAffectsData(field) && field.name),
     ).toEqual([
       'streetAddress',
       'extendedAddress',
+      'dependentLocality',
       'city',
       'state',
       'postalCode',
@@ -37,12 +38,96 @@ describe('the address fields', () => {
     ])
     expect(
       placeIdFields().map((field) => fieldAffectsData(field) && field.name),
-    ).toEqual(['appleMapsAuid', 'googleMapsPlaceId'])
+    ).toEqual(['appleMapsAuid', 'googleMapsPlaceId', 'openStreetMapId'])
     expect(
       coordinatesField().fields.map(
         (field) => fieldAffectsData(field) && field.name,
       ),
     ).toEqual(['latitude', 'longitude'])
+  })
+
+  it('clean and limit the dependent locality as the city, and show it only where the country has one', async () => {
+    const field = named('dependentLocality') as TextField
+    const city = named('city') as TextField
+    expect(field.maxLength).toBe(city.maxLength)
+    expect(field.hooks?.beforeValidate).toEqual(city.hooks?.beforeValidate)
+    const shown = (country?: string) =>
+      field.admin!.condition!({}, { country }, {} as never)
+    expect(shown('BR')).toBe(true)
+    expect(shown('US')).toBe(false)
+    // The default country decides where the row names none.
+    expect(shown()).toBe(false)
+    expect(
+      addressFields({ defaultCountry: () => 'MX' })
+        .filter(fieldAffectsData)
+        .find((one) => one.name === 'dependentLocality')!.admin!.condition!(
+        {},
+        {},
+        {} as never,
+      ),
+    ).toBe(true)
+  })
+
+  it('take an OpenStreetMap element only as node/123, way/123 or relation/123', async () => {
+    const field = placeIdFields().find(
+      (one) => fieldAffectsData(one) && one.name === 'openStreetMapId',
+    ) as TextField
+    const check = (value: string) =>
+      (field.validate as TextFieldSingleValidation)(value, { req } as never)
+    expect(await check('node/1')).toBe(true)
+    expect(await check('way/123')).toBe(true)
+    expect(await check('relation/45678')).toBe(true)
+    expect(await check('')).toBe(true)
+    for (const wrong of [
+      '123',
+      'way/',
+      'way/12a',
+      'Way/1',
+      'area/1',
+      'way/0',
+    ]) {
+      expect(await check(wrong)).toBe(
+        en['payload-fields'].addressOpenStreetMapIdInvalid,
+      )
+    }
+  })
+
+  it('add a recipient and an organization only when asked', () => {
+    const names = (recipient?: boolean) =>
+      addressFields({ defaultCountry: () => 'US', recipient })
+        .filter(fieldAffectsData)
+        .map((field) => field.name)
+    expect(names()).not.toContain('recipient')
+    expect(names(false)).not.toContain('organization')
+    expect(names(true).slice(0, 3)).toEqual([
+      'recipient',
+      'organization',
+      'streetAddress',
+    ])
+    const sent = addressFields({ defaultCountry: () => 'US', recipient: true })
+    for (const name of ['recipient', 'organization']) {
+      const field = sent.find(
+        (one) => fieldAffectsData(one) && one.name === name,
+      ) as TextField
+      expect(field.maxLength).toBe(200)
+      expect(field.hooks?.beforeValidate).toHaveLength(1)
+    }
+  })
+
+  it('want no other part for a recipient alone, which names no place', () => {
+    const fields = addressFields({
+      defaultCountry: () => 'US',
+      recipient: true,
+    })
+    const city = fields.find(
+      (one) => fieldAffectsData(one) && one.name === 'city',
+    ) as TextField
+    expect(
+      (city.validate as TextFieldSingleValidation)('', {
+        req,
+        siblingData: { country: 'US', recipient: 'Ada Lovelace' },
+      } as never),
+    ).toBe(true)
   })
 
   it('give the postal code no placeholder, since each country writes its own', () => {

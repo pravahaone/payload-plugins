@@ -1,12 +1,12 @@
 'use client'
 
 // An optional Google Places search above an address's own fields
-// (`googleAddressValidation`'s `search`): a choice fills the street, city,
-// state, postal code, country, place id and coordinates beside it. A search
-// box, not a replacement for the fields: Google's PlaceAutocompleteElement
-// is a search-as-you-type widget, so the parts stay ordinary text fields a
-// person can type, and the box renders nothing without a key, or when the
-// script cannot load.
+// (`googleAddressValidation`'s `search`): a choice fills the street, the
+// neighborhood or district, city, state, postal code, country, place id and
+// coordinates beside it, and clears the other maps' ids. A search box, not a replacement for the fields:
+// Google's PlaceAutocompleteElement is a search-as-you-type widget, so the
+// parts stay ordinary text fields a person can type, and the box renders
+// nothing without a key, or when the script cannot load.
 import { useEffect, useId, useRef, useState } from 'react'
 
 import { useForm, useTranslation } from '@payloadcms/ui'
@@ -17,25 +17,16 @@ import type {
   FieldsTranslationKeys,
   FieldsTranslations,
 } from '../../translations'
-import { placeAddress, type AddressComponent } from './place-address'
+import { placeRowValues, type ChosenPlace } from './place-address'
 import { siblingPath } from './sibling-path'
 
-type LatLng = { lat: () => number; lng: () => number }
-
-type AutocompletePlace = {
-  addressComponents?: AddressComponent[]
+type AutocompletePlace = ChosenPlace & {
   fetchFields: (options: { fields: string[] }) => Promise<void>
-  id?: string
-  location?: LatLng | null
 }
 
 type PlaceAutocompleteElement = HTMLElement & {
   value: string
 }
-
-// Six decimals, the step the latitude and longitude inputs take: about ten
-// centimeters, finer than any address needs.
-const coordinate = (degrees: number): number => Math.round(degrees * 1e6) / 1e6
 
 /** The search above an address's fields, with the browser key the site gave its adapter. */
 export function AddressSearchField({
@@ -78,56 +69,15 @@ export function AddressSearchField({
               fields: ['addressComponents', 'id', 'location'],
             })
 
-            const { city, country, postalCode, state, streetAddress } =
-              await placeAddress(place.addressComponents)
-
-            dispatchFields({
-              type: 'UPDATE',
-              path: siblingPath(path, 'streetAddress'),
-              value: streetAddress,
-            })
-            dispatchFields({
-              type: 'UPDATE',
-              path: siblingPath(path, 'city'),
-              value: city,
-            })
-            dispatchFields({
-              type: 'UPDATE',
-              path: siblingPath(path, 'state'),
-              value: state,
-            })
-            dispatchFields({
-              type: 'UPDATE',
-              path: siblingPath(path, 'postalCode'),
-              value: postalCode,
-            })
-            if (country) {
+            for (const [name, value] of Object.entries(
+              await placeRowValues(place),
+            )) {
               dispatchFields({
                 type: 'UPDATE',
-                path: siblingPath(path, 'country'),
-                value: country,
+                path: siblingPath(path, name),
+                value,
               })
             }
-            if (place.id) {
-              dispatchFields({
-                type: 'UPDATE',
-                path: siblingPath(path, 'googleMapsPlaceId'),
-                value: place.id,
-              })
-            }
-            // The row's coordinates follow the place chosen, and a place
-            // without them clears the row's, so they never point at the
-            // address that was there before.
-            dispatchFields({
-              type: 'UPDATE',
-              path: siblingPath(path, 'latitude'),
-              value: place.location ? coordinate(place.location.lat()) : null,
-            })
-            dispatchFields({
-              type: 'UPDATE',
-              path: siblingPath(path, 'longitude'),
-              value: place.location ? coordinate(place.location.lng()) : null,
-            })
 
             // The search text is not stored: clear it after a selection,
             // so it is ready for the next search rather than showing old

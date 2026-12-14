@@ -97,7 +97,11 @@ const savedAddress = (
   }
   return {
     addressLine1: row.streetAddress,
-    addressLine2: row.extendedAddress || null,
+    // An order's address has no line of its own for a neighborhood or
+    // district; it goes on the second line, below the street.
+    addressLine2:
+      [row.extendedAddress, row.dependentLocality].filter(Boolean).join(', ') ||
+      null,
     city: row.city,
     company: null,
     country: row.country,

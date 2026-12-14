@@ -14,15 +14,23 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     addressCouldNotCheck:
       'No se pudo comprobar en este momento (Address Validation no está configurado o no está disponible).',
     addressCountry: 'País',
+    addressDependentLocality: 'Barrio / distrito',
     addressExtended: 'Apartamento / oficina / unidad',
     addressExtendedPlaceholder: 'Apto. 4B',
     addressGoogleMapsPlaceId: 'Google Maps Place ID',
     addressLastChecked: ', última comprobación: {{when}}',
     addressLoadingMaps: 'Cargando Google Maps…',
     addressNeedsReviewTag: '⚠ Requiere revisión',
+    addressOpenStreetMapId: 'Elemento de OpenStreetMap',
+    addressOpenStreetMapIdDescription:
+      'Escrito node/123, way/123 o relation/123. Una edición de un colaborador del mapa puede cambiarlo.',
+    addressOpenStreetMapIdInvalid:
+      'Escriba un elemento de OpenStreetMap como node/123, way/123 o relation/123.',
+    addressOrganization: 'Organización',
     addressPartsUnconfirmed:
       'No se pudieron confirmar algunas partes de esta dirección.',
     addressPostalCode: 'Código postal',
+    addressRecipient: 'Destinatario',
     addressRow: 'Dirección {{number}}',
     addressRowWith: 'Dirección {{number}}: {{detail}}',
     addressSearchHint:

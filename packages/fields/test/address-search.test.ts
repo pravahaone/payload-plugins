@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { TextField, TextFieldSingleValidation } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
@@ -6,6 +6,7 @@ import { fieldAffectsData } from 'payload/shared'
 import { addressFields, addressRules } from '../src/address'
 import {
   placeAddress,
+  placeRowValues,
   type AddressComponent,
 } from '../src/client/address/place-address'
 import { COUNTRY_CODES } from '../src/countries'
@@ -144,28 +145,98 @@ describe('a place chosen in the panel’s address search', () => {
     })
   })
 
-  it('fills every listed subdivision, named by its code or any of its names, with its code', async () => {
-    const listing = COUNTRY_CODES.filter(
-      (code) => addressRules(code).subdivisions.length > 0,
-    )
-    expect(listing.length).toBeGreaterThan(40)
-    const wrong: string[] = []
+  const listing = COUNTRY_CODES.filter(
+    (code) => addressRules(code).subdivisions.length > 0,
+  )
+  const files = new Map<string, Awaited<ReturnType<typeof loadAddressFormat>>>()
+  // Every listed country's data, loaded before the timed test.
+  beforeAll(async () => {
     for (const country of listing) {
-      const file = await loadAddressFormat(country)
-      for (const { key, name } of file?.sub_regions ?? []) {
-        for (const text of new Set([key, ...Object.values(name)])) {
-          if (!text) continue
-          const result = await chosen([
-            part('administrative_area_level_1', text),
-            part('country', country, country),
-          ])
-          if (result.state !== key || result.verdict !== true) {
-            wrong.push(`${country} ${text}: ${result.state}`)
+      files.set(country, await loadAddressFormat(country))
+    }
+  }, 60_000)
+
+  // Every name of every listed subdivision, several thousand searches: more
+  // than five seconds while every suite runs at once.
+  it(
+    'fills every listed subdivision, named by its code or any of its names, with its code',
+    { timeout: 30_000 },
+    async () => {
+      expect(listing.length).toBeGreaterThan(40)
+      const wrong: string[] = []
+      for (const country of listing) {
+        const file = files.get(country)
+        for (const { key, name } of file?.sub_regions ?? []) {
+          for (const text of new Set([key, ...Object.values(name)])) {
+            if (!text) continue
+            const result = await chosen([
+              part('administrative_area_level_1', text),
+              part('country', country, country),
+            ])
+            if (result.state !== key || result.verdict !== true) {
+              wrong.push(`${country} ${text}: ${result.state}`)
+            }
           }
         }
       }
-    }
-    expect(wrong).toEqual([])
+      expect(wrong).toEqual([])
+    },
+  )
+})
+
+describe('the dependent locality of a place chosen in the panel’s search', () => {
+  it('is Google’s sublocality where the country’s address has the line', async () => {
+    const place = await placeAddress([
+      part('sublocality_level_1', 'Centro'),
+      part('locality', 'Ciudad de México'),
+      part('country', 'Mexico', 'MX'),
+    ])
+    expect(place.dependentLocality).toBe('Centro')
+  })
+
+  it('is empty where the country’s address has no such line, so a stale one is cleared', async () => {
+    const place = await placeAddress([
+      part('neighborhood', 'Downtown'),
+      part('locality', 'Springfield'),
+      part('country', 'United States', 'US'),
+    ])
+    expect(place.dependentLocality).toBe('')
+  })
+})
+
+describe('the row a place chosen in the panel’s search writes', () => {
+  it('takes Google’s place and clears the other maps’ ids, which named the place before', async () => {
+    const values = await placeRowValues({
+      addressComponents: [
+        part('locality', 'Springfield'),
+        part('administrative_area_level_1', 'Illinois', 'IL'),
+        part('country', 'United States', 'US'),
+      ],
+      id: 'ChIJexample',
+      location: { lat: () => 39.7817213, lng: () => -89.6501481 },
+    })
+    expect(values).toMatchObject({
+      appleMapsAuid: null,
+      city: 'Springfield',
+      country: 'US',
+      googleMapsPlaceId: 'ChIJexample',
+      latitude: 39.781721,
+      longitude: -89.650148,
+      openStreetMapId: null,
+      state: 'IL',
+    })
+  })
+
+  it('clears Google’s place id and the coordinates when the place has none', async () => {
+    expect(
+      await placeRowValues({
+        addressComponents: [part('country', 'United States', 'US')],
+      }),
+    ).toMatchObject({
+      googleMapsPlaceId: null,
+      latitude: null,
+      longitude: null,
+    })
   })
 })
 

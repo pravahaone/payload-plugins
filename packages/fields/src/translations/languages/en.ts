@@ -16,15 +16,23 @@ export const enTranslations = {
     addressCouldNotCheck:
       'Could not check right now (Address Validation is not configured or unavailable).',
     addressCountry: 'Country',
+    addressDependentLocality: 'Neighborhood / district',
     addressExtended: 'Apartment, suite or unit',
     addressExtendedPlaceholder: 'Unit 4B',
     addressGoogleMapsPlaceId: 'Google Maps Place ID',
     addressLastChecked: ', last checked {{when}}',
     addressLoadingMaps: 'Loading Google Maps…',
     addressNeedsReviewTag: '⚠ Needs review',
+    addressOpenStreetMapId: 'OpenStreetMap element',
+    addressOpenStreetMapIdDescription:
+      'Written node/123, way/123 or relation/123. A mapper’s edit can change it.',
+    addressOpenStreetMapIdInvalid:
+      'Write an OpenStreetMap element as node/123, way/123 or relation/123.',
+    addressOrganization: 'Organization',
     addressPartsUnconfirmed:
       'Some parts of this address could not be confirmed.',
     addressPostalCode: 'Postal code',
+    addressRecipient: 'Recipient',
     addressRow: 'Address {{number}}',
     addressRowWith: 'Address {{number}}: {{detail}}',
     addressSearchHint:
