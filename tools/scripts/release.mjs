@@ -11,7 +11,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 const VERSION = /^( {2}"version": ")([^"]*)(")/m
 
@@ -35,7 +34,6 @@ assert(!isGreater('0.2', '0.1.0'))
 assert(!isGreater('v0.2.0', '0.1.0'))
 assert(!isGreater('0.2.0-beta.1', '0.1.0'))
 
-process.chdir(fileURLToPath(new URL('../..', import.meta.url)))
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 const fail = (message) => {
   console.error(`release: ${message}`)

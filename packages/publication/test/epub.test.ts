@@ -221,5 +221,6 @@ describe('the images a book embeds', () => {
     }
     expect(calls[0]![0]).toBe('https://example.com/media/photo-1400.jpg')
     expect(calls[0]![1]?.signal).toBeInstanceOf(AbortSignal)
-  })
+    // The job's module is first loaded here, which a busy machine does slowly.
+  }, 30_000)
 })

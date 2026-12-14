@@ -8,6 +8,7 @@
   "type": "module",
   "scripts": {
     "build": "turbo run build",
+    "check": "turbo run check",
     "check:install": "node tools/scripts/check-install.mjs",
     "check:options": "node tools/scripts/check-option-tables.mjs",
     "check:types": "turbo run check:types",
@@ -19,6 +20,7 @@
     "release": "node tools/scripts/release.mjs",
     "test": "turbo run test",
     "test:int": "turbo run test:int",
+    "test:scripts": "node --test tools/scripts/*.test.mjs",
     "test:unit": "turbo run test:unit"
   },
   "devDependencies": {

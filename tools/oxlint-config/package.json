@@ -8,6 +8,7 @@
   "exports": {
     "./base": "./base.ts",
     "./binding": "./binding.ts",
+    "./classes": "./classes.ts",
     "./module": "./module.ts",
     "./next": "./next.ts"
   },

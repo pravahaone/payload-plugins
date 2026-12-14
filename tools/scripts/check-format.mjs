@@ -9,10 +9,10 @@
 // `pnpm format` fixes them)
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+// The repository it runs in: the plugins' own, or the platform that mounts them.
+const ROOT = process.cwd()
 const OXFMT = join(ROOT, 'node_modules/.bin/oxfmt')
 // Paths per run, well under any platform's argument limit.
 const AT_ONCE = 1000

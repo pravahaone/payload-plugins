@@ -29,6 +29,24 @@ covers what the larger plugins need beyond it:
   and Turso only with `transactionOptions`, MongoDB only as a replica set,
   and Cloudflare D1 does not. Only PostgreSQL is run in this project's
   tests.
+- On PostgreSQL, database sessions that read time in UTC. In any other
+  zone PostgreSQL prints a date from before that zone kept standard time
+  (most of the 1800s) with an offset in seconds, and Payload cannot read it
+  back: a timeline entry dated 1847 fails to load. Set it once for the
+  database, or on your adapter's pool:
+
+  ```sql
+  ALTER DATABASE your_database SET TIME ZONE 'UTC';
+  ```
+
+  ```ts
+  postgresAdapter({
+    pool: {
+      connectionString: process.env.DATABASE_URL,
+      options: '-c TimeZone=UTC',
+    },
+  })
+  ```
 
 ## Install
 

@@ -1,13 +1,33 @@
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { OxlintOverride } from 'oxlint'
 
 import { plugin } from './base.ts'
 
-/** The stylesheet every class is read against, the one oxfmt sorts by. */
-const STYLESHEET = path.resolve(
-  import.meta.dirname,
-  '../../packages/ui/src/styles/globals.css',
-)
+const UI_STYLESHEET = 'packages/ui/src/styles/globals.css'
+
+/**
+ * Returns the UI package's stylesheet found from `dir` upward, or undefined
+ * when no folder above it holds one.
+ */
+const findStylesheetFrom = (dir: string): string | undefined => {
+  const file = path.join(dir, UI_STYLESHEET)
+  const parent = path.dirname(dir)
+  if (existsSync(file)) return file
+  return parent === dir ? undefined : findStylesheetFrom(parent)
+}
+
+/**
+ * The stylesheet every class is read against, the one oxfmt sorts by: the
+ * UI package's in the workspace being linted, found from the package
+ * linting upward, since this config is shared by more than one workspace;
+ * else the one above this config, for a site that mounts the platform in a
+ * folder of its own and lints its own packages.
+ */
+const STYLESHEET =
+  findStylesheetFrom(process.cwd()) ??
+  findStylesheetFrom(import.meta.dirname) ??
+  path.join(process.cwd(), UI_STYLESHEET)
 
 // A workspace linted in parallel keeps the stylesheet's reader past 30 s.
 process.env.SYNCKIT_TIMEOUT ??= '120000'

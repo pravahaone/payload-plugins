@@ -4,7 +4,6 @@
   "compilerOptions": {
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "jsx": "react-jsx",
-    "allowJs": true,
-    "plugins": [{ "name": "next" }]
+    "allowJs": true
   }
 }

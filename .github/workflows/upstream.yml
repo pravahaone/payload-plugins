@@ -1,0 +1,130 @@
+# The suites against what the release does not take yet, once a day, so a
+# break in Payload's next release or a dependency's shows before it ships.
+# Two legs, each through the tiers of test.yml that need no browser:
+#
+#   canary:  Payload's newest canary at least a day old, for every
+#            `payload` and `@payloadcms/*` package, with the `peers`
+#            catalog opened to it (tools/scripts/upstream.mjs canary).
+#   latest:  every other dependency at its newest release, within what
+#            Payload pins and peers, and vitest on its prerelease line
+#            (tools/scripts/upstream.mjs latest).
+#
+# The versions are taken in the runner's checkout only; nothing is
+# committed and no issue is opened. A failure fails this run, and never
+# blocks a merge: the workflow runs on no push and no pull request.
+
+name: upstream
+
+on:
+  schedule:
+    - cron: '41 9 * * *'
+  # On demand too, to try a fix against the same versions.
+  workflow_dispatch:
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [canary, latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node tools/scripts/upstream.mjs ${{ matrix.leg }}
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm check
+      - run: pnpm lint
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [canary, latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node tools/scripts/upstream.mjs ${{ matrix.leg }}
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm test:unit
+
+  # Each package packed and installed as a third party takes it, its peers
+  # at the versions this leg took.
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [canary, latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node tools/scripts/upstream.mjs ${{ matrix.leg }}
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm check:install
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [canary, latest]
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-retries 5
+          --health-timeout 5s
+        ports:
+          - 5432:5432
+    env:
+      PGHOST: localhost
+      PGPASSWORD: postgres
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node tools/scripts/upstream.mjs ${{ matrix.leg }}
+      - run: pnpm install --no-frozen-lockfile
+      - run: |
+          for config in packages/*/vitest.int.config.ts; do
+            createdb "pravaha_$(basename "$(dirname "$config")")"
+          done
+      - run: pnpm test:int --concurrency=3

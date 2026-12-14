@@ -49,10 +49,11 @@ jobs:
           cache: pnpm
           node-version-file: .node-version
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check:types
+      - run: pnpm check
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm check:options
+      - run: pnpm test:scripts
       - run: pnpm --filter @pravahaone/payload-plugins-docs build
 
   # Conventional Commits, a header of at most 72 characters, and the lists of
@@ -118,7 +119,7 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:16
+        image: postgres:19
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_USER: postgres
