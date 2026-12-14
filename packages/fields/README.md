@@ -66,18 +66,18 @@ pnpm payload migrate:create
 Each field function takes its own options. `defaultCountry` is a function
 that returns an ISO country code, read on each write:
 
-| Function                  | Import        | Options                                                                                        |
-| ------------------------- | ------------- | ---------------------------------------------------------------------------------------------- |
-| `nameFields`              | `./name`      | `honorifics`: titles added to Mr, Mrs, Ms, Dr, Rev and Prof                                    |
-| `genderField`             | `./gender`    | `genders` (required): your list of options. `overrides`: field config to merge                 |
-| `phoneNumberField`        | `./phone`     | `defaultCountry` (required), `name` (default `number`), `required`, `unique`                   |
-| `phoneFields`             | `./phone`     | `defaultCountry` (required), `placeholder`, `required`, `unique`                               |
-| `addressFields`           | `./address`   | `defaultCountry` (required)                                                                    |
-| `googleAddressValidation` | `./address`   | `apiKey`, `uspsCass`                                                                           |
-| `hoursField`              | `./hours`     | `description`                                                                                  |
-| `metaTab`, `metaGroup`    | `./seo`       | `image` (`false` leaves the image out), `media` (default `media`)                              |
-| `encryptedField`          | `./encrypted` | The `text` or `textarea` field to wrap, and `keys` (required)                                  |
-| `dataURLField`            | `./data-url`  | `name` (required), `label`, `required`, `mimeTypes`, `maxBytes` (default 128 KiB), `normalize` |
+| Function                  | Import        | Options                                                                                                                  |
+| ------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `nameFields`              | `./name`      | `honorifics`: titles in place of Mr, Mrs, Ms, Dr, Rev and Prof. `honorificSuffixes`: suffixes in place of Jr, Sr and PhD |
+| `genderField`             | `./gender`    | `genders` (required): your list of options. `overrides`: field config to merge                                           |
+| `phoneNumberField`        | `./phone`     | `defaultCountry` (required), `name` (default `number`), `required`, `unique`                                             |
+| `phoneFields`             | `./phone`     | `defaultCountry` (required), `placeholder`, `required`, `unique`                                                         |
+| `addressFields`           | `./address`   | `defaultCountry` (required)                                                                                              |
+| `googleAddressValidation` | `./address`   | `apiKey`, `uspsCass`                                                                                                     |
+| `hoursField`              | `./hours`     | `description`                                                                                                            |
+| `metaTab`, `metaGroup`    | `./seo`       | `image` (`false` leaves the image out), `media` (default `media`)                                                        |
+| `encryptedField`          | `./encrypted` | The `text` or `textarea` field to wrap, and `keys` (required)                                                            |
+| `dataURLField`            | `./data-url`  | `name` (required), `label`, `required`, `mimeTypes`, `maxBytes` (default 128 KiB), `normalize`                           |
 
 `./hours` also exports `isClockTime(value)`, the hours field's own check:
 whether a value is a time written as `HH:MM` on a 24-hour clock. Use it

@@ -170,6 +170,7 @@ export const profilePlugin = definePlugin<ProfileOptions>({
       currentTermsVersion,
       genders: resolved.genders,
       honorifics: resolved.honorifics,
+      honorificSuffixes: resolved.honorificSuffixes,
       locales: siteLocales,
       tiers: resolved.tiers,
     })(payloadConfig)

@@ -12,10 +12,22 @@ const call = (data: unknown, originalDoc?: unknown, payload = payloadWith()) =>
   (
     composeName as unknown as (args: {
       data: unknown
+      operation: 'create' | 'update'
       originalDoc?: unknown
       req: { payload: unknown }
     }) => { name?: string }
-  )({ data, originalDoc, req: { payload } })
+  )({
+    data,
+    operation: originalDoc ? 'update' : 'create',
+    originalDoc,
+    req: { payload },
+  })
+
+/** The `name` a write leaves: the one it carries, else the stored one. */
+const nameAfter = (
+  data: Record<string, unknown>,
+  originalDoc?: Record<string, unknown>,
+) => call(data, originalDoc).name ?? originalDoc?.name
 
 describe('composeName', () => {
   it('⚠️ does NOT resurrect a name from parts being erased', () => {
@@ -89,5 +101,92 @@ describe('composeName', () => {
     ).toBe('Hon Jane Doe')
     // Undeclared, a stored code is left out rather than shown raw.
     expect(call({ ...data, honorificPrefix: 'hon' }, {}).name).toBe('Jane Doe')
+  })
+
+  it('labels a suffix from the app’s own list, which replaces the built-in one', () => {
+    const data = { givenName: 'Jane', familyName: 'Doe' }
+    const payload = payloadWith({
+      honorificSuffixes: [{ label: 'MD', value: 'md' }],
+    })
+    expect(call({ ...data, honorificSuffix: 'md' }, {}, payload).name).toBe(
+      'Jane Doe MD',
+    )
+    // A built-in suffix the app left off its list is no longer shown.
+    expect(call({ ...data, honorificSuffix: 'phd' }, {}, payload).name).toBe(
+      'Jane Doe',
+    )
+  })
+
+  it('keeps a name the person sets, a family-first one included', () => {
+    const stored = { familyName: 'Zhang', givenName: 'Wei', name: 'Wei Zhang' }
+    expect(nameAfter({ name: 'Zhang Wei' }, stored)).toBe('Zhang Wei')
+    expect(nameAfter({ givenName: 'Wen', name: ' Zhang Wei ' }, stored)).toBe(
+      'Zhang Wei',
+    )
+  })
+
+  it('leaves a name the person set alone when a part changes later', () => {
+    const stored = { familyName: 'Zhang', givenName: 'Wei', name: 'Zhang Wei' }
+    expect(nameAfter({ familyName: 'Li' }, stored)).toBe('Zhang Wei')
+    // A profile form or the admin panel may send the stored name back with
+    // every save.
+    expect(nameAfter({ familyName: 'Li', name: 'Zhang Wei' }, stored)).toBe(
+      'Zhang Wei',
+    )
+  })
+
+  it('keeps a name a provider gave when the parts arrive later', () => {
+    expect(
+      nameAfter(
+        { familyName: 'Smith', givenName: 'Jane' },
+        { name: 'J. Smith' },
+      ),
+    ).toBe('J. Smith')
+  })
+
+  it('builds the name again once it is what the parts make', () => {
+    const stored = { familyName: 'Zhang', givenName: 'Wei', name: 'Zhang Wei' }
+    expect(nameAfter({ givenName: 'Wen', name: 'Wen Zhang' }, stored)).toBe(
+      'Wen Zhang',
+    )
+    expect(
+      nameAfter(
+        { givenName: 'Wei' },
+        { familyName: 'Zhang', givenName: 'Wen', name: 'Wen Zhang' },
+      ),
+    ).toBe('Wei Zhang')
+  })
+
+  it('builds over the sign-up fallback, sent or stored', () => {
+    // Better Auth's create hook puts the address's local part in `name`
+    // before the parts reach this hook.
+    expect(
+      nameAfter({
+        email: 'ada@example.org',
+        familyName: 'Lovelace',
+        givenName: 'Ada',
+        name: 'ada',
+      }),
+    ).toBe('Ada Lovelace')
+    expect(
+      nameAfter(
+        { givenName: 'Ada' },
+        { email: 'ada@example.org', name: 'ada' },
+      ),
+    ).toBe('Ada')
+    expect(
+      nameAfter(
+        { givenName: 'Ada' },
+        { email: '@example.org', name: 'Member' },
+      ),
+    ).toBe('Ada')
+  })
+
+  it('never stores a blank name', () => {
+    const own = { familyName: 'Zhang', givenName: 'Wei', name: 'Zhang Wei' }
+    expect(nameAfter({ familyName: 'Li', name: '  ' }, own)).toBe('Zhang Wei')
+    expect(nameAfter({ name: null }, own)).toBe('Zhang Wei')
+    const built = { familyName: 'Zhang', givenName: 'Wei', name: 'Wei Zhang' }
+    expect(nameAfter({ familyName: 'Li', name: '' }, built)).toBe('Wei Li')
   })
 })

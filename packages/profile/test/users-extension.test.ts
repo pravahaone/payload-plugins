@@ -11,7 +11,6 @@ const extend = (auth: CollectionConfig['auth']) =>
     contact: { defaultCountry: 'US', google: {} },
     currentTermsVersion: () => undefined,
     genders: GENDER_OPTIONS,
-    honorifics: [],
     locales: ['en'],
   } as never)({
     collections: [{ auth, fields: [], slug: 'users' }],

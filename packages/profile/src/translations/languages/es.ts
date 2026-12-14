@@ -130,7 +130,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     minorRestrictedAtDescription:
       'Se establece automáticamente cuando una fecha de nacimiento sitúa a esta persona por debajo del umbral de edad de la instalación: se retira el consentimiento de marketing y se marca la cuenta. NO bloquea el inicio de sesión. Se borra una vez al día cuando la persona alcanza el umbral de edad, con una entrada en el historial.',
     nameDescription:
-      'Se compone del nombre y los apellidos cuando cualquiera de ellos está definido. Better Auth exige este campo y lo escribe directamente en el registro social, por eso se guarda en lugar de ser virtual.',
+      'El nombre que se muestra para esta persona. Se compone de las partes del nombre hasta que la persona define el suyo en la página de su cuenta. Better Auth exige este campo y lo escribe directamente en el registro social, por eso se guarda en lugar de ser virtual.',
     noteAuthorDescription:
       'Se toma automáticamente del miembro del personal con la sesión iniciada.',
     noteBodyDescription:

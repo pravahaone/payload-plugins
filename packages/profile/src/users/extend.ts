@@ -220,6 +220,7 @@ export const usersExtension =
     currentTermsVersion,
     genders,
     honorifics,
+    honorificSuffixes,
     locales,
     tiers = [],
   }: {
@@ -231,6 +232,7 @@ export const usersExtension =
     currentTermsVersion: TermsVersionSource
     genders: readonly GenderOption[]
     honorifics: readonly HonorificOption[]
+    honorificSuffixes: readonly HonorificOption[]
     locales: readonly string[]
     /** The app's tiers; with none, the collection has no `tiers` field. */
     tiers?: readonly Tier[]
@@ -491,7 +493,8 @@ export const usersExtension =
         },
         {
           // Stored, since Better Auth writes it on social sign-up;
-          // `composeName` keeps it in step with the name fields.
+          // `composeName` builds it from the name fields until the person
+          // sets their own.
           name: 'name',
           type: 'text',
           admin: {
@@ -513,7 +516,7 @@ export const usersExtension =
           },
         },
         // The avatar is `image`, then Gravatar, then the identicon.
-        ...nameGroup(honorifics),
+        ...nameGroup(honorifics, honorificSuffixes),
         // Optional, never required; the app's `genders`, shared with bookings.
         genderField(genders, {
           label: tr('profile:gender'),

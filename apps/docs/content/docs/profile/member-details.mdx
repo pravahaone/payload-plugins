@@ -1,11 +1,30 @@
 ---
 title: "Member details"
-description: "What an account holds: email addresses, phones, postal addresses, birthdate, gender, tiers, terms acceptance and linked records"
+description: "What an account holds: the name shown, email addresses, phones, postal addresses, birthdate, gender, tiers, terms acceptance and linked records"
 ---
 
 This page covers what a member keeps on their account, and what staff can
 add. One person is one `users` document. Everything a person can have
 several of is a list on it, with its own rules.
+
+## Show a name
+
+`name` is the name Better Auth returns for the person and your pages show.
+The plugin builds it from the name parts, in the order `honorificPrefix`,
+`givenName`, `additionalName`, `familyName`, `honorificSuffix`, until the
+person sets their own:
+
+- A write that sends a new `name`, such as Better Auth's `/update-user`,
+  keeps it. A name written family name first stays as written.
+- A write that sends none builds `name` from the parts only while the
+  stored `name` is empty, is the sign-up fallback (the address before the
+  `@`, or `Member`), or is what the stored parts make. Once the person has
+  set their own, a change to a part leaves it alone.
+- A blank `name` is not stored. An account with neither a given nor a
+  family name keeps the name it has, such as the one a Google or Apple
+  sign-up brought.
+
+A person who sets `name` to what the parts make has it follow them again.
 
 ## Keep email addresses
 
@@ -70,9 +89,11 @@ a site that serves only the United States.
 
 - `gender` is optional and offers the plugin's `genders`. Pass the same
   list to the reservation plugin.
-- A title (`honorificPrefix`) can be one of the built-in Mr, Mrs, Ms, Dr,
-  Rev and Prof, or one you add in `honorifics`. A member cannot choose one
-  marked `staffOnly`.
+- A title (`honorificPrefix`) is one of the built-in Mr, Mrs, Ms, Dr, Rev
+  and Prof, or of your own `honorifics`, which replace them. A suffix is
+  one of Jr, Sr and PhD, or of your own `honorificSuffixes`. Spread
+  `HONORIFIC_PREFIX_OPTIONS` or `HONORIFIC_SUFFIX_OPTIONS` in to keep the
+  built-in ones. A member cannot choose a title marked `staffOnly`.
 - `relationships` (spouse, parent, sibling and the like) is staff's to
   edit. The other side of each link is kept for you, and each change goes
   in both people's journals. It grants nothing. See

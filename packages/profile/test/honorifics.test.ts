@@ -2,38 +2,65 @@ import { describe, expect, it } from 'vitest'
 
 import {
   HONORIFIC_PREFIX_OPTIONS,
-  honorificPrefixOptions,
+  HONORIFIC_SUFFIX_OPTIONS,
 } from '@pravahaone/payload-fields/name'
 import { refusalOf } from '@pravahaone/shared'
 
-import { honorificPrefixOptionsOf, resolveProfileOptions } from '../src/options'
+import {
+  honorificPrefixOptionsOf,
+  honorificSuffixOptionsOf,
+  resolveProfileOptions,
+} from '../src/options'
 import { guardStaffHonorific } from '../src/users/hooks/guard-staff-honorific'
 import { configWith, payloadWith, testPermissions } from './options'
 
-describe('the titles an app offers', () => {
-  it('are the platform’s alone where it declares none', () => {
-    expect(honorificPrefixOptions()).toEqual(HONORIFIC_PREFIX_OPTIONS)
+describe('the titles and suffixes an app offers', () => {
+  it('are the built-in ones where it gives none', () => {
     expect(honorificPrefixOptionsOf(configWith())).toEqual(
       HONORIFIC_PREFIX_OPTIONS,
     )
+    expect(honorificSuffixOptionsOf(configWith())).toEqual(
+      HONORIFIC_SUFFIX_OPTIONS,
+    )
   })
 
-  it('follow the platform’s with its own, in the order declared', () => {
-    const honorifics = [
-      { label: 'Hon', value: 'hon' },
-      { label: 'Sir', value: 'sir' },
-    ]
+  it('are its own in place of the built-in ones, in the order given', () => {
+    const config = configWith({
+      honorifics: [
+        { label: 'Hon', value: 'hon' },
+        { label: 'Sir', value: 'sir' },
+      ],
+      honorificSuffixes: [{ label: 'MD', value: 'md' }],
+    })
+    expect(honorificPrefixOptionsOf(config).map(({ value }) => value)).toEqual([
+      'hon',
+      'sir',
+    ])
+    expect(honorificSuffixOptionsOf(config).map(({ value }) => value)).toEqual([
+      'md',
+    ])
+  })
+
+  it('keep the built-in ones the app spreads into its own', () => {
+    const config = configWith({
+      honorifics: [...HONORIFIC_PREFIX_OPTIONS, { label: 'Hon', value: 'hon' }],
+    })
+    expect(honorificPrefixOptionsOf(config).map(({ value }) => value)).toEqual([
+      'mr',
+      'mrs',
+      'ms',
+      'dr',
+      'rev',
+      'prof',
+      'hon',
+    ])
+  })
+
+  it('take a built-in code the app relabels, and refuse one given twice', () => {
     expect(
-      honorificPrefixOptionsOf(configWith({ honorifics })).map(
-        (option) => option.value,
-      ),
-    ).toEqual(['mr', 'mrs', 'ms', 'dr', 'rev', 'prof', 'hon', 'sir'])
-  })
-
-  it('refuse a code the platform has, or one declared twice', () => {
-    expect(() =>
-      resolveProfileOptions({ honorifics: [{ label: 'Doctor', value: 'dr' }] }),
-    ).toThrow(/"dr"/)
+      resolveProfileOptions({ honorifics: [{ label: 'Doctor', value: 'dr' }] })
+        .honorifics,
+    ).toEqual([{ label: 'Doctor', value: 'dr' }])
     expect(() =>
       resolveProfileOptions({
         honorifics: [
@@ -41,7 +68,24 @@ describe('the titles an app offers', () => {
           { label: 'Honorable', value: 'hon' },
         ],
       }),
-    ).toThrow(/"hon"/)
+    ).toThrow(/"hon" is given twice/)
+    expect(() =>
+      resolveProfileOptions({
+        honorificSuffixes: [
+          ...HONORIFIC_SUFFIX_OPTIONS,
+          { label: 'Jr.', value: 'jr' },
+        ],
+      }),
+    ).toThrow(/honorificSuffixes: "jr" is given twice/)
+  })
+
+  it('refuse an empty list', () => {
+    expect(() => resolveProfileOptions({ honorifics: [] })).toThrow(
+      'honorifics: give at least one, or leave the option out',
+    )
+    expect(() => resolveProfileOptions({ honorificSuffixes: [] })).toThrow(
+      'honorificSuffixes: give at least one, or leave the option out',
+    )
   })
 
   it('refuse a code that is not a lowercase code, and an empty label', () => {
@@ -51,6 +95,11 @@ describe('the titles an app offers', () => {
     expect(() =>
       resolveProfileOptions({ honorifics: [{ label: '', value: 'hon' }] }),
     ).toThrow(/honorifics/)
+    expect(() =>
+      resolveProfileOptions({
+        honorificSuffixes: [{ label: 'MD', value: 'M.D.' }],
+      }),
+    ).toThrow(/honorificSuffixes/)
   })
 })
 

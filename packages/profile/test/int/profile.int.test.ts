@@ -126,6 +126,72 @@ describe('users', () => {
     expect((user as { name?: string }).name).toBe('Ada Lovelace')
   })
 
+  it('keeps the name a person sets through /update-user, and builds it from the parts until then', async () => {
+    const auth = authOf(payload)
+    const email = `shown-${Date.now().toString(36)}@example.test`
+    const password = 'int-test-password-1'
+    // The sign-up form sends no name, only the parts.
+    await auth.api.signUpEmail({
+      body: {
+        email,
+        familyName: 'Zhang',
+        givenName: 'Wei',
+        name: '',
+        password,
+      },
+    })
+    const stored = async () =>
+      (
+        await payload.find({
+          collection: 'users',
+          depth: 0,
+          overrideAccess: true,
+          where: { email: { equals: email } },
+        })
+      ).docs[0] as unknown as {
+        givenName?: string
+        id: number | string
+        name: string
+      }
+    const person = await stored()
+    expect(person.name).toBe('Wei Zhang')
+    await payload.update({
+      collection: 'users',
+      data: { emailVerified: true } as never,
+      id: person.id,
+      overrideAccess: true,
+    })
+    const signedIn = await auth.api.signInEmail({
+      body: { email, password },
+      returnHeaders: true,
+    })
+    const headers = new Headers({
+      cookie: signedIn.headers
+        .getSetCookie()
+        .map((each) => each.split(';')[0])
+        .join('; '),
+    })
+    const updateUser = (body: Record<string, unknown>) =>
+      auth.api.updateUser({ body: body as never, headers })
+
+    await updateUser({ name: 'Zhang Wei' })
+    expect((await stored()).name).toBe('Zhang Wei')
+    // A profile form sends the name back with the parts.
+    await updateUser({ givenName: 'Wen', name: 'Zhang Wei' })
+    expect(await stored()).toMatchObject({
+      givenName: 'Wen',
+      name: 'Zhang Wei',
+    })
+    // Set to what the parts make, it follows them again.
+    await updateUser({ name: 'Wen Zhang' })
+    await updateUser({ givenName: 'Wei' })
+    expect((await stored()).name).toBe('Wei Zhang')
+    // The form fills from the session, so it must carry the rebuilt name.
+    expect((await auth.api.getSession({ headers }))?.user.name).toBe(
+      'Wei Zhang',
+    )
+  })
+
   it('keeps a first or a last name once the account has one, and lets the erase path clear both', async () => {
     const stamp = Date.now()
     const nameless = await payload.create({

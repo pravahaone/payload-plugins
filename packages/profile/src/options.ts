@@ -11,7 +11,7 @@ import {
 } from '@pravahaone/payload-fields/gender'
 import {
   HONORIFIC_PREFIX_OPTIONS,
-  honorificPrefixOptions,
+  HONORIFIC_SUFFIX_OPTIONS,
   type HonorificOption,
 } from '@pravahaone/payload-fields/name'
 import {
@@ -22,10 +22,7 @@ import {
 
 import { checkedTiers, type Tier } from './lib/tiers'
 
-/**
- * A title beyond the built-in ones: a lowercase code (`hon`) and its English
- * label (`Hon`); `staffOnly` leaves it to staff who edit people.
- */
+/** A title: a lowercase code (`hon`), its English label, and `staffOnly` for staff to set. */
 export type Honorific = { label: string; staffOnly?: boolean; value: string }
 
 /** How members' age is collected and acted on: legal thresholds, kept in the site's source. */
@@ -156,12 +153,18 @@ export type ProfileOptions = {
    */
   genders?: readonly GenderOption[]
   /**
-   * Titles a person may be addressed by beyond the built-in ones (Mr, Mrs,
-   * Ms, Dr, Rev, Prof), offered after them in the order given. A code the
-   * plugin already has, or one given twice, is refused at boot. One marked
-   * `staffOnly` is set by staff alone.
+   * The titles a person may be addressed by, in place of the built-in ones
+   * (spread `HONORIFIC_PREFIX_OPTIONS` in to keep them). An empty list or a
+   * repeated code is refused at boot; a `staffOnly` one is set by staff.
+   * @default HONORIFIC_PREFIX_OPTIONS
    */
   honorifics?: readonly Honorific[]
+  /**
+   * The suffixes a name may end with, in place of Jr, Sr and PhD; checked
+   * at boot as `honorifics` are.
+   * @default HONORIFIC_SUFFIX_OPTIONS
+   */
+  honorificSuffixes?: readonly HonorificOption[]
   /** How members' age is collected and acted on; `memberPolicyDefaults` where not said. */
   memberPolicy?: Partial<MemberPolicy>
   /**
@@ -272,6 +275,7 @@ export type ResolvedProfileOptions = {
   crypto: { encryptionKeys: readonly string[] }
   genders: readonly GenderOption[]
   honorifics: readonly Honorific[]
+  honorificSuffixes: readonly HonorificOption[]
   memberPolicy: MemberPolicy
   records: readonly RecordsByAddress[]
   recordLabels: Readonly<Record<string, string>>
@@ -317,27 +321,30 @@ const OWN_INCIDENTAL_RECORDS = [
   'user-notes.user',
 ]
 
-/** The declared titles, refusing a code that is not one, a built-in one, or one repeated, and an empty label. */
-const checkedHonorifics = (
-  honorifics: readonly Honorific[] = [],
-): readonly Honorific[] => {
-  const taken = new Set<string>(
-    HONORIFIC_PREFIX_OPTIONS.map((option) => option.value),
-  )
-  for (const { label, value } of honorifics) {
+/**
+ * Returns the app's titles or suffixes, and throws on an empty list, a bad
+ * code or label, or a repeated code.
+ */
+const checkedHonorifics = <Option extends HonorificOption>(
+  option: 'honorifics' | 'honorificSuffixes',
+  list: readonly Option[],
+): readonly Option[] => {
+  if (list.length === 0) {
+    throw new Error(`${option}: give at least one, or leave the option out`)
+  }
+  const taken = new Set<string>()
+  for (const { label, value } of list) {
     if (!/^[a-z][a-z0-9-]*$/.test(value) || !label?.trim()) {
       throw new Error(
-        `honorifics: "${value}" needs a lowercase code such as hon and a label`,
+        `${option}: "${value}" needs a lowercase code and a label`,
       )
     }
     if (taken.has(value)) {
-      throw new Error(
-        `honorifics: "${value}" is already a title or is declared twice`,
-      )
+      throw new Error(`${option}: "${value}" is given twice`)
     }
     taken.add(value)
   }
-  return honorifics
+  return list
 }
 
 // An HTTP header name, which `Headers.get` throws on otherwise.
@@ -455,7 +462,14 @@ export const resolveProfileOptions = (
   overrides: options.overrides ?? {},
   crypto: { encryptionKeys: options.crypto?.encryptionKeys ?? [] },
   genders: checkedGenders(options.genders),
-  honorifics: checkedHonorifics(options.honorifics),
+  honorifics: checkedHonorifics<Honorific>(
+    'honorifics',
+    options.honorifics ?? HONORIFIC_PREFIX_OPTIONS,
+  ),
+  honorificSuffixes: checkedHonorifics<HonorificOption>(
+    'honorificSuffixes',
+    options.honorificSuffixes ?? HONORIFIC_SUFFIX_OPTIONS,
+  ),
   memberPolicy: checkedMemberPolicy({
     ...memberPolicyDefaults,
     ...options.memberPolicy,
@@ -522,11 +536,15 @@ export const profileOptionsStore = defineOptionsStore<ResolvedProfileOptions>(
 /** Returns the plugin's resolved options; the defaults where it has not run. */
 export const profileOptions = profileOptionsStore.read
 
-/** The titles this site offers: the built-in ones, then those it declared. */
+/** Returns the titles the app offers: its own, or the built-in ones. */
 export const honorificPrefixOptionsOf = (
   source: ProfileOptionsSource,
-): HonorificOption[] =>
-  honorificPrefixOptions(profileOptions(source).honorifics)
+): readonly HonorificOption[] => profileOptions(source).honorifics
+
+/** Returns the suffixes the app offers: its own, or the built-in ones. */
+export const honorificSuffixOptionsOf = (
+  source: ProfileOptionsSource,
+): readonly HonorificOption[] => profileOptions(source).honorificSuffixes
 
 /**
  * Returns the genders a member may give, labeled in `locale`, for the account

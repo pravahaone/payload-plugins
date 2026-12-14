@@ -9,17 +9,18 @@ import { PRONOUN_OPTIONS } from '../labels/pronouns'
 import { tr } from '../translations/labels'
 
 /**
- * A person's name and how they are addressed: the name's five parts,
+ * Returns a person's name and how they are addressed: the name's five parts,
  * schema.org/Person's, from the fields package, which Better Auth's
- * `additionalFields` can carry, the titles followed by those the site
- * declared; and the pronouns beside them, a curated select with no `other`
- * whose options the self-service dialog shares from `labels/`.
- * The member edits every one but `additionalName`.
+ * `additionalFields` can carry, with the app's titles and suffixes (the
+ * built-in ones where not given); and the pronouns beside them, a curated
+ * select with no `other` whose options the self-service dialog shares from
+ * `labels/`. The member edits every one but `additionalName`.
  */
 export const nameGroup = (
-  honorifics: readonly HonorificOption[] = [],
+  honorifics?: readonly HonorificOption[],
+  honorificSuffixes?: readonly HonorificOption[],
 ): Field[] => [
-  ...nameFields({ honorifics }),
+  ...nameFields({ honorifics, honorificSuffixes }),
   {
     type: 'row',
     fields: [

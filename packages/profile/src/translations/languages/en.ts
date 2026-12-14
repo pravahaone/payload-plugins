@@ -132,7 +132,7 @@ export const enTranslations = {
     minorRestrictedAtDescription:
       'Set automatically when a birthdate puts this person under the app’s age threshold: marketing consent is withdrawn and the account is flagged. It does NOT block sign-in. It is cleared once a day after they reach the age threshold, with a journal entry.',
     nameDescription:
-      'Composed from first and last name when either is set. Better Auth requires this field and writes it directly on social sign-up, which is why it is stored rather than virtual.',
+      'The name shown for this person. It is built from the name parts until the person sets their own on their account page. Better Auth requires this field and writes it directly on social sign-up, which is why it is stored rather than virtual.',
     noteAuthorDescription: 'Set automatically from the signed-in staff member.',
     noteBodyDescription:
       'Write this as though the person will read it: by default they can, and even when hidden it is disclosable on a subject access request. Factual and specific; no character judgments.',

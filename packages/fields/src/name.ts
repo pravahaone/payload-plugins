@@ -4,22 +4,18 @@ import { cleanText } from './clean-text'
 import type { FieldsTranslationKeys } from './translations'
 import { tr } from './translations/labels'
 
-/*
- * A person's name as schema.org/Person's five parts, flat sibling fields
- * a sign-in library's extra fields can carry, none required. The titles are
- * curated codes with English labels, as a composed name is one value for
- * every locale, and no `other`: a title outside the list is left
- * unselected; a site declares titles of its own.
- */
-
 type HonorificPrefixCode = 'mr' | 'mrs' | 'ms' | 'dr' | 'rev' | 'prof'
 
-/** A title as a select offers it: the stored code and its English label. */
+/** A title or suffix as a select offers it: its code and English label. */
 export type HonorificOption = { label: string; value: string }
 
 type HonorificSuffixCode = 'jr' | 'sr' | 'phd'
 
-/** The built-in titles, which every site offers. */
+/**
+ * The built-in titles, offered where the app gives none of its own; spread
+ * them into the app's list to keep them. Codes with English labels, since a
+ * composed name is one value for every locale.
+ */
 export const HONORIFIC_PREFIX_OPTIONS: {
   label: string
   value: HonorificPrefixCode
@@ -32,12 +28,10 @@ export const HONORIFIC_PREFIX_OPTIONS: {
   { label: 'Prof', value: 'prof' },
 ]
 
-/** The titles a site offers: the built-in ones, then those it declared. */
-export const honorificPrefixOptions = (
-  declared: readonly HonorificOption[] = [],
-): HonorificOption[] => [...HONORIFIC_PREFIX_OPTIONS, ...declared]
-
-/** The built-in suffixes, generational and academic. */
+/**
+ * The built-in suffixes, generational and academic, offered where the app
+ * gives none of its own; spread them into the app's list to keep them.
+ */
 export const HONORIFIC_SUFFIX_OPTIONS: {
   label: string
   value: HonorificSuffixCode
@@ -63,13 +57,16 @@ export type NameParts = {
 }
 
 /**
- * The full name the parts make, titles by their labels in a fixed order
- * (prefix, given, additional, family, suffix); `''` with neither a given
- * nor a family name, since a title or a middle name alone names nobody.
+ * Returns the full name the parts make, the title and suffix by their
+ * labels in `prefixes` and `suffixes`, in a fixed order (prefix, given,
+ * additional, family, suffix). A code not on its list is left out. `''`
+ * with neither a given nor a family name, since a title or a middle name
+ * alone names nobody.
  */
 export const composeName = (
   parts: NameParts,
   prefixes: readonly HonorificOption[] = HONORIFIC_PREFIX_OPTIONS,
+  suffixes: readonly HonorificOption[] = HONORIFIC_SUFFIX_OPTIONS,
 ): string => {
   const given = parts.givenName?.trim() ?? ''
   const family = parts.familyName?.trim() ?? ''
@@ -79,7 +76,7 @@ export const composeName = (
     given,
     parts.additionalName?.trim() ?? '',
     family,
-    honorificLabel(parts.honorificSuffix, HONORIFIC_SUFFIX_OPTIONS),
+    honorificLabel(parts.honorificSuffix, suffixes),
   ]
     .filter(Boolean)
     .join(' ')
@@ -101,12 +98,20 @@ const PANEL_KEYS: Record<
   sr: 'payload-fields:suffixSr',
 }
 
-/** A select's options in the panel's language; a site's own titles as it wrote them. */
-const inPanel = (options: readonly HonorificOption[]) =>
+/**
+ * Returns a select's options: a built-in entry in the admin panel's language,
+ * any other, a built-in code the app relabels included, as the app wrote it.
+ */
+const inPanel = (
+  options: readonly HonorificOption[],
+  builtIn: readonly HonorificOption[],
+) =>
   options.map(({ label: text, value }) => ({
-    label: Object.hasOwn(PANEL_KEYS, value)
-      ? tr(PANEL_KEYS[value as keyof typeof PANEL_KEYS])
-      : text,
+    label:
+      Object.hasOwn(PANEL_KEYS, value) &&
+      builtIn.some((option) => option.value === value && option.label === text)
+        ? tr(PANEL_KEYS[value as keyof typeof PANEL_KEYS])
+        : text,
     value,
   }))
 
@@ -116,12 +121,25 @@ const cleaned = { beforeValidate: [cleanText] }
 const NAME_PART_LENGTH = 100
 
 /**
- * The five parts in two rows, the titles offering the built-in ones and then
- * `honorifics`, those the site declared.
+ * Returns a person's name as schema.org/Person's five parts, in two rows of
+ * flat sibling fields that a sign-in library's extra fields can carry, none
+ * required. A title or suffix outside the list offered is left unselected.
  */
 export const nameFields = ({
-  honorifics = [],
-}: { honorifics?: readonly HonorificOption[] } = {}): Field[] => [
+  honorifics = HONORIFIC_PREFIX_OPTIONS,
+  honorificSuffixes = HONORIFIC_SUFFIX_OPTIONS,
+}: {
+  /**
+   * The titles offered, in place of the built-in ones.
+   * @default HONORIFIC_PREFIX_OPTIONS
+   */
+  honorifics?: readonly HonorificOption[]
+  /**
+   * The suffixes offered, in place of the built-in ones.
+   * @default HONORIFIC_SUFFIX_OPTIONS
+   */
+  honorificSuffixes?: readonly HonorificOption[]
+} = {}): Field[] => [
   {
     type: 'row',
     fields: [
@@ -150,7 +168,7 @@ export const nameFields = ({
         name: 'honorificPrefix',
         type: 'select',
         label: tr('payload-fields:honorificPrefix'),
-        options: inPanel(honorificPrefixOptions(honorifics)),
+        options: inPanel(honorifics, HONORIFIC_PREFIX_OPTIONS),
       },
       // The middle name.
       {
@@ -165,7 +183,7 @@ export const nameFields = ({
         name: 'honorificSuffix',
         type: 'select',
         label: tr('payload-fields:honorificSuffix'),
-        options: inPanel(HONORIFIC_SUFFIX_OPTIONS),
+        options: inPanel(honorificSuffixes, HONORIFIC_SUFFIX_OPTIONS),
       },
     ],
   },

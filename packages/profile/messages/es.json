@@ -737,6 +737,7 @@
       "core": {
         "auth": {
           "forgotPassword": "Olvidé mi contraseña",
+          "name": "Nombre tal como se muestra",
           "newPasswordPlaceholder": "Nueva contraseña, al menos 15 caracteres",
           "passwordCompromised": "Esta contraseña es demasiado común o ha aparecido en una filtración de datos. Elija otra contraseña.",
           "resetPassword": "Restablecer contraseña",

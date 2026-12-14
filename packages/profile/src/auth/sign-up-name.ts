@@ -3,7 +3,7 @@
  *
  * The sign-up form collects a given and a family name, either of which may
  * be left blank, and sends no single `name`; `composeName` builds `name`
- * from the two whenever one is saved. Better Auth's `name` is NOT NULL and
+ * from the parts over this fallback. Better Auth's `name` is NOT NULL and
  * is what a person sees for themselves, so a sign-up with neither starts
  * with the local part of its address. Never the whole address: `name` may
  * be shown to others, and the address would leak with it. A provider's

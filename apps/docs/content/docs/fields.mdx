@@ -70,20 +70,24 @@ pnpm payload migrate:create
 
 ## Store a person's name
 
-`nameFields({ honorifics? })` from `./name` adds the five name parts of
-schema.org's Person as sibling fields in two rows, none required:
-`givenName`, `familyName`, `honorificPrefix`, `additionalName` and
-`honorificSuffix`.
+`nameFields({ honorifics?, honorificSuffixes? })` from `./name` adds the
+five name parts of schema.org's Person as sibling fields in two rows, none
+required: `givenName`, `familyName`, `honorificPrefix`, `additionalName`
+and `honorificSuffix`.
 
-- Titles are Mr, Mrs, Ms, Dr, Rev and Prof, then your own `honorifics`
-  (`{ value, label }`). Suffixes are Jr, Sr and PhD.
+- The titles are Mr, Mrs, Ms, Dr, Rev and Prof, and the suffixes Jr, Sr
+  and PhD. `honorifics` and `honorificSuffixes` (`{ value, label }[]`)
+  each replace the built-in list. Spread `HONORIFIC_PREFIX_OPTIONS` or
+  `HONORIFIC_SUFFIX_OPTIONS` in to keep it. A built-in entry is shown in
+  the admin panel's language, any other by its label.
 - Each text part is at most 100 characters. A control character, such as
   a line break, becomes a space, a character that reverses the text
   direction is removed, and the text is stored in Unicode's composed form
   (NFC).
-- `composeName(parts, prefixes?)` writes the full name the parts make.
-- `honorificPrefixOptions`, `HONORIFIC_SUFFIX_OPTIONS` and `honorificLabel`
-  give the same lists to a form.
+- `composeName(parts, prefixes?, suffixes?)` writes the full name the parts
+  make. A code not on its list is left out.
+- `HONORIFIC_PREFIX_OPTIONS`, `HONORIFIC_SUFFIX_OPTIONS` and
+  `honorificLabel` give the same lists to a form.
 
 `./name` imports nothing at run time, so a browser can load it.
 

@@ -97,7 +97,6 @@ const extend = (tiers: typeof TIERS | [] = []) =>
     contact: { defaultCountry: 'US', google: {} },
     currentTermsVersion: () => undefined,
     genders: GENDER_OPTIONS,
-    honorifics: [],
     locales: ['en'],
     tiers,
   } as never)({
