@@ -15,6 +15,7 @@ import {
   PLUGIN_ORDER,
   requirePermissions,
   staffOnlyAuthorship,
+  warnWithoutTransactions,
   withOverride,
 } from '@pravahaone/shared/payload'
 
@@ -114,6 +115,8 @@ export const locationPlugin = definePlugin<LocationOptions>({
     const { onInit } = payloadConfig
     payloadConfig.onInit = async (payload) => {
       await onInit?.(payload)
+      // Marking the main location locks a row, which needs a transaction.
+      await warnWithoutTransactions(payload, 'location')
       const keys = resolved.crypto.encryptionKeys
       if (keys.length === 0) {
         payload.logger.warn(

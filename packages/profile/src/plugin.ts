@@ -5,6 +5,7 @@ import {
   mergeTranslations,
   PLUGIN_ORDER,
   requirePermissions,
+  warnWithoutTransactions,
   withOverride,
 } from '@pravahaone/shared/payload'
 
@@ -90,6 +91,8 @@ export const profilePlugin = definePlugin<ProfileOptions>({
     const { onInit } = payloadConfig
     payloadConfig.onInit = async (payload) => {
       await onInit?.(payload)
+      // Phone codes, address claims and merges lock rows.
+      await warnWithoutTransactions(payload, 'profile')
       for (const warning of bootWarningsOf(resolved)) {
         payload.logger.warn(warning)
       }
