@@ -162,8 +162,9 @@ A tier grants no access. Use roles for that.
 ## Record the terms a member accepted
 
 `currentTermsVersion` returns the terms a member must have accepted: their
-`version` and the id of the published text (`versionId`). The content
-plugin's `publishedTermsVersion` returns both.
+`version`, `null` where the document has none, and the id of the
+published text (`versionId`). The content plugin's `publishedTermsVersion`
+returns both.
 
 An account made by the email sign-up form is stamped with the current
 terms. An account made through Google or Apple is asked by the terms

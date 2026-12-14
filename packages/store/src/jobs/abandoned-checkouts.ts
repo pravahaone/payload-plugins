@@ -84,7 +84,11 @@ const deleteAbandonedCarts = async (
   return docs.length
 }
 
-/** `deleteAbandonedCheckouts` as the site's job runner runs it, once a day. */
+/**
+ * The task that runs `deleteAbandonedCheckouts` once a day in the app's job
+ * runner, also while the plugin is `disabled`: the buyers' details are still
+ * held.
+ */
 export const deleteAbandonedCheckoutsTask: TaskConfig<{
   input: Record<string, never>
   output: { deleted: number }

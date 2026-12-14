@@ -1,5 +1,6 @@
 import type { TaskConfig } from 'payload'
 
+import { storeOptions } from '../options'
 import {
   CAPTURE_HOLD_TASK,
   captureByJob,
@@ -12,10 +13,14 @@ import {
 type OrderInput = { orderId: string }
 type Output = { result: string }
 
+/** A task's output while the plugin is `disabled`, when it does nothing. */
+const DISABLED = { output: { result: 'disabled' } }
+
 /**
  * Charge the hold behind an order nobody has reached, queued at placement
  * for the sixth day. One job per order; the capture is idempotent, so
- * staff fulfilling first and this job never charge twice.
+ * staff fulfilling first and this job never charge twice. Does nothing
+ * while the plugin is `disabled`.
  */
 export const captureHoldTask: TaskConfig<{
   input: OrderInput
@@ -31,15 +36,20 @@ export const captureHoldTask: TaskConfig<{
     key: ({ input }) => `capture:${input.orderId}`,
     supersedes: true,
   },
-  handler: async ({ input, req }) => ({
-    output: { result: await captureByJob(req.payload, input.orderId, req) },
-  }),
+  handler: async ({ input, req }) =>
+    storeOptions(req.payload).disabled
+      ? DISABLED
+      : {
+          output: {
+            result: await captureByJob(req.payload, input.orderId, req),
+          },
+        },
 }
 
 /**
  * Remind staff of an order still pending, queued at placement for the
  * third and fifth days. Reads the order when it runs and says nothing
- * once it has moved on.
+ * once it has moved on, or while the plugin is `disabled`.
  */
 export const remindStaffTask: TaskConfig<{
   input: OrderInput & { day: number }
@@ -52,14 +62,20 @@ export const remindStaffTask: TaskConfig<{
   ],
   outputSchema: [{ name: 'result', type: 'text' }],
   retries: 2,
-  handler: async ({ input, req: { payload } }) => ({
-    output: { result: await remindStaff(payload, input.orderId, input.day) },
-  }),
+  handler: async ({ input, req: { payload } }) =>
+    storeOptions(payload).disabled
+      ? DISABLED
+      : {
+          output: {
+            result: await remindStaff(payload, input.orderId, input.day),
+          },
+        },
 }
 
 /**
- * Cancel an order whose declined hold was not paid again by the
- * deadline, queued when the decline was recorded.
+ * The task that cancels an order whose declined hold was not paid again by
+ * the deadline, queued when the decline was recorded. Does nothing while
+ * the plugin is `disabled`.
  */
 export const lapseOrderTask: TaskConfig<{ input: OrderInput; output: Output }> =
   {
@@ -67,7 +83,8 @@ export const lapseOrderTask: TaskConfig<{ input: OrderInput; output: Output }> =
     inputSchema: [{ name: 'orderId', type: 'text', required: true }],
     outputSchema: [{ name: 'result', type: 'text' }],
     retries: 2,
-    handler: async ({ input, req: { payload } }) => ({
-      output: { result: await lapseOrder(payload, input.orderId) },
-    }),
+    handler: async ({ input, req: { payload } }) =>
+      storeOptions(payload).disabled
+        ? DISABLED
+        : { output: { result: await lapseOrder(payload, input.orderId) } },
   }

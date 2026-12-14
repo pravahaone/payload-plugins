@@ -50,10 +50,16 @@ import type { EcommerceOverride } from './products'
  * the order was charged by, how it was paid as the customer may see it,
  * and how it is fulfilled; the customer's own routes, a guest's by the
  * link's key, show the order, cancel it while pending and pay again after a
- * decline.
+ * decline. When the plugin is `disabled`, a save keeps the order's rules
+ * but charges, refunds and mails nothing.
  */
 export const ordersOverride =
-  ({ places, slugs, weightUnit }: ResolvedStoreOptions): EcommerceOverride =>
+  ({
+    disabled,
+    places,
+    slugs,
+    weightUnit,
+  }: ResolvedStoreOptions): EcommerceOverride =>
   ({ defaultCollection }) => ({
     ...defaultCollection,
     endpoints: [
@@ -95,19 +101,23 @@ export const ordersOverride =
         readyOnlyForPickup,
         settleAtPickup,
         paidBeforeCollected,
-        captureOnFulfillment,
+        ...(disabled ? [] : [captureOnFulfillment]),
         stampFulfilledAt,
-        settleStatusChange,
+        ...(disabled ? [] : [settleStatusChange]),
         ...(places ? [giveBackStock] : []),
       ],
       afterChange: [
         ...(defaultCollection.hooks?.afterChange ?? []),
         closeWhenPaidAtPickup,
         settleReportWhenPaid,
-        mailOnShipped,
-        mailOnReady,
-        mailOnCollected,
-        tellStatusCancellation,
+        ...(disabled
+          ? []
+          : [
+              mailOnShipped,
+              mailOnReady,
+              mailOnCollected,
+              tellStatusCancellation,
+            ]),
       ],
     },
     versions: false,

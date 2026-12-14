@@ -10,6 +10,7 @@
         "password": "Password"
       },
       "consent": {
+        "checkout": "I accept the <terms>terms of use</terms>. I have read the <privacy>privacy policy</privacy>.",
         "signup": "I am at least {age} years old and accept the <terms>terms of use</terms>. I have read the <privacy>privacy policy</privacy>.",
         "signin": "By continuing you state that you are at least {age} years old and accept the <terms>terms of use</terms> and <privacy>privacy policy</privacy>."
       },
@@ -20,22 +21,8 @@
         "backToSignIn": "Back to sign in"
       },
       "oauthErrors": {
-        "noCode": "We didn't receive a response from the sign-in provider. This can happen if the sign-in was cancelled or interrupted.",
-        "providerNotFound": "This sign-in method isn't available right now.",
-        "issuer": "We couldn't verify the sign-in provider's response. Please try again.",
-        "invalidCode": "That sign-in link has expired or already been used. Please try signing in again.",
-        "nonceExpired": "Your sign-in attempt took too long and expired. Please try again.",
-        "userInfo": "We couldn't retrieve your account details from the sign-in provider. Please try again, or use another sign-in method.",
-        "noCallbackUrl": "Something went wrong completing your sign-in. Please try again.",
-        "linkFailed": "This account couldn't be linked. Try another sign-in method, or contact us if this keeps happening.",
-        "emailMismatch": "The email address from your sign-in provider doesn't match the account you're trying to link.",
-        "alreadyLinked": "This account is already linked to a different member.",
-        "emailNotFound": "Your sign-in provider didn't share an email address with us, which we need to find or create your account.",
-        "emailNotVerified": "Your email address hasn't been verified with your sign-in provider yet.",
-        "serverError": "Something went wrong on our end. Please try again shortly.",
         "emailClaimed": "This email address is already on an account here. Sign in the usual way, then connect this sign-in method from your account settings.",
         "twoFactorsNeeded": "This account signs in with its passkey, or with its password and the code from its authenticator app. If it has no password yet, choose \"Forgot password?\" to set one.",
-        "generic": "Something went wrong signing you in. Please try again, or use another sign-in method.",
         "notLinked": "This email address already has an account here, and that account is not connected to this sign-in yet. Sign in the usual way (if you have not confirmed the address, use the link we emailed you first), then connect this sign-in on your account's Security tab."
       },
       "whichAddress": "Which address did I use?",

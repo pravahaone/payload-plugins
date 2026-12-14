@@ -179,6 +179,9 @@ first link makes that customer. A key is 1 to 40 characters and a value 1
 to 500, with no quotes or backslashes, and no square brackets in the key.
 If your account was linked under another pair, name that pair in
 `ownAccount`, or rename the pair on the customer in Stripe's Dashboard.
+With a [`siteMark`](/docs/payment#one-stripe-account-per-site), the first
+link makes the customer with it too, and the feed reads no account linked
+under a customer another site marked.
 
 Each read covers the last `days` (30 by default). It runs every hour,
 asking Stripe to fetch the bank again when Stripe allows it, and after

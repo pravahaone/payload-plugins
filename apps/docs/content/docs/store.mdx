@@ -54,7 +54,7 @@ These plugins are optional:
 - [Profile](/docs/profile): the addresses on a customer's account are their
   saved addresses at checkout.
 - [Messaging](/docs/messaging): emails are sent only after the change they
-  report is saved.
+  report is saved, and again while the mail provider refuses them.
 - `@payloadcms/plugin-seo`: a product carries the `meta` group.
 
 ```ts
@@ -86,6 +86,9 @@ export default buildConfig({
       notify: { orders: () => ['orders@example.com'] },
       currency: 'EUR',
       weightUnit: 'g',
+      shippingRates: [
+        { label: 'Standard post', bands: [{ upTo: 2000, amount: 490 }] },
+      ],
     }),
   ],
 })
@@ -99,6 +102,15 @@ ships in the package.
 pnpm payload generate:types
 pnpm payload migrate:create
 ```
+
+With `disabled: true`, the plugin still adds its collections and the
+ecommerce plugin's, its fields and its four job tasks, so the
+schema stays the same, and none of its behavior: no payment or cart route,
+no admin component and no Stripe event handler. Saving an order then
+charges, refunds and emails nothing, and the hold's tasks do nothing. The
+daily deletion of abandoned checkouts still runs, since the buyers' details
+are still in the database. Stripe's events for the store are acknowledged
+and not recorded.
 
 The full options table is in the
 [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/store#options).
@@ -155,7 +167,7 @@ customer can always read and change their own carts and orders.
 | `manageProducts`      | Products, variants, categories and collections; reads drafts  |
 | `manageInventory`     | The stock counts and nothing else of a product; reads drafts  |
 | `manageOrders`        | Reads, fulfills and settles orders                            |
-| `manageStoreSettings` | Settings, coupons and anyone's carts                          |
+| `manageStoreSettings` | Coupons and anyone's carts                                    |
 
 `notify.orders` names the email addresses told of an order to fulfill, a
 hold to charge, a card payment that does not match its order, and a
@@ -305,15 +317,54 @@ keeps the sold count when it is saved, unless staff typed a new count.
 
 ## Set shipping, tax and discounts
 
-The `store-settings` global holds the store's rules. Only
-`manageStoreSettings` can change it.
+Shipping, tax and the discounts by order size are the plugin's options, in
+your config, not settings in the admin panel: a wrong rate would charge
+every customer the wrong amount, so a change to them is a deploy.
 
-| Field           | What it holds                                                                                                                   |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `volumeTiers`   | A subtotal `threshold` and a `percent`. The highest tier reached applies to the whole order.                                    |
-| `shippingRates` | A `label` in each language, the `countries` covered (none means everywhere else), weight `bands` of an `upTo` and an `amount`, and an optional `freeAbove` subtotal. |
-| `pricesIncludeTax` | Whether your prices already hold the tax. Off: tax is added. On: tax is taken out of the prices for the tax line.          |
-| `taxRates`      | A `country`, an optional `region`, an optional `taxClass`, and a `percent`.                                                     |
+| Option             | What it holds                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `shippingRates`    | Each a `label`, the `countries` covered (none means everywhere else), weight `bands` of an `upTo` and an `amount`, and an optional `freeAbove` subtotal. Default none: nothing ships. |
+| `volumeTiers`      | A subtotal `threshold` above 0 and a `percent` from 0 to 100, thresholds rising from one tier to the next. The highest tier reached applies to the whole order. Default none. |
+| `pricesIncludeTax` | Whether your prices already hold the tax. Off, the default: tax is added. On: tax is taken out of the prices for the tax line.  |
+| `taxRates`         | A two-letter `country` code, an optional `region` (the code of a state or province of it, such as `IL`), an optional `taxClass`, and a `percent` from 0 to 100. One rate at most for each country, region and tax class. Default none. |
+
+A shipping rate's `label` is what the customer reads: a string, or a
+record by locale (`{ en: 'Standard post', es: 'Correo ordinario' }`), shown
+in the customer's locale, else your default locale, where it must not be
+empty. A country is in one rate at most, and one rate at most names no
+countries. A rate has at least one band; each band's `upTo` is at least 1
+and above the one before.
+
+```ts
+storePlugin({
+  // ...access, notify and the rest
+  shippingRates: [
+    {
+      label: { en: 'Standard post', es: 'Correo ordinario' },
+      countries: ['US'],
+      freeAbove: 20000,
+      bands: [
+        { upTo: 500, amount: 400 },
+        { upTo: 2000, amount: 900 },
+      ],
+    },
+    { label: 'International', bands: [{ upTo: 1000, amount: 2500 }] },
+  ],
+  pricesIncludeTax: false,
+  taxRates: [
+    { country: 'US', region: 'IL', percent: 10.25 },
+    { country: 'US', region: 'IL', taxClass: 'reduced', percent: 1 },
+  ],
+  volumeTiers: [
+    { threshold: 10000, percent: 5 },
+    { threshold: 25000, percent: 10 },
+  ],
+})
+```
+
+A row that breaks one of these rules stops the start with a message that
+names the option and the row, such as
+`store: volumeTiers[1].threshold must be above volumeTiers[0].threshold, 10000, not 5000.`
 
 Weights and bands are whole numbers in `weightUnit`. Amounts are whole
 numbers in the smallest unit of `currency`, so `400` is 4.00.
@@ -341,9 +392,28 @@ taxed as its product is. With `pricesIncludeTax` on, the order's
 shipping is not charged.
 
 `priceCart` in `/lib` is the arithmetic. In `/server`, `quoteCart` prices a
-real cart, `readStoreRules` reads the settings, `resolveCoupon` finds a
+real cart, `readStoreRules` reads the rules from the options, `resolveCoupon` finds a
 code, and `resolveFulfillment` turns the customer's choice into a
 destination.
+
+### Upgrade from a version that kept them in the panel
+
+Before this version, the shipping rates, `volumeTiers`, `pricesIncludeTax`
+and `taxRates` were fields of a `store-settings` global, which is gone.
+Before you deploy the new version, run this `SELECT` on your database and
+copy what it prints into `storePlugin()`; once the new version runs, those
+rows are not read. It prints each shipping rate's label in every locale:
+
+```sql
+'''+select+'''
+```
+
+Then make the migration (`pnpm payload migrate:create`). It drops the
+global's tables and types:
+
+```sql
+'''+drop+'''
+```
 
 ### Offer a coupon
 
@@ -407,12 +477,14 @@ Pass `currentTermsVersion` to have every order accepted under your
 published terms of use. The content plugin's `publishedTermsVersion`
 answers it. It is read when a payment starts, by card or at pickup.
 
-- While it answers a version, the endpoints that start a payment refuse a
-  request without `acceptedTerms: true` (`store.refusals.termsNeeded`).
+- While it answers the published terms, with a `version` or without one,
+  the endpoints that start a payment refuse a request without
+  `acceptedTerms: true` (`store.refusals.termsNeeded`).
   Your checkout shows a terms tick and sends it.
 - The transaction, then the order, records `termsAcceptedVersion`,
   `termsAcceptedVersionId` (the published version's id) and
-  `termsAcceptedAt`. These are the server's: a version the request sends is
+  `termsAcceptedAt`. `termsAcceptedVersion` is empty where the document
+  has no `version`. These are the server's: a version the request sends is
   ignored, and staff can read them but not change them.
 - While it answers `null`, or without the option, nothing is asked or
   recorded. Publishing a terms document turns the tick on.
@@ -541,8 +613,8 @@ refuses anything but a pickup. Its `confirm-order` writes the order with
 the payment `due`, and no hold or jobs. The quote says whether it is
 offered for the cart.
 
-The customer is emailed the payment instructions, from the payment plugin's
-`payment-instructions` global, and staff are told the order is unpaid.
+The customer is emailed the ways to pay offered for orders, from the
+payment plugin's `waysToPay` option, and staff are told the order is unpaid.
 Payments are recorded in the order's `payment.entries`, by staff at the
 counter or from the payments inbox for money sent ahead. Once they cover the
 total, the order is `paid`. Until then it cannot be marked collected. The
@@ -588,7 +660,7 @@ or is renamed. Without `revalidate`, nothing is purged.
 
 ## What it installs
 
-| Collection or global  | Whose                                         |
+| Collection            | Whose                                         |
 | --------------------- | --------------------------------------------- |
 | `products`            | Ecommerce plugin, shaped by the store         |
 | `variants`            | Ecommerce plugin, shaped by the store         |
@@ -600,7 +672,6 @@ or is renamed. Without `revalidate`, nothing is purged.
 | `categories`          | The store                                     |
 | `product-collections` | The store                                     |
 | `coupons`             | The store                                     |
-| `store-settings`      | The store (global)                            |
 | `exports`, `imports`  | Import-export plugin, where you add it; staff only |
 
 The ecommerce plugin's `addresses` collection is turned off

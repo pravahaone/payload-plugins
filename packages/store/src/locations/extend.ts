@@ -70,14 +70,18 @@ const revalidatePickupAfterDelete: CollectionAfterDeleteHook<StoreLocation> = ({
 }
 
 /**
- * What the store needs of a location: whether orders can be collected
- * there. A pickup point is the same place as everything else, so the flag
- * lives on the location rather than in a store-only list; it gates the
- * pickers of the per-location stock rows and an order's `pickupLocation`,
- * so stock is never recorded for a place that cannot hand out an order,
- * and the checkout is rebuilt when the set of pickup points changes.
+ * Adds the `offersPickup` checkbox to the location plugin's `locations`:
+ * whether orders can be collected there. It limits the choices of the stock
+ * per location and of an order's `pickupLocation`, so stock is never
+ * recorded where an order cannot be handed out, and the checkout is
+ * revalidated when the set of pickup locations changes. With `hooks: false`,
+ * for a disabled plugin, it adds the checkbox alone. Throws when the app has
+ * no `locations` collection.
  */
-export const locationsStore = (config: Config): Config => {
+export const locationsStore = (
+  config: Config,
+  { hooks = true }: { hooks?: boolean } = {},
+): Config => {
   if (!config.collections?.some(({ slug }) => slug === LOCATIONS_SLUG)) {
     throw new Error(
       `store: no collection with slug "${LOCATIONS_SLUG}"; list locationPlugin() before this one.`,
@@ -98,17 +102,19 @@ export const locationsStore = (config: Config): Config => {
               },
             },
           ],
-          hooks: {
-            ...collection.hooks,
-            afterChange: [
-              ...(collection.hooks?.afterChange ?? []),
-              revalidatePickupAfterChange,
-            ],
-            afterDelete: [
-              ...(collection.hooks?.afterDelete ?? []),
-              revalidatePickupAfterDelete,
-            ],
-          },
+          hooks: hooks
+            ? {
+                ...collection.hooks,
+                afterChange: [
+                  ...(collection.hooks?.afterChange ?? []),
+                  revalidatePickupAfterChange,
+                ],
+                afterDelete: [
+                  ...(collection.hooks?.afterDelete ?? []),
+                  revalidatePickupAfterDelete,
+                ],
+              }
+            : collection.hooks,
         }
       : collection,
   )

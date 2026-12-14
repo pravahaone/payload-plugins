@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
+import { publishedTermsVersion } from '@pravahaone/payload-content'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
 import {
   allocateIncomingPayment,
@@ -470,6 +471,75 @@ describe('an order paid when collected', () => {
       })
     } finally {
       options.currentTermsVersion = () => Promise.resolve(null)
+    }
+  })
+
+  it('needs the terms tick for published terms without a version label, and records the published version', async () => {
+    const terms = (await payload.create({
+      collection: 'legal-documents',
+      data: {
+        _status: 'published',
+        body: {
+          root: {
+            children: [
+              {
+                children: [
+                  { format: 0, text: 'The terms.', type: 'text', version: 1 },
+                ],
+                direction: null,
+                format: '',
+                indent: 0,
+                type: 'paragraph',
+                version: 1,
+              },
+            ],
+            direction: null,
+            format: '',
+            indent: 0,
+            type: 'root',
+            version: 1,
+          },
+        },
+        effectiveDate: new Date().toISOString(),
+        slug: `unlabeled-terms-${Date.now()}`,
+        title: 'Terms',
+        type: 'terms',
+      } as never,
+      overrideAccess: true,
+    })) as { id: number | string }
+    // A label the site's own collection does not require, or a row written
+    // around the admin panel.
+    await payload.db.updateOne({
+      collection: 'legal-documents',
+      data: { version: null },
+      id: terms.id,
+    })
+    const options = storeOptions(payload)
+    options.currentTermsVersion = publishedTermsVersion
+    try {
+      const customer = await createUser(['member'])
+      await expect(place(customer)).rejects.toMatchObject({
+        data: { refusal: { key: 'store.refusals.termsNeeded' } },
+        status: 400,
+      })
+      const { order } = await place(customer, undefined, {
+        acceptedTerms: true,
+      })
+      const { docs } = await payload.findVersions({
+        collection: 'legal-documents',
+        overrideAccess: true,
+        where: { parent: { equals: terms.id } },
+      })
+      expect(order.termsAcceptedVersion ?? null).toBeNull()
+      expect(order.termsAcceptedVersionId).toBe(String(docs[0]?.id))
+      expect(order.termsAcceptedAt).toBeTruthy()
+    } finally {
+      options.currentTermsVersion = () => Promise.resolve(null)
+      await payload.delete({
+        collection: 'legal-documents',
+        id: terms.id,
+        overrideAccess: true,
+      })
     }
   })
 

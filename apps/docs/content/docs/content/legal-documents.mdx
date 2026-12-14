@@ -35,7 +35,8 @@ that records which text a person agreed to:
 
 - `publishedTermsVersion(payload)` returns the published terms document's
   `version` and `versionId`, the id of its published version in Payload's
-  versions, or `null`. An account plugin uses it to ask members to accept
+  versions, or `null`. A published document whose `version` is empty
+  returns its `versionId` with `version: null`. An account plugin uses it to ask members to accept
   the terms again when they change, and to record the exact text.
 - `publishedPrivacyVersion(payload)` returns the published privacy
   policy's `version`, or `null`. A newsletter subscription records it.

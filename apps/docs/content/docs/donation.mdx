@@ -14,7 +14,7 @@ Checkout or entered by staff. Donors can donate with or without an account.
 - A receipt emailed for each donation
 - The data for a receipt PDF and an annual tax letter, each with a code anyone can verify
 - Refunds and disputes recorded on the donation
-- Ways to give besides paying online, edited in the admin panel
+- Other ways to donate besides paying online, set in your config
 
 ## Installation
 
@@ -294,16 +294,70 @@ A donation taken in person beside another plugin's payment is recorded
 through the payment plugin's gift recorder. Its receipt waits until staff
 send it.
 
-## Publish the ways to give
+## List the other ways to donate
 
-The plugin adds these fields to the payment plugin's `payment-instructions`
-global:
+Three options of the plugin say how else a donor can donate, after the payment
+plugin's [ways to pay](/docs/payment#list-the-ways-to-pay-outside-stripe)
+that are offered for donations. They are options in `payload.config.ts`,
+not settings in the admin panel, because a wrong link or name sends a
+donation to the wrong place without anyone seeing it. A change is a deploy,
+and is seen in review.
 
-| Field                | What it is                                                                                                                                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `givingIntroduction` | A few words of your own, per language                                                                                                                                 |
-| `givingWays`         | Ways to give besides a payment: `employer-matching`, `giving-platform`, `securities` or `bequest`, each with a name, link or contact as fits, and a note per language |
-| `paypalByLocation`   | A PayPal link per location. Only with the location plugin                                                                                                             |
+```ts
+donationPlugin({
+  // ...
+  waysToDonate: [
+    { kind: 'employer-matching', name: 'Benevity' },
+    {
+      kind: 'giving-platform',
+      link: 'https://www.paypal.com/fundraiser/charity/0000000',
+      name: 'PayPal Giving Fund',
+    },
+    { contact: 'treasurer@example.org', kind: 'securities' },
+    { kind: 'donor-advised-fund' },
+  ],
+  waysToDonateIntroduction: {
+    en: 'Thank you for your support.',
+    es: 'Gracias por su apoyo.',
+  },
+  paypalByLocation: [{ location: 'eastside', link: 'https://www.paypal.com/donate/?hosted_button_id=EAST' }],
+})
+```
+
+| Name                       | What it is                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `waysToDonate`             | The other ways to donate, in the order the page shows them. Each a `kind`, the fields that fit it, and a `note`                       |
+| `waysToDonateIntroduction` | A few words of your own above them                                                                                                    |
+| `paypalByLocation`         | A location's own PayPal link, shown in place of the PayPal row's when a donor donates to that location. Only with the location plugin |
+
+| Kind                 | Fields                                           | What the donor reads                                                                                          |
+| -------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `employer-matching`  | `name` of the matching program, `link`           | That their employer may match the donation, and where you are listed                                          |
+| `giving-platform`    | `name` and `link`, both required                 | To donate through the platform, which is the charity of record and sends the tax receipt                      |
+| `securities`         | `contact`                                        | To ask before donating stock or other securities                                                              |
+| `bequest`            | `contact`                                        | To ask about remembering you in their will                                                                    |
+| `donor-advised-fund` | The sponsor's `name` and a `link`, both optional | To recommend a grant from their fund, at the sponsor where named, to your legal entity by its name and tax ID |
+
+A giving platform's `name` is the platform's, such as Benevity or PayPal
+Giving Fund: the plugin names none of its own. A donor-advised-fund row with
+neither a name nor a link covers every sponsor. Its sentence names the legal
+entity behind the location the donor chose, without the tax ID where the
+entity has none on file; where there is no entity, the row is not shown.
+
+`note` and `waysToDonateIntroduction` are a string, or a record by locale
+read in the reader's language, then the language it falls back to, then
+your default locale. A link starts with `https://`. `paypalByLocation` names
+a location by its slug, since a config cannot hold a document's id. A slug
+no location has is logged once, when the list is first read, and its row is
+skipped. Each row is checked at start-up, and a bad one stops the app with a
+message that names it: an unknown kind, a giving platform with no name or
+no link, a link that is not `https://`, a PayPal row with no location, or
+`paypalByLocation` where your app has no locations.
+
+These were fields of the payment plugin's `payment-instructions` global
+before. The `SELECT` that prints them for your config, and the SQL that
+drops the global, are in
+[Upgrade from a version that kept them in the panel](/docs/payment#upgrade-from-a-version-that-kept-them-in-the-panel).
 
 `GET /api/donations/ways-to-donate?locale=&for=<location slug>` returns all
 of it to anyone. It adds the payment methods offered for donations, the
@@ -453,7 +507,6 @@ so and link to the donations page.
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `donations`                   | One document per donation, with versions. Donors read their own, not their versions. `readDonations` reads all. `manageDonations` writes. |
 | `recurring-donations`         | Each recurring donation's Stripe state, written by the webhook. Same access as `donations`.                            |
-| `payment-instructions` fields | `givingIntroduction`, `givingWays` and, with locations, `paypalByLocation`.                                            |
 | Endpoints                     | Listed under [Endpoints](#endpoints).                                                                                  |
 | Stripe events                 | On the payment plugin's webhook route, listed under [Subscribe to the Stripe events](#subscribe-to-the-stripe-events). |
 | Payment registrations         | A refund registration, a payments inbox target and a gift recorder.                                                    |

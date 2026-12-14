@@ -1,6 +1,6 @@
 ---
 title: "Payment"
-description: "Payment plugin for Payload: a Stripe adapter, one customer per account, one webhook route, a payments inbox and payment instructions"
+description: "Payment plugin for Payload: a Stripe adapter, one customer per account, one webhook route, a payments inbox and the ways to pay outside Stripe"
 ---
 
 The payment plugin holds what the plugins that take money share. Donation,
@@ -14,15 +14,15 @@ payments inbox, where staff say what each payment was for.
 - A Stripe adapter your app configures with its keys
 - One Stripe customer per account, kept on your auth collection
 - One webhook route that every plugin adds its Stripe events to
-- Payment instructions for paying outside Stripe, edited in a global and
-  shown in every language
+- The ways to pay outside Stripe, set in your config and shown in every
+  language
 - A payments inbox, filled from bank exports, a bank feed and members'
   reports, and allocated by staff
 - Refunds and disputes read from Stripe and marked on the records they paid
   for
 
-This page covers setting up the plugin, connecting Stripe and publishing
-payment instructions. The other pages cover:
+This page covers setting up the plugin, connecting Stripe and listing the
+ways to pay outside it. The other pages cover:
 
 - [Payments inbox](/docs/payment/inbox): read a bank export or a bank feed,
   allocate a payment, let members report a payment they sent
@@ -74,8 +74,8 @@ export default buildConfig({
 
 `access` is the only required option:
 
-- `managePaymentInstructions` decides who edits the payment instructions and links
-  the organization's bank account.
+- `managePaymentInstructions` decides who links the organization's bank
+  account to the payments inbox.
 - `reconcilePayments` decides who works the payments inbox.
 
 The plugin reads nothing from the environment. The variable names above
@@ -85,9 +85,8 @@ route is not mounted. Stripe sees the integration named as this package.
 Pass `appInfo` to `stripeAdapter` to name your own. Every option is in the
 [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/payment#options).
 
-The plugin needs your auth collection (`slugs.users`, default `users`) and
-your upload collection (`slugs.media`, default `media`), and stops at
-start-up without them. It sets its own place in Payload's plugin order,
+The plugin needs your auth collection (`slugs.users`, default `users`), and
+stops at start-up without it. It sets its own place in Payload's plugin order,
 before every plugin that charges, so the order of the `plugins` list does
 not matter. [Donation](/docs/donation), [reservation](/docs/reservation)
 and [store](/docs/store) need it and stop at start-up without it. Its mail
@@ -134,6 +133,24 @@ The route checks every event's signature against `webhookSecret`:
 
 Two plugins may handle the same event, and each handler runs.
 
+### One Stripe account per site
+
+Stripe sends every event on an account to every webhook endpoint on it.
+Two sites on one account would each record the other's payments, and mail
+the other's receipts. Give each site its own Stripe account.
+
+To share one account, give every site that shares it its own mark, set
+before its first payment: `siteMark` on `stripeAdapter`, a metadata pair
+such as `{ key: 'site', value: 'events' }`. The key is 1 to 40 characters
+with no brackets, quotes or backslashes, and the value 1 to 500 with no
+quotes or backslashes. Every Checkout session, payment and subscription the
+plugins make carries the pair, and their webhooks leave alone an object
+whose key has another value. An object without the key is taken as the
+site's own, as one made before the mark was set is. So a system that
+writes no mark must not share the account while both are live. Choose a
+key no plugin writes (`paymentType`, `location` and the like), and keep the
+pair once set: a monthly gift carries it for as long as it runs.
+
 Stripe decides what a payer can pay with. It offers the payment methods
 enabled in your Stripe Dashboard for each session's mode, currency and
 amount. A flow that holds an amount to capture later uses a card, since
@@ -168,35 +185,68 @@ Stripe keeps the past payments as its own records. Deleting an account
 deletes its payment reports, its payer pairings and its Stripe customer
 the same way.
 
-## Publish payment instructions
+## List the ways to pay outside Stripe
 
-The `payment-instructions` global holds one row for each way your
-organization takes money outside Stripe: `cash`, `check`,
-`bank-transfer`, `zelle`, `paypal` or `other`. Zelle is a bank-to-bank
-transfer in the United States. Each method has one row at most, except
-`other`. A method with no row is not offered.
+The `waysToPay` option holds one row for each way your organization takes
+money outside Stripe: `cash`, `check`, `bank-transfer`, `zelle`, `paypal`
+or `other`. Zelle is a bank-to-bank transfer in the United States. Each
+method has one row at most, except `other`. A method with no row is not
+offered, and pages show the rows in the order you list them.
+
+These are options in `payload.config.ts`, not settings in the admin panel,
+because a wrong value sends money to the wrong place without anyone seeing
+it. A change is a deploy, and is seen in review.
+
+```ts
+paymentPlugin({
+  // ...
+  waysToPay: [
+    { method: 'check', payee: 'Example Organization', mailTo: '1 Main Street\nEastfield, OH 43004' },
+    {
+      handle: 'pay@example.org',
+      method: 'zelle',
+      qr: '/zelle-code.png',
+      note: { en: 'No fees.', es: 'Sin comisiones.' },
+    },
+    { link: 'https://www.paypal.com/donate/?hosted_button_id=EXAMPLE', method: 'paypal', offeredFor: ['donations'] },
+    { method: 'bank-transfer', contact: 'treasurer@example.org' },
+  ],
+})
+```
 
 Each row has the fields that fit its method:
 
-| Method          | Fields                                                                      |
-| --------------- | --------------------------------------------------------------------------- |
-| `check`         | Payee and mailing address                                                   |
-| `zelle`         | Zelle address, recipient name and QR code. An address or a code is required |
-| `paypal`        | PayPal link (required)                                                      |
-| `bank-transfer` | Bank details                                                                |
-| `cash`          | Where cash is taken                                                         |
-| `other`         | Its name (required)                                                         |
+| Method          | Fields                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| `check`         | `payee` and `mailTo`, one line of the address per line                                          |
+| `zelle`         | `handle`, `recipientName` and `qr`. A handle or a code is required                              |
+| `paypal`        | `link` (required) and `qr`                                                                      |
+| `bank-transfer` | `bankDetails` (`on-request`, the default, or `published`), `contact`, and the account's numbers |
+| `cash`          | `where` cash is taken                                                                           |
+| `other`         | `name` (required), `link` and `qr`                                                              |
 
-Every row can have a short note per language, and can say what it is
-offered for: donations, bookings or orders. A row that names none is
-offered for all.
+Every row can have a short `note`, and `offeredFor`: `donations`,
+`bookings` or `orders`. A row that names none is offered for all. `name`,
+`where` and `note` are your own words: a string, or a record by locale,
+read in the reader's language, then the language it falls back to, then
+your default locale. `qr` is the URL or the site path of an image your
+site serves, such as a file in `public/`. A link starts with `https://`.
+
+A bank transfer's `accountName`, `bankName`, `routingNumber`,
+`accountNumber` and `swift` are sent only with `bankDetails: 'published'`.
+With `on-request`, the plugin drops them at start-up and the page says to
+ask for them.
+
+Each row is checked at start-up, and a bad one stops the app with a message
+that names it: an unknown method or purpose, a second row for a named
+method, a link that is not `https://`, a Zelle row with neither a handle nor
+a code, a PayPal row with no link, or an `other` row with no name in your
+default locale.
 
 The plugin writes the sentences around these values in every language it
-ships, so an address is never translated. Anyone can read the global.
-`managePaymentInstructions` edits it, and the global keeps its
-[versions](https://payloadcms.com/docs/versions/overview).
+ships, so an address is never translated.
 
-To show the payment instructions:
+To show the ways to pay:
 
 - A page reads the rows, as sentences in its language, from
   `GET /api/payment-instructions?locale=&for=`, where `for` is `donations`,
@@ -214,6 +264,152 @@ option, `(payload, req?) => Promise<{ name?, addressLines? } | null>`.
 Without it, or when it fails, only what the row says is printed. The
 [location](/docs/location) plugin's `organizationIdentity` fits it.
 
+### Upgrade from a version that kept them in the panel
+
+Before this version, the ways to pay were the rows of a
+`payment-instructions` global, which also held the donation plugin's ways
+to donate, its introduction and its PayPal links by location. The global
+is gone. Run this `SELECT` first and copy what it prints into
+`payload.config.ts`: `waysToPay` into `paymentPlugin`, the others into
+`donationPlugin`. A bank account's numbers are printed only where they
+were published.
+
+```sql
+-- Run first, and copy each part into payload.config.ts: `waysToPay` into
+-- paymentPlugin({ ... }), the others into donationPlugin({ ... }).
+-- Bank account numbers are printed only where they were published; a row
+-- with them on request keeps none in the config. A code to scan is printed
+-- as the path the site serves its upload at; copy the file into public/
+-- and give that path instead if the media document is to go.
+SELECT json_build_object(
+  'waysToPay', coalesce((
+    SELECT json_agg(json_strip_nulls(json_build_object(
+      'method', m.method,
+      'offeredFor', (
+        SELECT json_agg(o.value ORDER BY o."order")
+        FROM payment_instructions_methods_offered_for o
+        WHERE o.parent_id = m.id
+      ),
+      'payee', nullif(trim(m.payee), ''),
+      'mailTo', nullif(trim(m.mail_to), ''),
+      'handle', nullif(trim(m.handle), ''),
+      'recipientName', nullif(trim(m.recipient_name), ''),
+      'link', nullif(trim(m.link), ''),
+      'qr', (
+        SELECT coalesce(md.url, '/api/media/file/' || md.filename)
+        FROM media md WHERE md.id = m.qr_id
+      ),
+      'bankDetails', CASE WHEN m.method = 'bank-transfer' THEN m.bank_details END,
+      'contact', nullif(trim(m.contact), ''),
+      'accountName', CASE WHEN m.bank_details = 'published' THEN nullif(trim(m.account_name), '') END,
+      'bankName', CASE WHEN m.bank_details = 'published' THEN nullif(trim(m.bank_name), '') END,
+      'routingNumber', CASE WHEN m.bank_details = 'published' THEN nullif(trim(m.routing_number), '') END,
+      'accountNumber', CASE WHEN m.bank_details = 'published' THEN nullif(trim(m.account_number), '') END,
+      'swift', CASE WHEN m.bank_details = 'published' THEN nullif(trim(m.swift), '') END,
+      'name', (
+        SELECT json_object_agg(l._locale, l.name ORDER BY l._locale)
+        FROM payment_instructions_methods_locales l
+        WHERE l._parent_id = m.id AND nullif(trim(l.name), '') IS NOT NULL
+      ),
+      'where', (
+        SELECT json_object_agg(l._locale, l."where" ORDER BY l._locale)
+        FROM payment_instructions_methods_locales l
+        WHERE l._parent_id = m.id AND nullif(trim(l."where"), '') IS NOT NULL
+      ),
+      'note', (
+        SELECT json_object_agg(l._locale, l.note ORDER BY l._locale)
+        FROM payment_instructions_methods_locales l
+        WHERE l._parent_id = m.id AND nullif(trim(l.note), '') IS NOT NULL
+      )
+    )) ORDER BY m._order)
+    FROM payment_instructions_methods m
+    WHERE m._parent_id = p.id
+  ), '[]'::json),
+  'waysToDonate', coalesce((
+    SELECT json_agg(json_strip_nulls(json_build_object(
+      'kind', g.kind,
+      -- A giving platform with no name was shown as PayPal Giving Fund;
+      -- the option needs the name the page showed.
+      'name', CASE WHEN g.kind = 'giving-platform'
+        THEN coalesce(nullif(trim(g.name), ''), 'PayPal Giving Fund')
+        ELSE nullif(trim(g.name), '') END,
+      'link', nullif(trim(g.link), ''),
+      'contact', nullif(trim(g.contact), ''),
+      'note', (
+        SELECT json_object_agg(l._locale, l.note ORDER BY l._locale)
+        FROM payment_instructions_giving_ways_locales l
+        WHERE l._parent_id = g.id AND nullif(trim(l.note), '') IS NOT NULL
+      )
+    )) ORDER BY g._order)
+    FROM payment_instructions_giving_ways g
+    WHERE g._parent_id = p.id
+  ), '[]'::json),
+  'waysToDonateIntroduction', (
+    SELECT json_object_agg(l._locale, l.giving_introduction ORDER BY l._locale)
+    FROM payment_instructions_locales l
+    WHERE l._parent_id = p.id
+      AND nullif(trim(l.giving_introduction), '') IS NOT NULL
+  ),
+  -- The covered fee's rates, where the columns are still there (the
+  -- donation plugin's `processingFee` option): false where it was not
+  -- offered.
+  'processingFee', CASE WHEN to_jsonb(p) ? 'processing_fee_offered' THEN
+    CASE WHEN (to_jsonb(p) ->> 'processing_fee_offered')::boolean IS FALSE
+      THEN 'false'::jsonb
+      ELSE jsonb_build_object(
+        'percent', to_jsonb(p) -> 'processing_fee_percent',
+        'fixed', to_jsonb(p) -> 'processing_fee_fixed',
+        'recurringPercent', to_jsonb(p) -> 'processing_fee_recurring_percent'
+      ) END END,
+  'paypalByLocation', coalesce((
+    SELECT json_agg(json_build_object('location', loc.slug, 'link', pl.link)
+      ORDER BY pl._order)
+    FROM payment_instructions_paypal_links pl
+    JOIN locations loc ON loc.id = pl.location_id
+    WHERE pl._parent_id = p.id
+  ), '[]'::json)
+) AS options
+FROM payment_instructions p;
+```
+
+Then, once the new config is deployed, drop the global's tables and types.
+`payload migrate:create` writes the same drops.
+
+```sql
+-- Then, once the options are in the config and deployed:
+BEGIN;
+DELETE FROM payload_locked_documents WHERE global_slug = 'payment-instructions';
+DROP TABLE IF EXISTS
+  payment_instructions_methods_offered_for,
+  payment_instructions_methods_locales,
+  payment_instructions_methods,
+  payment_instructions_giving_ways_locales,
+  payment_instructions_giving_ways,
+  payment_instructions_paypal_links,
+  payment_instructions_locales,
+  payment_instructions_rels,
+  payment_instructions,
+  _payment_instructions_v_version_methods_offered_for,
+  _payment_instructions_v_version_methods_locales,
+  _payment_instructions_v_version_methods,
+  _payment_instructions_v_version_giving_ways_locales,
+  _payment_instructions_v_version_giving_ways,
+  _payment_instructions_paypal_links_v,
+  _payment_instructions_v_locales,
+  _payment_instructions_v_rels,
+  _payment_instructions_v;
+DROP TYPE IF EXISTS
+  enum_payment_instructions_methods_offered_for,
+  enum_payment_instructions_methods_method,
+  enum_payment_instructions_methods_bank_details,
+  enum_payment_instructions_giving_ways_kind,
+  enum__payment_instructions_v_version_methods_offered_for,
+  enum__payment_instructions_v_version_methods_method,
+  enum__payment_instructions_v_version_methods_bank_details,
+  enum__payment_instructions_v_version_giving_ways_kind;
+COMMIT;
+```
+
 ## What it installs
 
 | Installed                     | Detail                                                                         |
@@ -221,7 +417,6 @@ Without it, or when it fails, only what the row says is printed. The
 | `incoming-payments`           | The payments inbox, worked by `reconcilePayments`. No versions.                |
 | `payer-pairings`              | What the inbox remembers of a payer                                            |
 | `payment-reports`             | Members' reported Zelle and check payments                                     |
-| `payment-instructions` global | The payment instructions. Anyone can read it                                   |
 | `stripeCustomerId`            | A unique field on the auth collection, read by `reconcilePayments`             |
 | Webhook route                 | `POST /api/payment/webhooks/stripe`, with an adapter                           |
 | Endpoints                     | `GET /api/payment-instructions`, and the inbox, report and bank feed endpoints |
@@ -236,7 +431,7 @@ plugin does. The slug cannot change.
 
 With `disabled: true`, the plugin adds only what shapes the database, so the
 schema and its migrations stay the same, as Payload's plugin template does:
-the collections, the global, the `stripeCustomerId` field, the translations
+the collections, the `stripeCustomerId` field, the translations
 and the jobs' tasks, whose names are values in Payload's jobs table. The bank
 feed's tasks then find no feed and do nothing. It adds no webhook route,
 endpoint, command or start-up check, hides the inbox's and the reports' action
@@ -251,7 +446,7 @@ required member would otherwise stop the delete.
 | `@pravahaone/payload-payment`                              | server  | The plugin, `registerRefunds`, the inbox, the reports, the bank profiles, `wholeAmount`, `chargeableAmount`, `currencyOptions` |
 | `/stripe`                                                  | server  | The Stripe adapter, the account's Stripe customer, the webhooks, `STRIPE_API_VERSION`, `stripeBankFeed`. Needs `stripe` installed |
 | `/lib`                                                     | either  | Payment methods, purposes, `CURRENCY_CODES`, `formatAmount`, `minorUnitsOf`, `chargeStepOf`, `stripeMinimumOf`                   |
-| `/types`                                                   | either  | `IncomingPayment`, `PayerPairing`, `PaymentReport`, `PaymentInstructions`, `User`                                                |
+| `/types`                                                   | either  | `IncomingPayment`, `PayerPairing`, `PaymentReport`, `User`                                                                       |
 | `/client`                                                  | browser | Admin components: `AllocatePanel`, `ReadBankExport`, `BankFeedMenu`, `BankFeedNotice`, `AmountCell`, `ReportPanel`               |
 | `/api`                                                     | browser | `paymentInstructions`, `reportPayment`, `withdrawPaymentReport`, `paymentReport`, `openPaymentReports`                           |
 | `/client/react`                                            | browser | `usePaymentInstructions`, `usePaymentReport`, `useOpenPaymentReports`                                                            |

@@ -1,5 +1,11 @@
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
-import { definePlugin, type CollectionConfig, type Config } from 'payload'
+import {
+  definePlugin,
+  type CollectionConfig,
+  type Config,
+  type Field,
+} from 'payload'
+import { fieldHasSubFields } from 'payload/shared'
 
 import {
   PAYMENT_PLUGIN_SLUG,
@@ -58,7 +64,16 @@ import { pickupAdapter } from './payments/pickup'
 import { storeStripeAdapter } from './payments/stripe'
 import { STORE_STRIPE_WEBHOOKS, storeRefunds } from './payments/webhooks'
 import { STORE_PERMISSIONS } from './roles'
-import { LOCATIONS_SLUG } from './slugs'
+import {
+  CARTS_SLUG,
+  LOCATIONS_SLUG,
+  ORDERS_SLUG,
+  PRODUCTS_SLUG,
+  TRANSACTIONS_SLUG,
+  VARIANT_OPTIONS_SLUG,
+  VARIANT_TYPES_SLUG,
+  VARIANTS_SLUG,
+} from './slugs'
 import { translations } from './translations'
 import { usersStore } from './users/extend'
 
@@ -96,12 +111,6 @@ export const storePlugin = definePlugin<StoreOptions>({
   slug: STORE_PLUGIN_SLUG,
   order: PLUGIN_ORDER.onPlaces,
   plugin: async ({ config: payloadConfig, options, plugins }) => {
-    // A row lock refuses where no transaction opens; said at boot.
-    const { onInit: earlier } = payloadConfig
-    payloadConfig.onInit = async (payload) => {
-      await earlier?.(payload)
-      await warnWithoutTransactions(payload, 'store')
-    }
     if (!plugins[PAYMENT_PLUGIN_SLUG]) {
       throw new Error(
         'store: the plugin needs `paymentPlugin` among the plugins, which holds the card processor: its adapter, the account’s customer and the webhook route, and the payments inbox.',
@@ -125,7 +134,7 @@ export const storePlugin = definePlugin<StoreOptions>({
     storeOptionsStore.remember(payloadConfig, resolved)
     requireCollections('store', payloadConfig, resolved.slugs)
     mergeTranslations(payloadConfig, translations)
-    const { currency, payAtPickup, slugs, weightUnit } = resolved
+    const { currency, disabled, payAtPickup, slugs, weightUnit } = resolved
 
     // The card always; payment when collected where the site takes it.
     const paymentMethods = [
@@ -159,18 +168,12 @@ export const storePlugin = definePlugin<StoreOptions>({
         resolved.overrides.storeSettings,
       ),
     ]
-    if (places) locationsStore(payloadConfig)
+    if (places) locationsStore(payloadConfig, { hooks: !disabled })
     usersStore(payloadConfig, slugs.users)
-    // The payment plugin's, in any site: the processor's events on its
-    // route, and an order paid when collected as a target of its inbox.
-    registerStripeWebhooks(payloadConfig, 'store', STORE_STRIPE_WEBHOOKS)
-    registerRefunds(payloadConfig, storeRefunds)
-    if (payAtPickup) {
-      registerAllocationTargets(payloadConfig, [storeOrdersTarget])
-    }
     // The hold's clock: the capture on the sixth day, the reminders on the
     // third and fifth, the lapse after a decline. Queued per order, run by
-    // the site's job runner.
+    // the site's job runner. Kept when disabled: each task's slug is a value
+    // of Payload's jobs table.
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
       tasks: [
@@ -186,6 +189,8 @@ export const storePlugin = definePlugin<StoreOptions>({
     const ownAddresses = (payloadConfig.collections ?? []).find(
       ({ slug }) => slug === 'addresses',
     )
+    // The ecommerce plugin adds its payment routes to this list in place.
+    const appEndpoints = new Set(payloadConfig.endpoints ?? [])
     const configured = ecommercePlugin({
       // The plugin has one "admin" for every collection it makes. Here that
       // is whoever keeps the store's rules, which is what
@@ -243,10 +248,82 @@ export const storePlugin = definePlugin<StoreOptions>({
       payments: { paymentMethods },
     })(payloadConfig)
     // The plugin may hand its config back asynchronously.
-    return guardPaymentEndpoints(paymentMethods)(
-      withoutAddressBook(await configured, ownAddresses),
-    )
+    const config = withoutAddressBook(await configured, ownAddresses)
+
+    // A disabled plugin still adds its collections and fields, so the
+    // database schema stays the same, as in Payload's plugin template. The
+    // ecommerce plugin has no such option, so it runs with the same payment
+    // methods, which name a transaction's fields, and its routes are taken
+    // off again.
+    if (disabled) {
+      return {
+        ...config,
+        collections: config.collections?.map((collection) =>
+          ECOMMERCE_SLUGS.has(collection.slug) ? inert(collection) : collection,
+        ),
+        endpoints: config.endpoints?.filter((endpoint) =>
+          appEndpoints.has(endpoint),
+        ),
+      }
+    }
+
+    // A row lock refuses where no transaction opens; said at boot.
+    const { onInit: earlier } = config
+    config.onInit = async (payload) => {
+      await earlier?.(payload)
+      await warnWithoutTransactions(payload, 'store')
+    }
+    // The payment plugin's, in any site: the processor's events on its
+    // route, and an order paid when collected as a target of its inbox.
+    registerStripeWebhooks(config, 'store', STORE_STRIPE_WEBHOOKS)
+    registerRefunds(config, storeRefunds)
+    if (payAtPickup) {
+      registerAllocationTargets(config, [storeOrdersTarget])
+    }
+    return guardPaymentEndpoints(paymentMethods)(config)
   },
+})
+
+/** The ecommerce plugin's collections, which a disabled plugin keeps inert. */
+const ECOMMERCE_SLUGS: ReadonlySet<string> = new Set([
+  PRODUCTS_SLUG,
+  VARIANTS_SLUG,
+  VARIANT_TYPES_SLUG,
+  VARIANT_OPTIONS_SLUG,
+  CARTS_SLUG,
+  ORDERS_SLUG,
+  TRANSACTIONS_SLUG,
+])
+
+/** Returns `fields` with each `ui` field, an admin component, turned off. */
+const withoutComponents = (fields: Field[]): Field[] =>
+  fields.map((field): Field => {
+    if (field.type === 'ui') {
+      return { ...field, admin: { ...field.admin, disabled: true } }
+    }
+    if (field.type === 'tabs') {
+      return {
+        ...field,
+        tabs: field.tabs.map((tab) => ({
+          ...tab,
+          fields: withoutComponents(tab.fields),
+        })),
+      }
+    }
+    if (fieldHasSubFields(field)) {
+      return { ...field, fields: withoutComponents(field.fields) } as Field
+    }
+    return field
+  })
+
+/**
+ * Returns a collection of a disabled plugin with its fields and hooks but no
+ * endpoint and no admin component; its documents can still be read and edited.
+ */
+const inert = (collection: CollectionConfig): CollectionConfig => ({
+  ...collection,
+  endpoints: [],
+  fields: withoutComponents(collection.fields),
 })
 
 /**

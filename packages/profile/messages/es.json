@@ -10,6 +10,7 @@
         "password": "Contraseña"
       },
       "consent": {
+        "checkout": "Acepto las <terms>condiciones de uso</terms>. He leído la <privacy>política de privacidad</privacy>.",
         "signup": "Tengo al menos {age} años y acepto las <terms>condiciones de uso</terms>. He leído la <privacy>política de privacidad</privacy>.",
         "signin": "Al continuar declaras que tienes al menos {age} años y aceptas las <terms>condiciones de uso</terms> y la <privacy>política de privacidad</privacy>."
       },
@@ -20,22 +21,8 @@
         "backToSignIn": "Volver al inicio de sesión"
       },
       "oauthErrors": {
-        "noCode": "No recibimos respuesta del proveedor de inicio de sesión. Puede ocurrir si el inicio de sesión se canceló o se interrumpió.",
-        "providerNotFound": "Este método de inicio de sesión no está disponible en este momento.",
-        "issuer": "No pudimos verificar la respuesta del proveedor de inicio de sesión. Inténtalo de nuevo.",
-        "invalidCode": "Ese enlace de inicio de sesión ha caducado o ya se usó. Intenta iniciar sesión de nuevo.",
-        "nonceExpired": "Tu intento de inicio de sesión tardó demasiado y caducó. Inténtalo de nuevo.",
-        "userInfo": "No pudimos obtener los datos de tu cuenta del proveedor de inicio de sesión. Inténtalo de nuevo o usa otro método de inicio de sesión.",
-        "noCallbackUrl": "Algo salió mal al completar tu inicio de sesión. Inténtalo de nuevo.",
-        "linkFailed": "No se pudo vincular esta cuenta. Prueba otro método de inicio de sesión o contáctanos si sigue ocurriendo.",
-        "emailMismatch": "La dirección de correo de tu proveedor de inicio de sesión no coincide con la cuenta que intentas vincular.",
-        "alreadyLinked": "Esta cuenta ya está vinculada a otro miembro.",
-        "emailNotFound": "Tu proveedor de inicio de sesión no nos compartió una dirección de correo, y la necesitamos para encontrar o crear tu cuenta.",
-        "emailNotVerified": "Tu dirección de correo aún no se ha verificado con tu proveedor de inicio de sesión.",
-        "serverError": "Algo salió mal por nuestra parte. Inténtalo de nuevo en unos instantes.",
         "emailClaimed": "Esta dirección de correo ya está en una cuenta de este sitio. Inicia sesión como de costumbre y luego vincula este método de inicio de sesión desde la configuración de tu cuenta.",
         "twoFactorsNeeded": "Esta cuenta inicia sesión con su llave de acceso, o con su contraseña y el código de su aplicación de autenticación. Si aún no tiene contraseña, elige «¿Olvidaste tu contraseña?» para crear una.",
-        "generic": "Algo salió mal al iniciar tu sesión. Inténtalo de nuevo o usa otro método de inicio de sesión.",
         "notLinked": "Esta dirección de correo ya tiene una cuenta aquí, y esa cuenta aún no está conectada a este inicio de sesión. Inicia sesión como de costumbre (si aún no confirmaste la dirección, usa primero el enlace que te enviamos por correo) y luego conecta este inicio de sesión en la pestaña Seguridad de tu cuenta."
       },
       "whichAddress": "¿Qué dirección usé?",

@@ -63,8 +63,11 @@ export type Recipients = (args: {
   req?: PayloadRequest
 }) => Promise<readonly string[]> | readonly string[]
 
-/** The terms of use in force: their version and the id of the published text's version. */
-export type PublishedTerms = { version: string; versionId: number | string }
+/** The terms of use in force: their version label, where they have one, and the id of the published text's version. */
+export type PublishedTerms = {
+  version: null | string
+  versionId: number | string
+}
 
 /** Where the terms in force come from, supplied by the site. */
 export type TermsVersionSource = (
@@ -96,10 +99,20 @@ export type StoreOptions = {
   currency?: string
   /**
    * The terms of use in force, read when a payment is started: while it
-   * answers a version, every order needs the buyer's tick and records the
-   * version accepted. None, or `null`, asks nothing.
+   * answers them, labeled or not, every order needs the buyer's tick and
+   * records the version accepted. None, or `null`, asks nothing.
    */
   currentTermsVersion?: TermsVersionSource
+  /**
+   * Whether the plugin adds only what shapes the database: its collections
+   * and the ecommerce plugin's, its global, its fields on accounts and
+   * locations, and its jobs' tasks. No route, endpoint, admin component,
+   * start-up warning or Stripe event handler, and saving an order charges,
+   * refunds and mails nothing. Of the tasks, only the daily deletion of
+   * abandoned checkouts still runs, since the buyers' details are kept.
+   * @default false
+   */
+  disabled?: boolean
   /** Who is told of an order to fulfill, a hold to charge, a card payment that did not match: an empty list tells nobody. */
   notify: { orders: Recipients }
   /** The store's own collections and global as the site would have them, slug aside. */
@@ -143,6 +156,8 @@ export type ResolvedStoreOptions = {
   captcha: { verify: NonNullable<StoreOptions['captcha']>['verify'] }
   currency: Currency
   currentTermsVersion: TermsVersionSource
+  /** Whether the plugin adds only what shapes the database. */
+  disabled: boolean
   notify: StoreOptions['notify']
   overrides: NonNullable<StoreOptions['overrides']>
   payAtPickup: boolean
@@ -179,6 +194,7 @@ export const resolveStoreOptions = (
   currency: storeCurrencyOf(options.currency),
   currentTermsVersion:
     options.currentTermsVersion ?? (() => Promise.resolve(null)),
+  disabled: options.disabled ?? false,
   notify: options.notify,
   overrides: options.overrides ?? {},
   payAtPickup: options.payAtPickup ?? false,
