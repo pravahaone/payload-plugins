@@ -19,80 +19,123 @@ import {
 } from './collections/kinds'
 
 /**
- * A permission the site gives: may the request's person do this? Asked
- * with the person and the config alone and answered at once, so a site
- * passes the same function where Payload takes an `Access`.
+ * A permission the app gives: a function that answers whether the request's
+ * person may do something. It is called with the person and the config
+ * alone and answers at once, so the app can pass the same function where
+ * Payload takes an `Access`.
  */
 export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
-/** Who manages the publications and who reads the restricted ones: required, as ecommerce's staff access is. */
+/**
+ * The permissions that decide who manages publications and who reads the
+ * restricted ones.
+ */
 export type PublicationAccess = {
-  /** Adds and replaces a publication's files, and reads every file whoever may read it. */
+  /**
+   * Whether the person may add and replace a publication's files, and read
+   * every file.
+   */
   managePublicationFiles: Permission
-  /** Creates and changes publications, their entries and series, says who may read each, and reads them all. */
+  /**
+   * Whether the person may create, change and delete publications, their
+   * entries and series, set who may read each, and read them all, drafts
+   * included.
+   */
   managePublications: Permission
-  /** Reads the published publications marked restricted; anyone signed in reads those for members. */
+  /**
+   * Whether the person may read the published publications whose `access` is
+   * `'restricted'`. Anyone signed in reads those whose `access` is `'member'`.
+   */
   readRestrictedPublications: Permission
-  /** Removes a publication's file, which is what readers downloaded. */
+  /** Whether the person may delete a publication's files. */
   deletePublicationFiles: Permission
 }
 
 /**
- * A kind's ePub languages: `true` for every site language, `false` for none,
- * or by code. Without one, the download is the original edition, if uploaded.
+ * A kind's ePub setting: `true` for every locale of the app, `false` for
+ * none, or `{ locales }`, the locale codes.
  */
 type EpubOption = boolean | { locales?: readonly string[] }
 
 type ResolvedEpub = false | { locales?: readonly string[] }
 
-/**
- * The plugin's options, set by the site and never read from the environment; the defaults ask nothing of a site.
- */
+/** The plugin's options; the plugin reads nothing from the environment. */
 export type PublicationOptions = {
-  /** Who keeps the publications and who reads the restricted ones. */
+  /** Who manages publications and who reads the restricted ones. */
   access: PublicationAccess
-  /** The path the module's reader pages mount under and reserve. Default `/publications`. */
+  /**
+   * The path the app's reader pages are mounted under, which search results
+   * and listings link to. A trailing slash is dropped.
+   * @default '/publications'
+   */
   basePath?: string
   /**
-   * How a publication and an entry credit their authors: `linked`, each a
-   * biography (the default); `printed`, names typed as they are shown, with
-   * no record behind them; `mixed`, both, the printed after the linked.
-   * Where both are `printed` the site needs no biographies collection.
+   * How publications and entries credit their authors. Where both are
+   * `'printed'`, the app needs no biographies collection.
    */
-  byline?: { entries?: BylineMode; publications?: BylineMode }
+  byline?: {
+    /**
+     * How an entry credits its authors: `'linked'`, each a biography;
+     * `'printed'`, names typed as they are printed, with no record behind
+     * them; `'mixed'`, both, the printed after the linked.
+     * @default 'linked'
+     */
+    entries?: BylineMode
+    /**
+     * How a publication credits its authors, with the values of `entries`.
+     * @default 'linked'
+     */
+    publications?: BylineMode
+  }
   /**
-   * Which kinds get a generated ePub, in which languages, by a kind's
-   * `value`; default every kind in every site language. A key that names
-   * no kind is refused. A digitized edition generates none.
+   * Whether the plugin adds its collections, fields and ePub task alone, so
+   * the database schema stays the same, and no ePub is queued or generated.
+   * Who may read what, the hooks of its own collections and the links to the
+   * reader still apply.
+   * @default false
+   */
+  disabled?: boolean
+  /**
+   * Which kinds get a generated ePub, and in which locales, by a kind's
+   * `value`. A key that names no kind throws at start-up. A digitized
+   * publication gets none, whatever this says.
+   * @default every kind in every locale of the app
    */
   epub?: Record<string, EpubOption>
+  /** Where the downloads are stored. */
   files?: {
     /**
-     * Where local storage keeps the downloads; default `publication-files`
-     * beside the working directory, outside `public/`, so every file is
-     * served through Payload's file route, which runs the wall.
+     * The directory local storage keeps the downloads in. Keep it outside
+     * `public/`: the files are served only through Payload's file route,
+     * which checks read access.
+     * @default `publication-files` in the working directory
      */
     staticDir?: string
   }
   /**
-   * The kinds a publication may be, in place of the plugin's own
-   * (`PUBLICATION_KINDS`); the first is a new publication's. The value is
-   * stored as text and checked against this list, so the list changes
-   * without a migration.
+   * The kinds a publication may be, in place of the plugin's own; the first
+   * is a new publication's default. The value is stored as text and checked
+   * against this list, so the list changes without a migration. An empty
+   * list throws at start-up.
+   * @default PUBLICATION_KINDS
    */
   kinds?: readonly PublicationKind[]
-  /** The plugin's collections as the site would have them, slug aside. */
+  /** Overrides of the plugin's collections; an override keeps the slug. */
   overrides?: {
+    /** The override of the `publication-entries` collection. */
     entries?: CollectionOverride
+    /** The override of the `publication-files` collection. */
     files?: CollectionOverride
+    /** The override of the `publications` collection. */
     publications?: CollectionOverride
+    /** The override of the `series` collection. */
     series?: CollectionOverride
   }
   /**
-   * The site's collections, already in the config, for covers, `authors` and
-   * bylines.
+   * The app's collections the plugin's fields point at, which must already
+   * be in the config.
    */
   slugs?: {
     biographies?: CollectionSlug
@@ -114,6 +157,7 @@ export type ResolvedPublicationOptions = {
   access: PublicationAccess
   basePath: string
   byline: { entries: BylineMode; publications: BylineMode }
+  disabled: boolean
   /**
    * By a kind's value: `false`, or the locales (`undefined` for every locale
    * of the app).
@@ -167,6 +211,7 @@ export const resolvePublicationOptions = (
       entries: bylineMode(options.byline?.entries),
       publications: bylineMode(options.byline?.publications),
     },
+    disabled: options.disabled ?? false,
     epub: Object.fromEntries(
       kinds.map(({ value }) => [value, resolveEpub(options.epub?.[value])]),
     ),
@@ -205,7 +250,8 @@ export const publicationOptions = publicationOptionsStore.read
 
 /**
  * The languages a publication of `kind` gets an ePub in: the kind's list,
- * else every site language; none for a kind switched off or not offered.
+ * else every site language; none for a kind switched off or not offered,
+ * and none while the plugin is disabled.
  */
 const epubLocalesFor = (
   options: ResolvedPublicationOptions,
@@ -213,7 +259,7 @@ const epubLocalesFor = (
   siteLocales: readonly string[],
 ): readonly string[] => {
   const setting = options.epub[kind]
-  if (!setting) return []
+  if (!setting || options.disabled) return []
   return setting.locales
     ? setting.locales.filter((locale) => siteLocales.includes(locale))
     : siteLocales
@@ -233,7 +279,8 @@ export type EpubSubject = {
 
 /**
  * The languages a publication's ePub is generated in: none unless it is
- * published and not digitized, else what `epub` says of its kind.
+ * published and not digitized, else what `epub` says of its kind. None
+ * while the plugin is disabled, so nothing is queued or generated.
  */
 export const epubLocalesOf = (
   payload: Payload,

@@ -1,6 +1,10 @@
 import { definePlugin, type Config } from 'payload'
 
-import { mergeTranslations, PLUGIN_ORDER } from '@pravahaone/shared/payload'
+import {
+  mergeTranslations,
+  PLUGIN_ORDER,
+  warnWithoutTransactions,
+} from '@pravahaone/shared/payload'
 
 import { translationStatusFields } from './fields'
 import {
@@ -52,25 +56,38 @@ export const translatePlugin = definePlugin<TranslateOptions | undefined>({
   slug: TRANSLATE_PLUGIN_SLUG,
   order: PLUGIN_ORDER.overAll,
   plugin: ({ config: payloadConfig, options = {} }) => {
+    const { disabled = false } = options
     const resolved = resolveTranslateOptions(options)
-    translateOptionsStore.remember(payloadConfig, resolved)
+    // Disabled, it translates nothing: the job and a plugin that asks find
+    // no provider.
+    const used = disabled ? { ...resolved, provider: undefined } : resolved
+    translateOptionsStore.remember(payloadConfig, used)
     mergeTranslations(payloadConfig, translations)
-    installTracking(payloadConfig, resolved)
+    installSchema(payloadConfig, used, disabled)
+    // A disabled plugin still adds its fields and its task, so the database
+    // schema stays the same, as in Payload's plugin template.
+    if (disabled) return payloadConfig
+    installTracking(payloadConfig, used)
+    // A translation job locks its document's row, which needs a transaction.
+    const { onInit } = payloadConfig
+    payloadConfig.onInit = async (payload) => {
+      await onInit?.(payload)
+      await warnWithoutTransactions(payload, 'translate')
+    }
     return payloadConfig
   },
 })
 
 /**
- * The fields and hooks on every collection and global named, and the job.
- * The task is registered whatever the options, since its slug is part of
- * the jobs collection's schema and a schema must not follow the
- * environment; what follows the provider is the queueing: without one
- * the documents are kept in sync and nothing is queued, since a job with
- * nobody to translate would only fail.
+ * Adds the fields to every collection and global named, and registers the
+ * job. The task is registered whatever the options, since its slug is part
+ * of the jobs collection's schema and a schema must not follow the
+ * environment; without a provider the job does nothing.
  */
-const installTracking = (
+const installSchema = (
   payloadConfig: Config,
   { collections, globals, provider }: ResolvedTranslateOptions,
+  disabled: boolean,
 ): void => {
   for (const slug of Object.keys(collections)) {
     if (!payloadConfig.collections?.some((entry) => entry.slug === slug)) {
@@ -86,18 +103,55 @@ const installTracking = (
       )
     }
   }
-  // Each tracked document takes the status fields and the sync hook, and
-  // where a provider translates, the queueing after a change.
+  const fieldsFor = (translate: boolean | undefined) =>
+    translationStatusFields({
+      disabled,
+      refresh: Boolean(provider) && translate !== false,
+    })
+  payloadConfig.collections = payloadConfig.collections?.map((collection) => {
+    const tracked = collections[collection.slug]
+    if (!tracked) return collection
+    return {
+      ...collection,
+      fields: [...collection.fields, ...fieldsFor(tracked.translate)],
+    }
+  })
+  payloadConfig.globals = payloadConfig.globals?.map((global) => {
+    const tracked = globals[global.slug]
+    if (!tracked) return global
+    return {
+      ...global,
+      fields: [...global.fields, ...fieldsFor(tracked.translate)],
+    }
+  })
+
+  payloadConfig.jobs = {
+    ...payloadConfig.jobs,
+    tasks: [
+      ...(payloadConfig.jobs?.tasks ?? []),
+      autoTranslateContentTask({ provider }),
+    ],
+  }
+}
+
+/**
+ * Adds the hooks to every collection and global named, and the endpoint.
+ * What follows the provider is the queueing: without one the documents are
+ * kept in sync and nothing is queued, since a job with nobody to translate
+ * would only fail.
+ */
+const installTracking = (
+  payloadConfig: Config,
+  { collections, globals, provider }: ResolvedTranslateOptions,
+): void => {
+  // Each tracked document takes the sync hook, and where a provider
+  // translates, the queueing after a change.
   payloadConfig.collections = payloadConfig.collections?.map((collection) => {
     const tracked = collections[collection.slug]
     if (!tracked) return collection
     const translated = Boolean(provider) && tracked.translate !== false
     return {
       ...collection,
-      fields: [
-        ...collection.fields,
-        ...translationStatusFields({ refresh: translated }),
-      ],
       hooks: {
         ...collection.hooks,
         beforeChange: [
@@ -124,10 +178,6 @@ const installTracking = (
     const translated = Boolean(provider) && tracked.translate !== false
     return {
       ...global,
-      fields: [
-        ...global.fields,
-        ...translationStatusFields({ refresh: translated }),
-      ],
       hooks: {
         ...global.hooks,
         beforeChange: [
@@ -150,13 +200,5 @@ const installTracking = (
       ...(payloadConfig.endpoints ?? []),
       refreshTranslationEndpoint,
     ]
-  }
-
-  payloadConfig.jobs = {
-    ...payloadConfig.jobs,
-    tasks: [
-      ...(payloadConfig.jobs?.tasks ?? []),
-      autoTranslateContentTask({ provider }),
-    ],
   }
 }

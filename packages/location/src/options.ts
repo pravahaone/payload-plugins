@@ -61,6 +61,12 @@ export type LocationOptions = {
    * reading. Without one, saving a signature throws.
    */
   crypto?: { encryptionKeys?: readonly string[] }
+  /**
+   * Whether the plugin adds its collections and fields alone, the schema
+   * kept the same, and none of its behavior.
+   * @default false
+   */
+  disabled?: boolean
   /** The plugin's collections as the site would have them, slug aside. */
   overrides?: {
     activities?: CollectionOverride

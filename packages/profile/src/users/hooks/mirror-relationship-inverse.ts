@@ -8,6 +8,7 @@ import {
   isMemberRelationshipType,
   type MemberRelationshipType,
 } from '../../lib/relationship-types'
+import { profileOptions } from '../../options'
 import type { User } from '../../types'
 
 /**
@@ -145,9 +146,12 @@ export const mirrorRelationshipInverse: CollectionAfterChangeHook<
   }
 
   // An edge staff add, not one an accepted invitation or a merge writes:
-  // both people are told, so the rule is the same however it came about.
+  // both people are told, so the rule is the same however it came about,
+  // unless the plugin is disabled.
   const staffRecorded =
-    context?.relationshipBy !== 'invitation' && !context?.relationshipsMoved
+    !profileOptions(payload).disabled &&
+    context?.relationshipBy !== 'invitation' &&
+    !context?.relationshipsMoved
   const tellRecorded = (
     to: User,
     other: User,

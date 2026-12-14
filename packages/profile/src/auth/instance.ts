@@ -16,7 +16,7 @@ export const authOf = (payload: BasePayload): Auth => {
   const auth = (payload as BasePayload & { betterAuth?: Auth }).betterAuth
   if (!auth) {
     throw new Error(
-      'Better Auth has not initialized; profile() must be installed and Payload ready.',
+      'Better Auth has not initialized; profilePlugin() must be installed, not disabled, and Payload ready.',
     )
   }
   return auth

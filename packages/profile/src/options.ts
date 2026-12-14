@@ -92,6 +92,15 @@ const NOBODY: ProfileAccess = {
 export type ProfileOptions = {
   /** Who does the staff work on people's accounts. */
   access: ProfileAccess
+  /**
+   * Whether the plugin is off. Its collections, fields and job tasks stay,
+   * so the schema stays the same, and so does the erasure of closed
+   * accounts and expired data. Nobody can sign in: Better Auth is not
+   * mounted, and Payload's password sign-in stays off. No other endpoint,
+   * start-up step, panel view or mail on a write.
+   * @default false
+   */
+  disabled?: boolean
   /** Where a member's picture comes from beside a linked photo. */
   avatars?: {
     /** Show the member's Gravatar where they have no photo; it sends a hash of their address and the viewer's IP address to Gravatar. Where the site sets no `admin.avatar`, it also decides the panel's account picture. Off unless said. */
@@ -260,6 +269,7 @@ export type RecordsByAddress = {
 /** Every option with its default applied. */
 export type ResolvedProfileOptions = {
   access: ProfileAccess
+  disabled: boolean
   avatars: { gravatar: boolean }
   address: { google: { apiKey?: string; uspsCass: boolean } }
   auth: {
@@ -443,6 +453,7 @@ export const resolveProfileOptions = (
 ): ResolvedProfileOptions => ({
   // Only `DEFAULTS` is resolved without it; the app always passes `access`.
   access: options.access ?? NOBODY,
+  disabled: options.disabled ?? false,
   avatars: { gravatar: options.avatars?.gravatar ?? false },
   address: {
     google: {

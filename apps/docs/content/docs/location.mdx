@@ -283,6 +283,12 @@ Override any admin panel string in `config.i18n.translations`. To change a
 collection, `overrides.locations`, `.legalEntities` and `.activities` each
 take `({ defaultCollection }) => CollectionConfig`. The slug cannot change.
 
+`locationPlugin({ disabled: true })` still installs all of the above, so the
+database schema stays the same, and adds none of the plugin's behavior: no
+warnings at start-up, no live preview of a location, and no rule between a
+location's slug and its landing page. The hooks of the plugin's own
+collections still run.
+
 ## Entry points
 
 | Import                         | Runs in | Holds                                                    |

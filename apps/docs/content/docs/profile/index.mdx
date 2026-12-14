@@ -139,6 +139,19 @@ The `access` permissions you pass cover the plugin's fields and actions.
 With the platform's core, its rules for the collection apply beside
 yours: a request must pass both, so each can only narrow the other.
 
+With `disabled: true`, the plugin adds only what shapes the database, so the
+schema and its migrations stay the same, as Payload's plugin template does:
+the collections, Better Auth's among them, the fields and settings above, the
+translations and the jobs' tasks. The accounts stay in the database, so a
+closed account is still erased when its window ends and expired sessions and
+links are still deleted; the record claims do nothing. Nobody can sign in,
+to the admin panel either: Better Auth's routes, session strategy and login
+view are not added, and Payload's password sign-in stays off, since turning
+it on would add its own columns. The plugin's other endpoints, start-up
+checks and admin panel buttons are not added, and a write mails nobody. The
+hooks on `users` that keep its data consistent stay, erasure's among them;
+the ones that mail, queue a record claim or add to the `me` response go.
+
 ## Decide who does the staff work
 
 `access` takes nine permissions, each `({ req }) => boolean`. All nine are

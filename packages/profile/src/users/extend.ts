@@ -29,6 +29,7 @@ import { nameGroup } from '../fields/name-group'
 import { relationshipInvitationsField } from '../fields/relationship-invitations'
 import { relationshipsField } from '../fields/relationships'
 import { journalTiers, tiersField } from '../fields/tiers'
+import { withoutPanels } from '../lib/disabled'
 import { gravatarUrl } from '../lib/gravatar'
 import { MAX_ADDRESSES, MAX_PHONE_NUMBERS } from '../lib/row-limits'
 import type { Tier } from '../lib/tiers'
@@ -218,6 +219,7 @@ export const usersExtension =
   ({
     contact,
     currentTermsVersion,
+    disabled = false,
     genders,
     honorifics,
     honorificSuffixes,
@@ -230,6 +232,12 @@ export const usersExtension =
       google: { apiKey?: string; uspsCass?: boolean }
     }
     currentTermsVersion: TermsVersionSource
+    /**
+     * Whether only the fields and the hooks that keep their data consistent
+     * are added, erasure's among them: no endpoint, session, admin view,
+     * email or queued claim.
+     */
+    disabled?: boolean
     genders: readonly GenderOption[]
     honorifics: readonly HonorificOption[]
     honorificSuffixes: readonly HonorificOption[]
@@ -238,7 +246,7 @@ export const usersExtension =
     tiers?: readonly Tier[]
   }): Plugin =>
   (config) => {
-    const account: Pick<CollectionConfig, 'endpoints' | 'hooks' | 'trash'> & {
+    const enabled: Pick<CollectionConfig, 'endpoints' | 'hooks' | 'trash'> & {
       fields: Field[]
     } = {
       trash: true,
@@ -656,6 +664,24 @@ export const usersExtension =
         ...(tiers.length > 0 ? [tiersField(tiers)] : []),
       ],
     }
+    // Erasure and the delete rely on the data hooks, which stay; the email
+    // change notice, the queued claim and the session's answer go.
+    const account = disabled
+      ? {
+          ...enabled,
+          endpoints: [],
+          fields: withoutPanels(enabled.fields),
+          hooks: {
+            ...enabled.hooks,
+            afterChange: enabled.hooks?.afterChange?.filter(
+              (hook) =>
+                hook !== sendPendingEmailChangeNotice &&
+                hook !== queueRecordClaims,
+            ),
+            afterMe: [],
+          },
+        }
+      : enabled
     if (!config.collections?.some(({ slug }) => slug === USERS_SLUG)) {
       throw new Error(
         `profile: no collection with slug "${USERS_SLUG}"; list the plugin that adds it before this one.`,
@@ -680,11 +706,15 @@ export const usersExtension =
           ...collection,
           // The app's auth settings stand; Better Auth's session signs in,
           // from the app's origins, ahead of any strategy the app adds, and
-          // Payload's password sign-in is off.
+          // Payload's password sign-in is off, disabled or not: its columns
+          // would change the schema.
           auth: {
             ...appAuth,
             disableLocalStrategy: true,
-            strategies: [sessionStrategy(), ...(appAuth.strategies ?? [])],
+            strategies: [
+              ...(disabled ? [] : [sessionStrategy()]),
+              ...(appAuth.strategies ?? []),
+            ],
           },
           endpoints: [
             ...(collection.endpoints || []),

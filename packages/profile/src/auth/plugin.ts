@@ -107,9 +107,11 @@ export const authCollections = (options: ResolvedProfileOptions): Plugin =>
         return plain
       }
 
-      // A changed password, and a way in added, are mailed to the owner.
-      const hooks =
-        modelKey === 'account'
+      // A changed password, and a way in added, are mailed to the owner,
+      // unless the plugin is disabled.
+      const hooks = options.disabled
+        ? plain.hooks
+        : modelKey === 'account'
           ? {
               ...plain.hooks,
               afterChange: [

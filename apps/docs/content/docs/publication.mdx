@@ -261,6 +261,11 @@ own search and listings.
 `overrides.publications`, `.entries`, `.series` and `.files` each take
 `({ defaultCollection }) => CollectionConfig`. The slug cannot change.
 
+`publicationPlugin({ disabled: true })` still installs all of the above, so
+the database schema stays the same, and no ePub is queued or generated. Who
+may read what, the hooks of the plugin's own collections, and the links to
+the reader from search, listings, pages and posts still apply.
+
 ## Entry points
 
 Each import is under `@pravahaone/payload-publication`.

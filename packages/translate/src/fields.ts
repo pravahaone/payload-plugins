@@ -3,15 +3,19 @@ import type { Field } from 'payload'
 import { tr } from './translations/labels'
 
 /**
- * The sync bookkeeping the hooks stamp on every save: when the default
- * locale last changed, and when each other locale was last written: by a
- * person or by the job. The badge compares the two and flags a locale whose
- * translation predates the source.
+ * Returns the fields the plugin adds to a document: `sourceUpdatedAt`, when
+ * a translated text last changed in the default locale; `localeSyncedAt`,
+ * when each other locale was last written, by a person or by the job; and
+ * the badge that compares the two and the "Re-translate" button. Where the
+ * plugin is disabled, the two `ui` fields stay and the admin panel hides them.
  */
 export const translationStatusFields = ({
+  disabled = false,
   refresh = false,
 }: {
-  /** Whether an editor may ask for a locale anew: where there is a provider. */
+  /** Whether the plugin is disabled. */
+  disabled?: boolean
+  /** Whether to offer the "Re-translate" button: where there is a provider. */
   refresh?: boolean
 } = {}): Field[] => [
   {
@@ -39,6 +43,7 @@ export const translationStatusFields = ({
     name: 'needsReviewNotice',
     type: 'ui',
     admin: {
+      ...(disabled ? { disabled: true } : {}),
       position: 'sidebar',
       components: {
         Field: '@pravahaone/payload-translate/client#NeedsReviewBadge',
@@ -52,6 +57,7 @@ export const translationStatusFields = ({
     type: 'ui',
     admin: {
       custom: { available: refresh },
+      ...(disabled ? { disabled: true } : {}),
       position: 'sidebar',
       components: {
         Field: '@pravahaone/payload-translate/client#RefreshTranslationButton',

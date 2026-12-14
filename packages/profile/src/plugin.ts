@@ -20,6 +20,7 @@ import { userDocuments } from './collections/user-documents/collection'
 import { UserJournal } from './collections/user-journal'
 import { UserMergeRequests } from './collections/user-merge-requests/collection'
 import { UserNotes } from './collections/user-notes/collection'
+import { idleTask, withoutPanels } from './lib/disabled'
 import {
   profileOptionsStore,
   resolveProfileOptions,
@@ -79,45 +80,24 @@ export const profilePlugin = definePlugin<ProfileOptions>({
       )
     }
     const resolved = resolveProfileOptions(settings)
+    const { disabled } = resolved
     profileOptionsStore.remember(payloadConfig, resolved)
-    // The panel's account picture follows avatars.gravatar, so the panel
-    // asks Gravatar for nothing unless the site turned it on.
-    payloadConfig.admin = {
-      ...payloadConfig.admin,
-      avatar:
-        payloadConfig.admin?.avatar ??
-        (resolved.avatars.gravatar ? 'gravatar' : 'default'),
-    }
-    const { onInit } = payloadConfig
-    payloadConfig.onInit = async (payload) => {
-      await onInit?.(payload)
-      // Phone codes, address claims and merges lock rows.
-      await warnWithoutTransactions(payload, 'profile')
-      for (const warning of bootWarningsOf(resolved)) {
-        payload.logger.warn(warning)
-      }
-    }
-    // A closed account is erased once its window ends (the task reads
-    // `recovery.eraseAfterWindow`).
+    // The claim by address runs on the site's job runner, where the site
+    // named records to claim: on a verification, and a sweep for rows
+    // written at an address already held. Disabled, it does nothing.
+    const claims = [claimRecordsTask, claimNewRecordsTask].map((task) =>
+      disabled ? idleTask(task) : task,
+    )
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
       tasks: [
         ...(payloadConfig.jobs?.tasks ?? []),
+        // A closed account is erased once its window ends (the task reads
+        // `recovery.eraseAfterWindow`), and expired sessions, links and
+        // codes go, once a day: the data stays, so both run when disabled.
         eraseClosedAccountsTask as never,
-      ],
-    }
-    // The claim by address runs on the site's job runner, where the
-    // site named records to claim: on a verification, and a sweep for rows
-    // written at an address already held.
-    payloadConfig.jobs = {
-      ...payloadConfig.jobs,
-      tasks: [
-        ...(payloadConfig.jobs?.tasks ?? []),
-        // Expired sessions, links and codes go once a day.
         purgeExpiredTask as never,
-        ...(resolved.records.length > 0
-          ? [claimRecordsTask as never, claimNewRecordsTask as never]
-          : []),
+        ...(resolved.records.length > 0 ? (claims as never[]) : []),
       ],
     }
 
@@ -137,7 +117,7 @@ export const profilePlugin = definePlugin<ProfileOptions>({
     // languages, under the site's own values, the name's
     // among them.
     mergeTranslations(payloadConfig, translations)
-    payloadFields()(payloadConfig)
+    payloadFields({ disabled })(payloadConfig)
 
     const overrides = resolved.overrides
     payloadConfig.collections = [
@@ -156,7 +136,13 @@ export const profilePlugin = definePlugin<ProfileOptions>({
       await withOverride('profile', UserJournal, overrides.userJournal),
       await withOverride(
         'profile',
-        UserMergeRequests,
+        disabled
+          ? {
+              ...UserMergeRequests,
+              endpoints: [],
+              fields: withoutPanels(UserMergeRequests.fields),
+            }
+          : UserMergeRequests,
         overrides.userMergeRequests,
       ),
       await withOverride('profile', UserNotes, overrides.userNotes),
@@ -168,6 +154,7 @@ export const profilePlugin = definePlugin<ProfileOptions>({
         google: resolved.address.google,
       },
       currentTermsVersion,
+      disabled,
       genders: resolved.genders,
       honorifics: resolved.honorifics,
       honorificSuffixes: resolved.honorificSuffixes,
@@ -175,7 +162,27 @@ export const profilePlugin = definePlugin<ProfileOptions>({
       tiers: resolved.tiers,
     })(payloadConfig)
     result = await authCollections(resolved)(result)
-    result = await betterAuth(currentTermsVersion, resolved)(result)
-    return result
+    // With `disabled`, the plugin stops here with the schema added: Better
+    // Auth is not mounted, so nobody signs in, and nothing runs at start-up.
+    if (disabled) return result
+
+    // The admin panel's account picture follows `avatars.gravatar`, so the
+    // admin panel asks Gravatar for nothing unless the app turns it on.
+    result.admin = {
+      ...result.admin,
+      avatar:
+        result.admin?.avatar ??
+        (resolved.avatars.gravatar ? 'gravatar' : 'default'),
+    }
+    const { onInit } = result
+    result.onInit = async (payload) => {
+      await onInit?.(payload)
+      // Phone codes, address claims and merges lock rows.
+      await warnWithoutTransactions(payload, 'profile')
+      for (const warning of bootWarningsOf(resolved)) {
+        payload.logger.warn(warning)
+      }
+    }
+    return betterAuth(currentTermsVersion, resolved)(result)
   },
 })

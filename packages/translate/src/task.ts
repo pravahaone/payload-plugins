@@ -88,7 +88,7 @@ export const autoTranslateContentTask = ({
     const nothing = { output: { translatedLocales: [] } }
 
     // No provider: nothing queues a job, and one queued before the
-    // provider was removed has nobody to call.
+    // provider was removed, or the plugin disabled, has nobody to call.
     if (
       !provider ||
       !schema ||

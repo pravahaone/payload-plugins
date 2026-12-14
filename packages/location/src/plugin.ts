@@ -112,6 +112,33 @@ export const locationPlugin = definePlugin<LocationOptions>({
         ),
       ),
     ]
+    // The admin panel's strings for what the plugin installs, the fields'
+    // (the hours field's among them) too, in the app's languages; the app's
+    // own value for a key wins.
+    mergeTranslations(payloadConfig, translations)
+    payloadFields({ disabled: options.disabled })(payloadConfig)
+
+    // Each collection in `collections` gets the `location` field, as
+    // Payload's plugins add theirs: mapped to a copy that carries it.
+    for (const name of resolved.collections) {
+      if (!payloadConfig.collections?.some(({ slug }) => slug === name)) {
+        throw new Error(
+          `location: no collection with slug "${name}"; list the plugin that adds it before this one.`,
+        )
+      }
+    }
+    payloadConfig.collections = payloadConfig.collections?.map((collection) =>
+      resolved.collections.includes(collection.slug)
+        ? { ...collection, fields: [...collection.fields, locationField()] }
+        : collection,
+    )
+    locationFormRecipients(payloadConfig, forms)
+    registerWithContent(payloadConfig, resolved)
+
+    // A disabled plugin still adds its collections and fields, so the
+    // database schema stays the same, as in Payload's plugin template.
+    if (options.disabled) return payloadConfig
+
     const { onInit } = payloadConfig
     payloadConfig.onInit = async (payload) => {
       await onInit?.(payload)
@@ -129,27 +156,6 @@ export const locationPlugin = definePlugin<LocationOptions>({
         )
       }
     }
-    // The admin panel's strings for what the plugin installs, the fields'
-    // (the hours field's among them) too, in the app's languages; the app's
-    // own value for a key wins.
-    mergeTranslations(payloadConfig, translations)
-    payloadFields()(payloadConfig)
-
-    // Each collection in `collections` gets the `location` field, as
-    // Payload's plugins add theirs: mapped to a copy that carries it.
-    for (const name of resolved.collections) {
-      if (!payloadConfig.collections?.some(({ slug }) => slug === name)) {
-        throw new Error(
-          `location: no collection with slug "${name}"; list the plugin that adds it before this one.`,
-        )
-      }
-    }
-    payloadConfig.collections = payloadConfig.collections?.map((collection) =>
-      resolved.collections.includes(collection.slug)
-        ? { ...collection, fields: [...collection.fields, locationField()] }
-        : collection,
-    )
-    locationFormRecipients(payloadConfig, forms)
     const tree = resolved.pages === 'tree'
     // When `pages` is `'module'` the plugin renders the landing page, so the
     // admin panel previews a location there, through the content plugin's
@@ -161,14 +167,17 @@ export const locationPlugin = definePlugin<LocationOptions>({
       previewed && collection.slug === LOCATIONS_SLUG
         ? {
             ...collection,
+            // The app's own preview, from its override, wins, as in Payload.
             admin: {
               ...collection.admin,
               livePreview: {
                 url: ({ data, locale, req }) =>
                   previewOf({ data, locale: locale.code, req }),
+                ...collection.admin?.livePreview,
               },
-              preview: (data, { locale, req }) =>
-                previewOf({ data, locale, req }),
+              preview:
+                collection.admin?.preview ??
+                ((data, { locale, req }) => previewOf({ data, locale, req })),
             },
           }
         : landing && collection.slug === pages
@@ -195,8 +204,6 @@ export const locationPlugin = definePlugin<LocationOptions>({
               }
             : collection,
     )
-
-    registerWithContent(payloadConfig, resolved)
     return payloadConfig
   },
 })

@@ -96,6 +96,8 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
       ...(payloadConfig.collections ?? []),
       ...own.map((config) => staffOnlyAuthorship(config)),
     ]
+    // Registered when `disabled` too, since its slug is a value of the jobs
+    // table's enum; `epubLocalesOf` then gives it nothing to do.
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
       tasks: [...(payloadConfig.jobs?.tasks ?? []), generateEpubTask as never],
