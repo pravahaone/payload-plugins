@@ -325,6 +325,16 @@ export const ensureEventWaiverFrozen = async (
   if (existing) return existing
   const asked = await eventAskedWaiver(req, event)
   if (!asked) return null
+  return freezeWaiver(req, requireWaiverDocument(asked), { eventId: event.id })
+}
+
+/**
+ * Returns the document of the waiver an event asks (`eventAskedWaiver`),
+ * and refuses as not set up where it names none.
+ */
+export const requireWaiverDocument = (asked: {
+  document?: unknown
+}): number | string => {
   const documentId = idOf(asked.document)
   if (documentId === undefined) {
     throw refuse(
@@ -333,7 +343,7 @@ export const ensureEventWaiverFrozen = async (
       'This event asks a waiver and names none; one must be set before anyone can register.',
     )
   }
-  return freezeWaiver(req, documentId, { eventId: event.id })
+  return documentId
 }
 
 /**

@@ -29,6 +29,7 @@ import { currencyOf } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
 import { REGISTRANT } from './check-in'
+import { storedPagePaidAndUnrecorded } from './checkout'
 import { syncLinkedStayNights } from './lodging'
 import { reasonPastLargestParty, requireNames, type PartyInput } from './party'
 import { promoteWaitlistFor, PROMOTION_REASONS } from './promotion'
@@ -284,6 +285,19 @@ export const changeRegistration = async ({
         registration.payment.checkoutId
           ? registration.payment.checkoutId
           : null
+      // So does a page the guest has paid whose payment is not recorded
+      // yet: it cannot be closed, and the price it paid is not known to be
+      // owed until Stripe's event records it.
+      if (
+        supersededCheckout &&
+        (await storedPagePaidAndUnrecorded(req, registration.payment))
+      ) {
+        throw refuse(
+          409,
+          'reservation.refusals.paymentProcessing',
+          'A payment for this registration is still being processed.',
+        )
+      }
 
       const changed = (await payload.update({
         collection: REGISTRATIONS_SLUG,

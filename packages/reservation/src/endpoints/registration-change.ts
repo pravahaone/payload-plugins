@@ -12,6 +12,7 @@ import {
 import { checkInAnswer } from '../server/check-in-answer'
 import { createBookingCheckout } from '../server/checkout'
 import { validateParty } from '../server/party'
+import { refusalKeyOf } from '../server/refusal-key'
 import { changeRegistration } from '../server/registration-change'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { User } from '../types'
@@ -86,6 +87,8 @@ export const changeRegistrationEndpoint: Endpoint = {
         depth: 0,
         overrideAccess: true,
       })
+      // While a payment on the existing checkout is still processing, the
+      // change is saved without a new checkout URL.
       checkoutUrl = await createBookingCheckout({
         booking: registration,
         collection: REGISTRATIONS_SLUG,
@@ -93,6 +96,11 @@ export const changeRegistrationEndpoint: Endpoint = {
         req,
         title: event.title,
         user: user as User,
+      }).catch((error: unknown) => {
+        if (refusalKeyOf(error) === 'reservation.refusals.paymentProcessing') {
+          return null
+        }
+        throw error
       })
     }
     // The check-in desk reads no registration through the collection, so it

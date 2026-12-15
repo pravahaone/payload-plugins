@@ -101,7 +101,9 @@ const REGISTRATION_CHECKOUT_MINUTES = 30
  * time. The session is on the account's Stripe customer, or a visitor's
  * address as Stripe's guest, and names the booking in its metadata, which is how the webhook finds it; its id is
  * stored on the booking so a second call returns to the same session
- * while it is open and asks what is owed now. A registration's session expires after
+ * while it is open and asks what is owed now. A stored session the guest
+ * has paid, whose payment the booking does not hold yet, refuses a new one
+ * (`paidAndUnrecorded`). A registration's session expires after
  * `REGISTRATION_CHECKOUT_MINUTES`, and the expiry frees the seat.
  */
 export const createBookingCheckout = async ({
@@ -189,9 +191,16 @@ export const createBookingCheckout = async ({
     const checkoutId = stored?.checkoutId
     let stale: null | string = null
     if (checkoutId) {
-      const open = await stripe.checkout.sessions
-        .retrieve(checkoutId)
-        .catch(() => null)
+      const open = await retrievePage(stripe, checkoutId)
+      // Paid there, and not yet on the ledger the amount above was read
+      // from: what is owed is not known until Stripe's event records it.
+      if (paidAndUnrecorded(open, payment, currencyOf(payment, req.payload))) {
+        throw refuse(
+          409,
+          'reservation.refusals.paymentProcessing',
+          'A payment for this booking is still being processed.',
+        )
+      }
       if (open?.status === 'open' && open.url) {
         if (open.amount_total === amount + gift) {
           return { stale: null, url: open.url }
@@ -426,6 +435,66 @@ const recorded = (
   Boolean(
     payment?.entries?.some((entry) => entry.reference === paymentIntentId),
   )
+
+/** A stored Checkout session with its intent, or `null` when Stripe cannot say. */
+const retrievePage = (
+  stripe: Stripe,
+  id: string,
+): Promise<null | Stripe.Checkout.Session> =>
+  stripe.checkout.sessions
+    .retrieve(id, { expand: ['payment_intent'] })
+    .catch(() => null)
+
+/**
+ * Whether a Checkout session took a payment that the booking's ledger, as
+ * read, does not hold: complete, and paid or with a debit still clearing,
+ * because Stripe's event has not arrived or has not been recorded. A debit
+ * that came back counts as nothing taken. So does a session with no intent,
+ * or one paid in another currency than the booking's, since the webhook
+ * records neither on the booking.
+ */
+const paidAndUnrecorded = (
+  page: null | Stripe.Checkout.Session,
+  payment: null | StoredPayment | undefined,
+  currency: string,
+): boolean => {
+  const intentId = page?.status === 'complete' ? intentOf(page) : null
+  if (!page || !intentId || recorded(payment, intentId)) return false
+  if (page.currency && page.currency.toLowerCase() !== currency.toLowerCase()) {
+    return false
+  }
+  const intent =
+    typeof page.payment_intent === 'object' ? page.payment_intent : null
+  return (
+    page.payment_status === 'paid' ||
+    intent?.status === 'processing' ||
+    intent?.status === 'succeeded'
+  )
+}
+
+/**
+ * Whether the booking's stored Checkout session took a payment its
+ * ledger, as read, does not hold yet. Nothing when Stripe is not set up or
+ * cannot be reached, as a page that cannot be read is no proof of payment.
+ */
+export const storedPagePaidAndUnrecorded = async (
+  req: PayloadRequest,
+  payment:
+    | null
+    | undefined
+    | (StoredPayment & {
+        checkoutId?: null | string
+        currency?: null | string
+      }),
+): Promise<boolean> => {
+  const checkoutId = payment?.checkoutId
+  if (!checkoutId || !stripeConfigured(req.payload)) return false
+  return paidAndUnrecorded(
+    await retrievePage(stripeOf(req.payload), checkoutId),
+    payment,
+    currencyOf(payment, req.payload),
+  )
+}
 
 /**
  * A paid session's payment, on the booking's ledger: what Stripe took

@@ -4,7 +4,11 @@ import {
   type PayloadRequest,
 } from 'payload'
 
-import { afterAnswer } from '@pravahaone/payload-messaging/server'
+import {
+  afterAnswer,
+  deliverQueuedMail,
+  messagingOptions,
+} from '@pravahaone/payload-messaging/server'
 import { isPaymentMethod } from '@pravahaone/payload-payment/lib'
 import { stripeConfigured } from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
@@ -18,18 +22,24 @@ import {
 
 import { createBookingCheckout } from '../server/checkout'
 import { mailHeldRegistration } from '../server/held-registration'
-import { lodgingPricing, type LodgingRequest } from '../server/lodging'
+import {
+  hasBookableBed,
+  lodgingPricing,
+  type LodgingRequest,
+} from '../server/lodging'
 import { requireNamesOnFile } from '../server/names'
 import { genderOf, validateParty } from '../server/party'
 import {
   AlreadyRegistered,
   placeRegistration,
   registrationOpen,
+  requireRegistrationTerms,
+  type RegistrationTerms,
 } from '../server/registration-placement'
 import { resolveStayType } from '../server/stay-placement'
 import { visitingGuest } from '../server/visitor'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
-import type { Event, User } from '../types'
+import type { Event, Registration, User } from '../types'
 
 /**
  * Cancels a registration left with no checkout to pay on, so its seat is freed
@@ -59,6 +69,75 @@ const detachRequest = (req: PayloadRequest): PayloadRequest => {
   return later
 }
 
+/** Returns whether a registration is confirmed and owes a payment now. */
+const isDueNow = (registration: Registration): boolean =>
+  registration.status === 'confirmed' &&
+  registration.payment?.settlement === 'now' &&
+  registration.payment.status === 'due'
+
+/**
+ * Creates a visitor's Stripe checkout after the response, on a request of its
+ * own; when Stripe fails, the failure is logged and the seat freed.
+ */
+const createVisitorCheckout = async (
+  req: PayloadRequest,
+  registration: Registration,
+  event: Event,
+  locale: string,
+): Promise<void> => {
+  const later = detachRequest(req)
+  try {
+    await createBookingCheckout({
+      booking: registration,
+      collection: REGISTRATIONS_SLUG,
+      locale,
+      req: later,
+      title: event.title,
+      user: null,
+    })
+  } catch (error) {
+    req.payload.logger.error({
+      err: error,
+      msg: 'reservation: no Stripe page for a visitor; seat released',
+      registrationId: registration.id,
+    })
+    await releaseSeat(later, registration.id)
+  }
+}
+
+/**
+ * Places a visitor's registration after the answer, from terms checked
+ * before it: an address that holds a registration is sent that one again
+ * (`mailHeldRegistration`); a new one is placed, its mail sent, and its
+ * Stripe page made when it is paid now.
+ */
+const placeVisitorRegistration = async (
+  request: Parameters<typeof placeRegistration>[0] & {
+    terms: RegistrationTerms
+  },
+  locale: string,
+): Promise<void> => {
+  const { event, req } = request
+  let registration: Registration
+  try {
+    registration = await placeRegistration({
+      ...request,
+      req: detachRequest(req),
+    })
+  } catch (error) {
+    if (!(error instanceof AlreadyRegistered)) throw error
+    await mailHeldRegistration(detachRequest(req), error.id)
+    return
+  }
+  // The placement's mail was queued in its transaction, and the send it
+  // asked for after the answer starts at once, before that commit.
+  if (messagingOptions(req.payload).mail.afterResponse) {
+    await deliverQueuedMail(req.payload)
+  }
+  if (isDueNow(registration))
+    await createVisitorCheckout(req, registration, event, locale)
+}
+
 /**
  * `POST /api/registrations/request`: a member, or a visitor with no account, registers
  * for an event, naming the sessions, the party, the bed when the event offers one,
@@ -77,9 +156,13 @@ const detachRequest = (req: PayloadRequest): PayloadRequest => {
  * that holds a registration already is sent that one again, so the answer
  * says nothing of who is registered.
  *
- * A visitor's Stripe page is made after the answer, through the messaging
- * plugin's `mail.afterResponse` (before it, without one), and is paid from
- * the ticket. When Stripe fails, the failure is logged and the seat released.
+ * Where the event can book no bed (`hasBookableBed`), a visitor's
+ * registration is placed after the answer, through the messaging plugin's
+ * `mail.afterResponse` (before it, without one). Where it can, it is
+ * placed before the answer, and a bed asked for is checked before the
+ * address is looked up, so "no room" answers every address alike. A
+ * visitor's Stripe page is made after the answer and is paid from the
+ * ticket. When Stripe fails, the failure is logged and the seat released.
  */
 export const requestRegistrationEndpoint: Endpoint = {
   method: 'post',
@@ -178,37 +261,50 @@ export const requestRegistrationEndpoint: Endpoint = {
 
     // answer: a visitor's, the same whatever the address
     const sent = () => Response.json({ sent: true }, { status: 201 })
-    let registration: Awaited<ReturnType<typeof placeRegistration>>
+    const request = {
+      chosenAmount: typeof chosenAmount === 'number' ? chosenAmount : null,
+      customerId: user?.id ?? null,
+      declaredMethod: isPaymentMethod(body?.declaredMethod)
+        ? body.declaredMethod
+        : null,
+      event,
+      gender: genderOf(req.payload, body?.gender),
+      gift: body?.gift,
+      guest,
+      lodging: {
+        checkIn:
+          typeof lodging?.checkIn === 'string' ? lodging.checkIn : undefined,
+        checkOut:
+          typeof lodging?.checkOut === 'string' ? lodging.checkOut : undefined,
+        chosenAmount:
+          typeof lodging?.chosenAmount === 'number'
+            ? lodging.chosenAmount
+            : null,
+        requested: Boolean(lodging?.requested),
+      },
+      locale,
+      party: validateParty(req.payload, party, { links: Boolean(user) }),
+      req,
+      sessionIds,
+      waiverAccepted: body?.waiverAccepted === true,
+    }
+
+    // With no bed to book, what refuses a visitor is in the terms, checked
+    // here; the registration is placed after the answer, so its time
+    // tells nothing of the address.
+    if (guest && !hasBookableBed(req.payload, event)) {
+      const terms = await requireRegistrationTerms(request)
+      await afterAnswer(
+        req.payload,
+        () => placeVisitorRegistration({ ...request, terms }, locale),
+        'reservation: a visitor registration was not placed',
+      )
+      return sent()
+    }
+
+    let registration: Registration
     try {
-      registration = await placeRegistration({
-        chosenAmount: typeof chosenAmount === 'number' ? chosenAmount : null,
-        customerId: user?.id ?? null,
-        declaredMethod: isPaymentMethod(body?.declaredMethod)
-          ? body.declaredMethod
-          : null,
-        event,
-        gender: genderOf(req.payload, body?.gender),
-        gift: body?.gift,
-        guest,
-        lodging: {
-          checkIn:
-            typeof lodging?.checkIn === 'string' ? lodging.checkIn : undefined,
-          checkOut:
-            typeof lodging?.checkOut === 'string'
-              ? lodging.checkOut
-              : undefined,
-          chosenAmount:
-            typeof lodging?.chosenAmount === 'number'
-              ? lodging.chosenAmount
-              : null,
-          requested: Boolean(lodging?.requested),
-        },
-        locale,
-        party: validateParty(req.payload, party, { links: Boolean(user) }),
-        req,
-        sessionIds,
-        waiverAccepted: body?.waiverAccepted === true,
-      })
+      registration = await placeRegistration(request)
     } catch (error) {
       if (!(error instanceof AlreadyRegistered)) throw error
       // After the answer, so that neither its time nor a failure tells a
@@ -222,10 +318,7 @@ export const requestRegistrationEndpoint: Endpoint = {
       return sent()
     }
 
-    const payNow =
-      registration.status === 'confirmed' &&
-      registration.payment?.settlement === 'now' &&
-      registration.payment.status === 'due'
+    const payNow = isDueNow(registration)
     if (!user) {
       // The time Stripe takes would tell a new address from a registered
       // one, so the checkout is created after the response; the visitor pays
@@ -233,26 +326,7 @@ export const requestRegistrationEndpoint: Endpoint = {
       if (payNow) {
         await afterAnswer(
           req.payload,
-          async () => {
-            const later = detachRequest(req)
-            try {
-              await createBookingCheckout({
-                booking: registration,
-                collection: REGISTRATIONS_SLUG,
-                locale,
-                req: later,
-                title: event.title,
-                user: null,
-              })
-            } catch (error) {
-              req.payload.logger.error({
-                err: error,
-                msg: 'reservation: no Stripe page for a visitor; seat released',
-                registrationId: registration.id,
-              })
-              await releaseSeat(later, registration.id)
-            }
-          },
+          () => createVisitorCheckout(req, registration, event, locale),
           'reservation: a task after the answer failed',
         )
       }

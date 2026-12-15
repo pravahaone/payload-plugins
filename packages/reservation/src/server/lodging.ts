@@ -1,4 +1,8 @@
-import { APIError, isolateObjectProperty, type PayloadRequest } from 'payload'
+import {
+  isolateObjectProperty,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 
 import { idOf } from '@pravahaone/shared'
 import { refuse, withTransaction } from '@pravahaone/shared/payload'
@@ -22,8 +26,14 @@ import type {
   User,
 } from '../types'
 import { pricingRefusal } from './pricing-refusal'
+import { refusalKeyOf } from './refusal-key'
 import { notifyBedNeeded, notifyStayRequested } from './stay-notifications'
-import { holdStayInRoom, placeStay, resolveStayType } from './stay-placement'
+import {
+  assertRoomFree,
+  holdStayInRoom,
+  placeStay,
+  resolveStayType,
+} from './stay-placement'
 import { eventTimeZone } from './time-zone'
 import { ensureEventWaiverFrozen } from './waiver'
 
@@ -252,6 +262,53 @@ const quoteLinkedStay = (
 }
 
 /**
+ * Returns whether a registration for `event` can come with a bed: the app
+ * offers stays (`stays`), the event offers lodging, and it is held at a
+ * location, whose rooms the bed is in.
+ */
+export const hasBookableBed = (
+  payload: Payload,
+  event: Pick<Event, 'location' | 'lodging'>,
+): boolean =>
+  reservationOptions(payload).stays &&
+  (event.lodging?.offer ?? 'none') !== 'none' &&
+  idOf(event.location) !== undefined
+
+/**
+ * Refuses, before the registration is placed, what booking its bed
+ * (`ensureLinkedStay`) would refuse: no active stay type, a price the
+ * guest's amount does not meet, a location with no rooms, or no room free
+ * for the staying party over the nights. Takes no lock and writes nothing.
+ */
+export const assertBedFree = async ({
+  event,
+  lodging,
+  party,
+  req,
+}: {
+  event: Event
+  lodging: NonNullable<Registration['lodging']>
+  party: Registration['party']
+  req: PayloadRequest
+}): Promise<void> => {
+  if (!hasBookableBed(req.payload, event)) return
+  if (!lodging.requested || !lodging.checkIn || !lodging.checkOut) return
+  const stayType = await resolveStayType(
+    req,
+    (event.lodging?.stayTypes ?? []).map((type) => idOf(type)),
+  )
+  quoteLinkedStay(event, stayType, { lodging, party })
+  await assertRoomFree({
+    endTime: lodging.checkOut,
+    guestCount: stayingParty({ party }).length + 1,
+    locationId: idOf(event.location)!,
+    req,
+    startTime: lodging.checkIn,
+    stayTypeId: stayType.id,
+  })
+}
+
+/**
  * Ensures a confirmed registration that asked for a bed has its stay, created
  * once: a pending stay at the event's location for the registration's nights,
  * the staying party copied, `purpose: 'event-attendance'`, and the two pointing
@@ -417,11 +474,6 @@ export const queueLinkedStay = async ({
     task: LINKED_STAY_TASK,
   } as never)
 }
-
-const refusalKeyOf = (error: unknown): string | undefined =>
-  error instanceof APIError
-    ? (error.data as { refusal?: { key?: string } } | undefined)?.refusal?.key
-    : undefined
 
 /**
  * Books the queued bed (`queueLinkedStay`) in its own transaction under the

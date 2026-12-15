@@ -148,20 +148,113 @@ export const holdStayInRoom = async ({
 }
 
 /**
- * A pending stay on the first active room of the location with room for
- * its party for the dates (`roomFits`). Every room at the location is taken for the transaction, in id order, before
- * any is counted (`lockRow`): the plugin's booking lock writes the same
- * rows, so a stay requested on its own and a stay booked with a
- * registration wait for each other rather than both taking the last unit.
- * The coordinator reallocates the room when confirming. Runs on the
- * request's transaction when it has one, so a stay booked with a
- * registration commits or rolls back with it, and in one of its own
- * otherwise; the room is chosen before the one create rather than by
- * trying each, since a failed create ends the transaction it runs in.
- * `context` is the create's: a stay booked with a registration passes the
- * plugin's own checks by, since they are for a member booking on their
- * own and the count here, under the lock, decides. Refuses with 409 when
- * no room is free.
+ * Returns the active rooms of a location, in the lock order of
+ * `payload-reserve` (ids as strings, by code point), whoever asks, so two
+ * placements never deadlock. Refuses as not set up when the location has none.
+ */
+const getActiveRooms = async (
+  req: PayloadRequest,
+  locationId: number | string,
+): Promise<StayRoom[]> => {
+  const rooms = await req.payload.find({
+    collection: STAY_ROOMS_SLUG,
+    depth: 0,
+    limit: 0,
+    pagination: false,
+    overrideAccess: true,
+    req,
+    where: { active: { equals: true }, location: { equals: locationId } },
+  })
+  if (rooms.docs.length === 0) {
+    throw refuse(
+      400,
+      'reservation.refusals.notSetUp',
+      'This location has no rooms configured yet.',
+    )
+  }
+  return [...(rooms.docs as StayRoom[])].sort((a, b) =>
+    String(a.id) < String(b.id) ? -1 : 1,
+  )
+}
+
+/**
+ * Returns the room of `rooms` a stay goes in: one that offers the stay's type
+ * first, else any free room, since the coordinator sets the room and the type
+ * when confirming. `undefined` when none has room for the party.
+ */
+const findFreeRoom = async (
+  req: PayloadRequest,
+  rooms: readonly StayRoom[],
+  stay: {
+    endTime: string
+    guestCount: number
+    startTime: string
+    stayTypeId: number | string
+  },
+): Promise<StayRoom | undefined> => {
+  const stayType = await stayTypeOf(req, stay.stayTypeId)
+  const offers = (candidate: StayRoom) =>
+    ((candidate.services ?? []) as unknown[]).some(
+      (service) => String(idOf(service)) === String(stay.stayTypeId),
+    )
+  for (const candidate of [
+    ...rooms.filter(offers),
+    ...rooms.filter((each) => !offers(each)),
+  ]) {
+    const fits = await roomFits(req, {
+      endTime: stay.endTime,
+      guestCount: stay.guestCount,
+      roomId: candidate.id,
+      startTime: stay.startTime,
+      stayType,
+    })
+    if (fits) return candidate
+  }
+  return undefined
+}
+
+/** Returns the refusal of a stay that no room of its location has room for. */
+const buildNoRoomRefusal = () =>
+  refuse(
+    409,
+    'reservation.refusals.noRoom',
+    'No room is available at this location for the requested dates.',
+  )
+
+/**
+ * Refuses, as `placeStay` would, a stay no room of the location has room for,
+ * or a location with no rooms, without locking the rooms or writing: for a
+ * caller that answers "no room" before its own reads.
+ */
+export const assertRoomFree = async ({
+  locationId,
+  req,
+  ...stay
+}: {
+  endTime: string
+  guestCount: number
+  locationId: number | string
+  req: PayloadRequest
+  startTime: string
+  stayTypeId: number | string
+}): Promise<void> => {
+  const rooms = await getActiveRooms(req, locationId)
+  if (!(await findFreeRoom(req, rooms, stay))) throw buildNoRoomRefusal()
+}
+
+/**
+ * Creates a pending stay in the first active room of the location with room for
+ * its party for the dates (`roomFits`); the coordinator may change the room
+ * when confirming. Throws 409 when no room is free.
+ *
+ * Every room at the location is locked for the transaction, in id order, before
+ * any is counted (`lockRow`); the booking lock of `payload-reserve` writes the
+ * same rows, so a stay requested on its own and one booked with a registration
+ * wait for each other instead of both taking the last unit. Runs in the
+ * request's transaction when it has one, else in its own; the room is chosen
+ * before the one create, since a failed create ends its transaction. `context`
+ * is the create's: a stay booked with a registration skips the checks of
+ * `payload-reserve`, and the count here, under the lock, decides.
  */
 export const placeStay = async ({
   context,
@@ -180,69 +273,26 @@ export const placeStay = async ({
   req: PayloadRequest
   startTime: string
   stayTypeId: number | string
-  /** The frozen waiver the stay's acceptance refers to: the stay type's, or the event's for a linked stay; none where none is asked. */
+  /**
+   * The frozen waiver the stay's acceptance refers to: the stay type's, or
+   * the event's for a linked stay; `null` where none is asked.
+   */
   waiverSnapshotId: null | number | string
 }): Promise<Reservation> => {
   return withTransaction(req, async () => {
-    const rooms = await req.payload.find({
-      collection: STAY_ROOMS_SLUG,
-      depth: 0,
-      limit: 0,
-      pagination: false,
-      overrideAccess: true,
-      req,
-      where: { active: { equals: true }, location: { equals: locationId } },
-    })
-    if (rooms.docs.length === 0) {
-      throw refuse(
-        400,
-        'reservation.refusals.notSetUp',
-        'This location has no rooms configured yet.',
-      )
-    }
-    // In the plugin's order (ids as strings, by code point), whoever asks,
-    // so two placements never wait on each other.
-    const found = rooms.docs as StayRoom[]
-    const byId = [...found].sort((a, b) =>
-      String(a.id) < String(b.id) ? -1 : 1,
-    )
-    for (const room of byId) {
+    const rooms = await getActiveRooms(req, locationId)
+    for (const room of rooms) {
       await lockRow(req, { collection: STAY_ROOMS_SLUG, id: room.id })
     }
-
     // The party the stay brings, the guest counted.
     const guestCount = (Array.isArray(data.party) ? data.party.length : 0) + 1
-    const stayType = await stayTypeOf(req, stayTypeId)
-    // A room that offers the stay's type first, else any room free: the
-    // coordinator settles the room, and the type, when confirming.
-    const offers = (candidate: StayRoom) =>
-      ((candidate.services ?? []) as unknown[]).some(
-        (service) => String(idOf(service)) === String(stayTypeId),
-      )
-    let room: StayRoom | undefined
-    for (const candidate of [
-      ...found.filter(offers),
-      ...found.filter((each) => !offers(each)),
-    ]) {
-      const fits = await roomFits(req, {
-        endTime,
-        guestCount,
-        roomId: candidate.id,
-        startTime,
-        stayType,
-      })
-      if (fits) {
-        room = candidate
-        break
-      }
-    }
-    if (!room) {
-      throw refuse(
-        409,
-        'reservation.refusals.noRoom',
-        'No room is available at this location for the requested dates.',
-      )
-    }
+    const room = await findFreeRoom(req, rooms, {
+      endTime,
+      guestCount,
+      startTime,
+      stayTypeId,
+    })
+    if (!room) throw buildNoRoomRefusal()
 
     const stay = (await req.payload.create({
       collection: RESERVATIONS_SLUG,

@@ -19,11 +19,11 @@ import {
 import { currencyOf, reservationOptions } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, EventSession, Registration } from '../types'
-import { lodgingFor, type LodgingRequest } from './lodging'
+import { assertBedFree, lodgingFor, type LodgingRequest } from './lodging'
 import { reasonPastLargestParty, requireNames, type Gender } from './party'
 import { pricingRefusal } from './pricing-refusal'
 import { eventTimeZone } from './time-zone'
-import { eventAskedWaiver } from './waiver'
+import { eventAskedWaiver, requireWaiverDocument } from './waiver'
 
 type PartyRow = NonNullable<Registration['party']>[number]
 
@@ -200,41 +200,8 @@ export class AlreadyRegistered extends Error {
   }
 }
 
-/**
- * Place one registration for an event (a member's, or a hosted guest's
- * that staff book at the desk), confirmed when the
- * party fits every selected session's capacity, waitlisted otherwise, or
- * confirmed regardless when staff override with a reason. A cancelled
- * registration by the same member, or by a visitor at the same address, is
- * reopened rather than duplicated; an open one refuses a second. A guest
- * staff book has no account to hold one per event, so each booking is its
- * own row. Runs in one transaction under the event's
- * lock, so the count it reads is the count it commits against; a
- * confirmed registration that asked for a bed gets its linked stay in
- * the same transaction (`linkedStayFollows`), and no free room refuses
- * the registration. The event's waiver, where it names one, must be
- * accepted; the acceptance is stamped on the way in, and the event's
- * wording frozen if this is its first registration
- * (`stampWaiverAcceptance`).
- */
-export const placeRegistration = async ({
-  chosenAmount,
-  customerId,
-  declaredMethod,
-  event,
-  gender,
-  gift,
-  guest,
-  locale,
-  lodging,
-  overrideReason,
-  party,
-  partyReason,
-  placedByStaff,
-  req,
-  sessionIds,
-  waiverAccepted,
-}: {
+/** What a registration is placed from: the request, and who places it. */
+type RegistrationPlacementInput = {
   /** The guest's amount per unit on a sliding scale or a donation, in the smallest unit. */
   chosenAmount?: null | number
   /** The member registering; absent for a hosted guest. */
@@ -274,14 +241,50 @@ export const placeRegistration = async ({
   sessionIds: readonly string[]
   /** The event's waiver, accepted; a request without it is refused where the event asks one. */
   waiverAccepted: boolean
-}): Promise<Registration> => {
-  if (!waiverAccepted && (await eventAskedWaiver(req, event))) {
+}
+
+/**
+ * A registration's terms, checked against the event before anything is
+ * read under its lock: the sessions, the bed, the amount agreed and any
+ * reason past the largest party.
+ */
+export type RegistrationTerms = {
+  amountAgreed: number
+  lodgingData: NonNullable<Registration['lodging']>
+  pastLargest: ReturnType<typeof reasonPastLargestParty>
+  selected: EventSession[]
+}
+
+/**
+ * Runs the checks of `placeRegistration` that read nothing of who registers: the
+ * waiver and its document, the names, the phone, the sessions, the bed's
+ * nights, the party size and the price. Returns the terms they settle,
+ * for `placeRegistration` to place without checking again.
+ */
+export const requireRegistrationTerms = async ({
+  chosenAmount,
+  customerId,
+  event,
+  guest,
+  lodging,
+  party,
+  partyReason,
+  placedByStaff,
+  req,
+  sessionIds,
+  waiverAccepted,
+}: RegistrationPlacementInput): Promise<RegistrationTerms> => {
+  const askedWaiver = await eventAskedWaiver(req, event)
+  if (askedWaiver && !waiverAccepted) {
     throw refuse(
       400,
       'reservation.refusals.waiverNeeded',
       'The waiver must be accepted to register for this event.',
     )
   }
+  // Where nothing is frozen yet, the first registration freezes the
+  // waiver, which an event that names none refuses.
+  if (askedWaiver) requireWaiverDocument(askedWaiver)
   await requireNames(req, event, party)
   if (
     guest?.phone &&
@@ -325,11 +328,71 @@ export const placeRegistration = async ({
     if (error instanceof PricingError) throw pricingRefusal(error)
     throw error
   }
+  return { amountAgreed, lodgingData, pastLargest, selected }
+}
+
+/**
+ * Place one registration for an event (a member's, or a hosted guest's
+ * that staff book at the desk), confirmed when the
+ * party fits every selected session's capacity, waitlisted otherwise, or
+ * confirmed regardless when staff override with a reason. A cancelled
+ * registration by the same member, or by a visitor at the same address, is
+ * reopened rather than duplicated; an open one refuses a second. A guest
+ * staff book has no account to hold one per event, so each booking is its
+ * own row. Runs in one transaction under the event's
+ * lock, so the count it reads is the count it commits against; a
+ * confirmed registration that asked for a bed gets its linked stay in
+ * the same transaction (`linkedStayFollows`), and no free room refuses
+ * the registration. For a visitor, the bed is checked before their address
+ * is looked up (`assertBedFree`), so "no room" is the answer for a
+ * registered address and a new one alike. The event's waiver, where it
+ * names one, must be accepted; the acceptance is stamped on the way in,
+ * and the event's wording frozen if this is its first registration
+ * (`stampWaiverAcceptance`). The checks that read nothing under the lock
+ * are `requireRegistrationTerms`, run here unless their `terms` are given.
+ */
+export const placeRegistration = async (
+  request: RegistrationPlacementInput & {
+    /** The request's terms, from `requireRegistrationTerms`, checked already. */
+    terms?: RegistrationTerms
+  },
+): Promise<Registration> => {
+  const {
+    customerId,
+    declaredMethod,
+    event,
+    gender,
+    gift,
+    guest,
+    locale,
+    overrideReason,
+    party,
+    placedByStaff,
+    req,
+    sessionIds,
+  } = request
+  const { amountAgreed, lodgingData, pastLargest, selected } =
+    request.terms ?? (await requireRegistrationTerms(request))
   return withTransaction(req, async () => {
     await lockEvent(req, event.id)
     // Read under the lock: an event called off since the caller read it
     // has had its registrations cancelled already, and takes no more.
     await refuseCalledOff(req, event.id)
+
+    const settlement = event.pricing?.settlement ?? 'on-arrival'
+    const held = await heldSeats({ event, payload: req.payload, req })
+    // A visitor's bed is checked before their address is looked up, so a
+    // registered address is told "no room" as a new one is. What a reopened
+    // registration paid is read after, so it counts here as nothing.
+    if (
+      !customerId &&
+      !placedByStaff &&
+      guest?.email &&
+      fits(event, held, sessionIds, seatsOf(event, party)) &&
+      !awaitsVouch(event.pricing, { amountAgreed, amountPaid: 0, settlement })
+    ) {
+      await assertBedFree({ event, lodging: lodgingData, party, req })
+    }
 
     // A member holds one registration per event, and so does a visitor's
     // address; each hosted guest's booking is its own.
@@ -379,8 +442,6 @@ export const placeRegistration = async ({
       )
     }
 
-    const settlement = event.pricing?.settlement ?? 'on-arrival'
-    const held = await heldSeats({ event, payload: req.payload, req })
     // A reopened registration keeps its payment entries, so what it paid
     // counts.
     const waits =
