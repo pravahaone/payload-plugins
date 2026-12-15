@@ -1,4 +1,5 @@
 import { formatMessage } from '@pravahaone/payload-messaging/server'
+import { labelIn, type LocalizedLabel } from '@pravahaone/shared'
 
 import type {
   PaymentInstruction,
@@ -18,43 +19,79 @@ const paymentWords = (locale: string): Words =>
   paymentMessagesIn(locale).payment
 
 /**
- * A row of the `payment-instructions` global as it is stored: the method, and the fields that are true of it. Few are
- * compulsory: a sentence is built from the parts that are there, and a part
- * that is missing is a sentence not said.
+ * One way to pay, as the app lists it in the plugin's `waysToPay` option: the
+ * method, and the fields that are true of it. Few are compulsory: a
+ * sentence is built from the parts that are there, and a part that is
+ * missing is a sentence not said. `name`, `where` and `note` are the
+ * organization's own words, one string or a record by locale code.
  */
 export type PaymentInstructionRow = {
+  /**
+   * A bank transfer's account holder, sent only while `bankDetails` is
+   * `published`.
+   */
   accountName?: null | string
+  /** Sent only while `bankDetails` is `published`. */
   accountNumber?: null | string
+  /**
+   * Whether a bank transfer's account details are published or asked for.
+   * A routing and account number on a public page is what check and debit
+   * fraud starts from.
+   * @default 'on-request'
+   */
   bankDetails?: 'on-request' | 'published' | null
+  /** Sent only while `bankDetails` is `published`. */
   bankName?: null | string
+  /** Whom to ask for the bank details: an email address or a phone. */
   contact?: null | string
+  /** The email address or phone number Zelle payments go to. */
   handle?: null | string
+  /** Where a person pays, or reads more: `https://` only. */
   link?: null | string
+  /**
+   * Where a check is mailed, one line of the address per line; none, the
+   * `payee` option's.
+   */
   mailTo?: null | string
+  /** Any method but `card`, which is the processor's. */
   method?: null | PaymentMethod
-  name?: null | string
-  note?: null | string
+  /** What an `other` row is called, as a person reads it. */
+  name?: LocalizedLabel | null
+  /** One short remark of the organization's own ("Allow five days"). */
+  note?: LocalizedLabel | null
+  /** What the row is offered for; none, everything. */
   offeredFor?: null | PaymentPurpose[]
+  /** Whom a check is made out to; none, the `payee` option's. */
   payee?: null | string
-  qr?: null | number | string | { url?: null | string }
+  /**
+   * A code to scan, as the bank's or PayPal's app gives it: the URL of an
+   * image, `https://…` or a path the app serves such as `/zelle.png`.
+   */
+  qr?: null | string
+  /** The name the payer's bank shows for a Zelle address. */
   recipientName?: null | string
+  /** Sent only while `bankDetails` is `published`. */
   routingNumber?: null | string
+  /** Sent only while `bankDetails` is `published`. */
   swift?: null | string
-  where?: null | string
+  /** Where cash is taken, as a sentence; none, "Pay in cash when you come." */
+  where?: LocalizedLabel | null
 }
 
-const said = (value: null | string | undefined): string | undefined =>
-  value?.trim() || undefined
+const said = (
+  value: LocalizedLabel | null | undefined,
+  locale = 'en',
+): string | undefined =>
+  (typeof value === 'string' || !value
+    ? value
+    : labelIn(value, locale, locale)
+  )?.trim() || undefined
 
 const linesOf = (value: null | string | undefined): string[] =>
   (value ?? '')
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
-
-/** The URL of a row's image, when the upload came populated. */
-const qrOf = (row: PaymentInstructionRow): string | undefined =>
-  typeof row.qr === 'object' && row.qr ? said(row.qr.url) : undefined
 
 /**
  * Returns whether a row is offered for a purpose: one that names none is
@@ -67,8 +104,9 @@ export const offeredFor = (
   !purpose || !row.offeredFor?.length || row.offeredFor.includes(purpose)
 
 /**
- * A stored row as a reader is shown it, or `null` for a row that says
- * nothing a person could act on.
+ * Returns a row as a reader is shown it, or `null` for a row that says
+ * nothing a person could act on. The organization's own words are read in
+ * `locale`, else the first language they are given in.
  */
 export const wordPaymentInstruction = (
   row: PaymentInstructionRow,
@@ -94,7 +132,7 @@ export const wordPaymentInstruction = (
   } else if (method === 'zelle') {
     const handle = said(row.handle)
     const name = said(row.recipientName)
-    const qr = qrOf(row)
+    const qr = said(row.qr)
     if (handle) lines.push(say(words.zelle.sendTo, { handle }))
     if (name) lines.push(say(words.zelle.shownAs, { name }))
     if (qr) lines.push(handle ? words.zelle.scan : words.zelle.scanOnly)
@@ -123,19 +161,19 @@ export const wordPaymentInstruction = (
       )
     }
   } else if (method === 'cash') {
-    lines.push(said(row.where) ?? words.cash.inPerson)
+    lines.push(said(row.where, locale) ?? words.cash.inPerson)
   } else {
-    const name = said(row.name)
+    const name = said(row.name, locale)
     if (!name) return null
     label = name
   }
 
   // A link belongs to the rows that pay or read more through one.
   if (method !== 'paypal' && method !== 'other') link = undefined
-  const note = said(row.note)
+  const note = said(row.note, locale)
   const qr =
     method === 'zelle' || method === 'paypal' || method === 'other'
-      ? qrOf(row)
+      ? said(row.qr)
       : undefined
 
   return {

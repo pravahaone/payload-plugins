@@ -1,20 +1,16 @@
-/*
- * Document types of the payment module, resolved through Payload's
- * `GeneratedTypes` augmentation: the site's generated types where it has
- * them (`dev/payload-types.ts` inside this package), the fallbacks in
- * `types.fallback.ts` where not. Types only: nothing here runs.
- */
-import type { ResolveDocument, ResolveGlobal } from '@pravahaone/shared/payload'
+import type { ResolveDocument } from '@pravahaone/shared/payload'
 
 import type {
   IncomingPaymentUntyped,
   PayerPairingUntyped,
-  PaymentInstructionUntyped,
   PaymentReportUntyped,
   UserUntyped,
 } from './types.fallback'
 
-/** A payment in the inbox, waiting to be allocated. */
+/**
+ * A payment in the payments inbox, as the app's generated types describe
+ * it, or the plugin's own type where the app has generated none.
+ */
 export type IncomingPayment = ResolveDocument<
   'incoming-payments',
   IncomingPaymentUntyped
@@ -31,11 +27,6 @@ export type PayerPairing = ResolveDocument<
 export type PaymentReport = ResolveDocument<
   'payment-reports',
   PaymentReportUntyped
->
-/** The `payment-instructions` global: the ways to pay a site publishes. */
-export type PaymentInstructions = ResolveGlobal<
-  'payment-instructions',
-  PaymentInstructionUntyped
 >
 /**
  * An account of the app's auth collection, as the plugin reads it: the

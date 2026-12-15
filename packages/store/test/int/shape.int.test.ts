@@ -51,10 +51,8 @@ describe('storePlugin()', () => {
     expect(t('store:fulfillment.methods.pickup')).toBe('Pick up in person')
     expect(t('store:payment.statuses.authorized')).toMatch(/^Authorized/)
     expect(
-      t('store:storeSettings.bandUpToDescription', {
-        unit: t('store:weightUnits.g'),
-      }),
-    ).toBe('Up to this many grams.')
+      t('store:lines.weightDescription', { unit: t('store:weightUnits.g') }),
+    ).toBe('grams, as shipped.')
     // A select's options carry the stored values, worded at render time.
     const orders = payload.collections.orders.config
     const method = orders.fields.find(

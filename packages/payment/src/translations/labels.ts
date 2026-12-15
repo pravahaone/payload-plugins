@@ -1,10 +1,6 @@
 import { labelHelpers } from '@pravahaone/shared/payload'
 
-import {
-  translations,
-  type PaymentTranslationKeys,
-  type PaymentTranslations,
-} from './index'
+import { translations, type PaymentTranslationKeys } from './index'
 import type { PluginDefaultTranslationsObject } from './types'
 
 const labels = labelHelpers<
@@ -23,12 +19,3 @@ const { everyLanguage } = labels
  * takes a group label as a record rather than through `t()`.
  */
 export const groupLabel = everyLanguage((file) => file.payment.group)
-
-/**
- * A global's description by language: Payload's client config copies a
- * global's through as it is, so a function there reaches React, which
- * refuses it.
- */
-export const globalDescription = (
-  key: (strings: PaymentTranslations['payment']) => string,
-): Record<string, string> => everyLanguage((file) => key(file.payment))

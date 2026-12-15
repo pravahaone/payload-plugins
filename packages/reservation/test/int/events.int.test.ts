@@ -8322,15 +8322,12 @@ describe('settling outside the processor', () => {
     const previousSink = mail.sink
     mail.sink = sinkDir
     try {
-      await payload.updateGlobal({
-        slug: 'payment-instructions' as never,
-        data: {
-          methods: [
-            { handle: 'giving@example.test', method: 'zelle' },
-            { method: 'check', payee: 'Example Organization' },
-          ],
-        } as never,
-        overrideAccess: true,
+      // The ways to pay, as a site lists them in `waysToPay`.
+      Object.assign(paymentOptions(payload), {
+        waysToPay: [
+          { handle: 'giving@example.test', method: 'zelle' },
+          { method: 'check', payee: 'Example Organization' },
+        ],
       })
       const event = await createEvent({ capacity: 5, startInHours: 2400 })
       await payload.update({
@@ -11645,15 +11642,12 @@ describe('an event published in one language only', () => {
 describe('a payment its member reports', () => {
   let serial = 0
   const onArrival = async (requiresStaffConfirmation = false) => {
-    await payload.updateGlobal({
-      slug: 'payment-instructions' as never,
-      data: {
-        methods: [
-          { handle: 'giving@example.test', method: 'zelle' },
-          { method: 'check', payee: 'Example Organization' },
-        ],
-      } as never,
-      overrideAccess: true,
+    // The ways to pay, as a site lists them in `waysToPay`.
+    Object.assign(paymentOptions(payload), {
+      waysToPay: [
+        { handle: 'giving@example.test', method: 'zelle' },
+        { method: 'check', payee: 'Example Organization' },
+      ],
     })
     const event = await createEvent({ capacity: 10, startInHours: 2900 })
     await payload.update({

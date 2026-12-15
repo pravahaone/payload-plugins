@@ -82,6 +82,15 @@ export default buildConfig({
           webhookSecret: 'whsec_fake',
         }),
       ],
+      // The ways a member may report paying by.
+      waysToPay: [
+        { handle: 'pay@example.org', method: 'zelle' },
+        {
+          method: 'check',
+          offeredFor: ['bookings'],
+          payee: 'Example Organization',
+        },
+      ],
     }),
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-payment-dev',

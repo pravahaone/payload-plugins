@@ -1,4 +1,3 @@
-import { isolateObjectProperty } from 'payload'
 import type { Endpoint, Payload, PayloadRequest } from 'payload'
 
 import {
@@ -8,24 +7,19 @@ import {
   type PaymentPurpose,
 } from '../lib/payment-methods'
 import { paymentOptions } from '../options'
-import { PAYMENT_INSTRUCTIONS_SLUG } from '../slugs'
-import {
-  offeredFor,
-  wordPaymentInstruction,
-  type PaymentInstructionRow,
-} from './wording'
+import { textIn } from './text-in'
+import { offeredFor, wordPaymentInstruction } from './wording'
 
 const isPurpose = (value: unknown): value is PaymentPurpose =>
   PAYMENT_PURPOSES.some((purpose) => purpose === value)
 
 /**
- * The organization's ways to pay outside the processor, worded for a
- * reader: in the order the admin keeps them, those offered for the purpose
- * asked about, in the reader's language. The plugin's sentences come in
- * every language; the organization's own note and names, where a row has
- * none in the reader's language, are in the language the app falls back
- * to. Empty when the site has written none, which is how a page knows to
- * say nothing.
+ * Returns the organization's ways to pay outside the processor offered for
+ * `purpose`, worded for a reader in `locale`, in the order the `waysToPay`
+ * option lists them. The plugin's sentences come in every language; the
+ * organization's own note and names, where a row has none in the reader's
+ * language, are in the language the app falls back to. Empty when the app
+ * lists none, which is how a page knows to say nothing.
  */
 export const paymentInstructionsFor = async (
   payload: Payload,
@@ -33,15 +27,9 @@ export const paymentInstructionsFor = async (
   req?: PayloadRequest,
   purpose?: PaymentPurpose,
 ): Promise<PaymentInstruction[]> => {
-  const global = (await payload.findGlobal({
-    slug: PAYMENT_INSTRUCTIONS_SLUG as never,
-    // The code to scan is an upload; its URL is what a reader needs.
-    depth: 1,
-    locale: locale as never,
-    overrideAccess: true,
-    req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
-  })) as { methods?: null | PaymentInstructionRow[] }
-  const rows = (global.methods ?? []).filter((row) => offeredFor(row, purpose))
+  const rows = paymentOptions(payload).waysToPay.filter((row) =>
+    offeredFor(row, purpose),
+  )
   if (rows.length === 0) return []
   // A payee the site cannot read words the rows as they are.
   const identity =
@@ -49,40 +37,43 @@ export const paymentInstructionsFor = async (
       .payee?.(payload, req)
       .catch(() => null)) ?? {}
   return rows.flatMap((row) => {
-    const worded = wordPaymentInstruction(row, locale, identity)
+    const worded = wordPaymentInstruction(
+      {
+        ...row,
+        name: textIn(row.name, locale, payload),
+        note: textIn(row.note, locale, payload),
+        where: textIn(row.where, locale, payload),
+      },
+      locale,
+      identity,
+    )
     return worded ? [worded] : []
   })
 }
 
 /**
- * The methods the organization takes for `purpose`, from the rows it wrote:
- * what a member may say they paid by, whatever language they read.
+ * The methods the organization takes for `purpose`, from the rows it
+ * lists: what a member may say they paid by, whatever language they read.
+ * `req` is the caller's, kept for the callers that pass it.
  */
-export const methodsOfferedFor = async (
+export const methodsOfferedFor = (
   payload: Payload,
   purpose: PaymentPurpose,
-  req?: PayloadRequest,
-): Promise<PaymentMethod[]> => {
-  const global = (await payload.findGlobal({
-    slug: PAYMENT_INSTRUCTIONS_SLUG as never,
-    depth: 0,
-    overrideAccess: true,
-    req,
-  })) as { methods?: null | PaymentInstructionRow[] }
-  return [
+  _req?: PayloadRequest,
+): Promise<PaymentMethod[]> =>
+  Promise.resolve([
     ...new Set(
-      (global.methods ?? []).flatMap((row) =>
+      paymentOptions(payload).waysToPay.flatMap((row) =>
         row.method && offeredFor(row, purpose) ? [row.method] : [],
       ),
     ),
-  ]
-}
+  ])
 
 /**
- * `GET /api/payment-instructions?locale=&for=`: public, as the global is:
- * everything it answers is what the organization publishes so that people
- * can pay it. A page asks here and not the global itself, because the
- * sentences are the plugin's and are made on the server.
+ * `GET /api/payment-instructions?locale=&for=`: public: everything it
+ * answers is what the organization publishes so that people can pay it.
+ * The sentences are the plugin's and are made on the server; a bank
+ * account's details are in them only while the site publishes them.
  */
 export const paymentInstructionsEndpoint: Endpoint = {
   handler: async (req) => {

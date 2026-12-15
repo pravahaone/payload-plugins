@@ -1,5 +1,3 @@
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { postgresAdapter } from '@payloadcms/db-postgres'
@@ -14,6 +12,7 @@ import {
   paymentInstructionsEndpoint,
   paymentInstructionsFor,
   paymentPlugin,
+  type PaymentOptions,
 } from '../../src'
 import { stripeAdapter } from '../../src/stripe'
 
@@ -24,8 +23,6 @@ import { stripeAdapter } from '../../src/stripe'
  * config of its own, under its own Postgres schema, since the dev configs
  * have no such language.
  */
-
-const dirname = path.dirname(fileURLToPath(import.meta.url))
 
 /** A language that falls back to Spanish, not to English. */
 const MEXICAN = 'es-MX'
@@ -38,14 +35,7 @@ const stamp = Date.now().toString(36)
 beforeAll(async () => {
   payload = await getPayload({
     config: buildConfig({
-      collections: [
-        { slug: 'users', auth: true, fields: [] },
-        {
-          slug: 'media',
-          fields: [],
-          upload: { staticDir: path.resolve(dirname, '../../dev/media') },
-        },
-      ],
+      collections: [{ slug: 'users', auth: true, fields: [] }],
       db: postgresAdapter({
         idType: 'uuidv7',
         pool: {
@@ -72,42 +62,29 @@ beforeAll(async () => {
             reconcilePayments: nobody,
           },
           processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
-        }),
+          // The organization's words, in English and Spanish only.
+          waysToPay: [
+            {
+              method: 'cash',
+              note: {
+                en: `Bring the exact amount ${stamp}`,
+                es: `Traiga el importe exacto ${stamp}`,
+              },
+            },
+            {
+              method: 'other',
+              name: {
+                en: `Bill pay ${stamp}`,
+                es: `Pago de facturas ${stamp}`,
+              },
+            },
+          ],
+        } as PaymentOptions),
       ],
       secret: process.env.PAYLOAD_SECRET || 'pravaha-payment-fallback',
       typescript: { autoGenerate: false },
     }),
     key: 'fallback-locale',
-  })
-
-  await payload.updateGlobal({
-    slug: 'payment-instructions',
-    data: {
-      methods: [
-        { method: 'cash', note: `Bring the exact amount ${stamp}` },
-        { method: 'other', name: `Bill pay ${stamp}` },
-      ],
-    } as never,
-    overrideAccess: true,
-  })
-  const { methods } = (await payload.findGlobal({
-    slug: 'payment-instructions',
-    depth: 0,
-    overrideAccess: true,
-  })) as { methods: { id: string }[] }
-  await payload.updateGlobal({
-    slug: 'payment-instructions',
-    data: {
-      methods: [
-        {
-          ...methods[0],
-          note: `Traiga el importe exacto ${stamp}`,
-        },
-        { ...methods[1], name: `Pago de facturas ${stamp}` },
-      ],
-    } as never,
-    locale: 'es',
-    overrideAccess: true,
   })
 })
 

@@ -53,7 +53,7 @@ const requestOver = (
   const matching = ({ collection, where }: Query) =>
     collection === 'locations'
       ? [{ id: 1 }]
-      : collection === 'recurring-donations'
+      : collection === 'recurring-donations' || collection === 'donations'
         ? rows
             .filter(
               (row) =>
@@ -407,5 +407,113 @@ describe('a recurring donation the donor cancels', () => {
 
   it('loses that day when the donor takes the cancelling back', async () => {
     expect(await written(null)).toEqual({ canceledAt: null, status: 'active' })
+  })
+})
+
+/**
+ * With Stripe's Adaptive Pricing on, a donor abroad pays in their own
+ * currency, while the session, the payment intent and the events stay in
+ * the site's. The donation is recorded and receipted in the site's currency
+ * and amount, never in what the donor's card was charged.
+ */
+describe('a donor abroad who pays in their own currency', () => {
+  /** What the donor paid: 46.50 euros for a 50-dollar donation. */
+  const presentment_details = {
+    presentment_amount: 4650,
+    presentment_currency: 'eur',
+  }
+  /** The charge behind the payment, in the site's currency, as Stripe reads it. */
+  const stripe = {
+    paymentIntents: {
+      retrieve: async (id: string) => ({
+        amount: 5000,
+        currency: 'usd',
+        id,
+        latest_charge: {
+          amount: 5000,
+          created: BEGAN,
+          currency: 'usd',
+          id: 'ch_abroad',
+          payment_method_details: { type: 'card' },
+          presentment_details,
+        },
+        presentment_details,
+      }),
+    },
+  }
+  let rows: Row[]
+  const donations = () =>
+    rows.filter((row) => row.collection === 'donations').map((row) => row.data)
+
+  beforeEach(() => {
+    rows = []
+    vi.mocked(sendReceiptNow).mockClear()
+  })
+
+  it('records and receipts a one-time donation once, in the session’s currency and amount', async () => {
+    const paid = {
+      ...session('paid'),
+      amount_total: 5000,
+      payment_intent: 'pi_abroad',
+      presentment_details,
+    }
+    const req = requestOver(rows)
+    // Stripe may deliver the event twice.
+    for (let delivery = 0; delivery < 2; delivery += 1) {
+      await donationStripeWebhooks['checkout.session.completed']!({
+        event: { created: BEGAN, data: { object: paid } },
+        req,
+        stripe,
+      } as never)
+    }
+    expect(donations()).toEqual([
+      expect.objectContaining({ amount: 5000, currency: 'usd' }),
+    ])
+    expect(sendReceiptNow).toHaveBeenCalledOnce()
+    expect(vi.mocked(sendReceiptNow).mock.calls[0]![0].donation).toMatchObject({
+      amount: 5000,
+      currency: 'usd',
+    })
+  })
+
+  it('records and receipts a monthly donation’s charge once, in the invoice’s currency and amount', async () => {
+    rows.push({
+      collection: 'recurring-donations',
+      data: {
+        amount: 5000,
+        currency: 'usd',
+        email: 'donor@example.org',
+        id: 7,
+        name: 'A Donor',
+        processorReference: 'sub_abroad',
+      },
+    })
+    // A monthly charge is recorded from its paid invoice. The plugin takes
+    // no `payment_intent.succeeded`, whose amount would be the same.
+    expect(donationStripeWebhooks['payment_intent.succeeded']).toBeUndefined()
+    const invoice = {
+      amount_paid: 5000,
+      billing_reason: 'subscription_cycle',
+      currency: 'usd',
+      id: 'in_abroad',
+      parent: { subscription_details: { subscription: 'sub_abroad' } },
+      payments: { data: [{ payment: { payment_intent: 'pi_monthly' } }] },
+    }
+    const req = requestOver(rows)
+    for (let delivery = 0; delivery < 2; delivery += 1) {
+      await donationStripeWebhooks['invoice.paid']!({
+        event: { created: BEGAN, data: { object: invoice } },
+        req,
+        stripe,
+      } as never)
+    }
+    expect(donations()).toEqual([
+      expect.objectContaining({
+        amount: 5000,
+        currency: 'usd',
+        processorReference: 'in_abroad',
+      }),
+    ])
+    expect(sendReceiptNow).toHaveBeenCalledOnce()
   })
 })

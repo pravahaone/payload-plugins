@@ -267,20 +267,6 @@ beforeAll(async () => {
     },
     overrideAccess: true,
   })) as { id: string }
-  await payload.updateGlobal({
-    slug: 'payment-instructions',
-    data: {
-      methods: [
-        { handle: 'pay@example.org', method: 'zelle' },
-        {
-          method: 'check',
-          offeredFor: ['bookings'],
-          payee: 'Example Organization',
-        },
-      ],
-    } as never,
-    overrideAccess: true,
-  })
 })
 
 beforeEach(async () => {

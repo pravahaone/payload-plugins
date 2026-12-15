@@ -536,20 +536,8 @@ describe('a gift taken in person beside another module’s money', () => {
 })
 
 describe('a gift its donor reports', () => {
-  const methods = async () =>
-    payload.updateGlobal({
-      slug: 'payment-instructions' as never,
-      data: {
-        methods: [
-          { handle: 'give@example.test', method: 'zelle' },
-          { method: 'check', payee: 'Example Organization' },
-        ],
-      } as never,
-      overrideAccess: true,
-    })
-
+  // The dev config takes Zelle and checks for donations (`waysToPay`).
   it('has no donation until the statement shows it, then is made for the chosen location and receipted', async () => {
-    await methods()
     const north = await payload.create({
       collection: 'locations',
       data: {
@@ -666,7 +654,6 @@ describe('a gift its donor reports', () => {
   })
 
   it('dates a check received by staff on the day written on it', async () => {
-    await methods()
     const admin = await user('reported-admin', {
       grants: [{ role: 'superuser' }],
     })
@@ -708,7 +695,6 @@ describe('a gift its donor reports', () => {
   })
 
   it('dates a check for a place east of UTC+12 on the day written on it there', async () => {
-    await methods()
     const admin = await user('reported-east-admin', {
       grants: [{ role: 'superuser' }],
     })
@@ -759,7 +745,6 @@ describe('a gift its donor reports', () => {
   })
 
   it('dates a gift from a bank export on its posting day where it was given, east of UTC+12 too', async () => {
-    await methods()
     await payload.create({
       collection: 'locations',
       data: {

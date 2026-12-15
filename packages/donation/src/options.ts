@@ -11,6 +11,18 @@ import {
 export type { CollectionOverride } from '@pravahaone/shared/payload'
 
 import { currencyCodeOf } from '@pravahaone/payload-payment/lib'
+import type { LocalizedLabel } from '@pravahaone/shared'
+
+import {
+  DEFAULT_PROCESSING_FEE_RATES,
+  type ProcessingFeeRates,
+} from './lib/processing-fee'
+import {
+  resolvePaypalByLocation,
+  resolveWaysToDonate,
+  type PaypalByLocationRow,
+  type WayToDonateRow,
+} from './lib/ways-to-donate'
 
 /**
  * A permission the app gives: a function that answers whether the request's
@@ -119,16 +131,60 @@ export type DonationOptions = {
     recurringDonations?: CollectionOverride
   }
   /**
+   * A location's own PayPal link, shown on the donate page in place of the
+   * PayPal row's link of the payment plugin's `waysToPay` when a donor
+   * donates to that location. The location is named by its slug, since a config
+   * cannot hold a document's id; a slug no location has is logged once,
+   * when the list is first read, and its row is skipped. Only where the
+   * site has the location plugin.
+   * @default []
+   */
+  paypalByLocation?: PaypalByLocationRow[]
+  /**
    * The amounts the donate page offers to choose from, in whole units of
    * `currency` (`[500, 1000]` is ₹500 and ₹1,000). Default
    * `[25, 50, 100, 250]`, which suits few currencies: set them for the
    * site's own, at or above Stripe's least charge in it.
    */
   presetAmounts?: number[]
+  /**
+   * The processor's fee a donor donating by card or bank account may add to
+   * their donation, in a box the donate page shows unticked. What they add is
+   * part of the donation and of its receipt. `false` does not offer it.
+   * Each rate left out is Stripe's standard one: `percent` 2.9 (of the whole
+   * charge, from 0 to 20), `fixed` 30 (added to each charge, a whole amount
+   * in the smallest unit of `currency`) and `recurringPercent` 0.7 (Stripe
+   * Billing's, added to a monthly charge, from 0 to 20). Give the rates your
+   * Stripe account shows, such as its nonprofit rate once it is granted.
+   * The fee covers these rates only: a card that costs more, such as one
+   * issued in another country, leaves the difference with the organization.
+   */
+  processingFee?:
+    | false
+    | { fixed?: number; percent?: number; recurringPercent?: number }
   /** Who issues the receipts where the site has no location plugin. */
   receipt?: { issuer?: DonationIssuer }
   /** The site's auth collection, whose accounts donate and enter rows. */
   slugs?: { users?: CollectionSlug }
+  /**
+   * The ways to donate that are not ways to pay, shown on the donate page
+   * after the payment plugin's `waysToPay` that are offered for donations:
+   * `employer-matching` (`name`, `link`), `giving-platform` (`name` and
+   * `link`, both required: the platform's name, for example Benevity or
+   * PayPal Giving Fund), `securities` and `bequest` (`contact`), and
+   * `donor-advised-fund` (the sponsor's `name` and a `link`, both optional;
+   * the donor is told the legal entity's name and tax ID). Every row may
+   * carry a `note`, a string or a record by locale. Where a donation is
+   * sent is changed by a deploy and seen in review, never typed into the
+   * panel. Each row is checked at start-up.
+   * @default []
+   */
+  waysToDonate?: WayToDonateRow[]
+  /**
+   * A few words of the organization's own above the ways to donate, a
+   * string or a record by locale.
+   */
+  waysToDonateIntroduction?: LocalizedLabel
 }
 
 /** Every option with its default applied. */
@@ -142,11 +198,19 @@ export type ResolvedDonationOptions = {
   letter: { logo: string }
   notify: { failedPayments: Recipients }
   overrides: NonNullable<DonationOptions['overrides']>
+  /** `paypalByLocation`, each row checked. */
+  paypalByLocation: readonly PaypalByLocationRow[]
   /** Whether the site has the location plugin's `locations`, which a donation is then for. */
   places: boolean
   /** The donate page's amounts, in whole units of `currency`. */
   presetAmounts: number[]
+  /** The rates a donor may cover the fee at; `null` where it is not offered. */
+  processingFee: null | ProcessingFeeRates
   slugs: { users: CollectionSlug }
+  /** `waysToDonate`, each row checked. */
+  waysToDonate: readonly WayToDonateRow[]
+  /** `waysToDonateIntroduction`, or none. */
+  waysToDonateIntroduction: LocalizedLabel | null
 }
 
 /** The default `accountPath`. */
@@ -166,6 +230,38 @@ const presetAmountsOf = (amounts: number[] | undefined): number[] => {
     )
   }
   return amounts
+}
+
+/** A rate in percent, its default where left out; outside 0 to 20 stops the boot. */
+const percentOf = (
+  name: 'percent' | 'recurringPercent',
+  value: number | undefined,
+): number => {
+  if (value === undefined) return DEFAULT_PROCESSING_FEE_RATES[name]
+  if (!Number.isFinite(value) || value < 0 || value > 20) {
+    throw new Error(
+      `donation: \`processingFee.${name}\` must be a percent from 0 to 20, not ${value}.`,
+    )
+  }
+  return value
+}
+
+/** The option as the plugin uses it: `null` where it is `false`, else each rate checked. */
+const processingFeeOf = (
+  fee: DonationOptions['processingFee'],
+): null | ProcessingFeeRates => {
+  if (fee === false) return null
+  const fixed = fee?.fixed ?? DEFAULT_PROCESSING_FEE_RATES.fixed
+  if (!Number.isInteger(fixed) || fixed < 0) {
+    throw new Error(
+      `donation: \`processingFee.fixed\` must be a whole amount of 0 or more in the currency's smallest unit, not ${fixed}.`,
+    )
+  }
+  return {
+    fixed,
+    percent: percentOf('percent', fee?.percent),
+    recurringPercent: percentOf('recurringPercent', fee?.recurringPercent),
+  }
 }
 
 const issuerOf = (
@@ -214,10 +310,14 @@ export const resolveDonationOptions = (
   },
   notify: options.notify ?? { failedPayments: () => [] },
   overrides: options.overrides ?? {},
+  paypalByLocation: resolvePaypalByLocation(options.paypalByLocation),
   // The plugin reads this off the site's collections.
   places: true,
   presetAmounts: presetAmountsOf(options.presetAmounts),
+  processingFee: processingFeeOf(options.processingFee),
   slugs: { users: options.slugs?.users ?? 'users' },
+  waysToDonate: resolveWaysToDonate(options.waysToDonate),
+  waysToDonateIntroduction: options.waysToDonateIntroduction ?? null,
 })
 
 const KEY = 'pravaha.donation'

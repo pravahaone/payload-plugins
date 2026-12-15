@@ -16,6 +16,7 @@ import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
 import config from '../../dev/payload.config'
 import { sendOrderShippedEmail } from '../../src/email/order-shipped'
 import { quoteEndpoint } from '../../src/endpoints/quote'
+import { storeOptions } from '../../src/options'
 import { isPaymentMismatch, recordOrder } from '../../src/payments/confirm'
 import { tellCustomer } from '../../src/payments/hold'
 import { admitInitiate } from '../../src/payments/initiate'
@@ -25,8 +26,9 @@ import { couponRefusal, quoteCart, resolveCoupon } from '../../src/server/quote'
 import type { Coupon, Order, Transaction } from '../../src/types'
 
 /**
- * Pricing a cart against a real database: the rules from the settings
- * global, the fulfillment resolved to a destination, the coupon entered or
+ * Pricing a cart against a real database: the shipping rates, the tax
+ * and the volume discount from the plugin's options (the dev config's),
+ * the fulfillment resolved to a destination, the coupon entered or
  * owned, the lines, the order a paid transaction becomes, and the mails.
  */
 
@@ -63,30 +65,6 @@ beforeAll(async () => {
     ({
       paymentIntents: { retrieve: async () => ({ latest_charge: null }) },
     }) as never
-  await payload.updateGlobal({
-    slug: 'store-settings',
-    data: {
-      volumeTiers: [{ threshold: 5000, percent: 10 }],
-      shippingRates: [
-        {
-          label: 'Domestic',
-          countries: ['US'],
-          bands: [
-            { upTo: 500, amount: 400 },
-            { upTo: 2000, amount: 900 },
-          ],
-          freeAbove: 20000,
-        },
-        {
-          label: 'Rest of world',
-          countries: [],
-          bands: [{ upTo: 1000, amount: 2500 }],
-        },
-      ],
-      taxRates: [{ country: 'US', region: 'IL', percent: 10 }],
-    } as never,
-    overrideAccess: true,
-  })
   product = await payload.create({
     collection: 'products',
     data: {
@@ -162,21 +140,17 @@ describe('a quoted cart', () => {
   })
 
   it('takes the tax out of prices that include it, at the rate of each product’s tax class', async () => {
-    const before = await payload.findGlobal({
-      slug: 'store-settings',
-      depth: 0,
-      overrideAccess: true,
-    })
-    await payload.updateGlobal({
-      slug: 'store-settings',
-      data: {
-        pricesIncludeTax: true,
-        taxRates: [
-          { country: 'US', region: 'IL', percent: 20 },
-          { country: 'US', percent: 5, taxClass: 'reduced' },
-        ],
-      } as never,
-      overrideAccess: true,
+    const options = storeOptions(payload)
+    const before = {
+      pricesIncludeTax: options.pricesIncludeTax,
+      taxRates: options.taxRates,
+    }
+    Object.assign(options, {
+      pricesIncludeTax: true,
+      taxRates: [
+        { country: 'US', region: 'IL', percent: 20 },
+        { country: 'US', percent: 5, taxClass: 'reduced' },
+      ],
     })
     try {
       const reduced = await payload.create({
@@ -208,14 +182,124 @@ describe('a quoted cart', () => {
       expect(quote.tax).toEqual({ amount: 433, included: true, rate: null })
       expect(quote.total).toBe(4100)
     } finally {
-      await payload.updateGlobal({
-        slug: 'store-settings',
-        data: {
-          pricesIncludeTax: false,
-          taxRates: before.taxRates,
-        } as never,
-        overrideAccess: true,
+      Object.assign(options, before)
+    }
+  })
+
+  it('takes the tax rates, the tiers and whether prices hold the tax from the plugin’s options', async () => {
+    const options = storeOptions(payload)
+    const before = {
+      pricesIncludeTax: options.pricesIncludeTax,
+      taxRates: options.taxRates,
+      volumeTiers: options.volumeTiers,
+    }
+    Object.assign(options, {
+      pricesIncludeTax: false,
+      taxRates: [{ country: 'US', region: 'IL', percent: 7 }],
+      volumeTiers: [{ threshold: 1000, percent: 20 }],
+    })
+    try {
+      const customer = await createUser(['member'])
+      const cart = await cartFor(customer, [
+        { product: product.id, quantity: 1 },
+      ])
+      const { quote } = await quoteCart({
+        cartId: String(cart.id),
+        currencyCode: 'USD',
+        customerId: customer.id,
+        fulfillment: { country: 'US', method: 'ship', region: 'IL' },
+        payload,
       })
+      // 2000 less 20% is 1600, taxed at 7% (112), shipped for 400.
+      expect(quote.discounts).toEqual([
+        { kind: 'volume', label: '20% off', amount: 400, percent: 20 },
+      ])
+      expect(quote.tax).toEqual({ amount: 112, included: false, rate: 7 })
+      expect(quote.total).toBe(2112)
+    } finally {
+      Object.assign(options, before)
+    }
+  })
+
+  it('ships at the options’ rates, the label in the customer’s language or the default one', async () => {
+    const options = storeOptions(payload)
+    const before = options.shippingRates
+    Object.assign(options, {
+      shippingRates: [
+        {
+          label: { en: 'Courier', es: 'Mensajero' },
+          countries: ['US'],
+          freeAbove: 3000,
+          bands: [{ upTo: 2000, amount: 700 }],
+        },
+        { label: { en: 'Abroad' }, bands: [{ upTo: 2000, amount: 1500 }] },
+      ],
+    })
+    try {
+      const customer = await createUser(['member'])
+      const one = await cartFor(customer, [
+        { product: product.id, quantity: 1 },
+      ])
+      const quoted = (
+        cart: { id: unknown },
+        country: string,
+        locale?: string,
+      ) =>
+        quoteCart({
+          cartId: String(cart.id),
+          currencyCode: 'USD',
+          customerId: customer.id,
+          fulfillment: { country, method: 'ship' },
+          locale,
+          payload,
+        })
+      expect((await quoted(one, 'US', 'es')).quote.shipping).toEqual({
+        amount: 700,
+        available: true,
+        label: 'Mensajero',
+      })
+      expect((await quoted(one, 'US')).quote.shipping).toMatchObject({
+        label: 'Courier',
+      })
+      // No Spanish label: the default locale's.
+      expect((await quoted(one, 'FR', 'es')).quote.shipping).toEqual({
+        amount: 1500,
+        available: true,
+        label: 'Abroad',
+      })
+      // 4000 reaches the free-above line of 3000.
+      const two = await cartFor(customer, [
+        { product: product.id, quantity: 2 },
+      ])
+      expect((await quoted(two, 'US', 'en')).quote.shipping).toMatchObject({
+        amount: 0,
+        label: 'Courier',
+      })
+    } finally {
+      Object.assign(options, { shippingRates: before })
+    }
+  })
+
+  it('ships nowhere when the options name no shipping rate', async () => {
+    const options = storeOptions(payload)
+    const before = options.shippingRates
+    Object.assign(options, { shippingRates: [] })
+    try {
+      const customer = await createUser(['member'])
+      const cart = await cartFor(customer, [
+        { product: product.id, quantity: 1 },
+      ])
+      const { quote } = await quoteCart({
+        cartId: String(cart.id),
+        currencyCode: 'USD',
+        customerId: customer.id,
+        fulfillment: { country: 'US', method: 'ship' },
+        payload,
+      })
+      expect(quote.shipping).toEqual({ available: false, reason: 'no-rate' })
+      expect(quote.total).toBeUndefined()
+    } finally {
+      Object.assign(options, { shippingRates: before })
     }
   })
 
@@ -835,18 +919,6 @@ describe('a state or province', () => {
 
   it('is refused when missing where the country asks for one, so no order dodges its tax', async () => {
     await expect(given('')).rejects.toThrow(/address to ship to/)
-  })
-
-  it('in the tax table is a code of its country, never a name', async () => {
-    const taxRates = (region: string) =>
-      payload.updateGlobal({
-        slug: 'store-settings',
-        data: { taxRates: [{ country: 'US', region, percent: 10 }] } as never,
-        overrideAccess: true,
-      })
-    await expect(taxRates('Illinois')).rejects.toThrow()
-    await expect(taxRates('ZZ')).rejects.toThrow()
-    await expect(taxRates('IL')).resolves.toBeDefined()
   })
 })
 

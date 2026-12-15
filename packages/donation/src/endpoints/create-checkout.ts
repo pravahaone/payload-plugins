@@ -21,7 +21,6 @@ import { donationPath } from '../lib/routes'
 import { donationMessages, type DonationMessages } from '../messages'
 import { donationOptions } from '../options'
 import { readMainLocation } from '../server/places'
-import { processingFeeRates } from '../server/processing-fee'
 import { LOCATIONS_SLUG } from '../slugs'
 import { getStripeClient } from '../stripe/client'
 import { DONATION_PAYMENT_TYPE } from '../stripe/webhooks'
@@ -60,7 +59,9 @@ export const createCheckoutEndpoint: Endpoint = {
     // Read as the module's type: a site with no generated types gets the
     // fallback rather than Payload's untyped document.
     const user = req.user as null | User
-    const { captcha, currency, places } = donationOptions(req.payload)
+    const { captcha, currency, places, processingFee } = donationOptions(
+      req.payload,
+    )
 
     // Without the site's check (`captcha.verify`) nothing is enforced.
     if (!user) {
@@ -120,6 +121,16 @@ export const createCheckoutEndpoint: Endpoint = {
       )
     }
 
+    // An app that does not offer the fee refuses a request to cover it,
+    // rather than charge less than the donor was shown.
+    if (body?.coverFee === true && !processingFee) {
+      throw refuse(
+        400,
+        'donation.refusals.feeNotOffered',
+        'This site does not offer to cover the processing fee. Untick the box and try again.',
+      )
+    }
+
     // The location the donation is for, by slug. It rides
     // in the session's metadata, and on the payment or the subscription so
     // the processor's own reports can be split by it. A slug that names no
@@ -153,14 +164,14 @@ export const createCheckoutEndpoint: Endpoint = {
     }
 
     // What the donor adds to cover the processor's fee, worked out here at
-    // the organization's rates and never taken from the form. It is part of
-    // the donation: the charge, the ledger's amount and the receipt all
-    // include it, and the metadata keeps it apart for reporting.
-    const rates =
-      body?.coverFee === true
-        ? await processingFeeRates(req.payload, req)
-        : null
-    const coveredFee = rates ? coveredFeeOf(amount, rates, frequency) : 0
+    // the rates of the plugin's `processingFee` option and never taken from
+    // the form. It is part of the donation: the charge, the ledger's amount
+    // and the receipt all include it, and the metadata keeps it apart for
+    // reporting.
+    const coveredFee =
+      body?.coverFee === true && processingFee
+        ? coveredFeeOf(amount, processingFee, frequency)
+        : 0
     const feeMetadata: Record<string, string> =
       coveredFee > 0 ? { coveredFee: String(coveredFee) } : {}
 

@@ -85,41 +85,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Hasta el final de este día en el reloj del sitio. Vacío: nunca caduca.',
     'coupons.customerDescription':
       'Un descuento permanente para una cuenta: se aplica solo cuando esa cuenta finaliza la compra y nadie más puede introducirlo. Déjelo vacío para un código que cualquiera pueda introducir.',
-    'storeSettings.tier': 'Tramo de descuento por volumen',
-    'storeSettings.tiers': 'Tramos de descuento por volumen',
-    'storeSettings.tiersDescription':
-      'Un descuento en toda la tienda según el tamaño del pedido: el tramo más alto que alcanza el subtotal de un carrito se aplica a todo el pedido, una vez. Importes en la unidad más pequeña de la moneda.',
-    'storeSettings.thresholdDescription':
-      'Subtotal a partir del cual se aplica este tramo.',
-    'storeSettings.rate': 'Tarifa de envío',
-    'storeSettings.rates': 'Tarifas de envío',
-    'storeSettings.ratesDescription':
-      'Una tarifa por grupo de destino. Una tarifa que no indica países cubre todos los demás. El peso del carrito elige la franja; un carrito más pesado que la última franja no se puede enviar allí.',
-    'storeSettings.rateLabelDescription':
-      'Se muestra al cliente como línea de envío, p. ej. “Correo ordinario”.',
-    'storeSettings.countriesDescription':
-      'Los países que cubre esta tarifa. Déjelo vacío para la tarifa que cubre todos los demás países.',
-    'storeSettings.freeAboveDescription':
-      'El envío es gratuito cuando el subtotal con descuento alcanza este importe. Déjelo vacío para no ofrecer envío gratuito.',
-    'storeSettings.band': 'Franja de peso',
-    'storeSettings.bands': 'Franjas de peso',
-    'storeSettings.bandsDescription':
-      'Cada franja es un límite superior de peso en {{unit}} y un importe fijo.',
-    'storeSettings.bandUpToDescription': 'Hasta esta cantidad de {{unit}}.',
-    'storeSettings.taxRate': 'Tasa de impuestos',
-    'storeSettings.taxRates': 'Tasas de impuestos',
-    'storeSettings.taxRatesDescription':
-      'Una tasa según el destino del pedido: el país y la región de la sede de recogida, o los de la dirección de envío, y según la clase de impuesto para los productos que nombran una. Los destinos sin coincidencia tributan al 0 %.',
-    'storeSettings.pricesIncludeTaxDescription':
-      'Márquelo si sus precios ya incluyen los impuestos, como es habitual donde los precios se muestran con IVA. Entonces el impuesto se saca de los precios para la línea de impuestos del pedido, en lugar de sumarse.',
-    'storeSettings.taxClassDescription':
-      'Vacío para la tasa general. Un código como reduced o zero hace de esta la tasa para los productos de esa clase de impuesto.',
     'products.taxClassDescription':
-      'Vacío para la tasa general. Un código de las tasas de impuesto en los ajustes de la tienda, como reduced o zero, grava este producto con la tasa de esa clase, o con la tasa general donde el destino no tiene ninguna.',
-    'storeSettings.regionDescription':
-      'El código de un estado o una provincia, cuando el país lo requiere; déjelo vacío para todo el país.',
-    'storeSettings.regionUnknown':
-      'Esto no es el código de un estado o una provincia de este país.',
+      'Vacío para la tasa general. Una clase de impuesto que nombran las tasas de impuesto del sitio, como reduced o zero, grava este producto con la tasa de esa clase, o con la tasa general donde el destino no tiene ninguna. Las tasas de impuesto se fijan en la configuración del sitio.',
     'fulfillment.methods.ship': 'Envío a una dirección',
     'fulfillment.methods.pickup': 'Recogida en persona',
     'fulfillment.methodDescription':

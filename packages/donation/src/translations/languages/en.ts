@@ -63,44 +63,10 @@ export const enTranslations = {
     'donations.statusRefunded': 'Refunded',
     'donations.timeZoneDescription':
       'Where the donation was made, as a time zone (Europe/Madrid): the receipt and the annual letter date it by the day there. The donor’s own when they donated online; the location’s for one taken in person or entered here, when left empty.',
-    'giving.linkHttps': 'A link starts with https://',
-    'giving.platformNeedsLink': 'A giving platform needs its link.',
-    'giving.contactDescription': 'Whom to ask: an email address or a phone.',
-    'giving.introductionDescription':
-      'A few words of the organization’s own at the top of the give page, per language. The only free text on it: everything else the site words itself.',
-    'giving.kindBequest': 'A donation in a will',
-    'giving.kindEmployerMatching': 'Employer matching',
-    'giving.kindGivingPlatform': 'A giving platform (PayPal Giving Fund)',
-    'giving.kindSecurities': 'Stock and securities',
-    'giving.linkLocationDescription':
-      'The location whose donations go to this link.',
-    'giving.nameDescription':
-      'The platform’s name: where the organization is listed for matching (Benevity), or the giving platform (left empty, PayPal Giving Fund).',
-    'giving.noteDescription': 'One short remark of your own, per language.',
-    'giving.paypalByLocationDescription':
-      'Where a location has a PayPal button of its own, a donation for that location is sent to it; every other donation to the PayPal row above.',
-    'giving.paypalLink': 'PayPal link',
-    'giving.processingFee': 'Processing fee a donor may cover',
-    'giving.processingFeeDescription':
-      'The give page offers a donor giving by card or bank account a box, unticked, to add the processor’s fee so the whole of their gift arrives. What they add is part of their donation and of its receipt. Enter your card rates as the processor’s dashboard shows them: a nonprofit rate once it is granted.',
-    'giving.processingFeeFixed': 'Fixed amount per charge',
-    'giving.processingFeeFixedDescription':
-      'In the smallest unit of the currency: 30 for £0.30.',
-    'giving.processingFeeOffered': 'Offer donors to cover the fee',
-    'giving.processingFeePercent': 'Percent of each charge',
-    'giving.processingFeePercentDescription': '2.9 for 2.9%.',
-    'giving.processingFeeRecurringPercent': 'Percent more on a monthly gift',
-    'giving.processingFeeRecurringPercentDescription':
-      'What the processor takes on top for a recurring charge: Stripe Billing’s 0.7%.',
-    'giving.paypalLinks': 'PayPal links by location',
-    'giving.way': 'Way to give',
-    'giving.ways': 'Other ways to give',
-    'giving.waysDescription':
-      'Ways to give that are not ways to pay. Shown on the give page after the ways to pay above that are offered for donations.',
     'location.description':
       'The location this donation is for: its revenue is that location’s, and its receipt prints that location’s legal entity. Left empty, the main location.',
     'receipt.byDonorAdvisedFund': 'A donor-advised fund',
-    'receipt.byGivingPlatform': 'A giving platform (PayPal Giving Fund)',
+    'receipt.byGivingPlatform': 'A giving platform',
     'receipt.byOrganization': 'The organization',
     'receipt.entityDescription':
       'Which of our legal entities receipts this donation. Left empty, the legal entity of the donation’s location. Enter what the accounting ledger says: a check payable to one entity and meant for another location’s work may be receipted by either, as the books have it.',

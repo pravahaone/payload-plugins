@@ -9,6 +9,7 @@ import { publishedTermsVersion } from '@pravahaone/payload-content'
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
 import {
   allocateIncomingPayment,
+  paymentOptions,
   recordIncomingPayments,
   reportPayment,
   suggestAllocations,
@@ -133,12 +134,9 @@ beforeAll(async () => {
     } as never,
     overrideAccess: true,
   })
-  await payload.updateGlobal({
-    slug: 'payment-instructions' as never,
-    data: {
-      methods: [{ handle: 'shop@example.test', method: 'zelle' }],
-    } as never,
-    overrideAccess: true,
+  // The ways to pay, as a site lists them in `waysToPay`.
+  Object.assign(paymentOptions(payload), {
+    waysToPay: [{ handle: 'shop@example.test', method: 'zelle' }],
   })
 })
 

@@ -234,6 +234,22 @@ export default buildConfig({
       },
       notify: { orders: holdersOf('manageOrders') },
       payAtPickup: true,
+      // The rules the suites price carts by: a tier from 50.00, a rate for
+      // the United States and one for everywhere else, and Illinois's tax.
+      shippingRates: [
+        {
+          label: { en: 'Domestic', es: 'Doméstico' },
+          countries: ['US'],
+          bands: [
+            { upTo: 500, amount: 400 },
+            { upTo: 2000, amount: 900 },
+          ],
+          freeAbove: 20000,
+        },
+        { label: 'Rest of world', bands: [{ upTo: 1000, amount: 2500 }] },
+      ],
+      taxRates: [{ country: 'US', region: 'IL', percent: 10 }],
+      volumeTiers: [{ threshold: 5000, percent: 10 }],
     }),
     // The catalog's spreadsheets, added as the docs tell an app to: after
     // the store, which makes the collections.

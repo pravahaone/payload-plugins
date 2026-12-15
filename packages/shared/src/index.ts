@@ -34,3 +34,4 @@ export {
 export { formattingLocale, siteCountryOf } from './formatting-locale'
 export { readStored, writeStored, type StorageKind } from './web-storage'
 export { shippedFor } from './shipped-for'
+export { labelIn, type LocalizedLabel } from './label-in'

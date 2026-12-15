@@ -1,7 +1,8 @@
-import type { Payload, PayloadRequest, TypedLocale } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 
 import { chargeStepOf } from '@pravahaone/payload-payment/lib'
-import { idOf, siteZoneOf } from '@pravahaone/shared'
+import { idOf, labelIn, siteZoneOf } from '@pravahaone/shared'
+import { defaultLocaleOf } from '@pravahaone/shared/payload'
 import { dayInZone } from '@pravahaone/shared/zones'
 
 import { priceOf } from '../lib/price'
@@ -14,55 +15,47 @@ import {
   type QuoteItem,
   type StoreRules,
 } from '../lib/pricing'
-import {
-  CARTS_SLUG,
-  COUPONS_SLUG,
-  STORE_SETTINGS_SLUG,
-  TRANSACTIONS_SLUG,
-} from '../slugs'
-import type { Cart, Coupon as CouponDocument, StoreSettings } from '../types'
+import { storeOptions, type ResolvedStoreOptions } from '../options'
+import { CARTS_SLUG, COUPONS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
+import type { Cart, Coupon as CouponDocument } from '../types'
 
-/** The store's rules as the pure pricing reads them, from the settings global. */
-const rulesOf = (settings: null | StoreSettings | undefined): StoreRules => ({
-  volumeTiers: (settings?.volumeTiers ?? []).map((tier) => ({
-    threshold: tier.threshold,
-    percent: tier.percent,
-  })),
-  shippingRates: (settings?.shippingRates ?? []).map((rate) => ({
-    label: rate.label,
+/**
+ * Returns the store's rules as the pricing functions read them, from the
+ * plugin's options, with a shipping rate's label in `locale`, else in the
+ * app's default locale.
+ */
+const storeRulesOf = (
+  options: Pick<
+    ResolvedStoreOptions,
+    'pricesIncludeTax' | 'shippingRates' | 'taxRates' | 'volumeTiers'
+  >,
+  locale: null | string | undefined,
+  defaultLocale: string,
+): StoreRules => ({
+  volumeTiers: options.volumeTiers.map((tier) => ({ ...tier })),
+  shippingRates: options.shippingRates.map((rate) => ({
+    label: labelIn(rate.label, locale, defaultLocale),
     countries: rate.countries ?? [],
-    bands: (rate.bands ?? []).map((band) => ({
-      upTo: band.upTo,
-      amount: band.amount,
-    })),
+    bands: rate.bands.map((band) => ({ ...band })),
     freeAbove: rate.freeAbove,
   })),
-  taxRates: (settings?.taxRates ?? []).map((rate) => ({
-    country: rate.country,
-    region: rate.region,
-    percent: rate.percent,
-    taxClass: rate.taxClass,
-  })),
-  pricesIncludeTax: Boolean(settings?.pricesIncludeTax),
+  taxRates: options.taxRates.map((rate) => ({ ...rate })),
+  pricesIncludeTax: options.pricesIncludeTax,
 })
 
 /**
- * The settings global, read as the server, never as the customer, in the
- * language asked for: a shipping rate's label is the editor's, per language.
+ * The store's rules from the plugin's options, a shipping rate's label in
+ * the language asked for, else the request's, else the site's default.
  */
-export const readStoreRules = async (
+export const readStoreRules = (
   payload: Payload,
   req?: PayloadRequest,
   locale?: null | string,
-): Promise<StoreRules> =>
-  rulesOf(
-    (await payload.findGlobal({
-      depth: 0,
-      ...(locale ? { locale: locale as TypedLocale } : {}),
-      req,
-      slug: STORE_SETTINGS_SLUG,
-      overrideAccess: true,
-    })) as StoreSettings,
+): StoreRules =>
+  storeRulesOf(
+    storeOptions(payload),
+    locale ?? req?.locale,
+    defaultLocaleOf(payload),
   )
 
 const published = (doc: null | { _status?: null | string }) =>
@@ -271,10 +264,11 @@ export type CartQuote = {
 
 /**
  * Prices a customer's cart for a fulfillment: the cart's lines at the
- * store's prices and weights, the rules from the settings, the coupon
- * entered or owned, tax at the rate the settings name for the destination. One
- * computation, run for the estimate the checkout shows and again when
- * the payment is initiated, so the two cannot disagree.
+ * store's prices and weights, the coupon entered or owned, and the
+ * shipping, the volume discount and the tax at the rates the plugin's
+ * options name for the destination. One computation, run for the estimate
+ * the checkout shows and again when the payment is initiated, so the two
+ * cannot disagree.
  */
 export const quoteCart = async ({
   cartId,
@@ -304,10 +298,14 @@ export const quoteCart = async ({
     req,
     overrideAccess: true,
   })) as Cart
-  const [rules, resolved] = await Promise.all([
-    readStoreRules(payload, req, locale),
-    resolveCoupon({ cartId, code: couponCode, customerId, payload, req }),
-  ])
+  const rules = readStoreRules(payload, req, locale)
+  const resolved = await resolveCoupon({
+    cartId,
+    code: couponCode,
+    customerId,
+    payload,
+    req,
+  })
   const result = quote({
     chargeStep: chargeStepOf(currencyCode),
     coupon: resolved.coupon ? asCoupon(resolved.coupon) : null,

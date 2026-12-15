@@ -113,6 +113,68 @@ describe('the receipt’s issuer', () => {
   })
 })
 
+describe('the fee a donor may cover', () => {
+  it("is offered at Stripe's standard rate unless the app says", () => {
+    expect(resolveDonationOptions({ access }).processingFee).toEqual({
+      fixed: 30,
+      percent: 2.9,
+      recurringPercent: 0.7,
+    })
+  })
+
+  it('is offered at the rates the app gives, each left out at the standard one', () => {
+    expect(
+      resolveDonationOptions({
+        access,
+        processingFee: { fixed: 30, percent: 2.2, recurringPercent: 0.7 },
+      }).processingFee,
+    ).toEqual({ fixed: 30, percent: 2.2, recurringPercent: 0.7 })
+    expect(
+      resolveDonationOptions({ access, processingFee: { percent: 2.2 } })
+        .processingFee,
+    ).toEqual({ fixed: 30, percent: 2.2, recurringPercent: 0.7 })
+    expect(
+      resolveDonationOptions({ access, processingFee: {} }).processingFee,
+    ).toEqual({ fixed: 30, percent: 2.9, recurringPercent: 0.7 })
+  })
+
+  it('is not offered where the app says false', () => {
+    expect(
+      resolveDonationOptions({ access, processingFee: false }).processingFee,
+    ).toBeNull()
+  })
+
+  it('refuses a percent outside 0 to 20, naming the rate', () => {
+    for (const percent of [-1, 21, Number.NaN]) {
+      expect(() =>
+        resolveDonationOptions({ access, processingFee: { percent } }),
+      ).toThrow(/^donation: `processingFee.percent` must be/)
+    }
+    for (const recurringPercent of [-0.1, 25]) {
+      expect(() =>
+        resolveDonationOptions({ access, processingFee: { recurringPercent } }),
+      ).toThrow(/^donation: `processingFee.recurringPercent` must be/)
+    }
+  })
+
+  it('refuses a fixed amount that is not whole or is below 0', () => {
+    for (const fixed of [2.5, -30]) {
+      expect(() =>
+        resolveDonationOptions({ access, processingFee: { fixed } }),
+      ).toThrow(/^donation: `processingFee.fixed` must be/)
+    }
+  })
+
+  it('takes the edges: 0 and 20 percent, and nothing fixed', () => {
+    expect(
+      resolveDonationOptions({
+        access,
+        processingFee: { fixed: 0, percent: 20, recurringPercent: 0 },
+      }).processingFee,
+    ).toEqual({ fixed: 0, percent: 20, recurringPercent: 0 })
+  })
+})
+
 describe('an override', () => {
   const donations = { fields: [], slug: 'donations' }
 

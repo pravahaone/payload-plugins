@@ -86,7 +86,7 @@ describe('storePlugin() without pravaha()', () => {
     expect(stored.stripeCustomerId ?? null).toBeNull()
   })
 
-  it('installs its collections and its global as the app would have them', () => {
+  it('installs its collections as the app would have them, and no global', () => {
     const coupons = collectionOf('coupons')
     expect(coupons.admin?.group).toBe('Standalone')
     expect(
@@ -94,10 +94,12 @@ describe('storePlugin() without pravaha()', () => {
         (field) => fieldAffectsData(field) && field.name === 'appField',
       ),
     ).toBe(true)
+    // Every rule of the store is an option; it adds no global of its own.
     expect(
-      payload.config.globals.find((global) => global.slug === 'store-settings')
-        ?.admin?.group,
-    ).toBe('Standalone')
+      payload.config.globals
+        .map(({ slug }) => slug)
+        .filter((slug) => slug.startsWith('store')),
+    ).toEqual([])
     for (const slug of [
       'products',
       'variants',

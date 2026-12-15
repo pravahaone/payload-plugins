@@ -23,7 +23,6 @@ import {
 } from './inbox/erase-with-member'
 import { incomingPayments } from './inbox/incoming-payments'
 import { payerPairings } from './inbox/payer-pairings'
-import { paymentInstructions } from './instructions/global'
 import { paymentInstructionsEndpoint } from './instructions/read'
 import {
   paymentOptionsStore,
@@ -78,7 +77,7 @@ declare module 'payload' {
  * module's handlers register on (one URL a site gives Stripe), the
  * payments inbox for money that arrives outside the processor,
  * the payments members report sending that way, and the ways to pay a site
- * publishes. Runs before the modules that charge
+ * lists in its `waysToPay` option, worded for a reader. Runs before the modules that charge
  * (`PLUGIN_ORDER.payments`), so what they extend is there when they run;
  * a module checks the plugin is there by its slug and refuses to boot
  * without it. It tells a platform nothing of itself.
@@ -88,7 +87,12 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
   order: PLUGIN_ORDER.payments,
   plugin: async ({ config: payloadConfig, options }) => {
     requirePermissions('payment', PAYMENT_PERMISSIONS, options.access)
-    const resolved = resolvePaymentOptions(options)
+    const resolved = resolvePaymentOptions(
+      options,
+      payloadConfig.localization
+        ? payloadConfig.localization.defaultLocale
+        : 'en',
+    )
     // Disabled, it charges nothing and reads no bank: a module that asks
     // finds no processor, and the inbox offers no import.
     const used: ResolvedPaymentOptions = options.disabled
@@ -126,10 +130,6 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
       ...(options.disabled ? own.map(inert) : own),
-    ]
-    payloadConfig.globals = [
-      ...(payloadConfig.globals ?? []),
-      staffOnlyAuthorship(paymentInstructions(used)),
     ]
     const { users } = used.slugs
     if (!payloadConfig.collections.some(({ slug }) => slug === users)) {

@@ -119,45 +119,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'inbox.setAsideReason':
       'Motivo: una transferencia entre cuentas propias de la organización, una subvención sin donante que nombrar',
     'inbox.use': 'Usar',
-    'instructions.bankDetailsDescription':
-      'Un número de ruta y de cuenta en una página pública es el punto de partida del fraude con cheques y débitos. Publíquelos solo si la organización lo ha decidido.',
-    'instructions.bankDetailsOnRequest': 'Se facilitan a petición',
-    'instructions.bankDetailsPublished': 'Publicados',
-    'instructions.changedByDescription':
-      'Quién cambió por última vez adónde se envía el dinero. Lo establece el sitio.',
-    'instructions.contactDescription':
-      'A quién pedir los datos: una dirección de correo electrónico o un teléfono.',
-    'instructions.globalDescription':
-      'Adónde envían dinero las personas sin pasar por el procesador de tarjetas. Una forma de pago sin fila no se ofrece.',
-    'instructions.handleDescription':
-      'La dirección de correo electrónico o el número de teléfono al que van los pagos por Zelle.',
-    'instructions.linkDescription': 'Dónde paga una persona, o lee más.',
-    'instructions.mailToDescription':
-      'Adónde se envía un cheque por correo, una línea de la dirección por renglón. Si se deja vacío, la dirección postal de esa entidad jurídica.',
-    'instructions.linkHttps': 'Un enlace empieza por https://',
-    'instructions.nameRequired': 'Indique cómo se llama esta forma de pago.',
-    'instructions.oneRowEach':
-      'Cada forma de pago tiene una sola fila; solo «Otro» puede repetirse.',
-    'instructions.paypalNeedsLink': 'Una fila de PayPal necesita su enlace.',
-    'instructions.nameDescription':
-      'Cómo se llama esta forma de pago, tal como la lee una persona.',
-    'instructions.noteDescription':
-      'Un breve comentario propio, por idioma (“Así no nos llega ninguna comisión”, “Cuente cinco días”). Todo lo demás lo redacta el sitio, en todos los idiomas.',
-    'instructions.offeredForDescription':
-      'Para qué se ofrece esta forma de pago. Si se deja vacío, para todo: un botón de donación de PayPal es para donaciones, no para una estancia.',
-    'instructions.payeeDescription':
-      'A nombre de quién se extiende un cheque. Si se deja vacío, el nombre legal de la entidad jurídica de la sede principal.',
-    'instructions.purposeBookings': 'Inscripciones y estancias',
-    'instructions.purposeDonations': 'Donaciones',
-    'instructions.purposeOrders': 'Pedidos de la tienda',
-    'instructions.qrDescription':
-      'Un código para escanear, tal como lo da la aplicación del banco o de PayPal.',
-    'instructions.recipientNameDescription':
-      'El nombre que mostrará el banco del pagador para esa dirección, para que sepa que es la correcta.',
-    'instructions.way': 'Forma de pago',
-    'instructions.ways': 'Formas de pago',
-    'instructions.whereDescription':
-      'Dónde se recibe el efectivo, como una frase (“En la oficina, de martes a domingo”). Si se deja vacío, “Pague en efectivo cuando venga.”',
     'paymentReports.amountDescription':
       'Lo que el miembro dice que envió, en la unidad más pequeña de la moneda.',
     'paymentReports.checkDescription':

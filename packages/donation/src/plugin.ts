@@ -1,7 +1,6 @@
 import { definePlugin, type CollectionConfig } from 'payload'
 
 import {
-  PAYMENT_INSTRUCTIONS_SLUG,
   PAYMENT_PLUGIN_SLUG,
   registerAllocationTargets,
   registerGiftRecorder,
@@ -28,7 +27,6 @@ import {
 import { donationLetterEndpoints } from './endpoints/letter'
 import { logoEndpoint } from './endpoints/logo'
 import { donationVerifyEndpoint } from './endpoints/verify'
-import { givingFields } from './globals/giving'
 import { DONATION_SEGMENT } from './lib/routes'
 import {
   DEFAULT_ACCOUNT_PATH,
@@ -74,8 +72,9 @@ export const DONATION_PATHS = [
  * The processor, the payments inbox and the ways to pay are the payment
  * plugin's: the Stripe adapter, the account's one Stripe customer, the one
  * webhook route every module's handlers share, the inbox a donation is
- * confirmed from and the global the ways to give are added to, so the plugin requires `paymentPlugin` among the plugins and
- * says so at boot. It runs after the location plugin
+ * confirmed from and the ways to pay the donate page lists first, so the
+ * plugin requires `paymentPlugin` among the plugins and says so at boot.
+ * The other ways to donate are this plugin's own options. It runs after the location plugin
  * (`PLUGIN_ORDER.onPlaces`), an optional peer: where the site has it, a
  * donation is for a location, whose legal entity its receipt prints; where not, the receipt prints the site's `receipt.issuer`.
  */
@@ -93,6 +92,11 @@ export const donationPlugin = definePlugin<DonationOptions>({
     const places = Boolean(
       payloadConfig.collections?.some(({ slug }) => slug === LOCATIONS_SLUG),
     )
+    if (!places && options.paypalByLocation?.length) {
+      throw new Error(
+        `donation: paypalByLocation names locations, and the app has no "${LOCATIONS_SLUG}"; leave it out.`,
+      )
+    }
     if (places && options.receipt?.issuer) {
       throw new Error(
         `donation: a receipt is issued by the legal entity of its donation's location where the app has "${LOCATIONS_SLUG}"; leave \`receipt.issuer\` out.`,
@@ -133,24 +137,6 @@ export const donationPlugin = definePlugin<DonationOptions>({
         `donation: no collection with slug "${LEGAL_ENTITIES_SLUG}" beside "${LOCATIONS_SLUG}"; list the plugin that adds it before this one.`,
       )
     }
-    if (
-      !payloadConfig.globals?.some(
-        ({ slug }) => slug === PAYMENT_INSTRUCTIONS_SLUG,
-      )
-    ) {
-      throw new Error(
-        `donation: no global with slug "${PAYMENT_INSTRUCTIONS_SLUG}"; list the plugin that adds it before this one.`,
-      )
-    }
-    // The ways to give that are not ways to pay (a few words of the
-    // organization's own, and a PayPal link by location) are kept with the
-    // payment plugin's ways to pay, so one place says where money is sent.
-    payloadConfig.globals = payloadConfig.globals.map((global) =>
-      global.slug === PAYMENT_INSTRUCTIONS_SLUG
-        ? { ...global, fields: [...global.fields, ...givingFields(places)] }
-        : global,
-    )
-
     // A disabled plugin keeps its collections and fields, so the database
     // schema stays the same for migrations, and adds none of what follows.
     if (options.disabled) return payloadConfig

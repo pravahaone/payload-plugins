@@ -75,8 +75,9 @@ type DiscountLine = {
 }
 
 /**
- * How the order travels. A rate's `label` is the editor's, in the language
- * asked for; a pickup has none, and the page words it.
+ * How the order travels. A rate's `label` is the site's, from the plugin's
+ * options, in the language asked for; a pickup has none, and the page
+ * words it.
  */
 export type ShippingLine =
   | { available: true; label: string; amount: number; pickup?: true }

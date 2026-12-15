@@ -120,6 +120,14 @@ export default buildConfig({
           webhookSecret: 'whsec_fake',
         }),
       ],
+      waysToPay: [
+        // Nothing typed: the payee and the address are the organization's.
+        { method: 'check' },
+        { handle: 'give@example.test', method: 'zelle' },
+        { link: 'https://paypal.example/main', method: 'paypal' },
+        // Not how a donation is made.
+        { method: 'cash', offeredFor: ['orders'] },
+      ],
     }),
     // Before donation: a donation is for a location.
     locationPlugin({
@@ -141,6 +149,24 @@ export default buildConfig({
       } satisfies DonationAccess,
       letter: { logo: path.resolve(dirname, 'logo.svg') },
       notify: { failedPayments: () => [] },
+      waysToDonate: [
+        { kind: 'employer-matching', name: 'Benevity' },
+        {
+          kind: 'giving-platform',
+          link: 'https://giving.example/fund',
+          name: 'PayPal Giving Fund',
+        },
+        {
+          contact: 'treasurer@example.test',
+          kind: 'securities',
+          // English only: every language reads it.
+          note: { en: 'We confirm each transfer by email.' },
+        },
+      ],
+      waysToDonateIntroduction: {
+        en: 'Thank you for keeping the lamp lit.',
+        es: 'Gracias por mantener la lámpara encendida.',
+      },
     }),
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-donation-dev',

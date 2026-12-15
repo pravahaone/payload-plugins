@@ -120,10 +120,6 @@ export default buildConfig({
             { name: 'appField', type: 'text' },
           ],
         }),
-        storeSettings: ({ defaultGlobal }) => ({
-          ...defaultGlobal,
-          admin: { ...defaultGlobal.admin, group: 'Standalone' },
-        }),
       },
       payAtPickup: true,
       weightUnit: 'oz',

@@ -125,6 +125,7 @@
       "captcha": "Verification failed. Please complete the challenge and try again.",
       "checkoutNotStarted": "Could not start checkout. Nothing was charged; try again.",
       "closeWithRecurring": "You have a recurring donation that is still running, so your account cannot be closed yet. Cancel it on the Donations page of your account, then close your account.",
+      "feeNotOffered": "This site does not offer to cover the processing fee. Untick the box and try again.",
       "noRecurringDonation": "No recurring donation was found for your account.",
       "notACurrency": "{currency} is not a currency.",
       "portalNotOpened": "Could not open the billing portal. Try again.",
@@ -136,6 +137,10 @@
       "matching": "Your employer may match your donation.",
       "matchingOn": "Your employer may match your donation. We are listed on {platform}.",
       "givingPlatform": "Donate through {name}, which is the charity of record for your donation and sends you the tax receipt.",
+      "donorAdvisedFund": "Recommend a grant from your donor-advised fund to {legalName}, tax ID {taxId}.",
+      "donorAdvisedFundAt": "Recommend a grant from your donor-advised fund at {name} to {legalName}, tax ID {taxId}.",
+      "donorAdvisedFundNoTaxId": "Recommend a grant from your donor-advised fund to {legalName}.",
+      "donorAdvisedFundAtNoTaxId": "Recommend a grant from your donor-advised fund at {name} to {legalName}.",
       "securities": "To donate stock or other securities, ask us first.",
       "securitiesFrom": "To donate stock or other securities, ask us first: {contact}.",
       "bequest": "To remember us in your will, ask us.",
@@ -144,7 +149,8 @@
         "employer-matching": "Employer matching",
         "giving-platform": "Giving platform",
         "securities": "Stock and securities",
-        "bequest": "A donation in your will"
+        "bequest": "A donation in your will",
+        "donor-advised-fund": "Donor-advised fund"
       }
     },
     "taxStatus": {

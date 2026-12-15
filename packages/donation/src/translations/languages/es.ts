@@ -59,50 +59,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'donations.statusRefunded': 'Reembolsada',
     'donations.timeZoneDescription':
       'Dónde se hizo la donación, como zona horaria (Europe/Madrid): el recibo y la carta anual la fechan por el día de allí. La del donante cuando donó en línea; la de la sede para una recibida en persona o introducida aquí, si se deja vacía.',
-    'giving.linkHttps': 'Un enlace empieza por https://',
-    'giving.platformNeedsLink':
-      'Una plataforma de donaciones necesita su enlace.',
-    'giving.contactDescription':
-      'A quién preguntar: una dirección de correo electrónico o un teléfono.',
-    'giving.introductionDescription':
-      'Unas palabras propias de la organización al principio de la página de donaciones, por idioma. El único texto libre de la página: todo lo demás lo redacta el sitio.',
-    'giving.kindBequest': 'Una donación en un testamento',
-    'giving.kindEmployerMatching': 'Donación igualada por el empleador',
-    'giving.kindGivingPlatform':
-      'Una plataforma de donaciones (PayPal Giving Fund)',
-    'giving.kindSecurities': 'Acciones y valores',
-    'giving.linkLocationDescription':
-      'La sede cuyas donaciones van a este enlace.',
-    'giving.nameDescription':
-      'El nombre de la plataforma: dónde figura la organización para las donaciones igualadas (Benevity), o la plataforma de donaciones (si se deja vacío, PayPal Giving Fund).',
-    'giving.noteDescription': 'Un breve comentario propio, por idioma.',
-    'giving.paypalByLocationDescription':
-      'Cuando una sede tiene su propio botón de PayPal, una donación para esa sede se envía a él; cualquier otra donación, a la fila de PayPal de arriba.',
-    'giving.paypalLink': 'Enlace de PayPal',
-    'giving.processingFee':
-      'Comisión de procesamiento que un donante puede cubrir',
-    'giving.processingFeeDescription':
-      'La página de donaciones ofrece a quien dona con tarjeta o cuenta bancaria una casilla, sin marcar, para añadir la comisión del procesador de pagos y que su donación llegue íntegra. Lo que añade forma parte de su donación y de su recibo. Introduzca sus tarifas de tarjeta tal como las muestra el panel del procesador de pagos: una tarifa para organizaciones sin ánimo de lucro una vez concedida.',
-    'giving.processingFeeFixed': 'Importe fijo por cargo',
-    'giving.processingFeeFixedDescription':
-      'En la unidad más pequeña de la moneda: 30 para £0.30.',
-    'giving.processingFeeOffered': 'Ofrecer a los donantes cubrir la comisión',
-    'giving.processingFeePercent': 'Porcentaje de cada cargo',
-    'giving.processingFeePercentDescription': '2.9 para 2.9 %.',
-    'giving.processingFeeRecurringPercent':
-      'Porcentaje adicional en una donación mensual',
-    'giving.processingFeeRecurringPercentDescription':
-      'Lo que el procesador de pagos cobra además en un cargo periódico: el 0.7 % de Stripe Billing.',
-    'giving.paypalLinks': 'Enlaces de PayPal por sede',
-    'giving.way': 'Forma de donar',
-    'giving.ways': 'Otras formas de donar',
-    'giving.waysDescription':
-      'Formas de donar que no son formas de pago. Se muestran en la página de donaciones después de las formas de pago de arriba que se ofrecen para donaciones.',
     'location.description':
       'La sede a la que va esta donación: sus ingresos son de esa sede y su recibo lleva la entidad jurídica de esa sede. Si se deja vacía, la sede principal.',
     'receipt.byDonorAdvisedFund': 'Un fondo asesorado por donantes',
-    'receipt.byGivingPlatform':
-      'Una plataforma de donaciones (PayPal Giving Fund)',
+    'receipt.byGivingPlatform': 'Una plataforma de donaciones',
     'receipt.byOrganization': 'La organización',
     'receipt.entityDescription':
       'Cuál de nuestras entidades jurídicas emite el recibo de esta donación. Si se deja vacío, la entidad jurídica de la sede de la donación. Introduzca lo que dice el libro contable: un cheque a nombre de una entidad y destinado a la labor de otra sede puede recibirlo cualquiera de las dos, según lo registre la contabilidad.',

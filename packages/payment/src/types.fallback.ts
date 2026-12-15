@@ -1,24 +1,18 @@
 /*
  * The payment module's documents where the site has generated no types:
- * the fallbacks `ResolveDocument`/`ResolveGlobal` (`./types.ts`)
- * stand in with. They are the
+ * the fallbacks `ResolveDocument` (`./types.ts`)
+ * stands in with. They are the
  * module's own shape (what `pnpm generate:types` writes for the dev
  * config), with ids widened to `number | string`, since a site chooses its
- * id type, the auth collection reduced to what the module reads of it, and
- * the upload collection an id alone. A field the module's own code reads
- * that is missing here fails `check:types:untyped`, so this file is kept
- * to what is read; a field nothing reads may stay. Derived by
- * `tools/scripts/fallback-types.mjs` from
+ * id type, and the auth collection reduced to what the module reads of
+ * it. A field the module's own code reads that is missing here fails
+ * `check:types:untyped`, so this file is kept to what is read; a field
+ * nothing reads may stay. Derived by `tools/scripts/fallback-types.mjs` from
  * `scripts/fallback-types.config.mjs`, never edited by hand;
  * `check:types:fallback` says when it is stale.
  *
  * Types only: nothing here runs, and nothing here imports a file that does.
  */
-import type { JsonObject, TypeWithID } from 'payload'
-
-/** A document of a collection the site brings, untyped. */
-type UntypedDocument = JsonObject & TypeWithID
-
 export interface UserUntyped {
   id: number | string
   name?: string | null
@@ -500,46 +494,4 @@ export interface PaymentReportUntyped {
   } | null
   updatedAt: string
   createdAt: string
-}
-export interface PaymentInstructionUntyped {
-  id: number | string
-  methods?:
-    | {
-        method:
-          | 'cash'
-          | 'check'
-          | 'bank-transfer'
-          | 'zelle'
-          | 'paypal'
-          | 'other'
-        offeredFor?: ('donations' | 'bookings' | 'orders')[] | null
-        payee?: string | null
-        mailTo?: string | null
-        handle?: string | null
-        recipientName?: string | null
-        name?: string | null
-        link?: string | null
-        qr?: (number | string | null) | UntypedDocument
-        bankDetails?: ('on-request' | 'published') | null
-        contact?: string | null
-        accountName?: string | null
-        bankName?: string | null
-        routingNumber?: string | null
-        accountNumber?: string | null
-        swift?: string | null
-        where?: string | null
-        note?: string | null
-        id?: string | null
-      }[]
-    | null
-  updatedBy?: {
-    relationTo: 'users'
-    value: number | string | UserUntyped
-  } | null
-  createdBy?: {
-    relationTo: 'users'
-    value: number | string | UserUntyped
-  } | null
-  updatedAt?: string | null
-  createdAt?: string | null
 }

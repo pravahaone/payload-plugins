@@ -102,7 +102,7 @@ const schemaOf = (config: Config) => ({
 })
 
 describe('paymentPlugin({ disabled: true })', () => {
-  it('adds the same collections, global and fields as when enabled', async () => {
+  it('adds the same collections and fields as when enabled', async () => {
     const enabled = await build()
     const disabled = await build(true)
     expect(schemaOf(disabled)).toEqual(schemaOf(enabled))

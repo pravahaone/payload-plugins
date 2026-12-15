@@ -67,13 +67,10 @@ describe('a way to pay, worded by the platform', () => {
   it('says few things are compulsory, and nothing for a row that means nothing', () => {
     // A code alone is a Zelle row; neither address nor code is none.
     expect(
-      wordPaymentInstruction(
-        { method: 'zelle', qr: { url: '/media/zelle.png' } },
-        'en',
-      ),
+      wordPaymentInstruction({ method: 'zelle', qr: '/zelle.png' }, 'en'),
     ).toMatchObject({
       lines: ['Scan the code with your bank’s app.'],
-      qr: '/media/zelle.png',
+      qr: '/zelle.png',
     })
     expect(wordPaymentInstruction({ method: 'zelle' }, 'en')).toBeNull()
     expect(wordPaymentInstruction({ method: 'paypal' }, 'en')).toBeNull()

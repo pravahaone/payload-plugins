@@ -157,10 +157,7 @@ describe('donationPlugin() where the app has no locations', () => {
       expect(names, slug).not.toContain('location')
       expect(names, slug).not.toContain('receiptingEntity')
     }
-    const instructions = payload.globals.config.find(
-      (global) => global.slug === 'payment-instructions',
-    )!
-    expect(namesIn(instructions.fields)).not.toContain('paypalByLocation')
+    expect(donationOptions(payload).paypalByLocation).toEqual([])
   })
 
   it('refuses an issuer where the app has locations, whose entities issue the receipts', async () => {

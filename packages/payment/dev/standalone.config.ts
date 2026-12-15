@@ -10,24 +10,17 @@ import { EXAMPLE_BANK } from './bank'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
-// This site's staff are its signed-in accounts.
+// In this app, every signed-in account is staff.
 const signedIn = ({ req }: { req: { user: unknown } }) => Boolean(req.user)
 
 /**
- * A site that is not Pravaha: its own auth and upload collections under
- * other slugs, no `pravaha()`, the plugin given an adapter, a bank and a
- * predicate of the site's own. What the standalone suite holds the shape
- * to.
+ * The plugin in a plain Payload app: its own auth collection under another
+ * slug, and the plugin given a Stripe adapter, a bank profile and a
+ * permission of the app's own. The standalone integration suite runs
+ * against it.
  */
 export default buildConfig({
-  collections: [
-    { slug: 'accounts', auth: true, fields: [] },
-    {
-      slug: 'images',
-      fields: [],
-      upload: { staticDir: path.resolve(dirname, 'standalone-media') },
-    },
-  ],
+  collections: [{ slug: 'accounts', auth: true, fields: [] }],
   db: postgresAdapter({
     idType: 'uuidv7',
     migrationDir: path.resolve(dirname, 'migrations'),
@@ -48,7 +41,7 @@ export default buildConfig({
         reconcilePayments: signedIn,
       },
       bank: { profiles: [EXAMPLE_BANK] },
-      slugs: { media: 'images' as never, users: 'accounts' as never },
+      slugs: { users: 'accounts' as never },
       processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
     }),
   ],

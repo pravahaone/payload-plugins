@@ -125,6 +125,7 @@
       "captcha": "La verificación falló. Completa el desafío e inténtalo de nuevo.",
       "checkoutNotStarted": "No se pudo iniciar el pago. No se cobró nada; inténtalo de nuevo.",
       "closeWithRecurring": "Tienes una donación periódica en curso, así que tu cuenta aún no se puede cerrar. Cancélala en la página Donaciones de tu cuenta y después cierra la cuenta.",
+      "feeNotOffered": "Este sitio no ofrece cubrir la comisión de pago. Desmarca la casilla e inténtalo de nuevo.",
       "noRecurringDonation": "No se encontró ninguna donación periódica en tu cuenta.",
       "notACurrency": "{currency} no es una moneda.",
       "portalNotOpened": "No se pudo abrir el portal de facturación. Inténtalo de nuevo.",
@@ -136,6 +137,10 @@
       "matching": "Es posible que su empleador iguale su donación.",
       "matchingOn": "Es posible que su empleador iguale su donación. Figuramos en {platform}.",
       "givingPlatform": "Done a través de {name}, que es la entidad benéfica receptora de su donación y le envía el recibo fiscal.",
+      "donorAdvisedFund": "Recomiende una subvención de su fondo asesorado por donantes a {legalName}, identificación fiscal {taxId}.",
+      "donorAdvisedFundAt": "Recomiende una subvención de su fondo asesorado por donantes en {name} a {legalName}, identificación fiscal {taxId}.",
+      "donorAdvisedFundNoTaxId": "Recomiende una subvención de su fondo asesorado por donantes a {legalName}.",
+      "donorAdvisedFundAtNoTaxId": "Recomiende una subvención de su fondo asesorado por donantes en {name} a {legalName}.",
       "securities": "Para donar acciones u otros valores, consúltenos antes.",
       "securitiesFrom": "Para donar acciones u otros valores, consúltenos antes: {contact}.",
       "bequest": "Para recordarnos en su testamento, consúltenos.",
@@ -144,7 +149,8 @@
         "employer-matching": "Donación igualada por el empleador",
         "giving-platform": "Plataforma de donaciones",
         "securities": "Acciones y valores",
-        "bequest": "Un legado en su testamento"
+        "bequest": "Un legado en su testamento",
+        "donor-advised-fund": "Fondo asesorado por donantes"
       }
     },
     "taxStatus": {

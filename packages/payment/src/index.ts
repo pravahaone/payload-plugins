@@ -13,7 +13,6 @@ export { PAYMENT_PERMISSIONS } from './roles'
 export {
   INCOMING_PAYMENTS_SLUG,
   PAYER_PAIRINGS_SLUG,
-  PAYMENT_INSTRUCTIONS_SLUG,
   PAYMENT_REPORTS_SLUG,
 } from './slugs'
 export { applyRefundsAndDisputes } from './refunds/webhooks'
@@ -28,7 +27,12 @@ export {
   paymentInstructionsEndpoint,
   paymentInstructionsFor,
 } from './instructions/read'
-export { offeredFor, wordPaymentInstruction } from './instructions/wording'
+export { textIn } from './instructions/text-in'
+export {
+  offeredFor,
+  wordPaymentInstruction,
+  type PaymentInstructionRow,
+} from './instructions/wording'
 export { importBankCsv } from './inbox/bank-csv-source'
 export {
   READ_BANK_FEED_TASK,

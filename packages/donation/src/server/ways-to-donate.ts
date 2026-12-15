@@ -2,29 +2,24 @@ import { isolateObjectProperty } from 'payload'
 import type { Endpoint, Payload, PayloadRequest } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/server'
-import {
-  PAYMENT_INSTRUCTIONS_SLUG,
-  paymentInstructionsFor,
-} from '@pravahaone/payload-payment'
-import { idOf } from '@pravahaone/shared'
+import { paymentInstructionsFor, textIn } from '@pravahaone/payload-payment'
 import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
 
-import type { GivingKind } from '../globals/giving'
 import type { ProcessingFeeRates } from '../lib/processing-fee'
+import type { PaypalByLocationRow, WayToDonateRow } from '../lib/ways-to-donate'
 import { donationMessages } from '../messages'
 import { donationOptions } from '../options'
 import { LOCATIONS_SLUG } from '../slugs'
-import type { Location } from '../types.fallback'
+import type { LegalEntity, Location } from '../types.fallback'
 import { readIssuer } from './issuer'
 import { readMainLocation, readTaxStatement } from './places'
-import {
-  processingFeeRatesOf,
-  type ProcessingFeeSettings,
-} from './processing-fee'
 
-/** One way to donate, as the donate page shows it: sentences, and where they have them a link, a code and a note. */
+/**
+ * One way to donate, as the donate page shows it: its sentences and, where it
+ * has them, a link, a QR code and a note.
+ */
 type WayToDonate = {
-  /** A payment method of core's, or one of this module's kinds. */
+  /** A payment plugin method, or one of `WAY_TO_DONATE_KINDS`. */
   kind: string
   label: string
   lines: string[]
@@ -37,8 +32,8 @@ type WayToDonate = {
 export type WaysToDonate = {
   introduction: null | string
   /**
-   * The rates a donor giving by card may cover the processor's fee at;
-   * `null` where the organization does not offer it.
+   * The rates a donor donating by card may cover the processor's fee at, as
+   * the plugin's `processingFee` option sets them; `null` where it is `false`.
    */
   processingFee: null | ProcessingFeeRates
   /** What the legal entity behind the chosen location says of its tax status. */
@@ -46,46 +41,65 @@ export type WaysToDonate = {
   ways: WayToDonate[]
 }
 
-type GivingRow = {
-  contact?: null | string
-  kind?: GivingKind | null
-  link?: null | string
-  name?: null | string
-  note?: null | string
-}
-
-type GivingGlobal = {
-  givingIntroduction?: null | string
-  givingWays?: GivingRow[] | null
-  paypalByLocation?: { link?: null | string; location?: unknown }[] | null
-  processingFee?: ProcessingFeeSettings
-}
-
 type Words = (typeof import('../../messages/en.json'))['donation']['ways']
 
 const said = (value: null | string | undefined): string | undefined =>
   value?.trim() || undefined
 
-/** One of this module's kinds, worded; `null` for a row that says nothing a donor could act on. */
-const wordGivingWay = (
-  row: GivingRow,
+/**
+ * What a donor-advised fund is told: to recommend a grant to the legal
+ * entity, by its name and tax ID, from a fund at the sponsor where the row
+ * names one. `null` where there is no entity to name.
+ */
+const wordDonorAdvisedFund = (
+  name: string | undefined,
+  entity: LegalEntity | null,
   words: Words,
   locale: string,
+): null | string => {
+  const legalName = said(entity?.legalName)
+  if (!legalName) return null
+  const taxId = said(entity?.taxId)
+  const message = name
+    ? taxId
+      ? words.donorAdvisedFundAt
+      : words.donorAdvisedFundAtNoTaxId
+    : taxId
+      ? words.donorAdvisedFund
+      : words.donorAdvisedFundNoTaxId
+  return formatMessage(locale, message, {
+    legalName,
+    ...(name ? { name } : {}),
+    ...(taxId ? { taxId } : {}),
+  })
+}
+
+/** One of this module's kinds, worded; `null` for a row that says nothing a donor could act on. */
+const wordWayToDonate = (
+  row: WayToDonateRow,
+  words: Words,
+  locale: string,
+  entity: LegalEntity | null,
+  payload: Payload,
 ): null | WayToDonate => {
-  if (!row.kind) return null
   const say = (message: string, values: Record<string, string>) =>
     formatMessage(locale, message, values)
   const label = words.kinds[row.kind]
   const link = said(row.link)
-  const note = said(row.note)
+  const note = textIn(row.note, locale, payload)
   const contact = said(row.contact)
   const name = said(row.name)
   let lines: string[]
   if (row.kind === 'employer-matching') {
     lines = [name ? say(words.matchingOn, { platform: name }) : words.matching]
   } else if (row.kind === 'giving-platform') {
-    if (!link) return null
-    lines = [say(words.givingPlatform, { name: name ?? 'PayPal Giving Fund' })]
+    // Both are checked at start-up.
+    if (!link || !name) return null
+    lines = [say(words.givingPlatform, { name })]
+  } else if (row.kind === 'donor-advised-fund') {
+    const line = wordDonorAdvisedFund(name, entity, words, locale)
+    if (!line) return null
+    lines = [line]
   } else if (row.kind === 'securities') {
     lines = [
       contact ? say(words.securitiesFrom, { contact }) : words.securities,
@@ -94,7 +108,9 @@ const wordGivingWay = (
     lines = [contact ? say(words.bequestFrom, { contact }) : words.bequest]
   }
   const linked =
-    row.kind === 'employer-matching' || row.kind === 'giving-platform'
+    row.kind === 'employer-matching' ||
+    row.kind === 'giving-platform' ||
+    row.kind === 'donor-advised-fund'
   return {
     kind: row.kind,
     label,
@@ -104,17 +120,52 @@ const wordGivingWay = (
   }
 }
 
+/** The lists of PayPal links whose slugs were checked, each once. */
+const checkedLists = new WeakSet<readonly PaypalByLocationRow[]>()
+
+/**
+ * Logs each row of `paypalByLocation` whose slug no location has, the
+ * first time the list is read: such a row is skipped, since no donor can
+ * choose its location.
+ */
+const logUnknownSlugs = async (
+  payload: Payload,
+  rows: readonly PaypalByLocationRow[],
+  req?: PayloadRequest,
+): Promise<void> => {
+  if (rows.length === 0 || checkedLists.has(rows)) return
+  checkedLists.add(rows)
+  const { docs } = await payload.find({
+    collection: LOCATIONS_SLUG,
+    depth: 0,
+    limit: 0,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    select: { slug: true },
+    where: { slug: { in: rows.map((row) => row.location) } },
+  })
+  const known = new Set((docs as Location[]).map((place) => place.slug))
+  rows.forEach((row, index) => {
+    if (known.has(row.location)) return
+    payload.logger.warn(
+      `donation: paypalByLocation[${index}] names ${row.location}, a slug no location has; the row is skipped.`,
+    )
+  })
+}
+
 /**
  * Everything the donate page says round its card form, for a reader and the
- * location their donation is for: the organization's few
- * words, core's ways to pay that are offered for donations, this module's ways
- * to give after them, and what the legal entity behind the location says of
- * its tax status, so the page cannot disagree with the receipt that
- * follows. Two things a donation's page adds to core's rows: where a way to
- * give cannot carry the donor's choice of location, it says how the choice
- * is made (a check's memo) or that there is none to make (Zelle, whose memo
- * is on no bank statement); and a location with a
- * PayPal button of its own gets it.
+ * location their donation is for: the organization's few words, the payment
+ * plugin's ways to pay that are offered for donations, the plugin's
+ * `waysToDonate` after them, the rates of the plugin's `processingFee` option, and
+ * what the legal entity behind the location says of its tax status, so the
+ * page cannot disagree with the receipt that follows. Two things a
+ * donation's page adds to the payment plugin's rows: where a way to donate
+ * cannot carry the donor's choice of location, it says how the choice is
+ * made (a check's memo) or that there is none to make (Zelle, whose memo is
+ * on no bank statement); and a location with a PayPal button of its own
+ * (`paypalByLocation`) gets it.
  */
 export const waysToDonate = async (
   payload: Payload,
@@ -153,16 +204,11 @@ export const waysToDonate = async (
       (place) => String(place.id) === String(main?.id),
     )?.name ?? main?.name
 
-  const global = (await payload.findGlobal({
-    slug: PAYMENT_INSTRUCTIONS_SLUG as never,
-    depth: 0,
-    locale: locale as never,
-    overrideAccess: true,
-    req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
-  })) as GivingGlobal
+  const options = donationOptions(payload)
+  if (hasPlaces) await logUnknownSlugs(payload, options.paypalByLocation, req)
   const ownPaypal = said(
-    (global.paypalByLocation ?? []).find(
-      (row) => chosen && idOf(row.location)?.toString() === String(chosen.id),
+    options.paypalByLocation.find(
+      (row) => chosen?.slug && row.location === chosen.slug,
     )?.link,
   )
 
@@ -186,17 +232,18 @@ export const waysToDonate = async (
       ...(row.qr ? { qr: row.qr } : {}),
     }
   })
-  const toGive = (global.givingWays ?? []).flatMap((row) => {
-    const worded = wordGivingWay(row, words, locale)
+  const entity = await readIssuer(payload, chosen?.id ?? null, { locale, req })
+  const toDonate = options.waysToDonate.flatMap((row) => {
+    const worded = wordWayToDonate(row, words, locale, entity, payload)
     return worded ? [worded] : []
   })
 
-  const entity = await readIssuer(payload, chosen?.id ?? null, { locale, req })
   return {
-    introduction: said(global.givingIntroduction) ?? null,
-    processingFee: processingFeeRatesOf(global.processingFee),
+    introduction:
+      textIn(options.waysToDonateIntroduction, locale, payload) ?? null,
+    processingFee: options.processingFee,
     statement: await readTaxStatement(entity, locale),
-    ways: [...toPay, ...toGive],
+    ways: [...toPay, ...toDonate],
   }
 }
 

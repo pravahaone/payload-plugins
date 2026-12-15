@@ -8,6 +8,8 @@ import {
 } from '@pravahaone/shared/payload'
 
 import type { BankFeed } from './feed/types'
+import { resolveWaysToPay } from './instructions/ways-to-pay'
+import type { PaymentInstructionRow } from './instructions/wording'
 import type { BankProfile } from './lib/bank-csv'
 import { currencyCodeOf } from './lib/currencies'
 import type { StripeAdapter } from './stripe/adapter'
@@ -21,9 +23,12 @@ export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
-/** Who manages payment instructions and reconciles payments: required, as ecommerce's staff access is. */
+/** Who links the organization's bank account and reconciles payments: required, as ecommerce's staff access is. */
 export type PaymentAccess = {
-  /** Says where money is sent outside the card processor, and links the organization's bank account. */
+  /**
+   * Links the organization's own bank account to the bank feed. Where money
+   * is sent is the `waysToPay` option, which no permission changes.
+   */
   managePaymentInstructions: Permission
   /** Reconciles the payments inbox: reads what arrived, imports a bank export, sets a row aside, pairs payers. */
   reconcilePayments: Permission
@@ -64,7 +69,7 @@ export type PaymentOptions = {
   currency?: string
   /**
    * Whether the plugin adds only what shapes the database: its collections,
-   * its global, the `stripeCustomerId` field and its tasks, of which the
+   * the `stripeCustomerId` field and its tasks, of which the
    * bank feed's then find no feed. No route, endpoint, command or start-up
    * check, and a plugin that charges finds no processor. The
    * account hooks that delete a person's reports and payer pairings stay, or
@@ -84,14 +89,30 @@ export type PaymentOptions = {
    * says is printed.
    */
   payee?: (payload: Payload, req?: PayloadRequest) => Promise<null | Payee>
-  /** The accounts that pay and hold the processor's customer, and the uploads a Zelle code's image is. */
-  slugs?: { media?: CollectionSlug; users?: CollectionSlug }
+  /** The accounts that pay and hold the processor's customer. */
+  slugs?: { users?: CollectionSlug }
   /**
    * The payment processors, `[stripeAdapter({ secretKey, webhookSecret, … })]`,
    * each listed once; none, and nothing charges and the webhook route is
    * not mounted.
    */
   processors?: StripeAdapter[]
+  /**
+   * How to pay the organization outside the processor, in the order the
+   * pages show them: one row per method it takes, with the fields that are
+   * true of it, a check's payee and where to mail it, a Zelle address, a
+   * PayPal link, bank details given on request or published. The plugin
+   * words the sentences round them in every language; `name`, `where` and
+   * `note` are the organization's own words, a string or a record by
+   * locale (`{ en: 'Bill pay', es: 'Pago de facturas' }`). A method with no
+   * row is not offered; several `other` rows are allowed, every named
+   * method has at most one. Where money is sent is changed by a deploy and
+   * seen in review, never typed into the panel. Each row is checked at
+   * start-up, and a bank transfer's account numbers are dropped unless
+   * `bankDetails` is `published`.
+   * @default []
+   */
+  waysToPay?: PaymentInstructionRow[]
 }
 
 /** Every option with its default applied. */
@@ -107,7 +128,9 @@ export type ResolvedPaymentOptions = {
   overrides: NonNullable<PaymentOptions['overrides']>
   payee: PaymentOptions['payee']
   processors: readonly StripeAdapter[]
-  slugs: { media: CollectionSlug; users: CollectionSlug }
+  slugs: { users: CollectionSlug }
+  /** The rows as checked, account numbers dropped where they are not published. */
+  waysToPay: readonly PaymentInstructionRow[]
 }
 
 const businessDaysOf = (days: number | undefined): number => {
@@ -156,9 +179,13 @@ const scheduleOf = (
   return read
 }
 
-/** The options as the plugin uses them: each with its default. */
+/**
+ * Returns the options as the plugin uses them, each with its default. A
+ * translated text must be given in `defaultLocale`, the app's default locale.
+ */
 export const resolvePaymentOptions = (
   options: PaymentOptions,
+  defaultLocale = 'en',
 ): ResolvedPaymentOptions => ({
   access: options.access,
   bank: {
@@ -182,10 +209,8 @@ export const resolvePaymentOptions = (
   overrides: options.overrides ?? {},
   payee: options.payee,
   processors: processorsOf(options.processors),
-  slugs: {
-    media: options.slugs?.media ?? ('media' as CollectionSlug),
-    users: options.slugs?.users ?? 'users',
-  },
+  slugs: { users: options.slugs?.users ?? 'users' },
+  waysToPay: resolveWaysToPay(options.waysToPay, defaultLocale),
 })
 
 const KEY = 'pravaha.payment'

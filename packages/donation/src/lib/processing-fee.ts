@@ -1,10 +1,10 @@
 /**
  * What a donor may add so the whole gift arrives after the card processor's
- * fee: a percentage of the whole charge and a fixed amount, plus on a monthly
- * gift Billing's percentage, a fee of its own. Each
- * percentage is rounded up to the cent, the worst a processor rounds, and the
- * total is the least that arrives whole. The rates are the organization's card
- * rates, and bank debit costs less, so a covered fee never falls short.
+ * fee: a percentage of the charge and a fixed amount, plus Billing's
+ * percentage on a monthly gift. Each percentage is rounded up to the cent,
+ * and the total is the least that arrives whole at the rates given. A card
+ * that costs more, such as one issued abroad, leaves the difference with
+ * the organization.
  */
 export type ProcessingFeeRates = {
   /** Cents added to every charge, in the currency's minor units. */
@@ -15,7 +15,7 @@ export type ProcessingFeeRates = {
   recurringPercent: number
 }
 
-/** Stripe's standard card rate and Billing's pay-as-you-go percentage. */
+/** Stripe's standard card rate and Billing's percentage: the option's default. */
 export const DEFAULT_PROCESSING_FEE_RATES: ProcessingFeeRates = {
   fixed: 30,
   percent: 2.9,

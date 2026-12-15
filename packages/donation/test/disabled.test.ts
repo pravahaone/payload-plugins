@@ -181,10 +181,11 @@ describe.each([
     expect(schemaOf(on.config).collections.map(([slug]) => slug)).toEqual(
       expect.arrayContaining(['donations', 'recurring-donations']),
     )
-    const instructions = schemaOf(off.config).globals.find(
-      ([slug]) => slug === 'payment-instructions',
+    // The ways to donate and the fee a donor may cover are options of the
+    // plugin, not fields of a global.
+    expect(schemaOf(off.config).globals.map(([slug]) => slug)).not.toContain(
+      'payment-instructions',
     )
-    expect(instructions?.[1]).toContain('processingFee')
     expect(off.config.i18n).toEqual(on.config.i18n)
   })
 

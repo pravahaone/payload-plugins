@@ -74,7 +74,7 @@ export const linesOf = (
  * Returns the lines as a mail lists them, in `locale`: the subtotal, then
  * every non-zero adjustment. A volume discount is worded from its
  * percentage, as the page words it; a shipping rate keeps its own label,
- * which the editor wrote in the language the order was placed in. A
+ * as the app's config gives it in the language the order was placed in. A
  * percentage is written as `formatting` writes numbers (the locale the
  * mail's amounts use), with every decimal the rate has.
  */

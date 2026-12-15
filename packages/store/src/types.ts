@@ -1,12 +1,4 @@
-/*
- * Document types of the store module, resolved through Payload's
- * `GeneratedTypes` augmentation rather than a generated file of this
- * package (shared's `ResolveDocument` and `ResolveGlobal`): a site's
- * generated types where it has them, `dev/payload-types.ts` inside this
- * package, the fallbacks in `types.fallback.ts` where neither exists.
- * Types only: nothing here runs, and nothing here imports a file that does.
- */
-import type { ResolveDocument, ResolveGlobal } from '@pravahaone/shared/payload'
+import type { ResolveDocument } from '@pravahaone/shared/payload'
 
 import type {
   CartUntyped,
@@ -17,7 +9,6 @@ import type {
   OrderUntyped,
   ProductCollectionUntyped,
   ProductUntyped,
-  StoreSettingUntyped,
   TransactionUntyped,
   UserUntyped,
   VariantOptionUntyped,
@@ -25,8 +16,11 @@ import type {
   VariantUntyped,
 } from './types.fallback'
 
-/** The site's generated type for a collection, or the module's fallback where it has none. */
-/** The site's generated type for a global, or the module's fallback where it has none. */
+/**
+ * A product as the app's generated types describe it, with whatever its
+ * other plugins add, or the plugin's own type where the app has generated
+ * none.
+ */
 export type Product = ResolveDocument<'products', ProductUntyped>
 export type Variant = ResolveDocument<'variants', VariantUntyped>
 export type VariantType = ResolveDocument<'variantTypes', VariantTypeUntyped>
@@ -43,13 +37,19 @@ export type ProductCollection = ResolveDocument<
 >
 export type Category = ResolveDocument<'categories', CategoryUntyped>
 export type Coupon = ResolveDocument<'coupons', CouponUntyped>
-export type StoreSettings = ResolveGlobal<'store-settings', StoreSettingUntyped>
-/** The site's upload collection, `media`, or the module's fallback where it has no generated types. */
+/** A document of the app's upload collection, `media`. */
 export type Media = ResolveDocument<'media', MediaUntyped>
-/** The site's auth collection, as the module reads a customer: the name, the email, the language, the addresses and phones, the processor's customer, the public id, the cart. */
+/**
+ * An account of the app's auth collection, as the plugin reads a customer:
+ * the name, email, language, addresses and phones, Stripe customer, public id
+ * and cart.
+ */
 export type User = ResolveDocument<'users', UserUntyped>
 
-/** A location as this module extends it: whether orders may be collected there, added to the location module's collection. */
+/**
+ * A location of the location plugin, with the field this plugin adds: whether
+ * orders may be collected there.
+ */
 export type StoreLocation = ResolveDocument<'locations', LocationUntyped> & {
   offersPickup?: boolean | null
 }

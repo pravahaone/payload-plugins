@@ -666,7 +666,7 @@ describe('who reaches the store', () => {
     })
   })
 
-  it('keeps coupons and the settings to the administrator, and orders from the merchandiser', async () => {
+  it('keeps coupons to the administrator, and orders from the merchandiser', async () => {
     const administrator = await account('store-admin', ['store:administrator'])
     const merchandiser = await account('merch-two', ['store:merchandiser'])
     const fulfillment = await account('fulfill', ['store:fulfillment'])
@@ -675,15 +675,8 @@ describe('who reaches the store', () => {
       await expect(
         payload.find({ collection: 'coupons', ...actingAs(user) }),
       ).rejects.toThrow(/not allowed/)
-      await expect(
-        payload.findGlobal({ slug: 'store-settings', ...actingAs(user) }),
-      ).rejects.toThrow(/not allowed/)
     }
     await payload.find({ collection: 'coupons', ...actingAs(administrator) })
-    await payload.findGlobal({
-      slug: 'store-settings',
-      ...actingAs(administrator),
-    })
 
     // Nobody's orders for the merchandiser; every order for fulfillment; a
     // member, their own.

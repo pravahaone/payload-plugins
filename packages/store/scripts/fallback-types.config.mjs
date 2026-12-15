@@ -1,6 +1,6 @@
 // What the store module reads of its dev config's generated types, for
 // `tools/scripts/fallback-types.mjs` to derive `src/types.fallback.ts` from: the ecommerce plugin's eight collections as the module
-// shapes them, its own three and its global, and the corner of the site's auth
+// shapes them, its own three, and the corner of the site's auth
 // collection it reads: a customer's name, email, language, public id,
 // processor customer and the cart join. A location and an upload are the
 // location and content modules', optional peers, so each is the few fields
@@ -21,7 +21,6 @@ const config = {
     'Order',
     'Transaction',
     'Coupon',
-    'StoreSetting',
   ],
   related:
     'User|Media|Location|PaymentReport|Product|Variant|VariantType|VariantOption|Category|ProductCollection|Cart|Order|Transaction|Coupon',

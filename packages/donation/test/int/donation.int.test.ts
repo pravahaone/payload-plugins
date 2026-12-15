@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Stripe from 'stripe'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   APIError,
@@ -22,6 +22,7 @@ import {
   STRIPE_WEBHOOK_PATH,
   stripeWebhooksOf,
 } from '@pravahaone/payload-payment/stripe'
+import { idOf } from '@pravahaone/shared'
 import { dayInZone } from '@pravahaone/shared/zones'
 
 import config from '../../dev/payload.config'
@@ -1845,29 +1846,13 @@ describe('the donate page, generated for a visitor', () => {
       } as never,
       overrideAccess: true,
     })
-    await payload.updateGlobal({
-      slug: 'payment-instructions',
-      data: {
-        givingIntroduction: 'Thank you for keeping the lamp lit.',
-        givingWays: [
-          { kind: 'employer-matching', name: 'Benevity' },
-          { kind: 'giving-platform', link: 'https://giving.example/fund' },
-          { contact: 'treasurer@example.test', kind: 'securities' },
-        ],
-        methods: [
-          // Nothing typed: the payee and the address are the Organization's.
-          { method: 'check' },
-          { handle: 'give@example.test', method: 'zelle' },
-          { link: 'https://paypal.example/main', method: 'paypal' },
-          // Not how a donation is made.
-          { method: 'cash', offeredFor: ['orders'] },
-        ],
-        paypalByLocation: [
-          { link: 'https://paypal.example/outlet', location: outlet.id },
-        ],
-      } as never,
-      overrideAccess: true,
-    })
+    // The outlet's own PayPal button, named by its slug as a config names
+    // a location.
+    const options = donationOptions(payload) as { paypalByLocation: unknown }
+    const kept = options.paypalByLocation
+    options.paypalByLocation = [
+      { link: 'https://paypal.example/outlet', location: outlet.slug },
+    ]
 
     const forMain = await waysToDonate(payload, 'en')
     expect(forMain.introduction).toBe('Thank you for keeping the lamp lit.')
@@ -1905,30 +1890,151 @@ describe('the donate page, generated for a visitor', () => {
       ],
       link: 'https://giving.example/fund',
     })
-    expect(securities!.lines).toEqual([
-      'To donate stock or other securities, ask us first: treasurer@example.test.',
-    ])
+    expect(securities).toMatchObject({
+      lines: [
+        'To donate stock or other securities, ask us first: treasurer@example.test.',
+      ],
+      note: 'We confirm each transfer by email.',
+    })
 
     // A location with a PayPal button of its own gets it, and the
     // statement is still its entity's: the outlet names none, so the
     // Organization's.
     const forOutlet = await waysToDonate(payload, 'es', outlet.slug)
+    options.paypalByLocation = kept
     expect(forOutlet.ways.find((way) => way.kind === 'paypal')!.link).toBe(
       'https://paypal.example/outlet',
     )
-    // The outlet is not deleted while its link names it.
-    await expect(
-      payload.delete({
-        collection: 'locations',
-        id: outlet.id,
-        overrideAccess: true,
-      }),
-    ).rejects.toMatchObject({
-      message: expect.stringMatching(/PayPal links by location \(1\)/),
-      status: 409,
-    })
+    // The organization's words in the reader's language, and in the default
+    // language where it wrote none in theirs.
+    expect(forOutlet.introduction).toBe(
+      'Gracias por mantener la lámpara encendida.',
+    )
+    expect(forOutlet.ways.find((way) => way.kind === 'securities')!.note).toBe(
+      'We confirm each transfer by email.',
+    )
     expect(forOutlet.statement).toContain('sección 501(c)(3)')
     expect(forOutlet.ways[0]!.lines[0]).toContain('a nombre de')
+  })
+
+  it('logs a PayPal link for a location no location has, once, and skips it', async () => {
+    const options = donationOptions(payload) as { paypalByLocation: unknown }
+    const kept = options.paypalByLocation
+    const warn = vi.spyOn(payload.logger, 'warn')
+    options.paypalByLocation = [
+      { link: 'https://paypal.example/gone', location: `gone-${stamp}` },
+    ]
+    try {
+      const first = await waysToDonate(payload, 'en', `gone-${stamp}`)
+      await waysToDonate(payload, 'en')
+      const told = warn.mock.calls.filter((call) =>
+        JSON.stringify(call).includes(`gone-${stamp}`),
+      )
+      expect(told).toHaveLength(1)
+      expect(first.ways.find((way) => way.kind === 'paypal')!.link).toBe(
+        'https://paypal.example/main',
+      )
+    } finally {
+      options.paypalByLocation = kept
+      warn.mockRestore()
+    }
+  })
+
+  it('words a donor-advised fund with the legal entity’s name and tax ID, a sponsor’s name where given', async () => {
+    const options = donationOptions(payload) as { waysToDonate: unknown }
+    const kept = options.waysToDonate
+    const untaxed = await payload.create({
+      collection: 'legal-entities',
+      data: { legalName: `Example Trust ${stamp}` } as never,
+      overrideAccess: true,
+    })
+    const annex = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        legalEntity: untaxed.id,
+        name: `Annex ${stamp}`,
+        slug: `annex-${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    options.waysToDonate = [
+      // Neither a sponsor nor a link: one row for every sponsor.
+      { kind: 'donor-advised-fund' },
+      {
+        kind: 'donor-advised-fund',
+        link: 'https://daf.example/grant',
+        name: 'Example Charitable',
+      },
+    ]
+    try {
+      const main = (await mainLocationOf(payload))!
+      const entity = (await payload.findByID({
+        collection: 'legal-entities',
+        depth: 0,
+        id: idOf(main.legalEntity)!,
+        overrideAccess: true,
+      })) as { legalName: string; taxId: string }
+      const funds = (await waysToDonate(payload, 'en')).ways.filter(
+        (way) => way.kind === 'donor-advised-fund',
+      )
+      expect(funds).toEqual([
+        {
+          kind: 'donor-advised-fund',
+          label: 'Donor-advised fund',
+          lines: [
+            `Recommend a grant from your donor-advised fund to ${entity.legalName}, tax ID ${entity.taxId}.`,
+          ],
+        },
+        {
+          kind: 'donor-advised-fund',
+          label: 'Donor-advised fund',
+          lines: [
+            `Recommend a grant from your donor-advised fund at Example Charitable to ${entity.legalName}, tax ID ${entity.taxId}.`,
+          ],
+          link: 'https://daf.example/grant',
+        },
+      ])
+      // An entity with no tax ID on file: the same sentences without it.
+      const atAnnex = (await waysToDonate(payload, 'en', annex.slug)).ways
+      expect(
+        atAnnex
+          .filter((way) => way.kind === 'donor-advised-fund')
+          .map((way) => way.lines[0]),
+      ).toEqual([
+        `Recommend a grant from your donor-advised fund to Example Trust ${stamp}.`,
+        `Recommend a grant from your donor-advised fund at Example Charitable to Example Trust ${stamp}.`,
+      ])
+    } finally {
+      options.waysToDonate = kept
+    }
+  })
+
+  it('offers no way to pay outside the processor and no other way to donate where the site lists none', async () => {
+    const payment = paymentOptions(payload) as { waysToPay: unknown }
+    const donation = donationOptions(payload) as {
+      waysToDonate: unknown
+      waysToDonateIntroduction: unknown
+    }
+    const kept = [
+      payment.waysToPay,
+      donation.waysToDonate,
+      donation.waysToDonateIntroduction,
+    ] as const
+    payment.waysToPay = []
+    donation.waysToDonate = []
+    donation.waysToDonateIntroduction = null
+    try {
+      const none = await waysToDonate(payload, 'en')
+      expect(none.ways).toEqual([])
+      expect(none.introduction).toBeNull()
+    } finally {
+      ;[
+        payment.waysToPay,
+        donation.waysToDonate,
+        donation.waysToDonateIntroduction,
+      ] = kept
+    }
   })
 
   it('words a receipt’s tax line in the language its body is written in', async () => {
@@ -2036,29 +2142,79 @@ describe('the donate page, generated for a visitor', () => {
 
 describe('a donor may cover the processor’s fee', () => {
   const rates = { fixed: 30, percent: 2.2, recurringPercent: 0.7 }
+  /** The plugin's resolved option, as `processingFee` in the config sets it. */
+  type Fee = ReturnType<typeof donationOptions>['processingFee']
+  const kept: { fee?: Fee } = {}
+  const feeOption = (fee: Fee) => {
+    const options = donationOptions(payload) as { processingFee: Fee }
+    kept.fee ??= options.processingFee
+    options.processingFee = fee
+  }
 
-  it('offers the organization’s rates on the give page, and none where it does not offer', async () => {
-    await payload.updateGlobal({
-      slug: 'payment-instructions',
-      data: { processingFee: { offered: true, ...rates } } as never,
-      overrideAccess: true,
-    })
+  afterAll(() => {
+    if ('fee' in kept) feeOption(kept.fee!)
+  })
+
+  it('keeps no rate in a global', () => {
+    expect(payload.globals.config.map(({ slug }) => slug)).not.toContain(
+      'payment-instructions',
+    )
+  })
+
+  it('offers the rates of the plugin’s option on the donate page, and none where it is false', async () => {
+    feeOption(rates)
     expect((await waysToDonate(payload, 'en')).processingFee).toEqual(rates)
 
-    await payload.updateGlobal({
-      slug: 'payment-instructions',
-      data: { processingFee: { offered: false } } as never,
-      overrideAccess: true,
-    })
+    feeOption(null)
     expect((await waysToDonate(payload, 'en')).processingFee).toBeNull()
   })
 
-  it('charges the gift and the fee worked out on the server, and records both as the donation', async () => {
-    await payload.updateGlobal({
-      slug: 'payment-instructions',
-      data: { processingFee: { offered: true, ...rates } } as never,
+  it('refuses a checkout that asks to cover the fee where it is not offered', async () => {
+    feeOption(null)
+    const donor = await account('fee-refused')
+    const user = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: donor.id,
       overrideAccess: true,
     })
+    const opened: unknown[] = []
+    const fake = {
+      checkout: {
+        sessions: {
+          create: async (params: unknown) => {
+            opened.push(params)
+            return { url: 'https://checkout.example/session' }
+          },
+        },
+      },
+      customers: { create: async () => ({ id: `cus_refused_${stamp}` }) },
+    }
+    const adapter = paymentOptions(payload).processors[0]!
+    const client = adapter.client
+    adapter.client = () => fake as never
+    const checkout = async (body: Record<string, unknown>) => {
+      const req = await createPayloadRequest({ user: user as never, payload })
+      req.data = { locale: 'en', ...body }
+      return createCheckoutEndpoint.handler(req)
+    }
+    try {
+      await expect(
+        checkout({ amount: 5000, coverFee: true, frequency: 'one-time' }),
+      ).rejects.toMatchObject({ status: 400 })
+      expect(opened).toEqual([])
+      // Unticked, the gift alone is taken.
+      expect(
+        (await checkout({ amount: 5000, frequency: 'one-time' })).status,
+      ).toBe(200)
+      expect(opened).toHaveLength(1)
+    } finally {
+      adapter.client = client
+    }
+  })
+
+  it('charges the gift and the fee worked out on the server, and records both as the donation', async () => {
+    feeOption(rates)
     const donor = await account('fee-donor')
     const user = await payload.findByID({
       collection: 'users',
@@ -2164,15 +2320,6 @@ describe('a donor may cover the processor’s fee', () => {
       await checkout({ amount: 5000, frequency: 'one-time' })
       expect(asked.at(-1)!.line_items).toHaveLength(1)
       expect(asked.at(-1)!.metadata.coveredFee).toBeUndefined()
-
-      // Not offered, nothing added whatever the form says.
-      await payload.updateGlobal({
-        slug: 'payment-instructions',
-        data: { processingFee: { offered: false } } as never,
-        overrideAccess: true,
-      })
-      await checkout({ amount: 5000, coverFee: true, frequency: 'one-time' })
-      expect(asked.at(-1)!.line_items).toHaveLength(1)
 
       // The currency is the plugin's: a body that names another opens
       // nothing, and one that names the same is taken.

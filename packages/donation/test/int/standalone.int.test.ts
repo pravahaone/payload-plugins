@@ -83,21 +83,16 @@ describe('donationPlugin() without pravaha()', () => {
     )
   })
 
-  it('registers with the payment plugin, and adds the ways to give', () => {
+  it('registers with the payment plugin, and adds no global', () => {
     expect(stripeWebhooksOf(payload).map((entry) => entry.owner)).toContain(
       'donation',
     )
     expect(allocationTargetsOf(payload).map((target) => target.key)).toContain(
       'donation.donations',
     )
-    const instructions = payload.globals.config.find(
-      (global) => global.slug === 'payment-instructions',
-    )!
-    expect(
-      instructions.fields.some(
-        (field) => fieldAffectsData(field) && field.name === 'givingWays',
-      ),
-    ).toBe(true)
+    expect(payload.globals.config.map(({ slug }) => slug)).not.toContain(
+      'payment-instructions',
+    )
   })
 })
 

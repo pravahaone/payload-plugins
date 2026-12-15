@@ -12,6 +12,7 @@ import {
 } from '@pravahaone/payload-messaging/server'
 import {
   allocateIncomingPayment,
+  paymentOptions,
   recordIncomingPayments,
   registerGiftRecorder,
   suggestAllocations,
@@ -506,15 +507,12 @@ describe('a stay settled outside the processor', () => {
       }[]
     }
     try {
-      await payload.updateGlobal({
-        slug: 'payment-instructions' as never,
-        data: {
-          methods: [
-            { handle: 'giving@example.test', method: 'zelle' },
-            { method: 'check', payee: 'Example Organization' },
-          ],
-        } as never,
-        overrideAccess: true,
+      // The ways to pay, as a site lists them in `waysToPay`.
+      Object.assign(paymentOptions(payload), {
+        waysToPay: [
+          { handle: 'giving@example.test', method: 'zelle' },
+          { method: 'check', payee: 'Example Organization' },
+        ],
       })
       await payload.update({
         collection: 'stay-types',

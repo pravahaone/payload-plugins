@@ -34,7 +34,7 @@ export const anyone: Access = () => true
 /**
  * Who reaches the store's records. Four acts, none tied to a
  * location: keeping what is sold, keeping the counts, working the orders,
- * and keeping the store's rules. A customer reads their own orders, carts
+ * and keeping the coupons and anyone's carts. A customer reads their own orders, carts
  * and addresses by the owner rule, with none of them.
  */
 export const canCatalog = can('manageProducts')
@@ -75,7 +75,7 @@ const ordersOrOwn: Access = ownerOr('manageOrders', 'manageStoreSettings')
 /**
  * A cart is its customer's, a guest's by the secret the ecommerce plugin
  * handed them when they opened it (`?secret=`, or the request's context as
- * the plugin's item routes set it), and whoever manages the store's settings
+ * the plugin's item routes set it), and whoever holds `manageStoreSettings`
  * reaches them all. An account that signs in holding a guest cart's secret
  * reaches that cart too, so the plugin's `onLogin` can move it to them.
  */
@@ -93,8 +93,8 @@ const cartHolders: Access = ({ req }): AccessResult => {
  * Who a cart is for, as a request may write it: a visitor's has none, so
  * the plugin gives it a secret; a member names themselves, as the plugin's
  * client does on opening one and on moving a guest's cart to the account
- * that signs in. Another account is named by whoever manages the store's
- * settings alone, and a value nobody may write is left as it was. Code that
+ * that signs in. Another account is named by whoever holds
+ * `manageStoreSettings` alone, and a value nobody may write is left as it was. Code that
  * overrides access writes what it likes.
  */
 const cartCustomerFieldLevel: FieldAccess = ({ data, doc, req }) => {
@@ -252,7 +252,7 @@ export const asCart =
     }
   }
 
-/** An order: handled by whoever manages orders, read by its customer too, removed by whoever manages the store's settings. */
+/** An order: handled by whoever manages orders, read by its customer too, removed by whoever holds `manageStoreSettings`. */
 export const asOrders =
   (override: Override): Override =>
   (args) => {
@@ -267,7 +267,7 @@ export const asOrders =
     }
   }
 
-/** What was paid: read by whoever manages orders; written by the store's own code and whoever manages the store's settings. */
+/** What was paid: read by whoever manages orders; written by the store's own code and whoever holds `manageStoreSettings`. */
 export const asTransactions =
   (override: Override): Override =>
   (args) => {

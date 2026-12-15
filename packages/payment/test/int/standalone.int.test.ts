@@ -40,10 +40,10 @@ describe('paymentPlugin() without pravaha()', () => {
     expect(stripeOf(payload)).toBeDefined()
   })
 
-  it('installs the inbox and the instructions', () => {
+  it('installs the inbox, and the endpoint of the ways to pay with no global', () => {
     expect(payload.collections['incoming-payments']).toBeDefined()
     expect(payload.collections['payer-pairings']).toBeDefined()
-    expect(payload.globals.config.map((global) => global.slug)).toContain(
+    expect(payload.globals.config.map((global) => global.slug)).not.toContain(
       'payment-instructions',
     )
     expect(payload.config.endpoints.map((endpoint) => endpoint.path)).toContain(

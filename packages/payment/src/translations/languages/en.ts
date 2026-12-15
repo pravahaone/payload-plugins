@@ -121,45 +121,6 @@ export const enTranslations = {
     'inbox.setAsideReason':
       'Why: a transfer between the organization’s own accounts, a grant with no donor to name',
     'inbox.use': 'Use',
-    'instructions.bankDetailsDescription':
-      'A routing and account number on a public page is what check and debit fraud starts from. Publish them only if the organization has decided to.',
-    'instructions.bankDetailsOnRequest': 'Given on request',
-    'instructions.bankDetailsPublished': 'Published',
-    'instructions.changedByDescription':
-      'Who last changed where money is sent. Set by the site.',
-    'instructions.contactDescription':
-      'Whom to ask for the details: an email address or a phone.',
-    'instructions.globalDescription':
-      'Where people send money that does not go through the card processor. A method with no row is not offered.',
-    'instructions.handleDescription':
-      'The email address or phone number Zelle payments go to.',
-    'instructions.linkDescription': 'Where a person pays, or reads more.',
-    'instructions.mailToDescription':
-      'Where a check is mailed, one line of the address per line. Left empty, that legal entity’s mailing address.',
-    'instructions.linkHttps': 'A link starts with https://',
-    'instructions.nameRequired': 'Say what this way to pay is called.',
-    'instructions.oneRowEach':
-      'Each method has one row; only “Other” may repeat.',
-    'instructions.paypalNeedsLink': 'A PayPal row needs its link.',
-    'instructions.nameDescription':
-      'What this way to pay is called, as a person reads it.',
-    'instructions.noteDescription':
-      'One short remark of your own, per language ("No fee reaches us this way", "Allow five days"). Everything else the site words itself, in every language.',
-    'instructions.offeredForDescription':
-      'What this way to pay is offered for. Left empty, everything: a PayPal donate button is for donations, not for a stay.',
-    'instructions.payeeDescription':
-      'Whom a check is made out to. Left empty, the legal name of the main location’s legal entity.',
-    'instructions.purposeBookings': 'Registrations and stays',
-    'instructions.purposeDonations': 'Donations',
-    'instructions.purposeOrders': 'Store orders',
-    'instructions.qrDescription':
-      'A code to scan, as the bank’s or PayPal’s app gives it.',
-    'instructions.recipientNameDescription':
-      'The name the payer’s bank will show for that address, so they know they have the right one.',
-    'instructions.way': 'Way to pay',
-    'instructions.ways': 'Ways to pay',
-    'instructions.whereDescription':
-      'Where cash is taken, as a sentence ("At the office, Tuesday to Sunday"). Left empty, "Pay in cash when you come."',
     'paymentReports.amountDescription':
       'What the member says they sent, in the smallest unit of the currency.',
     'paymentReports.checkDescription':

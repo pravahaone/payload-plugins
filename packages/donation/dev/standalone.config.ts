@@ -65,7 +65,7 @@ export default buildConfig({
         managePaymentInstructions: signedIn,
         reconcilePayments: signedIn,
       },
-      slugs: { media: 'pictures' as never, users: 'accounts' as never },
+      slugs: { users: 'accounts' as never },
       processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
     }),
     locationPlugin({

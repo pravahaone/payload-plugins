@@ -93,41 +93,8 @@ export const enTranslations = {
       'Through the end of this day on the site’s clock. Empty: never expires.',
     'coupons.customerDescription':
       "A standing discount for one account: applies itself at that account's checkout and cannot be entered by anyone else. Leave empty for a code anyone may enter.",
-    'storeSettings.tier': 'Volume discount tier',
-    'storeSettings.tiers': 'Volume discount tiers',
-    'storeSettings.tiersDescription':
-      "A storewide discount by order size: the highest tier a cart's subtotal reaches applies to the whole order, once. Amounts in the smallest unit of the currency.",
-    'storeSettings.thresholdDescription':
-      'Subtotal from which this tier applies.',
-    'storeSettings.rate': 'Shipping rate',
-    'storeSettings.rates': 'Shipping rates',
-    'storeSettings.ratesDescription':
-      "One rate per destination group. A rate that names no countries covers everywhere else. The cart's weight picks the band; a cart heavier than the last band cannot be shipped there.",
-    'storeSettings.rateLabelDescription':
-      'Shown to the customer as the shipping line, e.g. "Standard post".',
-    'storeSettings.countriesDescription':
-      'The countries this rate covers. Leave empty for the rate that covers every other country.',
-    'storeSettings.freeAboveDescription':
-      'Ships free when the discounted subtotal reaches this amount. Leave empty for no free shipping.',
-    'storeSettings.band': 'Weight band',
-    'storeSettings.bands': 'Weight bands',
-    'storeSettings.bandsDescription':
-      'Each band is an upper weight bound in {{unit}} and a flat amount.',
-    'storeSettings.bandUpToDescription': 'Up to this many {{unit}}.',
-    'storeSettings.taxRate': 'Tax rate',
-    'storeSettings.taxRates': 'Tax rates',
-    'storeSettings.taxRatesDescription':
-      "A rate by the order's destination: the pickup location's country and region, or the shipping address's, and by tax class for products that name one. Unmatched destinations are taxed at 0%.",
-    'storeSettings.pricesIncludeTaxDescription':
-      "Tick when your prices already include tax, as is usual where prices are shown with VAT. The tax is then taken out of the prices for the order's tax line instead of being added to them.",
-    'storeSettings.taxClassDescription':
-      'Empty for the standard rate. A code such as reduced or zero makes this the rate for products of that tax class.',
     'products.taxClassDescription':
-      "Empty for the standard rate. A code from the tax rates in the store's settings, such as reduced or zero, taxes this product at that class's rate, or at the standard rate where the destination has none.",
-    'storeSettings.regionDescription':
-      'The code of a state or province, where the country needs one; leave empty for the whole country.',
-    'storeSettings.regionUnknown':
-      'This is not the code of a state or province of this country.',
+      "Empty for the standard rate. A tax class the site's tax rates name, such as reduced or zero, taxes this product at that class's rate, or at the standard rate where the destination has none. The tax rates are set in the site's configuration.",
     'fulfillment.methods.ship': 'Ship to address',
     'fulfillment.methods.pickup': 'Pick up in person',
     'fulfillment.methodDescription':

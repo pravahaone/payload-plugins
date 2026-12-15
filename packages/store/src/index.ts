@@ -7,6 +7,9 @@ export {
   type ResolvedStoreOptions,
   type StoreAccess,
   type StoreOptions,
+  type StoreShippingRate,
+  type StoreTaxRate,
+  type StoreVolumeTier,
   type TermsVersionSource,
 } from './options'
 export { STORE_PERMISSIONS } from './roles'
@@ -17,7 +20,6 @@ export {
   ORDERS_SLUG,
   PRODUCT_COLLECTIONS_SLUG,
   PRODUCTS_SLUG,
-  STORE_SETTINGS_SLUG,
   TRANSACTIONS_SLUG,
   VARIANT_OPTIONS_SLUG,
   VARIANT_TYPES_SLUG,

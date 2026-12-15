@@ -48,14 +48,12 @@ import {
   variantsOverride,
   variantTypesOverride,
 } from './collections/variants'
-import { storeSettings } from './globals/store-settings'
 import { deleteAbandonedCheckoutsTask } from './jobs/abandoned-checkouts'
 import { captureHoldTask, lapseOrderTask, remindStaffTask } from './jobs/hold'
 import { locationsStore } from './locations/extend'
 import {
   resolveStoreOptions,
   storeOptionsStore,
-  withGlobalOverride,
   type StoreOptions,
 } from './options'
 import { guardPaymentEndpoints } from './payments/endpoints'
@@ -93,7 +91,8 @@ declare module 'payload' {
  * is an account where there is one; a guest's cart is held by its secret
  * and their order by the address they give. The
  * merchandising groups, the categories and the coupons are the module's
- * own collections, its rules a global; a product carries plugin-seo's
+ * own collections, its shipping and tax rates and volume discount its
+ * options; a product carries plugin-seo's
  * `meta` group where the site runs it. Places are the location plugin's,
  * optional: where the site has them, the plugin's flat stock is replaced
  * by per-location stock, the pickup flag is added to them here, and an
@@ -130,11 +129,19 @@ export const storePlugin = definePlugin<StoreOptions>({
     }
     // A product's `meta` group is plugin-seo's fields, there where it runs.
     const seo = Boolean(plugins[SEO_PLUGIN_SLUG])
-    const resolved = { ...resolveStoreOptions(options), places, seo }
+    // A shipping rate's label is checked in the site's default locale.
+    const defaultLocale = payloadConfig.localization
+      ? payloadConfig.localization.defaultLocale
+      : 'en'
+    const resolved = {
+      ...resolveStoreOptions(options, defaultLocale),
+      places,
+      seo,
+    }
     storeOptionsStore.remember(payloadConfig, resolved)
     requireCollections('store', payloadConfig, resolved.slugs)
     mergeTranslations(payloadConfig, translations)
-    const { currency, disabled, payAtPickup, slugs, weightUnit } = resolved
+    const { currency, disabled, payAtPickup, slugs } = resolved
 
     // The card always; payment when collected where the site takes it.
     const paymentMethods = [
@@ -159,13 +166,6 @@ export const storePlugin = definePlugin<StoreOptions>({
         'store',
         coupons(resolved),
         resolved.overrides.coupons,
-      ),
-    ]
-    payloadConfig.globals = [
-      ...(payloadConfig.globals ?? []),
-      await withGlobalOverride(
-        storeSettings(weightUnit),
-        resolved.overrides.storeSettings,
       ),
     ]
     if (places) locationsStore(payloadConfig, { hooks: !disabled })
