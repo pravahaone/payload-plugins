@@ -4,6 +4,7 @@ import {
   CONTENT_SLUGS,
   type ContentSlugs,
 } from '@pravahaone/payload-content/lib'
+import type { AddressComponent } from '@pravahaone/payload-fields/address'
 import type { NormalizeDataURL } from '@pravahaone/payload-fields/data-url'
 import {
   defineOptionsStore,
@@ -47,11 +48,17 @@ export type LocationOptions = {
    * The addresses: the country a location's address and a legal entity's
    * mailing address start in, whose postal code pattern holds where one names
    * none (`US` by default), and Google's lookup on a location's address with
-   * the site's browser key; without a key, none.
+   * the site's browser key; without a key, none. `search` and `check` put
+   * the site's own admin component in place of Google's search above the
+   * address or its check below it, each on its own.
    */
   address?: {
+    /** The site's own check below a location's address, which records a verdict. */
+    check?: AddressComponent
     defaultCountry?: string
     google?: { apiKey?: string; uspsCass?: boolean }
+    /** The site's own search above a location's address, which fills its parts. */
+    search?: AddressComponent
   }
   /** Collections given the optional `location` relationship, listed on the location's page where searchable. */
   collections?: readonly string[]
@@ -104,8 +111,10 @@ export type LocationOptions = {
 export type ResolvedLocationOptions = {
   access: LocationAccess
   address: {
+    check?: AddressComponent
     defaultCountry: string
     google: { apiKey?: string; uspsCass: boolean }
+    search?: AddressComponent
   }
   collections: readonly string[]
   crypto: { encryptionKeys: readonly string[] }
@@ -123,11 +132,13 @@ export const resolveLocationOptions = (
 ): ResolvedLocationOptions => ({
   access: options.access,
   address: {
+    check: options.address?.check,
     defaultCountry: options.address?.defaultCountry ?? 'US',
     google: {
       apiKey: options.address?.google?.apiKey,
       uspsCass: options.address?.google?.uspsCass ?? false,
     },
+    search: options.address?.search,
   },
   collections: options.collections ?? [],
   crypto: { encryptionKeys: options.crypto?.encryptionKeys ?? [] },

@@ -7,8 +7,8 @@ peer dependency, so you install only what you use.
 - A person's name in parts, with titles and suffixes
 - A gender select over your own list
 - A phone number stored as E.164
-- A postal address that follows its country's format, with optional Google
-  validation
+- A postal address that follows its country's format, with an optional
+  search and check: Google's, or your own on another service
 - Opening hours
 - `@payloadcms/plugin-seo`'s fields as a tab or a group
 - An encrypted text field, with a command to rotate its keys
@@ -73,6 +73,7 @@ that returns an ISO country code, read on each write:
 | `phoneNumberField`        | `./phone`     | `defaultCountry` (required), `name` (default `number`), `required`, `unique`                                             |
 | `phoneFields`             | `./phone`     | `defaultCountry` (required), `placeholder`, `required`, `unique`                                                         |
 | `addressFields`           | `./address`   | `defaultCountry` (required). `recipient`: adds `recipient` and `organization` (default `false`)                          |
+| `addressValidation`       | `./address`   | `search`, `check`: your own admin components, by import-map path                                                         |
 | `googleAddressValidation` | `./address`   | `apiKey`, `uspsCass`                                                                                                     |
 | `hoursField`              | `./hours`     | `description`                                                                                                            |
 | `metaTab`, `metaGroup`    | `./seo`       | `image` (`false` leaves the image out), `media` (default `media`)                                                        |
@@ -82,6 +83,12 @@ that returns an ISO country code, read on each write:
 `./hours` also exports `isClockTime(value)`, the hours field's own check:
 whether a value is a time written as `HH:MM` on a 24-hour clock. Use it
 for any other time of day you store as text.
+
+`./address` also exports `googleAddressComponents({ apiKey, uspsCass })`,
+Google's search and check as the two components `addressValidation` takes,
+so you can put your own in one place and keep Google's in the other.
+`./address/client` exports `recordAddressVerdict` and `siblingPath` for a
+component of your own.
 
 The [guide](https://pravahaone.github.io/payload-plugins/docs/fields) shows
 each field's stored shape and validation.
@@ -130,6 +137,8 @@ Payload `4.0.0-beta.14`. The peer range is
 - A data URL field recognizes PNG, JPEG and WebP only. It resizes nothing
   unless you pass `normalize`.
 - Google's address search and validation need your own browser API key.
+  Another service needs a component of your own, which this package does
+  not ship.
 
 ## Documentation
 

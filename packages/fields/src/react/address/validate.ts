@@ -22,7 +22,11 @@ export type AddressInput = {
   postalCode: string
 }
 
-/** What Google said: confirmed, a suggestion for the person to choose, or unavailable. */
+/**
+ * What a check said: confirmed, a suggestion for the person to choose, or
+ * unavailable. `unconfirmedComponentTypes` names the parts it could not
+ * confirm, in Google's names where Google answered.
+ */
 export type AddressValidationResult =
   | { status: 'unavailable' }
   | { status: 'confirmed' }
@@ -31,6 +35,16 @@ export type AddressValidationResult =
       suggested: AddressInput
       unconfirmedComponentTypes: string[]
     }
+
+/**
+ * A check a site's form asks before it saves an address: `validateAddress`
+ * on the site's Google options, or a site's own on another service. It
+ * never rejects: a failure answers `'unavailable'`, and the form keeps what
+ * the person entered.
+ */
+export type AddressCheck = (
+  input: AddressInput,
+) => Promise<AddressValidationResult>
 
 type FetchAddressValidation = (options: {
   address: {
@@ -64,8 +78,16 @@ type FetchAddressValidation = (options: {
 
 const USPS_REGIONS = new Set(['PR', 'US'])
 
-/** How a site asks Google: its browser key, and whether a US or Puerto Rico address also goes to USPS's CASS check. */
-export type GoogleAddressOptions = { apiKey?: string; uspsCass?: boolean }
+/** How an app asks Google. */
+export type GoogleAddressOptions = {
+  /** The app's browser key; without one, nothing is asked. */
+  apiKey?: string
+  /**
+   * Whether a US or Puerto Rico address also goes to USPS's CASS check.
+   * @default false
+   */
+  uspsCass?: boolean
+}
 
 /**
  * Returns what USPS's delivery-point answer says is wrong, as the component to

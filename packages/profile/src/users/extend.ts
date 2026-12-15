@@ -10,6 +10,7 @@ import {
   fieldIsPresentationalOnly,
 } from 'payload/shared'
 
+import type { AddressComponent } from '@pravahaone/payload-fields/address'
 import {
   genderField,
   type GenderOption,
@@ -226,10 +227,16 @@ export const usersExtension =
     locales,
     tiers = [],
   }: {
-    /** The country a number or an address names none in, and Google's lookup on the addresses. */
+    /**
+     * The country a number or an address names none in, and the lookup on
+     * the addresses: the app's own search and check where it gives them,
+     * else Google's.
+     */
     contact: {
+      check?: AddressComponent
       defaultCountry: string
       google: { apiKey?: string; uspsCass?: boolean }
+      search?: AddressComponent
     }
     currentTermsVersion: TermsVersionSource
     /**

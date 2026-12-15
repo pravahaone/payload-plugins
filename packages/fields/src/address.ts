@@ -17,6 +17,7 @@ import {
 } from './address-rules'
 import { cleanText } from './clean-text'
 import { COUNTRY_CODES, countryLabel } from './countries'
+import type { GoogleAddressOptions } from './react/address/validate'
 import { everyLanguage, tr } from './translations/labels'
 
 export {
@@ -33,6 +34,7 @@ export {
   subdivisionKey,
   type AddressPart,
 } from './address-rules'
+export type { GoogleAddressOptions } from './react/address/validate'
 export {
   COUNTRY_CODES,
   countryLabel,
@@ -368,58 +370,93 @@ const dropStaleVerdict: FieldHook = ({
 }
 
 /**
- * Google's lookup and Address Validation for an address, with the site's browser key handed to the admin components as
- * `clientProps`; without a key both render nothing. `search` goes above the
- * address's fields, `columns` beside them (the verdict and when it was
- * reached, hidden, stamped only by the action and cleared when the address
- * changes after it), `check` below them. Nothing here gates a save.
+ * Returns the columns of the verdict a check records, with the hook and
+ * access that keep them.
  */
-export const googleAddressValidation = ({
+const verdictColumns = (): Field[] => [
+  {
+    name: 'addressValidationStatus',
+    type: 'text',
+    access: { create: notOwnRecord, update: notOwnRecord },
+    hooks: { beforeChange: [dropStaleVerdict] },
+    admin: { hidden: true },
+  },
+  {
+    name: 'addressValidationCheckedAt',
+    type: 'date',
+    access: { create: notOwnRecord, update: notOwnRecord },
+    hooks: { beforeChange: [dropStaleVerdict] },
+    admin: { hidden: true },
+  },
+]
+
+/** Returns a UI field in the address's row, with its component where given. */
+const slot = (name: string, component: AddressComponent | undefined): UIField =>
+  component
+    ? { name, type: 'ui', admin: { components: { Field: component } } }
+    : { name, type: 'ui', admin: {} }
+
+/**
+ * An admin component an address search or check is, by import-map path,
+ * as Payload's own `admin.components.Field` takes it: a path, or a path
+ * with the `clientProps` it is given.
+ */
+export type AddressComponent = Exclude<
+  NonNullable<NonNullable<UIField['admin']['components']>['Field']>,
+  false
+>
+
+/**
+ * Returns an address search and check from any provider. `columns` hold the
+ * verdict and when it was reached: hidden, never written by the account on its
+ * own record, and cleared when the address changes after it. `search` goes
+ * above the address's fields, `columns` beside them, `check` below them; each
+ * UI field holds the component given for it, or nothing. Every check records
+ * the same verdict in the same columns, whoever answers it.
+ * @example
+ * addressValidation({ search: './postal-code-lookup#PostalCodeLookup' })
+ */
+export const addressValidation = ({
+  check,
+  search,
+}: {
+  /**
+   * The component below the address that asks a service and records a verdict.
+   */
+  check?: AddressComponent
+  /** The component above the address that fills its fields from a search. */
+  search?: AddressComponent
+} = {}): { check: UIField; columns: Field[]; search: UIField } => ({
+  check: slot('addressValidationCheck', check),
+  columns: verdictColumns(),
+  search: slot('addressSearch', search),
+})
+
+/**
+ * Returns Google's place search and Address Validation as the two components
+ * `addressValidation()` takes, with the app's browser key as their
+ * `clientProps`; without a key both render nothing.
+ */
+export const googleAddressComponents = ({
   apiKey,
   uspsCass = false,
-}: {
-  apiKey?: string
-  /** Also put a US or Puerto Rico address to USPS's CASS check. */
-  uspsCass?: boolean
-}): { check: UIField; columns: Field[]; search: UIField } => ({
+}: GoogleAddressOptions): {
+  check: AddressComponent
+  search: AddressComponent
+} => ({
   check: {
-    name: 'addressValidationCheck',
-    type: 'ui',
-    admin: {
-      components: {
-        Field: {
-          clientProps: { apiKey, uspsCass },
-          path: `${CLIENT}#AddressValidationField`,
-        },
-      },
-    },
+    clientProps: { apiKey, uspsCass },
+    path: `${CLIENT}#AddressValidationField`,
   },
-  columns: [
-    {
-      name: 'addressValidationStatus',
-      type: 'text',
-      access: { create: notOwnRecord, update: notOwnRecord },
-      hooks: { beforeChange: [dropStaleVerdict] },
-      admin: { hidden: true },
-    },
-    {
-      name: 'addressValidationCheckedAt',
-      type: 'date',
-      access: { create: notOwnRecord, update: notOwnRecord },
-      hooks: { beforeChange: [dropStaleVerdict] },
-      admin: { hidden: true },
-    },
-  ],
-  search: {
-    name: 'addressSearch',
-    type: 'ui',
-    admin: {
-      components: {
-        Field: {
-          clientProps: { apiKey },
-          path: `${CLIENT}#AddressSearchField`,
-        },
-      },
-    },
-  },
+  search: { clientProps: { apiKey }, path: `${CLIENT}#AddressSearchField` },
 })
+
+/**
+ * Returns Google's search and Address Validation for an address:
+ * `addressValidation()` with Google's two components. A failed or missing
+ * check never stops a save.
+ */
+export const googleAddressValidation = (
+  options: GoogleAddressOptions,
+): { check: UIField; columns: Field[]; search: UIField } =>
+  addressValidation(googleAddressComponents(options))

@@ -1,6 +1,6 @@
 ---
-title: "Location"
-description: "Location plugin for Payload: places, the legal entities they belong to, and a location relationship for any collection"
+title: 'Location'
+description: 'Location plugin for Payload: places, the legal entities they belong to, and a location relationship for any collection'
 ---
 
 The location plugin keeps the places an organization works from in a
@@ -40,7 +40,9 @@ import { locationPlugin } from '@pravahaone/payload-location'
 type Args = { req: { user: { roles?: string[] } | null } }
 const isAdmin = ({ req }: Args) => Boolean(req.user?.roles?.includes('admin'))
 const isEditor = ({ req }: Args) =>
-  Boolean(req.user?.roles?.some((role) => role === 'admin' || role === 'editor'))
+  Boolean(
+    req.user?.roles?.some((role) => role === 'admin' || role === 'editor'),
+  )
 
 export default buildConfig({
   // ...
@@ -143,8 +145,7 @@ first key encrypts and every key decrypts. To rotate keys, see
 [Encrypt a field](/docs/fields#encrypt-a-field).
 
 <Callout type="warn">
-  Without a key, saving a signature throws, and the plugin warns at
-  start-up.
+  Without a key, saving a signature throws, and the plugin warns at start-up.
 </Callout>
 
 `signatures.normalize`, `(bytes, mimeType) => Promise<{ bytes, mimeType }>`,
@@ -162,7 +163,7 @@ The main entry exports these for other plugins and your own code:
 | `legalEntitiesByLocation(payload)`       | Each location's legal entity                                                        |
 | `revenueLocationSlug(payload, location)` | The slug of the location a payment is counted for: the one given, else the main one |
 | `taxStatementOf(entity, locale)`         | The entity's tax statement in a language                                            |
-| `acknowledgmentOf(entity)`              | The entity's acknowledgment, or the default for a 501(c)(3), in English            |
+| `acknowledgmentOf(entity)`               | The entity's acknowledgment, or the default for a 501(c)(3), in English             |
 | `signatureImage(payload, entity)`        | The signature image, for a document built on the server                             |
 | `organizationIdentity(payload, req?)`    | The main location's legal entity's name and mailing address                         |
 
@@ -197,6 +198,10 @@ offers Google's place search and Address Validation on the address. The
 place chosen fills in the place ID and coordinates. `uspsCass: true` also
 runs a United States address through USPS's CASS check. Without a key,
 neither is shown.
+
+`address.search` and `address.check` put your own admin component in place
+of Google's search or check, each on its own. See
+[use another address provider](/docs/fields#use-another-address-provider).
 
 ## List what recurs at each location
 
@@ -247,7 +252,7 @@ locations only.
 | `getCachedLocations(locale)`               | The footer's list, in the order editors drag in the admin panel, with each location's town. Cached under the `locations` tag, which every write clears |
 | `getActiveLocationSlugs()`                 | The slugs, for static generation                                                                                                                       |
 | `getLocationBySlug({ locale, slug })`      | One active location                                                                                                                                    |
-| `getRelatedDocuments(location, locale)`    | The published documents that name it, one group per collection that can be listed by location: up to 50 items each, with `totalDocs`                                                         |
+| `getRelatedDocuments(location, locale)`    | The published documents that name it, one group per collection that can be listed by location: up to 50 items each, with `totalDocs`                   |
 | `vCardResponse({ locale, pageUrl, slug })` | The "Save to Contacts" download, or a 404                                                                                                              |
 
 The contact card is a vCard 3.0, which every phone's contacts app imports.

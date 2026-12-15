@@ -16,8 +16,9 @@ import type {
 import { SITEMAP_TAG } from '@pravahaone/payload-content/lib'
 import {
   addressFields,
+  addressValidation,
   coordinatesField,
-  googleAddressValidation,
+  googleAddressComponents,
   placeIdFields,
 } from '@pravahaone/payload-fields/address'
 import { hoursField } from '@pravahaone/payload-fields/hours'
@@ -150,12 +151,22 @@ const phonesField = (defaultCountry: string): Field => ({
   ],
 })
 
-/** The location's one address, a group of the address's parts with Google's lookup around them. */
+/**
+ * Returns the `address` field: a location's one address, a group of its
+ * parts with a search above them and a check below, the app's own where it
+ * gives them, else Google's.
+ */
 const addressField = ({
+  check,
   defaultCountry,
   google,
+  search,
 }: ResolvedLocationOptions['address']): Field => {
-  const lookup = googleAddressValidation(google)
+  const builtIn = googleAddressComponents(google)
+  const lookup = addressValidation({
+    check: check ?? builtIn.check,
+    search: search ?? builtIn.search,
+  })
   return {
     name: 'address',
     type: 'group',

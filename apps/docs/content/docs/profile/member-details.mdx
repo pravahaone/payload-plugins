@@ -1,6 +1,6 @@
 ---
-title: "Member details"
-description: "What an account holds: the name shown, email addresses, phones, postal addresses, birthdate, gender, tiers, terms acceptance and linked records"
+title: 'Member details'
+description: 'What an account holds: the name shown, email addresses, phones, postal addresses, birthdate, gender, tiers, terms acceptance and linked records'
 ---
 
 This page covers what a member keeps on their account, and what staff can
@@ -68,6 +68,10 @@ offers Google's place search and Address Validation. `uspsCass: true` adds
 the US Postal Service's check for addresses in the United States. Without
 a key, neither is shown.
 
+`address.search` and `address.check` put your own admin component in place
+of Google's search or check, each on its own. See
+[use another address provider](/docs/fields#use-another-address-provider).
+
 ## Collect a birthdate
 
 The birthdate is off unless `memberPolicy.collectBirthdate` is `true`. It
@@ -123,9 +127,9 @@ types stay staff's, and a member never sees them or the staff note.
   plugin that suggests names, such as a booking form.
 
 <Callout type="info">
-  Both the invitation page and the member's own list say "People related to
-  you can register you for events." Change the string in your messages if
-  your site has no events.
+  Both the invitation page and the member's own list say "People related to you
+  can register you for events." Change the string in your messages if your site
+  has no events.
 </Callout>
 
 ## Duplicate accounts

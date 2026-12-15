@@ -150,8 +150,8 @@ export const profilePlugin = definePlugin<ProfileOptions>({
 
     let result = await usersExtension({
       contact: {
+        ...resolved.address,
         defaultCountry: resolved.site.defaultCountry,
-        google: resolved.address.google,
       },
       currentTermsVersion,
       disabled,

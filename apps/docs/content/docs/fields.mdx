@@ -1,6 +1,6 @@
 ---
-title: "Fields"
-description: "Reusable fields for Payload: names, phone numbers, addresses, opening hours, SEO, encrypted text and small images"
+title: 'Fields'
+description: 'Reusable fields for Payload: names, phone numbers, addresses, opening hours, SEO, encrypted text and small images'
 ---
 
 `@pravahaone/payload-fields` holds the fields many Payload apps write by
@@ -15,8 +15,9 @@ This page covers:
 - [Store a person's name](#store-a-persons-name)
 - [Store a gender](#store-a-gender)
 - [Store a phone number](#store-a-phone-number)
-- [Store a postal address](#store-a-postal-address), and
-  [validate it with Google](#validate-addresses-with-google)
+- [Store a postal address](#store-a-postal-address),
+  [validate it with Google](#validate-addresses-with-google), or
+  [use another provider](#use-another-address-provider)
 - [Store opening hours](#store-opening-hours)
 - [Add SEO fields](#add-seo-fields)
 - [Encrypt a field](#encrypt-a-field)
@@ -213,6 +214,64 @@ For your own address form, `./address/react` has the country's format as a
 hook (`useAddressFormat`, `subdivisionKey` and others),
 `loadGoogleMapsScript`, and `validateAddress(input, { apiKey, uspsCass })`.
 
+### Use another address provider
+
+Google is one choice. `addressValidation({ search?, check? })` is the part
+that knows no provider. It returns the same `columns` as Google's, with the
+same access rule and the same hook that clears an old verdict. Its `search`
+and `check` are UI fields with the same names as Google's. Each holds the
+admin component you pass, by import-map path, or nothing.
+
+`googleAddressValidation` is `addressValidation` with Google's two
+components. `googleAddressComponents({ apiKey, uspsCass })` returns those
+two alone. Use it to put your own search beside Google's check, or the
+reverse. The location and profile plugins take the same two components as
+`address.search` and `address.check`. Each one you pass replaces Google's.
+
+Your component gets Payload's UI field props, `path` among them, and the
+`clientProps` you passed. It works on the form through `useForm()` from
+`@payloadcms/ui`:
+
+- **A search** fills in the address's parts. For each part, it calls
+  `dispatchFields({ type: 'UPDATE', path: siblingPath(path, 'city'), value })`.
+  The parts are `streetAddress`, `extendedAddress`, `dependentLocality`,
+  `city`, `state`, `postalCode` and `country`, and also the place ids and
+  coordinates where it has them. The save still holds the address to its
+  country's rules, so a state must be one the country lists, by its code or
+  its name.
+- **A check** reads the address with `getSiblingData(path)` and asks its
+  service. It then records its verdict with
+  `recordAddressVerdict({ dispatchFields, path, status })`. `status` is
+  `'confirmed'` or `'needs-review'`. This writes the verdict and the time
+  to the two columns, and the document's save stores them. An account
+  cannot write them on its own record, and a later change to the address
+  clears them.
+
+`siblingPath` and `recordAddressVerdict` come from `./address/client`. Two
+examples:
+
+- **A postal-code lookup, as addresses are entered in Japan.** The search
+  is a box for the postal code. When seven digits are typed, it asks a
+  postal-code service. It fills in the prefecture as its code (`13` for
+  Tokyo), the city and the town. The person types the block and building
+  number. Such a site may need no check.
+- **A search on OpenStreetMap data.** The search asks a geocoder built on
+  OpenStreetMap data, your own server or a hosted one within its usage
+  policy. The place chosen fills in the parts, `openStreetMapId` (such as
+  `node/123`) and the coordinates. It clears `googleMapsPlaceId` and
+  `appleMapsAuid`, which named another place. A check can ask the same
+  geocoder whether the address is found, and record `confirmed` or
+  `needs-review`.
+
+For your own address form, `./address/react` exports the type
+`AddressCheck`, the shape of `validateAddress`: it takes the address and
+answers `confirmed`, `needs-confirmation` with a suggestion and the parts it
+could not confirm, or `unavailable`. It never rejects. A form records no
+verdict: the verdict is staff's, from the admin panel.
+
+Your site's content security policy must let the browser reach your
+provider's servers.
+
 ## Store opening hours
 
 `hoursField({ description? })` from `./hours` is an `hours` array. Each row
@@ -250,9 +309,9 @@ out. The SEO plugin finds the fields and generates their values.
   offers no column, filter or group-by on the field.
 
 <Callout type="warn">
-  Encryption protects the value from whoever reads a backup or the
-  database. It does not protect it from whoever can write to the database:
-  an encrypted value is not tied to its row.
+  Encryption protects the value from whoever reads a backup or the database. It
+  does not protect it from whoever can write to the database: an encrypted value
+  is not tied to its row.
 </Callout>
 
 To rotate a key:
@@ -308,18 +367,18 @@ Spanish, and other languages get English.
 
 ## Entry points
 
-| Import                                                       | Holds                                                                                                     |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-fields`                                 | `payloadFields`                                                                                           |
-| `./name`                                                     | `nameFields`, `composeName`, the title and suffix lists                                                   |
-| `./gender`                                                   | `genderField`, `GENDER_OPTIONS`, `checkedGenders`, `gendersIn`, `genderLabel`                             |
-| `./phone`, `./phone/client`                                  | `phoneNumberField`, `phoneFields`, `normalizePhoneNumber`, `formatPhoneDisplay`; `PhoneRowLabel`          |
-| `./address`, `./address/client`, `./address/react`           | `addressFields`, `googleAddressValidation` and helpers; the admin components; the hooks for your own form |
-| `./countries`                                                | `COUNTRY_CODES`, `countryLabel`, `countryOptions`                                                         |
-| `./hours`                                                    | `hoursField`, `DAYS`, `isClockTime`                                                                       |
-| `./seo`                                                      | `metaTab`, `metaGroup`                                                                                    |
-| `./encrypted`                                                | `encryptedField`, `encryptValue`, `decryptValue`, `isEncrypted`                                           |
-| `./data-url`, `./data-url/client`                            | `dataURLField`, `bytesOf`; `DataURLInput`                                                                 |
-| `./translations/languages/all`, `./translations/languages/*` | The admin panel strings                                                                                   |
+| Import                                                       | Holds                                                                                                                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/payload-fields`                                 | `payloadFields`                                                                                                                                                                             |
+| `./name`                                                     | `nameFields`, `composeName`, the title and suffix lists                                                                                                                                     |
+| `./gender`                                                   | `genderField`, `GENDER_OPTIONS`, `checkedGenders`, `gendersIn`, `genderLabel`                                                                                                               |
+| `./phone`, `./phone/client`                                  | `phoneNumberField`, `phoneFields`, `normalizePhoneNumber`, `formatPhoneDisplay`; `PhoneRowLabel`                                                                                            |
+| `./address`, `./address/client`, `./address/react`           | `addressFields`, `addressValidation`, `googleAddressValidation` and helpers; the admin components, `recordAddressVerdict` and `siblingPath`; the hooks for your own form and `AddressCheck` |
+| `./countries`                                                | `COUNTRY_CODES`, `countryLabel`, `countryOptions`                                                                                                                                           |
+| `./hours`                                                    | `hoursField`, `DAYS`, `isClockTime`                                                                                                                                                         |
+| `./seo`                                                      | `metaTab`, `metaGroup`                                                                                                                                                                      |
+| `./encrypted`                                                | `encryptedField`, `encryptValue`, `decryptValue`, `isEncrypted`                                                                                                                             |
+| `./data-url`, `./data-url/client`                            | `dataURLField`, `bytesOf`; `DataURLInput`                                                                                                                                                   |
+| `./translations/languages/all`, `./translations/languages/*` | The admin panel strings                                                                                                                                                                     |
 
 Every export is listed in the [API reference](/docs/reference/api/fields).

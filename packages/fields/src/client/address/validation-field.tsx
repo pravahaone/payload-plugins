@@ -17,10 +17,11 @@ import type {
   FieldsTranslations,
 } from '../../translations'
 import { siblingPath } from './sibling-path'
+import { recordAddressVerdict, type AddressVerdict } from './verdict'
 
 type RowAddressData = {
   addressValidationCheckedAt?: string
-  addressValidationStatus?: 'confirmed' | 'needs-review'
+  addressValidationStatus?: AddressVerdict
   city?: string
   country?: string
   dependentLocality?: string
@@ -78,7 +79,7 @@ export function AddressValidationField({
   // possibly outdated for reactive display.
   const [known, setKnown] = useState<{
     checkedAt?: string
-    status?: 'confirmed' | 'needs-review'
+    status?: AddressVerdict
   }>(() => {
     const row = getSiblingData(path) as RowAddressData
     return row.addressValidationStatus
@@ -89,18 +90,8 @@ export function AddressValidationField({
       : {}
   })
 
-  const stamp = (status: 'confirmed' | 'needs-review') => {
-    const checkedAt = new Date().toISOString()
-    dispatchFields({
-      path: siblingPath(path, 'addressValidationStatus'),
-      type: 'UPDATE',
-      value: status,
-    })
-    dispatchFields({
-      path: siblingPath(path, 'addressValidationCheckedAt'),
-      type: 'UPDATE',
-      value: checkedAt,
-    })
+  const stamp = (status: AddressVerdict) => {
+    const checkedAt = recordAddressVerdict({ dispatchFields, path, status })
     setKnown({ checkedAt, status })
   }
 

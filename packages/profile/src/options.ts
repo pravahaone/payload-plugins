@@ -4,6 +4,7 @@ import * as z from 'zod'
 
 import type { PayloadRequest, Where } from 'payload'
 
+import type { AddressComponent } from '@pravahaone/payload-fields/address'
 import {
   checkedGenders,
   gendersIn,
@@ -213,8 +214,19 @@ export type ProfileOptions = {
     /** Whether sign-up demands a first name; off unless said. */
     requireFirstName?: boolean
   }
-  /** Google's place search and Address Validation on a member's addresses, with the site's browser key; without a key, neither shows. */
-  address?: { google?: { apiKey?: string; uspsCass?: boolean } }
+  /**
+   * Google's place search and Address Validation on a member's addresses,
+   * with the site's browser key; without a key, neither shows. `search` and
+   * `check` put the site's own admin component in place of Google's search
+   * above each address or its check below it, each on its own.
+   */
+  address?: {
+    /** The site's own check below each address, which records a verdict. */
+    check?: AddressComponent
+    google?: { apiKey?: string; uspsCass?: boolean }
+    /** The site's own search above each address, which fills its parts. */
+    search?: AddressComponent
+  }
   /** The site's own facts the account screens need. */
   site?: {
     /** The country a phone number is read in when it names none, as an ISO code; `US` unless said or where the phone library knows no such country. */
@@ -271,7 +283,11 @@ export type ResolvedProfileOptions = {
   access: ProfileAccess
   disabled: boolean
   avatars: { gravatar: boolean }
-  address: { google: { apiKey?: string; uspsCass: boolean } }
+  address: {
+    check?: AddressComponent
+    google: { apiKey?: string; uspsCass: boolean }
+    search?: AddressComponent
+  }
   auth: {
     baseUrl: string | undefined
     secret: string | undefined
@@ -456,10 +472,12 @@ export const resolveProfileOptions = (
   disabled: options.disabled ?? false,
   avatars: { gravatar: options.avatars?.gravatar ?? false },
   address: {
+    check: options.address?.check,
     google: {
       apiKey: options.address?.google?.apiKey?.trim() || undefined,
       uspsCass: options.address?.google?.uspsCass ?? false,
     },
+    search: options.address?.search,
   },
   auth: {
     baseUrl: options.auth?.baseUrl?.trim() || undefined,

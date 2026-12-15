@@ -7,9 +7,11 @@ import type {
 
 import {
   addressFields,
+  addressValidation,
   coordinatesField,
-  googleAddressValidation,
+  googleAddressComponents,
   placeIdFields,
+  type AddressComponent,
 } from '@pravahaone/payload-fields/address'
 import { phoneFields } from '@pravahaone/payload-fields/phone'
 
@@ -20,18 +22,21 @@ type Rows = Record<
   { isPrimary?: boolean; label?: string }[] | undefined
 >
 
-/** A label as two rows are compared by: "Home" and " home" are one. */
+/** Returns a label as two rows are compared by: "Home" and " home" are one. */
 const labelKey = (label: unknown): string =>
   typeof label === 'string' ? label.trim().toLowerCase() : ''
 
 /**
- * A refusal in the request's language. In English it is the sentence in
+ * Returns a refusal in the request's language. In English it is the sentence in
  * `field-sentences.ts`, which a page asks for and maps to its own words.
  */
 const refusal = (req: PayloadRequest, key: string): string =>
   req.t(`profile:${key}` as never)
 
-/** A row's label, unique within its array; an empty one never collides. */
+/**
+ * Returns a validator that refuses a label used twice in its array; an empty
+ * one never collides.
+ */
 const uniqueLabel =
   (array: string): TextFieldSingleValidation =>
   (value, { data, req }) =>
@@ -41,7 +46,7 @@ const uniqueLabel =
     ).length < 2 ||
     refusal(req, 'contact.labelTaken')
 
-/** At most one primary row in the array; none is allowed. */
+/** Refuses a second primary row in the array; none is allowed. */
 const onePrimary = (
   array: string,
   taken: string,
@@ -53,20 +58,29 @@ const onePrimary = (
   refusal(req, taken)
 
 /**
- * A member's postal addresses, one labeled row each with Google's search
- * above it and the validate action below it; at most one is primary. Every
- * row has every country's parts, the postal code held to the row's country.
+ * Returns a member's postal addresses, one labeled row each with a search above
+ * it and the validate action below it, the app's own where it gives one, else
+ * Google's; at most one is primary. Every row has every country's parts, the
+ * postal code held to the row's country.
  */
 export const addressesField = ({
+  check,
   defaultCountry,
   google,
   maxRows,
+  search,
 }: {
+  check?: AddressComponent
   defaultCountry: string
   google: { apiKey?: string; uspsCass?: boolean }
   maxRows: number
+  search?: AddressComponent
 }): ArrayField => {
-  const lookup = googleAddressValidation(google)
+  const builtIn = googleAddressComponents(google)
+  const lookup = addressValidation({
+    check: check ?? builtIn.check,
+    search: search ?? builtIn.search,
+  })
   return {
     name: 'addresses',
     type: 'array',
