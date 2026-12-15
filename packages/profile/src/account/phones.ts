@@ -1,11 +1,17 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js'
 
-import type { Payload, PayloadRequest } from 'payload'
+import {
+  isolateObjectProperty,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 
 import { normalizePhoneNumber as toE164 } from '@pravahaone/payload-fields/phone'
+import { withTransaction } from '@pravahaone/shared/payload'
 
 import { profileOptions, type ProfileOptionsSource } from '../options'
 import type { User } from '../types'
+import { lockAccounts } from './lock-accounts'
 
 /**
  * Helpers for `users.phones`, the member-written phone list that also
@@ -113,7 +119,10 @@ export const listPhoneRows = async ({
 /**
  * Read-modify-write of one profile's `phones`, in one `users` update, with
  * the `phoneVerificationWrite` context flag set so `guardPhoneRows` lets
- * the verification fields through. Returning the same array reference (or
+ * the verification fields through. As `updateEmailRows` does, the row is
+ * taken before the list is read, in the caller's transaction or one of its
+ * own, so two writes to one account's numbers wait for each other instead
+ * of one undoing the other. Returning the same array reference (or
  * `undefined`) from `mutate` skips the write.
  */
 export const updatePhoneRows = async ({
@@ -128,18 +137,21 @@ export const updatePhoneRows = async ({
   payload: Payload
   req: PayloadRequest
   userId: number | string
-}): Promise<PhoneRow[]> => {
-  const current = await listPhoneRows({ payload, req, userId })
-  const next = mutate(current)
+}): Promise<PhoneRow[]> =>
+  withTransaction(req, async () => {
+    await lockAccounts(req, [userId])
+    const current = await listPhoneRows({ payload, req, userId })
+    const next = mutate(current)
 
-  if (next === undefined || (next === current && !extra)) return current
+    if (next === undefined || (next === current && !extra)) return current
 
-  const data: Record<string, unknown> = { ...(extra ?? {}) }
-  if (next !== current) data.phones = next
+    const data: Record<string, unknown> = { ...(extra ?? {}) }
+    if (next !== current) data.phones = next
 
-  req.context.phoneVerificationWrite = true
-
-  try {
+    // The flag rides on a request of its own: a nested write replaces the
+    // context, so one set on the caller's would outlive this write.
+    const flagged = isolateObjectProperty(req, 'context')
+    flagged.context = { ...req.context, phoneVerificationWrite: true }
     await payload.update({
       collection: 'users',
       id: userId,
@@ -147,11 +159,8 @@ export const updatePhoneRows = async ({
       depth: 0,
       trash: true,
       overrideAccess: true,
-      req,
+      req: flagged,
     })
-  } finally {
-    delete req.context.phoneVerificationWrite
-  }
 
-  return next
-}
+    return next
+  })

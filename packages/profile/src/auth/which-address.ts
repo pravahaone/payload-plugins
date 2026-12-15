@@ -2,10 +2,11 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import * as z from 'zod'
 
-import type { BasePayload } from 'payload'
+import { createPayloadRequest, type BasePayload, type Payload } from 'payload'
 
-import { hashToken, refusalResponse } from '@pravahaone/shared/payload'
+import { refusalResponse } from '@pravahaone/shared/payload'
 
+import { takeTurn } from '../account/take-turn'
 import { findEmailOwner, normalizeEmail } from '../account/user-emails'
 import { emailLocaleFor } from '../email/context'
 import { signInPath } from '../lib/auth-view-paths'
@@ -16,11 +17,12 @@ import { tellHeldAddress } from './closed-account-notice'
 const ONE_A_DAY_MS = 24 * 60 * 60 * 1000
 
 /**
- * Returns the key-value store's key for the last answer to an address: its
- * hash, so the store holds no address and erasure can find it.
+ * Returns the key-value store's key for the last answer to an account's
+ * sign-in address. It is kept by the account's id, so the store holds
+ * nothing of the address and erasure finds it whatever the account held.
  */
-export const whichAddressKey = (address: string): string =>
-  `profile:which-address:${hashToken(normalizeEmail(address))}`
+export const whichAddressKey = (account: number | string): string =>
+  `profile:which-address:${String(account)}`
 
 /** Mails the address what a sign-in with it would tell, at most once a day. */
 const answerAddress = async (payload: BasePayload, address: string) => {
@@ -36,10 +38,15 @@ const answerAddress = async (payload: BasePayload, address: string) => {
     await tellHeldAddress(payload, address)
     return
   }
-  const waitKey = whichAddressKey(address)
-  const last = await payload.kv.get<{ at: number }>(waitKey)
-  if (last && Date.now() - last.at < ONE_A_DAY_MS) return
-  await payload.kv.set(waitKey, { at: Date.now() })
+  const waitLeft = await takeTurn(
+    await createPayloadRequest({ payload: payload as Payload }),
+    {
+      account: owner.id,
+      everyMs: ONE_A_DAY_MS,
+      key: whichAddressKey(owner.id),
+    },
+  )
+  if (waitLeft > 0) return
   const locale = emailLocaleFor(payload, { preferred: owner.preferredLocale })
   await sendAuthMessage(payload, {
     email: address,
@@ -50,12 +57,13 @@ const answerAddress = async (payload: BasePayload, address: string) => {
 }
 
 /**
- * The `POST /which-address` endpoint of Better Auth (`/api/auth/which-address`
- * in the app), with no session: a person who forgot which address they used
- * enters one, `{ email }`. The answer is the same whatever the address; only
- * its inbox learns anything. An account's sign-in address is told it has an
- * account here; an added or closed account's address gets the mail a
- * sign-in with it would send. At most one mail a day to an address.
+ * Returns the `POST /which-address` endpoint of Better Auth
+ * (`/api/auth/which-address` in the app), with no session: a person who forgot
+ * which address they used enters one, `{ email }`. The answer is the same
+ * whatever the address; only its inbox learns anything. An account's sign-in
+ * address is told it has an account here; an added or closed account's address
+ * gets the mail a sign-in with it would send. At most one mail a day to an
+ * account's sign-in address, and one to its other addresses.
  *
  * A Better Auth route so that the app's captcha and the per-caller
  * `rateLimit` hold it as they hold the sign-in routes that mail.

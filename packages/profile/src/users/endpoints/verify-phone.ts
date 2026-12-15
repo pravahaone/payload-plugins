@@ -94,13 +94,15 @@ export const verifyPhoneEndpoint: Endpoint = {
       )
     }
 
-    const hasVerifiedPrimary = rows.some(
-      (candidate) => candidate.isPrimary && candidate.verified,
-    )
-
+    // Decided on the list as it stands once the row is taken: another
+    // number verified meanwhile may already be the primary one.
+    let hasVerifiedPrimary = false
     await updatePhoneRows({
-      mutate: (current) =>
-        current.map((candidate) =>
+      mutate: (current) => {
+        hasVerifiedPrimary = current.some(
+          (candidate) => candidate.isPrimary && candidate.verified,
+        )
+        return current.map((candidate) =>
           candidate.number === number
             ? {
                 ...candidate,
@@ -112,7 +114,8 @@ export const verifyPhoneEndpoint: Endpoint = {
                   : true,
               }
             : candidate,
-        ),
+        )
+      },
       payload,
       req,
       userId: user.id,

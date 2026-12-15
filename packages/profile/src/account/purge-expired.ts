@@ -1,8 +1,14 @@
-import type { Payload, TaskConfig, Where } from 'payload'
+import {
+  createPayloadRequest,
+  type Payload,
+  type TaskConfig,
+  type Where,
+} from 'payload'
 
-import { throwOnBulkErrors } from '@pravahaone/shared/payload'
+import { throwOnBulkErrors, withTransaction } from '@pravahaone/shared/payload'
 
 import { liftAgeRestrictions } from './age-restrictions'
+import { lockAccounts } from './lock-accounts'
 import { invitationsOf } from './relationship-invitations'
 import { updateEmailRows } from './user-emails'
 
@@ -140,29 +146,43 @@ export const purgeExpired = async (payload: Payload): Promise<number> => {
     touched += 1
   }
 
-  // An invitation is a row on its inviter, so each inviter is written.
+  // An invitation is a row on its inviter, so each inviter is written:
+  // read again once the row is taken, so one sent meanwhile is kept.
   const inviting = await payload.find({
     collection: 'users',
     depth: 0,
     limit: 0,
     overrideAccess: true,
     pagination: false,
-    showHiddenFields: true,
     trash: true,
     where: { 'relationshipInvitations.expiresAt': { less_than: now } },
   })
-  for (const inviter of inviting.docs) {
-    await payload.update({
-      collection: 'users',
-      data: {
-        relationshipInvitations: invitationsOf(inviter).filter(
-          (row) => row.expiresAt >= now,
-        ),
-      } as never,
-      depth: 0,
-      id: inviter.id,
-      overrideAccess: true,
-      trash: true,
+  for (const { id } of inviting.docs) {
+    const req = await createPayloadRequest({ payload })
+    await withTransaction(req, async () => {
+      await lockAccounts(req, [id])
+      const inviter = await payload.findByID({
+        collection: 'users',
+        depth: 0,
+        id,
+        overrideAccess: true,
+        req,
+        showHiddenFields: true,
+        trash: true,
+      })
+      await payload.update({
+        collection: 'users',
+        data: {
+          relationshipInvitations: invitationsOf(inviter).filter(
+            (row) => row.expiresAt >= now,
+          ),
+        } as never,
+        depth: 0,
+        id,
+        overrideAccess: true,
+        req,
+        trash: true,
+      })
     })
     touched += 1
   }

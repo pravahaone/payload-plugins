@@ -11,9 +11,21 @@ import {
   normalizeRelationships,
   relationshipKeyOf,
 } from '../users/hooks/mirror-relationship-inverse'
+import { lockAccounts } from './lock-accounts'
 import { listPhoneRows, updatePhoneRows } from './phones'
 import { repointRecords, userRecordFields } from './records-registry'
 import { listEmailRows, updateEmailRows } from './user-emails'
+
+/**
+ * A request of its own marked as merging accounts, so the user hooks let a
+ * merge's write through; a nested write replaces the context, so a mark on
+ * the caller's would outlive it.
+ */
+const merging = (req: PayloadRequest): PayloadRequest => {
+  const marked = isolateObjectProperty(req, 'context')
+  marked.context = { ...req.context, mergingAccounts: true }
+  return marked
+}
 
 /**
  * The merge engine for duplicate accounts. Called only after
@@ -149,6 +161,10 @@ const merge = async ({
   const repointed: string[] = []
   const discarded: string[] = []
 
+  // Both rows are taken before either is read: what is read here is
+  // written back to the survivor's lists later, so a write to either made
+  // meanwhile waits for the merge instead of being undone by it.
+  await lockAccounts(req, [survivorId, loserId])
   const survivor = (await payload.findByID({
     id: survivorId,
     collection: 'users',
@@ -183,25 +199,20 @@ const merge = async ({
         : survivor
 
     // A merge carries an acceptance; it journals none.
-    req.context.mergingAccounts = true
-    try {
-      await payload.update({
-        id: survivorId,
-        collection: 'users',
-        data: {
-          termsAcceptedAt: earlier.termsAcceptedAt,
-          termsAcceptedLocale: earlier.termsAcceptedLocale,
-          termsAcceptedMinimumAge: earlier.termsAcceptedMinimumAge,
-          termsAcceptedVersion: earlier.termsAcceptedVersion,
-          termsAcceptedVersionId: earlier.termsAcceptedVersionId,
-        },
-        depth: 0,
-        overrideAccess: true,
-        req,
-      })
-    } finally {
-      delete req.context.mergingAccounts
-    }
+    await payload.update({
+      id: survivorId,
+      collection: 'users',
+      data: {
+        termsAcceptedAt: earlier.termsAcceptedAt,
+        termsAcceptedLocale: earlier.termsAcceptedLocale,
+        termsAcceptedMinimumAge: earlier.termsAcceptedMinimumAge,
+        termsAcceptedVersion: earlier.termsAcceptedVersion,
+        termsAcceptedVersionId: earlier.termsAcceptedVersionId,
+      },
+      depth: 0,
+      overrideAccess: true,
+      req: merging(req),
+    })
   } catch (error) {
     throw aborted('applying field-conflict rules', error)
   }
@@ -422,19 +433,14 @@ const merge = async ({
     }
     if (Object.keys(data).length > 0) {
       // Staff run a merge: a title only staff give moves with it.
-      req.context.mergingAccounts = true
-      try {
-        await payload.update({
-          id: survivorId,
-          collection: 'users',
-          data,
-          depth: 0,
-          overrideAccess: true,
-          req,
-        })
-      } finally {
-        delete req.context.mergingAccounts
-      }
+      await payload.update({
+        id: survivorId,
+        collection: 'users',
+        data,
+        depth: 0,
+        overrideAccess: true,
+        req: merging(req),
+      })
     }
   } catch (error) {
     throw aborted('folding in the profile', error)
@@ -491,7 +497,17 @@ const merge = async ({
 
     let othersRepointed = 0
 
-    for (const other of pointingAtLoser.docs as User[]) {
+    for (const { id: otherId } of pointingAtLoser.docs) {
+      // Read again once its row is taken: its list is written back whole.
+      await lockAccounts(req, [otherId])
+      const other = (await payload.findByID({
+        id: otherId,
+        collection: 'users',
+        depth: 0,
+        overrideAccess: true,
+        req,
+        trash: true,
+      })) as User
       const currentEntries = other.relationships ?? []
       let changed = false
 

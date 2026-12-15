@@ -2,6 +2,7 @@ import { APIError, type Endpoint } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
 import {
+  getTransactionKv,
   lockRow,
   refuse,
   requireUser,
@@ -10,7 +11,6 @@ import {
 
 import { locationOfEvent } from '../access/predicates'
 import { sendNotRightEmails } from '../email/linked-guest'
-import { getTransactionKv } from '../server/get-transaction-kv'
 import { bookerName } from '../server/linked-view'
 import { staffToTell } from '../server/staff-to-tell'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'

@@ -85,7 +85,10 @@ import {
   sendPendingEmailChangeNotice,
 } from './hooks/mirror-primary-email'
 import { mirrorPrimaryPhone } from './hooks/mirror-primary-phone'
-import { mirrorRelationshipInverse } from './hooks/mirror-relationship-inverse'
+import {
+  lockRelatedRows,
+  mirrorRelationshipInverse,
+} from './hooks/mirror-relationship-inverse'
 import { prepareCreatedAccount } from './hooks/prepare-created-account'
 import { validateBirthdate } from './hooks/validate-birthdate'
 
@@ -331,6 +334,8 @@ export const usersExtension =
           composeName,
           mirrorPrimaryEmail,
           mirrorPrimaryPhone,
+          // Last, once nothing before it can refuse the save.
+          lockRelatedRows,
         ],
         // Payload emits `ON DELETE set null` on a required relationship's NOT
         // NULL column, so a user's auth rows go first or the delete fails;

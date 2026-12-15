@@ -18,6 +18,21 @@ const sent: {
   values?: Record<string, string>
 }[] = []
 
+// No database: the request is the payload alone, and the lock and its
+// transaction run the work as it stands.
+vi.mock('payload', async (original) => ({
+  ...(await original<typeof import('payload')>()),
+  createPayloadRequest: async ({ payload }: { payload: unknown }) => ({
+    payload,
+  }),
+}))
+
+vi.mock('@pravahaone/shared/payload', async (original) => ({
+  ...(await original<typeof import('@pravahaone/shared/payload')>()),
+  lockRow: () => Promise.resolve(),
+  withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
+}))
+
 vi.mock('../src/auth/auth-mail', () => ({
   afterAnswer: async (_payload: unknown, task: () => Promise<void>) => task(),
   sendAuthMessage: async (
@@ -88,6 +103,24 @@ describe('the notice to a closed account', () => {
     vi.setSystemTime(Date.now() + 2000)
     await tellHeldAddress(payload, 'gone@example.test')
     expect(sent).toHaveLength(2)
+  })
+
+  it('writes once a day to one account, whichever of its addresses is typed', async () => {
+    const payload = makePayload(
+      closed({
+        emails: [
+          { address: 'gone@example.test', isPrimary: true },
+          { address: 'also-gone@example.test', isPrimary: false },
+        ],
+      }),
+    )
+
+    await tellHeldAddress(payload, 'gone@example.test')
+    await tellHeldAddress(payload, 'also-gone@example.test')
+    expect(sent.map((message) => message.email)).toEqual(['gone@example.test'])
+    expect(
+      await payload.kv.get('profile:closed-notice:member-1'),
+    ).not.toBeNull()
   })
 
   it("tells a live account's added address that it does not sign in", async () => {
@@ -168,6 +201,17 @@ describe('the doors a closed account is told at', () => {
       await knock(makePayload(justClosed()), path)
       expect(sent, path).toHaveLength(1)
     }
+  })
+
+  it('answers as it answers any address when the notice cannot be written', async () => {
+    const payload = makePayload(justClosed())
+    Object.assign(payload.kv, {
+      get: () => Promise.reject(new Error('The store is down.')),
+    })
+    const answer = await knock(payload, '/sign-in/magic-link')
+    expect(answer.response).toEqual({ status: true })
+    expect(sent).toEqual([])
+    expect(payload.logger.error).toHaveBeenCalledOnce()
   })
 
   it('answers the emailed link as it answers any address, and leaves other routes alone', async () => {

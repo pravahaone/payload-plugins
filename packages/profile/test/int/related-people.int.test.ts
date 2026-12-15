@@ -9,7 +9,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { createPayloadRequest, getPayload, type Payload } from 'payload'
+import {
+  createPayloadRequest,
+  getPayload,
+  type DatabaseKVAdapter,
+  type Payload,
+} from 'payload'
 
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
 import { createToken, hashToken } from '@pravahaone/shared/payload'
@@ -18,6 +23,7 @@ import config from '../../dev/payload.config'
 import { relatedPeople } from '../../src/account'
 import { eraseAccount } from '../../src/account/erase-account'
 import { startMerge } from '../../src/account/merge-flow'
+import { mergeUsers } from '../../src/account/merge-users'
 import { purgeExpired } from '../../src/account/purge-expired'
 import type { User } from '../../src/types'
 import { answerOf } from '../answer'
@@ -345,6 +351,37 @@ describe('an invitation to record a relationship', () => {
     expect(toNobody.text).not.toContain('You already have an account')
   })
 
+  it('tells the inviter whether it was mailed, so a refused mail is not shown as sent', async () => {
+    const ana = await account('Ana')
+    const to = `invited-${stamp()}@real.tld`
+    const site = payload as unknown as { sendEmail: Payload['sendEmail'] }
+    const send = site.sendEmail
+    site.sendEmail = async () => {
+      throw new Error('The mail provider is down.')
+    }
+    try {
+      const refused = await call('/relationship-invitations', ana, {
+        email: to,
+        type: 'sibling',
+      })
+      expect(refused.status).toBe(200)
+      expect(await refused.json()).toMatchObject({ mailed: false })
+    } finally {
+      site.sendEmail = send
+    }
+    site.sendEmail = async () => ({})
+    try {
+      const mailed = await call('/relationship-invitations', ana, {
+        email: to,
+        type: 'sibling',
+      })
+      expect(await mailed.json()).toMatchObject({ mailed: true })
+    } finally {
+      site.sendEmail = send
+    }
+    await mail()
+  })
+
   it('refuses an expired link, the inviter’s own account, and a visitor', async () => {
     const ana = await account('Ana')
     const ravi = await account('Ravi')
@@ -446,7 +483,7 @@ describe('an invitation to record a relationship', () => {
     expect(full.status).toBe(400)
     await payload.kv.set(`profile:invitations:${ana.id}`, {
       count: 10,
-      day: new Date().toISOString().slice(0, 10),
+      since: Date.now(),
     })
     await payload.update({
       collection: 'users',
@@ -560,6 +597,37 @@ describe('"Which address did I use?"', () => {
       expect(key).not.toContain(added)
     }
 
+    const req = await createPayloadRequest({ payload })
+    await eraseAccount({ id: ana.id, payload, req })
+    const left = new Set(await payload.kv.keys())
+    expect(written.filter((key) => left.has(key))).toEqual([])
+  })
+
+  it('leaves nothing of either mail limit at erasure for an address the account gave up', async () => {
+    const ana = await account('Ana')
+    const added = `ana-added-${stamp()}@example.test`
+    await payload.update({
+      collection: 'users',
+      data: {
+        emails: [
+          { address: ana.email, isPrimary: true },
+          { address: added, isPrimary: false },
+        ],
+      } as never,
+      id: ana.id,
+      overrideAccess: true,
+    })
+    const before = new Set(await payload.kv.keys())
+    await whichAddress({ email: added })
+    const written = (await payload.kv.keys()).filter((key) => !before.has(key))
+    expect(written).toHaveLength(1)
+
+    await payload.update({
+      collection: 'users',
+      data: { emails: [{ address: ana.email, isPrimary: true }] } as never,
+      id: ana.id,
+      overrideAccess: true,
+    })
     const req = await createPayloadRequest({ payload })
     await eraseAccount({ id: ana.id, payload, req })
     const left = new Set(await payload.kv.keys())
@@ -1633,5 +1701,423 @@ describe('a merge the member starts', () => {
         },
       }),
     ).toMatchObject({ docs: [] })
+  })
+})
+
+describe('writes to one member’s lists made at once', () => {
+  /** The ids of an account's related people, by type, sorted. */
+  const edgesOf = async (id: number | string) =>
+    (await relationshipsOf(id))
+      .map(
+        (row) =>
+          `${row.type}:${String(typeof row.relatedUser === 'object' ? row.relatedUser?.id : row.relatedUser)}`,
+      )
+      .sort()
+
+  /** Whether an invitation's link still opens. */
+  const opens = async (token: string) =>
+    (await call('/preview-relationship-invitation', null, { token })).status
+
+  it('keep every invitation sent at once, and every link opens', async () => {
+    const ana = await account('Ana')
+    const tokens = await Promise.all(
+      ['sibling', 'spouse', 'parent', 'relatedTo'].map((type) =>
+        invite(ana, type),
+      ),
+    )
+    expect(await waitingOf(ana.id)).toHaveLength(4)
+    for (const token of tokens) expect(await opens(token)).toBe(200)
+  })
+
+  it('keep a withdrawn invitation gone while another is accepted at once', async () => {
+    const ana = await account('Ana')
+    const ravi = await account('Ravi')
+    const withdrawn = await invite(ana, 'sibling')
+    const accepted = await invite(ana, 'spouse')
+    const [first] = (
+      await payload.findByID({
+        collection: 'users',
+        depth: 0,
+        id: ana.id,
+        overrideAccess: true,
+      })
+    ).relationshipInvitations as { id: string }[]
+    const [cancel, answer] = await Promise.all([
+      call('/cancel-relationship-invitation', ana, { id: first!.id }),
+      call('/answer-relationship-invitation', ravi, {
+        accept: true,
+        token: accepted,
+      }),
+    ])
+    expect([cancel.status, answer.status]).toEqual([200, 200])
+    expect(await opens(withdrawn)).toBe(400)
+    expect(await waitingOf(ana.id)).toEqual([])
+    expect(await edgesOf(ana.id)).toEqual([`spouse:${ravi.id}`])
+  })
+
+  it('record every invitation accepted at once on both people', async () => {
+    const ana = await account('Ana')
+    const people = await Promise.all(
+      ['Ravi', 'Mira', 'Joe'].map((name) => account(name)),
+    )
+    const tokens: string[] = []
+    for (const _person of people) tokens.push(await invite(ana, 'sibling'))
+    const answers = await Promise.all(
+      people.map((person, at) =>
+        call('/answer-relationship-invitation', person, {
+          accept: true,
+          token: tokens[at],
+        }),
+      ),
+    )
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200])
+    expect(await waitingOf(ana.id)).toEqual([])
+    expect(await edgesOf(ana.id)).toEqual(
+      people.map((person) => `sibling:${person.id}`).sort(),
+    )
+    for (const person of people) {
+      expect(await edgesOf(person.id)).toEqual([`sibling:${ana.id}`])
+    }
+  })
+
+  it('answer a link opened twice at once only once', async () => {
+    const ana = await account('Ana')
+    const ravi = await account('Ravi')
+    const mira = await account('Mira')
+    const token = await invite(ana, 'spouse')
+    const answers = await Promise.all(
+      [ravi, mira].map((person) =>
+        call('/answer-relationship-invitation', person, {
+          accept: true,
+          token,
+        }),
+      ),
+    )
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 400])
+    expect(await edgesOf(ana.id)).toHaveLength(1)
+  })
+
+  it('end every relationship ended at once, on both sides', async () => {
+    const ana = await account('Ana')
+    const people = await Promise.all(
+      ['Ravi', 'Mira', 'Joe'].map((name) => account(name)),
+    )
+    await payload.update({
+      collection: 'users',
+      data: {
+        relationships: people.map((person) => ({
+          relatedUser: person.id,
+          type: 'sibling',
+        })),
+      } as never,
+      id: ana.id,
+      overrideAccess: true,
+    })
+    const ended = await Promise.all(
+      people.map((person) =>
+        call('/end-relationship', ana, {
+          relatedUser: person.id,
+          type: 'sibling',
+        }),
+      ),
+    )
+    expect(ended.map((answer) => answer.status)).toEqual([200, 200, 200])
+    expect(await edgesOf(ana.id)).toEqual([])
+    for (const person of people) expect(await edgesOf(person.id)).toEqual([])
+  })
+
+  it('end one relationship from both sides at once', async () => {
+    const ana = await account('Ana')
+    const ravi = await account('Ravi')
+    await payload.update({
+      collection: 'users',
+      data: { relationships: [{ relatedUser: ravi.id, type: 'spouse' }] },
+      id: ana.id,
+      overrideAccess: true,
+    })
+    const ended = await Promise.all([
+      call('/end-relationship', ana, { relatedUser: ravi.id, type: 'spouse' }),
+      call('/end-relationship', ravi, { relatedUser: ana.id, type: 'spouse' }),
+    ])
+    expect(ended.map((answer) => answer.status)).toEqual([200, 200])
+    expect(await edgesOf(ana.id)).toEqual([])
+    expect(await edgesOf(ravi.id)).toEqual([])
+  })
+
+  it('mirror every edge staff add to one person at once', async () => {
+    const ana = await account('Ana')
+    const people = await Promise.all(
+      ['Ravi', 'Mira', 'Joe'].map((name) => account(name)),
+    )
+    await Promise.all(
+      people.map((person) =>
+        payload.update({
+          collection: 'users',
+          data: { relationships: [{ relatedUser: ana.id, type: 'knows' }] },
+          id: person.id,
+          overrideAccess: true,
+        }),
+      ),
+    )
+    expect(await edgesOf(ana.id)).toEqual(
+      people.map((person) => `knows:${person.id}`).sort(),
+    )
+  })
+
+  it('keep an invitation sent while the daily purge runs', async () => {
+    const ana = await account('Ana')
+    await invite(ana, 'sibling')
+    const [expired] = await waitingOf(ana.id)
+    await payload.update({
+      collection: 'users',
+      data: {
+        relationshipInvitations: [
+          { ...expired, expiresAt: new Date(Date.now() - 1000).toISOString() },
+        ],
+      } as never,
+      id: ana.id,
+      overrideAccess: true,
+    })
+    const [, ...tokens] = await Promise.all([
+      purgeExpired(payload),
+      invite(ana, 'spouse'),
+      invite(ana, 'relatedTo'),
+    ])
+    for (const token of tokens) expect(await opens(token as string)).toBe(200)
+  })
+
+  it('keep an edge a member adds while an account related to them is deleted', async () => {
+    const ana = await account('Ana')
+    const ravi = await account('Ravi')
+    const mira = await account('Mira')
+    await payload.update({
+      collection: 'users',
+      data: { relationships: [{ relatedUser: ravi.id, type: 'sibling' }] },
+      id: ana.id,
+      overrideAccess: true,
+    })
+    const token = await invite(ana, 'spouse')
+    await Promise.all([
+      payload.delete({
+        collection: 'users',
+        id: ravi.id,
+        overrideAccess: true,
+      }),
+      call('/answer-relationship-invitation', mira, { accept: true, token }),
+    ])
+    expect(await edgesOf(ana.id)).toEqual([`spouse:${mira.id}`])
+    expect(await edgesOf(mira.id)).toEqual([`spouse:${ana.id}`])
+  })
+
+  it('keep an edge a member adds to the surviving account during a merge', async () => {
+    const survivor = await account('Ana')
+    const loser = await account('Anna')
+    const ravi = await account('Ravi')
+    const mira = await account('Mira')
+    await payload.update({
+      collection: 'users',
+      data: { relationships: [{ relatedUser: ravi.id, type: 'sibling' }] },
+      id: loser.id,
+      overrideAccess: true,
+    })
+    const token = await invite(survivor, 'spouse')
+    await Promise.all([
+      mergeUsers({
+        loserId: String(loser.id),
+        payload,
+        req: await createPayloadRequest({ payload }),
+        survivorId: String(survivor.id),
+      }),
+      call('/answer-relationship-invitation', mira, { accept: true, token }),
+    ])
+    expect(await edgesOf(survivor.id)).toEqual(
+      [`sibling:${ravi.id}`, `spouse:${mira.id}`].sort(),
+    )
+    expect(await edgesOf(mira.id)).toEqual([`spouse:${survivor.id}`])
+  })
+})
+
+describe('a limit asked several times at once', () => {
+  const DAY = 24 * 60 * 60 * 1000
+
+  /**
+   * Runs `work` with every database read of the key-value store's rows
+   * slowed, however the store is reached, so that requests made at once all
+   * read before any of them writes.
+   */
+  const slowStore = async <T>(work: () => Promise<T>): Promise<T> => {
+    const { collectionSlug } = payload.kv as DatabaseKVAdapter
+    const { db } = payload
+    const findOne = db.findOne
+    db.findOne = (async (args: Parameters<typeof findOne>[0]) => {
+      const found = await findOne.call(db, args)
+      if (args.collection === collectionSlug) {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+      }
+      return found
+    }) as typeof findOne
+    try {
+      return await work()
+    } finally {
+      db.findOne = findOne
+    }
+  }
+
+  /** The one key of this plugin that `step` writes to the store. */
+  const keyWritten = async (step: () => Promise<unknown>) => {
+    const before = new Set(await payload.kv.keys())
+    await step()
+    const written = (await payload.kv.keys()).filter(
+      (key) => key.startsWith('profile:') && !before.has(key),
+    )
+    expect(written).toHaveLength(1)
+    return written[0]!
+  }
+
+  /** Leaves the key in place with its wait long over. */
+  const runOut = (key: string) =>
+    payload.kv.set(key, { at: Date.now() - 2 * DAY })
+
+  /** The statuses of three asks made at once, the store slowed. */
+  const threeAtOnce = (ask: () => Promise<Response>) =>
+    slowStore(() => Promise.all([ask(), ask(), ask()])).then((answers) =>
+      answers.map((answer) => answer.status).sort(),
+    )
+
+  it('mails a sign-in address once', async () => {
+    const ana = await account('Ana')
+    await runOut(await keyWritten(() => whichAddress({ email: ana.email })))
+    await mail()
+    expect(await threeAtOnce(() => whichAddress({ email: ana.email }))).toEqual(
+      [200, 200, 200],
+    )
+    expect((await mail()).map((each) => each.to)).toEqual([ana.email])
+  })
+
+  it('mails a sign-in address once for more requests than the pool has connections', async () => {
+    const ana = await account('Ana')
+    await runOut(await keyWritten(() => whichAddress({ email: ana.email })))
+    await mail()
+    const answers = await slowStore(() =>
+      Promise.all(
+        Array.from({ length: 12 }, () => whichAddress({ email: ana.email })),
+      ),
+    )
+    expect(answers.map((answer) => answer.status)).toEqual(
+      Array.from({ length: 12 }, () => 200),
+    )
+    expect((await mail()).map((each) => each.to)).toEqual([ana.email])
+  }, 20_000)
+
+  it('mails each of ten accounts asked about at once', async () => {
+    const people = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => account(`Ana${index}`)),
+    )
+    await mail()
+    const answers = await slowStore(() =>
+      Promise.all(
+        people.map((person) => whichAddress({ email: person.email })),
+      ),
+    )
+    expect(answers.map((answer) => answer.status)).toEqual(
+      Array.from({ length: 10 }, () => 200),
+    )
+    expect((await mail()).map((each) => each.to).sort()).toEqual(
+      people.map((person) => person.email).sort(),
+    )
+  }, 20_000)
+
+  it('mails an added address once', async () => {
+    const ana = await account('Ana')
+    const added = `ana-added-${stamp()}@example.test`
+    await payload.update({
+      collection: 'users',
+      data: {
+        emails: [
+          { address: ana.email, isPrimary: true },
+          { address: added, isPrimary: false },
+        ],
+      } as never,
+      id: ana.id,
+      overrideAccess: true,
+    })
+    await runOut(await keyWritten(() => whichAddress({ email: added })))
+    await mail()
+    expect(await threeAtOnce(() => whichAddress({ email: added }))).toEqual([
+      200, 200, 200,
+    ])
+    expect((await mail()).map((each) => each.to)).toEqual([added])
+  })
+
+  it('mails a closed account’s address once', async () => {
+    const ana = await account('Ana')
+    await payload.update({
+      collection: 'users',
+      data: { deletedAt: new Date(Date.now() - DAY).toISOString() } as never,
+      id: ana.id,
+      overrideAccess: true,
+    })
+    await runOut(await keyWritten(() => whichAddress({ email: ana.email })))
+    await mail()
+    expect(await threeAtOnce(() => whichAddress({ email: ana.email }))).toEqual(
+      [200, 200, 200],
+    )
+    expect((await mail()).map((each) => each.to)).toEqual([ana.email])
+  })
+
+  it('sends one link to add an address', async () => {
+    const asking = await signedIn('Ana')
+    const waitKey = `profile:add-email:${asking.person.id}`
+    await runOut(waitKey)
+    await mail()
+    const statuses = await threeAtOnce(() =>
+      asMember('/request-add-email', asking, {
+        newEmail: `ana-new-${stamp()}@example.test`,
+      }),
+    )
+    expect(statuses).toEqual([200, 429, 429])
+    expect(await mail()).toHaveLength(1)
+  })
+
+  it('starts one merge', async () => {
+    const asking = await signedIn('Ravi')
+    const waitKey = `profile:own-merge:${asking.person.id}`
+    await runOut(waitKey)
+    const statuses = await threeAtOnce(() =>
+      asMember('/request-own-merge', asking, {
+        email: `nobody-${stamp()}@example.test`,
+      }),
+    )
+    expect(statuses).toEqual([200, 429, 429])
+  })
+
+  it('counts invitations for more requests than the pool has connections', async () => {
+    const ana = await account('Ana')
+    await payload.kv.set(`profile:invitations:${ana.id}`, {
+      count: 9,
+      since: Date.now() - 60 * 1000,
+    })
+    const answers = await slowStore(() =>
+      Promise.all(
+        Array.from({ length: 12 }, () =>
+          call('/relationship-invitations', ana, { type: 'sibling' }),
+        ),
+      ),
+    )
+    expect(answers.filter((answer) => answer.status === 200)).toHaveLength(1)
+    expect(await waitingOf(ana.id)).toHaveLength(1)
+  }, 20_000)
+
+  it('counts invitations one after another, up to the day’s cap', async () => {
+    const ana = await account('Ana')
+    await payload.kv.set(`profile:invitations:${ana.id}`, {
+      count: 9,
+      since: Date.now() - 60 * 1000,
+    })
+    const statuses = await threeAtOnce(() =>
+      call('/relationship-invitations', ana, { type: 'sibling' }),
+    )
+    expect(statuses).toEqual([200, 429, 429])
+    expect(await waitingOf(ana.id)).toHaveLength(1)
   })
 })

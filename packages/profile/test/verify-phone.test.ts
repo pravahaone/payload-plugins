@@ -61,4 +61,24 @@ describe('verifying a phone number', () => {
     expect(status).toBe(200)
     expect(updatePhoneRows).toHaveBeenCalledOnce()
   })
+
+  it('keeps the primary another number became while the code was checked', async () => {
+    vi.mocked(findPhoneOwner).mockResolvedValue(undefined)
+    let written: { isPrimary?: boolean; number: string }[] = []
+    updatePhoneRows.mockImplementation(
+      ({ mutate }: { mutate: (rows: unknown[]) => typeof written }) => {
+        // What the row holds once it is taken: another number was verified
+        // and made primary after this request first read the list.
+        written = mutate([
+          { isPrimary: true, number: '+13125550135', verified: true },
+          { isPrimary: false, number: NUMBER, verified: false },
+        ])
+        return Promise.resolve(written)
+      },
+    )
+    expect((await verify()).status).toBe(200)
+    expect(written.filter((row) => row.isPrimary)).toEqual([
+      expect.objectContaining({ number: '+13125550135' }),
+    ])
+  })
 })

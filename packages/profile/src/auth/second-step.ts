@@ -154,6 +154,21 @@ export const secondStepOnPlugin = (
 /** Refused to turn two-step off where the site keeps it on for everyone. */
 const TWO_FACTOR_REQUIRED_CODE = 'TWO_FACTOR_REQUIRED'
 
+/** The refusal's code when a second-step code could not be sent, which the page words. */
+const CODE_NOT_SENT = 'TWO_FACTOR_CODE_NOT_SENT'
+
+/** The requests whose second-step code no provider took, by their Better Auth context. */
+const codesNotSent = new WeakSet<object>()
+
+/**
+ * Marks the request whose second-step code could not be sent, by the
+ * context `sendOTP` is given, so its answer says so: Better Auth catches a
+ * throw from `sendOTP` and answers that the code was sent.
+ */
+export const markCodeNotSent = (ctx: undefined | { context: object }) => {
+  if (ctx) codesNotSent.add(ctx.context)
+}
+
 /** The routes that send or take an emailed or texted second-step code. */
 const CODE_PATHS = new Set(['/two-factor/send-otp', '/two-factor/verify-otp'])
 
@@ -176,6 +191,10 @@ export const secondStepPlugin = (
     [TWO_FACTOR_SIGN_IN_CODE]: {
       code: TWO_FACTOR_SIGN_IN_CODE,
       message: 'This account signs in with its passkey or app',
+    },
+    [CODE_NOT_SENT]: {
+      code: CODE_NOT_SENT,
+      message: 'The code could not be sent',
     },
   },
   hooks: {
@@ -212,6 +231,17 @@ export const secondStepPlugin = (
       },
     ],
     after: [
+      {
+        matcher: (ctx) => ctx.path === '/two-factor/send-otp',
+        handler: createAuthMiddleware((ctx) => {
+          if (!codesNotSent.has(ctx.context)) return Promise.resolve()
+          // server-string: the code alone, which the page words
+          throw new APIError('BAD_GATEWAY', {
+            code: CODE_NOT_SENT,
+            message: CODE_NOT_SENT,
+          })
+        }),
+      },
       {
         matcher: (ctx) => ctx.path === '/sign-in/email',
         handler: createAuthMiddleware(async (ctx) => {

@@ -6,6 +6,7 @@ import { afterAnswerWith } from '../../account/after-answer'
 import { startMerge } from '../../account/merge-flow'
 import { withData } from '../../account/refusals'
 import { stepUp } from '../../account/step-up'
+import { takeTurn } from '../../account/take-turn'
 import { findEmailOwner, normalizeEmail } from '../../account/user-emails'
 import type { User } from '../../types'
 
@@ -45,30 +46,32 @@ export const requestOwnMergeEndpoint: Endpoint = {
 
     await stepUp(req)
 
-    const waitKey = `profile:own-merge:${user.id}`
-    const last = await payload.kv.get<{ at: number }>(waitKey)
-    const sinceLast = last ? Date.now() - last.at : Infinity
-    if (sinceLast < ASK_COOLDOWN_MS) {
+    const owner = (await findEmailOwner({ address, payload, req }))?.owner
+    const waitLeft = await takeTurn(req, {
+      account: user.id,
+      // A fact about the member's own account, so saying it reveals nothing.
+      check: () => {
+        if (owner && String(owner.id) === String(user.id)) {
+          throw refuse(
+            400,
+            'profile.refusals.emailAlreadyYours',
+            'That address is already on your account.',
+          )
+        }
+      },
+      everyMs: ASK_COOLDOWN_MS,
+      key: `profile:own-merge:${user.id}`,
+    })
+    if (waitLeft > 0) {
       throw withData(
         refuse(
           429,
           'profile.refusals.linkSentRecently',
           'A link was sent a moment ago. Wait a minute before asking for another.',
         ),
-        { retryAfterMs: ASK_COOLDOWN_MS - sinceLast },
+        { retryAfterMs: waitLeft },
       )
     }
-
-    const owner = (await findEmailOwner({ address, payload, req }))?.owner
-    // A fact about the member's own account, so saying it reveals nothing.
-    if (owner && String(owner.id) === String(user.id)) {
-      throw refuse(
-        400,
-        'profile.refusals.emailAlreadyYours',
-        'That address is already on your account.',
-      )
-    }
-    await payload.kv.set(waitKey, { at: Date.now() })
 
     // Everything that depends on the address happens after the answer.
     await afterAnswerWith(

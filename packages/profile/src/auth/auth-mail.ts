@@ -1,8 +1,8 @@
 import type { BasePayload } from 'payload'
 
 import {
+  afterAnswer as messagingAfterAnswer,
   deliverEmail,
-  messagingOptions,
   type DeliverOptions,
 } from '@pravahaone/payload-messaging/server'
 
@@ -54,32 +54,11 @@ export const codeMailKind = (
       : 'verifyCode'
 
 /**
- * Runs `task` once the response is sent, through the messaging plugin's
- * `mail.afterResponse` (Next's `after`), and otherwise before the answer.
- *
- * A route that answers the same whatever the address mails only an address
- * with an account; sent before the answer, that mail would make the answer
- * slower for such an address. A failure is logged, as the answer is out.
+ * Runs `task` after the answer, so sending email never delays an answer that
+ * must look the same whoever holds the address.
  */
-export const afterAnswer = async (
+export const afterAnswer = (
   payload: BasePayload,
   task: () => Promise<void>,
-): Promise<void> => {
-  const later = messagingOptions(payload).mail.afterResponse
-  if (later) {
-    try {
-      later(() =>
-        task().catch((error: unknown) => {
-          payload.logger.error({
-            err: error,
-            msg: 'profile: a mail after the answer failed',
-          })
-        }),
-      )
-      return
-    } catch {
-      // Outside a request there is no response to wait for.
-    }
-  }
-  await task()
-}
+): Promise<void> =>
+  messagingAfterAnswer(payload, task, 'profile: a mail after the answer failed')

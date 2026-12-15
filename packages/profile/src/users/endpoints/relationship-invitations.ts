@@ -3,13 +3,16 @@ import { APIError, isolateObjectProperty, type Endpoint } from 'payload'
 import {
   confirmationExpiry,
   createToken,
+  getTransactionKv,
   hashToken,
   readJsonBody,
   refuse,
   requireUser,
+  withTransaction,
 } from '@pravahaone/shared/payload'
 
 import { requesterOf } from '../../account/email-add-link'
+import { lockAccounts } from '../../account/lock-accounts'
 import { displayNameOf } from '../../account/related-people'
 import {
   findInvitation,
@@ -26,6 +29,8 @@ import {
   MAX_PENDING_INVITATIONS,
 } from '../../lib/row-limits'
 import type { User } from '../../types'
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 const invalidLink = () =>
   refuse(400, 'profile.refusals.linkInvalid', 'That link is no longer valid.')
@@ -78,56 +83,74 @@ export const inviteRelationshipEndpoint: Endpoint = {
       )
     }
 
-    const own = await ownAccount(req)
-    const waiting = invitationsOf(own)
-    if (waiting.length >= MAX_PENDING_INVITATIONS) {
-      throw refuse(
-        400,
-        'profile.refusals.tooManyInvitations',
-        `At most ${MAX_PENDING_INVITATIONS} invitations can wait at once. Withdraw one first.`,
-        { max: MAX_PENDING_INVITATIONS },
-      )
-    }
-
-    // A count a day per member, whatever the addresses.
-    const today = new Date().toISOString().slice(0, 10)
-    const countKey = `profile:invitations:${user.id}`
-    const sent = await payload.kv.get<{ count: number; day: string }>(countKey)
-    const count = sent?.day === today ? sent.count : 0
-    if (count >= INVITATIONS_PER_DAY) {
-      throw refuse(
-        429,
-        'profile.refusals.invitationsToday',
-        'Too many invitations were sent today. Try again tomorrow.',
-      )
-    }
-    await payload.kv.set(countKey, { count: count + 1, day: today })
-
     const token = createToken()
-    const now = new Date().toISOString()
-    await payload.update({
-      collection: 'users',
-      data: {
-        relationshipInvitations: [
-          ...waiting,
-          {
-            email: email || null,
-            expiresAt: confirmationExpiry(),
-            invitedAt: now,
-            tokenHash: hashToken(token),
-            type: body.type,
-          },
-        ],
-      } as never,
-      depth: 0,
-      id: user.id,
-      overrideAccess: true,
-      req,
+    // The list is read once the row is taken, so an invitation sent at the
+    // same moment is in it and written back with this one.
+    const own = await withTransaction(req, async () => {
+      await lockAccounts(req, [user.id])
+      const account = await ownAccount(req)
+      const waiting = invitationsOf(account)
+      if (waiting.length >= MAX_PENDING_INVITATIONS) {
+        throw refuse(
+          400,
+          'profile.refusals.tooManyInvitations',
+          `At most ${MAX_PENDING_INVITATIONS} invitations can wait at once. Withdraw one first.`,
+          { max: MAX_PENDING_INVITATIONS },
+        )
+      }
+
+      // A count per member over the 24 hours since the first, whatever the
+      // addresses, as phone codes are counted: a calendar day would be the
+      // server's, not the member's. A stored count with no `since` starts
+      // again.
+      const now = Date.now()
+      const countKey = `profile:invitations:${user.id}`
+      // On the transaction's own connection, under the lock.
+      const store = getTransactionKv(req)
+      const sent = await store.get<{ count: number; since?: number }>(countKey)
+      const { count, since } =
+        sent && typeof sent.since === 'number' && now - sent.since < DAY_MS
+          ? { count: sent.count, since: sent.since }
+          : { count: 0, since: now }
+      if (count >= INVITATIONS_PER_DAY) {
+        throw refuse(
+          429,
+          'profile.refusals.invitationsToday',
+          'Too many invitations were sent today. Try again tomorrow.',
+        )
+      }
+      await store.set(countKey, { count: count + 1, since })
+
+      await payload.update({
+        collection: 'users',
+        data: {
+          relationshipInvitations: [
+            ...waiting,
+            {
+              email: email || null,
+              expiresAt: confirmationExpiry(),
+              invitedAt: new Date().toISOString(),
+              tokenHash: hashToken(token),
+              type: body.type,
+            },
+          ],
+        } as never,
+        depth: 0,
+        id: user.id,
+        overrideAccess: true,
+        req,
+      })
+      return account
     })
 
     const locale = emailLocaleFor(payload, {
       preferred: (own as { preferredLocale?: unknown }).preferredLocale,
     })
+    // Whether the mail left, so the page says it was sent only when it was.
+    // A provider's refusal does not depend on whether the address has an
+    // account, and a reserved address is skipped without a throw, so this
+    // tells nothing about the address.
+    let mailed = false
     if (email) {
       try {
         const holder = (await findEmailOwner({ address: email, payload, req }))
@@ -141,8 +164,9 @@ export const inviteRelationshipEndpoint: Endpoint = {
           token,
           type: body.type,
         })
+        mailed = true
       } catch (error) {
-        // Logged, never surfaced: the answer is the same for every address.
+        // Logged; the answer says only that the mail did not leave.
         payload.logger.error({
           err: error,
           msg: 'relationship-invitations: failed to send the invitation',
@@ -151,8 +175,9 @@ export const inviteRelationshipEndpoint: Endpoint = {
       }
     }
 
-    // answer: the invitation's link, for the member to copy
+    // answer: the invitation's link, for the member to copy, and whether it was mailed
     return Response.json({
+      mailed,
       ok: true,
       url: invitationUrl(payload, locale, token),
     })
@@ -167,21 +192,24 @@ export const cancelRelationshipInvitationEndpoint: Endpoint = {
   method: 'post',
   path: '/cancel-relationship-invitation',
   handler: async (req) => {
-    requireUser(req, 'profile.refusals.signInRequired')
+    const user = requireUser(req, 'profile.refusals.signInRequired')
     const body = await readJsonBody<{ id?: unknown }>(req)
-    const own = await ownAccount(req)
-    const rows = invitationsOf(own)
-    const kept = rows.filter((row) => row.id !== body.id)
-    if (kept.length !== rows.length) {
+    // Read once the row is taken, so an invitation answered at the same
+    // moment is not written back.
+    await withTransaction(req, async () => {
+      await lockAccounts(req, [user.id])
+      const rows = invitationsOf(await ownAccount(req))
+      const kept = rows.filter((row) => row.id !== body.id)
+      if (kept.length === rows.length) return
       await req.payload.update({
         collection: 'users',
         data: { relationshipInvitations: kept } as never,
         depth: 0,
-        id: own.id,
+        id: user.id,
         overrideAccess: true,
         req,
       })
-    }
+    })
     return Response.json({ ok: true })
   },
 }
@@ -236,8 +264,7 @@ export const answerRelationshipInvitationEndpoint: Endpoint = {
     const { accept, token } = await tokenIn(req)
     const found = await findInvitation(payload, token, req)
     if (!found) throw invalidLink()
-    const { invitation, inviter } = found
-    if (String(inviter.id) === String(user.id)) {
+    if (String(found.inviter.id) === String(user.id)) {
       throw refuse(
         400,
         'profile.refusals.ownInvitation',
@@ -245,37 +272,54 @@ export const answerRelationshipInvitationEndpoint: Endpoint = {
       )
     }
 
-    const already = (inviter.relationships ?? []).some(
-      (row) =>
-        row.type === invitation.type &&
-        String(
-          typeof row.relatedUser === 'object'
-            ? row.relatedUser?.id
-            : row.relatedUser,
-        ) === String(user.id),
+    // Both people's rows are taken before the inviter is read again: the
+    // inviter's lists may have changed since, and the mirror is written on
+    // the reader. A link answered twice at once is used once.
+    const { invitation, inviter, recording } = await withTransaction(
+      req,
+      async () => {
+        await lockAccounts(req, [found.inviter.id, user.id])
+        const current = await findInvitation(payload, token, req)
+        if (
+          !current ||
+          String(current.inviter.id) !== String(found.inviter.id)
+        ) {
+          throw invalidLink()
+        }
+        const already = (current.inviter.relationships ?? []).some(
+          (row) =>
+            row.type === current.invitation.type &&
+            String(
+              typeof row.relatedUser === 'object'
+                ? row.relatedUser?.id
+                : row.relatedUser,
+            ) === String(user.id),
+        )
+        const adding = accept && !already
+        await payload.update({
+          collection: 'users',
+          context: { relationshipBy: 'invitation' },
+          data: {
+            relationshipInvitations: invitationsOf(current.inviter).filter(
+              (row) => row.tokenHash !== current.invitation.tokenHash,
+            ),
+            ...(adding
+              ? {
+                  relationships: [
+                    ...(current.inviter.relationships ?? []),
+                    { relatedUser: user.id, type: current.invitation.type },
+                  ],
+                }
+              : {}),
+          } as never,
+          depth: 0,
+          id: current.inviter.id,
+          overrideAccess: true,
+          req: isolateObjectProperty(req, 'context'),
+        })
+        return { ...current, recording: adding }
+      },
     )
-    const recording = accept && !already
-    await payload.update({
-      collection: 'users',
-      context: { relationshipBy: 'invitation' },
-      data: {
-        relationshipInvitations: invitationsOf(inviter).filter(
-          (row) => row.tokenHash !== invitation.tokenHash,
-        ),
-        ...(recording
-          ? {
-              relationships: [
-                ...(inviter.relationships ?? []),
-                { relatedUser: user.id, type: invitation.type },
-              ],
-            }
-          : {}),
-      } as never,
-      depth: 0,
-      id: inviter.id,
-      overrideAccess: true,
-      req: isolateObjectProperty(req, 'context'),
-    })
     if (!accept) return Response.json({ ok: true })
 
     if (recording) {

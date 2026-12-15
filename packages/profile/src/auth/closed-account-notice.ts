@@ -1,4 +1,4 @@
-import type { BasePayload } from 'payload'
+import { createPayloadRequest, type BasePayload, type Payload } from 'payload'
 
 import {
   formatDateTime,
@@ -6,9 +6,9 @@ import {
   readerZoneOf,
   siteCountryOf,
 } from '@pravahaone/shared'
-import { hashToken } from '@pravahaone/shared/payload'
 
 import { recoveryEndsAt } from '../account/address-claim'
+import { takeTurn } from '../account/take-turn'
 import { findEmailOwner, normalizeEmail } from '../account/user-emails'
 import { emailLocaleFor } from '../email/context'
 import { afterAnswer, sendAuthMessage } from './auth-mail'
@@ -29,26 +29,27 @@ export const HELD_ADDRESS_DOORS = new Set([
   '/send-verification-email',
 ])
 
-/** How long an address that was written to is left alone. */
+/** How long an account's addresses are left alone once one was written to. */
 const NOTICE_EVERY_MS = 24 * 60 * 60 * 1000
 
 /**
- * Mails an address that a door answered as nobody's, though an account here
- * holds it. A closed one, while it can still be restored: when it was
- * closed, until when it can come back, and how. A live one that holds it as
- * an added address, not its sign-in address: that it does not sign in, and
- * what does. The screen answers as it does for anyone, so only the inbox
- * learns it. At most one message a day to an address, so no form can fill
- * an inbox. Nothing for an address that signs in already, an erased or
+ * Returns the key-value store's key for the last notice to an account's
+ * addresses. It is kept by the account's id, so the store holds nothing of
+ * an address and erasure finds it whatever the account held.
+ */
+export const closedNoticeKey = (account: number | string): string =>
+  `profile:closed-notice:${String(account)}`
+
+/**
+ * Emails an address that a signed-out request answered as nobody's, though an
+ * account here holds it. A closed one, while it can still be restored: when it
+ * was closed, until when it can come back, and how. A live one that holds it as
+ * an added address, not its sign-in address: that it does not sign in, and what
+ * does. The screen answers as it does for anyone, so only the inbox learns it.
+ * At most one message a day to an account's addresses, so no form can fill an
+ * inbox. Nothing for an address that signs in already, an erased or
  * memorialized account, or a closed one past its window.
  */
-/**
- * Returns the key-value store's key for the last notice to an address: its
- * hash, so the store holds no address and erasure can find it.
- */
-export const closedNoticeKey = (address: string): string =>
-  `profile:closed-notice:${hashToken(normalizeEmail(address))}`
-
 export const tellHeldAddress = async (
   payload: BasePayload,
   email: string,
@@ -64,13 +65,17 @@ export const tellHeldAddress = async (
 
   if (owner.deletedAt && Date.now() >= until) return
 
-  // The wait starts before the send, so a burst of requests sends one.
-  const waitKey = closedNoticeKey(address)
-  const last = await payload.kv.get<{ at: number }>(waitKey)
-
-  if (last && Date.now() - last.at < NOTICE_EVERY_MS) return
-
-  await payload.kv.set(waitKey, { at: Date.now() })
+  // The wait starts before the send, and under a lock on the owner's row,
+  // so a burst of requests sends one.
+  const waitLeft = await takeTurn(
+    await createPayloadRequest({ payload: payload as Payload }),
+    {
+      account: owner.id,
+      everyMs: NOTICE_EVERY_MS,
+      key: closedNoticeKey(owner.id),
+    },
+  )
+  if (waitLeft > 0) return
 
   const locale = emailLocaleFor(payload, { preferred: owner.preferredLocale })
 

@@ -4,11 +4,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { createPayloadRequest, getPayload, type Payload } from 'payload'
+import {
+  createPayloadRequest,
+  getPayload,
+  handleEndpoints,
+  type DatabaseKVAdapter,
+  type Payload,
+} from 'payload'
 
 import { messagingOptions } from '@pravahaone/payload-messaging/server'
 
 import config from '../../dev/payload.config'
+import { updatePhoneRows } from '../../src/account/phones'
 import { authOf, describeTwoFactorReset } from '../../src/auth'
 import { profileOptions, type ResolvedProfileOptions } from '../../src/options'
 import { answerOf } from '../answer'
@@ -994,6 +1001,212 @@ describe('phone verification', () => {
       delete site.sendSMS
     }
   })
+
+  it('sends one code for more requests than the pool has connections, the store slow', async () => {
+    const { id } = await member('pool-texts')
+    await payload.update({
+      collection: 'users',
+      data: { phones: [{ number: '+13125550198' }] } as never,
+      id,
+      overrideAccess: true,
+    })
+    const texts: string[] = []
+    const site = payload as unknown as {
+      sendSMS?: (message: { to: string }) => Promise<void>
+    }
+    site.sendSMS = async ({ to }) => {
+      texts.push(to)
+    }
+    // Every database read of the store's rows waits, so all the requests
+    // queue on the account's row while the first holds it.
+    const { collectionSlug } = payload.kv as DatabaseKVAdapter
+    const { db } = payload
+    const findOne = db.findOne
+    db.findOne = (async (args: Parameters<typeof findOne>[0]) => {
+      const found = await findOne.call(db, args)
+      if (args.collection === collectionSlug) {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+      }
+      return found
+    }) as typeof findOne
+    try {
+      const endpoint = (payload.collections.users!.config.endpoints || []).find(
+        (candidate) => candidate.path === '/request-phone-verification',
+      )!
+      const ask = async () => {
+        const req = await createPayloadRequest({ payload })
+        Object.assign(req, {
+          data: { number: '+13125550198' },
+          user: { collection: 'users', id },
+        })
+        return (await answerOf(endpoint.handler(req))).status
+      }
+      const statuses = await Promise.all(Array.from({ length: 12 }, ask))
+      expect(statuses.filter((status) => status === 200)).toHaveLength(1)
+      expect(texts).toHaveLength(1)
+    } finally {
+      db.findOne = findOne
+      delete site.sendSMS
+    }
+  }, 20_000)
+
+  it('answers that no code was sent when the text provider refuses it', async () => {
+    const { id } = await member('refused-verification')
+    await payload.update({
+      collection: 'users',
+      data: { phones: [{ number: '+13125550155' }] } as never,
+      id,
+      overrideAccess: true,
+    })
+    const site = payload as unknown as {
+      sendSMS?: (message: { to: string }) => Promise<void>
+    }
+    site.sendSMS = async () => {
+      throw new Error('The text provider is down.')
+    }
+    try {
+      const endpoint = (payload.collections.users!.config.endpoints || []).find(
+        (candidate) => candidate.path === '/request-phone-verification',
+      )!
+      const req = await createPayloadRequest({ payload })
+      Object.assign(req, {
+        data: { number: '+13125550155' },
+        user: { collection: 'users', id },
+      })
+      const answer = await answerOf(endpoint.handler(req))
+      expect(answer.status).toBe(502)
+      expect(await answer.json()).toMatchObject({
+        errors: [
+          { data: { refusal: { key: 'profile.refusals.codeNotSent' } } },
+        ],
+      })
+    } finally {
+      delete site.sendSMS
+    }
+  })
+
+  it('leaves the same phone data on the profile for a number another profile has verified as for a free one', async () => {
+    const free = '+13125550146'
+    const held = '+13125550147'
+    const holder = await member('phone-holder')
+    await updatePhoneRows({
+      mutate: () => [
+        {
+          isPrimary: true,
+          number: held,
+          verified: true,
+          verifiedAt: new Date().toISOString(),
+        },
+      ],
+      payload,
+      req: await createPayloadRequest({ payload }),
+      userId: holder.id,
+    })
+    const { phones: holderPhones } = (await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: holder.id,
+      overrideAccess: true,
+    })) as { phones?: { number: string; verified?: boolean | null }[] }
+    expect(holderPhones).toMatchObject([{ number: held, verified: true }])
+
+    const texts: string[] = []
+    const site = payload as unknown as {
+      sendSMS?: (message: { to: string }) => Promise<void>
+    }
+    site.sendSMS = async ({ to }) => {
+      texts.push(to)
+    }
+
+    /** A request to the app's API with a session's cookie: its status and body. */
+    const callApi = async (cookie: string, path: string, body?: object) => {
+      const response = await handleEndpoints({
+        config,
+        request: new Request(new URL(`/api${path}`, 'http://localhost:3000'), {
+          ...(body ? { body: JSON.stringify(body) } : {}),
+          headers: { 'content-type': 'application/json', cookie },
+          method: body ? 'POST' : 'GET',
+        }),
+      })
+      return {
+        body: (await response.json()) as Record<string, unknown>,
+        status: response.status,
+      }
+    }
+
+    /**
+     * Asks for a code for `number` on a new member's one row: the answer,
+     * the member's profile as the member reads it, and when the request ran.
+     */
+    const requestCode = async (prefix: string, number: string) => {
+      const asker = await member(prefix)
+      await payload.update({
+        collection: 'users',
+        data: { phones: [{ number }] } as never,
+        id: asker.id,
+        overrideAccess: true,
+      })
+      const from = Date.now()
+      const answer = await callApi(
+        asker.cookie,
+        '/users/request-phone-verification',
+        { number },
+      )
+      const until = Date.now()
+      const read = await callApi(asker.cookie, `/users/${asker.id}?depth=0`)
+      expect(read.status).toBe(200)
+      return { answer, from, profile: read.body, until }
+    }
+
+    /**
+     * Returns the profile's phone data as the member reads it, with the
+     * row's id and number in both its forms given as their type, and a time
+     * inside the request given as `'during the request'`.
+     */
+    const getPhoneShape = ({
+      from,
+      profile,
+      until,
+    }: Awaited<ReturnType<typeof requestCode>>) => {
+      const getMoment = (value: unknown) =>
+        typeof value === 'string' &&
+        Date.parse(value) >= from &&
+        Date.parse(value) <= until
+          ? 'during the request'
+          : value
+      return {
+        fields: Object.keys(profile)
+          .filter((key) => /phone/i.test(key))
+          .sort(),
+        phoneNumber: profile.phoneNumber,
+        phoneNumberVerified: profile.phoneNumberVerified,
+        phones: (profile.phones as Record<string, unknown>[]).map((row) => ({
+          ...row,
+          fields: Object.keys(row).sort(),
+          id: typeof row.id,
+          nationalNumber: typeof row.nationalNumber,
+          number: typeof row.number,
+          verificationRequestedAt: getMoment(row.verificationRequestedAt),
+        })),
+        updatedAt: getMoment(profile.updatedAt),
+      }
+    }
+
+    try {
+      const onFree = await requestCode('phone-free', free)
+      const onHeld = await requestCode('phone-held', held)
+      expect(onFree.answer).toEqual({ body: { ok: true }, status: 200 })
+      expect(onHeld.answer).toEqual(onFree.answer)
+      // Only the free number is texted.
+      expect(texts).toEqual([free])
+      expect(getPhoneShape(onFree).phones[0]).toMatchObject({
+        verificationRequestedAt: 'during the request',
+      })
+      expect(getPhoneShape(onHeld)).toStrictEqual(getPhoneShape(onFree))
+    } finally {
+      delete site.sendSMS
+    }
+  })
 })
 
 describe('closing an account with two-step on', () => {
@@ -1416,6 +1629,86 @@ describe('a texted second-step code', () => {
       expect(mailTo(email).length).toBe(mailed + 1)
     } finally {
       delete site.sendSMS
+    }
+  })
+
+  it('goes by email when the text provider refuses it, and the failed text is not counted', async () => {
+    const { cookie, email, id } = await member('refused-text')
+    await call(
+      '/two-factor/enable',
+      { method: 'otp', password: PASSWORD },
+      cookie,
+    )
+    await payload.db.updateOne({
+      collection: 'users',
+      data: {
+        phoneNumber: '+13125550166',
+        phoneNumberVerified: true,
+        twoFactorOtpChannel: 'sms',
+      },
+      where: { id: { equals: id } },
+    })
+    const tried: string[] = []
+    const site = payload as unknown as {
+      sendSMS?: (message: { to: string }) => Promise<void>
+    }
+    site.sendSMS = async ({ to }) => {
+      tried.push(to)
+      throw new Error('The text provider is down.')
+    }
+    const key = `profile:phone-otp:${id}`
+    try {
+      const mailed = mailTo(email).length
+      const pending = await call('/sign-in/email', {
+        email,
+        password: PASSWORD,
+      })
+      await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+      const sent = await call('/two-factor/send-otp', {}, cookiesOf(pending))
+      expect(sent.status).toBe(200)
+      expect(tried).toEqual(['+13125550166'])
+      expect.soft(mailTo(email).length).toBe(mailed + 1)
+      expect
+        .soft(
+          ((await payload.kv.get(key)) as { count: number } | null)?.count ?? 0,
+        )
+        .toBe(0)
+    } finally {
+      delete site.sendSMS
+    }
+  })
+})
+
+describe('an emailed second-step code', () => {
+  it('is answered as not sent when the mail provider refuses it', async () => {
+    const { cookie, id } = await member('refused-mail')
+    await call(
+      '/two-factor/enable',
+      { method: 'otp', password: PASSWORD },
+      cookie,
+    )
+    // A deliverable domain, so the send reaches the provider.
+    const email = `refused-mail-${Date.now().toString(36)}@real.tld`
+    await payload.db.updateOne({
+      collection: 'users',
+      data: { email },
+      where: { id: { equals: id } },
+    })
+    const pending = await call('/sign-in/email', { email, password: PASSWORD })
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+    const site = payload as unknown as { sendEmail: Payload['sendEmail'] }
+    const send = site.sendEmail
+    site.sendEmail = async () => {
+      throw new Error('The mail provider is down.')
+    }
+    try {
+      const sent = await call('/two-factor/send-otp', {}, cookiesOf(pending))
+      expect(sent.status).toBe(502)
+      expect(await sent.json()).toMatchObject({
+        code: 'TWO_FACTOR_CODE_NOT_SENT',
+      })
+    } finally {
+      site.sendEmail = send
     }
   })
 })

@@ -177,7 +177,8 @@ export const profilePlugin = definePlugin<ProfileOptions>({
     const { onInit } = result
     result.onInit = async (payload) => {
       await onInit?.(payload)
-      // Phone codes, address claims and merges lock rows.
+      // Phone codes and numbers, address claims, relationships, invitations
+      // and merges lock rows.
       await warnWithoutTransactions(payload, 'profile')
       for (const warning of bootWarningsOf(resolved)) {
         payload.logger.warn(warning)

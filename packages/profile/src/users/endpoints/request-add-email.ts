@@ -15,6 +15,7 @@ import { requesterOf, sendAddEmailLink } from '../../account/email-add-link'
 import { findClaimOwner } from '../../account/email-claim'
 import { withData } from '../../account/refusals'
 import { stepUp } from '../../account/step-up'
+import { takeTurn } from '../../account/take-turn'
 
 /** How soon an account may ask for another link, as a phone code. */
 const LINK_COOLDOWN_MS = 60 * 1000
@@ -62,40 +63,42 @@ export const requestAddEmailEndpoint: Endpoint = {
 
     await stepUp(req)
 
-    // At most one link a minute per account, whatever the address.
-    const waitKey = `profile:add-email:${user.id}`
-    const last = await payload.kv.get<{ at: number }>(waitKey)
-    const sinceLast = last ? Date.now() - last.at : Infinity
+    // The claim guard. `findClaimOwner` already accounts for a lapsed claim
+    // on a trashed or erased profile.
+    const ownerId = await findClaimOwner(newEmail, payload)
 
-    if (sinceLast < LINK_COOLDOWN_MS) {
+    // At most one link a minute per account, whatever the address. The wait
+    // starts alike for a free address and another account's, so it says
+    // nothing about anyone else.
+    const waitLeft = await takeTurn(req, {
+      account: user.id,
+      // Already claimed by this same account. Saying so is not an
+      // enumeration risk (it is a fact about the caller's own account page)
+      // and is more useful than pretending to send a link that would do
+      // nothing.
+      check: () => {
+        if (ownerId !== undefined && String(ownerId) === String(user.id)) {
+          throw refuse(
+            400,
+            'profile.refusals.emailAlreadyYours',
+            'That address is already on your account.',
+          )
+        }
+      },
+      everyMs: LINK_COOLDOWN_MS,
+      key: `profile:add-email:${user.id}`,
+    })
+
+    if (waitLeft > 0) {
       throw withData(
         refuse(
           429,
           'profile.refusals.linkSentRecently',
           'A link was sent a moment ago. Wait a minute before asking for another.',
         ),
-        { retryAfterMs: LINK_COOLDOWN_MS - sinceLast },
+        { retryAfterMs: waitLeft },
       )
     }
-
-    // The claim guard. `findClaimOwner` already accounts for a lapsed claim
-    // on a trashed or erased profile.
-    const ownerId = await findClaimOwner(newEmail, payload)
-
-    // Already claimed by this same account. Saying so is not an enumeration
-    // risk (it is a fact about the caller's own account page) and is more
-    // useful than pretending to send a link that would do nothing.
-    if (ownerId !== undefined && String(ownerId) === String(user.id)) {
-      throw refuse(
-        400,
-        'profile.refusals.emailAlreadyYours',
-        'That address is already on your account.',
-      )
-    }
-
-    // The wait starts alike for a free address and another account's, so it
-    // says nothing about anyone else.
-    await payload.kv.set(waitKey, { at: Date.now() })
 
     // Everything that depends on the address happens after the answer.
     await afterAnswerWith(

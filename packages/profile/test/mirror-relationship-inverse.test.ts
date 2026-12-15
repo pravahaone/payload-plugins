@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { mirrorRelationshipInverse } from '../src/users/hooks/mirror-relationship-inverse'
+import {
+  lockRelatedRows,
+  mirrorRelationshipInverse,
+} from '../src/users/hooks/mirror-relationship-inverse'
 
 const SIBLING = { relatedUser: 'b', type: 'sibling' }
 
@@ -66,5 +69,44 @@ describe('mirrorRelationshipInverse', () => {
         await save([SIBLING], {}, { erasedAt: 'now', relationships: [] }),
       ),
     ).toEqual([expect.objectContaining({ user: 'b' })])
+  })
+})
+
+describe('lockRelatedRows', () => {
+  /** The ids whose rows a save of `c` takes, in order. */
+  const taken = async (
+    previous: unknown[],
+    relationships: unknown[] | undefined,
+    context: Record<string, unknown> = {},
+  ) => {
+    const updateOne = vi.fn().mockResolvedValue({})
+    await lockRelatedRows({
+      context,
+      data: { relationships },
+      operation: 'update',
+      originalDoc: { id: 'c', relationships: previous },
+      req: { payload: { db: { updateOne } }, transactionID: 'txn-1' },
+    } as never)
+    return updateOne.mock.calls.map(
+      ([args]) =>
+        (args as { where: { id: { equals: string } } }).where.id.equals,
+    )
+  }
+
+  it('takes the account and the people whose edges change, in the order of their ids, before the save writes', async () => {
+    expect(
+      await taken(
+        [{ relatedUser: 'd', type: 'sibling' }],
+        [{ relatedUser: 'b', type: 'sibling' }],
+      ),
+    ).toEqual(['b', 'c', 'd'])
+  })
+
+  it('takes nothing where no edge changes, or for the mirror write itself', async () => {
+    expect(await taken([SIBLING], [SIBLING])).toEqual([])
+    expect(await taken([], undefined)).toEqual([])
+    expect(
+      await taken([], [SIBLING], { skipRelationshipInverseHook: true }),
+    ).toEqual([])
   })
 })

@@ -27,6 +27,7 @@ import {
   issueAccountDeletionToken,
   releaseExpiredEmailClaim,
   updateEmailRows,
+  updatePhoneRows,
 } from '../../src/account'
 import { validateUserInfo } from '../../src/account/email-claim'
 import { mergeUsers } from '../../src/account/merge-users'
@@ -2432,6 +2433,47 @@ describe("two writes to an account's addresses at once", () => {
         `third-${stamp}@example.test`,
       ]),
     )
+  })
+})
+
+describe("two writes to an account's phone numbers at once", () => {
+  it('keep both changes', async () => {
+    const stamp = Date.now().toString(36)
+    const numbers = ['+13125550141', '+13125550142', '+13125550143']
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `phone-rows-${stamp}@example.test`,
+        password: 'int-test-password-1',
+        phones: numbers.map((number) => ({ number })),
+      } as never,
+      overrideAccess: true,
+    })
+    const asked = new Date().toISOString()
+    await Promise.all(
+      numbers.map(async (number) =>
+        updatePhoneRows({
+          mutate: (rows) =>
+            rows.map((row) =>
+              row.number === number
+                ? { ...row, verificationRequestedAt: asked }
+                : row,
+            ),
+          payload,
+          req: await createPayloadRequest({ payload }),
+          userId: member.id,
+        }),
+      ),
+    )
+    const stored = (await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: member.id,
+      overrideAccess: true,
+    })) as { phones?: { verificationRequestedAt?: null | string }[] }
+    expect(
+      (stored.phones ?? []).map((row) => Boolean(row.verificationRequestedAt)),
+    ).toEqual([true, true, true])
   })
 })
 

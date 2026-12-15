@@ -1,5 +1,10 @@
-import { isolateObjectProperty, type CollectionAfterChangeHook } from 'payload'
+import {
+  isolateObjectProperty,
+  type CollectionAfterChangeHook,
+  type CollectionBeforeChangeHook,
+} from 'payload'
 
+import { lockAccounts } from '../../account/lock-accounts'
 import { displayNameOf } from '../../account/related-people'
 import { relatedPeopleUrl } from '../../account/relationship-invitations'
 import { sendAuthMessage } from '../../auth/auth-mail'
@@ -10,49 +15,6 @@ import {
 } from '../../lib/relationship-types'
 import { profileOptions } from '../../options'
 import type { User } from '../../types'
-
-/**
- * Maintains the inverse edge for `relationships` (`fields/relationships.ts`):
- * staff entering "A is sibling of B" also gives B a matching "sibling of A"
- * entry, and removing A's edge removes B's mirror of it.
- *
- * Type-mapped, not "copy the same value". Most of the enum is symmetric
- * (spouse, sibling, relatedTo, colleague and knows mirror to themselves),
- * but parent/children is a directional pair, as is
- * `handles-affairs`/`affairs-handled-by`. `INVERSE_TYPE` is the single
- * source of truth for the mapping.
- *
- * Diffed by (type, relatedUser), not by array index or whole-array replace.
- * Editing only an edge's `note` must not touch the other side, and a PATCH
- * that reorders existing edges must not read as add-then-remove. Both
- * `previousDoc.relationships` and `doc.relationships` are reduced to a set
- * of `type:relatedUser` keys; only keys on one side and not the other are
- * mirrored.
- *
- * An edge of a member's type that staff add mails both people
- * (`relationshipRecorded`) once the write commits; one an accepted
- * invitation writes (`context.relationshipBy`) or a merge moves
- * (`context.relationshipsMoved`) does not.
- *
- * The other person is read and written with `trash: true`: a closed
- * account is in the trash, and its edges still move with this one's.
- *
- * Recursion guard: every nested `payload.update()` on the other user's
- * document carries `context: { skipRelationshipInverseHook: true }`, and the
- * hook bails when it sees that flag on its own `context`. Without it,
- * mirroring A to B would write B, which would fire this hook again and try
- * to mirror back onto A, forever.
- *
- * `req` is forwarded on every nested call so the mirror write stays in the
- * same transaction as the edit that triggered it, and a failure rolls back
- * both sides instead of leaving a one-directional edge. That is also why a
- * failure is never caught here: a nested write that fails has already
- * rolled the shared transaction back, so a hook that swallowed the error
- * would let the edit commit nothing and report success. `overrideAccess:
- * true` throughout: this runs as the system, not as whichever staff member
- * made the request, and `relatedUser`'s field access is not meant to gate an
- * internal consistency hook.
- */
 
 type RelationshipType = NonNullable<User['relationships']>[number]['type']
 
@@ -88,6 +50,45 @@ export const normalizeRelationships = (
 
     return [{ relatedUser, type: raw.type }]
   })
+}
+
+/**
+ * Takes the rows `mirrorRelationshipInverse` writes, before the save writes
+ * anything: the other person of every edge added or removed, and on an
+ * update this account's own, in the order of their ids. It cannot wait for
+ * the mirror: the save's own edge rows refer to the other person, which
+ * holds their row's key, and Payload's write of a person rewrites the key
+ * too, so two saves that each add an edge to one person would each wait on
+ * the other. Taken here, the second save waits before writing at all, then
+ * reads the first one's mirror.
+ */
+export const lockRelatedRows: CollectionBeforeChangeHook<User> = async ({
+  context,
+  data,
+  operation,
+  originalDoc,
+  req,
+}) => {
+  if (context?.skipRelationshipInverseHook) return data
+  if (data?.relationships === undefined) return data
+  const current = normalizeRelationships(data.relationships)
+  const previous = normalizeRelationships(originalDoc?.relationships)
+  const currentKeys = new Set(current.map(relationshipKeyOf))
+  const previousKeys = new Set(previous.map(relationshipKeyOf))
+  const others = [
+    ...current.filter((entry) => !previousKeys.has(relationshipKeyOf(entry))),
+    ...previous.filter((entry) => !currentKeys.has(relationshipKeyOf(entry))),
+  ]
+    .map((entry) => entry.relatedUser)
+    .filter((id) => id !== originalDoc?.id)
+  if (others.length === 0) return data
+  await lockAccounts(
+    req,
+    operation === 'update' && originalDoc
+      ? [originalDoc.id, ...others]
+      : others,
+  )
+  return data
 }
 
 export const mirrorRelationshipInverse: CollectionAfterChangeHook<

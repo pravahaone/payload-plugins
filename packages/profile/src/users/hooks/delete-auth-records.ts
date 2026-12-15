@@ -2,6 +2,7 @@ import { isolateObjectProperty, type CollectionBeforeDeleteHook } from 'payload'
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
+import { lockAccounts } from '../../account/lock-accounts'
 import type { User } from '../../types'
 import { normalizeRelationships } from './mirror-relationship-inverse'
 
@@ -50,7 +51,9 @@ export const deleteAuthRecords: CollectionBeforeDeleteHook = async ({
   }
 
   // Another profile's edge to this one, the mirror of its own: a required
-  // `relatedUser` in a row of that profile's `relationships`.
+  // `relatedUser` in a row of that profile's `relationships`. Each profile
+  // is read again once its row is taken, so an edge it gains meanwhile is
+  // kept.
   const relating = await req.payload.find({
     collection: 'users',
     depth: 0,
@@ -61,7 +64,16 @@ export const deleteAuthRecords: CollectionBeforeDeleteHook = async ({
     trash: true,
     where: { 'relationships.relatedUser': { equals: id } },
   })
-  for (const other of relating.docs as User[]) {
+  for (const { id: otherId } of relating.docs) {
+    await lockAccounts(req, [otherId])
+    const other = (await req.payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: otherId,
+      overrideAccess: true,
+      req,
+      trash: true,
+    })) as User
     await req.payload.update({
       collection: 'users',
       context: { skipRelationshipInverseHook: true },
@@ -71,7 +83,7 @@ export const deleteAuthRecords: CollectionBeforeDeleteHook = async ({
         ),
       },
       depth: 0,
-      id: other.id,
+      id: otherId,
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
       trash: true,

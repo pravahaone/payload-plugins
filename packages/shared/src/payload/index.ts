@@ -19,6 +19,7 @@ export {
   type LinkSecrets,
 } from './link-key'
 export { defaultLocaleOf, isSiteLocale, siteLocaleCodesOf } from './locales'
+export { getTransactionKv } from './get-transaction-kv'
 export { lockRow, warnWithoutTransactions } from './lock-row'
 export { mergeTranslations } from './merge-translations'
 export { withOverride, type CollectionOverride } from './override'

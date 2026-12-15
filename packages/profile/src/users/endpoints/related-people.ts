@@ -1,8 +1,13 @@
 import { APIError, type Endpoint } from 'payload'
 
 import { idOf } from '@pravahaone/shared'
-import { readJsonBody, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  requireUser,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
+import { lockAccounts } from '../../account/lock-accounts'
 import { relatedPeopleOf } from '../../account/related-people'
 import { isMemberRelationshipType } from '../../lib/relationship-types'
 import type { User } from '../../types'
@@ -31,7 +36,9 @@ export const relatedPeopleEndpoint: Endpoint = {
  * `POST /api/users/end-relationship`: the signed-in member ends one of their
  * relationships, `{ relatedUser, type }`. `mirrorRelationshipInverse`
  * removes the other person's row and journals both. A row that is not
- * there, or not of a member's type, is answered as done.
+ * there, or not of a member's type, is answered as done. Both people's rows
+ * are taken before the member's list is read again, so two ends at once,
+ * from one side or from both, each land.
  */
 export const endRelationshipEndpoint: Endpoint = {
   method: 'post',
@@ -53,30 +60,42 @@ export const endRelationshipEndpoint: Endpoint = {
       throw new APIError('Missing relationship.', 400)
     }
 
-    const own = (await payload.findByID({
-      collection: 'users',
-      depth: 0,
-      id: user.id,
-      overrideAccess: true,
-      req,
-    })) as User
-    const rows = own.relationships ?? []
-    const kept = rows.filter(
-      (row) =>
-        !(
-          row.type === body.type &&
-          String(idOf(row.relatedUser)) === relatedUser
-        ),
-    )
-    if (kept.length !== rows.length) {
-      await payload.update({
-        collection: 'users',
-        data: { relationships: kept },
-        depth: 0,
-        id: user.id,
-        overrideAccess: true,
-        req,
+    const relationshipsOf = async () =>
+      (
+        (await payload.findByID({
+          collection: 'users',
+          depth: 0,
+          id: user.id,
+          overrideAccess: true,
+          req,
+        })) as User
+      ).relationships ?? []
+    const ending = (row: NonNullable<User['relationships']>[number]) =>
+      row.type === body.type && String(idOf(row.relatedUser)) === relatedUser
+
+    // Only an edge that is there names an account to take.
+    if (!(await relationshipsOf()).some(ending)) {
+      return Response.json({ ok: true })
+    }
+    try {
+      await withTransaction(req, async () => {
+        await lockAccounts(req, [user.id, relatedUser])
+        const rows = await relationshipsOf()
+        const kept = rows.filter((row) => !ending(row))
+        if (kept.length === rows.length) return
+        await payload.update({
+          collection: 'users',
+          data: { relationships: kept },
+          depth: 0,
+          id: user.id,
+          overrideAccess: true,
+          req,
+        })
       })
+    } catch (error) {
+      // The other account was deleted meanwhile, and its deletion took the
+      // edge off this one.
+      if (!(error instanceof APIError && error.status === 404)) throw error
     }
     return Response.json({ ok: true })
   },

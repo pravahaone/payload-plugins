@@ -1,6 +1,10 @@
 import type { PayloadRequest } from 'payload'
 
-import { lockRow, withTransaction } from '@pravahaone/shared/payload'
+import {
+  getTransactionKv,
+  lockRow,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import {
   sendRegistrationEmail,
@@ -9,7 +13,6 @@ import {
 import { reservationOptions } from '../options'
 import { REGISTRATIONS_SLUG } from '../slugs'
 import type { Registration } from '../types'
-import { getTransactionKv } from './get-transaction-kv'
 
 /** How long a registration's guest is left alone after being sent it again. */
 const ONE_A_DAY_MS = 24 * 60 * 60 * 1000

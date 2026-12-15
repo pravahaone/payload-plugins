@@ -7,7 +7,7 @@ import { profilePlugin } from '../src'
 const yes = () => true
 
 describe('a database that opens no transaction', () => {
-  it('is said at start, since phone codes, address claims and merges lock rows', async () => {
+  it('is said at start, since phone numbers, address claims, relationships, invitations and merges lock rows', async () => {
     const config = await profilePlugin({
       access: {
         eraseUsers: yes,

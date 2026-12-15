@@ -22,11 +22,17 @@ export const refuseMagicLinkForUnknownAddress = (
     const email =
       typeof ctx.body?.email === 'string' ? normalizeEmail(ctx.body.email) : ''
 
-    // An address a closed or another account holds is told by mail why, here,
-    // before the refusal below.
+    // An address a closed or another account holds is emailed why, here,
+    // before the refusal below. A failure is logged and the request answers
+    // as it does for anyone, so it says nothing about who holds the address.
     if (email && HELD_ADDRESS_DOORS.has(ctx.path ?? '')) {
       await ctx.context.runInBackgroundOrAwait(
-        tellHeldAddress(getPayload(), email),
+        tellHeldAddress(getPayload(), email).catch((error: unknown) => {
+          getPayload().logger.error({
+            err: error,
+            msg: 'Failed to mail a held address',
+          })
+        }),
       )
     }
 

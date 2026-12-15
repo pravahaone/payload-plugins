@@ -39,7 +39,10 @@ import {
   type ResolvedProfileOptions,
 } from '../options'
 import { smsBody } from '../sms/messages'
-import { countTextToday } from '../users/endpoints/request-phone-verification'
+import {
+  countTextToday,
+  giveTextBack,
+} from '../users/endpoints/request-phone-verification'
 import { afterAnswer, codeMailKind, sendAuthMessage } from './auth-mail'
 import { authDatabaseHooks, type AuthDeps } from './database-hooks'
 import { enrollmentGuardPlugin } from './enrollment-guard'
@@ -51,7 +54,11 @@ import { mapGoogleProfileToUser } from './map-google-profile-to-user'
 import { newDeviceNoticePlugin } from './new-device-notice'
 import { passwordHasher, passwordPolicyPlugin } from './password-policy'
 import { RECENT_SIGN_IN_SECONDS, recentSignInPlugin } from './recent-sign-in'
-import { secondStepOnPlugin, secondStepPlugin } from './second-step'
+import {
+  markCodeNotSent,
+  secondStepOnPlugin,
+  secondStepPlugin,
+} from './second-step'
 import type { TermsVersionSource } from './terms-acceptance'
 import {
   forgetTrustedBrowsers,
@@ -159,8 +166,10 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
       storeOTP: 'hashed',
       // By text only to a verified primary number the member chose for it,
       // in a country the app texts, within the account's daily texts, and
-      // by email otherwise.
-      sendOTP: async ({ otp, user }) => {
+      // by email otherwise. A text the provider refuses goes by email too,
+      // and a mail it refuses is marked so the answer says no code was sent:
+      // Better Auth logs a throw from here and still answers that it was.
+      sendOTP: async ({ otp, user }, ctx) => {
         const { phoneNumber, phoneNumberVerified, twoFactorOtpChannel } =
           user as typeof user & {
             phoneNumber?: null | string
@@ -177,23 +186,49 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
           smsConfigured(payload) &&
           (await countTextToday(payload, user.id))
         ) {
-          await sendSms(payload, {
-            body: smsBody(
-              emailLocaleFor(payload, { preferred: preferredOf(user) }),
-              'secondFactorCode',
-              { code: otp },
-              messagingOptions(payload).messages,
-            ),
-            to: phoneNumber,
-          })
-          return
+          try {
+            await sendSms(payload, {
+              body: smsBody(
+                emailLocaleFor(payload, { preferred: preferredOf(user) }),
+                'secondFactorCode',
+                { code: otp },
+                messagingOptions(payload).messages,
+              ),
+              to: phoneNumber,
+            })
+            return
+          } catch (error) {
+            payload.logger.error({
+              err: error,
+              msg: 'profile: a second-step code could not be texted, so it goes by email',
+              userId: user.id,
+            })
+            await giveTextBack(payload, user.id).catch(
+              (giveBackError: unknown) => {
+                payload.logger.error({
+                  err: giveBackError,
+                  msg: 'profile: a refused text could not be given back to the day',
+                  userId: user.id,
+                })
+              },
+            )
+          }
         }
-        await sendAuthMessage(payload, {
-          code: otp,
-          email: user.email,
-          kind: 'secondFactorCode',
-          preferred: preferredOf(user),
-        })
+        try {
+          await sendAuthMessage(payload, {
+            code: otp,
+            email: user.email,
+            kind: 'secondFactorCode',
+            preferred: preferredOf(user),
+          })
+        } catch (error) {
+          payload.logger.error({
+            err: error,
+            msg: 'profile: a second-step code could not be emailed',
+            userId: user.id,
+          })
+          markCodeNotSent(ctx)
+        }
       },
     },
   }),

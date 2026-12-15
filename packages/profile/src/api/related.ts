@@ -16,11 +16,11 @@ export const endRelationship = (
 ): Promise<Outcome<unknown>> =>
   send('/users/end-relationship', 'POST', { relatedUser, type })
 
-/** Invite someone to be recorded as the member's `type`, mailing `email` where given; the answer carries the link to copy. */
+/** Invite someone to be recorded as the member's `type`, mailing `email` where given; the answer carries the link to copy, and whether the mail left. */
 export const inviteRelative = (
   type: MemberRelationshipType,
   email?: string,
-): Promise<Outcome<{ url: string }>> =>
+): Promise<Outcome<{ mailed: boolean; url: string }>> =>
   send('/users/relationship-invitations', 'POST', { email, type })
 
 /** Withdraw one of the member's waiting invitations. */

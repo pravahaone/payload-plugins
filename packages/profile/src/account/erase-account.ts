@@ -249,12 +249,11 @@ export const eraseAccount = async ({
         ),
       )
     }
-    // The once-a-day limits of the anonymous doors are kept by address.
+    // The once-a-day limits on emails a signed-out visitor can ask for are
+    // kept by account, so an address given up before erasure is covered too.
     await step('clearing mail limits', async () => {
-      for (const address of addresses) {
-        await payload.kv.delete(whichAddressKey(address))
-        await payload.kv.delete(closedNoticeKey(address))
-      }
+      await payload.kv.delete(whichAddressKey(id))
+      await payload.kv.delete(closedNoticeKey(id))
     })
     await step('clearing a merged address', async () =>
       throwOnBulkErrors(
