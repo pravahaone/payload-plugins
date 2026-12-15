@@ -203,3 +203,29 @@ describe('an override', () => {
     ).rejects.toThrow('name it by its slug')
   })
 })
+
+describe("the fonts a site's letters and receipts are drawn in", () => {
+  it('are none unless the site names some, so the built-in font draws them', () => {
+    expect(resolveDonationOptions({ access }).letter.fonts).toEqual([])
+  })
+
+  it("are the site's, in its order", () => {
+    const fonts = [
+      { family: 'Noto Sans', src: '/fonts/NotoSans-Regular.ttf' },
+      { family: 'Noto Sans JP', src: '/fonts/NotoSansJP-Regular.ttf' },
+    ]
+    expect(
+      resolveDonationOptions({ access, letter: { fonts } }).letter.fonts,
+    ).toEqual(fonts)
+  })
+
+  it('stop the start where a font has no family or no file', () => {
+    for (const font of [
+      { family: '', src: '/fonts/NotoSans-Regular.ttf' },
+      { family: 'Noto Sans', src: ' ' },
+    ])
+      expect(() =>
+        resolveDonationOptions({ access, letter: { fonts: [font] } }),
+      ).toThrow(/^donation: `letter\.fonts\[0\]` needs a family and a file/)
+  })
+})

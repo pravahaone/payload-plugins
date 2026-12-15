@@ -122,6 +122,14 @@ export type DonationOptions = {
      * `public/logo-light.svg` under the working directory.
      */
     logo?: string
+    /**
+     * The site's own typefaces, for a name or an address the built-in
+     * Helvetica cannot draw (it has Latin-1 only): each a family and the URL
+     * of its TTF or WOFF file, which the donor's browser fetches. The letter
+     * draws each character in the first family that has it, then Helvetica.
+     * @default []
+     */
+    fonts?: { family: string; src: string }[]
   }
   /** Who is told, by address, of a payment that failed or was disputed: a gift's after its checkout (a bank debit returned), to see to its line in the payments inbox, a recurring donation's charge, on its invoice's first attempt, and a gift's dispute by the donor's bank, when it opens and when it settles. Required: a site that wants nobody told answers an empty list. */
   notify: { failedPayments: Recipients }
@@ -195,7 +203,7 @@ export type ResolvedDonationOptions = {
   currency: string
   /** `receipt.issuer`, or none. */
   issuer: DonationIssuer | null
-  letter: { logo: string }
+  letter: { fonts: { family: string; src: string }[]; logo: string }
   notify: { failedPayments: Recipients }
   overrides: NonNullable<DonationOptions['overrides']>
   /** `paypalByLocation`, each row checked. */
@@ -247,6 +255,18 @@ const percentOf = (
 }
 
 /** The option as the plugin uses it: `null` where it is `false`, else each rate checked. */
+/** `letter.fonts`, each with a family and a file, or the start stops. */
+const lettersFonts = (
+  fonts: NonNullable<DonationOptions['letter']>['fonts'],
+): { family: string; src: string }[] =>
+  (fonts ?? []).map((font, index) => {
+    if (!font.family?.trim() || !font.src?.trim())
+      throw new Error(
+        `donation: \`letter.fonts[${index}]\` needs a family and a file (\`src\`).`,
+      )
+    return { family: font.family, src: font.src }
+  })
+
 const processingFeeOf = (
   fee: DonationOptions['processingFee'],
 ): null | ProcessingFeeRates => {
@@ -304,6 +324,7 @@ export const resolveDonationOptions = (
   currency: currencyCodeOf('donation', options.currency),
   issuer: issuerOf(options.receipt?.issuer),
   letter: {
+    fonts: lettersFonts(options.letter?.fonts),
     logo:
       options.letter?.logo ??
       path.join(process.cwd(), 'public', 'logo-light.svg'),

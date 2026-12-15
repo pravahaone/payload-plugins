@@ -4,6 +4,8 @@
  */
 export { giftYearOf, giftZoneOf } from './gift-zone'
 export { DONATION_DONATIONS_TARGET } from './inbox'
+export { getLetterDonor } from './letter-donor'
+export { isSkippedCodePoint } from './is-skipped-code-point'
 export { coveredFeeOf, type ProcessingFeeRates } from './processing-fee'
 export { DONATION_SEGMENT, donationPath } from './routes'
 export {
