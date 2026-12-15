@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  checkInOpensAt,
-  currentSessionOf,
-  scanPath,
-  ticketCodeFromScan,
-} from '../src/lib'
+import { scanPath, ticketCodeFromScan } from '../src/lib'
+import { checkInOpensAt, currentSessionOf } from '../src/lib/check-in'
 
 const day = (date: string, from: string, to: string) => ({
   endTime: `${date}T${to}:00:00.000Z`,

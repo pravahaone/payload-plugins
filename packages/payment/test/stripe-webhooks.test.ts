@@ -3,11 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Config, PayloadRequest } from 'payload'
 
-import {
-  registerStripeWebhooks,
-  stripeAdapter,
-  stripeWebhookEndpoint,
-} from '../src/stripe'
+import { registerStripeWebhooks, stripeAdapter } from '../src/stripe'
+import { stripeWebhookEndpoint } from '../src/stripe/webhooks'
 
 const SECRET = 'whsec_test'
 

@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   cancelRegistration,
   checkInRegistrationByCode,
-  openEvents,
   recordCheckInPayment,
   recordCheckInWaiver,
   requestStay,
   startCheckout,
-  staysOf,
   undoCheckIn,
 } from '../src/api'
+import { openEvents } from '../src/api/registrations'
+import { staysOf } from '../src/api/stays'
 import {
   checkInByCodeEndpoint,
   checkInPaymentEndpoint,

@@ -8,12 +8,11 @@ import {
   type Payload,
 } from 'payload'
 
+import { paymentPlugin, type PaymentOptions } from '../../src'
 import {
   methodsOfferedFor,
   paymentInstructionsEndpoint,
-  paymentPlugin,
-  type PaymentOptions,
-} from '../../src'
+} from '../../src/instructions/read'
 
 /**
  * The ways to pay outside the processor, as the site lists them in the

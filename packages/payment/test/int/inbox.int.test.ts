@@ -28,13 +28,13 @@ import {
   importBankCsv,
   paymentOptions,
   registerAllocationTargets,
-  setIncomingPaymentAside,
   suggestAllocations,
   voidIncomingPayment,
   type AllocationTarget,
   type IncomingPaymentRow,
 } from '../../src'
 import { importBankCsvCommand } from '../../src/cli/import-bank-csv'
+import { setIncomingPaymentAside } from '../../src/inbox/inbox'
 
 /**
  * The payments inbox in a site that is not Pravaha, with a

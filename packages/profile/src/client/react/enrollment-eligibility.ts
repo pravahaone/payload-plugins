@@ -1,8 +1,8 @@
 'use client'
 
-import { getEnrollmentEligibility } from '@pravahaone/payload-profile/lib'
 import type { User } from '@pravahaone/payload-profile/types'
 
+import { getEnrollmentEligibility } from '../../lib/enrollment-eligibility'
 import { useSignInMethods } from './queries'
 
 /**

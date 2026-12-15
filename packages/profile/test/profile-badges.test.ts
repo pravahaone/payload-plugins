@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  getEarnedProfileBadges,
-  yearsBetween,
-  type ProfileBadgeContext,
-} from '../src/lib'
+import { getEarnedProfileBadges, type ProfileBadgeContext } from '../src/lib'
+import { yearsBetween } from '../src/lib/profile-badges'
 import type { User } from '../src/types'
 
 const context = (

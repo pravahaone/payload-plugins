@@ -6,7 +6,7 @@ import {
   isRoutingNumber,
   referenceKeyOf,
   zelleNumberOf,
-} from '../src'
+} from '../src/lib/reported'
 
 const NOW = Date.parse('2026-10-06T12:00:00Z')
 

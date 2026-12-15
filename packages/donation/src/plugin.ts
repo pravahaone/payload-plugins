@@ -44,7 +44,7 @@ import { donationStripeWebhooks } from './stripe/webhooks'
 import { translations } from './translations'
 
 /** The slug the plugin registers under; a site finds it in `plugins`. */
-export const DONATION_PLUGIN_SLUG = '@pravahaone/payload-donation'
+const DONATION_PLUGIN_SLUG = '@pravahaone/payload-donation'
 
 declare module 'payload' {
   interface RegisteredPlugins {

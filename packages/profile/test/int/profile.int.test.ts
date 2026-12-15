@@ -23,14 +23,12 @@ import { fieldAffectsData } from 'payload/shared'
 import { hashToken } from '@pravahaone/shared/payload'
 
 import config, { STAFF_DOMAIN } from '../../dev/payload.config'
-import {
-  issueAccountDeletionToken,
-  releaseExpiredEmailClaim,
-  updateEmailRows,
-  updatePhoneRows,
-} from '../../src/account'
+import { issueAccountDeletionToken } from '../../src/account/account-deletion'
+import { releaseExpiredEmailClaim } from '../../src/account/address-claim'
 import { validateUserInfo } from '../../src/account/email-claim'
 import { mergeUsers } from '../../src/account/merge-users'
+import { updatePhoneRows } from '../../src/account/phones'
+import { updateEmailRows } from '../../src/account/user-emails'
 import { authOf, type Auth } from '../../src/auth'
 import { createAuth } from '../../src/auth/better-auth.config'
 import { preferredLocaleOf } from '../../src/email/context'

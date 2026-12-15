@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  ageStatus,
   formatBirthdate,
   parseBirthdate,
   validateBirthdateParts,
 } from '../src/lib'
+import { ageStatus } from '../src/lib/birthdate'
 
 // Birthdate arithmetic is the kind of code that is obviously right and wrong at
 // every boundary. Everything here takes an injected `now`/`today` precisely so

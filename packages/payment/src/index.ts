@@ -22,32 +22,16 @@ export {
   type RefundableRecord,
   type RefundRegistration,
 } from './refunds/registry'
-export {
-  methodsOfferedFor,
-  paymentInstructionsEndpoint,
-  paymentInstructionsFor,
-} from './instructions/read'
+export { paymentInstructionsFor } from './instructions/read'
 export { textIn } from './instructions/text-in'
-export {
-  offeredFor,
-  wordPaymentInstruction,
-  type PaymentInstructionRow,
-} from './instructions/wording'
+export { offeredFor, type PaymentInstructionRow } from './instructions/wording'
 export { importBankCsv } from './inbox/bank-csv-source'
-export {
-  READ_BANK_FEED_TASK,
-  readBankFeed,
-  type BankFeed,
-  type BankFeedReading,
-  type BankFeedTransaction,
-} from './feed/bank-feed'
+export type { BankFeed, BankFeedTransaction } from './feed/bank-feed'
 export { incomingPayments } from './inbox/incoming-payments'
 export {
   allocateIncomingPayment,
   recordIncomingPayments,
-  REPORTED_REFERENCE_RULE,
   recordRefund,
-  setIncomingPaymentAside,
   suggestAllocations,
   voidIncomingPayment,
   type IncomingPaymentInput,
@@ -65,16 +49,9 @@ export {
 } from './inbox/registry'
 export { paymentReports } from './reports/payment-reports'
 export {
-  businessDaysAfter,
-  FLAG_UNFOUND_REPORTS_TASK,
-  flagUnfoundReports,
-} from './reports/not-found'
-export {
-  closeReport,
   entrySourceOf,
   receiveReport,
   reportEndsWhenPaid,
-  REPORTED_SOURCE,
   SETTLE_PAID_REPORT_TASK,
   withdrawReport,
   type ReportInput,
@@ -87,5 +64,5 @@ export {
   type CounterGift,
   type GiftRecorder,
 } from './gifts'
-export * from './lib/bank-csv'
-export * from './lib/reported'
+export type { BankProfile } from './lib/bank-csv'
+export type { CheckDetails } from './lib/reported'

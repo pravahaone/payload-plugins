@@ -20,7 +20,7 @@ export type TermsVersionSource = (
  * Returns the page's language a request names (`Content-Language`, else
  * `Accept-Language`), where it is one of the app's locales.
  */
-export const pageLocale = (
+const pageLocale = (
   payload: BasePayload,
   headers: Headers | null | undefined,
 ): null | string => {

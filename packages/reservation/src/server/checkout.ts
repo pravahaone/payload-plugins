@@ -50,7 +50,7 @@ export type BookingCollection =
   | typeof REGISTRATIONS_SLUG
 
 /** A booking of either kind. */
-export type Booking = Reservation | Registration
+type Booking = Reservation | Registration
 
 const isBookingCollection = (value: unknown): value is BookingCollection =>
   value === RESERVATIONS_SLUG || value === REGISTRATIONS_SLUG

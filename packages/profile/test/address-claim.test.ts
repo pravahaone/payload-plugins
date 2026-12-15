@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  erasureTombstone,
-  reclaimTombstone,
-  releaseExpiredAddressClaim,
-} from '../src/account'
+import { releaseExpiredAddressClaim } from '../src/account/address-claim'
+import { erasureTombstone, reclaimTombstone } from '../src/account/tombstones'
 import { payloadWith } from './options'
 
 // This is the fix for the address-lockout trap: "I lost my work account and I

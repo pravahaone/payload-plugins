@@ -37,7 +37,7 @@
     "./lib": "./src/lib/index.ts",
     "./mail": "./src/mail.ts",
     "./messages": "./src/messages.ts",
-    "./options": "./src/options.ts",
+    "./options": "./src/resolved-options.ts",
     "./roles": "./src/roles.ts",
     "./server": "./src/server/index.ts",
     "./testing": "./src/testing.ts",
@@ -85,9 +85,9 @@
         "default": "./dist/messages.js"
       },
       "./options": {
-        "types": "./dist/options.d.ts",
-        "import": "./dist/options.js",
-        "default": "./dist/options.js"
+        "types": "./dist/resolved-options.d.ts",
+        "import": "./dist/resolved-options.js",
+        "default": "./dist/resolved-options.js"
       },
       "./roles": {
         "types": "./dist/roles.d.ts",

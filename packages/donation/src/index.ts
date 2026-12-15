@@ -1,4 +1,4 @@
-export { DONATION_PATHS, DONATION_PLUGIN_SLUG, donationPlugin } from './plugin'
+export { DONATION_PATHS, donationPlugin } from './plugin'
 export {
   donationOptions,
   type Permission,

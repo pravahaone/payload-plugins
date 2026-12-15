@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { offeredFor, wordPaymentInstruction } from '../src'
+import { offeredFor } from '../src'
+import { wordPaymentInstruction } from '../src/instructions/wording'
 
 describe('a way to pay, worded by the platform', () => {
   it('builds a check’s sentences from the row, and from who the organization is where the row is silent', () => {

@@ -1,14 +1,16 @@
-export * from './account-deletion'
-export * from './address-claim'
-export * from './email-add-link'
-export * from './email-change-revert'
-export * from './email-claim'
-export * from './member-policy'
-export * from './merge-flow'
-export * from './merge-requests'
-export * from './merge-users'
-export * from './phones'
-export * from './records-registry'
-export * from './related-people'
-export * from './tombstones'
-export * from './user-emails'
+export { validateUserInfo } from './email-claim'
+export { memberPolicy } from './member-policy'
+export { mergeUsers } from './merge-users'
+export type { PhoneRow } from './phones'
+export {
+  heldRecordFields,
+  profileRecordCounts,
+  type ExportReader,
+  type RecordField,
+} from './records-registry'
+export {
+  relatedPeople,
+  relatedPeopleOf,
+  type RelatedPerson,
+} from './related-people'
+export type { UserEmailRow } from './user-emails'

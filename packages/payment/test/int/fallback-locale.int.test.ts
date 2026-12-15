@@ -9,11 +9,11 @@ import {
 } from 'payload'
 
 import {
-  paymentInstructionsEndpoint,
   paymentInstructionsFor,
   paymentPlugin,
   type PaymentOptions,
 } from '../../src'
+import { paymentInstructionsEndpoint } from '../../src/instructions/read'
 import { stripeAdapter } from '../../src/stripe'
 
 /**

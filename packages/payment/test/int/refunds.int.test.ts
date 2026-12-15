@@ -10,12 +10,12 @@ import {
   recordIncomingPayments,
   registerAllocationTargets,
   registerRefunds,
-  setIncomingPaymentAside,
   suggestAllocations,
   type AllocationTarget,
   type IncomingPaymentRow,
   type RefundableRecord,
 } from '../../src'
+import { setIncomingPaymentAside } from '../../src/inbox/inbox'
 import { REFUND_STRIPE_WEBHOOKS, stripeWebhooksOf } from '../../src/stripe'
 
 /**

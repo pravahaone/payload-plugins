@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { houseSectionOf } from '../src/lib'
+import { houseSectionOf } from '../src/lib/stay-check-in'
 
 const stamp = { at: '2026-10-02T15:00:00.000Z', by: 'Coordinator' }
 

@@ -190,7 +190,7 @@ export const flagUnfoundReports = async ({
 }
 
 /** The job that flags the reports the bank feed has not shown. */
-export const FLAG_UNFOUND_REPORTS_TASK = 'paymentFlagUnfoundReports'
+const FLAG_UNFOUND_REPORTS_TASK = 'paymentFlagUnfoundReports'
 
 /**
  * Returns the job that flags, on its schedule (`bank.schedule.flagUnfound`,

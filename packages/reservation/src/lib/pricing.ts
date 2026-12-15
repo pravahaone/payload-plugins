@@ -15,7 +15,7 @@ export const PRICING_MODES = [
 
 export type PricingMode = (typeof PRICING_MODES)[number]['value']
 
-export const PRICING_UNITS = [
+const PRICING_UNITS = [
   { label: 'Per person', value: 'per-person' },
   { label: 'Per party', value: 'per-party' },
   { label: 'Per person per night', value: 'per-person-per-night' },

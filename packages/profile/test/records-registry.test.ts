@@ -2,13 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { flattenAllFields, type Field, type Payload } from 'payload'
 
+import { heldRecordFields, profileRecordCounts } from '../src/account'
 import {
   hasAnyProfileRecords,
-  heldRecordFields,
-  profileRecordCounts,
   repointRecords,
   userRecordFields,
-} from '../src/account'
+} from '../src/account/records-registry'
 
 /**
  * Two questions are asked of the relationships that point at a profile, and

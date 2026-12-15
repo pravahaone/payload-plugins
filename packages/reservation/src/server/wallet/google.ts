@@ -48,7 +48,7 @@ const localized = (locale: string, value: string) => ({
  * code beneath it. Google fetches the logo from `logoUrl`, which must be public
  * HTTPS; without one the pass has none.
  */
-export const googlePassPayload = (
+const googlePassPayload = (
   pass: TicketPass,
   google: Pick<GoogleWalletOptions, 'issuerId'>,
   { logoUrl, secret }: { logoUrl?: string; secret: string },

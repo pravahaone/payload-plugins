@@ -24,10 +24,9 @@ export { stripeSiteMark } from './site-mark'
 export {
   registerStripeWebhooks,
   STRIPE_WEBHOOK_PATH,
-  stripeWebhookEndpoint,
   stripeWebhooksOf,
   type StripeWebhookHandler,
   type StripeWebhookHandlers,
 } from './webhooks'
 export { REFUND_STRIPE_WEBHOOKS } from '../refunds/webhooks'
-export { feedTransactionOf, stripeBankFeed } from '../feed/stripe-feed'
+export { stripeBankFeed } from '../feed/stripe-feed'

@@ -34,7 +34,7 @@ import { addressBookLinks } from './server/links'
 import { translations } from './translations'
 
 /** The slug the plugin registers under; a site finds it in `plugins`. */
-export const PUBLICATION_PLUGIN_SLUG = '@pravahaone/payload-publication'
+const PUBLICATION_PLUGIN_SLUG = '@pravahaone/payload-publication'
 
 declare module 'payload' {
   interface RegisteredPlugins {

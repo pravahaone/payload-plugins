@@ -76,7 +76,7 @@ import { translations } from './translations'
 import { usersStore } from './users/extend'
 
 /** The plugin's slug, as `config.plugins` names it and other plugins find it by. */
-export const STORE_PLUGIN_SLUG = '@pravahaone/payload-store'
+const STORE_PLUGIN_SLUG = '@pravahaone/payload-store'
 
 const SEO_PLUGIN_SLUG = '@payloadcms/plugin-seo'
 

@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { BASE_ERROR_CODES } from 'better-auth'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { AUTH_ERROR_CODES_NOT_WORDED, authErrorMessage } from '../src/lib'
+import { authErrorMessage } from '../src/lib'
+import { AUTH_ERROR_CODES_NOT_WORDED } from '../src/lib/auth-errors'
 import { resolveProfileOptions } from '../src/options'
 
 const messagesDir = join(__dirname, '..', 'messages')

@@ -48,7 +48,7 @@ import {
  * payment carries the number a member reported, nothing else claims it, and
  * it pays no more than is owing.
  */
-export const REPORTED_REFERENCE_RULE = 'reported-reference' as const
+const REPORTED_REFERENCE_RULE = 'reported-reference' as const
 
 /** A payment as a source hands it to the inbox. */
 export type IncomingPaymentInput = {

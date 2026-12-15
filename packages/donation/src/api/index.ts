@@ -16,7 +16,6 @@ export {
   signatureStamp,
   siteName,
   startCheckout,
-  verifyLetterCode,
   waysToDonate,
   type DonationRow,
   type LetterEntity,

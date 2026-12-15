@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { Payload, PayloadRequest } from 'payload'
 
 import { EXAMPLE_BANK } from '../dev/bank'
+import { importBankCsv } from '../src'
+import { feedTransactionOf } from '../src/feed/stripe-feed'
 import {
-  importBankCsv,
   matchBankDescription,
   parseCsv,
   payerIdentity,
   readBankCsv,
-} from '../src'
-import { feedTransactionOf } from '../src/stripe'
+} from '../src/lib/bank-csv'
 
 // The three shapes a Zelle credit takes in the example bank's export: a
 // seven-cell header over eight-field rows, a blank balance on the same-day

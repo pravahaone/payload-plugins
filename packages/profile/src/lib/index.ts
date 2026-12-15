@@ -5,20 +5,55 @@
  *
  * @packageDocumentation
  */
-export * from './account-nudges'
-export * from './additional-fields'
-export * from './auth-view-paths'
-export * from './auth-errors'
-export * from './avatar-src'
-export * from './birthdate'
-export * from './enrollment-eligibility'
-export * from './field-refusals'
-export * from './gravatar'
-export * from './password-rules'
-export * from './profile-badges'
-export * from './profile-enrichment'
-export * from './relationship-types'
-export * from './row-limits'
-export * from './tiers'
-export * from './timezones'
-export * from './typed-date'
+export {
+  countOutstandingNudges,
+  mayRemind,
+  needsTermsAcceptance,
+  NUDGE_SNOOZE_MS,
+  nudgeRemindersKey,
+  parseNudgeReminders,
+  type NudgeReminders,
+} from './account-nudges'
+export { authViewPaths, signInPath, signUpPath } from './auth-view-paths'
+export { authErrorMessage, type AuthClientError } from './auth-errors'
+export { avatarImageSrc } from './avatar-src'
+export {
+  EARLIEST_BIRTH_YEAR,
+  formatBirthdate,
+  parseBirthdate,
+  validateBirthdateParts,
+} from './birthdate'
+export type { EnrollmentEligibility } from './enrollment-eligibility'
+export { PROFILE_FIELD_REFUSALS } from './field-refusals'
+export { gravatarUrl } from './gravatar'
+export { MIN_PASSWORD_LENGTH } from './password-rules'
+export {
+  getEarnedProfileBadges,
+  PROFILE_BADGES,
+  type ProfileBadge,
+  type ProfileBadgeContext,
+} from './profile-badges'
+export {
+  getProfileEnrichmentChecklist,
+  PROFILE_ENRICHMENT_ITEMS,
+  type ProfileEnrichmentContext,
+  type ProfileEnrichmentItem,
+} from './profile-enrichment'
+export {
+  MEMBER_RELATIONSHIP_TYPES,
+  type MemberRelationshipType,
+  type RelatedPerson,
+} from './relationship-types'
+export {
+  MAX_ADDRESSES,
+  MAX_PENDING_INVITATIONS,
+  MAX_PHONE_NUMBERS,
+} from './row-limits'
+export {
+  mostSpecificTiers,
+  tierLabelIn,
+  type Tier,
+  type TierLabel,
+} from './tiers'
+export { AUTO_TIMEZONE, timezoneOffsetLabel, timezones } from './timezones'
+export { parseTypedDate } from './typed-date'
