@@ -12528,3 +12528,194 @@ describe('more rows than one read used to hold', () => {
     }
   })
 })
+
+/**
+ * Two sites on one Stripe account each get every event of the account.
+ * This site marks what it makes at Stripe with `site: 'events'`; the other
+ * marks its own with `site: 'main'`.
+ */
+describe('a Stripe account another site shares', () => {
+  /**
+   * A registration owing 18.00, on a site whose Stripe adapter marks what
+   * it makes with `site: 'events'`, its pages made by a fake that keeps
+   * what it was asked; `run` restores the site's adapter after.
+   */
+  const onMarkedSite = async (
+    hours: number,
+    run: (args: {
+      asked: {
+        metadata: Record<string, string>
+        payment_intent_data: { metadata: Record<string, string> }
+      }[]
+      payer: User
+      registration: Registration
+    }) => Promise<void>,
+  ) => {
+    const event = await createEvent({ capacity: 2, startInHours: hours })
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        pricing: {
+          amount: 1800,
+          currency: 'usd',
+          mode: 'fixed',
+          settlement: 'now',
+          unit: 'per-party',
+        },
+      } as never,
+      overrideAccess: true,
+    })
+    const priced = await payload.findByID({
+      collection: 'events',
+      id: event.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const payer = await createUser([])
+    const registration = (await placeRegistration({
+      customerId: payer.id,
+      event: priced,
+      party: [],
+      req: await createPayloadRequest({ user: payer as never, payload }),
+      sessionIds: sessionIds(priced),
+      waiverAccepted: true,
+    })) as Registration
+    const asked: Parameters<typeof run>[0]['asked'] = []
+    const options = paymentOptions(payload)
+    const adapters = options.processors
+    options.processors = [
+      {
+        ...adapters[0]!,
+        client: () =>
+          ({
+            checkout: {
+              sessions: {
+                create: async (params: (typeof asked)[number]) => {
+                  asked.push(params)
+                  return {
+                    id: `cs_marked_${registration.id}`,
+                    url: 'https://checkout.test/marked',
+                  }
+                },
+              },
+            },
+            customers: { create: async () => ({ id: `cus_marked_${stamp}` }) },
+            // A charge with nothing refunded or disputed.
+            paymentIntents: {
+              retrieve: async (id: string) => ({
+                id,
+                latest_charge: {
+                  amount_refunded: 0,
+                  disputed: false,
+                  id: `ch_${id}`,
+                },
+              }),
+            },
+          }) as never,
+        siteMark: { key: 'site', value: 'events' },
+      } as (typeof adapters)[number],
+    ]
+    try {
+      await run({ asked, payer, registration })
+    } finally {
+      options.processors = adapters
+    }
+  }
+
+  it('marks the Stripe page it opens, and the payment, as this site’s', async () => {
+    await onMarkedSite(3010, async ({ asked, payer, registration }) => {
+      const opened = await call(registrationCheckoutEndpoint, {
+        body: {},
+        routeParams: { id: String(registration.id) },
+        user: payer,
+      })
+      expect(opened.body).toEqual({ url: 'https://checkout.test/marked' })
+      expect(asked).toHaveLength(1)
+      expect(asked[0]!.metadata).toMatchObject({ site: 'events' })
+      expect(asked[0]!.payment_intent_data.metadata).toMatchObject({
+        site: 'events',
+      })
+    })
+  })
+
+  it('leaves alone a page another site on the same Stripe account made', async () => {
+    await onMarkedSite(3015, async ({ registration }) => {
+      // The other site sold its own booking of the same id, and Stripe
+      // sends every event of the account to both.
+      const theirs = (type: string, payment_status: string) =>
+        ({
+          data: {
+            object: {
+              amount_total: 1800,
+              currency: 'usd',
+              id: `cs_theirs_${stamp}`,
+              metadata: {
+                bookingCollection: 'registrations',
+                bookingId: String(registration.id),
+                site: 'main',
+              },
+              mode: 'payment',
+              payment_intent: `pi_theirs_${stamp}`,
+              payment_status,
+            },
+          },
+          type,
+        }) as never
+      for (const [type, paid] of [
+        ['checkout.session.completed', 'unpaid'],
+        ['checkout.session.completed', 'paid'],
+        ['checkout.session.async_payment_succeeded', 'paid'],
+        ['checkout.session.async_payment_failed', 'unpaid'],
+        ['checkout.session.expired', 'unpaid'],
+      ] as const) {
+        await RESERVATION_STRIPE_WEBHOOKS[type]!({
+          event: theirs(type, paid),
+          req: await createPayloadRequest({ payload }),
+          stripe: stripeThatPaidWith('card') as never,
+        })
+      }
+      expect(await storedRegistration(registration.id)).toMatchObject({
+        payment: { amountPaid: 0, processingPaymentId: null, status: 'due' },
+        status: 'confirmed',
+      })
+    })
+  })
+
+  it('records its own page, and one made before the site had a mark', async () => {
+    await onMarkedSite(3020, async ({ registration }) => {
+      const page = (site?: string) =>
+        ({
+          data: {
+            object: {
+              amount_total: 900,
+              currency: 'usd',
+              id: `cs_own_${site ?? 'unmarked'}_${stamp}`,
+              metadata: {
+                bookingCollection: 'registrations',
+                bookingId: String(registration.id),
+                ...(site ? { site } : {}),
+              },
+              mode: 'payment',
+              payment_intent: `pi_own_${site ?? 'unmarked'}_${stamp}`,
+              payment_status: 'paid',
+            },
+          },
+          type: 'checkout.session.completed',
+        }) as never
+      for (const site of ['events', undefined]) {
+        await RESERVATION_STRIPE_WEBHOOKS['checkout.session.completed']!({
+          event: page(site),
+          req: await createPayloadRequest({ payload }),
+          stripe: stripeThatPaidWith('card') as never,
+        })
+      }
+      expect((await storedRegistration(registration.id)).payment).toMatchObject(
+        {
+          amountPaid: 1800,
+          status: 'paid',
+        },
+      )
+    })
+  })
+})

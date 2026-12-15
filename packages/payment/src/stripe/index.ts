@@ -20,6 +20,7 @@ export {
 export { adoptStripeCustomer, ensureStripeCustomer } from './customer'
 export { paymentMethodOf } from './method'
 export { stripePaidWith, type StripePaidWith } from './paid-with'
+export { stripeSiteMark } from './site-mark'
 export {
   registerStripeWebhooks,
   STRIPE_WEBHOOK_PATH,

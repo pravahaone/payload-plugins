@@ -1,7 +1,10 @@
 import type { PayloadRequest } from 'payload'
 
 import { applyRefundsAndDisputes } from '@pravahaone/payload-payment'
-import { ensureStripeCustomer } from '@pravahaone/payload-payment/stripe'
+import {
+  ensureStripeCustomer,
+  stripeSiteMark,
+} from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
 import {
   defaultLocaleOf,
@@ -183,6 +186,9 @@ const openOn = async (
     paymentType: 'store',
     transactionID: String(transaction.id),
     ...(revenueLocation ? { location: revenueLocation } : {}),
+    // The app's mark, so another app sharing the Stripe account leaves the
+    // session alone.
+    ...stripeSiteMark(req.payload).metadata,
   }
   const pageLocale = isSiteLocale(req.payload, locale)
     ? locale

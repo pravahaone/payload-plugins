@@ -3433,3 +3433,58 @@ describe('a donation moved to another account', () => {
     ).rejects.toThrow(/not allowed/)
   })
 })
+
+/** What the site marks as its own at a Stripe account other sites may share. */
+describe('a site with a mark of its own at Stripe', () => {
+  it('marks the session, the payment and the subscription as this site’s', async () => {
+    const donor = await account('marked-donor')
+    const user = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: donor.id,
+      overrideAccess: true,
+    })
+    type Asked = {
+      metadata: Record<string, string>
+      payment_intent_data?: { metadata: Record<string, string> }
+      subscription_data?: { metadata: Record<string, string> }
+    }
+    const asked: Asked[] = []
+    const fake = {
+      checkout: {
+        sessions: {
+          create: async (params: Asked) => {
+            asked.push(params)
+            return { url: 'https://checkout.example/session' }
+          },
+        },
+      },
+      customers: { create: async () => ({ id: `cus_marked_${stamp}` }) },
+    }
+    const adapter = paymentOptions(payload).processors[0]!
+    const client = adapter.client
+    adapter.client = () => fake as never
+    Object.assign(adapter, { siteMark: { key: 'site', value: 'giving' } })
+    const checkout = async (frequency: string) => {
+      const req = await createPayloadRequest({ user: user as never, payload })
+      req.data = { amount: 5000, frequency, locale: 'en' }
+      return createCheckoutEndpoint.handler(req)
+    }
+    try {
+      await checkout('one-time')
+      await checkout('monthly')
+    } finally {
+      adapter.client = client
+      delete (adapter as { siteMark?: unknown }).siteMark
+    }
+    const [oneTime, monthly] = asked
+    expect(oneTime!.metadata).toMatchObject({ site: 'giving' })
+    expect(oneTime!.payment_intent_data!.metadata).toMatchObject({
+      site: 'giving',
+    })
+    expect(monthly!.metadata).toMatchObject({ site: 'giving' })
+    expect(monthly!.subscription_data!.metadata).toMatchObject({
+      site: 'giving',
+    })
+  })
+})

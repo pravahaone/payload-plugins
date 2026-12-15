@@ -22,6 +22,7 @@ import {
   stripeConfigured,
   stripeOf,
   stripePaidWith,
+  stripeSiteMark,
   type StripeWebhookHandlers,
 } from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
@@ -222,7 +223,8 @@ export const createBookingCheckout = async ({
     // session, and on the payment itself, which is what the processor's
     // balance and payout reports show. The gift's metadata says how much of
     // the charge it is and what it came with, which is what the donation
-    // module reads to record it, and what the ledger below leaves out.
+    // module reads to record it, and what the ledger below leaves out. The
+    // site's mark tells its pages from those of a site sharing the account.
     const bookingMetadata = {
       bookingCollection: collection,
       bookingId: String(booking.id),
@@ -236,6 +238,7 @@ export const createBookingCheckout = async ({
       ...(gift > 0 && giftForValue
         ? { giftForValue: String(giftForValue) }
         : {}),
+      ...stripeSiteMark(req.payload).metadata,
     }
     // The page's line in the guest's language: the event's title as it reads
     // in theirs, Payload's fallback giving the words of the language theirs
@@ -354,8 +357,13 @@ const giftOf = (session: Stripe.Checkout.Session): number => {
     : 0
 }
 
-/** The booking a Checkout session names, when it names one of ours. */
-const bookingOf = (session: Stripe.Checkout.Session) => {
+/**
+ * The booking a Checkout session names, when it names one of ours: never
+ * one another site sharing the Stripe account made, whose booking of the
+ * same id is not this site's.
+ */
+const bookingOf = (session: Stripe.Checkout.Session, req: PayloadRequest) => {
+  if (stripeSiteMark(req.payload).madeElsewhere(session.metadata)) return null
   const collection = session.metadata?.bookingCollection
   const id = session.metadata?.bookingId
   return isBookingCollection(collection) && id ? { collection, id } : null
@@ -643,7 +651,7 @@ const handleCompleted: StripeWebhookHandlers[string] = async ({
   stripe,
 }) => {
   const session = event.data.object as Stripe.Checkout.Session
-  const booking = bookingOf(session)
+  const booking = bookingOf(session, req)
   if (!booking || session.mode !== 'payment') return
 
   const doc = (await req.payload.findByID({
@@ -680,7 +688,7 @@ const handleCompleted: StripeWebhookHandlers[string] = async ({
  */
 const handleExpired: StripeWebhookHandlers[string] = async ({ event, req }) => {
   const session = event.data.object as Stripe.Checkout.Session
-  const booking = bookingOf(session)
+  const booking = bookingOf(session, req)
   if (booking?.collection !== REGISTRATIONS_SLUG) return
   await releaseUnpaidSeat(session, booking.id, req)
 }
@@ -737,7 +745,7 @@ const handleAsyncPaymentSucceeded: StripeWebhookHandlers[string] = async ({
   stripe,
 }) => {
   const session = event.data.object as Stripe.Checkout.Session
-  const booking = bookingOf(session)
+  const booking = bookingOf(session, req)
   if (!booking || session.mode !== 'payment') return
   await recordPaidSession(session, booking, req, stripe)
 }
@@ -757,7 +765,7 @@ const handleAsyncPaymentFailed: StripeWebhookHandlers[string] = async ({
   req,
 }) => {
   const session = event.data.object as Stripe.Checkout.Session
-  const booking = bookingOf(session)
+  const booking = bookingOf(session, req)
   if (!booking || session.mode !== 'payment') return
   req.payload.logger.warn({
     bookingCollection: booking.collection,

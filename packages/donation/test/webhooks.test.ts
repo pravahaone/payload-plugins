@@ -4,6 +4,7 @@ import type { PayloadRequest } from 'payload'
 
 import { emailTheme } from '@pravahaone/payload-messaging/email'
 import { deliverEmail } from '@pravahaone/payload-messaging/server'
+import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import {
   donationOptionsStore,
@@ -515,5 +516,133 @@ describe('a donor abroad who pays in their own currency', () => {
       }),
     ])
     expect(sendReceiptNow).toHaveBeenCalledOnce()
+  })
+})
+
+/**
+ * Two sites on one Stripe account each get every event of the account.
+ * This site marks what it makes at Stripe with `site: 'events'`; the other
+ * marks its own with `site: 'main'`.
+ */
+describe('a Stripe account another site shares', () => {
+  const THIS_SITE = { key: 'site', value: 'events' }
+  const stripe = {
+    paymentIntents: {
+      retrieve: async (id: string) => ({
+        id,
+        latest_charge: {
+          created: BEGAN,
+          id: 'ch_shared',
+          payment_method_details: { type: 'card' },
+        },
+      }),
+    },
+    subscriptions: {
+      retrieve: async (id: string) => ({
+        canceled_at: null,
+        id,
+        status: 'active',
+      }),
+    },
+  }
+  let rows: Row[]
+  const dataOf = (collection: string) =>
+    rows.filter((row) => row.collection === collection).map((row) => row.data)
+
+  /** A request on this site, whose Stripe adapter carries its mark. */
+  const requestOnThisSite = () => {
+    const req = requestOver(rows)
+    const config = req.payload.config as { custom: Record<string, unknown> }
+    config.custom['pravaha.payment'] = {
+      processors: [
+        stripeAdapter({ secretKey: 'sk_test_fake', siteMark: THIS_SITE }),
+      ],
+    }
+    return req
+  }
+  /** A paid session, marked as `site` says. */
+  const markedSession = (
+    site: null | string,
+    metadata: Record<string, string> = { paymentType: 'donation' },
+    mode = 'payment',
+  ) => ({
+    ...session('paid'),
+    customer: 'cus_shared',
+    metadata: { ...metadata, ...(site ? { site } : {}) },
+    mode,
+    subscription: 'sub_shared',
+  })
+  const completed = (object: unknown) =>
+    donationStripeWebhooks['checkout.session.completed']!({
+      event: { created: BEGAN, data: { object } },
+      req: requestOnThisSite(),
+      stripe,
+    } as never)
+
+  beforeEach(() => {
+    rows = []
+    vi.mocked(deliverEmail).mockReset()
+    vi.mocked(sendReceiptNow).mockClear()
+  })
+
+  it('ignores a donation session another site made', async () => {
+    await completed(markedSession('main'))
+    expect(dataOf('donations')).toEqual([])
+    expect(sendReceiptNow).not.toHaveBeenCalled()
+  })
+
+  it('ignores a gift beside a booking another site sold', async () => {
+    await completed(
+      markedSession('main', {
+        bookingCollection: 'registrations',
+        bookingId: '42',
+        giftAmount: '1000',
+        giftFor: 'A retreat',
+      }),
+    )
+    expect(dataOf('donations')).toEqual([])
+  })
+
+  it('ignores a monthly gift another site began', async () => {
+    await completed(markedSession('main', undefined, 'subscription'))
+    expect(dataOf('recurring-donations')).toEqual([])
+  })
+
+  it('answers Stripe for a charge of a monthly gift another site began', async () => {
+    const invoice = {
+      amount_paid: 50_000,
+      billing_reason: 'subscription_cycle',
+      currency: 'usd',
+      id: 'in_shared',
+      parent: {
+        subscription_details: {
+          metadata: { paymentType: 'donation', site: 'main' },
+          subscription: 'sub_shared',
+        },
+      },
+    }
+    await expect(
+      donationStripeWebhooks['invoice.paid']!({
+        event: { created: BEGAN, data: { object: invoice } },
+        req: requestOnThisSite(),
+        stripe,
+      } as never),
+    ).resolves.toBeUndefined()
+    expect(rows).toEqual([])
+  })
+
+  it('tells nobody of a debit that failed on a gift another site took', async () => {
+    await donationStripeWebhooks['checkout.session.async_payment_failed']!({
+      event: { created: CLEARED, data: { object: markedSession('main') } },
+      req: requestOnThisSite(),
+    } as never)
+    expect(rows).toEqual([])
+    expect(deliverEmail).not.toHaveBeenCalled()
+  })
+
+  it('records its own session, and one with no mark, made before the mark was set', async () => {
+    await completed(markedSession('events'))
+    await completed({ ...markedSession(null), payment_intent: 'pi_2' })
+    expect(dataOf('donations')).toHaveLength(2)
   })
 })

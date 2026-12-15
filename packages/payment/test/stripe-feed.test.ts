@@ -300,6 +300,84 @@ describe('the Stripe bank feed', () => {
     ).rejects.toThrow('publishable key')
   })
 
+  describe('on a Stripe account another site shares', () => {
+    /** A payload over `client` whose adapter marks this site with `site: 'events'`. */
+    const markedOver = (client: unknown) => {
+      const payload = payloadOver(client, 'pk_test_1')
+      const custom = payload.config.custom as {
+        'pravaha.payment': { processors: Record<string, unknown>[] }
+      }
+      custom['pravaha.payment'].processors[0]!.siteMark = {
+        key: 'site',
+        value: 'events',
+      }
+      return payload
+    }
+    const theirs = {
+      id: 'cus_theirs',
+      metadata: { bank_feed: 'own-account', site: 'main' },
+    }
+
+    it('reads no account linked under the other site’s own-account customer', async () => {
+      const client = {
+        customers: {
+          search: vi.fn(() =>
+            paged([
+              theirs,
+              {
+                id: 'cus_ours',
+                metadata: { bank_feed: 'own-account', site: 'events' },
+              },
+              { id: 'cus_before', metadata: { bank_feed: 'own-account' } },
+            ]),
+          ),
+        },
+        financialConnections: {
+          accounts: {
+            list: vi.fn(
+              ({ account_holder }: { account_holder: { customer: string } }) =>
+                paged(accountsAt({ id: `fca_${account_holder.customer}` })),
+            ),
+          },
+        },
+      }
+      const found = await stripeBankFeed({ profile: EXAMPLE_BANK }).accounts({
+        payload: markedOver(client),
+      })
+      expect(found.map(({ id }) => id)).toEqual([
+        'fca_cus_ours',
+        'fca_cus_before',
+      ])
+    })
+
+    it('links under a customer of its own, made with the site’s mark', async () => {
+      const client = {
+        customers: {
+          create: vi.fn(async () => ({ id: 'cus_new' })),
+          search: vi.fn(() => paged([theirs])),
+        },
+        financialConnections: {
+          sessions: {
+            create: vi.fn(async () => ({ client_secret: 'fcsess_secret' })),
+          },
+        },
+      }
+      await stripeBankFeed({ profile: EXAMPLE_BANK }).link({
+        payload: markedOver(client),
+      })
+      expect(client.customers.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: { bank_feed: 'own-account', site: 'events' },
+        }),
+      )
+      expect(client.financialConnections.sessions.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          account_holder: { customer: 'cus_new', type: 'customer' },
+        }),
+      )
+    })
+  })
+
   it('finds and makes the own-account customer by the pair the app names', async () => {
     const client = {
       customers: {

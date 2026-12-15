@@ -17,6 +17,7 @@ import {
   adoptStripeCustomer,
   stripePaidWith,
   stripeResourceMissing,
+  stripeSiteMark,
   type StripePaidWith,
   type StripeWebhookHandler,
   type StripeWebhookHandlers,
@@ -376,7 +377,8 @@ async function createDonationFromCharge({
  * whole charge, and to another module's session that carries a gift
  * beside its price (`giftOf`), recording the gift alone; any other
  * session, a booking's or an order's, is quietly ignored rather than
- * receipted as a gift. Who gave is `partyOf` the session above.
+ * receipted as a gift, and so is one another site sharing the Stripe
+ * account made (`stripeSiteMark`). Who donated is `partyOf` the session above.
  * `createDonationFromCharge` is idempotent by `processorReference`, so it's
  * harmless if Stripe ever delivers both events for the same session
  * (shouldn't happen for a synchronous method like card/Link, but costs
@@ -388,6 +390,7 @@ async function recordOneTimeDonationFromSession(
   stripe: Stripe,
 ): Promise<void> {
   if (session.mode !== 'payment') return
+  if (stripeSiteMark(req.payload).madeElsewhere(session.metadata)) return
   const gift = isDonationSession(session) ? null : giftOf(session)
   if (!isDonationSession(session) && !gift) return
 
@@ -444,7 +447,11 @@ const handleCheckoutSessionCompleted: StripeWebhookHandler = async ({
     return
   }
 
-  if (session.mode === 'subscription' && isDonationSession(session)) {
+  if (
+    session.mode === 'subscription' &&
+    isDonationSession(session) &&
+    !stripeSiteMark(req.payload).madeElsewhere(session.metadata)
+  ) {
     const party = await partyOf(session, req)
     if (!party) {
       return raiseUnaddressed(session, session.amount_total ?? 0, req)
@@ -522,21 +529,22 @@ const handleCheckoutSessionCompleted: StripeWebhookHandler = async ({
 }
 
 /**
- * A donation's charge with no `recurring-donations` row. Its start was
- * raised in the payments inbox (no address; before donations took every
- * currency, one they did not take): each later charge is raised too, the
- * first being the start's.
- * Otherwise `checkout.session.completed` has not made the row yet, since
- * Stripe does not order its events: the error makes Stripe deliver this
- * again. Another module's subscription is not ours.
+ * Handles a donation's charge with no recurring donation. Where its start was
+ * raised in the payments inbox (with no email; a `:currency` key is read too),
+ * each later charge is raised too. Otherwise `checkout.session.completed` has
+ * not created the recurring donation yet, since Stripe does not order its
+ * events, and it throws so Stripe delivers the charge again. It skips another
+ * plugin's subscription, and one another app on the Stripe account made.
  */
 const raiseOrWait = async (
   invoice: Stripe.Invoice,
   subscriptionId: string,
   req: PayloadRequest,
 ): Promise<void> => {
+  // The subscription's metadata, as the checkout set it, on its invoice.
   const metadata = invoice.parent?.subscription_details?.metadata
   if (metadata?.paymentType !== DONATION_PAYMENT_TYPE) return
+  if (stripeSiteMark(req.payload).madeElsewhere(metadata)) return
   // A start in a code that is not a currency was logged, not raised, and
   // so is each of its charges.
   const currency = takenCurrencyOf(invoice.currency, req, {
@@ -716,7 +724,7 @@ const handleCheckoutSessionAsyncPaymentSucceeded: StripeWebhookHandler =
  * line in the payments inbox that is never allocated, and whom the site's
  * `notify.failedPayments` names are mailed where it is; each once, however
  * often Stripe delivers the event. Another module's session is its own to
- * tell of.
+ * tell of, and another site's on a shared Stripe account its own.
  */
 const handleCheckoutSessionAsyncPaymentFailed: StripeWebhookHandler = async ({
   event,
@@ -724,6 +732,7 @@ const handleCheckoutSessionAsyncPaymentFailed: StripeWebhookHandler = async ({
 }) => {
   const session = event.data.object as Stripe.Checkout.Session
   if (session.mode !== 'payment') return
+  if (stripeSiteMark(req.payload).madeElsewhere(session.metadata)) return
 
   req.payload.logger.warn({
     msg: 'donations webhook: a payment method that settles later (a bank debit) failed to clear. No donation was recorded for this session.',

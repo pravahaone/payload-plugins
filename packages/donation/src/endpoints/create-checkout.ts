@@ -7,7 +7,10 @@ import {
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { minorUnitsOf } from '@pravahaone/payload-payment/lib'
-import { ensureStripeCustomer } from '@pravahaone/payload-payment/stripe'
+import {
+  ensureStripeCustomer,
+  stripeSiteMark,
+} from '@pravahaone/payload-payment/stripe'
 import { isZoneName } from '@pravahaone/shared'
 import {
   readJsonBody,
@@ -162,6 +165,9 @@ export const createCheckoutEndpoint: Endpoint = {
       paymentType: DONATION_PAYMENT_TYPE,
       ...(donationLocation ? { location: donationLocation } : {}),
     }
+    // The site's mark goes last on the session, the payment and the
+    // subscription alike, so a site sharing the Stripe account leaves them.
+    const siteMark = stripeSiteMark(req.payload).metadata
 
     // What the donor adds to cover the processor's fee, worked out here at
     // the rates of the plugin's `processingFee` option and never taken from
@@ -234,6 +240,7 @@ export const createCheckoutEndpoint: Endpoint = {
           ...feeMetadata,
           // Where the donor gives from, which the gift's day is read in; none, and it is the location's.
           ...(isZoneName(body?.timeZone) ? { timeZone: body.timeZone } : {}),
+          ...siteMark,
         },
         mode: frequency === 'monthly' ? 'subscription' : 'payment',
         // Stripe offers `donate` in payment mode only.
@@ -241,12 +248,12 @@ export const createCheckoutEndpoint: Endpoint = {
         ...(frequency === 'monthly'
           ? {
               subscription_data: {
-                metadata: { ...donationFor, ...feeMetadata },
+                metadata: { ...donationFor, ...feeMetadata, ...siteMark },
               },
             }
           : {
               payment_intent_data: {
-                metadata: { ...donationFor, ...feeMetadata },
+                metadata: { ...donationFor, ...feeMetadata, ...siteMark },
               },
             }),
         success_url: `${req.payload.config.serverURL}${donationPath(locale, 'donate/success')}?session_id={CHECKOUT_SESSION_ID}`,

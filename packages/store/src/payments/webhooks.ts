@@ -95,19 +95,20 @@ const raiseUnrecorded = async (
 }
 
 /**
- * The Stripe events the store handles on the site's one webhook
- * route. `payment_intent.amount_capturable_updated`
- * is a hold placed, and records the order for a browser that closed
- * before `confirmOrder` ran; `payment_intent.succeeded` is a capture,
- * recording the order the same way if it is not yet recorded, else
- * marking it paid when the capture was made from the Stripe dashboard,
- * or paid again when the customer paid after a decline, or else raised in
- * the payments inbox; `payment_intent.canceled` is a hold released (from the dashboard, or
- * by Stripe when its seven days ran out), cancelling the order. A refund
- * is the payment module's to read (`storeRefunds`). An intent that no
- * store transaction opened (a donation's, a booking's) is not the
- * store's and is left alone; every handler changes nothing the order
- * already knows.
+ * The Stripe event handlers of the store, registered on the payment plugin's
+ * webhook route. `payment_intent.amount_capturable_updated` is a hold
+ * placed, and records the order for a browser that closed before
+ * `confirmOrder` ran. `payment_intent.succeeded` is a capture: it records
+ * the order the same way if it is not yet recorded, else marks it paid when
+ * the capture was made from the Stripe dashboard, or paid again when the
+ * customer paid after a decline, or else raises it in the payments inbox.
+ * `payment_intent.canceled` is a hold released, from the dashboard or by
+ * Stripe when its seven days ran out, and cancels the order.
+ *
+ * Refunds are read by the payment plugin (`storeRefunds`). A PaymentIntent
+ * no store transaction opened (a donation's, a booking's, another app's on a
+ * shared Stripe account) is left alone, and no handler changes what the
+ * order already knows.
  */
 export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
   'payment_intent.amount_capturable_updated': async ({

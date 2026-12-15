@@ -8,6 +8,7 @@ import { applyRefundsAndDisputes } from '@pravahaone/payload-payment'
 import {
   loggedError,
   stripePaidWith,
+  stripeSiteMark,
   type StripePaidWith,
 } from '@pravahaone/payload-payment/stripe'
 import { idOf } from '@pravahaone/shared'
@@ -162,10 +163,12 @@ const giveBackUnplaced = async (
 }
 
 /**
- * The transaction a PaymentIntent pays, or nothing when the intent is not
- * the store's: the one it is recorded on, else the one its metadata names
- * (`transactionID`), which a Checkout session's intent carries before the
- * order records it.
+ * Returns the transaction a PaymentIntent pays, or undefined when the
+ * PaymentIntent is not the store's: the one it is recorded on, else the one
+ * its metadata names (`transactionID`), which a Checkout session's
+ * PaymentIntent carries before the order records it. A PaymentIntent made by
+ * another app sharing the Stripe account names that app's transaction,
+ * never this one's.
  */
 export const transactionOfIntent = async (
   req: PayloadRequest,
@@ -180,7 +183,11 @@ export const transactionOfIntent = async (
   })
   if (found) return found as Transaction
   const named = paymentIntent.metadata?.transactionID
-  if (paymentIntent.metadata?.paymentType !== 'store' || !named) {
+  if (
+    paymentIntent.metadata?.paymentType !== 'store' ||
+    !named ||
+    stripeSiteMark(req.payload).madeElsewhere(paymentIntent.metadata)
+  ) {
     return undefined
   }
   const transaction = (await req.payload.findByID({

@@ -2,7 +2,10 @@ import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import type { PayloadRequest } from 'payload'
 import { email as checkEmail } from 'payload/shared'
 
-import { ensureStripeCustomer } from '@pravahaone/payload-payment/stripe'
+import {
+  ensureStripeCustomer,
+  stripeSiteMark,
+} from '@pravahaone/payload-payment/stripe'
 import { isZoneName } from '@pravahaone/shared'
 import {
   defaultLocaleOf,
@@ -556,6 +559,9 @@ export const initiateStorePayment =
         paymentType: 'store',
         transactionID: String(transaction.id),
         ...(revenueLocation ? { location: revenueLocation } : {}),
+        // The app's mark, so another app sharing the Stripe account leaves
+        // the session alone.
+        ...stripeSiteMark(req.payload).metadata,
       }
       const session = await stripe.checkout.sessions.create({
         cancel_url: checkoutUrl,

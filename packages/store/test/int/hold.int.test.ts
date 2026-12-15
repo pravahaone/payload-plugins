@@ -2882,3 +2882,156 @@ describe('mail about an order waits on the mail queue with its write', () => {
     ])
   })
 })
+
+/**
+ * Two sites on one Stripe account each get every event of the account.
+ * This site marks what it makes at Stripe with `site: 'store'`; the other
+ * marks its own with `site: 'main'`.
+ */
+describe('a Stripe account another site shares', () => {
+  /** Runs `work` with this site's adapter carrying its mark. */
+  const marked = async (work: () => Promise<void>) => {
+    const adapter = paymentOptions(payload).processors[0]!
+    Object.assign(adapter, { siteMark: { key: 'site', value: 'store' } })
+    try {
+      await work()
+    } finally {
+      delete (adapter as { siteMark?: unknown }).siteMark
+    }
+  }
+
+  /** A guest's transaction that no payment has taken yet. */
+  const openTransaction = async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: product.id, quantity: 1 }] } as never,
+      overrideAccess: true,
+    })
+    return (await payload.create({
+      collection: 'transactions',
+      data: {
+        amount: 2400,
+        cart: cart.id,
+        contactPhone: '+13125550100',
+        currency: 'USD',
+        customerEmail: `shared-${stamp}-${crypto.randomUUID()}@example.test`,
+        customerName: 'Gus Guest',
+        fulfillmentMethod: 'ship',
+        items: [{ product: product.id, quantity: 1 }],
+        lines: { subtotal: 2000, total: 2400 },
+        paymentMethod: 'stripe',
+        shippingAddress: {
+          addressLine1: '1 State St',
+          city: 'Springfield',
+          country: 'US',
+          firstName: 'Gus',
+          lastName: 'Guest',
+        },
+        status: 'pending',
+      } as never,
+      overrideAccess: true,
+    })) as Transaction
+  }
+
+  /** A held payment that names `transaction`, marked as `site` says. */
+  const heldFor = (transaction: Transaction, site?: string) => ({
+    amount: 2400,
+    currency: 'usd',
+    id: `pi_shared_${stamp}_${++intents}`,
+    latest_charge: null,
+    metadata: {
+      paymentType: 'store',
+      transactionID: String(transaction.id),
+      ...(site ? { site } : {}),
+    },
+    status: 'requires_capture',
+  })
+
+  it('marks the pages it opens, and their payments, as this site’s', async () => {
+    await marked(async () => {
+      const cart = await payload.create({
+        collection: 'carts',
+        data: { items: [{ product: product.id, quantity: 1 }] } as never,
+        overrideAccess: true,
+      })
+      const desk = await payload.create({
+        collection: 'locations',
+        data: {
+          active: true,
+          name: `Marked desk ${stamp}`,
+          offersPickup: true,
+        } as never,
+        overrideAccess: true,
+      })
+      const req = await createPayloadRequest({ payload })
+      req.data = {
+        customerEmail: `marked-${stamp}@example.test`,
+        fulfillment: { method: 'pickup', pickupLocationId: String(desk.id) },
+        locale: 'en',
+      }
+      const { sessionID } = (await storeStripeAdapter('USD').initiatePayment({
+        data: { cart },
+        req,
+        transactionsSlug: 'transactions',
+      } as never)) as unknown as { sessionID: string }
+      const checkout = fakeSessions.get(sessionID)!
+      expect(checkout.metadata).toMatchObject({ site: 'store' })
+      expect(
+        (checkout.payment_intent_data as { metadata: object }).metadata,
+      ).toMatchObject({ site: 'store' })
+
+      const customer = await createUser(['member'])
+      const { order } = await declineHold(customer)
+      const opened = await openPayAgain({
+        locale: 'en',
+        order,
+        req: await createPayloadRequest({ user: customer as never, payload }),
+      })
+      const again = fakeSessions.get(sessionIdOf(opened.url))!
+      expect(again.metadata).toMatchObject({ site: 'store' })
+      expect(
+        (again.payment_intent_data as { metadata: object }).metadata,
+      ).toMatchObject({ site: 'store' })
+    })
+  })
+
+  it('leaves alone a payment another site on the account took', async () => {
+    await marked(async () => {
+      const transaction = await openTransaction()
+      const theirs = heldFor(transaction, 'main')
+      for (const [type, status] of [
+        ['payment_intent.amount_capturable_updated', 'requires_capture'],
+        ['payment_intent.succeeded', 'succeeded'],
+      ] as const) {
+        await STORE_STRIPE_WEBHOOKS[type]!({
+          event: { data: { object: { ...theirs, status } } } as never,
+          req: await createPayloadRequest({ payload }),
+          stripe: fakeStripe,
+        })
+      }
+      const read = await readTransaction(transaction.id)
+      expect(read.order ?? null).toBeNull()
+      expect(read.stripe?.paymentIntentID ?? null).toBeNull()
+    })
+  })
+
+  it('records its own payment, and one made before the site had a mark', async () => {
+    await marked(async () => {
+      for (const site of ['store', undefined]) {
+        const transaction = await openTransaction()
+        const intent = heldFor(transaction, site)
+        fakeIntents.set(intent.id, intent)
+        await STORE_STRIPE_WEBHOOKS[
+          'payment_intent.amount_capturable_updated'
+        ]!({
+          event: { data: { object: intent } } as never,
+          req: await createPayloadRequest({ payload }),
+          stripe: fakeStripe,
+        })
+        const read = await readTransaction(transaction.id)
+        expect(read.order).toBeTruthy()
+        expect(read.stripe?.paymentIntentID).toBe(intent.id)
+      }
+    })
+  })
+})

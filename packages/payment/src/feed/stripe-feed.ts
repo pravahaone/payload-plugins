@@ -4,6 +4,8 @@ import type { Payload } from 'payload'
 
 import type { BankProfile } from '../lib/bank-csv'
 import { loggedError, stripeOf, stripePublishableKeyOf } from '../stripe/client'
+import { metadataPairOf, type MetadataPair } from '../stripe/metadata-pair'
+import { stripeSiteMark } from '../stripe/site-mark'
 import type {
   BankFeed,
   BankFeedAccount,
@@ -11,43 +13,32 @@ import type {
 } from './bank-feed'
 
 /** The metadata pair that marks the app's own Stripe customer. */
-type OwnAccount = { key: string; value: string }
-
-/**
- * Returns the pair as given, or throws one Stripe would refuse: a key over
- * 40 characters or with square brackets, a value over 500. Both go between
- * quotes in a search query, so neither may hold a quote or a backslash.
- */
-const ownAccountOf = ({ key, value }: OwnAccount): OwnAccount => {
-  if (!key || key.length > 40 || /[[\]'"\\]/.test(key)) {
-    throw new Error(
-      'payment: ownAccount.key must be 1 to 40 characters, without square brackets, quotes or backslashes.',
-    )
-  }
-  if (!value || value.length > 500 || /['"\\]/.test(value)) {
-    throw new Error(
-      'payment: ownAccount.value must be 1 to 500 characters, without quotes or backslashes.',
-    )
-  }
-  return { key, value }
-}
+type OwnAccount = MetadataPair
 
 /** The event Stripe sends once an account's transactions have been refreshed. */
 const REFRESHED_TRANSACTIONS =
   'financial_connections.account.refreshed_transactions'
 
-/** The customers the site's own accounts are linked under: normally one. */
-const ownCustomers = async function* (stripe: Stripe, own: OwnAccount) {
-  yield* stripe.customers.search({
-    query: `metadata['${own.key}']:'${own.value}'`,
-  })
+/** The pair the own-account customer is found by, and the site's mark. */
+type Own = { pair: OwnAccount; site: ReturnType<typeof stripeSiteMark> }
+
+/**
+ * The customers the site's own accounts are linked under: normally one.
+ * One another site sharing the Stripe account made is that site's.
+ */
+const ownCustomers = async function* (stripe: Stripe, { pair, site }: Own) {
+  for await (const customer of stripe.customers.search({
+    query: `metadata['${pair.key}']:'${pair.value}'`,
+  })) {
+    if (!site.madeElsewhere(customer.metadata)) yield customer
+  }
 }
 
 /**
  * Yields every account linked under the own-account customers, whatever its
  * state.
  */
-const ownAccounts = async function* (stripe: Stripe, own: OwnAccount) {
+const ownAccounts = async function* (stripe: Stripe, own: Own) {
   for await (const customer of ownCustomers(stripe, own)) {
     yield* stripe.financialConnections.accounts.list({
       account_holder: { customer: customer.id },
@@ -89,15 +80,12 @@ const accountOf = (
  * Returns the own-account customer's id, creating the customer the first
  * time an account is linked.
  */
-const ownCustomer = async (
-  stripe: Stripe,
-  own: OwnAccount,
-): Promise<string> => {
+const ownCustomer = async (stripe: Stripe, own: Own): Promise<string> => {
   for await (const customer of ownCustomers(stripe, own)) return customer.id
   const created = await stripe.customers.create({
     description:
       'The organization itself: its own bank accounts, read into the payments inbox',
-    metadata: { [own.key]: own.value },
+    metadata: { [own.pair.key]: own.pair.value, ...own.site.metadata },
     name: 'Own bank accounts',
   })
   return created.id
@@ -185,7 +173,11 @@ export const stripeBankFeed = ({
    */
   profile: BankProfile
 }): BankFeed => {
-  const own = ownAccountOf(ownAccount)
+  const pair = metadataPairOf('ownAccount', ownAccount)
+  const own = (payload: Payload): Own => ({
+    pair,
+    site: stripeSiteMark(payload),
+  })
   return {
     ...(days === undefined ? {} : { days }),
     key: 'feed:stripe',
@@ -194,7 +186,10 @@ export const stripeBankFeed = ({
     refreshedBy: [REFRESHED_TRANSACTIONS],
     accounts: async ({ payload }) => {
       const found: BankFeedAccount[] = []
-      for await (const account of ownAccounts(stripeOf(payload), own)) {
+      for await (const account of ownAccounts(
+        stripeOf(payload),
+        own(payload),
+      )) {
         found.push(accountOf(account))
       }
       return found
@@ -209,7 +204,7 @@ export const stripeBankFeed = ({
       const stripe = stripeOf(payload)
       const session = await stripe.financialConnections.sessions.create({
         account_holder: {
-          customer: await ownCustomer(stripe, own),
+          customer: await ownCustomer(stripe, own(payload)),
           type: 'customer',
         },
         filters: {
@@ -233,7 +228,7 @@ export const stripeBankFeed = ({
     transactions: async ({ payload, since }) => {
       const stripe = stripeOf(payload)
       const found: BankFeedTransaction[] = []
-      for await (const account of ownAccounts(stripe, own)) {
+      for await (const account of ownAccounts(stripe, own(payload))) {
         if (
           account.status !== 'active' ||
           !account.permissions?.includes('transactions')
