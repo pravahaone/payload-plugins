@@ -27,6 +27,7 @@ import {
   partRefundedOnStripe,
   refundedOnStripe,
   releasedOnStripe,
+  tellStaffOfDispute,
 } from './hold'
 import { orderNumberOf } from './lines'
 import { recordPayAgain } from './pay-again'
@@ -167,17 +168,21 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
 }
 
 /**
- * How orders meet refunds: an order is found by the
- * payment intent its transaction opened, and a whole refund of it marks
- * the order and its transaction refunded and tells the customer, as the
- * Stripe dashboard's refund always has. A part refunded, from the admin
- * panel or Stripe's dashboard, is recorded on the order as its
- * `refundedAmount`, partially refunded, and the customer told; the
- * payments inbox raises it too, as it does every part. Once marked, the
- * order stays refunded, even when the refund later fails at Stripe: what
- * it was before (paid, shipped, collected) is not kept, and staff cannot
- * set a refunded order going again. Such a failure is a person's to settle
- * with the customer.
+ * The store's refund and dispute handlers for the payment plugin. An order
+ * is found by the PaymentIntent its transaction opened. A whole refund marks
+ * the order and its transaction refunded and tells the customer; a partial
+ * one, from the admin panel or Stripe's dashboard, is recorded as the
+ * order's `refundedAmount`, partially refunded, and the customer told, and
+ * the payments inbox raises it too.
+ *
+ * Once marked, the order stays refunded, even when the refund later fails
+ * at Stripe: what it was before (paid, shipped, collected) is not kept, and
+ * staff cannot set a refunded order going again. Such a failure is for a
+ * person to settle with the customer.
+ *
+ * A dispute, opened or settled, is told to the addresses `notify.orders`
+ * names and marks nothing on the order: it can still be shipped or
+ * collected, and the customer is not written to.
  */
 export const storeRefunds: RefundRegistration = {
   find: async ({ paymentId, req }) => {
@@ -203,4 +208,7 @@ export const storeRefunds: RefundRegistration = {
     await refundedOnStripe(req, paymentId)
   },
   owner: 'store',
+  tellOfDispute: async ({ dispute, inbox, paymentId, req, step }) => {
+    await tellStaffOfDispute({ dispute, inbox, paymentId, req, step })
+  },
 }

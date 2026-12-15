@@ -169,7 +169,7 @@ export type StoreOptions = {
    * @default false
    */
   disabled?: boolean
-  /** Who is told of an order to fulfill, a hold to charge, a card payment that did not match: an empty list tells nobody. */
+  /** Who is told of an order to fulfill, a hold to charge, a card payment that did not match, a payment disputed: an empty list tells nobody. */
   notify: { orders: Recipients }
   /** The store's own collections as the site would have them, slug aside. */
   overrides?: {

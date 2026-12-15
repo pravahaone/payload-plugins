@@ -261,8 +261,9 @@ const openOn = async (
 /**
  * Marks an order paid again, once: the transaction is locked so the
  * browser's report and Stripe's webhook, arriving together, record one
- * payment and send one set of mails. An order no longer waiting to be
- * paid again (already paid, cancelled, or lapsed) is left as it is.
+ * payment and send one set of emails, queued in the same database
+ * transaction. An order no longer waiting to be paid again (already paid,
+ * cancelled, or lapsed) is left as it is.
  */
 export const recordPayAgain = async ({
   payment,
@@ -277,8 +278,7 @@ export const recordPayAgain = async ({
 }): Promise<'paid' | 'skipped'> => {
   const orderId = idOf(transaction.order)
   if (!orderId) return 'skipped'
-  let paid: Order | undefined
-  await withTransaction(req, async () => {
+  return withTransaction(req, async () => {
     await lockTransaction(req, transaction.id)
     const order = (await req.payload.findByID({
       collection: ORDERS_SLUG,
@@ -287,45 +287,43 @@ export const recordPayAgain = async ({
       overrideAccess: true,
       req,
     })) as Order
-    if (canPayAgain(stateOf(order))) {
-      paid = (await req.payload.update({
-        collection: ORDERS_SLUG,
-        data: {
-          payment: {
-            ...order.payment,
-            ...payment,
-            captureBy: null,
-            payAgainBy: null,
-            status: 'paid',
-          },
-        } as never,
-        id: order.id,
-        overrideAccess: true,
-        req,
-      })) as Order
-      await req.payload.update({
-        collection: TRANSACTIONS_SLUG,
-        data: {
-          status: 'succeeded',
-          stripe: { ...transaction.stripe, paymentIntentID: paymentIntentId },
+    if (!canPayAgain(stateOf(order))) return 'skipped'
+    const paid = (await req.payload.update({
+      collection: ORDERS_SLUG,
+      data: {
+        payment: {
+          ...order.payment,
+          ...payment,
+          captureBy: null,
+          payAgainBy: null,
+          status: 'paid',
         },
-        depth: 0,
-        id: transaction.id,
-        overrideAccess: true,
-        req,
-      })
-      // A refund or dispute that came first found no payment to mark.
-      await applyRefundsAndDisputes({
-        paymentId: paymentIntentId,
-        processor: 'stripe',
-        req,
-      })
-    }
+      } as never,
+      id: order.id,
+      overrideAccess: true,
+      req,
+    })) as Order
+    await req.payload.update({
+      collection: TRANSACTIONS_SLUG,
+      data: {
+        status: 'succeeded',
+        stripe: { ...transaction.stripe, paymentIntentID: paymentIntentId },
+      },
+      depth: 0,
+      id: transaction.id,
+      overrideAccess: true,
+      req,
+    })
+    // A refund or dispute that came first found no payment to mark.
+    await applyRefundsAndDisputes({
+      paymentId: paymentIntentId,
+      processor: 'stripe',
+      req,
+    })
+    await tellCustomer(req.payload, paid, { kind: 'paid' }, req)
+    await tellStaff(req.payload, paid, { kind: 'paid' }, req)
+    return 'paid'
   })
-  if (!paid) return 'skipped'
-  await tellCustomer(req.payload, paid, { kind: 'paid' })
-  await tellStaff(req.payload, paid, { kind: 'paid' })
-  return 'paid'
 }
 
 /**

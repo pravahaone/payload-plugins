@@ -974,6 +974,7 @@ describe('an order of a variant', () => {
       } as never,
       overrideAccess: true,
     })) as Transaction
+    await deliverQueuedMail(payload)
     const before = readdirSync(sinkDir).length
     await recordOrder({
       payment: { status: 'authorized' },
@@ -981,6 +982,8 @@ describe('an order of a variant', () => {
       req: await createPayloadRequest({ payload }),
       transaction,
     })
+    // The confirmation is queued with the order, and sent by the queue's run.
+    await deliverQueuedMail(payload)
     const confirmation = readdirSync(sinkDir)
       .sort()
       .slice(before)
@@ -1066,6 +1069,7 @@ describe('a paid transaction', () => {
         .slice(since)
         .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
         .filter((mail) => mail.to === to)
+    await deliverQueuedMail(payload)
     const before = readdirSync(sinkDir).length
     const req = await createPayloadRequest({ payload })
     const order = await recordOrder({
@@ -1116,6 +1120,7 @@ describe('a paid transaction', () => {
     expect(redeemed.redemptions).toBe(1)
 
     // The customer's confirmation; staff hear too, on the hold's own test.
+    await deliverQueuedMail(payload)
     const [mail, ...rest] = mailsTo(customer.email, before)
     expect(rest).toEqual([])
     expect(mail.subject).toMatch(/confirmed/)
@@ -1130,6 +1135,7 @@ describe('a paid transaction', () => {
       transaction,
     })
     expect(String(again.id)).toBe(String(order.id))
+    await deliverQueuedMail(payload)
     expect(mailsTo(customer.email, before)).toHaveLength(1)
     expect(
       (
@@ -1176,6 +1182,7 @@ describe('a card payment that does not match its transaction', () => {
           (mail) =>
             mail.to === staff.email && /did not match/.test(mail.subject),
         )
+    await deliverQueuedMail(payload)
     const before = readdirSync(sinkDir).length
 
     const attempt = async () =>
@@ -1205,6 +1212,7 @@ describe('a card payment that does not match its transaction', () => {
     })
     expect(orders.totalDocs).toBe(0)
 
+    await deliverQueuedMail(payload)
     const [mail, ...rest] = staffMails(before)
     expect(rest).toEqual([])
     expect(mail.text).toContain(intentId)
@@ -1214,6 +1222,7 @@ describe('a card payment that does not match its transaction', () => {
     // The webhook arriving after the browser is refused the same way, and
     // staff are not told twice.
     expect(isPaymentMismatch(await attempt())).toBe(true)
+    await deliverQueuedMail(payload)
     expect(staffMails(before)).toHaveLength(1)
   })
 })

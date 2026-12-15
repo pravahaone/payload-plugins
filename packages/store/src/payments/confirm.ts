@@ -259,8 +259,6 @@ export const recordOrder = async ({
   transaction: Transaction
 }): Promise<Order> => {
   let order: Order | undefined
-  let created = false
-  let mismatchFound = false
   let mismatched = false
   let alreadyOrdered = false
   let unplaced = false
@@ -292,7 +290,14 @@ export const recordOrder = async ({
           req,
           overrideAccess: true,
         })
-        mismatchFound = Boolean(paymentIntent.id)
+        // Staff are told once, in the transaction that marks it failed.
+        if (paymentIntent.id) {
+          await mailMismatch(req, {
+            alreadyOrdered,
+            paymentIntent: { ...paymentIntent, id: paymentIntent.id },
+            transaction: current,
+          })
+        }
       }
     } else if (existing) {
       order = (await req.payload.findByID({
@@ -374,7 +379,6 @@ export const recordOrder = async ({
         req,
         overrideAccess: true,
       })) as Order
-      created = true
       // Queued with the order, so a hold is never left without its capture.
       if (order.payment?.status === 'authorized') {
         await scheduleHold(req.payload, order, req)
@@ -419,6 +423,22 @@ export const recordOrder = async ({
           req,
         })
       }
+      // The customer and staff are told in the transaction that records the
+      // order: the emails wait on the mail queue for its commit.
+      await mailConfirmation(req, order)
+      await tellStaff(
+        req.payload,
+        order,
+        order.payment?.status === 'due'
+          ? { kind: 'placedUnpaid' }
+          : {
+              captureBy: new Date(
+                order.payment?.captureBy ?? captureBy(new Date()),
+              ),
+              kind: 'placed',
+            },
+        req,
+      )
     }
   })
 
@@ -447,31 +467,6 @@ export const recordOrder = async ({
       transactionAmount: transaction.amount,
       transactionId: String(transaction.id),
     })
-    if (mismatchFound) {
-      try {
-        await sendStaffPaymentMismatchEmail({
-          alreadyOrdered,
-          expected: {
-            amount: transaction.amount ?? 0,
-            currency: String(transaction.currency ?? ''),
-          },
-          payload: req.payload,
-          paymentIntentId: paymentIntent.id ?? '',
-          received: {
-            amount: paymentIntent.amount,
-            currency: paymentIntent.currency.toUpperCase(),
-          },
-          recipients: await staffFor(req.payload),
-          transactionId: transaction.id,
-        })
-      } catch (error) {
-        req.payload.logger.error({
-          err: error,
-          msg: 'store: the payment mismatch mail failed',
-          transactionId: String(transaction.id),
-        })
-      }
-    }
     throw refuse(
       409,
       'store.refusals.paymentMismatch',
@@ -479,34 +474,15 @@ export const recordOrder = async ({
     )
   }
 
-  // The mails follow the commit: one that cannot be sent is logged, and
-  // never undoes an order that was paid for.
-  if (created) {
-    try {
-      await mailConfirmation(req, order)
-    } catch (error) {
-      req.payload.logger.error({
-        err: error,
-        msg: 'store: order confirmation mail failed',
-        orderId: String(order.id),
-      })
-    }
-    await tellStaff(
-      req.payload,
-      order,
-      order.payment?.status === 'due'
-        ? { kind: 'placedUnpaid' }
-        : {
-            captureBy: new Date(
-              order.payment?.captureBy ?? captureBy(new Date()),
-            ),
-            kind: 'placed',
-          },
-    )
-  }
   return order
 }
 
+/**
+ * Tells the customer their order is recorded, in the database transaction
+ * that records it. An email that cannot be sent is retried by the mail queue
+ * and never undoes the order; one that cannot be queued fails the
+ * transaction, as any other part of it would, for the caller to try again.
+ */
 const mailConfirmation = async (req: PayloadRequest, order: Order) => {
   const buyer = await resolveBuyer(req.payload, order, req)
   if (!buyer) return
@@ -524,9 +500,43 @@ const mailConfirmation = async (req: PayloadRequest, order: Order) => {
     orderUrl: buyer.orderUrl,
     payAtPickup: order.payment?.status === 'due',
     payload: req.payload,
+    req,
     total: totalOf(order),
   })
 }
+
+/**
+ * Tells staff of a Stripe payment that does not match its order, in the
+ * database transaction that marks it failed.
+ */
+const mailMismatch = async (
+  req: PayloadRequest,
+  {
+    alreadyOrdered,
+    paymentIntent,
+    transaction,
+  }: {
+    alreadyOrdered: boolean
+    paymentIntent: Pick<Stripe.PaymentIntent, 'amount' | 'currency' | 'id'>
+    transaction: Transaction
+  },
+): Promise<void> =>
+  sendStaffPaymentMismatchEmail({
+    alreadyOrdered,
+    expected: {
+      amount: transaction.amount ?? 0,
+      currency: String(transaction.currency ?? ''),
+    },
+    payload: req.payload,
+    paymentIntentId: paymentIntent.id,
+    received: {
+      amount: paymentIntent.amount,
+      currency: paymentIntent.currency.toUpperCase(),
+    },
+    recipients: await staffFor(req.payload),
+    req,
+    transactionId: transaction.id,
+  })
 
 /**
  * Whether the request may place the order its transaction opened: the

@@ -6,6 +6,7 @@ import type {
 
 import { reportEndsWhenPaid } from '@pravahaone/payload-payment'
 import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
+import { loggedError } from '@pravahaone/payload-payment/stripe'
 import { refuse } from '@pravahaone/shared/payload'
 
 import { sendOrderShippedEmail } from '../email/order-shipped'
@@ -135,7 +136,10 @@ export const captureOnFulfillment: CollectionBeforeChangeHook<Order> = async ({
     order: originalDoc,
     payload: req.payload,
   }).catch((error: unknown) => {
-    req.payload.logger.error({ err: error, msg: 'store: capture failed' })
+    req.payload.logger.error({
+      ...loggedError(error),
+      msg: 'store: capture failed',
+    })
     // server-string: said to staff, who mark an order fulfilled from the admin panel
     throw new APIError(
       'The hold could not be charged just now; the order is unchanged and stays pending. Try again in a few minutes.',

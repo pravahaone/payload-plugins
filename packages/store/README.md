@@ -165,8 +165,9 @@ The other fields `initiate` takes are in
   Without it, a signed-in customer gives an address for each order, as a
   guest does.
 - **Messaging** (`@pravahaone/payload-messaging`) sends the plugin's
-  emails. Add `messagingPlugin` to send them from your own sender, and only
-  after the change they report is saved.
+  emails. Add `messagingPlugin` to send them from your own sender, only
+  after the change they report is saved, and again while the mail provider
+  refuses them.
 - **SEO** (`@payloadcms/plugin-seo`): where your app runs it, a product
   carries its `meta` group.
 - **Import-export** (`@payloadcms/plugin-import-export`): optional. Add

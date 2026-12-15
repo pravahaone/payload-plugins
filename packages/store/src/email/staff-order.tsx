@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
@@ -10,6 +10,10 @@ import {
   deliverEmail,
   siteEmailContext,
 } from '@pravahaone/payload-messaging/server'
+import {
+  INCOMING_PAYMENTS_SLUG,
+  type PaymentDispute,
+} from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
@@ -131,20 +135,33 @@ const Notice = ({
   body,
   context,
   heading,
+  inbox,
 }: {
   actionLabel?: string
   actionUrl: string
   body: string[]
   context: EmailContext
   heading: string
+  /**
+   * The payments inbox entry for the same money, for whoever reconciles
+   * payments.
+   */
+  inbox?: string
 }) => {
-  const { ActionButton, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Heading, Layout, Link, Paragraph } = emailKit(context)
   return (
     <Layout preview={heading}>
       <Heading>{heading}</Heading>
       {body.map((line) => (
         <Paragraph key={line}>{line}</Paragraph>
       ))}
+      {inbox ? (
+        <Paragraph>
+          It has <Link href={inbox}>a line in the payments inbox</Link>, for
+          whoever reconciles payments: set it aside once dealt with, saying what
+          was done.
+        </Paragraph>
+      ) : null}
       <ActionButton href={actionUrl}>{actionLabel}</ActionButton>
       <Paragraph muted style={{ margin: 0 }}>
         {context.site.name}
@@ -156,9 +173,11 @@ const Notice = ({
 /**
  * Sends staff a notice about an order, to each address in `recipients`
  * (the app's `notify.orders`), linking to the order in the admin. The
- * notice is written in English, as the admin panel is; only the mail's
+ * notice is written in English, as the admin panel is; only the email's
  * header and footer follow the app's default locale. The notices exist so
- * that no order paid by a hold waits unnoticed.
+ * that no order paid by a hold waits unnoticed. Given the database
+ * transaction the order was changed in, each email waits on the mail queue
+ * for its commit.
  */
 export const sendStaffOrderEmail = async ({
   currency,
@@ -169,6 +188,7 @@ export const sendStaffOrderEmail = async ({
   orderNumber,
   payload,
   recipients,
+  req,
   total,
 }: {
   currency: string
@@ -181,6 +201,7 @@ export const sendStaffOrderEmail = async ({
   orderNumber: string
   payload: Payload
   recipients: string[]
+  req?: PayloadRequest
   total: number
 }): Promise<void> => {
   if (recipients.length === 0) {
@@ -218,18 +239,24 @@ export const sendStaffOrderEmail = async ({
       heading={words.heading}
     />,
   )
-  await Promise.all(
-    recipients.map((to) =>
-      deliverEmail(payload, { html, subject: words.subject, text, to }),
-    ),
-  )
+  // One after another: queued emails share the transaction's one database
+  // connection.
+  for (const to of recipients) {
+    await deliverEmail(
+      payload,
+      { html, subject: words.subject, text, to },
+      { req },
+    )
+  }
 }
 
 /**
  * What staff hear when a card payment does not match the payment the store
  * opened (`settlementMismatch`): no order was recorded, the card may still
  * hold the money, and the payment's record in the admin is where to start.
- * Sent once, by whichever caller found it first.
+ * Sent once, by whichever caller found it first. Given the write that
+ * marked the payment failed, each mail waits on the mail queue for its
+ * commit.
  */
 export const sendStaffPaymentMismatchEmail = async ({
   alreadyOrdered = false,
@@ -238,6 +265,7 @@ export const sendStaffPaymentMismatchEmail = async ({
   paymentIntentId,
   received,
   recipients,
+  req,
   transactionId,
 }: {
   /**
@@ -250,6 +278,7 @@ export const sendStaffPaymentMismatchEmail = async ({
   paymentIntentId: string
   received: { amount: number; currency: string }
   recipients: string[]
+  req?: PayloadRequest
   transactionId: number | string
 }): Promise<void> => {
   if (recipients.length === 0) {
@@ -287,7 +316,135 @@ export const sendStaffPaymentMismatchEmail = async ({
       heading={heading}
     />,
   )
-  await Promise.all(
-    recipients.map((to) => deliverEmail(payload, { html, subject, text, to })),
+  for (const to of recipients) {
+    await deliverEmail(payload, { html, subject, text, to }, { req })
+  }
+}
+
+/** What a dispute's notice says at each step: what became of the money. */
+const DISPUTE_STEPS = {
+  created: {
+    money:
+      "Stripe has taken the money back, and holds it until the dispute is settled. A response, where the bank allows one, is given in Stripe's Dashboard",
+    subject: 'the payment is disputed',
+    title: 'A payment is disputed',
+  },
+  lost: {
+    money: "The money stays with the customer's bank.",
+    subject: 'the dispute was lost',
+    title: 'A dispute was lost',
+  },
+  won: {
+    money: 'The money is back with the organization.',
+    subject: 'the dispute was won',
+    title: 'A dispute was won',
+  },
+}
+
+/**
+ * Tells staff that the bank behind the card that paid for an order
+ * disputed the payment, or that the dispute settled: how much of what was
+ * paid, why, when a response is due, and that the app changed nothing on
+ * the order. Nothing on the order stops it being shipped or collected
+ * while the dispute is open, so whether to is the staff's decision; the
+ * customer is not written to, since a dispute can mean a card was used
+ * without its owner's knowledge. Written in English, as the other staff
+ * notices are. Given the database transaction the dispute was raised in,
+ * the email waits on the mail queue for its commit; a failure to reach one
+ * address is logged and the others still get theirs.
+ */
+export const sendStaffDisputeEmail = async ({
+  currency,
+  delivery,
+  dispute,
+  inbox,
+  orderId,
+  orderNumber,
+  payload,
+  recipients,
+  req,
+  step,
+  total,
+}: {
+  currency: string
+  /** "Ship to Eastfield, GB" or "Collect at Side Hall". */
+  delivery: string
+  dispute: PaymentDispute
+  /**
+   * The entry the payment plugin raised for the dispute in the payments
+   * inbox.
+   */
+  inbox: number | string
+  orderId: number | string
+  orderNumber: string
+  payload: Payload
+  recipients: string[]
+  req?: PayloadRequest
+  step: 'created' | 'lost' | 'won'
+  total: number
+}): Promise<void> => {
+  if (recipients.length === 0) {
+    payload.logger.warn({
+      msg: 'store: no admins or coordinators to tell about the dispute',
+      orderId: String(orderId),
+    })
+    return
+  }
+  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
+  // The notice is written in English: its amounts and days too.
+  const english = formattingLocale('en', siteCountryOf(payload))
+  const told = DISPUTE_STEPS[step]
+  const disputed = formatAmount(dispute.amount, dispute.currency, english)
+  const paid = formatAmount(total, currency, english)
+  const reason = dispute.reason.replaceAll('_', ' ')
+  // Staff read days in the app's time zone.
+  const due =
+    step === 'created' && dispute.dueBy
+      ? ` by ${momentLabel(new Date(dispute.dueBy), readerZoneOf(payload, null), english)}`
+      : ''
+  const body =
+    step === 'created'
+      ? [
+          `The bank behind the card that paid for order ${orderNumber} disputed ${disputed} of the ${paid} paid (${reason}). ${delivery}.`,
+          `${told.money}${due}.`,
+          'The site has not changed the order, and does not stop it being shipped or collected while the dispute is open: whether to is your decision.',
+          "The site has not written to the customer about the dispute: whether to write is your decision. A dispute can mean a card was used without its owner's knowledge.",
+        ]
+      : [
+          `The dispute of ${disputed} of the ${paid} paid for order ${orderNumber} (${reason}) was ${step}. ${delivery}.`,
+          told.money,
+          'The site has not changed the order: what to do with it is your decision.',
+        ]
+  const { html, text } = await renderEmail(
+    <Notice
+      actionUrl={formatAdminURL({
+        adminRoute: payload.config.routes.admin,
+        includeBasePath: true,
+        path: `/collections/${ORDERS_SLUG}/${orderId}`,
+        serverURL: payload.config.serverURL,
+      })}
+      body={body}
+      context={context}
+      heading={told.title}
+      inbox={formatAdminURL({
+        adminRoute: payload.config.routes.admin,
+        includeBasePath: true,
+        path: `/collections/${INCOMING_PAYMENTS_SLUG}/${inbox}`,
+        serverURL: payload.config.serverURL,
+      })}
+    />,
   )
+  const subject = `Order ${orderNumber}: ${told.subject}`
+  for (const to of recipients) {
+    try {
+      await deliverEmail(payload, { html, subject, text, to }, { req })
+    } catch (error) {
+      payload.logger.error({
+        err: error,
+        msg: 'store: failed to write to staff about a dispute',
+        orderId: String(orderId),
+        recipient: to,
+      })
+    }
+  }
 }

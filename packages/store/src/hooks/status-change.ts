@@ -76,7 +76,11 @@ export const settleStatusChange: CollectionBeforeChangeHook<Order> = async ({
   return data
 }
 
-/** Tells the customer and staff of an order a status set by hand cancelled, once the save is made. */
+/**
+ * Tells the customer and staff of an order a status set by hand cancelled,
+ * in the save's database transaction: the emails wait on the mail queue for
+ * its commit, and none is sent when the save rolls back.
+ */
 export const tellStatusCancellation: CollectionAfterChangeHook<Order> = async ({
   doc,
   req,
@@ -85,6 +89,6 @@ export const tellStatusCancellation: CollectionAfterChangeHook<Order> = async ({
   if (!money) return doc
   delete req.context[CANCELLED_BY_STATUS]
   await tellCustomer(req.payload, doc, { kind: 'cancelled', money }, req)
-  await tellStaff(req.payload, doc, { kind: 'cancelled', money })
+  await tellStaff(req.payload, doc, { kind: 'cancelled', money }, req)
   return doc
 }

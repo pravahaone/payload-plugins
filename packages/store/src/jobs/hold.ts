@@ -62,12 +62,17 @@ export const remindStaffTask: TaskConfig<{
   ],
   outputSchema: [{ name: 'result', type: 'text' }],
   retries: 2,
-  handler: async ({ input, req: { payload } }) =>
-    storeOptions(payload).disabled
+  handler: async ({ input, req }) =>
+    storeOptions(req.payload).disabled
       ? DISABLED
       : {
           output: {
-            result: await remindStaff(payload, input.orderId, input.day),
+            result: await remindStaff(
+              req.payload,
+              input.orderId,
+              input.day,
+              req,
+            ),
           },
         },
 }
@@ -83,8 +88,12 @@ export const lapseOrderTask: TaskConfig<{ input: OrderInput; output: Output }> =
     inputSchema: [{ name: 'orderId', type: 'text', required: true }],
     outputSchema: [{ name: 'result', type: 'text' }],
     retries: 2,
-    handler: async ({ input, req: { payload } }) =>
-      storeOptions(payload).disabled
+    handler: async ({ input, req }) =>
+      storeOptions(req.payload).disabled
         ? DISABLED
-        : { output: { result: await lapseOrder(payload, input.orderId) } },
+        : {
+            output: {
+              result: await lapseOrder(req.payload, input.orderId, req),
+            },
+          },
   }

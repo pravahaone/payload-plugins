@@ -65,6 +65,13 @@ const mails = (): Mail[] =>
     .sort()
     .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
 
+/**
+ * Sends what the mail queue holds, as the site's scheduled run does: a
+ * mail is queued with the write it tells of and sent by this run.
+ */
+const runMail = () =>
+  payload.jobs.run({ limit: 100, overrideAccess: true, queue: 'mail' })
+
 const readOrder = (id: number | string) =>
   payload.findByID({
     collection: 'orders',
@@ -202,6 +209,7 @@ describe('an order paid when collected', () => {
 
   it('is recorded as due, with no hold and no jobs, and both sides told how it is paid', async () => {
     const customer = await createUser(['member'])
+    await runMail()
     const before = mails().length
     const { order, transactionId } = await place(customer)
 
@@ -226,6 +234,7 @@ describe('an order paid when collected', () => {
     })
     expect(jobs.docs).toHaveLength(0)
 
+    await runMail()
     const sent = mails().slice(before)
     const toCustomer = sent.find((mail) => mail.to === customer.email)!
     expect(toCustomer.text).toContain('Nothing has been charged')
@@ -322,6 +331,7 @@ describe('an order paid when collected', () => {
         user: admin as never,
         overrideAccess: true,
       })
+    await runMail()
     const before = mails().length
     // A mail written in the save waits on the mail queue for its commit.
     const sent = () => payload.jobs.run({ overrideAccess: true, queue: 'mail' })
@@ -401,12 +411,14 @@ describe('an order paid when collected', () => {
       req,
       transactionsSlug: 'transactions',
     } as never)) as unknown as { transactionID: string }
+    await runMail()
     const before = mails().length
     const placed = (await adapter.confirmOrder({
       data: { transactionID: opened.transactionID },
       req,
     } as never)) as unknown as { orderID: string }
     const order = await readOrder(placed.orderID)
+    await runMail()
     expect(order.note).toBe('Please wrap it as a gift.')
     expect(
       mails()
@@ -829,10 +841,12 @@ describe('an order paid when collected', () => {
   it('is cancelled with nothing to give back, unless money was already taken', async () => {
     const customer = await createUser(['member'])
     const unpaid = await place(customer)
+    await runMail()
     const before = mails().length
     expect(await cancelOrder({ order: unpaid.order, payload })).toBe('none')
     const cancelled = await readOrder(unpaid.order.id)
     expect(cancelled.status).toBe('cancelled')
+    await runMail()
     expect(cancelled.payment?.status).toBe('released')
     expect(
       mails()

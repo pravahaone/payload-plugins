@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 
 import {
   emailKit,
@@ -101,8 +101,9 @@ const Confirmation = ({
 /**
  * Sends the message a customer gets the moment their hold is confirmed:
  * the items, each line they will be charged, the total, and how the order
- * will reach them, in their language, its amounts written for it, on the
- * email kit.
+ * will reach them, in their language, its amounts written for it, in the
+ * messaging plugin's layout. Given the database transaction that recorded
+ * the order, the email waits on the mail queue for its commit.
  */
 export const sendOrderConfirmationEmail = async ({
   currency,
@@ -117,6 +118,7 @@ export const sendOrderConfirmationEmail = async ({
   orderUrl,
   payAtPickup = false,
   payload,
+  req,
   total,
 }: {
   currency: string
@@ -145,6 +147,7 @@ export const sendOrderConfirmationEmail = async ({
   /** Paid when collected, not by a hold on a card. */
   payAtPickup?: boolean
   payload: Payload
+  req?: PayloadRequest
   total: number
 }): Promise<void> => {
   const locale = isSiteLocale(payload, customerLocale)
@@ -190,12 +193,16 @@ export const sendOrderConfirmationEmail = async ({
     />,
   )
 
-  await deliverEmail(payload, {
-    html,
-    subject: formatMessage(locale, strings.confirmation.subject, {
-      number: orderNumber,
-    }),
-    text,
-    to: customerEmail,
-  })
+  await deliverEmail(
+    payload,
+    {
+      html,
+      subject: formatMessage(locale, strings.confirmation.subject, {
+        number: orderNumber,
+      }),
+      text,
+      to: customerEmail,
+    },
+    { req },
+  )
 }

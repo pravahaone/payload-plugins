@@ -1,8 +1,8 @@
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type Stripe from 'stripe'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import Stripe from 'stripe'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
@@ -60,6 +60,8 @@ type Mail = { subject: string; text: string; to: string }
 const calls: string[] = []
 let declineCapture = false
 let captureUnanswered = false
+/** An error Stripe answers the capture with, as its SDK builds it. */
+let captureRefused: Error | null = null
 let sessionsUnanswered = false
 /** The old page is paid just as a new checkout closes it: Stripe refuses to expire it. */
 let paidAsItCloses = false
@@ -129,6 +131,7 @@ const fakeStripe = {
     },
     capture: async (id: string) => {
       calls.push(`capture:${id}`)
+      if (captureRefused) throw captureRefused
       if (declineCapture) {
         throw Object.assign(new Error('Your card was declined.'), {
           type: 'StripeCardError',
@@ -151,7 +154,11 @@ const fakeStripe = {
       fakeIntents.get(id) ?? {
         id,
         latest_charge: null,
-        status: captureUnanswered ? 'requires_capture' : 'succeeded',
+        status: captureRefused
+          ? 'canceled'
+          : captureUnanswered
+            ? 'requires_capture'
+            : 'succeeded',
       },
   },
   refunds: {
@@ -233,6 +240,13 @@ const mailsTo = (to: string, since: number) =>
     .slice(since)
     .filter((mail) => mail.to === to)
 
+/**
+ * Sends what the mail queue holds, as the site's scheduled run does: a
+ * mail is queued with the write it tells of and sent by this run.
+ */
+const runMail = () =>
+  payload.jobs.run({ limit: 100, overrideAccess: true, queue: 'mail' })
+
 const jobsFor = async (orderId: number | string) => {
   const found = await payload.find({
     collection: 'payload-jobs',
@@ -280,6 +294,31 @@ const paySession = (id: string, status: string) => {
   fakeIntents.set(intent.id, intent)
   Object.assign(session, { payment_intent: intent, status: 'complete' })
   return intent
+}
+
+const PAYER_EMAIL = 'payer-details@real.tld'
+const PAYER_NAME = 'Payer Of The Hold'
+
+/** The payment intent Stripe sends with an error about it, with the payer's details. */
+const payerIntent = () => ({
+  id: `pi_refused_${stamp}`,
+  receipt_email: PAYER_EMAIL,
+  shipping: {
+    address: { city: 'Springfield', line1: '1 Payer Street' },
+    name: PAYER_NAME,
+  },
+})
+
+/** What the logger was given under a message, as a log line would write it. */
+const loggedAs = (
+  spy: { mock: { calls: unknown[][] } },
+  msg: string,
+): string => {
+  const call = spy.mock.calls.find(
+    ([entry]) => (entry as null | { msg?: string })?.msg === msg,
+  )
+  expect(call, msg).toBeDefined()
+  return JSON.stringify(call?.[0])
 }
 
 /** A hold placed for a customer: the transaction Stripe confirmed, recorded as an order. */
@@ -341,6 +380,7 @@ const placeHold = async (customer: User, discounts: object[] = []) => {
 describe('a hold placed', () => {
   it('records the order as authorized, queues the capture and reminders, and tells the customer and staff', async () => {
     const customer = await createUser(['member'])
+    await runMail()
     const before = mails().length
     const { order, transaction } = await placeHold(customer)
 
@@ -362,17 +402,21 @@ describe('a hold placed', () => {
         .sort(),
     ).toEqual([3, 5])
 
+    await runMail()
     const [confirmation] = mailsTo(customer.email, before)
     expect(confirmation?.subject).toMatch(/confirmed/)
     expect(confirmation?.text).toMatch(/authorized/)
+    await runMail()
     const [placed] = mailsTo(admin.email, before)
     expect(placed?.subject).toMatch(/^New order/)
     expect(placed?.text).toContain('$24.00')
     expect(placed?.text).toContain(`/admin/collections/orders/${order.id}`)
 
     // The reminder job says its piece while the order is pending.
+    await runMail()
     const at = mails().length
     expect(await remindStaff(payload, String(order.id), 3)).toBe('reminded')
+    await runMail()
     expect(mailsTo(admin.email, at)[0]?.subject).toMatch(/day 3/)
   })
 
@@ -460,6 +504,7 @@ describe('the capture', () => {
     const customer = await createUser(['member'])
     const { intentId, order } = await placeHold(customer)
     calls.length = 0
+    await runMail()
     const before = mails().length
 
     expect(await captureByJob(payload, String(order.id))).toBe('captured')
@@ -467,6 +512,7 @@ describe('the capture', () => {
     const charged = await readOrder(order.id)
     expect(charged.payment?.status).toBe('paid')
     expect(charged.fulfillment?.status).toBe('pending')
+    await runMail()
     expect(mailsTo(customer.email, before)[0]?.subject).toMatch(/charged/)
     expect(mailsTo(admin.email, before)[0]?.subject).toMatch(
       /charged by the job/,
@@ -481,6 +527,7 @@ describe('the capture', () => {
       req,
       stripe: fakeStripe,
     })
+    await runMail()
     expect(mailsTo(customer.email, before)).toHaveLength(1)
     expect(mailsTo(admin.email, before)).toHaveLength(1)
   })
@@ -488,6 +535,7 @@ describe('the capture', () => {
   it("tells the customer once when the job's capture and Stripe's word on it arrive together", async () => {
     const customer = await createUser(['member'])
     const { intentId, order } = await placeHold(customer)
+    await runMail()
     const before = mails().length
 
     await Promise.all([
@@ -501,6 +549,7 @@ describe('the capture', () => {
       }),
     ])
     expect((await readOrder(order.id)).payment?.status).toBe('paid')
+    await runMail()
     expect(
       mailsTo(customer.email, before).filter((mail) =>
         /charged/.test(mail.subject),
@@ -511,6 +560,7 @@ describe('the capture', () => {
   it('that declines leaves the order unpaid, refuses the shipment, and is paid again from the account', async () => {
     const customer = await createUser(['member'])
     const { order, transaction } = await placeHold(customer)
+    await runMail()
     const before = mails().length
     declineCapture = true
     try {
@@ -545,6 +595,7 @@ describe('the capture', () => {
         (job) => job.taskSlug === LAPSE_ORDER_TASK,
       ),
     ).toBe(true)
+    await runMail()
     expect(mailsTo(customer.email, before)[0]?.subject).toMatch(/declined/)
     expect(mailsTo(admin.email, before)[0]?.subject).toMatch(/declined/)
     // Nothing to remind staff of, and nothing to give back.
@@ -597,6 +648,7 @@ describe('the capture', () => {
     expect(withSecond.transactions).toHaveLength(2)
 
     const again = paySession(sessionId, 'succeeded')
+    await runMail()
     const at = mails().length
     expect(
       await confirmPayAgain({
@@ -608,6 +660,7 @@ describe('the capture', () => {
     const paid = await readOrder(order.id)
     expect(paid.payment?.status).toBe('paid')
     expect(paid.payment?.payAgainBy).toBeFalsy()
+    await runMail()
     expect(mailsTo(customer.email, at)[0]?.subject).toMatch(/is paid/)
     expect(mailsTo(admin.email, at)[0]?.subject).toMatch(/paid again/)
     const second = await readTransaction(
@@ -628,6 +681,7 @@ describe('the capture', () => {
       req: await createPayloadRequest({ payload }),
       stripe: fakeStripe,
     })
+    await runMail()
     expect(mailsTo(customer.email, at)).toHaveLength(1)
     expect(mailsTo(admin.email, at)).toHaveLength(1)
     expect(await lapseOrder(payload, String(order.id))).toBe('skipped')
@@ -647,6 +701,7 @@ describe('the capture', () => {
   it('that Stripe does not answer is retried, and the order stays authorized with nobody told', async () => {
     const customer = await createUser(['member'])
     const { order } = await placeHold(customer)
+    await runMail()
     const before = mails().length
     captureUnanswered = true
     try {
@@ -667,6 +722,7 @@ describe('the capture', () => {
     const after = await readOrder(order.id)
     expect(after.payment?.status).toBe(order.payment?.status)
     expect(after.fulfillment?.status ?? 'pending').toBe('pending')
+    await runMail()
     expect(mails().length).toBe(before)
   })
 
@@ -689,6 +745,61 @@ describe('the capture', () => {
       capturedBefore = false
     }
     expect((await readTransaction(transaction.id)).status).toBe('succeeded')
+  })
+
+  it("that declines is logged without the payer's details Stripe sends with it", async () => {
+    const customer = await createUser(['member'])
+    const { order } = await placeHold(customer)
+    captureRefused = new Stripe.errors.StripeCardError({
+      code: 'card_declined',
+      message: 'Your card was declined.',
+      payment_intent: payerIntent(),
+      type: 'card_error',
+    } as never)
+    const warn = vi.spyOn(payload.logger, 'warn')
+    let logged: string
+    try {
+      expect(await captureByJob(payload, String(order.id))).toBe('declined')
+      logged = loggedAs(warn, 'store: the hold declined at capture')
+    } finally {
+      captureRefused = null
+      warn.mockRestore()
+    }
+    expect(logged).toContain('card_declined')
+    expect(logged).not.toContain(PAYER_EMAIL)
+    expect(logged).not.toContain(PAYER_NAME)
+  })
+
+  it("that Stripe refuses is logged without the payer's details when staff mark the order shipped", async () => {
+    const customer = await createUser(['member'])
+    const { order } = await placeHold(customer)
+    // The hold was cancelled at Stripe: the capture is refused, and the
+    // intent Stripe sends with the refusal names the payer.
+    captureRefused = new Stripe.errors.StripeInvalidRequestError({
+      code: 'payment_intent_unexpected_state',
+      message: 'This PaymentIntent could not be captured.',
+      payment_intent: payerIntent(),
+      type: 'invalid_request_error',
+    } as never)
+    const error = vi.spyOn(payload.logger, 'error')
+    let logged: string
+    try {
+      await expect(
+        payload.update({
+          collection: 'orders',
+          data: { fulfillment: { status: 'shipped' } } as never,
+          id: order.id,
+          overrideAccess: true,
+        }),
+      ).rejects.toThrow(/could not be charged/)
+      logged = loggedAs(error, 'store: capture failed')
+    } finally {
+      captureRefused = null
+      error.mockRestore()
+    }
+    expect(logged).toContain('payment_intent_unexpected_state')
+    expect(logged).not.toContain(PAYER_EMAIL)
+    expect(logged).not.toContain(PAYER_NAME)
   })
 
   it('that declines and is not paid again lapses the order', async () => {
@@ -718,6 +829,7 @@ describe('the capture', () => {
       status: 'open',
     })
     calls.length = 0
+    await runMail()
     const before = mails().length
     expect(await lapseOrder(payload, String(order.id))).toBe('lapsed')
     expect(calls).toEqual([`expire:${sessionId}`])
@@ -726,6 +838,7 @@ describe('the capture', () => {
       'cancelled',
     )
     expect((await readOrder(order.id)).status).toBe('cancelled')
+    await runMail()
     expect(mailsTo(customer.email, before)[0]?.subject).toMatch(/lapsed/)
     expect(await lapseOrder(payload, String(order.id))).toBe('skipped')
 
@@ -765,6 +878,7 @@ describe("staff's change of an order's status in the panel", () => {
     const customer = await createUser(['member'])
     const held = await placeHold(customer)
     calls.length = 0
+    await runMail()
     const before = mails().length
     await payload.update({
       collection: 'orders',
@@ -780,6 +894,7 @@ describe("staff's change of an order's status in the panel", () => {
       'cancelled',
     )
     await payload.jobs.run({ limit: 100, overrideAccess: true, queue: 'mail' })
+    await runMail()
     expect(mailsTo(customer.email, before)[0]?.text).toMatch(/released/)
 
     const open = await placeHold(customer)
@@ -942,6 +1057,7 @@ describe('an order whose money went back, read as processing again', () => {
     await captureByJob(payload, String(charged.order.id))
     await cancelOrder({ order: await readOrder(charged.order.id), payload })
     await payload.jobs.run({ limit: 100, overrideAccess: true, queue: 'mail' })
+    await runMail()
     const before = mails().length
     calls.length = 0
     for (const { order } of [released, charged]) {
@@ -960,6 +1076,7 @@ describe('an order whose money went back, read as processing again', () => {
       expect((await readOrder(order.id)).fulfillment?.status).toBe('pending')
     }
     await payload.jobs.run({ limit: 100, overrideAccess: true, queue: 'mail' })
+    await runMail()
     expect(mailsTo(customer.email, before)).toEqual([])
     expect(calls).toEqual([])
   })
@@ -1069,6 +1186,7 @@ describe("the customer's cancel", () => {
     const customer = await createUser(['member'])
     const held = await placeHold(customer)
     calls.length = 0
+    await runMail()
     const before = mails().length
 
     expect(await cancelOrder({ order: held.order, payload })).toBe('released')
@@ -1079,6 +1197,7 @@ describe("the customer's cancel", () => {
     expect((await readTransaction(held.transaction.id)).status).toBe(
       'cancelled',
     )
+    await runMail()
     expect(mailsTo(customer.email, before)[0]?.text).toMatch(/released/)
     expect(mailsTo(admin.email, before)[0]?.subject).toMatch(/cancelled/)
     // Stripe's report of the cancel finds the order already cancelled.
@@ -1087,6 +1206,7 @@ describe("the customer's cancel", () => {
       req: await createPayloadRequest({ payload }),
       stripe: fakeStripe,
     })
+    await runMail()
     expect(mailsTo(customer.email, before)).toHaveLength(1)
     expect(mailsTo(admin.email, before)).toHaveLength(1)
 
@@ -1122,6 +1242,7 @@ describe("the customer's cancel", () => {
     const customer = await createUser(['member'])
     const held = await placeHold(customer)
     calls.length = 0
+    await runMail()
     const before = mails().length
 
     const [first, second] = await Promise.allSettled([
@@ -1131,6 +1252,7 @@ describe("the customer's cancel", () => {
     const outcomes = [first.status, second.status].sort()
     expect(outcomes).toEqual(['fulfilled', 'rejected'])
     expect(calls).toEqual([`cancel:${held.intentId}`])
+    await runMail()
     expect(mailsTo(customer.email, before)).toHaveLength(1)
   })
 
@@ -1186,6 +1308,7 @@ describe("Stripe's word", () => {
   it('cancels the order when Stripe cancels the hold, and marks it refunded when the charge is refunded', async () => {
     const customer = await createUser(['member'])
     const expired = await placeHold(customer)
+    await runMail()
     const before = mails().length
     await STORE_STRIPE_WEBHOOKS['payment_intent.canceled']!({
       event: { data: { object: { id: expired.intentId } } } as never,
@@ -1195,10 +1318,12 @@ describe("Stripe's word", () => {
     const cancelled = await readOrder(expired.order.id)
     expect(cancelled.status).toBe('cancelled')
     expect(cancelled.payment?.status).toBe('released')
+    await runMail()
     expect(mailsTo(customer.email, before)[0]?.subject).toMatch(/cancelled/)
 
     const charged = await placeHold(customer)
     await captureByJob(payload, String(charged.order.id))
+    await runMail()
     const at = mails().length
     // Refunds are the payment module's to read, for every module: the
     // store's is a whole refund of the order alone, which it marks.
@@ -1218,6 +1343,7 @@ describe("Stripe's word", () => {
     expect((await readTransaction(charged.transaction.id)).status).toBe(
       'refunded',
     )
+    await runMail()
     expect(mailsTo(customer.email, at)[0]?.subject).toMatch(/refunded/)
     // An intent that is not the store's is left alone.
     await STORE_STRIPE_WEBHOOKS['payment_intent.canceled']!({
@@ -1225,6 +1351,7 @@ describe("Stripe's word", () => {
       req: await createPayloadRequest({ payload }),
       stripe: fakeStripe,
     })
+    await runMail()
     expect(mailsTo(customer.email, at)).toHaveLength(1)
   })
 
@@ -1233,6 +1360,7 @@ describe("Stripe's word", () => {
     const charged = await placeHold(customer)
     await captureByJob(payload, String(charged.order.id))
     const before = await readOrder(charged.order.id)
+    await runMail()
     const at = mails().length
     const total = (await readTransaction(charged.transaction.id)).amount!
     await chargeRefunded(
@@ -1253,6 +1381,7 @@ describe("Stripe's word", () => {
       refundedAmount: 400,
       status: 'partiallyRefunded',
     })
+    await runMail()
     expect(mailsTo(customer.email, at).map((mail) => mail.subject)).toEqual([
       expect.stringMatching(/part of your payment refunded/),
     ])
@@ -1268,6 +1397,73 @@ describe("Stripe's word", () => {
       kind: 'refund',
       reverses: [{ collection: 'orders', doc: String(charged.order.id) }],
     })
+  })
+
+  it('tells staff once when the bank disputes a paid order, and again as it settles, never the customer', async () => {
+    const customer = await createUser(['member'])
+    const charged = await placeHold(customer)
+    await captureByJob(payload, String(charged.order.id))
+    await runMail()
+    const at = mails().length
+    /** Delivers a dispute's event, Stripe holding it with `status`. */
+    const dispute = async (type: string, status: string) => {
+      const object = {
+        amount: 2400,
+        charge: `ch_${charged.intentId}`,
+        currency: 'usd',
+        evidence_details: { due_by: 1791734400 },
+        id: `dp_${charged.intentId}`,
+        payment_intent: charged.intentId,
+        reason: 'fraudulent',
+        status,
+      }
+      await REFUND_STRIPE_WEBHOOKS[`charge.dispute.${type}`]!({
+        event: {
+          created: 1790870400,
+          data: { object },
+          type: `charge.dispute.${type}`,
+        } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: { disputes: { retrieve: async () => object } } as never,
+      })
+    }
+    // A notice is queued with its write, and sent by the mail queue's run.
+    const told = async () => {
+      await payload.jobs.run({
+        limit: 100,
+        overrideAccess: true,
+        queue: 'mail',
+      })
+      return mailsTo(admin.email, at).map((mail) => mail.subject)
+    }
+    const number = orderNumberOf(charged.order.id)
+
+    await dispute('created', 'needs_response')
+    // The notice waits on the mail queue until it runs.
+    expect(mailsTo(admin.email, at)).toEqual([])
+    // The same step delivered again tells nobody twice.
+    await dispute('funds_withdrawn', 'needs_response')
+    expect(await told()).toEqual([`Order ${number}: the payment is disputed`])
+    const [opened] = mailsTo(admin.email, at)
+    expect(opened?.text).toMatch(/disputed \$24\.00 of the \$24\.00 paid/)
+    expect(opened?.text).toMatch(/does not stop it being shipped or collected/)
+    expect(opened?.text).toMatch(/payments inbox/)
+
+    await dispute('closed', 'lost')
+    // A lost dispute can still be won later, when the bank reverses it.
+    await dispute('funds_reinstated', 'won')
+    // One run of the queue sends both, often in the same millisecond, and the
+    // sink's names do not order mails written in the same millisecond.
+    expect((await told()).sort()).toEqual(
+      [
+        `Order ${number}: the payment is disputed`,
+        `Order ${number}: the dispute was lost`,
+        `Order ${number}: the dispute was won`,
+      ].sort(),
+    )
+    expect(mailsTo(customer.email, at)).toEqual([])
+    // Nothing is stored on the order for a dispute.
+    expect((await readOrder(charged.order.id)).payment?.status).toBe('paid')
   })
 })
 
@@ -1320,6 +1516,7 @@ describe('a refund from the admin panel', () => {
   it('refunds a part, then the rest, and the order says so at each step', async () => {
     const customer = await createUser(['member'])
     const charged = await paidOrder(customer)
+    await runMail()
     const at = mails().length
 
     expect(await refund(admin, charged.order.id, 900)).toEqual({
@@ -1328,6 +1525,7 @@ describe('a refund from the admin panel', () => {
     })
     expect(calls).toContain(`refund:${charged.intentId}`)
     expect((await readOrder(charged.order.id)).status).toBe('processing')
+    await runMail()
     expect(mailsTo(customer.email, at)[0]?.subject).toMatch(
       /part of your payment refunded/,
     )
@@ -1342,11 +1540,13 @@ describe('a refund from the admin panel', () => {
     })
     expect((await readOrder(charged.order.id)).status).toBe('refunded')
     // Stripe's own event for the same refund, arriving after, changes nothing.
+    await runMail()
     const now = mails().length
     await chargeRefunded(
       { ...fakeCharges.get(`ch_${charged.intentId}`)! },
       { amount_refunded: 900 },
     )
+    await runMail()
     expect(mailsTo(customer.email, now)).toEqual([])
   })
 
@@ -1858,6 +2058,7 @@ describe("a member's second order", () => {
       } as never,
       overrideAccess: true,
     })) as Transaction
+    await runMail()
     const before = mails().length
     const paidAgain = `pi_again_${stamp}_${++intents}`
     calls.length = 0
@@ -1884,6 +2085,7 @@ describe("a member's second order", () => {
         })
       ).totalDocs,
     ).toBe(1)
+    await runMail()
     expect(
       mails()
         .slice(before)
@@ -2148,6 +2350,7 @@ describe('a cancelled order', () => {
     const customer = await createUser(['member'])
     const { order } = await placeHold(customer)
     await cancelOrder({ order, payload })
+    await runMail()
     const before = mails().length
     await expect(
       payload.update({
@@ -2158,6 +2361,7 @@ describe('a cancelled order', () => {
       }),
     ).rejects.toThrow(/no longer being processed/)
     expect((await readOrder(order.id)).fulfillment?.status).toBe('pending')
+    await runMail()
     expect(mailsTo(customer.email, before)).toEqual([])
   })
 })
@@ -2298,6 +2502,7 @@ describe('a hold that declines for two callers at once', () => {
   it('is recorded once: one mail each side, one lapse queued', async () => {
     const customer = await createUser(['member'])
     const { order } = await placeHold(customer)
+    await runMail()
     const before = mails().length
     declineCapture = true
     try {
@@ -2309,6 +2514,7 @@ describe('a hold that declines for two callers at once', () => {
       declineCapture = false
     }
     expect((await readOrder(order.id)).payment?.status).toBe('failed')
+    await runMail()
     expect(
       mailsTo(customer.email, before).filter((mail) =>
         /declined/.test(mail.subject),
@@ -2364,5 +2570,315 @@ describe("an account's first checkout that fails at Stripe", () => {
       overrideAccess: true,
     })) as { stripeCustomerId?: string }
     expect(account.stripeCustomerId).toBe(`cus_made_${stamp}`)
+  })
+})
+
+describe('mail about an order waits on the mail queue with its write', () => {
+  /** The subjects of the mails to an address since a count. */
+  const subjectsTo = (to: string, since: number) =>
+    mailsTo(to, since).map((mail) => mail.subject)
+
+  /** The order's mails to staff since a count, by subject. */
+  const staffSubjects = (orderId: number | string, since: number) =>
+    subjectsTo(admin.email, since).filter((subject) =>
+      subject.includes(orderNumberOf(orderId)),
+    )
+
+  it('reaches the customer whose card declined once the mail provider answers again', async () => {
+    const customer = (await payload.create({
+      collection: 'users',
+      data: {
+        email: `declined-${stamp}@real.tld`,
+        name: 'Ada Customer',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })) as User
+    const { order } = await placeHold(customer)
+    await runMail()
+
+    // The provider answers 503 while the decline is recorded and the
+    // queue first runs, then answers again.
+    const sendEmail = payload.sendEmail
+    const delivered: { subject?: string; to?: unknown }[] = []
+    let down = true
+    payload.sendEmail = (async (message: {
+      subject?: string
+      to?: unknown
+    }) => {
+      if (down) throw new Error('503 Service Unavailable')
+      delivered.push(message)
+      return sendEmail(message as never)
+    }) as never
+    try {
+      declineCapture = true
+      expect(await captureByJob(payload, String(order.id))).toBe('declined')
+      declineCapture = false
+      await runMail()
+      down = false
+      // A message the provider refused is tried again after its backoff.
+      await payload.update({
+        collection: 'payload-jobs',
+        data: { waitUntil: new Date(Date.now() - 1000).toISOString() },
+        overrideAccess: true,
+        where: {
+          and: [
+            { queue: { equals: 'mail' } },
+            { completedAt: { exists: false } },
+          ],
+        },
+      })
+      await runMail()
+    } finally {
+      declineCapture = false
+      payload.sendEmail = sendEmail
+    }
+    expect(
+      delivered
+        .filter((message) => message.to === customer.email)
+        .map((message) => message.subject),
+    ).toEqual([expect.stringMatching(/declined/)])
+  })
+
+  it('fails the decline when its mail cannot be queued, and records both on the retry', async () => {
+    const customer = await createUser(['member'])
+    const { order } = await placeHold(customer)
+    await runMail()
+    const at = mails().length
+    const queue = payload.jobs.queue
+    payload.jobs.queue = (async (args: { task?: string }) => {
+      if (args.task === 'messagingDeliverEmail') {
+        throw new Error('the mail queue is down')
+      }
+      return queue(args as never)
+    }) as never
+    declineCapture = true
+    try {
+      await expect(captureByJob(payload, String(order.id))).rejects.toThrow(
+        'the mail queue is down',
+      )
+      // The write is undone with its mail: the job tries it again.
+      expect((await readOrder(order.id)).payment?.status).toBe('authorized')
+      payload.jobs.queue = queue
+      expect(await captureByJob(payload, String(order.id))).toBe('declined')
+    } finally {
+      payload.jobs.queue = queue
+      declineCapture = false
+    }
+    expect((await readOrder(order.id)).payment?.status).toBe('failed')
+    await runMail()
+    expect(subjectsTo(customer.email, at)).toEqual([
+      expect.stringMatching(/declined/),
+    ])
+  })
+
+  it('queues the decline, the charge and the reminder with their writes', async () => {
+    const customer = await createUser(['member'])
+    const declined = await placeHold(customer)
+    const charged = await placeHold(customer)
+    const pending = await placeHold(customer)
+    await runMail()
+    const at = mails().length
+
+    declineCapture = true
+    try {
+      expect(await captureByJob(payload, String(declined.order.id))).toBe(
+        'declined',
+      )
+    } finally {
+      declineCapture = false
+    }
+    expect(await captureByJob(payload, String(charged.order.id))).toBe(
+      'captured',
+    )
+    expect(await remindStaff(payload, String(pending.order.id), 3)).toBe(
+      'reminded',
+    )
+    expect(subjectsTo(customer.email, at)).toEqual([])
+    expect(staffSubjects(declined.order.id, at)).toEqual([])
+    expect(staffSubjects(charged.order.id, at)).toEqual([])
+    expect(staffSubjects(pending.order.id, at)).toEqual([])
+
+    await runMail()
+    expect(subjectsTo(customer.email, at)).toHaveLength(2)
+    expect(subjectsTo(customer.email, at)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/declined/),
+        expect.stringMatching(/charged/),
+      ]),
+    )
+    expect(staffSubjects(declined.order.id, at)).toEqual([
+      expect.stringMatching(/the card declined/),
+    ])
+    expect(staffSubjects(charged.order.id, at)).toEqual([
+      expect.stringMatching(/charged by the job/),
+    ])
+    expect(staffSubjects(pending.order.id, at)).toEqual([
+      expect.stringMatching(/day 3/),
+    ])
+  })
+
+  it('queues the lapse with its write', async () => {
+    const customer = await createUser(['member'])
+    const lapsing = await placeHold(customer)
+    declineCapture = true
+    try {
+      await captureByJob(payload, String(lapsing.order.id))
+    } finally {
+      declineCapture = false
+    }
+    await runMail()
+    const before = mails().length
+    expect(await lapseOrder(payload, String(lapsing.order.id))).toBe('lapsed')
+    expect(subjectsTo(customer.email, before)).toEqual([])
+    expect(staffSubjects(lapsing.order.id, before)).toEqual([])
+    await runMail()
+    expect(subjectsTo(customer.email, before)).toHaveLength(1)
+    expect(staffSubjects(lapsing.order.id, before)).toEqual([
+      expect.stringMatching(/lapsed unpaid/),
+    ])
+  })
+
+  it('sends nothing of the placement or the cancel before the queue runs', async () => {
+    const customer = await createUser(['member'])
+    await runMail()
+    const at = mails().length
+    const placed = await placeHold(customer)
+    expect(subjectsTo(customer.email, at)).toEqual([])
+    expect(staffSubjects(placed.order.id, at)).toEqual([])
+    await cancelOrder({ order: placed.order, payload })
+    expect(subjectsTo(customer.email, at)).toEqual([])
+    expect(staffSubjects(placed.order.id, at)).toEqual([])
+    await runMail()
+    expect(subjectsTo(customer.email, at)).toHaveLength(2)
+    expect(staffSubjects(placed.order.id, at)).toHaveLength(2)
+    expect(staffSubjects(placed.order.id, at)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^New order/),
+        expect.stringMatching(/cancelled by the customer/),
+      ]),
+    )
+  })
+
+  it("queues what Stripe's events tell the customer and staff with their writes", async () => {
+    const customer = await createUser(['member'])
+    const paid = await placeHold(customer)
+    const released = await placeHold(customer)
+    const refunded = await placeHold(customer)
+    await captureByJob(payload, String(refunded.order.id))
+    await runMail()
+    const at = mails().length
+    const event = async (type: string, intentId: string, status: string) => {
+      await STORE_STRIPE_WEBHOOKS[type]!({
+        event: { data: { object: { id: intentId, status } }, type } as never,
+        req: await createPayloadRequest({ payload }),
+        stripe: fakeStripe,
+      })
+    }
+    await event('payment_intent.succeeded', paid.intentId, 'succeeded')
+    await event('payment_intent.canceled', released.intentId, 'canceled')
+    expect(
+      await refundedOnStripe(
+        await createPayloadRequest({ payload }),
+        refunded.intentId,
+      ),
+    ).toBe('refunded')
+    expect(subjectsTo(customer.email, at)).toEqual([])
+    expect(staffSubjects(released.order.id, at)).toEqual([])
+    await runMail()
+    expect(subjectsTo(customer.email, at)).toHaveLength(3)
+    expect(staffSubjects(released.order.id, at)).toEqual([
+      expect.stringMatching(/cancelled/),
+    ])
+  })
+
+  it('queues the mails of a payment made again with its write', async () => {
+    const customer = await createUser(['member'])
+    const { order } = await placeHold(customer)
+    declineCapture = true
+    try {
+      await captureByJob(payload, String(order.id))
+    } finally {
+      declineCapture = false
+    }
+    const req = await createPayloadRequest({ payload, user: customer as never })
+    const opened = await openPayAgain({
+      locale: 'en',
+      order: await readOrder(order.id),
+      req,
+    })
+    const sessionId = sessionIdOf(opened.url)
+    paySession(sessionId, 'succeeded')
+    await runMail()
+    const at = mails().length
+    expect(
+      await confirmPayAgain({
+        order: await readOrder(order.id),
+        req: await createPayloadRequest({ payload, user: customer as never }),
+        sessionId,
+      }),
+    ).toBe('paid')
+    expect(subjectsTo(customer.email, at)).toEqual([])
+    expect(staffSubjects(order.id, at)).toEqual([])
+    await runMail()
+    expect(subjectsTo(customer.email, at)).toHaveLength(1)
+    expect(staffSubjects(order.id, at)).toEqual([
+      expect.stringMatching(/paid again/),
+    ])
+  })
+
+  it('queues the notice to staff of a payment that does not match its order', async () => {
+    const customer = await createUser(['member'])
+    const transaction = (await payload.create({
+      collection: 'transactions',
+      data: {
+        amount: 2400,
+        currency: 'USD',
+        customer: customer.id,
+        fulfillmentMethod: 'pickup',
+        items: [{ product: product.id, quantity: 1 }],
+        lines: { subtotal: 2000, total: 2400 },
+        paymentMethod: 'stripe',
+        status: 'pending',
+        stripe: { customerID: 'cus_test' },
+      } as never,
+      overrideAccess: true,
+    })) as Transaction
+    await runMail()
+    const at = mails().length
+    const intentId = `pi_short_${stamp}_${++intents}`
+    await expect(
+      recordOrder({
+        paymentIntent: { amount: 999, currency: 'usd', id: intentId },
+        req: await createPayloadRequest({ payload }),
+        transaction,
+      }),
+    ).rejects.toSatisfy(isPaymentMismatch)
+    const notices = () =>
+      subjectsTo(admin.email, at).filter((subject) =>
+        subject.includes(intentId),
+      )
+    expect(notices()).toEqual([])
+    await runMail()
+    expect(notices()).toEqual([expect.stringMatching(/did not match/)])
+  })
+
+  it("sends the staff notice of a cancel set in the panel only with the save's commit", async () => {
+    const customer = await createUser(['member'])
+    const held = await placeHold(customer)
+    await runMail()
+    const at = mails().length
+    await payload.update({
+      collection: 'orders',
+      data: { status: 'cancelled' } as never,
+      id: held.order.id,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    expect(staffSubjects(held.order.id, at)).toEqual([])
+    await runMail()
+    expect(staffSubjects(held.order.id, at)).toEqual([
+      expect.stringMatching(/cancelled/),
+    ])
   })
 })
