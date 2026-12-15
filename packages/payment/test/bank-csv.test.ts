@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import type { Payload, PayloadRequest } from 'payload'
+
 import { EXAMPLE_BANK } from '../dev/bank'
 import {
+  importBankCsv,
   matchBankDescription,
   parseCsv,
   payerIdentity,
@@ -19,6 +22,14 @@ const OTHER_BANK_MIXED =
   'CREDIT,09/15/2026,"Zelle payment from RAVI EXAMPLE  CTIabLZmZM1O",75.00,P2P_FROM_OTHER_BANK,64544.77,,'
 const SAME_BANK =
   'CREDIT,09/10/2026,"Zelle payment from Maria Sample 30761847296",108.00,P2P_CREDIT,58843.92,,'
+
+// A description that opens a quote and never closes it, and a row after it
+// with no quote that could close it: the parser reaches the end of the text
+// still inside that one field.
+const OPEN_QUOTE =
+  'CREDIT,09/12/2026,"Zelle payment from LEE EXAMPLE 30761847299,40.00,P2P_CREDIT,100.00,,'
+const UNQUOTED =
+  'CREDIT,09/13/2026,Zelle payment from Maria Sample 30761847300,20.00,P2P_CREDIT,120.00,,'
 
 const csv = (...rows: string[]) => [HEADER, ...rows].join('\n')
 
@@ -46,6 +57,56 @@ describe('a stray quote', () => {
       ['01/06/2026', 'Zelle from ANA ref DEF', '20.00'],
       ['01/07/2026', 'Zelle from LEE ref GHI', '30.00'],
     ])
+  })
+})
+
+describe('a quote that never closes', () => {
+  // The import fails before it reaches the database, so no instance is needed.
+  const importText = (text: string) =>
+    importBankCsv({
+      csv: text,
+      payload: {} as Payload,
+      profile: EXAMPLE_BANK,
+      req: {} as PayloadRequest,
+    })
+
+  it('is refused as the sender’s fault, naming the line its row starts on', async () => {
+    await expect(
+      importText(csv(SAME_BANK, OPEN_QUOTE, UNQUOTED)),
+    ).rejects.toMatchObject({
+      message:
+        'Line 3 of the export opens a quote that never closes, so nothing was imported. Close or remove that quote and import the file again.',
+      status: 400,
+    })
+    // As `csv-parse`'s own error, for whoever reads a CSV with this package.
+    expect(() => parseCsv(csv(SAME_BANK, OPEN_QUOTE, UNQUOTED))).toThrow(
+      expect.objectContaining({ code: 'CSV_QUOTE_NOT_CLOSED', lines: 3 }),
+    )
+  })
+
+  it('names the line as an editor counts it, whatever the line endings', async () => {
+    const text = [
+      `\uFEFF${HEADER}`,
+      '',
+      ',,,',
+      `"two\nlines",x`,
+      OPEN_QUOTE,
+      UNQUOTED,
+    ].join('\r\n')
+    await expect(importText(text)).rejects.toMatchObject({
+      message: expect.stringMatching(/^Line 6 of the export /),
+      status: 400,
+    })
+    await expect(
+      importText([HEADER, SAME_BANK, OPEN_QUOTE, UNQUOTED].join('\r')),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/^Line 3 /) })
+    // Blank lines before the row are lines too.
+    await expect(
+      importText([HEADER, SAME_BANK, '', '', OPEN_QUOTE, UNQUOTED].join('\n')),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/^Line 5 /) })
+    await expect(
+      importText(`${OPEN_QUOTE}\r\n${UNQUOTED}`),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/^Line 1 /) })
   })
 })
 

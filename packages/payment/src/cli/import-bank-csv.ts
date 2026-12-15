@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createPayloadRequest, strictObject, z } from 'payload'
 import { defineCLICommand } from 'payload/cli'
 
-import { importBankCsv } from '../inbox/bank-csv-source'
+import { importBankCsv, UnreadableExportError } from '../inbox/bank-csv-source'
 import { paymentOptions } from '../options'
 
 /**
@@ -41,12 +41,21 @@ export const importBankCsvCommand = defineCLICommand({
       )
       return 1
     }
-    const result = await importBankCsv({
-      csv: await readFile(args.file, 'utf8'),
-      payload,
-      profile,
-      req: await createPayloadRequest({ payload }),
-    })
+    let result: Awaited<ReturnType<typeof importBankCsv>>
+    try {
+      result = await importBankCsv({
+        csv: await readFile(args.file, 'utf8'),
+        payload,
+        profile,
+        req: await createPayloadRequest({ payload }),
+      })
+    } catch (error) {
+      // A refused export is the operator's to fix: say why, as for a profile
+      // the app does not know, and not as a crash.
+      if (!(error instanceof UnreadableExportError)) throw error
+      payload.logger.error(error.message)
+      return 1
+    }
     payload.logger.info(
       `${result.created.length} new, ${result.duplicates} already recorded, ${result.unrecognized} other credits passed over, ${result.unreadable} rows not read; ${result.applied.length} matched a member’s reported number and were allocated.`,
     )

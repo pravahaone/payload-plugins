@@ -15,4 +15,4 @@ const checks = permissionChecks<PermissionName>(
  * (`hasAnyPermission`), or that answer as Payload field access
  * (`canFieldLevel`).
  */
-export const { can, canFieldLevel, hasAnyPermission } = checks
+export const { canFieldLevel, hasAnyPermission } = checks

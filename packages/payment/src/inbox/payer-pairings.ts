@@ -88,6 +88,9 @@ export const payerPairings = ({
       name: 'confirmedBy',
       type: 'relationship',
       relationTo: slugs.users,
+      // Written by the inbox alone, with access overridden, when a person
+      // confirms a payment's member: never a request's to name.
+      access: { create: () => false, update: () => false },
       admin: { readOnly: true },
       // Who confirmed the pairing, not who it is about.
       custom: { excludeFromRecordsRegistry: true },

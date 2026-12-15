@@ -1,22 +1,19 @@
-import { parse as parseCsvText } from 'csv-parse/sync'
+import { CsvError, parse as parseCsvText, type Options } from 'csv-parse/sync'
 import { isValid, parse } from 'date-fns'
 
 import { minorOf, minorUnitsOf } from './format-amount'
 import type { PaymentMethod } from './payment-methods'
 
 /**
- * How one bank's activity export is read. A profile is
- * data, not branches: where the columns are, how a date is written, which
- * rows are money coming in, and per method which rows they are and what the
- * description yields. A site with another bank passes its own.
+ * How one bank's activity export is read, as data rather than code: where
+ * the columns are, how a date is written, which rows are money coming in,
+ * and for each method which rows are its and what the description yields.
+ * An app with another bank passes its own.
  */
 export type BankProfile = {
-  /**
-   * Columns by position, from zero. A header is never trusted: a bank may
-   * write fewer header cells than it writes fields in a row.
-   */
+  /** Columns by position from zero: a header may have fewer cells than rows. */
   columns: {
-    /** Signed, in the currency's main unit, e.g. `150.00` or `-12.50`. */
+    /** Signed, in the currency's main unit, such as `150.00` or `-12.50`. */
     amount: number
     description: number
     /** The column that says credit or debit, where the export has one. */
@@ -42,9 +39,8 @@ export type BankProfile = {
 type BankMethodRule = {
   method: PaymentMethod
   /**
-   * Run against the description. A first group is the payer's name, a
-   * second the payment's reference. For display and matching only: the
-   * row's key never depends on it.
+   * Run against the description: a first group is the payer's name, a second
+   * the reference. For display and matching only; the row's key ignores it.
    */
   pattern: RegExp
   /** Values of `columns.type`; any type when empty or absent. */
@@ -66,14 +62,14 @@ type BankRow = {
   key: string
   method: PaymentMethod
   payerName: null | string
-  /** An ISO date, at noon UTC so no timezone moves it to another day. */
+  /** An ISO date, at noon UTC so no time zone moves it to another day. */
   postedAt: string
   /** The fields of the row as the export wrote them. */
   raw: string[]
   reference: null | string
 }
 
-/** What a profile made of an export: the rows to record, and what it passed over. */
+/** What a profile made of an export: rows to record and rows passed over. */
 export type BankCsvReading = {
   rows: BankRow[]
   /** Rows of money coming in that no method rule matched. */
@@ -82,21 +78,63 @@ export type BankCsvReading = {
   unreadable: number
 }
 
+const CSV_OPTIONS: Options = {
+  bom: true,
+  // A bank export may mix line endings.
+  record_delimiter: ['\r\n', '\n', '\r'],
+  relax_column_count: true,
+  relax_quotes: true,
+  skip_empty_lines: true,
+  skip_records_with_empty_values: true,
+}
+
+/**
+ * Returns the line, as an editor numbers it, that the row left open by a
+ * quote that never closes starts on. `csv-parse` names the line it stopped
+ * on, which is the text's last. Read again with `raw`, the error carries the
+ * text of that row to the end, led by stray line breaks of any blank lines
+ * before it; where that row starts in the text gives its line.
+ */
+const openRowLine = (text: string): null | number => {
+  try {
+    parseCsvText(text, { ...CSV_OPTIONS, raw: true })
+  } catch (error) {
+    const rest =
+      error instanceof CsvError && typeof error.raw === 'string'
+        ? error.raw.replace(/^[\r\n]+/, '')
+        : null
+    if (rest !== null && text.endsWith(rest)) {
+      const before = text.slice(0, text.length - rest.length)
+      return (before.match(/\r\n|\r|\n/g)?.length ?? 0) + 1
+    }
+  }
+  return null
+}
+
 /**
  * Returns a CSV text as rows of fields, read by `csv-parse`: quoted fields
  * may hold commas, newlines and doubled quotes, a quote inside an unquoted
- * field is kept as written, and rows with no value are dropped.
+ * field is kept as written, and rows with no value are dropped. A quote
+ * that opens a field and never closes throws `csv-parse`'s `CsvError`, its
+ * `lines` the line the row with that quote starts on.
  */
-export const parseCsv = (text: string): string[][] =>
-  parseCsvText(text, {
-    bom: true,
-    // A bank export may mix line endings.
-    record_delimiter: ['\r\n', '\n', '\r'],
-    relax_column_count: true,
-    relax_quotes: true,
-    skip_empty_lines: true,
-    skip_records_with_empty_values: true,
-  })
+export const parseCsv = (text: string): string[][] => {
+  try {
+    return parseCsvText(text, CSV_OPTIONS)
+  } catch (error) {
+    const line =
+      error instanceof CsvError && error.code === 'CSV_QUOTE_NOT_CLOSED'
+        ? openRowLine(text)
+        : null
+    if (line === null) throw error
+    throw new CsvError(
+      'CSV_QUOTE_NOT_CLOSED',
+      `Quote Not Closed: the row on line ${line} opens a quote that never closes`,
+      undefined,
+      { lines: line },
+    )
+  }
+}
 
 const collapse = (value: string): string => value.replace(/\s+/g, ' ').trim()
 

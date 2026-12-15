@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   afterAll,
   beforeAll,
@@ -31,6 +34,7 @@ import {
   type AllocationTarget,
   type IncomingPaymentRow,
 } from '../../src'
+import { importBankCsvCommand } from '../../src/cli/import-bank-csv'
 
 /**
  * The payments inbox in a site that is not Pravaha, with a
@@ -170,6 +174,61 @@ describe('reading a bank export', () => {
       method: 'zelle',
       payer: { identity: 'zelle:maria sample', name: 'Maria Sample' },
     })
+  })
+})
+
+describe('a bank export with a quote that never closes', () => {
+  const OPEN_EXPORT = [
+    HEADER,
+    row('09/10/2026', 'Maria Sample', '30761847296', '108.00'),
+    'CREDIT,09/11/2026,"Zelle payment from RAVI EXAMPLE 30761847297,75.00,P2P_CREDIT,100.00,,',
+    // No quote after the open one closes it.
+    'CREDIT,09/12/2026,Zelle payment from Maria Sample 30761847298,20.00,P2P_CREDIT,120.00,,',
+  ].join('\n')
+
+  it('is answered 400 with the line to fix, and records nothing', async () => {
+    const endpoints = payload.collections['incoming-payments']!.config.endpoints
+    const importEndpoint = (endpoints || []).find(
+      (endpoint) => endpoint.path === '/import',
+    )!
+    const req = await reqAs(
+      await payload.findByID({
+        collection: 'users',
+        id: admin.id,
+        overrideAccess: true,
+      }),
+    )
+    req.data = { csv: OPEN_EXPORT, profile: 'example-bank' }
+    const refused = await Promise.resolve(importEndpoint.handler(req)).catch(
+      (error: unknown) => error,
+    )
+    expect(refused).toBeInstanceOf(APIError)
+    expect(refused).toMatchObject({
+      message: expect.stringMatching(/^Line 3 of the export /),
+      status: 400,
+    })
+    expect(await find({})).toHaveLength(0)
+  })
+
+  it('is refused by the import command with the same sentence and a failing exit code', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'payment-inbox-')), 'a.csv')
+    writeFileSync(file, OPEN_EXPORT)
+    const logged = vi
+      .spyOn(payload.logger, 'error')
+      .mockImplementation(() => {})
+    try {
+      const exitCode = await importBankCsvCommand.handler({
+        args: { file, profile: 'example-bank' },
+        getPayload: async () => payload,
+      } as never)
+      expect(exitCode).toBe(1)
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringMatching(/^Line 3 of the export /),
+      )
+    } finally {
+      logged.mockRestore()
+    }
+    expect(await find({})).toHaveLength(0)
   })
 })
 

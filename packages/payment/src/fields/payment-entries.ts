@@ -19,8 +19,9 @@ import { wholeAmount } from './money'
 /**
  * A row a person adds carries who added it and when: the entry is stamped
  * with the signed-in user unless it already names one, and a row with no
- * source is a person's. Rows the processor or the inbox write say so
- * themselves and carry no user.
+ * source is a person's. Only the server names one: a request's own
+ * `enteredBy` and `source` are dropped by field access before this runs.
+ * Rows the processor or the inbox write say so themselves and carry no user.
  */
 const stampEntries: FieldHook = ({ req, value }) => {
   if (!Array.isArray(value)) return value
@@ -36,6 +37,12 @@ const stampEntries: FieldHook = ({ req, value }) => {
     }
   })
 }
+
+/**
+ * Written by the server alone: the processor, the inbox and the desk write
+ * with access overridden, and a request keeps the stored value.
+ */
+const serverOnly = { create: () => false, update: () => false }
 
 /** A check's number is the one reference an entry must carry. */
 const checkNeedsItsNumber: TextFieldSingleValidation = (
@@ -143,6 +150,7 @@ export const paymentEntriesField = ({
         {
           name: 'source',
           type: 'select',
+          access: serverOnly,
           defaultValue: 'staff',
           options: PAYMENT_ENTRY_SOURCES.map((value) => ({
             label: tr(`payment:entries.sources.${value}`),
@@ -153,6 +161,7 @@ export const paymentEntriesField = ({
         {
           name: 'processorMethod',
           type: 'text',
+          access: serverOnly,
           maxLength: 40,
           admin: {
             description: tr('payment:entries.processorMethodDescription'),
@@ -163,7 +172,7 @@ export const paymentEntriesField = ({
           name: 'enteredBy',
           type: 'relationship',
           relationTo: users,
-          access: { read: internalRead },
+          access: { ...serverOnly, read: internalRead },
           admin: { readOnly: true },
           // Who recorded the money, not who the record is about.
           custom: { excludeFromRecordsRegistry: true },
