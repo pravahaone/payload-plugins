@@ -2,12 +2,12 @@ import { unstable_cache } from 'next/cache'
 
 import type { Payload } from 'payload'
 
-import { listingItems, type ListingQuery } from '../blocks/listing/items'
-import { listableOf } from '../blocks/listing/registry'
-import { globalTag } from '../lib/global-tag'
+import { getListingItems, type ListingQuery } from '../blocks/listing/items'
+import { getListableRegistrations } from '../blocks/listing/registry'
+import { getGlobalTag } from '../lib/get-global-tag'
 import { LISTING_TAG } from '../lib/listing-tag'
-import { contentSlugsOf } from '../options'
-import { slugOf } from '../slugs'
+import { getContentSlugMap } from '../options'
+import { getSlug } from '../slugs'
 import type { Header } from '../types'
 import { CACHE_TTL_SECONDS } from './cache'
 import { createGlobals } from './globals'
@@ -37,7 +37,7 @@ export const createHeaderWidgets = (getPayload: () => Promise<Payload>) => {
           | (ListingQuery & { blockType: string })
           | undefined
         if (widget?.blockType !== 'listing') return item
-        const items = await listingItems(
+        const items = await getListingItems(
           payload,
           {
             ...widget,
@@ -50,7 +50,7 @@ export const createHeaderWidgets = (getPayload: () => Promise<Payload>) => {
         )
         const label =
           widget.source === 'collection' && widget.collection
-            ? listableOf(payload).find(
+            ? getListableRegistrations(payload).find(
                 (entry) => entry.collection === widget.collection,
               )?.label
             : undefined
@@ -64,16 +64,15 @@ export const createHeaderWidgets = (getPayload: () => Promise<Payload>) => {
   }
 
   /**
-   * The header for a locale, its widgets resolved, cached with it under the
-   * tag of the slug the header answers to.
+   * Returns the header for a locale, its widgets resolved, cached under the
+   * header's tag.
    */
   const getCachedHeader = (locale: string) => async (): Promise<Header> => {
-    const slug = slugOf(contentSlugsOf(await getPayload()), 'header')
+    const slug = getSlug(getContentSlugMap(await getPayload()), 'header')
     return unstable_cache(
       async () =>
-        // The Local API answers with the site's type for the global, which
-        // is the module's where the site generated types and a plain
-        // object where it did not; the fallback says what is read.
+        // The Local API answers with the app's type for the global, a plain
+        // object where it generated no types; the fallback says what is read.
         resolveWidgets(
           (await getCachedGlobal(slug, locale, 1)()) as Header,
           locale,
@@ -82,7 +81,7 @@ export const createHeaderWidgets = (getPayload: () => Promise<Payload>) => {
       {
         revalidate: CACHE_TTL_SECONDS,
         // Its widgets are listings: a published or withdrawn post reaches them.
-        tags: [globalTag(slug), LISTING_TAG],
+        tags: [getGlobalTag(slug), LISTING_TAG],
       },
     )()
   }

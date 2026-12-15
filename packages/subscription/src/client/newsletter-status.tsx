@@ -16,10 +16,10 @@ import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import {
-  formError,
+  getFormErrorMessage,
   FormRefusal,
-  formattingLocale,
-  siteCountryOf,
+  getFormattingLocale,
+  getSiteCountry,
 } from '@pravahaone/shared'
 
 import { ISSUES_SLUG } from '../slugs'
@@ -53,7 +53,7 @@ type Step =
   | { kind: 'resend'; reason: string }
   | { kind: 'show' | 'test' }
 
-/** What each action says when it fails with no word of the server's. */
+/** What each action says when it fails and the server gives no message. */
 const FAILED_KEYS = {
   cancel: 'subscription:status.couldNotCancel',
   preview: 'subscription:status.couldNotLookUp',
@@ -66,13 +66,16 @@ const FAILED_KEYS = {
 const muted: React.CSSProperties = { color: 'var(--color-text-secondary)' }
 const row: React.CSSProperties = { marginBottom: '0.5rem' }
 
-/** A moment on the browser's clock, in the panel's language in the site's country. */
+/**
+ * Returns a moment on the browser's clock, in the panel's language and the
+ * app's country.
+ */
 const when = (iso: string | null | undefined, locale: string): string =>
   iso ? new Date(iso).toLocaleString(locale) : ''
 
 /**
- * The newest issues sent from a document, read with Payload's own hook and
- * read again on `reload`; none when they cannot be read, nothing while
+ * Returns the newest issues sent from a document, read with Payload's own
+ * hook and read again on `reload`: empty when they cannot be read, null while
  * they are first read or when they are not to be read at all.
  */
 const useIssues = (
@@ -100,16 +103,12 @@ const useIssues = (
 }
 
 /**
- * What the newsletter has done, and will do, with this document: the issue
- * waiting behind the cancel window (with a way to cancel it), the issues
- * sent (a failed one with a way to resume it), and the staff action that
- * sends it again, which asks for a reason and confirms the recipient count
- * first, and a preview of the mail and a test sent to the staff member's
- * own address. Resume, Send again, the preview and the test are offered
- * only when `mayResend`; without
- * `mayRead` it says only how the send works, since the issues are not
- * readable. Reads the issues that name this document; the document itself
- * only carries the first-publish stamp.
+ * The newsletter panel's view of a document's issues: the one waiting out the
+ * cancel window, with a way to cancel it, and those sent, a failed one with a
+ * way to resume it. Only with `mayResend`: Resume, Send again (which asks for
+ * a reason and confirms the recipient count first), a preview of the mail and
+ * a test sent to the staff member. Without `mayRead`, it says only how the
+ * send works.
  */
 export function NewsletterStatus({
   mayRead,
@@ -123,7 +122,7 @@ export function NewsletterStatus({
     SubscriptionTranslationKeys
   >()
   const { config } = useConfig()
-  const locale = formattingLocale(i18n.language, siteCountryOf({ config }))
+  const locale = getFormattingLocale(i18n.language, getSiteCountry({ config }))
   const { collectionSlug, id } = useDocumentInfo()
   const contentLocale = useLocale()?.code
   const api = (path: `/${string}`) =>
@@ -135,7 +134,7 @@ export function NewsletterStatus({
   const status = useFormFields(
     ([fields]) => fields?._status?.value as string | undefined,
   )
-  // As the first-publish stamp decides: off, or the site only, mails nobody.
+  // As `firstPublishedAt` is set: off, or the web only, mails nobody.
   const mails = useFormFields(
     ([fields]) =>
       fields?.['newsletter.sendOnPublish']?.value !== false &&
@@ -151,11 +150,9 @@ export function NewsletterStatus({
   // The mail as the test sends it, shown in the panel.
   const [shown, setShown] = useState<null | string>(null)
 
-  // One action at a time on the document's issues: a scheduled one
-  // cancelled, a failed one resumed, who a send again would reach looked
-  // up, or the send again scheduled. What the server refused is said as it
-  // said it. The pending state is React's transition, as Payload's own
-  // plugins keep theirs: the panel asks its site for no query client.
+  // One action at a time on the document's issues; what the server refused
+  // is shown as it said it. The pending state is React's transition, as in
+  // Payload's own plugins, so the panel needs no query client from the app.
   const [busy, startActing] = useTransition()
   const [outcome, setOutcome] = useState<{
     failure?: unknown
@@ -235,7 +232,7 @@ export function NewsletterStatus({
   }
   const note =
     outcome && 'failure' in outcome
-      ? formError(outcome.failure, t(FAILED_KEYS[outcome.kind]))
+      ? getFormErrorMessage(outcome.failure, t(FAILED_KEYS[outcome.kind]))
       : (outcome?.note ?? null)
 
   if (!id || !collectionSlug) return null

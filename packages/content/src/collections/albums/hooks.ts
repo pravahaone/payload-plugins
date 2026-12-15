@@ -11,25 +11,25 @@ import {
   type Where,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { isPublished } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
 import type { Album, AlbumPhoto } from '../../types'
-import { albumPhotosSlugOf, albumsSlugOf } from './access'
+import { getAlbumPhotosSlug, getAlbumsSlug } from './access'
 
 /**
- * The wall an album puts on its photos: its own while it is published, and
- * none while it is not, which no reader outside the panel passes. Read
- * from the album's stored row, which a draft saved over a published album
- * leaves as it was.
+ * Returns the `access` value an album gives its photos: its own while it is
+ * published, and none while it is not, which no reader outside the panel
+ * passes. Read from the album's stored row, which a draft saved over a
+ * published album leaves as it was.
  */
-const liveAccessOf = async (
+const getPublishedAlbumAccess = async (
   req: PayloadRequest,
   album: number | string,
 ): Promise<null | string> => {
   const stored = (await req.payload.db.findOne({
-    collection: albumsSlugOf(req),
+    collection: getAlbumsSlug(req),
     req,
     where: { id: { equals: album } },
   })) as { _status?: unknown; access?: null | string } | null
@@ -37,16 +37,14 @@ const liveAccessOf = async (
 }
 
 /**
- * A photo carries its album's wall, copied at every save of the photo, so
- * that the file route decides on the photo alone.
+ * Copies the album's `access` value onto the photo at every save of the
+ * photo, so that the file route decides on the photo alone.
  */
-export const copyAlbumAccess: CollectionBeforeChangeHook<AlbumPhoto> = async ({
-  data,
-  originalDoc,
-  req,
-}) => {
-  const album = idOf(data.album) ?? idOf(originalDoc?.album)
-  data.albumAccess = album ? await liveAccessOf(req, album) : null
+export const syncAccessFromAlbum: CollectionBeforeChangeHook<
+  AlbumPhoto
+> = async ({ data, originalDoc, req }) => {
+  const album = getId(data.album) ?? getId(originalDoc?.album)
+  data.albumAccess = album ? await getPublishedAlbumAccess(req, album) : null
   return data
 }
 
@@ -55,11 +53,11 @@ export const copyAlbumAccess: CollectionBeforeChangeHook<AlbumPhoto> = async ({
  * of the album. Written through the database adapter, one column, since
  * the photos keep no versions and nothing else of them changes.
  */
-export const propagateAlbumAccess: CollectionAfterChangeHook<Album> = async ({
+export const syncAccessToPhotos: CollectionAfterChangeHook<Album> = async ({
   doc,
   req,
 }) => {
-  const wall = await liveAccessOf(req, doc.id)
+  const wall = await getPublishedAlbumAccess(req, doc.id)
   // Only the photos whose copy differs: a draft saved over a published
   // album changes nothing, and an album may hold hundreds of photos.
   const differs: Where =
@@ -72,7 +70,7 @@ export const propagateAlbumAccess: CollectionAfterChangeHook<Album> = async ({
           ],
         }
   await req.payload.db.updateMany({
-    collection: albumPhotosSlugOf(req),
+    collection: getAlbumPhotosSlug(req),
     data: { albumAccess: wall },
     req,
     returning: false,
@@ -85,7 +83,7 @@ export const propagateAlbumAccess: CollectionAfterChangeHook<Album> = async ({
  * Sets who reviewed the photo and when, whenever the review status
  * changes, and on a photo added already reviewed.
  */
-export const stampReview: CollectionBeforeChangeHook<AlbumPhoto> = ({
+export const setReviewer: CollectionBeforeChangeHook<AlbumPhoto> = ({
   data,
   originalDoc,
   req,
@@ -123,24 +121,25 @@ const widens = (before: unknown, after: unknown): boolean =>
  * published. The consent is kept with the review: who, when and the
  * sentence. A write no person makes (a job, a seed) is not checked.
  */
-export const publishShownPhoto: CollectionBeforeChangeHook<
+export const assertCanPublishPhoto: CollectionBeforeChangeHook<
   AlbumPhoto & { confirmConsent?: boolean }
 > = async ({ collection, data, originalDoc, req }) => {
   if (!req.user) return data
   const status = data.review?.status ?? originalDoc?.review?.status
   if (status !== 'approved') return data
-  const album = idOf(data.album) ?? idOf(originalDoc?.album)
+  const album = getId(data.album) ?? getId(originalDoc?.album)
   // Shown before only in this album: a move into another is a publish there.
   const wasShown =
     originalDoc?.review?.status === 'approved' &&
-    idOf(originalDoc.album) === album
+    getId(originalDoc.album) === album
   if (
     wasShown &&
     !widens(originalDoc?.access, data.access ?? originalDoc?.access)
   ) {
     return data
   }
-  if (!album || (await liveAccessOf(req, album)) === null) return data
+  if (!album || (await getPublishedAlbumAccess(req, album)) === null)
+    return data
   if (!hasAnyPermission(req, 'publishContent')) throw new Forbidden(req.t)
   if (data.confirmConsent !== true) {
     throw new ValidationError(
@@ -171,12 +170,12 @@ export const publishShownPhoto: CollectionBeforeChangeHook<
  * photo is a decision about that picture. Its photos are removed first,
  * one by one or together from the photos' list.
  */
-export const refuseRemovingFullAlbum: CollectionBeforeDeleteHook = async ({
+export const assertNoAlbumPhotos: CollectionBeforeDeleteHook = async ({
   id,
   req,
 }) => {
   const { totalDocs } = await req.payload.count({
-    collection: albumPhotosSlugOf(req),
+    collection: getAlbumPhotosSlug(req),
     overrideAccess: true,
     req,
     where: { album: { equals: id } },

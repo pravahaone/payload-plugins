@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { headingAnchors, headingText } from '@pravahaone/payload-content/lib'
+import {
+  createHeadingAnchors,
+  getHeadingText,
+} from '@pravahaone/payload-content/lib'
 
-import { richTextToXhtml } from '../src/epub/html'
+import { richTextToXhtml } from '../src/epub/rich-text-to-xhtml'
 import { extractHeadings } from '../src/lib/headings'
 import { body } from './fixtures'
 
@@ -37,7 +40,7 @@ const mixed = {
 
 describe('a heading’s text for its anchor', () => {
   it('gives the same anchor in the table of contents and the ePub', () => {
-    const anchor = headingAnchors()(headingText(mixed))
+    const anchor = createHeadingAnchors()(getHeadingText(mixed))
     expect(anchor).toBe('chapter-one-the-start')
     expect(extractHeadings(body(mixed))).toEqual([
       { id: anchor, level: 2, text: 'Chapter One: the Start' },

@@ -1,4 +1,4 @@
-import { shippedFor } from '@pravahaone/shared'
+import { getForLocale } from '@pravahaone/shared'
 
 /**
  * The plugin's page strings by locale, under the `store` namespace, for the
@@ -10,8 +10,8 @@ const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
   es: () => import('../messages/es.json', { with: { type: 'json' } }),
 }
 
-export const storeMessages = async (locale: string): Promise<object> =>
-  (await shippedFor(MESSAGES, locale)()).default
+export const getStoreMessages = async (locale: string): Promise<object> =>
+  (await getForLocale(MESSAGES, locale)()).default
 
 export type StoreMessages = typeof import('../messages/en.json', {
   with: { type: 'json' },

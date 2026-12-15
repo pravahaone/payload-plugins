@@ -1,15 +1,15 @@
 import type { Access, FieldAccess, Payload, PayloadRequest } from 'payload'
 
-/** A permission a site gives of the request's person, passed where Payload takes an `Access` too. */
+/** A permission an app gives, also passed as Payload's `Access`. */
 export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
 /**
  * Returns a permission's answer, refusing one that is not true or false:
- * a promise or a `Where` would read as yes. `where` names the module.
+ * a promise or a `Where` would read as yes. `where` names the plugin.
  */
-export const answered = (
+export const requirePermissionAnswer = (
   where: string,
   permission: string,
   answer: unknown,
@@ -22,14 +22,14 @@ export const answered = (
 }
 
 /**
- * Returns a module's checks over the permissions `accessOf` reads from the
- * request's own config: `hasAnyPermission`, and `can` and `canFieldLevel` for
+ * Returns a plugin's checks over the permissions `accessOf` reads from the
+ * request's config: `hasAnyPermission`, and `can` and `canFieldLevel` for
  * collection and field access, each true when any named permission is.
  *
  * @example
- * const { can, hasAnyPermission } = permissionChecks('store', (payload) => storeOptions(payload).access)
+ * createPermissionChecks('store', (payload) => getStoreOptions(payload).access)
  */
-export const permissionChecks = <Name extends string>(
+export const createPermissionChecks = <Name extends string>(
   plugin: string,
   accessOf: (payload: Payload) => Readonly<Record<Name, Permission>>,
 ) => {
@@ -39,7 +39,7 @@ export const permissionChecks = <Name extends string>(
   ): boolean => {
     const access = accessOf(req.payload)
     return permissions.some((name) =>
-      answered(plugin, `\`${name}\``, access[name]({ req })),
+      requirePermissionAnswer(plugin, `\`${name}\``, access[name]({ req })),
     )
   }
   return {

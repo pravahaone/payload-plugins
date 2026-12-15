@@ -4,46 +4,25 @@ import { readJsonBody, withTransaction } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
 import {
-  heldRecordFields,
-  repointRecords,
+  getHeldRecordFields,
+  reassignRecords,
 } from '../../account/records-registry'
 
 // server-strings: staff — an admin reassigns records from the admin panel
 
 /**
- * `POST /api/users/:id/reassign-records`: moves every record a profile owns
- * (across every collection the records registry tracks) to a different,
- * live profile.
- *
- * This is the staff resolution for the "regret" scenario: a member closes
- * their account, later signs up again with a different address, and now has
- * two profiles for one human, one of them holding the history. The identity
- * model rejects destructive row-collapsing merges in favor of
- * non-destructive association plus staff-mediated reassignment of individual
- * records; this endpoint is that reassignment tool.
- *
- * Not a merge. The two profile rows are untouched: neither is deleted,
- * renamed, or given the other's identity fields. Only the records a person
- * holds (`heldRecordFields`) are repointed from the FROM profile to the TO
- * profile, collection by collection. The account's own journal, staff
- * notes and second factor stay where they are. Reassignment grants nothing
- * and collapses nothing.
- *
- * Derived from the same registry `hasAnyProfileRecords` uses, so the two
- * cannot drift as collections are added: a collection this scans is exactly
- * one whose records the reclaim refusal gate treats as "this profile has
- * something to lose", and this endpoint is the tool that clears that gate.
+ * The `POST /api/users/:id/reassign-records` endpoint, which moves every record
+ * a profile holds (`getHeldRecordFields`) to another, live profile: for a
+ * member who closed their account and signed up again with another address. It
+ * is not a merge: neither profile row changes, and the account's own journal,
+ * staff notes and second factor stay where they are. It reads the registry
+ * `hasAnyProfileRecords` reads, so once it has run, nothing keeps the closed
+ * profile's added addresses from being released.
  *
  * One transaction: a failure at any collection, or at the journal, keeps
- * nothing moved, and the answer names the step that failed.
- *
- * `reason` is required and logged, as for any staff action that overrides an
- * ordinary boundary. It is written into a `user-journal` entry on both
- * profiles (the FROM profile records what left and why, the TO profile what
- * arrived and why), so either profile's history explains the change alone.
- *
- * There is no admin UI for this endpoint; call it directly until a
- * staff-facing panel exists.
+ * nothing moved, and the answer names the step that failed. `reason` is
+ * required, and written into a journal entry on both profiles, so either
+ * profile's history explains the change.
  */
 export const reassignRecordsEndpoint: Endpoint = {
   method: 'post',
@@ -117,7 +96,7 @@ export const reassignRecordsEndpoint: Endpoint = {
 
         step = 'scanning the records registry'
 
-        const fields = heldRecordFields(payload).filter(
+        const fields = getHeldRecordFields(payload).filter(
           ({ collection }) =>
             !requestedCollections || requestedCollections.includes(collection),
         )
@@ -131,7 +110,7 @@ export const reassignRecordsEndpoint: Endpoint = {
         for (const record of fields) {
           const { collection, field } = record
           step = `reassigning ${collection}.${field}`
-          const count = await repointRecords(
+          const count = await reassignRecords(
             payload,
             record,
             String(fromId),

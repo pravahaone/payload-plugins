@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { flattenAllFields, type Field, type Payload } from 'payload'
 
-import { heldRecordFields, profileRecordCounts } from '../src/account'
+import { getHeldRecordFields, countProfileRecords } from '../src/account'
 import {
   hasAnyProfileRecords,
-  repointRecords,
-  userRecordFields,
+  reassignRecords,
+  getUserRecordFields,
 } from '../src/account/records-registry'
 
 /**
@@ -84,7 +84,7 @@ describe('the records registry', () => {
   it('moves everything that points at a person, the incidental rows included', () => {
     const { payload } = makePayload({})
 
-    expect(keys(userRecordFields(payload))).toEqual([
+    expect(keys(getUserRecordFields(payload))).toEqual([
       'user-journal.user',
       'user-notes.user',
       'twoFactors.user',
@@ -115,7 +115,7 @@ describe('the records registry', () => {
       },
     } as unknown as Payload
 
-    expect(userRecordFields(payload)).toEqual([
+    expect(getUserRecordFields(payload)).toEqual([
       { collection: 'bookings', field: 'customer' },
       { collection: 'bookings', exportWith, field: 'party.account' },
     ])
@@ -124,14 +124,14 @@ describe('the records registry', () => {
   it('leaves out the authorship stamps, which say who wrote a document', () => {
     const { payload } = makePayload({})
 
-    expect(keys(userRecordFields(payload))).not.toContain('pages.createdBy')
-    expect(keys(userRecordFields(payload))).not.toContain('pages.updatedBy')
+    expect(keys(getUserRecordFields(payload))).not.toContain('pages.createdBy')
+    expect(keys(getUserRecordFields(payload))).not.toContain('pages.updatedBy')
   })
 
   it('counts as held what is not named incidental, a collection profile has never heard of included', () => {
     const { payload } = makePayload({})
 
-    expect(keys(heldRecordFields(payload))).toEqual([
+    expect(keys(getHeldRecordFields(payload))).toEqual([
       'user-documents.owner',
       'memberships.member',
       'tasks.createdBy',
@@ -146,7 +146,7 @@ describe('the records registry', () => {
     })
 
     expect(await hasAnyProfileRecords(payload, 7)).toBe(false)
-    expect(await profileRecordCounts(payload, 7)).toEqual([])
+    expect(await countProfileRecords(payload, 7)).toEqual([])
     // It does not ask after them at all.
     expect(count.mock.calls.map(([query]) => query.collection).sort()).toEqual([
       'memberships',
@@ -171,7 +171,7 @@ describe('the records registry', () => {
       },
     } as unknown as Payload
 
-    expect(() => userRecordFields(payload)).toThrow(/notes\.about/)
+    expect(() => getUserRecordFields(payload)).toThrow(/notes\.about/)
   })
 
   it('finds what a person holds, with the words its module registered', async () => {
@@ -182,7 +182,7 @@ describe('the records registry', () => {
     })
 
     expect(await hasAnyProfileRecords(payload, 7)).toBe(true)
-    expect(await profileRecordCounts(payload, 7)).toEqual([
+    expect(await countProfileRecords(payload, 7)).toEqual([
       {
         collection: 'user-documents',
         count: 3,
@@ -235,7 +235,7 @@ describe('a relationship to a person inside a group, an array, a tab or a block'
   } as unknown as Payload
 
   it('is found by its path, and its marker is read where it is', () => {
-    expect(keys(userRecordFields(nested))).toEqual([
+    expect(keys(getUserRecordFields(nested))).toEqual([
       'bookings.payment.entries.payer',
       'bookings.host',
       'bookings.party.guest',
@@ -258,7 +258,7 @@ describe('a relationship to a person inside a group, an array, a tab or a block'
     const payload = { find, update } as unknown as Payload
 
     expect(
-      await repointRecords(
+      await reassignRecords(
         payload,
         { collection: 'bookings', field: 'payment.entries.payer' },
         7,
@@ -294,7 +294,7 @@ describe('a relationship that holds several people', () => {
     const payload = { find, update } as unknown as Payload
 
     expect(
-      await repointRecords(
+      await reassignRecords(
         payload,
         { collection: 'posts', field: 'authors', hasMany: true },
         7,
@@ -312,7 +312,7 @@ describe('a relationship that holds several people', () => {
     const update = vi.fn(() => Promise.resolve({}))
     const payload = { find, update } as unknown as Payload
 
-    await repointRecords(
+    await reassignRecords(
       payload,
       { collection: 'posts', field: 'authors', hasMany: true },
       7,

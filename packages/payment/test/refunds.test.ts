@@ -21,7 +21,7 @@ let asked: string[]
 /** What the module was asked to tell its people of a dispute. */
 let told: string[]
 /** What the module was last told a dispute and its payment were. */
-let toldOf: unknown
+let getTold: unknown
 let rows: Row[]
 /** Whether the module that marks its own holds the record as disputed. */
 let disputed: boolean
@@ -52,7 +52,7 @@ const request = (): PayloadRequest => {
     custom: {},
   } as unknown as Config
   registerRefunds(config, {
-    find: async ({ paymentId }) => of(paymentId, 'gifts'),
+    find: async ({ paymentId }) => of(paymentId, 'donations'),
     markDisputed: async ({ amount, reason, record }) => {
       disputed = true
       asked.push(`disputed ${record.doc} ${amount} ${reason}`)
@@ -63,7 +63,7 @@ const request = (): PayloadRequest => {
     markRefunded: async ({ record }) => {
       asked.push(`refunded ${record.doc}`)
     },
-    owner: 'test.gifts',
+    owner: 'test.donations',
     tellOfDispute: async ({
       dispute,
       inbox,
@@ -73,7 +73,7 @@ const request = (): PayloadRequest => {
       step,
     }) => {
       told.push(`${step} ${record.doc} ${dispute.id} row ${inbox}`)
-      toldOf = { dispute, paymentId, processor }
+      getTold = { dispute, paymentId, processor }
     },
     unmarkDisputed: async ({ record }) => {
       disputed = false
@@ -144,7 +144,7 @@ const deliver = (
   })
 
 /** A charge's refunds as Stripe lists them. */
-const listOf = (...refunds: [amount: number, status?: string][]) => ({
+const getList = (...refunds: [amount: number, status?: string][]) => ({
   data: refunds.map(([amount, status = 'succeeded']) => ({ amount, status })),
   has_more: false,
 })
@@ -159,7 +159,7 @@ const charge = ({ amount_refunded = 2500, ...fields }) => ({
   payment_intent: 'pi_test',
   payment_method_details: { type: 'card' },
   refunded: true,
-  refunds: listOf([amount_refunded]),
+  refunds: getList([amount_refunded]),
   ...fields,
 })
 
@@ -185,11 +185,11 @@ const dispute = (status: string, fields: Record<string, unknown> = {}) => ({
   ...fields,
 })
 
-const gift = (doc: string, amount = 2500): RefundableRecord => ({
+const donation = (doc: string, amount = 2500): RefundableRecord => ({
   amount,
-  collection: 'gifts',
+  collection: 'donations',
   doc,
-  label: `Gift ${doc}`,
+  label: `Donation ${doc}`,
 })
 const booking = (doc: string, amount: number): RefundableRecord => ({
   amount,
@@ -202,7 +202,7 @@ beforeEach(() => {
   held.clear()
   asked = []
   told = []
-  toldOf = undefined
+  getTold = undefined
   rows = []
   disputed = false
   now = undefined
@@ -236,14 +236,14 @@ describe('the refund and dispute route', () => {
   })
 
   it('gives a part refunded to the module that keeps count, with what Stripe holds as gone back, and raises it saying so', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     const part = charge({ amount_refunded: 1000, refunded: false })
     await deliver('charge.refunded', part, { amount_refunded: 0 })
     await deliver('charge.refunded', part, { amount_refunded: 0 })
     expect(asked).toEqual(['part g1 1000', 'part g1 1000'])
     expect(rows).toHaveLength(1)
     expect(rows[0]!.memo).toMatch(
-      /\$10\.00 of a payment of \$25\.00 .* recorded on: Gift g1\. Set/,
+      /\$10\.00 of a payment of \$25\.00 .* recorded on: Donation g1\. Set/,
     )
 
     await deliver(
@@ -259,7 +259,7 @@ describe('the refund and dispute route', () => {
   })
 
   it('leaves a part alone where the record is not the whole payment, or its module keeps no count', async () => {
-    held.set('pi_test', [gift('g1', 2000)])
+    held.set('pi_test', [donation('g1', 2000)])
     held.set('pi_stay', [booking('b1', 2500)])
     await deliver(
       'charge.refunded',
@@ -282,8 +282,8 @@ describe('the refund and dispute route', () => {
   })
 
   it('counts a failed refund no more, whether or not Stripe took it out of the charge’s own count, and raises the failure once', async () => {
-    held.set('pi_test', [gift('g1')])
-    const refunds = listOf([1700], [800, 'failed'])
+    held.set('pi_test', [donation('g1')])
+    const refunds = getList([1700], [800, 'failed'])
     for (const counted of [1700, 2500]) {
       now = charge({
         amount_refunded: counted,
@@ -295,17 +295,17 @@ describe('the refund and dispute route', () => {
     expect(asked).toEqual(['part g1 1700', 'part g1 1700'])
     expect(rows).toHaveLength(1)
     expect(rows[0]!.memo).toMatch(
-      /\$8\.00 failed \(expired_or_canceled_card\).*no longer counts as gone back on: Gift g1\./,
+      /\$8\.00 failed \(expired_or_canceled_card\).*no longer counts as gone back on: Donation g1\./,
     )
   })
 
   it('marks by the charge as Stripe holds it when a refund’s event comes again after the refund failed or was cancelled', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.refunded', charge({}))
     now = charge({
       amount_refunded: 0,
       refunded: false,
-      refunds: listOf([1500, 'failed'], [1000, 'canceled']),
+      refunds: getList([1500, 'failed'], [1000, 'canceled']),
     })
     await deliver('charge.refunded', charge({}))
     expect(asked).toEqual(['refunded g1', 'part g1 0'])
@@ -313,8 +313,8 @@ describe('the refund and dispute route', () => {
   })
 
   it('marks the whole by a later refund when a part’s event is handled after it', async () => {
-    held.set('pi_test', [gift('g1')])
-    now = charge({ refunds: listOf([1000], [1500]) })
+    held.set('pi_test', [donation('g1')])
+    now = charge({ refunds: getList([1000], [1500]) })
     await deliver(
       'charge.refunded',
       charge({ amount_refunded: 1000, refunded: false }),
@@ -324,21 +324,21 @@ describe('the refund and dispute route', () => {
   })
 
   it('counts every refund of a charge refunded in more parts than it lists', async () => {
-    held.set('pi_test', [gift('g1')])
-    all = [...listOf([100], [100, 'failed'], [300]).data]
+    held.set('pi_test', [donation('g1')])
+    all = [...getList([100], [100, 'failed'], [300]).data]
     await deliver(
       'charge.refunded',
       charge({
         amount_refunded: 400,
         refunded: false,
-        refunds: { ...listOf([300]), has_more: true },
+        refunds: { ...getList([300]), has_more: true },
       }),
     )
     expect(asked).toEqual(['part g1 400'])
   })
 
   it('throws where Stripe cannot be read, with nothing asked, raised or told, so that the event comes again', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     unreachable = true
     for (const [type, object] of [
       ['charge.refunded', charge({})],
@@ -354,7 +354,7 @@ describe('the refund and dispute route', () => {
   })
 
   it('raises an inquiry saying no money was taken, and marks nothing', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.dispute.created', dispute('warning_needs_response'))
     await deliver('charge.dispute.closed', dispute('warning_closed'))
     expect(asked).toEqual([])
@@ -364,7 +364,7 @@ describe('the refund and dispute route', () => {
   })
 
   it('marks a dispute once its money is taken, and raises it once', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.dispute.created', dispute('needs_response'))
     await deliver('charge.dispute.funds_withdrawn', dispute('needs_response'))
     expect(asked).toEqual([
@@ -373,7 +373,7 @@ describe('the refund and dispute route', () => {
     ])
     expect(rows.map((row) => row.sourceKey)).toEqual(['dp_test:created'])
     expect(rows[0]!.memo).toMatch(
-      /disputed \$25\.00 of a payment \(product not received\).*by October 11, 2026 at 4:00\sPM UTC\..*Marked disputed.*: Gift g1\. Set/,
+      /disputed \$25\.00 of a payment \(product not received\).*by October 11, 2026 at 4:00\sPM UTC\..*Marked disputed.*: Donation g1\. Set/,
     )
   })
 
@@ -381,7 +381,7 @@ describe('the refund and dispute route', () => {
     // 03:00 UTC on 21 December is 9 PM on 20 December in Chicago: staff
     // who answer on the morning of the 21st have missed it.
     zone = 'America/Chicago'
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     const due = { evidence_details: { due_by: 1797822000 } }
     await deliver(
       'charge.dispute.created',
@@ -403,7 +403,7 @@ describe('the refund and dispute route', () => {
   })
 
   it('raises an inquiry again when its money is taken after all, and says so of another amount', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.dispute.created', dispute('warning_needs_response'))
     await deliver(
       'charge.dispute.funds_withdrawn',
@@ -418,7 +418,7 @@ describe('the refund and dispute route', () => {
   })
 
   it('takes the mark back when the dispute is won, by either event, and raises it once', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.dispute.created', dispute('needs_response'))
     await deliver('charge.dispute.closed', dispute('won'))
     await deliver('charge.dispute.funds_reinstated', dispute('won'))
@@ -431,7 +431,7 @@ describe('the refund and dispute route', () => {
   })
 
   it('keeps a lost dispute marked, though the part already refunded is reinstated', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.dispute.closed', dispute('lost'))
     await deliver('charge.dispute.funds_reinstated', dispute('lost'))
     expect(asked).toEqual([
@@ -448,12 +448,12 @@ describe('the refund and dispute route', () => {
   })
 
   it('has the module tell of a dispute opened, won or lost, once for each row it raises', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.dispute.created', dispute('needs_response'))
     await deliver('charge.dispute.created', dispute('needs_response'))
     await deliver('charge.dispute.funds_withdrawn', dispute('needs_response'))
     expect(told).toEqual(['created g1 dp_test row 1'])
-    expect(toldOf).toEqual({
+    expect(getTold).toEqual({
       dispute: {
         amount: 2500,
         currency: 'usd',
@@ -508,7 +508,7 @@ describe('the refund and dispute route', () => {
       },
     ]) {
       for (const order of orders([...events])) {
-        held.set('pi_test', [gift('g1')])
+        held.set('pi_test', [donation('g1')])
         rows = []
         told = []
         disputed = !stays
@@ -524,7 +524,7 @@ describe('the refund and dispute route', () => {
   })
 
   it('leaves a dispute that was won unmarked when its opening is handled after, and one won late', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.dispute.closed', dispute('lost'))
     expect(disputed).toBe(true)
     now = dispute('won')
@@ -541,7 +541,7 @@ describe('the refund and dispute route', () => {
   })
 
   it('asks nobody to tell of an inquiry', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.dispute.created', dispute('warning_needs_response'))
     await deliver('charge.dispute.closed', dispute('warning_closed'))
     expect(told).toEqual([])
@@ -550,9 +550,9 @@ describe('the refund and dispute route', () => {
 
 describe('a payment two records shared', () => {
   const shared = () =>
-    held.set('pi_test', [booking('b1', 2000), gift('g1', 500)])
+    held.set('pi_test', [booking('b1', 2000), donation('g1', 500)])
 
-  it('has its gift marked by a dispute and unmarked by its win, the booking left to a person, and says so', async () => {
+  it('has its donation marked by a dispute and unmarked by its win, the booking left to a person, and says so', async () => {
     shared()
     await deliver('charge.dispute.created', dispute('needs_response'))
     expect(asked).toEqual(['disputed g1 2500 product_not_received'])
@@ -561,10 +561,14 @@ describe('a payment two records shared', () => {
     expect(asked.at(-1)).toBe('undisputed g1')
     expect(rows.map((row) => row.memo)).toEqual([
       expect.stringMatching(
-        /Marked disputed.*: Gift g1\. Nothing else was changed here: decide what stands of the rest\. Set/,
+        /Marked disputed.*: Donation g1\. Nothing else was changed here: decide what stands of the rest\. Set/,
       ),
-      expect.stringMatching(/Still marked disputed.*: Gift g1\. Nothing else/),
-      expect.stringMatching(/Not marked disputed.*: Gift g1\. Nothing else/),
+      expect.stringMatching(
+        /Still marked disputed.*: Donation g1\. Nothing else/,
+      ),
+      expect.stringMatching(
+        /Not marked disputed.*: Donation g1\. Nothing else/,
+      ),
     ])
     expect(told).toEqual([
       'created g1 dp_test row 1',
@@ -573,14 +577,14 @@ describe('a payment two records shared', () => {
     ])
   })
 
-  it('has its gift marked refunded by the whole of it refunded, and raises it for the booking', async () => {
+  it('has its donation marked refunded by the whole of it refunded, and raises it for the booking', async () => {
     shared()
     await deliver('charge.refunded', charge({}))
     await deliver('charge.refunded', charge({}))
     expect(asked).toEqual(['refunded g1', 'refunded g1'])
     expect(rows).toHaveLength(1)
     expect(rows[0]!.memo).toMatch(
-      /whole payment of \$25\.00 .* recorded on: Gift g1\. Nothing else was changed here/,
+      /whole payment of \$25\.00 .* recorded on: Donation g1\. Nothing else was changed here/,
     )
   })
 
@@ -590,7 +594,7 @@ describe('a payment two records shared', () => {
       'charge.refunded',
       charge({ amount_refunded: 500, refunded: false }),
     )
-    now = charge({ refunds: listOf([300], [200, 'failed']) })
+    now = charge({ refunds: getList([300], [200, 'failed']) })
     await deliver('refund.failed', failed(200))
     expect(asked).toEqual([])
     expect(rows.map((row) => row.memo)).toEqual([
@@ -599,19 +603,19 @@ describe('a payment two records shared', () => {
     ])
   })
 
-  it('has its gift count nothing as gone back once every refund of it failed', async () => {
+  it('has its donation count nothing as gone back once every refund of it failed', async () => {
     shared()
     await deliver('charge.refunded', charge({}))
-    now = charge({ refunds: listOf([2500, 'failed']) })
+    now = charge({ refunds: getList([2500, 'failed']) })
     await deliver('refund.failed', failed(2500))
     expect(asked).toEqual(['refunded g1', 'part g1 0'])
     expect(rows[1]!.memo).toMatch(
-      /no longer counts as gone back on: Gift g1\. Nothing else/,
+      /no longer counts as gone back on: Donation g1\. Nothing else/,
     )
   })
 
   it('marks each of two records that mark their own once, by its own share, and raises nothing for the whole', async () => {
-    held.set('pi_test', [gift('g1', 1000), gift('g2', 1500)])
+    held.set('pi_test', [donation('g1', 1000), donation('g2', 1500)])
     await deliver(
       'charge.refunded',
       charge({ amount_refunded: 1000, refunded: false }),
@@ -623,7 +627,7 @@ describe('a payment two records shared', () => {
   })
 
   it('is left alone by a refund where its records are not the whole of it', async () => {
-    held.set('pi_test', [booking('b1', 1000), gift('g1', 500)])
+    held.set('pi_test', [booking('b1', 1000), donation('g1', 500)])
     await deliver('charge.refunded', charge({}))
     expect(asked).toEqual([])
     expect(rows[0]!.memo).toMatch(/Nothing was changed here/)
@@ -633,7 +637,12 @@ describe('a payment two records shared', () => {
     placed = [
       {
         allocations: [
-          { amount: 2500, collection: 'gifts', doc: 'g9', target: 'test.desk' },
+          {
+            amount: 2500,
+            collection: 'donations',
+            doc: 'g9',
+            target: 'test.desk',
+          },
         ],
         reference: 'pi_test',
       },

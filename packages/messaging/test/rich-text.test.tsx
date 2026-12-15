@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { EDITORIAL_THEME } from '../emails/editorial-theme'
 import { SAMPLE_ISSUE } from '../emails/sample-issue'
 import {
-  emailTheme,
+  resolveEmailTheme,
   isRichTextValue,
   renderEmail,
   RichText,
-  unrenderedBlockTypes,
+  getUnrenderedBlockTypes,
 } from '../src/email'
 
 const site = {
@@ -15,7 +15,7 @@ const site = {
   name: 'Example Organization',
   url: 'https://example.org',
 }
-const theme = emailTheme(EDITORIAL_THEME)
+const theme = resolveEmailTheme(EDITORIAL_THEME)
 
 const renderContent = (content: unknown) =>
   renderEmail(<RichText content={content} site={site} theme={theme} />)
@@ -195,11 +195,11 @@ describe('rich text for mail', () => {
   it('leaves a block with no renderer out, and names it for the sender', async () => {
     const { html } = await renderContent(SAMPLE_ISSUE)
     expect(html).not.toContain('A block the site renders')
-    expect(unrenderedBlockTypes(SAMPLE_ISSUE)).toEqual(['banner'])
-    expect(unrenderedBlockTypes(SAMPLE_ISSUE, { banner: () => null })).toEqual(
-      [],
-    )
-    expect(unrenderedBlockTypes(null)).toEqual([])
+    expect(getUnrenderedBlockTypes(SAMPLE_ISSUE)).toEqual(['banner'])
+    expect(
+      getUnrenderedBlockTypes(SAMPLE_ISSUE, { banner: () => null }),
+    ).toEqual([])
+    expect(getUnrenderedBlockTypes(null)).toEqual([])
   })
 
   it('renders a block through the renderer a module supplies', async () => {

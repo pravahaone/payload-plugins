@@ -10,7 +10,7 @@ import {
 
 export type { CollectionOverride } from '@pravahaone/shared/payload'
 
-import { currencyCodeOf } from '@pravahaone/payload-payment/lib'
+import { resolveCurrencyCode } from '@pravahaone/payload-payment/lib'
 import type { LocalizedLabel } from '@pravahaone/shared'
 
 import {
@@ -55,46 +55,65 @@ export type DonationAccess = {
 }
 
 /**
- * Who issues the receipts in a site without the location plugin: a legal entity's particulars, as that plugin's
- * `legal-entities` keeps them. With it, a donation's receipt is issued by
- * its location's entity, and this is refused at boot.
+ * The legal entity that issues receipts in an app without the location
+ * plugin, with the fields of the location plugin's `legal-entities`. Where
+ * the app has the location plugin, a receipt is issued by the legal entity of
+ * the donation's location, and this option is refused at start-up.
  */
 export type DonationIssuer = {
-  /** Goods or services given in return; none, for a 501(c)(3), its sentence. */
+  /**
+   * What the receipt says of goods or services given in return. Left out, a
+   * `'us-501c3'` issuer prints the plugin's sentence.
+   */
   acknowledgment?: string
   taxId?: string
   legalName: string
   mailingAddress?: {
-    city?: string
     country?: string
     extendedAddress?: string
+    locality?: string
     postalCode?: string
-    state?: string
+    region?: string
     streetAddress?: string
   }
   religiousBenefitsOnly?: boolean
   signatoryName?: string
   signatoryTitle?: string
-  /** The signature a letter's stamp carries: an image file on disk, by its absolute path (`path.resolve(dirname, …)`). */
+  /**
+   * The absolute path of the signature image a letter's stamp carries, such
+   * as `path.resolve(dirname, 'signature.png')`.
+   */
   signature?: string
-  /** Its tax status in its words; none, for a 501(c)(3), the plugin's. */
+  /**
+   * The issuer's tax status in its own words. Left out, a `'us-501c3'`
+   * issuer prints the plugin's sentence.
+   */
   taxStatement?: string
   taxStatus?: 'other' | 'us-501c3'
 }
 
 /**
- * The plugin's options, set by the site and never read from the environment. The processor is `@pravahaone/payload-payment`'s, which it requires.
+ * The donation plugin's options, set in the app's config; none is read from
+ * the environment. The plugin needs the payment plugin, which holds the card
+ * processor.
  */
 export type DonationOptions = {
-  /** Who does the ledger's work; a donor reads their own rows whatever it says. */
+  /**
+   * The permissions for staff work. A donor reads their own donations
+   * whatever they answer.
+   */
   access: DonationAccess
-  /** The account page listing a member's donations. Default `/account/donations`. */
+  /**
+   * The path of the account page that lists a member's donations.
+   * @default '/account/donations'
+   */
   accountPath?: string
   captcha?: {
     /**
-     * The site's captcha check on a visitor's checkout before it is opened:
-     * the token the page sent and the action it was minted for, which
-     * refuses with `ok: false`. None leaves the form unchecked.
+     * The app's captcha check on a signed-out visitor's checkout, before the
+     * checkout is opened. It takes the token the page sent and the action the
+     * token was issued for (`'give'`), and refuses with `ok: false`. Without
+     * it, no checkout is checked.
      */
     verify?: (
       token: null | string,
@@ -102,10 +121,10 @@ export type DonationOptions = {
     ) => Promise<{ ok: boolean; reason?: string }>
   }
   /**
-   * An ISO 4217 code, in either case: what the donate form asks in, a new
-   * row's default, and what a charge is read in where Stripe names no
+   * The ISO 4217 code, in either case, that the donate form asks in, a new
+   * donation takes by default, and a charge is read in when Stripe names no
    * currency. A charge in another currency is recorded in that currency.
-   * Default `usd`.
+   * @default 'usd'
    */
   currency?: string
   /**
@@ -118,12 +137,12 @@ export type DonationOptions = {
   /** The annual letter and the receipt PDF. */
   letter?: {
     /**
-     * The site's SVG logo on disk, rasterized for the letterhead. Default
-     * `public/logo-light.svg` under the working directory.
+     * The path of the app's SVG logo, rasterized for the letterhead.
+     * @default `public/logo-light.svg` under the working directory
      */
     logo?: string
     /**
-     * The site's own typefaces, for a name or an address the built-in
+     * The app's own typefaces, for a name or an address the built-in
      * Helvetica cannot draw (it has Latin-1 only): each a family and the URL
      * of its TTF or WOFF file, which the donor's browser fetches. The letter
      * draws each character in the first family that has it, then Helvetica.
@@ -131,9 +150,17 @@ export type DonationOptions = {
      */
     fonts?: { family: string; src: string }[]
   }
-  /** Who is told, by address, of a payment that failed or was disputed: a gift's after its checkout (a bank debit returned), to see to its line in the payments inbox, a recurring donation's charge, on its invoice's first attempt, and a gift's dispute by the donor's bank, when it opens and when it settles. Required: a site that wants nobody told answers an empty list. */
-  notify: { failedPayments: Recipients }
-  /** The plugin's collections as the site would have them, slug aside. */
+  /** Who the plugin emails about payments. */
+  notify: {
+    /**
+     * Who is emailed when a payment fails or is disputed: a one-time
+     * donation's bank debit that fails after checkout, a recurring donation's
+     * charge that fails on its invoice's first attempt, and a dispute when it
+     * opens and when it closes. Required; return an empty list to tell nobody.
+     */
+    failedPayments: Recipients
+  }
+  /** A change to each of the plugin's collections; the slug stays. */
   overrides?: {
     donations?: CollectionOverride
     recurringDonations?: CollectionOverride
@@ -141,50 +168,66 @@ export type DonationOptions = {
   /**
    * A location's own PayPal link, shown on the donate page in place of the
    * PayPal row's link of the payment plugin's `waysToPay` when a donor
-   * donates to that location. The location is named by its slug, since a config
-   * cannot hold a document's id; a slug no location has is logged once,
-   * when the list is first read, and its row is skipped. Only where the
-   * site has the location plugin.
+   * donates to that location. The location is named by its slug, since a
+   * config cannot hold a document's id; a slug no location has is logged
+   * once, when the list is first read, and its row is skipped. Refused at
+   * start-up where the app has no location plugin.
    * @default []
    */
   paypalByLocation?: PaypalByLocationRow[]
   /**
-   * The amounts the donate page offers to choose from, in whole units of
-   * `currency` (`[500, 1000]` is ₹500 and ₹1,000). Default
-   * `[25, 50, 100, 250]`, which suits few currencies: set them for the
-   * site's own, at or above Stripe's least charge in it.
+   * The amounts the donate page offers, in whole units of `currency`
+   * (`[500, 1000]` is ₹500 and ₹1,000). Set them for the app's currency, at
+   * or above Stripe's least charge in it; the default suits few currencies.
+   * @default [25, 50, 100, 250]
    */
   presetAmounts?: number[]
   /**
-   * The processor's fee a donor donating by card or bank account may add to
-   * their donation, in a box the donate page shows unticked. What they add is
-   * part of the donation and of its receipt. `false` does not offer it.
-   * Each rate left out is Stripe's standard one: `percent` 2.9 (of the whole
-   * charge, from 0 to 20), `fixed` 30 (added to each charge, a whole amount
-   * in the smallest unit of `currency`) and `recurringPercent` 0.7 (Stripe
-   * Billing's, added to a monthly charge, from 0 to 20). Give the rates your
-   * Stripe account shows, such as its nonprofit rate once it is granted.
+   * The processor's fee a donor may add to their donation, in a box the
+   * donate page shows unticked; `false` does not offer it. What they add is
+   * part of the donation and of its receipt. Give the rates your Stripe
+   * account shows, such as its nonprofit rate once it is granted. A value
+   * out of range stops the app at start-up.
+   *
    * The fee covers these rates only: a card that costs more, such as one
    * issued in another country, leaves the difference with the organization.
    */
   processingFee?:
     | false
-    | { fixed?: number; percent?: number; recurringPercent?: number }
-  /** Who issues the receipts where the site has no location plugin. */
+    | {
+        /**
+         * The amount added to each charge, a whole number in the smallest
+         * unit of `currency`.
+         * @default 30
+         */
+        fixed?: number
+        /**
+         * The percentage of the whole charge, from 0 to 20.
+         * @default 2.9
+         */
+        percent?: number
+        /**
+         * The percentage Stripe Billing adds to a monthly charge, from 0 to 20.
+         * @default 0.7
+         */
+        recurringPercent?: number
+      }
+  /** Who issues the receipts where the app has no location plugin. */
   receipt?: { issuer?: DonationIssuer }
-  /** The site's auth collection, whose accounts donate and enter rows. */
-  slugs?: { users?: CollectionSlug }
+  /** The app's collections the plugin links to. */
+  slugMap?: {
+    /**
+     * The auth collection whose accounts donate and enter donations.
+     * @default 'users'
+     */
+    users?: CollectionSlug
+  }
   /**
    * The ways to donate that are not ways to pay, shown on the donate page
-   * after the payment plugin's `waysToPay` that are offered for donations:
-   * `employer-matching` (`name`, `link`), `giving-platform` (`name` and
-   * `link`, both required: the platform's name, for example Benevity or
-   * PayPal Giving Fund), `securities` and `bequest` (`contact`), and
-   * `donor-advised-fund` (the sponsor's `name` and a `link`, both optional;
-   * the donor is told the legal entity's name and tax ID). Every row may
-   * carry a `note`, a string or a record by locale. Where a donation is
-   * sent is changed by a deploy and seen in review, never typed into the
-   * panel. Each row is checked at start-up.
+   * after the payment plugin's `waysToPay` that are offered for donations.
+   * Each row is a {@link WayToDonateRow}, checked at start-up. They are
+   * options, not admin settings, so that a change to where a donation goes
+   * is a deploy and is seen in review.
    * @default []
    */
   waysToDonate?: WayToDonateRow[]
@@ -208,13 +251,16 @@ export type ResolvedDonationOptions = {
   overrides: NonNullable<DonationOptions['overrides']>
   /** `paypalByLocation`, each row checked. */
   paypalByLocation: readonly PaypalByLocationRow[]
-  /** Whether the site has the location plugin's `locations`, which a donation is then for. */
+  /**
+   * Whether the app has the location plugin's `locations`; a donation is
+   * then for a location.
+   */
   places: boolean
   /** The donate page's amounts, in whole units of `currency`. */
   presetAmounts: number[]
   /** The rates a donor may cover the fee at; `null` where it is not offered. */
   processingFee: null | ProcessingFeeRates
-  slugs: { users: CollectionSlug }
+  slugMap: { users: CollectionSlug }
   /** `waysToDonate`, each row checked. */
   waysToDonate: readonly WayToDonateRow[]
   /** `waysToDonateIntroduction`, or none. */
@@ -227,7 +273,7 @@ export const DEFAULT_ACCOUNT_PATH = '/account/donations'
 /** The donate page's default amounts, in whole units of the currency. */
 const DEFAULT_PRESET_AMOUNTS = [25, 50, 100, 250]
 
-const presetAmountsOf = (amounts: number[] | undefined): number[] => {
+const resolvePresetAmounts = (amounts: number[] | undefined): number[] => {
   if (amounts === undefined) return DEFAULT_PRESET_AMOUNTS
   if (
     amounts.length === 0 ||
@@ -240,8 +286,11 @@ const presetAmountsOf = (amounts: number[] | undefined): number[] => {
   return amounts
 }
 
-/** A rate in percent, its default where left out; outside 0 to 20 stops the boot. */
-const percentOf = (
+/**
+ * Returns a fee percentage, or its default where it is left out; throws
+ * outside 0 to 20.
+ */
+const resolvePercent = (
   name: 'percent' | 'recurringPercent',
   value: number | undefined,
 ): number => {
@@ -254,9 +303,8 @@ const percentOf = (
   return value
 }
 
-/** The option as the plugin uses it: `null` where it is `false`, else each rate checked. */
-/** `letter.fonts`, each with a family and a file, or the start stops. */
-const lettersFonts = (
+/** Returns `letter.fonts`; throws for a font without a family or a file. */
+const resolveLetterFonts = (
   fonts: NonNullable<DonationOptions['letter']>['fonts'],
 ): { family: string; src: string }[] =>
   (fonts ?? []).map((font, index) => {
@@ -267,7 +315,11 @@ const lettersFonts = (
     return { family: font.family, src: font.src }
   })
 
-const processingFeeOf = (
+/**
+ * Returns `processingFee` as the plugin uses it: `null` when it is `false`,
+ * else each rate checked, with its default where it is left out.
+ */
+const resolveProcessingFee = (
   fee: DonationOptions['processingFee'],
 ): null | ProcessingFeeRates => {
   if (fee === false) return null
@@ -279,12 +331,12 @@ const processingFeeOf = (
   }
   return {
     fixed,
-    percent: percentOf('percent', fee?.percent),
-    recurringPercent: percentOf('recurringPercent', fee?.recurringPercent),
+    percent: resolvePercent('percent', fee?.percent),
+    recurringPercent: resolvePercent('recurringPercent', fee?.recurringPercent),
   }
 }
 
-const issuerOf = (
+const resolveIssuer = (
   issuer: DonationIssuer | undefined,
 ): DonationIssuer | null => {
   if (!issuer) return null
@@ -321,10 +373,10 @@ export const resolveDonationOptions = (
   access: options.access,
   accountPath: options.accountPath ?? DEFAULT_ACCOUNT_PATH,
   captcha: { verify: options.captcha?.verify },
-  currency: currencyCodeOf('donation', options.currency),
-  issuer: issuerOf(options.receipt?.issuer),
+  currency: resolveCurrencyCode('donation', options.currency),
+  issuer: resolveIssuer(options.receipt?.issuer),
   letter: {
-    fonts: lettersFonts(options.letter?.fonts),
+    fonts: resolveLetterFonts(options.letter?.fonts),
     logo:
       options.letter?.logo ??
       path.join(process.cwd(), 'public', 'logo-light.svg'),
@@ -332,11 +384,11 @@ export const resolveDonationOptions = (
   notify: options.notify ?? { failedPayments: () => [] },
   overrides: options.overrides ?? {},
   paypalByLocation: resolvePaypalByLocation(options.paypalByLocation),
-  // The plugin reads this off the site's collections.
+  // The plugin function sets this from the app's collections.
   places: true,
-  presetAmounts: presetAmountsOf(options.presetAmounts),
-  processingFee: processingFeeOf(options.processingFee),
-  slugs: { users: options.slugs?.users ?? 'users' },
+  presetAmounts: resolvePresetAmounts(options.presetAmounts),
+  processingFee: resolveProcessingFee(options.processingFee),
+  slugMap: { users: options.slugMap?.users ?? 'users' },
   waysToDonate: resolveWaysToDonate(options.waysToDonate),
   waysToDonateIntroduction: options.waysToDonateIntroduction ?? null,
 })
@@ -346,12 +398,15 @@ const KEY = 'pravaha.donation'
 /** The resolved options, kept on the config and never on a process global. */
 export const donationOptionsStore = defineOptionsStore<ResolvedDonationOptions>(
   KEY,
-  // Where the plugin is not installed, nobody does its staff work.
+  // Where the plugin is not installed, every permission answers false.
   () =>
     resolveDonationOptions({
       access: { manageDonations: () => false, readDonations: () => false },
     }),
 )
 
-/** The plugin's options as it resolved them; the defaults where it has not run. */
-export const donationOptions = donationOptionsStore.read
+/**
+ * Returns the plugin's resolved options, or the defaults where it has not
+ * run.
+ */
+export const getDonationOptions = donationOptionsStore.read

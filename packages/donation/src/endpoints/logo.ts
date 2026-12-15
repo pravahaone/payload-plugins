@@ -12,7 +12,7 @@ const LOGO_PATH = '/donation-letters/logo'
  * rasterizes it, once per process, because `@react-pdf/renderer`'s `<Image>`
  * cannot draw an SVG.
  */
-export const logoEndpoint = (svgPath: string): Endpoint => {
+export const createLogoEndpoint = (svgPath: string): Endpoint => {
   // Drawn once per process; a drawing that failed is tried again.
   let drawn: ReturnType<typeof renderBrandLogo> | undefined
   return {

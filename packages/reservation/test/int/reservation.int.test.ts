@@ -8,16 +8,16 @@ import { fieldAffectsData } from 'payload/shared'
 
 import {
   deliverQueuedMail,
-  messagingOptions,
+  getMessagingOptions,
 } from '@pravahaone/payload-messaging/server'
 import {
   allocateIncomingPayment,
-  paymentOptions,
+  getPaymentOptions,
   recordIncomingPayments,
-  registerGiftRecorder,
+  registerDonationRecorder,
   suggestAllocations,
   voidIncomingPayment,
-  type CounterGift,
+  type CounterDonation,
   type IncomingPaymentRow,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
@@ -30,14 +30,14 @@ import { remindPayment } from '../../src/server/payment-reminder'
 import {
   checkInStay,
   checkOutStay,
-  houseDay,
-  housesOf,
-  houseStay,
-  markStayMissed,
+  getHouseDay,
+  getHouses,
+  getHouseStay,
+  recordStayNoShow,
   recordStayPayment,
   undoStayCheckIn,
 } from '../../src/server/stay-check-in'
-import { notifyStayRequested } from '../../src/server/stay-notifications'
+import { sendStayRequestedEmails } from '../../src/server/stay-notifications'
 
 /**
  * The account model, locations and this module on a site of its own roles,
@@ -493,7 +493,7 @@ describe('a stay', () => {
 describe('a stay settled outside the processor', () => {
   it('is told how to pay when its coordinator confirms it, reminded once, and never cancelled', async () => {
     const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-stay-mail-'))
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previousSink = mail.sink
     mail.sink = sinkDir
     const mailTo = async (to: string) => {
@@ -508,7 +508,7 @@ describe('a stay settled outside the processor', () => {
     }
     try {
       // The ways to pay, as a site lists them in `waysToPay`.
-      Object.assign(paymentOptions(payload), {
+      Object.assign(getPaymentOptions(payload), {
         waysToPay: [
           { handle: 'giving@example.test', method: 'zelle' },
           { method: 'check', payee: 'Example Organization' },
@@ -707,7 +707,7 @@ describe('a stay settled outside the processor', () => {
 
     // The bank voids it: taken back as a returned debit, the guest told.
     const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-stay-void-'))
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previousSink = mail.sink
     mail.sink = sinkDir
     try {
@@ -820,9 +820,9 @@ describe('a stay settled outside the processor', () => {
 describe('a hosted guest', () => {
   const guest = {
     address: {
-      city: 'Anytown',
+      locality: 'Anytown',
       postalCode: '60601',
-      state: 'IL',
+      region: 'IL',
       streetAddress: '1 Main Street',
     },
     email: `Revd.Visitor-${stamp}@Example.test`,
@@ -875,7 +875,7 @@ describe('a hosted guest', () => {
         errors: expect.arrayContaining([
           expect.objectContaining({
             message: 'This field is required.',
-            path: 'guest.address.city',
+            path: 'guest.address.locality',
           }),
         ]),
       },
@@ -895,7 +895,7 @@ describe('a hosted guest', () => {
     expect(stay.guest?.honorific).toBe('Revd')
     // The address in its parts, starting in the site's country.
     expect(stay.guest?.address).toMatchObject({
-      city: 'Anytown',
+      locality: 'Anytown',
       country: 'US',
       streetAddress: '1 Main Street',
     })
@@ -1044,7 +1044,7 @@ describe('a hosted guest', () => {
     expect(unattached.guest?.name).toBe('Visitor')
     expect(unattached.guest?.email).toBeFalsy()
     expect(unattached.guest?.address?.streetAddress ?? null).toBeNull()
-    expect(unattached.guest?.address?.city ?? null).toBeNull()
+    expect(unattached.guest?.address?.locality ?? null).toBeNull()
     // The claimed stay keeps no guest at all: the account is the person.
     const claimed = await payload.findByID({
       collection: 'reservations',
@@ -1168,7 +1168,7 @@ describe('who reaches a stay', () => {
   })
 
   it('lets a coordinator move a stay only between rooms at their own locations', async () => {
-    const roomOf = (doc: { resource?: unknown }) =>
+    const getRoom = (doc: { resource?: unknown }) =>
       String(
         typeof doc.resource === 'object' && doc.resource
           ? (doc.resource as { id: unknown }).id
@@ -1190,7 +1190,7 @@ describe('who reaches a stay', () => {
       id: moving.id,
       ...asked(coordinator),
     })
-    expect(roomOf(refused)).toBe(String(roomId))
+    expect(getRoom(refused)).toBe(String(roomId))
     // Whoever looks after bookings gives any room.
     const moved = await payload.update({
       collection: 'reservations',
@@ -1199,7 +1199,7 @@ describe('who reaches a stay', () => {
       id: moving.id,
       ...asked(admin),
     })
-    expect(roomOf(moved)).toBe(String(elsewhere.roomId))
+    expect(getRoom(moved)).toBe(String(elsewhere.roomId))
   })
 
   it("keeps the plugin's extra rooms and the registration link out of every request", async () => {
@@ -1325,7 +1325,7 @@ describe('who reaches a stay', () => {
 /** Mail written to a directory of its own, for one test to read. */
 const sinkMail = () => {
   const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-stay-cancel-'))
-  const mail = messagingOptions(payload).mail
+  const mail = getMessagingOptions(payload).mail
   const previousSink = mail.sink
   mail.sink = sinkDir
   return {
@@ -1501,7 +1501,7 @@ describe('a cancelled stay', () => {
         }) as never,
         overrideAccess: true,
       })
-      await notifyStayRequested({
+      await sendStayRequestedEmails({
         guest,
         locationId,
         payload,
@@ -1704,7 +1704,7 @@ describe('the house desk', () => {
     await checkInStay(staff, staying.id)
     await checkInStay(staff, leaving.id)
 
-    const day = await houseDay({ houseId: house, req: staff })
+    const day = await getHouseDay({ houseId: house, req: staff })
     const ids = (rows: { id: string }[]) => rows.map((row) => row.id)
     expect(day.house.name).toBe(`Desk house ${stamp}`)
     expect(ids(day.arriving)).toEqual(
@@ -1719,22 +1719,22 @@ describe('the house desk', () => {
     ).toMatchObject({ by: deskCoordinator.email })
 
     const houses = async (user: User) =>
-      (await housesOf(await asStaff(user))).map((each) => each.id)
+      (await getHouses(await asStaff(user))).map((each) => each.id)
     expect(await houses(deskCoordinator)).toEqual([String(house)])
     expect(await houses(admin)).toEqual(
       expect.arrayContaining([String(house), String(locationId)]),
     )
     await expect(
-      houseDay({ houseId: house, req: await asStaff(coordinator) }),
+      getHouseDay({ houseId: house, req: await asStaff(coordinator) }),
     ).rejects.toMatchObject(
       refusedWith(404, 'reservation.refusals.house.notYourHouse'),
     )
     await expect(
-      houseStay(await asStaff(coordinator), arriving.id),
+      getHouseStay(await asStaff(coordinator), arriving.id),
     ).rejects.toMatchObject(
       refusedWith(404, 'reservation.refusals.house.notYourHouse'),
     )
-    await expect(housesOf(await asStaff(member))).rejects.toMatchObject(
+    await expect(getHouses(await asStaff(member))).rejects.toMatchObject(
       refusedWith(403, 'reservation.refusals.house.staffOnly'),
     )
   })
@@ -1766,10 +1766,10 @@ describe('the house desk', () => {
       refusedWith(409, 'reservation.refusals.house.notConfirmed'),
     )
     const notYet = await deskStay({ from: 50, until: 70 })
-    await expect(markStayMissed(staff, notYet.id)).rejects.toMatchObject(
+    await expect(recordStayNoShow(staff, notYet.id)).rejects.toMatchObject(
       refusedWith(409, 'reservation.refusals.house.notDueYet'),
     )
-    const missed = await markStayMissed(
+    const missed = await recordStayNoShow(
       staff,
       (await deskStay({ from: -1, until: 20 })).id,
     )
@@ -1790,7 +1790,7 @@ describe('the house desk', () => {
     expect(completed.checkedOutBy).toBe(deskCoordinator.id)
   })
 
-  it('takes what is owing into the stay and records the rest as a gift, in one transaction', async () => {
+  it('takes what is owing into the stay and records the rest as a donation, in one transaction', async () => {
     const staff = await asStaff(deskCoordinator)
     const owed = {
       payment: {
@@ -1811,9 +1811,9 @@ describe('the house desk', () => {
       refusedWith(400, 'reservation.refusals.checkIn.checkNumberNeeded'),
     )
     const first = await pay(guest.id, 4000)
-    expect(first.gift).toBe(0)
+    expect(first.donation).toBe(0)
     expect(first.stay.payment?.amountPaid).toBe(4000)
-    // Where no module records gifts, nothing beyond what is owing is taken.
+    // Where no module records donations, nothing beyond what is owing is taken.
     await expect(pay(guest.id, 7000)).rejects.toMatchObject(
       refusedWith(400, 'reservation.refusals.house.moreThanOwing'),
     )
@@ -1825,21 +1825,21 @@ describe('the house desk', () => {
       id: stayTypeId,
       overrideAccess: true,
     })
-    const gifts: CounterGift[] = []
+    const donations: CounterDonation[] = []
     const before = payload.config.custom
     try {
-      registerGiftRecorder(payload.config as never, async (gift) => {
-        gifts.push(gift)
-        return { collection: 'donations', doc: String(gifts.length) }
+      registerDonationRecorder(payload.config as never, async (donation) => {
+        donations.push(donation)
+        return { collection: 'donations', doc: String(donations.length) }
       })
       const second = await pay(guest.id, 9000, 'check', '1042')
-      expect(second.gift).toBe(3000)
+      expect(second.donation).toBe(3000)
       expect(second.stay.payment).toMatchObject({
         amountPaid: 10000,
         status: 'paid',
       })
-      expect(gifts).toHaveLength(1)
-      expect(gifts[0]).toMatchObject({
+      expect(donations).toHaveLength(1)
+      expect(donations[0]).toMatchObject({
         amount: 3000,
         currency: 'usd',
         donor: member.id,
@@ -1849,16 +1849,16 @@ describe('the house desk', () => {
         method: 'check',
         reference: '1042',
       })
-      expect(gifts[0]!.req.user).toMatchObject({ id: deskCoordinator.id })
+      expect(donations[0]!.req.user).toMatchObject({ id: deskCoordinator.id })
 
-      // Nothing owing: all of it is a gift, and the ledger is untouched.
+      // Nothing owing: all of it is a donation, and the ledger is untouched.
       const third = await pay(guest.id, 2500)
-      expect(third.gift).toBe(2500)
+      expect(third.donation).toBe(2500)
       expect(third.stay.payment?.entries).toHaveLength(2)
 
-      // A gift that cannot be recorded takes the stay's entry back with it.
+      // A donation that cannot be recorded takes the stay's entry back with it.
       const another = await deskStay({ from: -1, until: 20, ...owed })
-      registerGiftRecorder(payload.config as never, async () => {
+      registerDonationRecorder(payload.config as never, async () => {
         throw new Error('no ledger today')
       })
       await expect(pay(another.id, 12000)).rejects.toThrow('no ledger today')
@@ -1878,7 +1878,7 @@ describe('the house desk', () => {
         ...owed,
       })
       await expect(pay(hosted.id, 12000)).rejects.toMatchObject(
-        refusedWith(409, 'reservation.refusals.house.giftNeedsAccount'),
+        refusedWith(409, 'reservation.refusals.house.donationNeedsAccount'),
       )
       expect((await pay(hosted.id, 10000)).stay.payment?.status).toBe('paid')
     } finally {
@@ -1907,7 +1907,7 @@ describe('the house desk', () => {
       refusedWith(404, 'reservation.refusals.house.notYourHouse'),
     )
 
-    const sheet = await houseStay(staff, guest.id)
+    const sheet = await getHouseStay(staff, guest.id)
     expect(sheet.payment.entries.map((entry) => entry.amount)).toEqual([
       4000, 6000,
     ])
@@ -2014,10 +2014,10 @@ describe('hosted guests’ contact details', () => {
       (candidate) => candidate.slug === 'reservationClearGuestContact',
     )
     expect(task?.schedule?.[0]?.cron).toBe('0 10 4 * * *')
-    const { reservationOptions } = await import('../../src/options')
-    expect(reservationOptions(payload).retention.hostedGuestContactDays).toBe(
-      365,
-    )
+    const { getReservationOptions } = await import('../../src/options')
+    expect(
+      getReservationOptions(payload).retention.hostedGuestContactDays,
+    ).toBe(365)
     const handled = (await (
       task!.handler as (args: unknown) => Promise<{ output: unknown }>
     )({ input: {}, req: await createPayloadRequest({ payload }) })) as {

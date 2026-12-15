@@ -1,8 +1,8 @@
 import type { PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
-  confirmationExpiry,
+  getConfirmationExpiry,
   createToken,
   hashToken,
   withTransaction,
@@ -89,7 +89,7 @@ export const startMerge = async ({
     const isOwnAsk =
       memberStarted &&
       survivorRequest.memberStarted &&
-      String(idOf(survivorRequest.survivor)) === String(survivor.id)
+      String(getId(survivorRequest.survivor)) === String(survivor.id)
     if (!isOwnAsk) return { existingMergeRequestId: survivorRequest.id }
     await payload.update({
       id: survivorRequest.id,
@@ -114,7 +114,7 @@ export const startMerge = async ({
 
   const survivorToken = createToken()
   const loserToken = loser ? createToken() : null
-  const tokenExpiresAt = confirmationExpiry()
+  const tokenExpiresAt = getConfirmationExpiry()
 
   const mergeRequest = await payload.create({
     collection: 'user-merge-requests',
@@ -220,8 +220,9 @@ export const completeMerge = async ({
     return merged
   })
 
+  const startedBy = memberStarted ? 'started by the member' : 'staff-initiated'
   const summaryLines = [
-    `Merged with ${result.loserEmail} (${memberStarted ? 'started by the member' : 'staff-initiated'}, both addresses confirmed by email).`,
+    `Merged with ${result.loserEmail} (${startedBy}, both addresses confirmed by email).`,
     result.repointed.length > 0
       ? `Repointed: ${result.repointed.join('; ')}.`
       : 'Nothing else to repoint - the loser account had no other records.',

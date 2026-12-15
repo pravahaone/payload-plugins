@@ -1,12 +1,12 @@
 import type { PayloadRequest, TaskConfig } from 'payload'
 
 import { sendLegalNotice } from '../email/legal-notice'
-import { contentOptions, contentSlugsOf } from '../options'
-import { slugOf } from '../slugs'
+import { getContentOptions, getContentSlugMap } from '../options'
+import { getSlug } from '../slugs'
 import { checkLegalDocuments } from './check'
-import { staleFindings, type LabeledCheck, type LegalT } from './findings'
-import { labeledChecks } from './labels'
-import { byLocale } from './values'
+import { formatStaleFindings, type LabeledCheck, type LegalT } from './findings'
+import { labelChecks } from './labels'
+import { splitByLocale } from './values'
 
 const REFRESH_LEGAL_DOCUMENTS_TASK = 'contentRefreshLegalDocuments'
 
@@ -44,7 +44,7 @@ export const refreshLegalDocuments = async (
   req: PayloadRequest,
 ): Promise<{ drafted: number; told: number }> => {
   const { payload } = req
-  const collection = slugOf(contentSlugsOf(payload), 'legalDocuments')
+  const collection = getSlug(getContentSlugMap(payload), 'legalDocuments')
   let drafted = 0
   for (const check of await checkLegalDocuments(payload)) {
     if (check.moved.length === 0 || check.refreshed) continue
@@ -61,7 +61,7 @@ export const refreshLegalDocuments = async (
     })
     // Saving the body again is what restates it: the collection fills
     // every declared value at each save.
-    for (const [locale, body] of byLocale(latest.body)) {
+    for (const [locale, body] of splitByLocale(latest.body)) {
       if (!body) continue
       await payload.update({
         collection,
@@ -78,7 +78,7 @@ export const refreshLegalDocuments = async (
   }
 
   const t = req.i18n.t as unknown as LegalT
-  const checks = labeledChecks(
+  const checks = labelChecks(
     payload,
     req.i18n,
     await checkLegalDocuments(payload),
@@ -94,10 +94,10 @@ export const refreshLegalDocuments = async (
     }
   }
   if (fresh.length > 0) {
-    const told = await contentOptions(payload).notify.legal({ payload, req })
+    const told = await getContentOptions(payload).notify.legal({ payload, req })
     const sent = await sendLegalNotice({
       documents: fresh.map(([check]) => ({
-        findings: staleFindings(t, check),
+        findings: formatStaleFindings(t, check),
         path: `/collections/${collection}/${String(check.id)}`,
         title: check.title,
       })),
@@ -141,7 +141,7 @@ export const refreshLegalDocumentsTask: TaskConfig<{
   // Registered while the plugin is disabled, since its slug is a value of
   // the jobs' task column; it then drafts and mails nothing.
   handler: async ({ req }) => ({
-    output: contentOptions(req.payload).disabled
+    output: getContentOptions(req.payload).disabled
       ? { drafted: 0, told: 0 }
       : await refreshLegalDocuments(req),
   }),

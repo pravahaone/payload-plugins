@@ -9,7 +9,7 @@ import {
 
 import config from '../../dev/payload.config'
 import { agentSessionTokens } from '../../src/agents'
-import { authOf } from '../../src/auth'
+import { getAuth } from '../../src/auth'
 
 /**
  * A person's AI agent, signed in by a Better Auth session of theirs, as
@@ -59,7 +59,7 @@ describe('agentSessionTokens', () => {
     expect((await authenticate(accessToken))?.id).toBe(user.id)
     expect((await authenticate(accessToken))?.collection).toBe('users')
 
-    const context = await authOf(payload).$context
+    const context = await getAuth(payload).$context
     const [session] = (
       await context.internalAdapter.listSessions(String(user.id))
     ).filter((each) => each.userAgent === 'Test agent/MCP (agent)')

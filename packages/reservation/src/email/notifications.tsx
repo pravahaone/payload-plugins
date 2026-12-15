@@ -2,26 +2,26 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import {
   formatDateTime,
-  formattingLocale,
-  siteCountryOf,
+  getFormattingLocale,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 
 /** Formats a date and time in `locale` and the location's time zone. */
-const dateTimeLabel = (iso: string, locale: string, timeZone: string) =>
-  formatDateTime(iso, locale, timeZone)
+const dateTimeLabel = (iso: string, locale: string, timezone: string) =>
+  formatDateTime(iso, locale, timezone)
 
 const ApproverNotification = ({
   actionUrl,
@@ -38,7 +38,8 @@ const ApproverNotification = ({
   guestName: string
   locationName: string
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   return (
     <Layout preview={`${guestName} requested a reservation at ${locationName}`}>
       <Heading>A new reservation needs your review</Heading>
@@ -64,11 +65,10 @@ const ApproverNotification = ({
 }
 
 /**
- * The review request a stay request sends on the email kit to every
- * coordinator of the location and every admin, in the site's default
- * language, pointing at the admin's reservation (the guest's
- * acknowledgment is the stay's `received` message). A failure to reach
- * one approver is logged and the others still get theirs.
+ * Sends the review request for a new stay request to `approvers`, with a link
+ * to the stay in the admin panel. Written in English, as the admin panel is,
+ * with the app's name and links in its default language. A failure to reach one
+ * approver is logged and the others are still sent.
  */
 export const sendReservationApproverEmails = async ({
   approvers,
@@ -77,17 +77,20 @@ export const sendReservationApproverEmails = async ({
   payload,
   req,
   reservation,
-  timeZone,
+  timezone,
 }: {
   approvers: { email: string }[]
   guestName: string
   locationName: string
   payload: Payload
-  /** The write the message tells of: inside its transaction the message waits for its commit. */
+  /**
+   * The request of the write the email reports; inside its transaction, the
+   * email waits for the commit.
+   */
   req?: PayloadRequest
   reservation: { endTime: string; id: number | string; startTime: string }
-  /** The location's zone, which the stay's times are written in. */
-  timeZone: string
+  /** The location's time zone, which the stay's times are written in. */
+  timezone: string
 }): Promise<void> => {
   if (approvers.length === 0) {
     payload.logger.warn({
@@ -98,8 +101,11 @@ export const sendReservationApproverEmails = async ({
     return
   }
 
-  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
-  const english = formattingLocale('en', siteCountryOf(payload))
+  const context = await buildSiteEmailContext(
+    payload,
+    getDefaultLocale(payload),
+  )
+  const english = getFormattingLocale('en', getSiteCountry(payload))
 
   const { html, text } = await renderEmail(
     <ApproverNotification
@@ -109,8 +115,8 @@ export const sendReservationApproverEmails = async ({
         path: `/collections/${RESERVATIONS_SLUG}/${reservation.id}`,
         serverURL: payload.config.serverURL,
       })}
-      checkInLabel={dateTimeLabel(reservation.startTime, english, timeZone)}
-      checkOutLabel={dateTimeLabel(reservation.endTime, english, timeZone)}
+      checkInLabel={dateTimeLabel(reservation.startTime, english, timezone)}
+      checkOutLabel={dateTimeLabel(reservation.endTime, english, timezone)}
       context={context}
       guestName={guestName}
       locationName={locationName}
@@ -149,7 +155,8 @@ const BedNeededNotification = ({
   guestName: string
   locationName: string
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   return (
     <Layout preview={`${guestName} is confirmed for ${eventTitle} with no bed`}>
       <Heading>A confirmed guest has no bed</Heading>
@@ -212,7 +219,10 @@ export const sendBedNeededEmails = async ({
     return
   }
 
-  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
+  const context = await buildSiteEmailContext(
+    payload,
+    getDefaultLocale(payload),
+  )
   const { html, text } = await renderEmail(
     <BedNeededNotification
       actionUrl={formatAdminURL({

@@ -3,20 +3,24 @@ import type { Endpoint } from 'payload'
 import {
   hashToken,
   readJsonBody,
-  refuse,
+  createRefusalError,
   throwOnBulkErrors,
 } from '@pravahaone/shared/payload'
 
 import { clearAccountDeletionRequest } from '../../account/account-deletion'
-import { asUndoReset, revertArmedAt } from '../../account/email-change-revert'
+import {
+  runAsUndoReset,
+  getRevertIssuedAt,
+} from '../../account/email-change-revert'
 import { updateEmailRows, type UserEmailRow } from '../../account/user-emails'
-import { authOf } from '../../auth/instance'
-import { emailLocaleFor } from '../../email/context'
+import { getAuth } from '../../auth/instance'
+import { resolveEmailLocale } from '../../email/email-locale'
 import type { User } from '../../types'
 
 /**
- * `POST /api/users/revert-email`: redeems the link `mirrorPrimaryEmail`
- * mails to an address that just lost primary, making it primary again. The token is the authorization and no session is needed, since
+ * The `POST /api/users/revert-email` endpoint, which redeems the link
+ * `syncPrimaryEmail` emails to an address that just lost primary, making it
+ * primary again. The token is the authorization and no session is needed, since
  * the owner may have lost the account. POST, behind a click on the landing
  * page, so a mail scanner's prefetch reverts nothing.
  *
@@ -35,7 +39,7 @@ export const revertEmailEndpoint: Endpoint = {
     const { payload } = req
 
     const invalid = () =>
-      refuse(
+      createRefusalError(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
@@ -102,7 +106,7 @@ export const revertEmailEndpoint: Endpoint = {
     }
 
     const userId = String(ownerId)
-    const changedAt = revertArmedAt(expiresAt)
+    const changedAt = getRevertIssuedAt(expiresAt)
     const since = (made: { createdAt?: Date | string }) =>
       new Date(made.createdAt ?? 0).getTime() >= changedAt
 
@@ -115,7 +119,7 @@ export const revertEmailEndpoint: Endpoint = {
       left.map((candidate) => candidate.linkedAccountId),
     )
 
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
     const { adapter, internalAdapter } = await auth.$context
 
     // Whoever changed the address knew the password, so it goes too; a
@@ -253,10 +257,10 @@ export const revertEmailEndpoint: Endpoint = {
 
     // Better Auth's own reset, to the restored address, in the undo's words.
     try {
-      const locale = emailLocaleFor(payload, {
+      const locale = resolveEmailLocale(payload, {
         preferred: owner.preferredLocale,
       })
-      await asUndoReset(userId, () =>
+      await runAsUndoReset(userId, () =>
         auth.api.requestPasswordReset({
           body: {
             email: row.address,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildVCard, vCardFilename } from '../src/lib/vcard'
+import { buildVCard, buildVCardFilename } from '../src/lib/vcard'
 
 const url = 'https://example.test/en/locations/community-center'
 
@@ -8,11 +8,11 @@ describe('buildVCard', () => {
   it('writes an organization card with the phones, the address and the page', () => {
     const card = buildVCard({
       address: {
-        city: 'Eastfield',
+        locality: 'Eastfield',
         country: 'US',
         extendedAddress: 'Suite 2',
         postalCode: '43004',
-        state: 'OH',
+        region: 'OH',
         streetAddress: '1 Main St',
       },
       name: 'Community Center',
@@ -65,11 +65,11 @@ describe('buildVCard', () => {
   })
 })
 
-describe('vCardFilename', () => {
+describe('buildVCardFilename', () => {
   it('keeps ASCII letters, digits, space, dash and underscore', () => {
-    expect(vCardFilename('Community Center (North)!')).toBe(
+    expect(buildVCardFilename('Community Center (North)!')).toBe(
       'Community Center North.vcf',
     )
-    expect(vCardFilename('北京')).toBe('location.vcf')
+    expect(buildVCardFilename('北京')).toBe('location.vcf')
   })
 })

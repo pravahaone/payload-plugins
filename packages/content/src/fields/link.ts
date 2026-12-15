@@ -1,7 +1,7 @@
 import type { CollectionSlug, Field, GroupField, OptionObject } from 'payload'
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
-import { CONTENT_SLUGS, linkTargetsOf } from '../slugs'
+import { CONTENT_SLUGS, getLinkTargets } from '../slugs'
 import { tr } from '../translations/labels'
 import { ADDRESSED } from './addressed'
 
@@ -35,7 +35,7 @@ export const link: LinkType = ({
   enableLabel = true,
   enableSummary = false,
   overrides = {},
-  relationTo = linkTargetsOf(CONTENT_SLUGS),
+  relationTo = getLinkTargets(CONTENT_SLUGS),
 } = {}) => {
   const linkResult: GroupField = {
     name: 'link',

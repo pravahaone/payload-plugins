@@ -18,8 +18,8 @@
     "taxReceiptFrom": "Tax receipt from"
   },
   "taxStatus": {
-    "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Contributions are tax-deductible to the extent allowed by law.",
-    "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Contributions are tax-deductible to the extent allowed by law."
+    "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Donations are tax-deductible to the extent allowed by law.",
+    "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Donations are tax-deductible to the extent allowed by law."
   },
   "acknowledgment": {
     "us501c3": "No goods or services were provided in exchange for these contributions.",
@@ -34,6 +34,6 @@
   "elsewhereRecord": "A record of it is available any time from {link}.",
   "record": "A record of this donation is available any time from {link}. An annual tax substantiation letter aggregating every donation in a calendar year is generated separately.",
   "recordLink": "your account",
-  "keep": "Keep this email as your record of this donation. To change or stop a monthly gift, reply to it.",
+  "keep": "Keep this email as your record of this donation. To change or stop a monthly donation, reply to it.",
   "signOff": "With gratitude,"
 }

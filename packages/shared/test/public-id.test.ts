@@ -1,28 +1,28 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createStampPublicIdHook, derivePublicId } from '../src/payload'
+import { createSetPublicIdHook, generatePublicId } from '../src/payload'
 
-describe('derivePublicId', () => {
+describe('generatePublicId', () => {
   it('keeps only the last eight octets, upper-cased', () => {
-    expect(derivePublicId('0192f3a1-7b2c-7d3e-8f40-a1b2c3d4e5f6')).toBe(
+    expect(generatePublicId('0192f3a1-7b2c-7d3e-8f40-a1b2c3d4e5f6')).toBe(
       '8F40A1B2C3D4E5F6',
     )
   })
 
   it('hashes any other id to the same shape, the same each time', () => {
     for (const id of ['42', '65f1c0ffee0123456789abcd', '0'.repeat(31)]) {
-      expect(derivePublicId(id)).toMatch(/^[0-9A-F]{16}$/)
-      expect(derivePublicId(id)).toBe(derivePublicId(id))
+      expect(generatePublicId(id)).toMatch(/^[0-9A-F]{16}$/)
+      expect(generatePublicId(id)).toBe(generatePublicId(id))
     }
-    expect(derivePublicId('42')).not.toBe(derivePublicId('43'))
+    expect(generatePublicId('42')).not.toBe(generatePublicId('43'))
   })
 
   it('refuses an empty id', () => {
-    expect(() => derivePublicId('')).toThrow(/empty/)
+    expect(() => generatePublicId('')).toThrow(/empty/)
   })
 })
 
-describe('createStampPublicIdHook', () => {
+describe('createSetPublicIdHook', () => {
   const ID = '0192f3a1-7b2c-7d3e-8f40-a1b2c3d4e5f6'
   const PUBLIC_ID = '8F40A1B2C3D4E5F6'
   const run = (doc: object, operation: 'create' | 'update') => {
@@ -32,7 +32,7 @@ describe('createStampPublicIdHook', () => {
     const req = {
       payload: { db: { updateOne }, logger: { info: vi.fn() }, update },
     }
-    const answer = createStampPublicIdHook({ collection: 'donations' })({
+    const answer = createSetPublicIdHook({ collection: 'donations' })({
       doc,
       operation,
       req,

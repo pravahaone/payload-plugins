@@ -2,31 +2,34 @@ import type { Payload, PayloadRequest } from 'payload'
 
 import {
   formatMessage,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { storeEmailMessages, type StoreEmailMessages } from '../email/messages'
-import { orderNumberOf } from '../lib/orders'
+import {
+  getStoreEmailMessages,
+  type StoreEmailMessages,
+} from '../email/messages'
+import { formatOrderNumber } from '../lib/orders'
 import type { Quote } from '../lib/pricing'
-import { storeMessages, type StoreMessages } from '../messages'
+import { getStoreMessages, type StoreMessages } from '../messages'
 import { PRODUCTS_SLUG, VARIANTS_SLUG } from '../slugs'
 import type { Cart, Coupon, Order } from '../types'
 
-export { orderNumberOf }
+export { formatOrderNumber }
 
 /**
  * Returns the order's line on Stripe's page, in the language of the page the
  * customer came from: "Order", or "Order 1042" once it has a number. The
  * app's name is a value the app's own wording may use.
  */
-export const stripeLineOf = async (
+export const buildStripeLine = async (
   payload: Payload,
   locale: string,
   number?: string,
 ): Promise<string> => {
-  const { site } = await siteEmailContext(payload, locale)
-  const strings = ((await storeMessages(locale)) as StoreMessages).store
+  const { site } = await buildSiteEmailContext(payload, locale)
+  const strings = ((await getStoreMessages(locale)) as StoreMessages).store
     .checkout
   return formatMessage(locale, number ? strings.numberedLine : strings.line, {
     number: number ?? '',
@@ -42,7 +45,7 @@ export type OrderLines = NonNullable<Order['lines']>
  * customer saw, with the coupon a coupon line redeemed. Only a quote with
  * a total can be frozen; the caller refuses the others.
  */
-export const linesOf = (
+export const buildOrderLines = (
   quote: Quote & { total: number },
   coupon?: Coupon | null,
 ): OrderLines => ({
@@ -78,12 +81,12 @@ export const linesOf = (
  * percentage is written as `formatting` writes numbers (the locale the
  * mail's amounts use), with every decimal the rate has.
  */
-export const mailLinesOf = (
+export const buildMailLines = (
   lines: OrderLines,
   locale: string,
   {
     formatting = locale,
-    words = storeEmailMessages(locale).lines,
+    words = getStoreEmailMessages(locale).lines,
   }: { formatting?: string; words?: StoreEmailMessages['lines'] } = {},
 ): { label: string; amount: number }[] => {
   const number = new Intl.NumberFormat(formatting, {
@@ -135,18 +138,18 @@ export const mailLinesOf = (
  * Returns a cart's lines as an order or transaction records them: ids and
  * quantities.
  */
-export const itemsOf = (cart: Pick<Cart, 'items'>) =>
+export const getItems = (cart: Pick<Cart, 'items'>) =>
   (cart.items ?? []).map((item) => ({
-    product: idOf(item.product),
+    product: getId(item.product),
     quantity: item.quantity,
-    ...(idOf(item.variant) ? { variant: idOf(item.variant) } : {}),
+    ...(getId(item.variant) ? { variant: getId(item.variant) } : {}),
   }))
 
 /**
  * Returns the titles of the documents of a collection that an order's items
  * name, by id.
  */
-const titlesOf = async (
+const getItemTitles = async (
   payload: Payload,
   collection: typeof PRODUCTS_SLUG | typeof VARIANTS_SLUG,
   ids: (null | number | string | undefined)[],
@@ -178,30 +181,30 @@ const titlesOf = async (
  * options), else the product's, and the quantity; null where neither is
  * found, for the email to word in its own language.
  */
-export const mailItemsOf = async (
+export const buildMailItems = async (
   payload: Payload,
   items: Order['items'],
   req?: PayloadRequest,
 ): Promise<{ quantity: number; title: null | string }[]> => {
   const [products, variants] = await Promise.all([
-    titlesOf(
+    getItemTitles(
       payload,
       PRODUCTS_SLUG,
-      (items ?? []).map((item) => idOf(item.product)),
+      (items ?? []).map((item) => getId(item.product)),
       req,
     ),
-    titlesOf(
+    getItemTitles(
       payload,
       VARIANTS_SLUG,
-      (items ?? []).map((item) => idOf(item.variant)),
+      (items ?? []).map((item) => getId(item.variant)),
       req,
     ),
   ])
   return (items ?? []).map((item) => ({
     quantity: item.quantity,
     title:
-      variants.get(String(idOf(item.variant))) ||
-      products.get(String(idOf(item.product))) ||
+      variants.get(String(getId(item.variant))) ||
+      products.get(String(getId(item.product))) ||
       null,
   }))
 }

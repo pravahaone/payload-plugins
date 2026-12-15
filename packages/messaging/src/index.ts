@@ -1,10 +1,10 @@
 export { MESSAGING_PLUGIN_SLUG, messagingPlugin } from './plugin'
 export {
-  messagingOptions,
+  getMessagingOptions,
   type AppMessages,
+  type MailIdentity,
   type MessagingOptions,
   type ResolvedMessagingOptions,
-  type SiteIdentity,
 } from './options'
 export { NEUTRAL_THEME, type MailTheme } from './email/theme'
 export { resendBulk } from './delivery/bulk/resend'

@@ -4,9 +4,9 @@
  * database and the recording of a paid order.
  * @packageDocumentation
  */
-export { storeServer } from './catalog'
+export { createStoreServer } from './create-store-server'
 export type { PickupLocation } from '../types'
-export { quoteCart, readStoreRules, resolveCoupon } from './quote'
+export { quoteCart, getStoreRules, resolveCoupon } from './quote'
 export { resolveFulfillment, type FulfillmentRequest } from './fulfillment'
 export { recordOrder } from '../payments/confirm'
-export { orderNumberOf } from '../payments/lines'
+export { formatOrderNumber } from '../payments/lines'

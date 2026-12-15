@@ -2,15 +2,15 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
-import { mainLocationOf } from '@pravahaone/payload-location'
+import { getMainLocation } from '@pravahaone/payload-location'
 import { deliverQueuedMail } from '@pravahaone/payload-messaging/server'
-import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
+import { getStripeWebhooks } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/payload.config'
 
 /**
- * A gift the processor's webhook records has its receipt queued with the
- * write. The gift says its receipt went only once the mail job has sent it,
+ * A donation the processor's webhook records has its receipt queued with the
+ * write. The donation says its receipt went only once the mail job has sent it,
  * never while the receipt waits in the queue or the provider refuses it.
  */
 
@@ -35,7 +35,7 @@ const stripe = {
 beforeAll(async () => {
   payload = await getPayload({ config })
   keptSend = payload.sendEmail
-  if (!(await mainLocationOf(payload))) {
+  if (!(await getMainLocation(payload))) {
     await payload.create({
       collection: 'locations',
       data: { name: `Main ${stamp}`, slug: `main-${stamp}` } as never,
@@ -48,9 +48,9 @@ afterEach(() => {
   payload.sendEmail = keptSend
 })
 
-/** A guest's one-time gift, paid at checkout, as the webhook records it. */
+/** A guest's one-time donation, paid at checkout, as the webhook records it. */
 const giveAsGuest = async (paymentIntent: string, email: string) => {
-  const { handlers } = stripeWebhooksOf(payload).find(
+  const { handlers } = getStripeWebhooks(payload).find(
     (entry) => entry.owner === 'donation',
   )!
   await handlers['checkout.session.completed']!({
@@ -72,8 +72,8 @@ const giveAsGuest = async (paymentIntent: string, email: string) => {
   })
 }
 
-/** Whether the gift says its receipt has gone out. */
-const receiptSentOf = async (paymentIntent: string) => {
+/** Whether the donation says its receipt has gone out. */
+const getReceiptSent = async (paymentIntent: string) => {
   const { docs } = await payload.find({
     collection: 'donations',
     depth: 0,
@@ -93,11 +93,11 @@ describe('a receipt the webhook queues', () => {
       throw new Error('The mail provider is down.')
     }) as never
     await giveAsGuest(paymentIntent, `refused-${stamp}@real.tld`)
-    expect(await receiptSentOf(paymentIntent)).toBe(false)
+    expect(await getReceiptSent(paymentIntent)).toBe(false)
 
     await deliverQueuedMail(payload)
     expect(tried).toEqual([`refused-${stamp}@real.tld`])
-    expect(await receiptSentOf(paymentIntent)).toBe(false)
+    expect(await getReceiptSent(paymentIntent)).toBe(false)
   })
 
   it('is marked sent once the mail job has sent it', async () => {
@@ -107,10 +107,10 @@ describe('a receipt the webhook queues', () => {
       sent.push(message.to)
     }) as never
     await giveAsGuest(paymentIntent, `sent-${stamp}@real.tld`)
-    expect(await receiptSentOf(paymentIntent)).toBe(false)
+    expect(await getReceiptSent(paymentIntent)).toBe(false)
 
     await deliverQueuedMail(payload)
     expect(sent).toEqual([`sent-${stamp}@real.tld`])
-    expect(await receiptSentOf(paymentIntent)).toBe(true)
+    expect(await getReceiptSent(paymentIntent)).toBe(true)
   })
 })

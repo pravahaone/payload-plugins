@@ -12,7 +12,7 @@ const PERSON_FACTS_SLUG = 'personFacts'
  * and not a hero type, since a hero has only the page's own fields.
  * `biographies` is the biographies collection's slug.
  */
-export const personFacts = (biographies: CollectionSlug): Block => ({
+export const personFactsBlock = (biographies: CollectionSlug): Block => ({
   slug: PERSON_FACTS_SLUG,
   interfaceName: 'PersonFactsBlock',
   labels: {

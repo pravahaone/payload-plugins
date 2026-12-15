@@ -3,7 +3,7 @@ import type { CollectionSlug, Field } from 'payload'
 import { addressFields } from '@pravahaone/payload-fields/address'
 import { phoneNumberField } from '@pravahaone/payload-fields/phone'
 
-import { readsBookingInternals } from '../access/predicates'
+import { canReadBookingInternals } from '../access/predicates'
 import { tr } from '../translations/labels'
 
 /**
@@ -41,14 +41,14 @@ export const hostedGuestRows = (defaultCountry: () => string): Field[] => [
   {
     name: 'notes',
     type: 'textarea',
-    access: { read: readsBookingInternals },
+    access: { read: canReadBookingInternals },
     admin: { description: tr('reservation:hostedGuest.notesDescription') },
   },
 ]
 
 /**
- * The whole hosted-guest group, for a collection that has no guest group
- * of its own; the phone is stored as E.164, read in `defaultCountry`
+ * The whole `guest` group of a hosted guest, for a collection that has no guest
+ * group of its own. The phone is stored in E.164 form, read in `defaultCountry`
  * where it has no `+`.
  */
 export const hostedGuestField = (defaultCountry: () => string): Field => ({
@@ -66,9 +66,9 @@ export const hostedGuestField = (defaultCountry: () => string): Field => ({
 })
 
 /**
- * Who made the booking: the member for their own, the staff member for a
- * hosted one. Stamped from the acting user (`stampBookedBy`); a request
- * names nobody, and only the module's own writes copy it.
+ * The `bookedBy` field: who made the booking, the member for their own and the
+ * staff member for a hosted one. Set from the acting user (`setBookedBy`); a
+ * request sets nobody, and only the plugin's own writes copy it.
  */
 export const bookedByField = (users: CollectionSlug): Field => ({
   name: 'bookedBy',
@@ -77,13 +77,13 @@ export const bookedByField = (users: CollectionSlug): Field => ({
   index: true,
   access: {
     create: () => false,
-    read: readsBookingInternals,
+    read: canReadBookingInternals,
     update: () => false,
   },
   admin: {
     description: tr('reservation:hostedGuest.bookedByDescription'),
     readOnly: true,
   },
-  // Who acted, not who the booking is about: excluded from the records registry.
+  // Who acted, not who the booking is about.
   custom: { excludeFromRecordsRegistry: true },
 })

@@ -2,13 +2,13 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import {
   INCOMING_PAYMENTS_SLUG,
@@ -17,11 +17,11 @@ import {
 import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
 import type { CancelledMoney } from '../api/orders'
 import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
@@ -148,7 +148,8 @@ const Notice = ({
    */
   inbox?: string
 }) => {
-  const { ActionButton, Heading, Layout, Link, Paragraph } = emailKit(context)
+  const { ActionButton, Heading, Layout, Link, Paragraph } =
+    createEmailKit(context)
   return (
     <Layout preview={heading}>
       <Heading>{heading}</Heading>
@@ -211,17 +212,17 @@ export const sendStaffOrderEmail = async ({
     })
     return
   }
-  const locale = defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
+  const locale = getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
   // The notice is written in English: its amounts and days too.
-  const english = formattingLocale('en', siteCountryOf(payload))
+  const english = getFormattingLocale('en', getSiteCountry(payload))
   const words = wording(
     notice,
     orderNumber,
     formatAmount(total, currency, english),
     delivery,
     // Staff read days in the app's time zone.
-    readerZoneOf(payload, null),
+    getReaderTimezone(payload, null),
     english,
   )
   const { html, text } = await renderEmail(
@@ -251,12 +252,12 @@ export const sendStaffOrderEmail = async ({
 }
 
 /**
- * What staff hear when a card payment does not match the payment the store
- * opened (`settlementMismatch`): no order was recorded, the card may still
- * hold the money, and the payment's record in the admin is where to start.
- * Sent once, by whichever caller found it first. Given the write that
- * marked the payment failed, each mail waits on the mail queue for its
- * commit.
+ * Tells staff that a card payment does not match the payment the store
+ * opened (`getSettlementMismatch`): no order was recorded, the card may
+ * still hold the money, and the payment's record in the admin panel is
+ * where to start. Sent once, by whichever caller found it first. Given the
+ * database transaction that marked the payment failed, each email waits on
+ * the mail queue for its commit.
  */
 export const sendStaffPaymentMismatchEmail = async ({
   alreadyOrdered = false,
@@ -288,11 +289,11 @@ export const sendStaffPaymentMismatchEmail = async ({
     })
     return
   }
-  const locale = defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
+  const locale = getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
   const heading = 'A card payment did not match its order'
   const subject = `A card payment did not match: no order recorded (${paymentIntentId})`
-  const formatAs = formattingLocale('en', siteCountryOf(payload))
+  const formatAs = getFormattingLocale('en', getSiteCountry(payload))
   const reported = `Stripe reports ${formatAmount(received.amount, received.currency, formatAs)} on payment ${paymentIntentId}`
   const body = [
     `${
@@ -390,9 +391,12 @@ export const sendStaffDisputeEmail = async ({
     })
     return
   }
-  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
+  const context = await buildSiteEmailContext(
+    payload,
+    getDefaultLocale(payload),
+  )
   // The notice is written in English: its amounts and days too.
-  const english = formattingLocale('en', siteCountryOf(payload))
+  const english = getFormattingLocale('en', getSiteCountry(payload))
   const told = DISPUTE_STEPS[step]
   const disputed = formatAmount(dispute.amount, dispute.currency, english)
   const paid = formatAmount(total, currency, english)
@@ -400,7 +404,7 @@ export const sendStaffDisputeEmail = async ({
   // Staff read days in the app's time zone.
   const due =
     step === 'created' && dispute.dueBy
-      ? ` by ${momentLabel(new Date(dispute.dueBy), readerZoneOf(payload, null), english)}`
+      ? ` by ${momentLabel(new Date(dispute.dueBy), getReaderTimezone(payload, null), english)}`
       : ''
   const body =
     step === 'created'

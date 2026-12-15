@@ -21,5 +21,6 @@ export const COOKIE_DAYS = {
 } as const
 
 /** Returns a lifetime from `COOKIE_DAYS`, in seconds. */
-export const cookieSeconds = (name: keyof typeof COOKIE_DAYS): number =>
-  COOKIE_DAYS[name] * DAY_SECONDS
+export const getCookieLifetimeSeconds = (
+  name: keyof typeof COOKIE_DAYS,
+): number => COOKIE_DAYS[name] * DAY_SECONDS

@@ -1,19 +1,19 @@
 import type { CollectionBeforeChangeHook } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 import {
-  nightsBetween,
+  countNights,
   PricingError,
-  quote,
-  unitMultiplier,
+  quoteBooking,
+  getUnitMultiplier,
   type Pricing,
 } from '../lib/pricing'
-import { currencyOf } from '../options'
+import { getCurrency } from '../options'
 import { STAY_TYPES_SLUG } from '../slugs'
 import type { Reservation, StayType } from '../types'
 
-const CHOSEN = new Set(['donation', 'sliding'])
+const CHOSEN = new Set(['sliding', 'suggested'])
 
 /**
  * Quotes a stay again when what its price depends on changes: its stay type (a
@@ -32,16 +32,16 @@ export const requoteStay: CollectionBeforeChangeHook<Reservation> = async ({
   req,
 }) => {
   if (operation !== 'update' || !data || !originalDoc) return data
-  const typeId = idOf(data.service ?? originalDoc.service)
+  const typeId = getId(data.service ?? originalDoc.service)
   const typeChanged =
     'service' in data &&
-    String(idOf(data.service)) !== String(idOf(originalDoc.service))
+    String(getId(data.service)) !== String(getId(originalDoc.service))
   const startTime = data.startTime ?? originalDoc.startTime
   const endTime = data.endTime ?? originalDoc.endTime
   if (typeId === undefined || !startTime || !endTime || !originalDoc.endTime)
     return data
-  const nights = nightsBetween(startTime, endTime)
-  const before = nightsBetween(originalDoc.startTime, originalDoc.endTime)
+  const nights = countNights(startTime, endTime)
+  const before = countNights(originalDoc.startTime, originalDoc.endTime)
   const guestCount = data.guestCount ?? originalDoc.guestCount ?? 1
   const guestsBefore = originalDoc.guestCount ?? 1
   if (!typeChanged && nights === before && guestCount === guestsBefore)
@@ -72,7 +72,7 @@ export const requoteStay: CollectionBeforeChangeHook<Reservation> = async ({
     if (typeChanged) {
       chosen = pricing?.minimum ?? 0
     } else {
-      const unitsBefore = unitMultiplier(pricing?.unit, {
+      const unitsBefore = getUnitMultiplier(pricing?.unit, {
         guestCount: guestsBefore,
         nights: before,
       })
@@ -84,7 +84,7 @@ export const requoteStay: CollectionBeforeChangeHook<Reservation> = async ({
   }
   let amountAgreed: number
   try {
-    amountAgreed = quote(pricing, { chosen, guestCount, nights })
+    amountAgreed = quoteBooking(pricing, { chosen, guestCount, nights })
   } catch (error) {
     if (error instanceof PricingError) return data
     throw error
@@ -94,7 +94,7 @@ export const requoteStay: CollectionBeforeChangeHook<Reservation> = async ({
     payment: {
       ...payment,
       amountAgreed,
-      currency: pricing?.currency ?? currencyOf(payment, req.payload),
+      currency: pricing?.currency ?? getCurrency(payment, req.payload),
       settlement:
         amountAgreed > 0 ? (pricing?.settlement ?? 'on-arrival') : null,
     },

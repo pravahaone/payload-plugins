@@ -18,7 +18,7 @@ import {
   type BaseMapOption,
 } from './blocks/listing/base-map'
 import type { LegalPolicy } from './legal/policy'
-import { bylineMode, type BylineMode } from './lib/format-byline'
+import { resolveBylineMode, type BylineMode } from './lib/format-byline'
 import type {
   EditorialRecordsOptions,
   RecordCollectionOverride,
@@ -26,52 +26,83 @@ import type {
 import {
   CONTENT_OPTIONS_KEY,
   resolveContentSlugs,
-  type ContentSlugs,
+  type ContentSlugMap,
 } from './slugs'
 import type { Media } from './types'
 
-/** A permission the site gives of the request's person, passed where Payload takes an `Access` too. */
+/**
+ * A check of whether the request's person holds a permission, as the app
+ * passes it; also usable where Payload takes an `Access`.
+ */
 export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
-/** The site's identity in a language: its name, its description, and the image a page without one of its own is shared with. */
+/**
+ * The site's identity in a locale: its name, its description, and the image
+ * a page without one of its own is shared with.
+ */
 export type SiteIdentity = {
   description?: null | string
   image?: DefaultDocumentIDType | Media | null
   name?: null | string
 }
 
-/** A group an album may be walled to, beyond `public` and `member`. */
+/** A group an album's `access` may name, beyond `public` and `member`. */
 export type Audience = { key: string; label: string }
 
-/** Who may do what with the site's content: required, as ecommerce's staff access is. */
+/** The `access` option's permissions: who may do what with the content. */
 export type ContentAccess = {
-  /** Creates and changes albums while each is a draft, sets who may see each, and reviews their photos. */
+  /**
+   * Whether the person may create and change albums while each is a draft,
+   * set who may see each, and review their photos.
+   */
   manageAlbums: Permission
-  /** Changes the site's header and footer. */
+  /** Whether the person may change the header and footer. */
   manageHeaderAndFooter: Permission
-  /** Builds forms, says whom one notifies, reads and removes what was sent. */
+  /**
+   * Whether the person may build forms, set whom one notifies, and read and
+   * delete submissions.
+   */
   manageForms: Permission
-  /** Changes the text of a legal document that is not published. */
+  /** Whether the person may change an unpublished legal document's text. */
   updateLegalDocuments: Permission
-  /** Creates and changes pages while each is a draft, and reads what is not yet published. */
+  /**
+   * Whether the person may create and change pages while each is a draft,
+   * and read unpublished ones.
+   */
   managePages: Permission
-  /** Creates and changes every post, whoever wrote it, while it is a draft, and reads what is not yet published. */
+  /**
+   * Whether the person may create and change every post, whoever wrote it,
+   * while it is a draft, and read unpublished ones.
+   */
   managePosts: Permission
-  /** Creates, changes and removes the redirects. */
+  /** Whether the person may create, change and delete redirects. */
   manageRedirects: Permission
-  /** Creates, changes and removes the tags posts are filed under. */
+  /** Whether the person may create, change and delete the tags of posts. */
   manageTags: Permission
-  /** Adds photos to an album, and changes the ones they added while they wait for review. */
+  /**
+   * Whether the person may add photos to an album, and change the ones they
+   * added while they wait for review.
+   */
   addPhotos: Permission
-  /** Publishes and unpublishes the pages, posts, editorial records, albums and legal documents they manage or write, and changes or removes a published one. */
+  /**
+   * Whether the person may publish and unpublish the pages, posts, editorial
+   * records, albums and legal documents they manage or write, and change or
+   * delete a published one.
+   */
   publishContent: Permission
-  /** Creates a legal document, as a draft, or removes one that is not published. */
+  /**
+   * Whether the person may create a legal document, as a draft, or delete
+   * one that is not published.
+   */
   manageLegalDocuments: Permission
-  /** Writes the posts they are listed on as an author, while each is a draft. */
+  /**
+   * Whether the person may write the posts they are listed on as an author,
+   * while each is a draft.
+   */
   authorPosts: Permission
-  /** Rebuilds the search index by hand. */
+  /** Whether the person may rebuild the search index by hand. */
   reindexSearch: Permission
 }
 
@@ -81,7 +112,7 @@ export type Recipients = (args: {
   req?: PayloadRequest
 }) => Promise<readonly string[]> | readonly string[]
 
-/** Nobody works on the content: where the plugin has not run. */
+/** The access where the plugin has not run: nobody works on the content. */
 const NOBODY: ContentAccess = {
   manageAlbums: () => false,
   manageHeaderAndFooter: () => false,
@@ -98,39 +129,56 @@ const NOBODY: ContentAccess = {
   reindexSearch: () => false,
 }
 
-/** What the site passes, once; the plugin reads no environment. */
+/** The plugin's options. It reads no environment variable. */
 export type ContentOptions = {
-  /** Who works on the site's content, and who is in which audience. */
+  /** Who may work on the content, and who is in which audience. */
   access: ContentAccess & {
-    /** The groups an album may be walled to, read off the config; none by default. */
+    /**
+     * The groups an album's `access` may name, read from the config.
+     * @default none
+     */
     audiences?: (config: Config | SanitizedConfig) => readonly Audience[]
-    /** Whether the request's person is in `audience`, one of those groups; nobody by default. */
+    /**
+     * Whether the request's person is in `audience`, one of those groups.
+     * @default nobody is
+     */
     inAudience?: (args: {
       audience: string
       req: Pick<PayloadRequest, 'payload' | 'user'>
     }) => boolean
   }
+  /** Where and how album photos are stored. */
   albums?: {
     /**
      * Where album photos are kept without a storage adapter: outside any
-     * directory the site serves, since each is read through its wall.
+     * directory the app serves, since each is read through its `access`.
+     * @default Payload's: the collection's slug in the working directory
      */
     staticDir?: string
-    /** Whether the module's Sharp transformer re-encodes the photos (stripping a phone's GPS) and makes their variants. */
+    /**
+     * Whether the plugin's Sharp transformer re-encodes the photos, dropping
+     * their metadata such as a phone's GPS position, and makes their
+     * variants.
+     * @default true
+     */
     transformer?: boolean
   }
-  /**
-   * How each collection with a byline credits its authors: `linked`, each a
-   * biography (the default); `printed`, names typed as they are shown, with
-   * no record behind them, for a site that keeps no biographies; `mixed`,
-   * both, the printed names after the linked ones.
-   */
-  byline?: { posts?: BylineMode }
+  /** How each collection with a byline credits its authors. */
+  byline?: {
+    /**
+     * The posts' byline: `linked`, each name a biography; `printed`, names
+     * typed as they are shown, for an app that keeps no biographies;
+     * `mixed`, both, the printed names after the linked ones.
+     * @default 'linked'
+     */
+    posts?: BylineMode
+  }
+  /** The captcha check on form submissions. */
   captcha?: {
     /**
-     * The site's captcha check on a signed-out visitor's form submission:
-     * the token the page sent and the action it was minted for, which
-     * refuses with `ok: false`. None leaves the form unchecked.
+     * The app's captcha check on a signed-out visitor's form submission,
+     * given the token the page sent and the action it was made for; it
+     * refuses with `ok: false`. Without it, no submission is checked.
      */
     verify?: (
       token: null | string,
@@ -140,64 +188,92 @@ export type ContentOptions = {
   /**
    * Whether the plugin adds its collections, globals and fields and nothing
    * that runs: no endpoint, start-up check, form mail or hook on another
-   * plugin's collection; of its tasks, only the deletion of form submissions
-   * past their keeping still runs. The database schema
-   * stays the same, so turning it on or off needs no migration.
+   * plugin's collection; of its tasks, only the deletion of expired form
+   * submissions still runs. The database schema stays the same, so turning
+   * it on or off needs no migration.
    * @default false
    */
   disabled?: boolean
+  /** The legal documents' options. */
   legal?: {
     /**
-     * The site's privacy policy, what a legal text may promise and cover
-     * (core's `policyOf` under Pravaha). None leaves the legal documents
-     * without feature tags, settings' values or the check against them.
+     * The app's legal policy: what a legal text may promise and cover.
+     * Without it, the legal documents have no feature tags, filled values
+     * or policy check.
      */
     policy?: LegalPolicy
   }
-  /** The listing map's base map (`resolveBaseMap`): OpenFreeMap's by default. */
+  /**
+   * The listing map's base map.
+   * @default OpenFreeMap's styles
+   */
   map?: BaseMapOption
+  /** The preview's options. */
   preview?: {
-    /** The secret a preview link carries; without it, a route that requires one refuses it. */
+    /**
+     * The secret a preview link carries; without it, a route that requires
+     * one refuses the link.
+     */
     secret?: string
   }
-  /** Who is told, by address, that a published legal document no longer says what is so (`legal`). */
+  /**
+   * Who is told by email: `legal`, that a published legal document no
+   * longer says what is so.
+   */
   notify: { legal: Recipients }
   /**
-   * The plugin's collections as the site would have them, slug aside:
-   * `({ defaultCollection }) => CollectionConfig`, as Payload's ecommerce
-   * plugin takes. The editorial records' are `records.overrides`.
+   * The plugin's collections as the app would have them, slug aside, each
+   * `({ defaultCollection }) => CollectionConfig` as Payload's ecommerce
+   * plugin takes them. The editorial records' are `records.overrides`.
    */
   overrides?: {
+    /** The album photos collection's override. */
     albumPhotos?: RecordCollectionOverride
+    /** The albums collection's override. */
     albums?: RecordCollectionOverride
+    /** The legal documents collection's override. */
     legalDocuments?: RecordCollectionOverride
+    /** The pages collection's override. */
     pages?: RecordCollectionOverride
+    /** The posts collection's override. */
     posts?: RecordCollectionOverride
+    /** The tags collection's override. */
     tags?: RecordCollectionOverride
   }
   /**
-   * The module serving a site path the site keeps for it, by the module's
-   * name (core's `reservedPathOwner` under Pravaha); a page or a redirect
-   * cannot take it. None keeps the module's own paths alone.
+   * The name of the plugin that serves `path`, which a page or a redirect
+   * then cannot take; undefined for a free path. Without it, only the
+   * content plugin's own paths (`CONTENT_PATHS`) are reserved.
    */
   reservedPathOwner?: (
     config: SanitizedConfig,
     path: string,
   ) => string | undefined
-  /** How the site refreshes what it cached of a page that changed, by path and by tag; none purges nothing. */
+  /**
+   * How the app purges what it cached of a changed page, by path and by
+   * tag; without it, nothing is purged.
+   */
   revalidate?: Revalidate
-  /** The editorial records' options, less their access, which the module sets, and their slugs, which are `slugs`'. */
-  records?: Omit<EditorialRecordsOptions, 'access' | 'slugs'>
+  /**
+   * The editorial records' options, less `access`, which the plugin sets,
+   * and `slugMap`, which is this option's.
+   */
+  records?: Omit<EditorialRecordsOptions, 'access' | 'slugMap'>
+  /** The site's own details. */
   site?: {
     /**
-     * The site's identity in a language, which a title, a description and a
-     * card fall back to (core's `siteIdentityOf` under Pravaha). None, or a
-     * read that fails, and each falls back further.
+     * The site's identity in a locale, which a title, a description and a
+     * card fall back to. Without it, or when it throws, each falls back
+     * further.
      */
     identity?: (payload: Payload, locale: string) => Promise<SiteIdentity>
   }
-  /** Each collection's and global's slug, and the upload collection's, where the site's names differ. */
-  slugs?: Partial<ContentSlugs>
+  /**
+   * The slug of each collection and global, and of the upload and auth
+   * collections, where the app's differ from the defaults.
+   * @default CONTENT_SLUGS
+   */
+  slugMap?: Partial<ContentSlugMap>
 }
 
 /** Every option with its default applied. */
@@ -216,15 +292,15 @@ export type ResolvedContentOptions = {
   reservedPathOwner: ContentOptions['reservedPathOwner']
   site: { identity: NonNullable<ContentOptions['site']>['identity'] }
   revalidate: Revalidate | undefined
-  slugs: ContentSlugs
+  slugMap: ContentSlugMap
 }
 
-/** The options as the plugin uses them: each with its default. */
+/** Returns the options with each default applied. */
 export const resolveContentOptions = (
   options: Omit<ContentOptions, 'access' | 'notify'> &
     Partial<Pick<ContentOptions, 'access' | 'notify'>> = {},
 ): ResolvedContentOptions => ({
-  // Only the plugin's own defaults go without them; a site passes its own.
+  // `NOBODY` only where the plugin has not run; an app passes its own.
   access: {
     ...(options.access ?? NOBODY),
     audiences: options.access?.audiences ?? (() => []),
@@ -234,7 +310,7 @@ export const resolveContentOptions = (
     staticDir: options.albums?.staticDir,
     transformer: options.albums?.transformer ?? true,
   },
-  byline: { posts: bylineMode(options.byline?.posts) },
+  byline: { posts: resolveBylineMode(options.byline?.posts) },
   captcha: { verify: options.captcha?.verify },
   disabled: options.disabled ?? false,
   legal: { policy: options.legal?.policy },
@@ -246,7 +322,7 @@ export const resolveContentOptions = (
   reservedPathOwner: options.reservedPathOwner,
   site: { identity: options.site?.identity },
   revalidate: options.revalidate,
-  slugs: resolveContentSlugs(options.slugs),
+  slugMap: resolveContentSlugs(options.slugMap),
 })
 
 /** The resolved options, kept on the config and never a process global. */
@@ -255,9 +331,9 @@ export const contentOptionsStore = defineOptionsStore<ResolvedContentOptions>(
   () => resolveContentOptions(),
 )
 
-/** The plugin's options as it resolved them; the defaults where it has not run. */
-export const contentOptions = contentOptionsStore.read
+/** Returns the plugin's resolved options; the defaults where it has not run. */
+export const getContentOptions = contentOptionsStore.read
 
-/** The slugs the module's collections and globals answer to in this config. */
-export const contentSlugsOf = (source: OptionsSource): ContentSlugs =>
-  contentOptions(source).slugs
+/** Returns the slugs of the plugin's collections and globals in this config. */
+export const getContentSlugMap = (source: OptionsSource): ContentSlugMap =>
+  getContentOptions(source).slugMap

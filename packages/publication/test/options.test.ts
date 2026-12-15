@@ -67,7 +67,7 @@ describe('the byline', () => {
     } as unknown as Config)
 
   /** Every field name a collection has, through its tabs and rows. */
-  const namesOf = (fields: readonly unknown[]): string[] =>
+  const getNames = (fields: readonly unknown[]): string[] =>
     fields.flatMap((field) => {
       const {
         fields: inner,
@@ -80,8 +80,8 @@ describe('the byline', () => {
       }
       return [
         ...(name ? [name] : []),
-        ...(tabs ? tabs.flatMap((tab) => namesOf(tab.fields)) : []),
-        ...(inner && !name ? namesOf(inner) : []),
+        ...(tabs ? tabs.flatMap((tab) => getNames(tab.fields)) : []),
+        ...(inner && !name ? getNames(inner) : []),
       ]
     })
 
@@ -104,7 +104,7 @@ describe('the byline', () => {
       publications: 'printed',
     })
     for (const slug of ['publications', 'publication-entries']) {
-      const names = namesOf(
+      const names = getNames(
         config.collections!.find((each) => each.slug === slug)!.fields,
       )
       expect(names, slug).toContain('printedByline')
@@ -115,6 +115,6 @@ describe('the byline', () => {
   it('still asks for them where one collection links', async () => {
     await expect(
       withoutBiographies({ entries: 'mixed', publications: 'printed' }),
-    ).rejects.toThrow(/no "biographies" collection for slugs.biographies/)
+    ).rejects.toThrow(/no "biographies" collection for slugMap.biographies/)
   })
 })

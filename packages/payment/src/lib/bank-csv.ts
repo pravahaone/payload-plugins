@@ -1,7 +1,7 @@
 import { CsvError, parse as parseCsvText, type Options } from 'csv-parse/sync'
 import { isValid, parse } from 'date-fns'
 
-import { minorOf, minorUnitsOf } from './format-amount'
+import { parseAmount, getMinorUnits } from './format-amount'
 import type { PaymentMethod } from './payment-methods'
 
 /**
@@ -166,13 +166,18 @@ const isoDate = (
     : null
 }
 
-/** `150.00`, `1,250.5` or `$75` as the smallest unit of the currency (`minorUnitsOf`). */
+/**
+ * Returns an amount written `150.00`, `1,250.5` or `$75` in the smallest
+ * unit of the currency (`getMinorUnits`); `null` where it does not read.
+ */
 const minorUnits = (value: string, currency: string): null | number => {
-  const units = minorUnitsOf(currency)
+  const units = getMinorUnits(currency)
   const cleaned = value.replace(/[^0-9.-]/g, '')
   const digits = Math.round(Math.log10(units))
   const pattern = digits ? `^-?\\d+(\\.\\d{1,${digits}})?$` : '^-?\\d+$'
-  return new RegExp(pattern).test(cleaned) ? minorOf(cleaned, currency) : null
+  return new RegExp(pattern).test(cleaned)
+    ? parseAmount(cleaned, currency)
+    : null
 }
 
 /**
@@ -268,7 +273,7 @@ export const matchBankDescription = (
  * pairing is remembered by. A source that has something steadier than a name
  * (an account id, a recurring-payment id) passes it as the handle.
  */
-export const payerIdentity = (
+export const buildPayerIdentity = (
   method: PaymentMethod,
   handle: null | string | undefined,
 ): null | string => {

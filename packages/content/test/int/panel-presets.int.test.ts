@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { contentRegistry } from '../../src/registry'
+import { getContentRegistry } from '../../src/registry'
 import { createHeaderWidgets } from '../../src/server/header-widgets'
 
 /**
@@ -50,7 +50,7 @@ afterAll(async () => {
 
 describe('a panel’s layout', () => {
   it('offers the listing block in the widget slot', () => {
-    const { blocks } = contentRegistry(payload)
+    const { blocks } = getContentRegistry(payload)
     expect(blocks.sets.get('panel')).toEqual(['navPromo', 'listing'])
   })
 

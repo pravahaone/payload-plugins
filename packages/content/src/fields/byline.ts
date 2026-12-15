@@ -7,7 +7,7 @@ type Text = (args: Pick<Parameters<LabelFunction>[0], 't'>) => string
 /**
  * Builds the byline fields, as `mode` offers them: `byline`, the
  * biographies, and `printedByline`, names printed as written, with no
- * record behind them. `bylineNames` reads both, the linked first. Neither
+ * record behind them. `getBylineNames` reads both, the linked first. Neither
  * is required, so a document may name nobody.
  */
 export const bylineFields = ({

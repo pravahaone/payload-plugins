@@ -3,8 +3,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { authOf } from '../../src/auth'
-import { betterAuthSchemaOptions } from '../../src/auth/better-auth.config'
+import { getAuth } from '../../src/auth'
+import { buildBetterAuthSchemaOptions } from '../../src/auth/better-auth.config'
 
 /**
  * "Which address did I use?" as a caller meets it: one count per request
@@ -21,12 +21,13 @@ afterAll(async () => {
   await payload.db.destroy?.()
 })
 
-const rule = betterAuthSchemaOptions().rateLimit.customRules['/which-address']
+const rule =
+  buildBetterAuthSchemaOptions().rateLimit.customRules['/which-address']
 if (!rule) throw new Error('no /which-address rule')
 const { max } = rule
 
 const ask = (ip: string, email: string) =>
-  authOf(payload).handler(
+  getAuth(payload).handler(
     new Request('http://localhost:3000/api/auth/which-address', {
       body: JSON.stringify({ email }),
       headers: {

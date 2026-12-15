@@ -1,4 +1,4 @@
-import type { Translate } from './resolve'
+import type { Translate } from './resolve-field'
 
 /** A provider's batch call: the texts translated, in the same order. */
 export type TranslateMany = (texts: string[]) => Promise<string[]>

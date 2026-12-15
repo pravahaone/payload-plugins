@@ -9,74 +9,23 @@ import { withTransaction, throwOnBulkErrors } from '@pravahaone/shared/payload'
 import type { User } from '../types'
 import {
   normalizeRelationships,
-  relationshipKeyOf,
-} from '../users/hooks/mirror-relationship-inverse'
+  getRelationshipKey,
+} from '../users/hooks/sync-inverse-relationships'
 import { lockAccounts } from './lock-accounts'
 import { listPhoneRows, updatePhoneRows } from './phones'
-import { repointRecords, userRecordFields } from './records-registry'
+import { reassignRecords, getUserRecordFields } from './records-registry'
 import { listEmailRows, updateEmailRows } from './user-emails'
 
 /**
- * A request of its own marked as merging accounts, so the user hooks let a
- * merge's write through; a nested write replaces the context, so a mark on
- * the caller's would outlive it.
+ * Returns a request of its own marked as merging accounts, so the user hooks
+ * let a merge's write through; a nested write replaces the context, so a mark
+ * on the caller's would outlive it.
  */
 const merging = (req: PayloadRequest): PayloadRequest => {
   const marked = isolateObjectProperty(req, 'context')
   marked.context = { ...req.context, mergingAccounts: true }
   return marked
 }
-
-/**
- * The merge engine for duplicate accounts. Called only after
- * `executeMergeEndpoint` has confirmed both accounts consented (see the
- * `user-merge-requests` collection header for that half). Everything here
- * assumes ownership is already proven; this file's job is to do the
- * repointing correctly and completely.
- *
- * A merge that misses a collection silently orphans data. This walks
- * `userRecordFields()` from `records-registry.ts`, which is derived from
- * the live Payload config rather than hand-kept, so a newly registered
- * user-referencing collection is covered automatically. `relationships`
- * (an array field mirrored on both people) is marked out of the registry
- * and gets its own explicit handling below.
- *
- * Two collections and one array are handled explicitly, not via the generic
- * loop, each documented at its own step: `accounts`/`passkeys` (excluded
- * from the registry as identity plumbing, but a merge specifically wants to
- * move sign-in methods), `twoFactors` (in the registry, but needs conditional
- * handling the registry's blind repoint cannot express), and `users.emails`
- * (an array field on the profile itself, invisible to the registry's
- * relationship scan, and a merge folds every address in as a secondary).
- * `sessions` is the one collection left untouched in either sense: excluded
- * from the registry and not explicitly repointed, so the loser's live
- * sessions are destroyed by the `beforeDelete` cascade rather than carried
- * over. A signed-in session under the account being absorbed must not
- * silently keep working under a different identity.
- *
- * One transaction (`withTransaction`, joined where the caller started one):
- * the first step that fails throws `MergeAbortedError`, naming the step,
- * and every step before it rolls back with it, the loser's deletion last of
- * all. A failed merge leaves both accounts as they were.
- *
- * Field-conflict rules:
- *   - grants: the survivor's own, and none of the loser's. Only a superuser
- *     assigns roles, and a merge is not one: whoever
- *     runs it must not be able to hand an account a role by merging another
- *     into it. `fieldDifferences` shows what the loser held, to grant again.
- *   - tiers: the survivor's own, as with grants; `fieldDifferences` shows
- *     the loser's, for staff to set again where they should stand.
- *   - termsAccepted*: the earlier acceptance survives, whole.
- *   - Postal addresses and phones: the loser's that the survivor lacks are
- *     added to it, never as its primary.
- *   - The single values in `PROFILE_FIELDS` (names, birthdate, zone,
- *     language): one the survivor lacks is filled from the loser; where both
- *     have one and they differ, the survivor's stands and `fieldDifferences`
- *     carries the loser's, for the journal, so staff can copy it by hand.
- *   - A password: the survivor's own stands and the loser's is dropped;
- *     else the loser's is re-keyed to the survivor, so it still signs in.
- *   - Everything else on the loser's row goes with it.
- */
 
 /** A merge stopped at a step, named in the message; nothing it did is kept. */
 export class MergeAbortedError extends Error {
@@ -86,7 +35,10 @@ export class MergeAbortedError extends Error {
   }
 }
 
-/** A step of the merge that failed, as the merge's own error, with its cause's words. */
+/**
+ * Returns a step of the merge that failed, as the merge's own error, with its
+ * cause's words.
+ */
 const aborted = (step: string, error: unknown): MergeAbortedError =>
   new MergeAbortedError(
     `Failed ${step}: ${error instanceof Error ? error.message : String(error)}`,
@@ -100,10 +52,8 @@ type MergeResult = {
   survivorId: string
 }
 
-// Handled explicitly below, conditionally; excluded from the generic loop so
-// it is never also blindly repointed. The only registry-covered field that
-// needs this: accounts/passkeys/sessions are already excluded from
-// `userRecordFields()` itself, so they never reach this filter.
+// Moved below only where the survivor has no second factor, so the loop over
+// `getUserRecordFields` skips it.
 const EXCLUDED_FROM_GENERIC_REPOINT = new Set(['twoFactors:user'])
 
 const PROFILE_FIELDS = [
@@ -123,7 +73,10 @@ const PROFILE_FIELDS = [
 const hasValue = (value: unknown): boolean =>
   value !== null && value !== undefined && value !== ''
 
-/** A postal address as a comparable line, so the same one is not added twice. */
+/**
+ * Returns a postal address as a comparable line, so the same one is not added
+ * twice.
+ */
 const addressKey = (row: NonNullable<User['addresses']>[number]): string =>
   [row.streetAddress, row.extendedAddress, row.postalCode, row.country]
     .map((part) =>
@@ -140,15 +93,37 @@ type MergeArgs = {
   survivorId: string
 }
 
-/** The roles a site's grant rows name on an account, where it keeps them. */
-const rolesOf = (user: object): unknown[] => {
+/** Returns the roles an app's `grants` rows name on an account, if any. */
+const getRoles = (user: object): unknown[] => {
   const grants = (user as { grants?: unknown }).grants
   return Array.isArray(grants)
     ? grants.map((grant) => (grant as { role?: unknown } | null)?.role)
     : []
 }
 
-/** Merge `loserId` into `survivorId`, in one transaction on `req`. */
+/**
+ * Merges `loserId` into `survivorId` in one transaction on `req` (joined
+ * where the caller started one), then deletes the loser. Call it only once
+ * both accounts have confirmed the merge. The first step that fails throws
+ * `MergeAbortedError`, naming the step, and nothing is kept.
+ *
+ * Every relationship to `users` that `getUserRecordFields` reads from the
+ * config is moved, so a collection added later is covered. Sign-in methods
+ * (`accounts`, `passkeys`) move; the loser's second factor moves only where
+ * the survivor has none; the loser's sessions are deleted with it, so no
+ * session keeps working under another account.
+ *
+ * Where the two accounts differ:
+ * - roles (an app's `grants` rows) and tiers: the survivor's stay, and the
+ *   loser's are returned in `fieldDifferences` to grant again by hand;
+ * - the terms acceptance: the earlier one, whole;
+ * - email addresses, postal addresses and phones: the loser's that the
+ *   survivor lacks are added, never as its primary;
+ * - names, birthdate, time zone, language: a value the survivor lacks is
+ *   taken from the loser; where both differ, the survivor's stays and the
+ *   loser's is returned in `fieldDifferences`;
+ * - the password: the survivor's stays; else the loser's moves to it.
+ */
 export const mergeUsers = (args: MergeArgs): Promise<MergeResult> =>
   withTransaction(args.req, () => merge(args))
 
@@ -221,7 +196,7 @@ const merge = async ({
   // Better Auth reads one credential row per user; the survivor's stands,
   // else the loser's moves with its `accountId` (the user's id) re-keyed.
   try {
-    const credentialOf = async (userId: string) =>
+    const getCredentialLogin = async (userId: string) =>
       (
         (
           await payload.find({
@@ -234,8 +209,8 @@ const merge = async ({
           })
         ).docs as { id: number | string; providerId?: string }[]
       ).find((row) => row.providerId === 'credential')
-    const loserCredential = await credentialOf(loserId)
-    const survivorHasCredential = Boolean(await credentialOf(survivorId))
+    const loserCredential = await getCredentialLogin(loserId)
+    const survivorHasCredential = Boolean(await getCredentialLogin(survivorId))
     if (loserCredential && survivorHasCredential) {
       await payload.delete({
         collection: 'accounts',
@@ -321,16 +296,9 @@ const merge = async ({
   }
 
   // --- users.emails: always fold in, as secondary (non-primary) rows ----
-  // `address` is globally unique across every profile's `emails` array, so
-  // a loser row can never already exist on the survivor. Force
-  // `isPrimary: false` on the way over: the survivor already has its own
-  // primary row, and "exactly one true row per profile" is an invariant of
-  // the email group field.
-  //
-  // Order matters under the unique index: the loser's array is cleared
-  // first, then the survivor's is extended, both in the same transaction via
-  // `req`. The other way round, the index sees the same address on two
-  // parents mid-flight and rejects the write.
+  // `address` is unique across every profile's `emails`, so the loser's rows
+  // are cleared before the survivor's are extended, or the index refuses the
+  // write. They arrive with `isPrimary: false`: one primary row per profile.
   try {
     const loserEmails = await listEmailRows({
       payload,
@@ -339,7 +307,7 @@ const merge = async ({
     })
 
     if (loserEmails.length > 0) {
-      // Unverified too, or `mirrorPrimaryEmail` puts its sign-in address
+      // Unverified too, or `syncPrimaryEmail` puts its sign-in address
       // straight back; the loser is deleted at the end either way.
       await updateEmailRows({
         extra: { emailVerified: false },
@@ -357,8 +325,7 @@ const merge = async ({
             .map((row) => ({
               ...row,
               isPrimary: false,
-              // A revert capability is a link back into the loser's identity
-              // change, which no longer exists as an account. Never carry it.
+              // An undo link would change an account that no longer exists.
               revertTokenHash: null,
               revertTokenExpiresAt: null,
             }))
@@ -447,24 +414,19 @@ const merge = async ({
   }
 
   // --- relationships: array field, invisible to the generic scan -------
-  // Two halves: (1) fold the loser's own edges into the survivor's array
-  // (deduped, self-edges to either account dropped), which naturally fires
-  // `mirrorRelationshipInverse` for any genuinely new edge; (2) find every
-  // other user whose array points at the loser and repoint those entries to
-  // the survivor instead (deduped against an edge that may already exist
-  // there), including the survivor's own array if it already held an edge
-  // pointing at the loser (dropped there, not repointed; a
-  // self-relationship is meaningless).
+  // The loser's own edges join the survivor's (no repeats, none to either
+  // account); every other account's edge to the loser is pointed at the
+  // survivor, and the survivor's own edge to the loser is dropped.
   try {
     const survivorEntries = normalizeRelationships(survivor.relationships)
     const loserEntries = normalizeRelationships(loser.relationships)
-    const survivorKeys = new Set(survivorEntries.map(relationshipKeyOf))
+    const survivorKeys = new Set(survivorEntries.map(getRelationshipKey))
 
     const toAdd = loserEntries.filter(
       (entry) =>
         entry.relatedUser !== survivorId &&
         entry.relatedUser !== loserId &&
-        !survivorKeys.has(relationshipKeyOf(entry)),
+        !survivorKeys.has(getRelationshipKey(entry)),
     )
 
     if (toAdd.length > 0) {
@@ -564,13 +526,13 @@ const merge = async ({
 
   // --- Everything else: the generic, config-derived registry -----------
   try {
-    const fields = userRecordFields(payload).filter(
+    const fields = getUserRecordFields(payload).filter(
       ({ collection, field }) =>
         !EXCLUDED_FROM_GENERIC_REPOINT.has(`${collection}:${field}`),
     )
 
     for (const record of fields) {
-      const count = await repointRecords(
+      const count = await reassignRecords(
         payload,
         record,
         loserId,
@@ -585,14 +547,14 @@ const merge = async ({
     throw aborted('during the generic registry repoint', error)
   }
 
-  // The loser's roles are not carried (see the rules above); say what they
-  // were, so a superuser can grant them again if they should stand.
-  const loserRoles = rolesOf(loser)
+  // The loser's roles are not carried; they are returned, so staff can grant
+  // them again where they should stand.
+  const loserRoles = getRoles(loser)
   if (loserRoles.length > 0) {
     fieldDifferences.push({
       field: 'grants',
       loser: loserRoles,
-      survivor: rolesOf(survivor),
+      survivor: getRoles(survivor),
     })
   }
   const loserTiers = (loser as { tiers?: string[] }).tiers ?? []
@@ -604,11 +566,9 @@ const merge = async ({
     })
   }
 
-  // --- Delete the loser through Payload, only now that every repoint ----
-  // step above succeeded. This triggers the users `beforeDelete` cascade
-  // (accounts/sessions/passkeys/twoFactors/user-journal/user-notes/
-  // pending-email-links), which by this point should only find `sessions`
-  // and anything explicitly discarded still pointing at the loser.
+  // Deleted last, through Payload, so the `beforeDelete` hook on `users`
+  // deletes what still points at the loser: its sessions, and what was
+  // discarded.
   await payload.delete({
     id: loserId,
     collection: 'users',

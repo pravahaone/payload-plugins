@@ -35,7 +35,7 @@ const sanitized = async (stays: boolean, disabled?: boolean) => {
 }
 
 /** A copy two levels deep, since a registry may grow in place. */
-const copyOf = (custom: Config['custom']) =>
+const getCopy = (custom: Config['custom']) =>
   Object.fromEntries(
     Object.entries(custom ?? {}).map(([key, value]) => [
       key,
@@ -64,7 +64,7 @@ const raw = async (stays: boolean, disabled?: boolean) => {
   let config = appConfig(plugins)
   for (const plugin of sorted.slice(0, at)) config = await plugin(config)
   const before = {
-    custom: copyOf(config.custom),
+    custom: getCopy(config.custom),
     endpoints: [...(config.endpoints ?? [])],
     hooks: Object.fromEntries(
       (config.collections ?? []).map(({ hooks, slug: owner }) => [
@@ -88,7 +88,7 @@ const raw = async (stays: boolean, disabled?: boolean) => {
  * Every named field with its type, a select's values or a relationship's
  * target, by its path through groups, arrays, rows and tabs.
  */
-const namesOf = (fields: readonly Field[], prefix = ''): string[] =>
+const getNames = (fields: readonly Field[], prefix = ''): string[] =>
   fields.flatMap((field): string[] => {
     const name =
       fieldAffectsData(field) || field.type === 'ui'
@@ -108,7 +108,7 @@ const namesOf = (fields: readonly Field[], prefix = ''): string[] =>
           : `${name}: ${field.type}`
     if (field.type === 'tabs') {
       return field.tabs.flatMap((tab) =>
-        namesOf(tab.fields, tabHasName(tab) ? `${inner}${tab.name}.` : inner),
+        getNames(tab.fields, tabHasName(tab) ? `${inner}${tab.name}.` : inner),
       )
     }
     if (field.type === 'blocks') {
@@ -118,23 +118,23 @@ const namesOf = (fields: readonly Field[], prefix = ''): string[] =>
         ...field.blocks.flatMap((block) =>
           typeof block === 'string'
             ? [`${inner}${block}`]
-            : namesOf(block.fields, `${inner}${block.slug}.`),
+            : getNames(block.fields, `${inner}${block.slug}.`),
         ),
       ]
     }
     if (fieldHasSubFields(field)) {
-      return [...(own ? [own] : []), ...namesOf(field.fields, inner)]
+      return [...(own ? [own] : []), ...getNames(field.fields, inner)]
     }
     return own ? [own] : []
   })
 
 /** The schema a config gives the database: slugs and their fields. */
-const schemaOf = (config: Config) => ({
+const getSchema = (config: Config) => ({
   collections: (config.collections ?? []).map(
-    ({ fields, slug }): [string, string[]] => [slug, namesOf(fields)],
+    ({ fields, slug }): [string, string[]] => [slug, getNames(fields)],
   ),
   globals: (config.globals ?? []).map(
-    ({ fields, slug }): [string, string[]] => [slug, namesOf(fields)],
+    ({ fields, slug }): [string, string[]] => [slug, getNames(fields)],
   ),
 })
 
@@ -151,7 +151,7 @@ describe.each([
   it('adds the same collections, globals, fields, tasks and panel strings', async () => {
     const enabled = await sanitized(stays)
     const disabled = await sanitized(stays, true)
-    expect(schemaOf(disabled)).toEqual(schemaOf(enabled))
+    expect(getSchema(disabled)).toEqual(getSchema(enabled))
     expect(disabled.i18n?.translations).toEqual(enabled.i18n?.translations)
     // The tasks are values of the jobs' task column, and the scheduled one
     // adds its stats global.
@@ -161,7 +161,7 @@ describe.each([
       ) ?? []
     expect(taskSlugs(disabled)).toEqual(taskSlugs(enabled))
     expect(taskSlugs(enabled)).toContain('reservationClearGuestContact')
-    const slugs = schemaOf(enabled).collections.map(([slug]) => slug)
+    const slugs = getSchema(enabled).collections.map(([slug]) => slug)
     expect(slugs).toEqual(
       expect.arrayContaining([...OWN, ...(stays ? STAYS : []), 'payload-jobs']),
     )
@@ -235,9 +235,9 @@ describe.each([
       expect([slug, after]).toEqual([
         slug,
         slug === 'registrations'
-          ? ['stampRegistrationPublicId']
+          ? ['setRegistrationPublicId']
           : slug === 'stay-rooms'
-            ? ['followRoomLocation']
+            ? ['syncStayLocations']
             : [],
       ])
     }
@@ -291,10 +291,12 @@ describe.each([
         ).map((hook) => hook.name)
       expect(names('users', 'beforeChange')).toContain('clearLinksOnErasure')
       expect(names('locations', 'afterChange')).toContain(
-        'followZoneOnCorrection',
+        'queueSessionTimezoneSync',
       )
       if (stays) {
-        expect(names('users', 'beforeDelete')).toContain('refuseWhileStaying')
+        expect(names('users', 'beforeDelete')).toContain(
+          'assertNoUpcomingStays',
+        )
         expect(config.endpoints?.length).toBeGreaterThan(
           before.endpoints.length,
         )

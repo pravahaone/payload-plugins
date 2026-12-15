@@ -11,20 +11,20 @@ export {
   type StripeAdapter,
 } from './adapter'
 export {
-  loggedError,
-  stripeConfigured,
-  stripeOf,
-  stripePublishableKeyOf,
-  stripeResourceMissing,
+  sanitizeError,
+  isStripeConfigured,
+  getStripeClient,
+  getStripePublishableKey,
+  isStripeResourceMissing,
 } from './client'
-export { adoptStripeCustomer, ensureStripeCustomer } from './customer'
-export { paymentMethodOf } from './method'
-export { stripePaidWith, type StripePaidWith } from './paid-with'
-export { stripeSiteMark } from './site-mark'
+export { linkStripeCustomer, ensureStripeCustomer } from './customer'
+export { getPaymentMethod } from './get-payment-method'
+export { getStripePaidWith, type StripePaidWith } from './paid-with'
+export { getStripeSiteMark } from './site-mark'
 export {
   registerStripeWebhooks,
   STRIPE_WEBHOOK_PATH,
-  stripeWebhooksOf,
+  getStripeWebhooks,
   type StripeWebhookHandler,
   type StripeWebhookHandlers,
 } from './webhooks'

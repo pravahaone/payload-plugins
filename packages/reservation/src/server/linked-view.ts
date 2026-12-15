@@ -4,8 +4,8 @@ import {
   type TypedLocale,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import {
   EVENTS_SLUG,
@@ -20,7 +20,7 @@ type Collection = typeof RESERVATIONS_SLUG | typeof REGISTRATIONS_SLUG
  * Returns the name of who made the booking: the member, or the guest staff
  * booked it for.
  */
-export const bookerName = async (
+export const getBookerName = async (
   req: PayloadRequest,
   collection: Collection,
   id: number | string,
@@ -54,19 +54,19 @@ export const bookerName = async (
  * A location as the linked view names it: its name in the request's language
  * and its time zone.
  */
-type Place = { id: number | string; name: string; timeZone: null | string }
+type Place = { id: number | string; name: string; timezone: null | string }
 
 const placeOf = (value: unknown): null | Place => {
   if (!value || typeof value !== 'object') return null
   const place = value as {
     id: number | string
     name?: unknown
-    timeZone?: unknown
+    timezone?: unknown
   }
   return {
     id: place.id,
     name: typeof place.name === 'string' ? place.name : '',
-    timeZone: typeof place.timeZone === 'string' ? place.timeZone : null,
+    timezone: typeof place.timezone === 'string' ? place.timezone : null,
   }
 }
 
@@ -120,7 +120,7 @@ const STAY_SELECT = {
 } as const
 
 /** Returns a session the registration covers, as the linked view shows it. */
-const sessionOf = (session: Session) => ({
+const getLinkedSessionView = (session: Session) => ({
   endTime: session.endTime ?? null,
   label: session.label ?? null,
   session: session.session ?? null,
@@ -128,8 +128,8 @@ const sessionOf = (session: Session) => ({
 })
 
 /** Returns the reader's own party member, as the linked view shows it. */
-const ownRow = (row: Row) => ({
-  account: idOf(row.account) ?? null,
+const getLinkedPartyRow = (row: Row) => ({
+  account: getId(row.account) ?? null,
   ageGroup: row.ageGroup ?? '',
   gender: row.gender ?? '',
   id: row.id ?? null,
@@ -141,13 +141,13 @@ const ownRow = (row: Row) => ({
  * Returns the named locations by id, with their names and time zones; none
  * where the app has no locations.
  */
-const placesById = async (
+const getPlacesById = async (
   req: PayloadRequest,
   ids: unknown[],
   locale: string,
 ): Promise<Map<string, Place>> => {
   const wanted = [
-    ...new Set(ids.map((id) => idOf(id)).filter((id) => id != null)),
+    ...new Set(ids.map((id) => getId(id)).filter((id) => id != null)),
   ]
   if (wanted.length === 0 || !req.payload.collections[LOCATIONS_SLUG]) {
     return new Map()
@@ -159,20 +159,20 @@ const placesById = async (
     overrideAccess: true,
     pagination: false,
     req: isolateObjectProperty(req, ['fallbackLocale', 'locale']),
-    select: { name: true, timeZone: true } as never,
+    select: { name: true, timezone: true } as never,
     where: { id: { in: wanted } },
   })) as unknown as { docs: { id: number | string }[] }
   return new Map(docs.map((doc) => [String(doc.id), placeOf(doc) as Place]))
 }
 
 /** Returns the named events by id, with their titles and locations. */
-const eventsById = async (
+const getEventsById = async (
   req: PayloadRequest,
   ids: unknown[],
   locale: string,
 ) => {
   const wanted = [
-    ...new Set(ids.map((id) => idOf(id)).filter((id) => id != null)),
+    ...new Set(ids.map((id) => getId(id)).filter((id) => id != null)),
   ]
   if (wanted.length === 0) return new Map<string, LinkedEvent>()
   const { docs } = (await req.payload.find({
@@ -187,7 +187,7 @@ const eventsById = async (
   })) as unknown as {
     docs: { id: number | string; location?: unknown; title?: unknown }[]
   }
-  const places = await placesById(
+  const places = await getPlacesById(
     req,
     docs.map((doc) => doc.location),
     locale,
@@ -197,7 +197,7 @@ const eventsById = async (
       String(doc.id),
       {
         id: doc.id,
-        location: places.get(String(idOf(doc.location))) ?? null,
+        location: places.get(String(getId(doc.location))) ?? null,
         title: typeof doc.title === 'string' ? doc.title : '',
       },
     ]),
@@ -219,7 +219,7 @@ type LinkedEvent = {
  * fixed `select` and `where`, so nothing the caller sends can reach a field the
  * view leaves out. Their own bookings are not included.
  */
-export const linkedBookingsOf = async (
+export const getLinkedBookings = async (
   req: PayloadRequest,
   collection: Collection,
   userId: number | string,
@@ -246,7 +246,7 @@ export const linkedBookingsOf = async (
   const me = String(userId)
   const events =
     collection === REGISTRATIONS_SLUG
-      ? await eventsById(
+      ? await getEventsById(
           req,
           docs.map((doc) => doc.event),
           locale,
@@ -255,7 +255,7 @@ export const linkedBookingsOf = async (
   const places =
     collection === REGISTRATIONS_SLUG
       ? null
-      : await placesById(
+      : await getPlacesById(
           req,
           docs.map((doc) => doc.location),
           locale,
@@ -266,14 +266,14 @@ export const linkedBookingsOf = async (
       id: doc.id,
       ...(events
         ? {
-            event: events.get(String(idOf(doc.event))) ?? null,
-            sessions: (doc.sessions ?? []).map(sessionOf),
+            event: events.get(String(getId(doc.event))) ?? null,
+            sessions: (doc.sessions ?? []).map(getLinkedSessionView),
           }
-        : { location: places?.get(String(idOf(doc.location))) ?? null }),
+        : { location: places?.get(String(getId(doc.location))) ?? null }),
       party: (doc.party ?? [])
-        .filter((row) => String(idOf(row.account)) === me)
-        .map(ownRow),
-      registeredBy: await bookerName(req, collection, doc.id),
+        .filter((row) => String(getId(row.account)) === me)
+        .map(getLinkedPartyRow),
+      registeredBy: await getBookerName(req, collection, doc.id),
       startTime: doc.startTime ?? null,
       status: doc.status ?? null,
     })),
@@ -285,14 +285,14 @@ export const linkedBookingsOf = async (
  * export, in the request's language: what `custom.exportWith` on a party
  * member's `account` reads instead of the collection's own read access.
  */
-export const linkedBookingsForExport =
+export const createLinkedBookingsExport =
   (collection: Collection) =>
   ({ req, userId }: { req: PayloadRequest; userId: number | string }) =>
-    linkedBookingsOf(
+    getLinkedBookings(
       req,
       collection,
       userId,
       isSiteLocale(req.payload, req.locale)
         ? req.locale
-        : defaultLocaleOf(req.payload),
+        : getDefaultLocale(req.payload),
     )

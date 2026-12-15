@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
-import { messagingOptions } from '@pravahaone/payload-messaging'
+import { getMessagingOptions } from '@pravahaone/payload-messaging'
 
 import config, { STAFF_DOMAIN } from '../../dev/payload.config'
 import { resumeIssueEndpoint } from '../../src/issues/resume-endpoint'
-import { subscriptionOptions } from '../../src/options'
+import { getSubscriptionOptions } from '../../src/options'
 
 /**
  * A send queued while the plugin was enabled, run after the app started
@@ -53,7 +53,7 @@ describe('a send queued before the plugin was disabled', () => {
       overrideAccess: true,
     })
     // No cancel window, so the job the publish queued is due at once.
-    const options = subscriptionOptions(payload)
+    const options = getSubscriptionOptions(payload)
     const { cancelWindowMinutes } = options
     options.cancelWindowMinutes = 0
     await payload.create({
@@ -123,7 +123,7 @@ describe('a send queued before the plugin was disabled', () => {
         overrideAccess: true,
       })
 
-    const mail = messagingOptions(payload).mail as {
+    const mail = getMessagingOptions(payload).mail as {
       bulk?: unknown
       sender: { address?: string }
     }

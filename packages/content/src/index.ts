@@ -13,8 +13,8 @@ export {
 } from './plugin'
 export { CONTENT_PATHS } from './paths'
 export {
-  contentOptions,
-  contentSlugsOf,
+  getContentOptions,
+  getContentSlugMap,
   type Audience,
   type ContentAccess,
   type ContentOptions,
@@ -22,8 +22,8 @@ export {
   type Recipients,
   type ResolvedContentOptions,
 } from './options'
-export { CONTENT_PERMISSIONS } from './roles'
-export { CONTENT_SLUGS, type ContentSlugs } from './slugs'
+export { CONTENT_PERMISSIONS } from './permissions'
+export { CONTENT_SLUGS, type ContentSlugMap } from './slugs'
 export { searchIndex } from './plugins/search'
 // The plugins `content()` adds beside the content plugin, for an app that
 // installs `contentPlugin` alone.
@@ -32,12 +32,12 @@ export { redirects } from './plugins/redirects'
 export { seo } from './plugins/seo'
 export { LEGAL_DOCUMENT_TYPES } from './collections/legal-documents/collection'
 export {
-  publishedPrivacyVersion,
-  publishedTermsVersion,
+  getPrivacyVersion,
+  getTermsVersion,
 } from './collections/legal-documents/terms-version'
 export type { LegalPolicy } from './legal/policy'
-export { legalBodyFromStarter } from './legal/starter'
-export { staffOnlyAuthorship } from './authorship'
+export { buildLegalBodyFromTemplate } from './legal/starter'
+export { restrictAuthorshipToStaff } from './authorship'
 export { bylineFields } from './fields/byline'
 export { link } from './fields/link'
 export { linkGroup } from './fields/link-group'
@@ -51,13 +51,13 @@ export {
   type EditorialRecordsOptions,
 } from './records'
 export { generatePreviewPath } from './lib/preview-path'
-export { followMoves } from './redirects/follow-moves'
+export { createMoveRedirectHooks } from './redirects/create-move-redirect-hooks'
 export { REDIRECTS_SLUG } from './redirects/rules'
 export {
-  deriveSlug,
-  refuseWhileItHasChildren,
-  repathChildren,
-  storePath,
+  setSlugFromTitle,
+  assertNoChildren,
+  syncChildPaths,
+  saveTreePath,
 } from './tree/path'
-export { writeQuietly } from './lib/write-quietly'
+export { updateWithoutHooks } from './lib/update-without-hooks'
 export type * from './types'

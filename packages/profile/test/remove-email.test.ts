@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { removeEmailEndpoint } from '../src/users/endpoints/remove-email'
-import { answerOf } from './answer'
+import { getAnswer } from './answer'
 
 // The stand-in Payload keeps no transaction and locks no row; that the
 // writes take one is the integration suite's to show.
@@ -24,7 +24,7 @@ const findAccounts = vi.fn()
 const deleteAccount = vi.fn()
 
 vi.mock('../src/auth/instance', () => ({
-  authOf: () => ({
+  getAuth: () => ({
     $context: Promise.resolve({
       internalAdapter: {
         deleteAccount,
@@ -74,7 +74,7 @@ const makeReq = (
 }
 
 const call = (req: unknown) =>
-  answerOf(removeEmailEndpoint.handler(req as never))
+  getAnswer(removeEmailEndpoint.handler(req as never))
 
 describe('POST /api/users/remove-email', () => {
   beforeEach(() => {

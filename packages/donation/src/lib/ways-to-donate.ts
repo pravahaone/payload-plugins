@@ -33,10 +33,10 @@ export type WayToDonateRow = {
 /** A location's own PayPal link, the location named by its slug. */
 export type PaypalByLocationRow = { link: string; location: string }
 
-const typed = (value: string | undefined): string =>
+const trimText = (value: string | undefined): string =>
   typeof value === 'string' ? value.trim() : ''
 
-const httpsOrNone = (at: string, link: string): void => {
+const assertHttpsLink = (at: string, link: string): void => {
   if (link && !/^https:\/\//i.test(link)) {
     throw new Error(`${at}.link must start with https://, not ${link}.`)
   }
@@ -52,9 +52,9 @@ export const resolveWaysToDonate = (
       const kinds = WAY_TO_DONATE_KINDS.join(', ')
       throw new Error(`${at}.kind must be one of ${kinds}, not ${row.kind}.`)
     }
-    const link = typed(row.link)
-    httpsOrNone(at, link)
-    if (row.kind === 'giving-platform' && !typed(row.name)) {
+    const link = trimText(row.link)
+    assertHttpsLink(at, link)
+    if (row.kind === 'giving-platform' && !trimText(row.name)) {
       throw new Error(`${at}.name is required for a giving platform.`)
     }
     if (row.kind === 'giving-platform' && !link) {
@@ -73,11 +73,11 @@ export const resolvePaypalByLocation = (
 ): PaypalByLocationRow[] =>
   (rows ?? []).map((row, index) => {
     const at = `donation: paypalByLocation[${index}]`
-    if (!typed(row.location)) {
+    if (!trimText(row.location)) {
       throw new Error(`${at}.location must name a location by its slug.`)
     }
-    const link = typed(row.link)
+    const link = trimText(row.link)
     if (!link) throw new Error(`${at}.link is required.`)
-    httpsOrNone(at, link)
+    assertHttpsLink(at, link)
     return { link, location: row.location.trim() }
   })

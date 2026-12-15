@@ -74,7 +74,7 @@ const post = (visibility: Visibility, tags: unknown[]) =>
   })
 
 /** How many index rows a document has. */
-const rowsOf = async (id: number | string) =>
+const getRows = async (id: number | string) =>
   (
     await payload.count({
       collection: 'search' as never,
@@ -128,14 +128,14 @@ const renameTag = (id: number | string) =>
 describe('an email-only post and the search index', () => {
   it('has no row after a save', async () => {
     const { id } = await post('email', [])
-    expect(await rowsOf(id)).toBe(0)
+    expect(await getRows(id)).toBe(0)
   })
 
   it('has no row after a reindex', async () => {
     const { id } = await post('email', [])
     await dropRows(id)
     await reindexPosts()
-    expect(await rowsOf(id)).toBe(0)
+    expect(await getRows(id)).toBe(0)
   })
 
   it('has no row after a save of a tag it lists', async () => {
@@ -143,7 +143,7 @@ describe('an email-only post and the search index', () => {
     const { id } = await post('email', [listed.id])
     await dropRows(id)
     await renameTag(listed.id)
-    expect(await rowsOf(id)).toBe(0)
+    expect(await getRows(id)).toBe(0)
   })
 
   it('a post on the web keeps its row through all three', async () => {
@@ -155,29 +155,29 @@ describe('an email-only post and the search index', () => {
       (unset as { newsletter?: { visibility?: unknown } }).newsletter
         ?.visibility,
     ).toBeNull()
-    for (const { id } of [both, web, unset]) expect(await rowsOf(id)).toBe(1)
+    for (const { id } of [both, web, unset]) expect(await getRows(id)).toBe(1)
     await reindexPosts()
-    for (const { id } of [both, web, unset]) expect(await rowsOf(id)).toBe(1)
+    for (const { id } of [both, web, unset]) expect(await getRows(id)).toBe(1)
     await renameTag(listed.id)
-    for (const { id } of [both, web, unset]) expect(await rowsOf(id)).toBe(1)
+    for (const { id } of [both, web, unset]) expect(await getRows(id)).toBe(1)
   })
 
   it('a post moved to email only loses its row, and back gets it again', async () => {
     const { id } = await post('both', [])
-    expect(await rowsOf(id)).toBe(1)
+    expect(await getRows(id)).toBe(1)
     await payload.update({
       collection: 'posts',
       data: { newsletter: { visibility: 'email' } } as never,
       id,
       overrideAccess: true,
     })
-    expect(await rowsOf(id)).toBe(0)
+    expect(await getRows(id)).toBe(0)
     await payload.update({
       collection: 'posts',
       data: { newsletter: { visibility: 'both' } } as never,
       id,
       overrideAccess: true,
     })
-    expect(await rowsOf(id)).toBe(1)
+    expect(await getRows(id)).toBe(1)
   })
 })

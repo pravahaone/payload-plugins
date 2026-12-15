@@ -10,13 +10,17 @@ import {
 import {
   mergeTranslations,
   PLUGIN_ORDER,
-  requirePermissions,
-  requireRecipients,
-  withOverride,
+  assertPermissionsGiven,
+  assertRecipientsGiven,
+  applyCollectionOverride,
 } from '@pravahaone/shared/payload'
 
-import { canRecords, draftsOrPublished, publishGated } from './access'
-import { staffOnlyAuthorship } from './authorship'
+import {
+  canManageRecords,
+  canReadContent,
+  createPublishingAccess,
+} from './access'
+import { restrictAuthorshipToStaff } from './authorship'
 import { Banner } from './blocks/banner/config'
 import { callToActionBlock } from './blocks/call-to-action/config'
 import { Code } from './blocks/code/config'
@@ -26,16 +30,16 @@ import { formBlock } from './blocks/form/config'
 import { galleryBlock } from './blocks/gallery/config'
 import {
   installListing,
-  purgeListingsAfterPlugins,
+  registerListingRevalidation,
 } from './blocks/listing/register'
 import { registerListable } from './blocks/listing/registry'
 import { mediaBlock } from './blocks/media/config'
 import { navPromoBlock } from './blocks/nav-promo/config'
-import { personFacts } from './blocks/person-facts/config'
-import { quote } from './blocks/quote/config'
+import { personFactsBlock } from './blocks/person-facts/config'
+import { quoteBlock } from './blocks/quote/config'
 import {
-  blockSet,
-  checkBlockSets,
+  getBlockSet,
+  assertNoUnreadBlockSets,
   registerBlocks,
   type BlockRegistration,
   type BlockSetName,
@@ -43,22 +47,25 @@ import {
 import { videoEmbedBlock } from './blocks/video-embed/config'
 import {
   completeAccessOptions,
-  accessValuesPassedBeyondPublic,
+  getPassedAccessValues,
 } from './collections/albums/access'
-import { albums } from './collections/albums/albums'
-import { albumPhotos, PHOTO_SETTINGS } from './collections/albums/photos'
-import { legalDocuments } from './collections/legal-documents/collection'
-import { pages } from './collections/pages/collection'
-import { posts } from './collections/posts/collection'
+import { createAlbumsCollection } from './collections/albums/create-albums-collection'
+import {
+  createAlbumPhotosCollection,
+  PHOTO_SETTINGS,
+} from './collections/albums/photos'
+import { createTagsCollection } from './collections/create-tags-collection'
+import { createLegalDocumentsCollection } from './collections/legal-documents/collection'
+import { createPagesCollection } from './collections/pages/collection'
+import { createPostsCollection } from './collections/posts/collection'
 import { POST_KINDS } from './collections/posts/kinds'
-import { tags } from './collections/tags'
 import { formSuggestionsEndpoint } from './endpoints/form-suggestions'
 import { quickSearchEndpoint } from './endpoints/quick-search'
 import { widenAddressedAfterPlugins } from './fields/addressed'
-import { footer } from './globals/footer/global'
-import { header } from './globals/header/global'
+import { createFooterGlobal } from './globals/footer/global'
+import { createHeaderGlobal } from './globals/header/global'
 import { PANEL_PRESETS } from './globals/header/presets'
-import { fillLegalFeatures } from './legal/features'
+import { completeLegalFeatureOptions } from './legal/features'
 import { installLegalPolicy } from './legal/install'
 import {
   albumsListable,
@@ -72,20 +79,20 @@ import {
   type ContentOptions,
   type ResolvedContentOptions,
 } from './options'
+import { CONTENT_PERMISSIONS } from './permissions'
 import { formBuilder } from './plugins/form-builder'
 import { redirects } from './plugins/redirects'
 import { seo } from './plugins/seo'
 import type { EditorialRecordsConfig } from './records/options'
 import { editorialRecords, sanitizeOptions } from './records/plugin'
-import { contentRegistry, registerAfterPlugins } from './registry'
-import { CONTENT_PERMISSIONS } from './roles'
-import { contentSearchable } from './search/config'
+import { getContentRegistry, registerAfterPlugins } from './registry'
 import { registerSearchable, registerSearchAccess } from './search/registry'
+import { contentSearchable } from './search/searchable-entries'
 import {
   CONTENT_PLUGIN_SLUG,
   CONTENT_SLUGS,
-  slugOf,
-  type ContentSlugs,
+  getSlug,
+  type ContentSlugMap,
 } from './slugs'
 import { translations } from './translations'
 
@@ -104,7 +111,7 @@ declare module 'payload' {
  * registered as listable.
  */
 export const contentBlocks = (
-  slugs: ContentSlugs,
+  slugs: ContentSlugMap,
 ): readonly BlockRegistration[] => [
   { block: callToActionBlock(slugs), sets: ['page'] },
   { block: contentBlock(slugs), sets: ['page'] },
@@ -114,14 +121,17 @@ export const contentBlocks = (
   // What an editor types beyond a paragraph: in a page's layout and inside a
   // post alike.
   {
-    block: quote(
+    block: quoteBlock(
       slugs.biographies as CollectionSlug,
       slugs.quotes as CollectionSlug,
     ),
     sets: ['page', 'post'],
   },
   // A person's page: the facts read from their biography.
-  { block: personFacts(slugs.biographies as CollectionSlug), sets: ['page'] },
+  {
+    block: personFactsBlock(slugs.biographies as CollectionSlug),
+    sets: ['page'],
+  },
   { block: galleryBlock(slugs), sets: ['page', 'post'] },
   { block: videoEmbedBlock(slugs), sets: ['page', 'post'] },
   { block: documentsBlock(slugs), sets: ['page', 'post'] },
@@ -134,19 +144,18 @@ export const CONTENT_BLOCKS: readonly BlockRegistration[] =
   contentBlocks(CONTENT_SLUGS)
 
 /**
- * The blocks a field offers, by set. Installed with `content()`, the set is
- * the module's registry, which every module adds to and which goes on
- * filling until content's closing plugin has run.
- * The plugin alone offers its own blocks for that set, put into the config
- * here, since nothing closes a registry.
+ * Returns the blocks a field offers, by set. Under `content()`, the set is
+ * the registry's, which plugins add to until content's closing plugin has
+ * run. Installed alone, the plugin offers its own blocks for the set and
+ * adds them to the config here, since nothing completes a registry.
  */
-const blocksOf = (
+const getBlocks = (
   config: Config,
   set: BlockSetName,
   registry: boolean,
   blocks: readonly BlockRegistration[],
 ): BlockSlug[] => {
-  if (registry) return blockSet(config, set)
+  if (registry) return getBlockSet(config, set)
   const own = blocks.filter(({ sets }) => sets.includes(set))
   for (const { block } of own) {
     if (!config.blocks?.some(({ slug }) => slug === block.slug)) {
@@ -157,29 +166,31 @@ const blocksOf = (
 }
 
 /**
- * Editorial content as a Payload plugin in the first-party shape: pages built from blocks, posts and their tags, the legal
- * documents, and the header and footer. It installs the same in any site,
- * and asks the site for nothing. Installed with
- * `content()`, whose closing plugin completes them, it keeps the registries
- * other modules write to: the block sets, the listing block, what is
- * searchable and listable; alone, it installs its collections with its own
- * blocks. The records, the redirects, the SEO and the form builder are
- * plugins of their own beside it; `content()` composes them.
+ * The content plugin: pages built from blocks, posts and their tags, legal
+ * documents, albums, and the header and footer. Under `content()`, whose
+ * closing plugin completes them, it keeps the registries other plugins
+ * write to: the block sets, the listing block, what is searchable and
+ * listable. Alone, it installs its collections with its own blocks.
+ *
+ * @example
+ * ```ts
+ * plugins: [contentPlugin({ access, notify: { legal: () => [] } })]
+ * ```
  */
 export const contentPlugin = definePlugin<ContentOptions>({
   slug: CONTENT_PLUGIN_SLUG,
   order: PLUGIN_ORDER.content,
   plugin: async ({ config: payloadConfig, options, plugins }) => {
-    requirePermissions('content', CONTENT_PERMISSIONS, options.access)
-    requireRecipients('content', ['legal'], options.notify)
+    assertPermissionsGiven('content', CONTENT_PERMISSIONS, options.access)
+    assertRecipientsGiven('content', ['legal'], options.notify)
     const resolved = resolveContentOptions(options)
     contentOptionsStore.remember(payloadConfig, resolved)
-    // The panel's strings, under the `content` namespace, for the site's
-    // languages; the records plugin merges the same, since it installs
-    // alone too, and the site's own values win over both.
+    // The panel's strings, under the `content` namespace; the records plugin
+    // merges the same, since it installs alone too, and the app's own
+    // values win over both.
     mergeTranslations(payloadConfig, translations)
     const records = recordsConfig(resolved)
-    const { slugs } = resolved
+    const { slugMap: slugs } = resolved
     const blocks = contentBlocks(slugs)
     // The registries are kept where content's closing plugin completes them.
     const under = Boolean(plugins[CONTENT_CLOSE_PLUGIN_SLUG])
@@ -191,43 +202,54 @@ export const contentPlugin = definePlugin<ContentOptions>({
     }
     const { overrides } = resolved
     const own = [
-      await withOverride(
+      await applyCollectionOverride(
         'content',
-        pages({
-          blocks: blocksOf(payloadConfig, 'page', under, blocks),
-          slugs,
+        createPagesCollection({
+          blocks: getBlocks(payloadConfig, 'page', under, blocks),
+          slugMap: slugs,
         }),
         overrides.pages,
       ),
-      await withOverride(
+      await applyCollectionOverride(
         'content',
-        posts({
-          blocks: blocksOf(payloadConfig, 'post', under, blocks),
+        createPostsCollection({
+          blocks: getBlocks(payloadConfig, 'post', under, blocks),
           byline: resolved.byline.posts,
           kinds: POST_KINDS,
-          slugs,
+          slugMap: slugs,
         }),
         overrides.posts,
       ),
-      await withOverride('content', tags(slugs), overrides.tags),
-      await withOverride(
+      await applyCollectionOverride(
         'content',
-        legalDocuments(slugs, {
+        createTagsCollection(slugs),
+        overrides.tags,
+      ),
+      await applyCollectionOverride(
+        'content',
+        createLegalDocumentsCollection(slugs, {
           disabled: resolved.disabled,
           policy: Boolean(resolved.legal.policy),
         }),
         overrides.legalDocuments,
       ),
-      await withOverride('content', albums(slugs), overrides.albums),
-      await withOverride(
+      await applyCollectionOverride(
         'content',
-        albumPhotos({ slugs, staticDir: resolved.albums.staticDir }),
+        createAlbumsCollection(slugs),
+        overrides.albums,
+      ),
+      await applyCollectionOverride(
+        'content',
+        createAlbumPhotosCollection({
+          slugMap: slugs,
+          staticDir: resolved.albums.staticDir,
+        }),
         overrides.albumPhotos,
       ),
     ]
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      ...own.map((config) => staffOnlyAuthorship(config)),
+      ...own.map((config) => restrictAuthorshipToStaff(config)),
     ]
     // The `access` selects offer every audience, which the app finishes
     // declaring only once every plugin has run.
@@ -235,17 +257,17 @@ export const contentPlugin = definePlugin<ContentOptions>({
     else completeAccessOptions(payloadConfig)
     payloadConfig.globals = [
       ...(payloadConfig.globals ?? []),
-      staffOnlyAuthorship(
-        header({
+      restrictAuthorshipToStaff(
+        createHeaderGlobal({
           presets: PANEL_PRESETS,
-          slugs,
-          widgetBlocks: blocksOf(payloadConfig, 'panel', under, blocks),
+          slugMap: slugs,
+          widgetBlocks: getBlocks(payloadConfig, 'panel', under, blocks),
         }),
       ),
-      staffOnlyAuthorship(
-        footer({
-          blocks: blocksOf(payloadConfig, 'footer', under, blocks),
-          slugs,
+      restrictAuthorshipToStaff(
+        createFooterGlobal({
+          blocks: getBlocks(payloadConfig, 'footer', under, blocks),
+          slugMap: slugs,
         }),
       ),
     ]
@@ -259,7 +281,7 @@ export const contentPlugin = definePlugin<ContentOptions>({
         transformers: [
           ...(payloadConfig.upload?.transformers ?? []),
           sharpTransformer({
-            collections: { [slugOf(slugs, 'albumPhotos')]: PHOTO_SETTINGS },
+            collections: { [getSlug(slugs, 'albumPhotos')]: PHOTO_SETTINGS },
             slug: 'pravaha-content-albums',
           }),
         ],
@@ -279,36 +301,36 @@ export const contentPlugin = definePlugin<ContentOptions>({
       quickSearchEndpoint,
       formSuggestionsEndpoint,
     ]
-    if (under) purgeListingsAfterPlugins(payloadConfig)
+    if (under) registerListingRevalidation(payloadConfig)
     return payloadConfig
   },
 })
 
 /**
- * The records' options as the module installs them: the site's, with the
- * module's slugs and its access, publishing a record being
- * `content.publishContent`'s.
+ * Returns the records' options as the plugin installs them: the app's,
+ * with the plugin's slugs and access, publishing a record being
+ * `publishContent`'s.
  */
 const recordsConfig = ({
   records,
-  slugs,
+  slugMap: slugs,
 }: ResolvedContentOptions): EditorialRecordsConfig => {
-  const { create, update: write } = publishGated(canRecords)
+  const { create, update: write } = createPublishingAccess(canManageRecords)
   return sanitizeOptions(
-    { ...records, access: { create, read: draftsOrPublished, write } },
+    { ...records, access: { create, read: canReadContent, write } },
     slugs,
   )
 }
 
-/** What the module writes to its own registries, which content's closing plugin completes. */
+/** Registers the plugin's searchable and listable collections. */
 const registerWithModules = (
   payloadConfig: Config,
-  slugs: ContentSlugs,
+  slugs: ContentSlugMap,
   records: EditorialRecordsConfig,
 ) => {
   registerSearchable(payloadConfig, contentSearchable(slugs))
-  // Which audiences an index row's reader is in: the albums' walls.
-  registerSearchAccess(payloadConfig, accessValuesPassedBeyondPublic)
+  // Which `access` values an index row's reader passes, for the albums.
+  registerSearchAccess(payloadConfig, getPassedAccessValues)
   registerListable(payloadConfig, [
     ...pagesListable(slugs),
     postsListable(POST_KINDS, slugs),
@@ -317,42 +339,48 @@ const registerWithModules = (
   ])
 }
 
-/** The slug of content's closing plugin; content finds it in `plugins`. */
+/** The slug of content's closing plugin, which `contentPlugin` looks for. */
 const CONTENT_CLOSE_PLUGIN_SLUG = '@pravahaone/payload-content/close'
 
 /**
- * Content's part once every other plugin has run: the steps that read what
- * later modules registered (the listing block's choices, the addressed
- * fields, the redirects' targets, the albums' walls), the check that a
- * block set filled is read by some field, and the
- * legal feature tag's options, from the site's policy.
+ * Content's closing plugin, which runs once every other plugin has: the
+ * steps that read what later plugins registered (the listing block's
+ * choices, the `ADDRESSED` fields, the redirects' targets, the albums'
+ * audiences), the check that every filled block set is read by some field,
+ * and the legal feature tag's options, from `legal.policy`.
  */
 const contentClosePlugin = definePlugin({
   slug: CONTENT_CLOSE_PLUGIN_SLUG,
   order: PLUGIN_ORDER.contentClosing,
   plugin: ({ config }) => {
-    const registry = contentRegistry(config)
+    const registry = getContentRegistry(config)
     for (const step of registry.afterPlugins) step(config)
-    checkBlockSets(registry)
-    fillLegalFeatures(config)
+    assertNoUnreadBlockSets(registry)
+    completeLegalFeatureOptions(config)
     return config
   },
 })
 
 /**
- * The module as a site lists it: its own plugin, then the records
- * with the module's access, then the redirects, SEO and form-builder
- * integrations it configures, for the app to spread into `plugins`. What
- * the plugin needs of the site it finds in `plugins`. The
- * search index is `searchIndex`, which runs after every module that
+ * Returns the plugins an app lists for content: `contentPlugin`, its
+ * closing plugin, the editorial records with the plugin's access, and the
+ * redirects, SEO and form builder plugins it configures. The search index
+ * is `searchIndex`, listed separately, which runs after every plugin that
  * registers a searchable collection.
+ *
+ * @example
+ * ```ts
+ * plugins: [
+ *   ...content({ access, notify: { legal: getLegalKeepers } }),
+ *   searchIndex,
+ * ]
+ * ```
  */
 export const content = (options: ContentOptions): Plugin[] => [
   contentPlugin(options),
   contentClosePlugin(),
-  // The records are a plugin of their own: they take the
-  // module's access as options and know nothing of the registry the
-  // module wrote to.
+  // The records are a plugin of their own: they take the content plugin's
+  // access as options and know nothing of its registries.
   editorialRecords(recordsConfig(resolveContentOptions(options))),
   redirects,
   seo,

@@ -9,59 +9,48 @@ import {
 import { normalizePhoneNumber as toE164 } from '@pravahaone/payload-fields/phone'
 import { withTransaction } from '@pravahaone/shared/payload'
 
-import { profileOptions, type ProfileOptionsSource } from '../options'
+import { getProfileOptions, type ProfileOptionsSource } from '../options'
 import type { User } from '../types'
 import { lockAccounts } from './lock-accounts'
 
-/**
- * Helpers for `users.phones`, the member-written phone list that also
- * carries the verified-number registry: a row with `verified: true` is a
- * claim no other profile may hold, and the row that is
- * `isPrimary && verified` is mirrored onto Better Auth's `users.phoneNumber`.
- *
- * Same two access patterns as `user-emails.ts`, same `trash: true` rule (a
- * closed account's verified number stays claimed for the recovery window),
- * same read-modify-write for a row update (Payload arrays have no row-level
- * patch). The one difference: `updatePhoneRows` sets
- * `req.context.phoneVerificationWrite`, which is what lets a write past
- * `guardPhoneRows`; every caller is system code that has already consumed an
- * OTP or is promoting an already-verified row.
- */
-
+/** One row of `users.phones`; a verified number no other profile may hold. */
 export type PhoneRow = NonNullable<User['phones']>[number]
 
-/** Whether the site texts `number`, an E.164 one: its country is in `sms.countries`. */
-export const textsReach = (
+/**
+ * Returns whether the app texts `number`, an E.164 one: its country is in
+ * `sms.countries`.
+ */
+export const canTextNumber = (
   number: string,
   source: ProfileOptionsSource,
 ): boolean => {
   const country = parsePhoneNumberFromString(number)?.country
   return Boolean(
-    country && profileOptions(source).sms.countries.includes(country),
+    country && getProfileOptions(source).sms.countries.includes(country),
   )
 }
 
 /**
- * E.164, or undefined when the input does not parse, against the site's
- * default country: the parse the phone field's `beforeChange` hook runs,
- * shared because `guardPhoneRows` needs it earlier (collection
- * `beforeValidate` runs before any field `beforeChange`), and the two must
- * agree or the guard would call every un-normalized resubmission a
- * "changed number".
+ * Returns `value` as an E.164 number read in `site.defaultCountry`, or
+ * undefined when it does not parse. It is the phone field's own parse,
+ * shared because `setPhoneVerification` runs earlier (`beforeValidate`) and
+ * the two must agree, or a number resubmitted as typed would count as
+ * changed.
  */
 export const normalizePhoneNumber = (
   value: string,
   source: ProfileOptionsSource,
 ): string | undefined =>
-  toE164(value, profileOptions(source).site.defaultCountry)
+  toE164(value, getProfileOptions(source).site.defaultCountry)
 
 /**
- * The profile holding `number` in its `phones`, trashed or not, plus the
- * matching row, or undefined: the one that verified it where one has, else
- * any. A number is unique only once verified (`verifyPhoneEndpoint`), so an
+ * Returns the profile holding `number` in its `phones`, trashed or not, since a
+ * closed account's verified number stays held for its recovery window, plus the
+ * matching row, or undefined: the one that verified it where one has, else any.
+ * A number is unique only once verified (`verifyPhoneEndpoint`), so an
  * unverified copy may sit on several profiles.
  */
-export const findPhoneOwner = async ({
+export const getPhoneOwner = async ({
   number,
   payload,
   req,
@@ -117,13 +106,13 @@ export const listPhoneRows = async ({
 }
 
 /**
- * Read-modify-write of one profile's `phones`, in one `users` update, with
- * the `phoneVerificationWrite` context flag set so `guardPhoneRows` lets
- * the verification fields through. As `updateEmailRows` does, the row is
- * taken before the list is read, in the caller's transaction or one of its
- * own, so two writes to one account's numbers wait for each other instead
- * of one undoing the other. Returning the same array reference (or
- * `undefined`) from `mutate` skips the write.
+ * Rewrites one profile's `phones` in one `users` update, with the
+ * `phoneVerificationWrite` context flag set so `setPhoneVerification` lets
+ * the verification fields through: call it only once a code was verified, or
+ * to promote a verified row. As `updateEmailRows` does, it locks the row
+ * before reading the list, in the caller's transaction or its own, so two
+ * writes to one account's numbers wait for each other. Returning the same
+ * array (or `undefined`) from `mutate` skips the write.
  */
 export const updatePhoneRows = async ({
   extra,

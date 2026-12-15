@@ -75,7 +75,7 @@ export interface Media {
 export interface Location {
   id: number | string
   active?: boolean | null
-  address?: { country?: string | null; state?: string | null } | null
+  address?: { country?: string | null; region?: string | null } | null
   name: string
   offersPickup?: boolean | null
   slug?: string | null

@@ -1,21 +1,21 @@
 import type { PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { nightsBetween, stayValue, type PricingUnit } from '../lib/pricing'
+import { countNights, getStayValue, type PricingUnit } from '../lib/pricing'
 import { STAY_TYPES_SLUG } from '../slugs'
 import type { Reservation } from '../types'
 
 /**
- * A stay's good-faith value, for the receipt of a gift paid with it: its
- * stay type's value of a night over its nights and party (`stayValue`).
+ * Returns a stay's fair value, for the receipt of a donation paid with it: its
+ * stay type's value of a night over its nights and party (`getStayValue`).
  * `null` where the stay type gives no value or cannot be read.
  */
 export const valueOfStay = async (
   req: PayloadRequest,
   stay: Pick<Reservation, 'endTime' | 'guestCount' | 'service' | 'startTime'>,
 ): Promise<null | number> => {
-  const stayTypeId = idOf(stay.service)
+  const stayTypeId = getId(stay.service)
   if (stayTypeId === undefined) return null
   const stayType = (await req.payload
     .findByID({
@@ -30,8 +30,8 @@ export const valueOfStay = async (
     nightValue?: null | number
     pricing?: null | { unit?: null | PricingUnit }
   }
-  return stayValue(stayType?.nightValue, stayType?.pricing?.unit, {
+  return getStayValue(stayType?.nightValue, stayType?.pricing?.unit, {
     guestCount: stay.guestCount ?? 1,
-    nights: nightsBetween(stay.startTime, stay.endTime ?? stay.startTime),
+    nights: countNights(stay.startTime, stay.endTime ?? stay.startTime),
   })
 }

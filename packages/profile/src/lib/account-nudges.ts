@@ -29,7 +29,7 @@ export type NudgeReminders =
 export const NUDGE_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Returns where a member's answer is kept in `localStorage`. */
-export const nudgeRemindersKey = (userId: number | string): string =>
+export const buildNudgeRemindersKey = (userId: number | string): string =>
   `pravaha:account-nudges:${userId}`
 
 /** Reads a stored answer; anything unreadable means nothing was said. */
@@ -53,7 +53,10 @@ export const parseNudgeReminders = (
 }
 
 /** Returns whether the reminder outside the account area may show now. */
-export const mayRemind = (reminders: NudgeReminders, now: number): boolean =>
+export const shouldShowReminder = (
+  reminders: NudgeReminders,
+  now: number,
+): boolean =>
   reminders.mode === 'on' ||
   (reminders.mode === 'later' && now >= reminders.until)
 

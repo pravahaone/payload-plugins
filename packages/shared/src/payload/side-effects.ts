@@ -14,7 +14,7 @@ declare module 'payload' {
  * Returns whether a write asked for no side effects: `disableSideEffects`,
  * or the hook's own context key `own`, such as `disableRevalidate`.
  */
-export const sideEffectsDisabled = (
+export const hasSideEffectsDisabled = (
   context: RequestContext | undefined,
   own?: string,
 ): boolean => Boolean(context?.disableSideEffects || (own && context?.[own]))

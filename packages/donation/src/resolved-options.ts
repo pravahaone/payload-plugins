@@ -1,5 +1,5 @@
 export {
-  donationOptions,
+  getDonationOptions,
   type CollectionOverride,
   type DonationAccess,
   type DonationIssuer,

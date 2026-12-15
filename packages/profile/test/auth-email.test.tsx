@@ -3,15 +3,15 @@ import { describe, expect, it } from 'vitest'
 import type { BasePayload } from 'payload'
 
 import {
-  emailTheme,
+  resolveEmailTheme,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 
-import { codeMailKind } from '../src/auth/auth-mail'
+import { getCodeMailKind } from '../src/auth/auth-mail'
 import { AuthEmail, type AuthEmailKind } from '../src/email/auth-email'
-import { emailLocaleFor } from '../src/email/context'
-import { profileEmailMessages } from '../src/email/messages'
+import { resolveEmailLocale } from '../src/email/email-locale'
+import { getProfileEmailMessages } from '../src/email/get-profile-email-messages'
 
 const payloadWithLocales = (codes: string[], defaultLocale = codes[0]!) =>
   ({
@@ -24,32 +24,32 @@ describe('the locale a message is written in', () => {
     'https://site.example/api/auth/verify-email?token=t&callbackURL=https%3A%2F%2Fsite.example%2Fes%2Faccount'
 
   it('is the account preference when it is still a site locale', () => {
-    expect(emailLocaleFor(payload, { preferred: 'hi', url })).toBe('hi')
+    expect(resolveEmailLocale(payload, { preferred: 'hi', url })).toBe('hi')
   })
 
   it('is the page the person was on when there is no preference', () => {
-    expect(emailLocaleFor(payload, { preferred: null, url })).toBe('es')
-    expect(emailLocaleFor(payload, { url })).toBe('es')
+    expect(resolveEmailLocale(payload, { preferred: null, url })).toBe('es')
+    expect(resolveEmailLocale(payload, { url })).toBe('es')
   })
 
   it('ignores a preference or page the site no longer serves', () => {
-    expect(emailLocaleFor(payload, { preferred: 'fr', url })).toBe('es')
+    expect(resolveEmailLocale(payload, { preferred: 'fr', url })).toBe('es')
     expect(
-      emailLocaleFor(payload, {
+      resolveEmailLocale(payload, {
         url: 'https://site.example/verify?callbackURL=%2Ffr%2Faccount',
       }),
     ).toBe('en')
   })
 
   it('is the default when nothing else is known', () => {
-    expect(emailLocaleFor(payload, {})).toBe('en')
-    expect(emailLocaleFor(payload, { url: 'not a url' })).toBe('en')
+    expect(resolveEmailLocale(payload, {})).toBe('en')
+    expect(resolveEmailLocale(payload, { url: 'not a url' })).toBe('en')
   })
 })
 
 const LOCALES = ['en', 'es']
 const KINDS = Object.keys(
-  profileEmailMessages('en').messages,
+  getProfileEmailMessages('en').messages,
 ) as AuthEmailKind[]
 const context = (locale: string): EmailContext => ({
   site: {
@@ -57,7 +57,7 @@ const context = (locale: string): EmailContext => ({
     name: 'Example Organization',
     url: 'https://site.example',
   },
-  theme: emailTheme(),
+  theme: resolveEmailTheme(),
 })
 const url = 'https://site.example/en/account/confirm?token=abc.def'
 const email = 'reader@example.org'
@@ -114,7 +114,7 @@ describe('every account message', () => {
 
   it('carries its link as a button and as text, or no link at all', async () => {
     for (const kind of KINDS) {
-      const copy = profileEmailMessages('en').messages[kind]
+      const copy = getProfileEmailMessages('en').messages[kind]
       const { html, text } = await render(kind)
       if ('button' in copy) {
         // The button's href, the text link's href, and the text link's label.
@@ -135,10 +135,10 @@ describe('every account message', () => {
   })
 
   it('words an emailed code by what it was sent for', async () => {
-    expect(codeMailKind('sign-in')).toBe('signInCode')
-    expect(codeMailKind('email-verification')).toBe('verifyCode')
-    expect(codeMailKind('change-email')).toBe('verifyCode')
-    expect(codeMailKind('forget-password')).toBe('resetCode')
+    expect(getCodeMailKind('sign-in')).toBe('signInCode')
+    expect(getCodeMailKind('email-verification')).toBe('verifyCode')
+    expect(getCodeMailKind('change-email')).toBe('verifyCode')
+    expect(getCodeMailKind('forget-password')).toBe('resetCode')
     expect((await render('resetCode')).text).toMatch(/new password/)
     expect((await render('verifyCode')).text).toMatch(/confirm this email/)
   })
@@ -157,13 +157,13 @@ describe('every account message', () => {
       typeof value === 'object' && value !== null && !Array.isArray(value)
         ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}${k}.`))
         : [prefix.slice(0, -1)]
-    const reference = keys(profileEmailMessages('en')).sort()
+    const reference = keys(getProfileEmailMessages('en')).sort()
     for (const locale of LOCALES.slice(1)) {
-      expect(keys(profileEmailMessages(locale)).sort()).toEqual(reference)
-      expect(profileEmailMessages(locale)).not.toEqual(
-        profileEmailMessages('en'),
+      expect(keys(getProfileEmailMessages(locale)).sort()).toEqual(reference)
+      expect(getProfileEmailMessages(locale)).not.toEqual(
+        getProfileEmailMessages('en'),
       )
     }
-    expect(profileEmailMessages('xx')).toEqual(profileEmailMessages('en'))
+    expect(getProfileEmailMessages('xx')).toEqual(getProfileEmailMessages('en'))
   })
 })

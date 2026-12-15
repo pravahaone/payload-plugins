@@ -1,15 +1,15 @@
 import type { Access } from 'payload'
 
-import { permissionChecks } from '@pravahaone/shared/payload'
+import { createPermissionChecks } from '@pravahaone/shared/payload'
 
-import { locationOptions, type LocationAccess } from './options'
+import { getLocationOptions, type LocationAccess } from './options'
 
 /** One of the permissions the app gives for the plugin. */
 type PermissionName = keyof LocationAccess
 
-const checks = permissionChecks<PermissionName>(
+const checks = createPermissionChecks<PermissionName>(
   'location',
-  (payload) => locationOptions(payload).access,
+  (payload) => getLocationOptions(payload).access,
 )
 
 /**

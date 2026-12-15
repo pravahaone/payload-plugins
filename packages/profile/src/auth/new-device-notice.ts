@@ -9,21 +9,21 @@ import {
   formatMessage,
   type AppMessages,
 } from '@pravahaone/payload-messaging/email'
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
 import {
   formatDateTime,
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
 
-import { emailLocaleFor } from '../email/context'
-import { profileEmailMessages } from '../email/messages'
+import { resolveEmailLocale } from '../email/email-locale'
+import { getProfileEmailMessages } from '../email/get-profile-email-messages'
 import { sendAuthMessage } from './auth-mail'
-import { cookieSeconds } from './lifetimes'
+import { getCookieLifetimeSeconds } from './lifetimes'
 
 /** How long a browser stays known after its last sign-in. */
-const KNOWN_FOR_SECONDS = cookieSeconds('knownBrowser')
+const KNOWN_FOR_SECONDS = getCookieLifetimeSeconds('knownBrowser')
 
 /**
  * An account younger than this is being set up, not taken over: its first
@@ -131,7 +131,7 @@ export const describeDevice = (
   userAgent: string | undefined,
   app?: AppMessages,
 ): string => {
-  const strings = profileEmailMessages(locale, app).device
+  const strings = getProfileEmailMessages(locale, app).device
   if (!userAgent) return strings.unknown
   const parsed = Bowser.parse(userAgent)
   const browser = parsed.browser.name
@@ -175,13 +175,15 @@ const sendNewDeviceNotice = async (
   }
   if (!user?.email) return
 
-  const locale = emailLocaleFor(payload, { preferred: user.preferredLocale })
+  const locale = resolveEmailLocale(payload, {
+    preferred: user.preferredLocale,
+  })
   // On the member's clock, else the app's, its zone named: a sign-in at an
   // hour they were asleep is the thing to notice.
   const when = formatDateTime(
     at.toISOString(),
-    formattingLocale(locale, siteCountryOf(payload)),
-    readerZoneOf(payload, user),
+    getFormattingLocale(locale, getSiteCountry(payload)),
+    getReaderTimezone(payload, user),
   )
 
   await sendAuthMessage(payload, {
@@ -194,7 +196,7 @@ const sendNewDeviceNotice = async (
       device: describeDevice(
         locale,
         userAgent,
-        messagingOptions(payload).messages,
+        getMessagingOptions(payload).messages,
       ),
       when,
     },

@@ -1,7 +1,7 @@
 import { randomBytes, scrypt } from 'node:crypto'
 import { verifyPassword as verifyBetterAuthHash } from 'better-auth/crypto'
 
-import { safeEqual } from '@pravahaone/shared/payload'
+import { isSecretEqual } from '@pravahaone/shared/payload'
 
 /** scrypt's cost: OWASP's row for 64 MiB of memory. */
 const COST = { N: 2 ** 16, p: 2, r: 8 } as const
@@ -58,5 +58,5 @@ export const verifyPassword = async ({
     p: Number(p),
     r: Number(r),
   })
-  return safeEqual(actual.toString('hex'), key!)
+  return isSecretEqual(actual.toString('hex'), key!)
 }

@@ -21,15 +21,19 @@ import type { CollectionSlug } from 'payload'
 import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import {
-  formError,
+  getFormErrorMessage,
   FormRefusal,
-  formattingLocale,
-  siteCountryOf,
+  getFormattingLocale,
+  getSiteCountry,
 } from '@pravahaone/shared'
 
 import type { InboxSuggestions } from '../inbox/inbox'
 import type { AllocationCandidate } from '../inbox/registry'
-import { formatAmount, minorOf, typedOf } from '../lib/format-amount'
+import {
+  formatAmount,
+  parseAmount,
+  formatAmountInput,
+} from '../lib/format-amount'
 import { INCOMING_PAYMENTS_SLUG } from '../slugs'
 import type {
   PaymentTranslationKeys,
@@ -43,7 +47,7 @@ type Member = { id: string; label: string }
  */
 type Outcome = 'allocated' | 'ignored' | 'open'
 
-const keyOf = (candidate: AllocationCandidate) =>
+const getCandidateKey = (candidate: AllocationCandidate) =>
   [
     candidate.target,
     candidate.kind,
@@ -52,7 +56,7 @@ const keyOf = (candidate: AllocationCandidate) =>
     candidate.report ?? '',
   ].join(':')
 
-const labelOf = (doc: Record<string, unknown>, titleField?: string) => {
+const formatPartLabel = (doc: Record<string, unknown>, titleField?: string) => {
   const title = titleField ? doc[titleField] : undefined
   if (typeof title === 'string' && title) return title
   if (typeof doc.email === 'string' && doc.email) return doc.email
@@ -111,7 +115,7 @@ export function AllocatePanel() {
     formatAmount(
       amount,
       currency,
-      formattingLocale(i18n.language, siteCountryOf({ config })),
+      getFormattingLocale(i18n.language, getSiteCountry({ config })),
     )
 
   const [outcome, setOutcome] = useState<null | Outcome>(null)
@@ -154,7 +158,7 @@ export function AllocatePanel() {
     suggestFor(member ? { member: member.id } : {})
   }
 
-  // The member the inbox read is named by id; the people list says who.
+  // The member the inbox read is named by id; their document says who.
   const [{ data: payerDoc, isError: payerUnread, isLoading: readingPayer }] =
     usePayloadAPI(
       payerMember === null ? '' : api(`/${usersSlug}/${String(payerMember)}`),
@@ -170,18 +174,18 @@ export function AllocatePanel() {
           id: String(payerMember),
           label: payerUnread
             ? String(payerMember)
-            : labelOf(payerDoc as Record<string, unknown>, titleField),
+            : formatPartLabel(payerDoc as Record<string, unknown>, titleField),
         }
 
   const [ListDrawer, , { closeDrawer, openDrawer }] = useListDrawer({
     collectionSlugs: [usersSlug as CollectionSlug],
   })
 
-  // An action posted to the inbox row; what it came to is a toast, as
-  // Payload's plugins report theirs, and the row is read again. One of the panel's actions at a time:
-  // reopen, set aside, allocate. The pending state is React's transition,
-  // as Payload's own plugins keep theirs: the panel asks its site for no
-  // query client.
+  // An action posted to the payment; what it came to is a toast, as
+  // Payload's plugins report theirs, and the document is read again. One of
+  // the panel's actions runs at a time: reopen, set aside, allocate. The
+  // pending state is React's transition, as Payload's own plugins keep
+  // theirs: the panel asks the app for no query client.
   const [busy, startSending] = useTransition()
 
   if (!id) return null
@@ -212,7 +216,7 @@ export function AllocatePanel() {
         setReason('')
         router.refresh()
       } catch (caught) {
-        toast.error(formError(caught, t('payment:inbox.failed')))
+        toast.error(getFormErrorMessage(caught, t('payment:inbox.failed')))
       }
     })
   }
@@ -303,9 +307,10 @@ export function AllocatePanel() {
 
   const candidates = suggestions?.candidates ?? []
   const parts = candidates
-    .filter((candidate) => keyOf(candidate) in picked)
+    .filter((candidate) => getCandidateKey(candidate) in picked)
     .map((candidate) => ({
-      amount: minorOf(picked[keyOf(candidate)] ?? '', currency) ?? 0,
+      amount:
+        parseAmount(picked[getCandidateKey(candidate)] ?? '', currency) ?? 0,
       candidate,
     }))
   const allocated = parts.reduce(
@@ -337,7 +342,7 @@ export function AllocatePanel() {
             : null
 
   const toggle = (candidate: AllocationCandidate, on: boolean) => {
-    const key = keyOf(candidate)
+    const key = getCandidateKey(candidate)
     setPicked((current) => {
       const next = { ...current }
       if (!on) {
@@ -345,11 +350,11 @@ export function AllocatePanel() {
         return next
       }
       const taken = Object.values(next).reduce(
-        (sum, value) => sum + (minorOf(value, currency) ?? 0),
+        (sum, value) => sum + (parseAmount(value, currency) ?? 0),
         0,
       )
       const share = Math.max(Math.min(candidate.amount, total - taken), 0)
-      next[key] = typedOf(share, currency)
+      next[key] = formatAmountInput(share, currency)
       return next
     })
   }
@@ -389,7 +394,10 @@ export function AllocatePanel() {
       </div>
       <ListDrawer
         onSelect={({ doc }) => {
-          choose({ id: String(doc.id), label: labelOf(doc, titleField) })
+          choose({
+            id: String(doc.id),
+            label: formatPartLabel(doc, titleField),
+          })
           setPicked({})
           setRemember(false)
           closeDrawer()
@@ -410,7 +418,7 @@ export function AllocatePanel() {
           }}
         >
           {candidates.map((candidate) => {
-            const key = keyOf(candidate)
+            const key = getCandidateKey(candidate)
             const on = key in picked
             return (
               <li
@@ -440,10 +448,10 @@ export function AllocatePanel() {
                         ? t('payment:inbox.candidateReported')
                         : null,
                     // The member's wish, beside the surplus it is about.
-                    candidate.restIsGift &&
+                    candidate.restIsDonation &&
                     candidate.owing !== undefined &&
                     total > candidate.owing
-                      ? t('payment:inbox.restIsGift')
+                      ? t('payment:inbox.restIsDonation')
                       : null,
                   ]
                     .filter(Boolean)

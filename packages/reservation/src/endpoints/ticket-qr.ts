@@ -2,16 +2,16 @@ import QRCode from 'qrcode'
 
 import { APIError, type Endpoint } from 'payload'
 
-import { scanPath } from '../lib/routes'
+import { buildScanPath } from '../lib/routes'
 import { resolveTicketCode } from '../server/ticket-code'
 
 /**
- * `GET /api/registrations/ticket/:code/qr`: the ticket's QR as a PNG, for the
- * messages that carry it and for anything that prints it. Public, since a
- * mail client fetches it with no session; it gives away nothing but the
- * URL already in the code, and answers only for a code this server
- * issued. The code carries no locale (`scanPath`): the page opens in the
- * language of the phone that scans it.
+ * The `GET /api/registrations/ticket/:code/qr` endpoint: the ticket's QR code
+ * as a PNG, for the emails that carry it and for printing. Public, since an
+ * email client fetches it with no session; it reveals nothing but the URL
+ * already in the code, and answers only for a code this server issued. The URL
+ * has no locale (`buildScanPath`), so the page opens in the scanning phone's
+ * language.
  */
 export const ticketQrEndpoint: Endpoint = {
   method: 'get',
@@ -22,7 +22,7 @@ export const ticketQrEndpoint: Endpoint = {
     // server-string: the ticket page shows its own text when the image fails
     if (!registration) throw new APIError('Not a ticket this site issued.', 404)
     const png = await QRCode.toBuffer(
-      `${req.payload.config.serverURL}${scanPath(code)}`,
+      `${req.payload.config.serverURL}${buildScanPath(code)}`,
       {
         errorCorrectionLevel: 'M',
         margin: 2,

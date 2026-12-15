@@ -139,7 +139,7 @@ runs, the way Payload's copy-to-locale does. You declare nothing by hand.
 
 To keep a localized field out of machine translation, such as a name an
 editor writes by hand, mark it `custom: { translate: false }`. It shows the
-default locale's value until someone types one. `deriveSchema(fields,
+default locale's value until someone types one. `buildTranslationSchema(fields,
 config)` shows which fields the job would translate.
 
 ## Translate rich text
@@ -234,7 +234,7 @@ Translation Advanced (v3) on the global endpoint.
 
 | Import                                                                     | Runs in | Holds                                                                                                                                              |
 | -------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-translate`                                            | server  | `translatePlugin`, `translateOptions`, `TRANSLATE_PLUGIN_SLUG`, `deriveSchema`, the `TranslationProvider` and option types |
+| `@pravahaone/payload-translate`                                            | server  | `translatePlugin`, `getTranslateOptions`, `TRANSLATE_PLUGIN_SLUG`, `buildTranslationSchema`, the `TranslationProvider` and option types |
 | `@pravahaone/payload-translate/google-cloud` | server | `googleCloudTranslate`, the Google Cloud Translation provider; install `@google-cloud/translate` beside it |
 | `@pravahaone/payload-translate/client`                                     | admin   | `NeedsReviewBadge` and `RefreshTranslationButton`                                                                                                  |
 | `@pravahaone/payload-translate/translations/languages/all`, `/languages/*` | either  | The admin panel strings by language                                                                                                                |

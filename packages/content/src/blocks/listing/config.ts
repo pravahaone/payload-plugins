@@ -6,9 +6,9 @@ import { tr } from '../../translations/labels'
 import { LISTING_VIEWS, type ListingView } from './registry'
 import { REGISTRY_SELECT, type RegistrySelectProps } from './select'
 import {
-  limitTakenByVariant,
-  thisMonthOfDated,
-  variantOfView,
+  validateListingLimit,
+  validateThisMonthFilter,
+  validateListingVariant,
   viewOfferedTo,
 } from './validate'
 
@@ -141,7 +141,7 @@ export const listingBlock = (): Block => ({
           type: 'checkbox',
           admin: { description: tr('content:listing.thisMonthDescription') },
           label: tr('content:listing.thisMonth'),
-          validate: thisMonthOfDated,
+          validate: validateThisMonthFilter,
         },
       ],
     },
@@ -197,7 +197,7 @@ export const listingBlock = (): Block => ({
             width: '33%',
           },
           label: tr('content:listing.variant'),
-          validate: variantOfView,
+          validate: validateListingVariant,
         },
         {
           name: 'limit',
@@ -206,7 +206,7 @@ export const listingBlock = (): Block => ({
           defaultValue: 6,
           label: tr('content:listing.limit'),
           min: 1,
-          validate: limitTakenByVariant,
+          validate: validateListingLimit,
         },
       ],
     },
@@ -214,14 +214,14 @@ export const listingBlock = (): Block => ({
 })
 
 /** Returns the field of the block at `name`, however deep in its rows. */
-export const fieldOf = <T extends Field>(
+export const findField = <T extends Field>(
   fields: Field[],
   name: string,
 ): T | undefined => {
   for (const field of fields) {
     if (fieldAffectsData(field) && field.name === name) return field as T
     if (field.type === 'row' || field.type === 'collapsible') {
-      const found = fieldOf<T>(field.fields, name)
+      const found = findField<T>(field.fields, name)
       if (found) return found
     }
   }

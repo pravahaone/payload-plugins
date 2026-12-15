@@ -5,7 +5,7 @@ import type {
   RelationshipFieldSingleValidation,
 } from 'payload'
 
-import { readsBookingInternals } from '../access/predicates'
+import { canReadBookingInternals } from '../access/predicates'
 import { WAIVER_SNAPSHOTS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
 
@@ -112,7 +112,7 @@ export const waiverAcceptanceField = (users: CollectionSlug): Field => ({
       name: 'acceptedBy',
       type: 'relationship',
       relationTo: users,
-      access: { read: readsBookingInternals, update: () => false },
+      access: { read: canReadBookingInternals, update: () => false },
       admin: {
         description: tr('reservation:waiver.acceptedByDescription'),
         readOnly: true,

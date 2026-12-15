@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 export { sendDonationReceiptEmail } from '../email/receipt'
-export { checkoutStateOf } from './checkout-state'
+export { getCheckoutState } from './checkout-state'
 export {
   computeAnnualLetterVerificationCode,
   computeDonationVerificationCode,

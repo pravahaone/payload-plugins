@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { readJsonBody, requireUser, signInRequired } from '../src/payload'
+import {
+  readJsonBody,
+  requireUser,
+  createSignInRequiredResponse,
+} from '../src/payload'
 
 /** A request as an endpoint receives it: a real body and headers, on a Payload with no settings. */
 const posted = (body: BodyInit | null, contentType?: string) =>
@@ -54,7 +58,7 @@ describe('readJsonBody', () => {
   })
 })
 
-describe('requireUser and signInRequired', () => {
+describe('requireUser and createSignInRequiredResponse', () => {
   it('give the user, or refuse with the module’s key', async () => {
     const user = { id: 'u1' }
     expect(
@@ -64,7 +68,9 @@ describe('requireUser and signInRequired', () => {
       requireUser({ user: null }, 'store.refusals.signInRequired'),
     ).toThrow('You must be signed in.')
 
-    const response = signInRequired('profile.refusals.signInRequired')
+    const response = createSignInRequiredResponse(
+      'profile.refusals.signInRequired',
+    )
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({
       message: 'You must be signed in.',

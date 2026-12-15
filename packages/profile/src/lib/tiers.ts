@@ -18,7 +18,9 @@ export type TierLabel = { label: string; parent?: string; value: string }
  * twice, an empty label, a parent that is not declared, and a parent chain that
  * comes back on itself.
  */
-export const checkedTiers = (tiers: readonly Tier[] = []): readonly Tier[] => {
+export const requireValidTiers = (
+  tiers: readonly Tier[] = [],
+): readonly Tier[] => {
   const parents = new Map<string, string | undefined>()
   for (const { label, parent, value } of tiers) {
     const labels = typeof label === 'string' ? [label] : Object.values(label)
@@ -53,8 +55,11 @@ export const checkedTiers = (tiers: readonly Tier[] = []): readonly Tier[] => {
   return tiers
 }
 
-/** The tiers above `value`, nearest first. The tiers have passed `checkedTiers`. */
-const ancestorsOf = (
+/**
+ * Returns the tiers above `value`, nearest first. The tiers have passed
+ * `requireValidTiers`.
+ */
+const getTierAncestors = (
   value: string,
   tiers: readonly Pick<Tier, 'parent' | 'value'>[],
 ): string[] => {
@@ -70,13 +75,13 @@ const ancestorsOf = (
  * Returns `held` with every tier each one implies, in the order the tiers are
  * declared: what is stored, so a query for a tier finds those below it.
  */
-export const withAncestors = (
+export const addAncestorTiers = (
   held: readonly string[],
   tiers: readonly Pick<Tier, 'parent' | 'value'>[],
 ): string[] => {
   const closed = new Set(held)
   for (const value of held) {
-    for (const up of ancestorsOf(value, tiers)) closed.add(up)
+    for (const up of getTierAncestors(value, tiers)) closed.add(up)
   }
   const order = tiers.map((tier) => tier.value)
   return [...closed].sort((a, b) => {
@@ -91,13 +96,15 @@ export const withAncestors = (
  * implies, in declared order, so a coordinator reads "Coordinator" and not
  * "Volunteer" beside it. A code with no declared tier shows as the code.
  */
-export const mostSpecificTiers = (
+export const getMostSpecificTiers = (
   held: readonly string[],
   tiers: readonly TierLabel[],
 ): string[] => {
-  const implied = new Set(held.flatMap((value) => ancestorsOf(value, tiers)))
+  const implied = new Set(
+    held.flatMap((value) => getTierAncestors(value, tiers)),
+  )
   const labelOf = new Map(tiers.map((tier) => [tier.value, tier.label]))
-  return withAncestors(held, tiers)
+  return addAncestorTiers(held, tiers)
     .filter((value) => held.includes(value) && !implied.has(value))
     .map((value) => labelOf.get(value) ?? value)
 }
@@ -106,7 +113,7 @@ export const mostSpecificTiers = (
  * Returns a tier's label in `locale`: the string, else that language's, else
  * English's, else the first given.
  */
-export const tierLabelIn = (label: StaticLabel, locale: string): string =>
+export const getTierLabel = (label: StaticLabel, locale: string): string =>
   typeof label === 'string'
     ? label
     : (label[locale] ?? label.en ?? Object.values(label)[0] ?? '')

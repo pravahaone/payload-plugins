@@ -3,8 +3,8 @@ import type { Endpoint } from 'payload'
 
 import {
   readJsonBody,
-  refuse,
-  defaultLocaleOf,
+  createRefusalError,
+  getDefaultLocale,
   isSiteLocale,
 } from '@pravahaone/shared/payload'
 
@@ -15,15 +15,18 @@ import {
   recordCheckInWaiver,
   undoCheckIn,
 } from '../server/check-in'
-import { checkInAnswer, checkInAnswerForCode } from '../server/check-in-answer'
+import {
+  getCheckInAnswer,
+  getCheckInAnswerByCode,
+} from '../server/get-check-in-answer'
 
 /**
- * `POST /api/registrations/:id/check-in`: staff tick the names present for one
- * session: `{ session, attendees }`, the attendees by their ids as the
- * desk screen lists them (`registrant`, or a party row's id). Answers
- * with the desk's view of the registration (`checkInAnswer`); a name already
- * in for that session is left as it was, so the same scan twice is
- * harmless.
+ * The `POST /api/registrations/:id/check-in` endpoint, where staff check in the
+ * people present for one session: `{ session, attendees }`, the attendees by
+ * the ids the check-in desk lists (`registrant`, or a party member's id).
+ * Answers with the desk's view of the registration (`getCheckInAnswer`). A
+ * person already checked in for the session is left as is, so a repeated scan
+ * does no harm.
  */
 export const checkInEndpoint: Endpoint = {
   method: 'post',
@@ -42,7 +45,7 @@ export const checkInEndpoint: Endpoint = {
         )
       : []
     if (!sessionId || attendeeIds.length === 0) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.checkIn.namesNeeded',
         'A session and at least one name are needed.',
@@ -54,7 +57,7 @@ export const checkInEndpoint: Endpoint = {
       req,
       sessionId,
     })
-    return Response.json(await checkInAnswer(req, registration.id))
+    return Response.json(await getCheckInAnswer(req, registration.id))
   },
 }
 
@@ -77,7 +80,7 @@ export const undoCheckInEndpoint: Endpoint = {
       id: String(id),
       req,
     })
-    return Response.json(await checkInAnswer(req, registration.id))
+    return Response.json(await getCheckInAnswer(req, registration.id))
   },
 }
 
@@ -102,7 +105,7 @@ export const checkInPaymentEndpoint: Endpoint = {
       reference?: unknown
     }>(req)
     if (!isCheckInPaymentMethod(body?.method)) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.checkIn.methodNeeded',
         'How was the payment taken?',
@@ -116,7 +119,7 @@ export const checkInPaymentEndpoint: Endpoint = {
         typeof body?.reference === 'string' ? body.reference : undefined,
       req,
     })
-    return Response.json(await checkInAnswer(req, registration.id))
+    return Response.json(await getCheckInAnswer(req, registration.id))
   },
 }
 
@@ -138,10 +141,10 @@ export const checkInWaiverEndpoint: Endpoint = {
       id: String(id),
       locale: isSiteLocale(req.payload, body?.locale)
         ? body.locale
-        : defaultLocaleOf(req.payload),
+        : getDefaultLocale(req.payload),
       req,
     })
-    return Response.json(await checkInAnswer(req, registration.id))
+    return Response.json(await getCheckInAnswer(req, registration.id))
   },
 }
 
@@ -156,7 +159,7 @@ export const checkInByCodeEndpoint: Endpoint = {
   path: '/ticket/:code/check-in',
   handler: async (req) =>
     Response.json(
-      await checkInAnswerForCode(
+      await getCheckInAnswerByCode(
         req,
         (req.routeParams?.code as string | undefined) ?? '',
       ),

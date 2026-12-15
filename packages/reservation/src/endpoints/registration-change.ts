@@ -1,18 +1,18 @@
 import { APIError } from 'payload'
 import type { Endpoint } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
   readJsonBody,
   requireUser,
-  defaultLocaleOf,
+  getDefaultLocale,
   isSiteLocale,
 } from '@pravahaone/shared/payload'
 
-import { checkInAnswer } from '../server/check-in-answer'
 import { createBookingCheckout } from '../server/checkout'
+import { getCheckInAnswer } from '../server/get-check-in-answer'
 import { validateParty } from '../server/party'
-import { refusalKeyOf } from '../server/refusal-key'
+import { getRefusalKey } from '../server/refusal-key'
 import { changeRegistration } from '../server/registration-change'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { User } from '../types'
@@ -58,7 +58,7 @@ export const changeRegistrationEndpoint: Endpoint = {
     }
     const locale = isSiteLocale(req.payload, body?.locale)
       ? body.locale
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
 
     const registration = await changeRegistration({
       id: String(id),
@@ -80,7 +80,7 @@ export const changeRegistrationEndpoint: Endpoint = {
       registration.payment?.settlement === 'now' &&
       registration.payment.status === 'due'
     ) {
-      const eventId = idOf(registration.event)
+      const eventId = getId(registration.event)
       const event = await req.payload.findByID({
         collection: EVENTS_SLUG,
         id: eventId,
@@ -97,7 +97,7 @@ export const changeRegistrationEndpoint: Endpoint = {
         title: event.title,
         user: user as User,
       }).catch((error: unknown) => {
-        if (refusalKeyOf(error) === 'reservation.refusals.paymentProcessing') {
+        if (getRefusalKey(error) === 'reservation.refusals.paymentProcessing') {
           return null
         }
         throw error
@@ -113,7 +113,7 @@ export const changeRegistrationEndpoint: Endpoint = {
         id: registration.id,
         overrideAccess: false,
         req,
-      })) ?? (await checkInAnswer(req, registration.id))
+      })) ?? (await getCheckInAnswer(req, registration.id))
     return Response.json({ ...answer, checkoutUrl })
   },
 }

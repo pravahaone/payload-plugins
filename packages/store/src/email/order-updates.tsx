@@ -1,27 +1,27 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import type { CancelledMoney } from '../api/orders'
 import { ORDERS_PATH } from '../lib/routes'
-import { storeEmailMessages, type StoreEmailMessages } from './messages'
+import { getStoreEmailMessages, type StoreEmailMessages } from './messages'
 
 /** What happened to the order, in the customer's words. */
 export type OrderUpdate =
@@ -92,7 +92,7 @@ const Update = ({
   heading: string
   ordersUrl: string
 }) => {
-  const { ActionButton, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Heading, Layout, Paragraph } = createEmailKit(context)
   return (
     <Layout preview={heading}>
       <Heading>{heading}</Heading>
@@ -111,14 +111,15 @@ const Update = ({
  * charged on the sixth day, ready, collected, cancelled with the hold
  * released or the money refunded, refunded by staff in whole or in part,
  * paid, lapsed, or declined with the deadline to pay again. In their
- * language, its amounts and the deadline written for it, on the email kit.
+ * language, its amounts and the deadline written for it, in the messaging
+ * plugin's layout.
  */
 export const sendOrderUpdateEmail = async ({
   currency,
   customerEmail,
   customerLocale,
   customerName,
-  customerTimeZone,
+  customerTimezone,
   orderNumber,
   orderUrl,
   payload,
@@ -130,8 +131,11 @@ export const sendOrderUpdateEmail = async ({
   customerEmail: string
   customerLocale?: null | string
   customerName: string
-  /** The customer's account zone, which a day in the mail is read on; else the site's. */
-  customerTimeZone?: null | string
+  /**
+   * The time zone of the customer's account, in which a day in the email is
+   * read; else the app's.
+   */
+  customerTimezone?: null | string
   orderNumber: string
   /**
    * A guest's order page, opened by its key; an account's orders are on the
@@ -149,10 +153,10 @@ export const sendOrderUpdateEmail = async ({
 }): Promise<void> => {
   const locale = isSiteLocale(payload, customerLocale)
     ? customerLocale
-    : defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
-  const strings = storeEmailMessages(locale, context.messages)
-  const formatting = formattingLocale(locale, siteCountryOf(payload))
+    : getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
+  const strings = getStoreEmailMessages(locale, context.messages)
+  const formatting = getFormattingLocale(locale, getSiteCountry(payload))
   const money = (amount: number) => formatAmount(amount, currency, formatting)
   const words = wording(
     update,
@@ -167,7 +171,7 @@ export const sendOrderUpdateEmail = async ({
             deadline: formatDateTime(
               update.payAgainBy.toISOString(),
               formatting,
-              readerZoneOf(payload, { timezone: customerTimeZone }),
+              getReaderTimezone(payload, { timezone: customerTimezone }),
             ),
           }
         : {}),

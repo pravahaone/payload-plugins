@@ -10,19 +10,21 @@ import {
   type MutationCacheNotifyEvent,
 } from '@tanstack/react-query'
 
-import { SignInAgain } from '../../api/sign-in-again'
+import { RecentSignInRequired } from '../../api/recent-sign-in-required'
 
 /**
- * Whether a mutation just failed for want of a recent sign-in. The account's
- * own requests throw `SignInAgain`; Better Auth refuses with its own code,
- * which a card of better-auth-ui's that shows its own prompt (an error
- * presented inline) keeps.
+ * Returns whether a mutation just failed for want of a recent sign-in. The
+ * account's own requests throw `RecentSignInRequired`; Better Auth refuses with
+ * its own code, which a card of better-auth-ui's that shows its own prompt (an
+ * error presented inline) keeps.
  */
-export const refusedForSignIn = (event: MutationCacheNotifyEvent): boolean => {
+export const isRecentSignInRefusal = (
+  event: MutationCacheNotifyEvent,
+): boolean => {
   if (event.type !== 'updated' || event.action.type !== 'error') return false
   const { error } = event.action
   return (
-    error instanceof SignInAgain ||
+    error instanceof RecentSignInRequired ||
     (isReauthenticationRequiredError(error) &&
       getAuthErrorPresentation(event.mutation.options.meta) === 'toast')
   )
@@ -40,7 +42,7 @@ export const useSignInAgain = () => {
   useEffect(
     () =>
       queryClient.getMutationCache().subscribe((event) => {
-        if (refusedForSignIn(event)) setAsked(true)
+        if (isRecentSignInRefusal(event)) setAsked(true)
       }),
     [queryClient],
   )

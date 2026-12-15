@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { headingAnchors } from '../src/lib/heading-anchors'
-import { deriveSlug } from '../src/tree/path'
+import { createHeadingAnchors } from '../src/lib/create-heading-anchors'
+import { setSlugFromTitle } from '../src/tree/path'
 
 const derive = (title: string) =>
   (
-    deriveSlug({
+    setSlugFromTitle({
       collection: {} as never,
       context: {},
       data: { title },
@@ -22,7 +22,7 @@ describe('slugs and anchors from text in any script', () => {
   })
 
   it('gives every heading an anchor of its own', () => {
-    const anchorOf = headingAnchors()
+    const anchorOf = createHeadingAnchors()
     expect(anchorOf('প্রথম অধ্যায়')).toBe('heading-1')
     expect(anchorOf('Intro')).toBe('intro')
     expect(anchorOf('Intro')).toBe('intro-2')

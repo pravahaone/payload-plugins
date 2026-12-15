@@ -29,10 +29,10 @@
       "amount": "Donation amount",
       "custom": "Or enter a custom amount",
       "coverFee": "Add {fee} to cover the card processing fee, so the whole {amount} reaches us",
-      "coverFeeNote": "The fee shown is a card's. A gift by bank debit costs less to take, and the difference reaches us with your gift.",
+      "coverFeeNote": "The fee shown is a card's. A donation by bank debit costs less to take, and the difference reaches us with your donation.",
       "redirecting": "Redirecting…",
       "submit": "Donate {amount}{frequency, select, monthly { / month} other {}}",
-      "submitAnother": "Start a second monthly gift of {amount}",
+      "submitAnother": "Start a second monthly donation of {amount}",
       "cardHeading": "Donate by card or bank account",
       "otherHeading": "Other ways to donate",
       "reportSignIn": "Donated by Zelle or check? Sign in to tell us, so we can find it and send your receipt.",
@@ -154,8 +154,8 @@
       }
     },
     "taxStatus": {
-      "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Contributions are tax-deductible to the extent allowed by law.",
-      "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Contributions are tax-deductible to the extent allowed by law."
+      "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Donations are tax-deductible to the extent allowed by law.",
+      "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Donations are tax-deductible to the extent allowed by law."
     },
     "checkout": {
       "line": "Donation",

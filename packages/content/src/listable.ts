@@ -1,11 +1,11 @@
 import type { ListableEntry } from './blocks/listing/registry'
 import type { PostKind } from './collections/posts/kinds'
-import { albumPath } from './lib/album-path'
+import { buildAlbumPath } from './lib/build-album-path'
+import { buildPagePath } from './lib/build-page-path'
+import { buildPostPath } from './lib/build-post-path'
 import { localizeHref } from './lib/localize-href'
-import { pagePath } from './lib/page-path'
-import { postPath } from './lib/post-path'
 import type { EditorialRecordsConfig } from './records/options'
-import type { ContentSlugs } from './slugs'
+import type { ContentSlugMap } from './slugs'
 import { tr } from './translations/labels'
 
 /**
@@ -13,7 +13,7 @@ import { tr } from './translations/labels'
  * an editor may narrow by, and the order where the editor picks none.
  */
 export const pagesListable = (
-  slugs: ContentSlugs,
+  slugs: ContentSlugMap,
 ): readonly ListableEntry[] => [
   {
     // A page's address is its stored path.
@@ -35,7 +35,7 @@ export const pagesListable = (
       },
     ],
     href: (locales, path, locale) =>
-      localizeHref(locales, pagePath({ path }) || '/', locale),
+      localizeHref(locales, buildPagePath({ path }) || '/', locale),
     label: 'content.listing.groups.pages',
     // The order editors dragged the pages into.
     sort: '_order',
@@ -48,7 +48,7 @@ export const pagesListable = (
  */
 export const postsListable = (
   kinds: readonly PostKind[],
-  slugs: ContentSlugs,
+  slugs: ContentSlugMap,
 ): ListableEntry => ({
   addressField: 'path',
   collection: slugs.posts,
@@ -76,7 +76,7 @@ export const postsListable = (
     },
   ],
   href: (locales, path, locale) =>
-    localizeHref(locales, postPath({ path }), locale),
+    localizeHref(locales, buildPostPath({ path }), locale),
   label: 'content.listing.groups.posts',
   sort: '-publishedAt',
 })
@@ -91,7 +91,7 @@ export const postsListable = (
  */
 export const recordsListable = ({
   kinds,
-  slugs,
+  slugMap: slugs,
 }: EditorialRecordsConfig): readonly ListableEntry[] => [
   {
     collection: slugs.biographies,
@@ -226,7 +226,7 @@ export const recordsListable = ({
  * a photo taken down leaves no copy there.
  */
 export const albumsListable = (
-  slugs: ContentSlugs,
+  slugs: ContentSlugMap,
 ): readonly ListableEntry[] => [
   {
     collection: slugs.albums,
@@ -245,7 +245,7 @@ export const albumsListable = (
       },
     ],
     href: (locales, slug, locale) =>
-      localizeHref(locales, albumPath(slug), locale),
+      localizeHref(locales, buildAlbumPath(slug), locale),
     imagesFromSizes: true,
     label: 'content.listing.groups.albums',
     sort: '-date',
@@ -279,7 +279,7 @@ export const albumsListable = (
       },
     ],
     href: (locales, slug, locale) =>
-      localizeHref(locales, albumPath(slug), locale),
+      localizeHref(locales, buildAlbumPath(slug), locale),
     imagesFromSizes: true,
     label: 'content.listing.groups.photos',
   },

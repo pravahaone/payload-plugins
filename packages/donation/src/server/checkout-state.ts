@@ -1,8 +1,9 @@
 import type { Payload } from 'payload'
 
-import { loggedError } from '@pravahaone/payload-payment/stripe'
-
-import { getStripeClient } from '../stripe/client'
+import {
+  getStripeClient,
+  sanitizeError,
+} from '@pravahaone/payload-payment/stripe'
 
 /**
  * Returns where a finished checkout's payment stands, for the page Stripe
@@ -10,7 +11,7 @@ import { getStripeClient } from '../stripe/client'
  * debit clears, which takes days; `undefined` when the session cannot be
  * read. It names no amount and no donor, so a session id is all it needs.
  */
-export const checkoutStateOf = async (
+export const getCheckoutState = async (
   payload: Payload,
   sessionId: string,
 ): Promise<'paid' | 'processing' | undefined> => {
@@ -22,7 +23,7 @@ export const checkoutStateOf = async (
     return session.payment_status === 'unpaid' ? 'processing' : 'paid'
   } catch (error) {
     payload.logger.warn({
-      ...loggedError(error),
+      ...sanitizeError(error),
       msg: 'checkout state: unreadable',
     })
     return undefined

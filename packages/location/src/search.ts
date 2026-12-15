@@ -5,24 +5,25 @@ import type {
 } from '@pravahaone/payload-content/registries'
 
 import { LOCATION_FILTER } from './fields/location-field'
-import { occurrencesOf } from './lib/occurrences'
-import { locationSitePath } from './lib/routes'
-import { timeZoneOf } from './lib/time-zone'
+import { getOccurrences } from './lib/occurrences'
+import { buildLocationSitePath } from './lib/routes'
+import { getLocationTimezone } from './lib/time-zone'
 import { ACTIVITIES_SLUG, LOCATIONS_SLUG } from './slugs'
 
 /**
- * What the site's search covers of this module where it renders the
- * landing pages (`module` mode): the active locations by name, indexing
- * the description. A location does not publish; being active is what
- * gives it a page, so an inactive one is left out of the palette, the
- * sitemap and the cards, and its index row has no address. In `tree` mode
- * a location's page is an editor's page, found as a page.
+ * The plugin's entry in the content plugin's search registry, registered
+ * when `pages` is `'module'`: the active locations by name, with their
+ * descriptions indexed. A location has no drafts; being active is what gives
+ * it a page, so an inactive one is left out of search and the sitemap, and
+ * its index row has no link.
  */
 export const LOCATION_SEARCHABLE: readonly SearchableEntry[] = [
   {
     collection: LOCATIONS_SLUG,
     href: (locales, slug, locale) =>
-      slug ? localizeHref(locales, locationSitePath(slug), locale) : undefined,
+      slug
+        ? localizeHref(locales, buildLocationSitePath(slug), locale)
+        : undefined,
     label: 'location.search.group',
     priority: 12,
     publicWhere: { active: { equals: true } },
@@ -39,11 +40,10 @@ export const LOCATION_SEARCHABLE: readonly SearchableEntry[] = [
 ]
 
 /**
- * What the listing block may show of this module:
- * the activities, narrowed by their location, each laid out on the times
- * it falls on in its location's zone, as the schedule and the calendar
- * draw them, at the active locations only. Listed, and not linked: an
- * activity has no page of its own.
+ * The plugin's entry in the content plugin's listing registry: the
+ * activities at active locations, which a listing may narrow by location,
+ * each placed on the times it falls on in its location's time zone. They are
+ * listed and not linked: an activity has no page of its own.
  */
 export const LOCATION_LISTABLE: readonly ListableEntry[] = [
   {
@@ -51,13 +51,13 @@ export const LOCATION_LISTABLE: readonly ListableEntry[] = [
     fields: {
       location: 'location.name',
       summary: 'description',
-      timeZone: 'location.timeZone',
+      timezone: 'location.timezone',
       title: 'name',
     },
     filters: [LOCATION_FILTER],
     label: 'location.listing.activities',
     occurrences: (document, window) =>
-      occurrencesOf(document, window, timeZoneOf(document.location)),
+      getOccurrences(document, window, getLocationTimezone(document.location)),
     sort: 'name',
     // A location that is not active has no page, and nothing listed under it.
     where: { 'location.active': { equals: true } },

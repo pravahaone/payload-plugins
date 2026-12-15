@@ -1,8 +1,8 @@
 import { APIError, type Endpoint } from 'payload'
 
-import { manageDonations } from '../access/predicates'
+import { canManageDonations } from '../access/predicates'
 import { sendDonationReceiptEmail } from '../email/receipt'
-import { recipientOf } from '../server/recipient'
+import { getRecipient } from '../server/recipient'
 import type { Donation } from '../types'
 
 // server-strings: staff — a receipt is sent from the admin panel, by whoever keeps the ledger
@@ -21,7 +21,7 @@ export const sendReceiptEndpoint: Endpoint = {
     const { payload, routeParams } = req
     const id = routeParams?.id as string | undefined
 
-    if (!manageDonations(req)) {
+    if (!canManageDonations(req)) {
       throw new APIError(
         'Only whoever keeps the ledger of donations may send a receipt.',
         403,
@@ -42,8 +42,8 @@ export const sendReceiptEndpoint: Endpoint = {
     })) as Donation | null
     if (!donation) throw new APIError('Donation not found.', 404)
 
-    // As the receipt's download is: a gift that was refunded, is under
-    // dispute or never completed has no receipt to send.
+    // As for the receipt's download: a donation that was refunded, is
+    // disputed or never completed has no receipt to send.
     if (donation.status !== 'completed') {
       throw new APIError('This donation was not completed.', 422)
     }
@@ -51,7 +51,7 @@ export const sendReceiptEndpoint: Endpoint = {
     try {
       await sendDonationReceiptEmail({
         donation,
-        ...(await recipientOf(req, donation)),
+        ...(await getRecipient(req, donation)),
         payload,
       })
     } catch (error) {

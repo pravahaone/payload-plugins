@@ -1,4 +1,4 @@
 export {
-  staffOnlyAuthorship,
-  staffOnlyAuthorshipOf,
+  restrictAuthorshipToStaff,
+  restrictPluginAuthorshipToStaff,
 } from '@pravahaone/shared/payload'

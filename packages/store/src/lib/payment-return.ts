@@ -8,7 +8,7 @@ type QueryValue = (name: string) => null | string
  * Returns the id of the Stripe Checkout session a page comes back with from
  * Stripe's page, or null.
  */
-export const returnedSessionOf = (get: QueryValue): null | string => {
+export const getReturnedSession = (get: QueryValue): null | string => {
   const session = get('session_id')
   return session?.startsWith('cs_') ? session : null
 }
@@ -17,10 +17,10 @@ export const returnedSessionOf = (get: QueryValue): null | string => {
  * Returns the order that a payment made again comes back to (its
  * `pay-again` parameter), with its Checkout session; null otherwise.
  */
-export const returnedPaymentOf = (
+export const getReturnedPayment = (
   get: QueryValue,
 ): null | { order: string; session: string } => {
-  const session = returnedSessionOf(get)
+  const session = getReturnedSession(get)
   const order = get('pay-again')
   return session && order ? { order, session } : null
 }

@@ -1,8 +1,11 @@
 import type { PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { checkInGuestsAnywhere, checkInGuestsAt } from '../../access/predicates'
+import {
+  canCheckInGuestsAnywhere,
+  canCheckInGuestsAt,
+} from '../../access/predicates'
 import { TICKET_LINK_PARAM } from '../../lib/routes'
 import { REGISTRATIONS_SLUG } from '../../slugs'
 import type { Registration } from '../../types'
@@ -14,7 +17,7 @@ import { resolveTicketCode, verifyTicketLinkKey } from '../ticket-code'
  * owner, or staff, as for the ticket's page, and only while it holds a place.
  * Otherwise `null`, which reveals no more than an unknown code would.
  */
-export const ticketForWallet = async (
+export const getWalletTicket = async (
   req: PayloadRequest,
   code: string,
 ): Promise<null | Registration> => {
@@ -22,7 +25,7 @@ export const ticketForWallet = async (
   if (!found) return null
   const key = req.searchParams?.get(TICKET_LINK_PARAM)
   const linked = Boolean(key && verifyTicketLinkKey(req.payload, code, key))
-  const ownerId = idOf(found.customer)
+  const ownerId = getId(found.customer)
   const owner =
     Boolean(req.user) &&
     ownerId !== undefined &&
@@ -30,7 +33,10 @@ export const ticketForWallet = async (
   if (
     !linked &&
     !owner &&
-    !(checkInGuestsAnywhere(req) && (await checkInGuestsAt(req, found.event)))
+    !(
+      canCheckInGuestsAnywhere(req) &&
+      (await canCheckInGuestsAt(req, found.event))
+    )
   ) {
     return null
   }

@@ -57,7 +57,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'donations.statusDisputed': 'En disputa',
     'donations.statusFailed': 'Fallida',
     'donations.statusRefunded': 'Reembolsada',
-    'donations.timeZoneDescription':
+    'donations.timezoneDescription':
       'Dónde se hizo la donación, como zona horaria (Europe/Madrid): el recibo y la carta anual la fechan por el día de allí. La del donante cuando donó en línea; la de la sede para una recibida en persona o introducida aquí, si se deja vacía.',
     'location.description':
       'La sede a la que va esta donación: sus ingresos son de esa sede y su recibo lleva la entidad jurídica de esa sede. Si se deja vacía, la sede principal.',
@@ -97,7 +97,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'recurringDonations.statusUnpaid': 'Impagada',
     'recurringDonations.processorReferenceDescription':
       'El id de la suscripción en el propio procesador de pagos.',
-    'recurringDonations.timeZoneDescription':
+    'recurringDonations.timezoneDescription':
       'La zona horaria desde la que donó el donante, en la que se fecha el recibo de cada cargo.',
   },
 }

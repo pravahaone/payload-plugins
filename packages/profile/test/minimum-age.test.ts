@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { validateBirthdate } from '../src/users/hooks/validate-birthdate'
 
-vi.mock('../src/account/member-policy', () => ({
-  memberPolicy: () => ({
+vi.mock('../src/account/get-member-policy', () => ({
+  getMemberPolicy: () => ({
     ageOfMajority: 18,
     collectBirthdate: true,
     minimumAge: 16,
@@ -11,7 +11,7 @@ vi.mock('../src/account/member-policy', () => ({
   }),
 }))
 
-vi.mock('../src/access', () => ({ updateUsers: () => false }))
+vi.mock('../src/access', () => ({ canUpdateOtherUsers: () => false }))
 
 const year = new Date().getUTCFullYear()
 

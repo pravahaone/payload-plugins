@@ -1,10 +1,10 @@
 import type { Config, Payload, PayloadRequest, SanitizedConfig } from 'payload'
 
-import { configOf } from '@pravahaone/shared/payload'
+import { getPayloadConfig } from '@pravahaone/shared/payload'
 
-/** One of a module's records that a payment paid for. */
+/** One of a plugin's records that a payment paid for. */
 export type RefundableRecord = {
-  /** What of the payment this record holds, in the smallest unit of its currency. */
+  /** What of the payment this record holds, in minor units of its currency. */
   amount: number
   collection: string
   doc: string
@@ -14,14 +14,14 @@ export type RefundableRecord = {
 
 /** The record a hook is asked about, and the payment that paid for it. */
 type Marked = {
-  /** The processor's id of the payment, e.g. Stripe's payment intent. */
+  /** The processor's id of the payment, such as Stripe's payment intent. */
   paymentId: string
   processor: string
   record: RefundableRecord
   req: PayloadRequest
 }
 
-/** A dispute as the processor holds it; `reason` is the processor's own code. */
+/** A dispute as the processor holds it; `reason` is the processor's code. */
 export type PaymentDispute = {
   /** What the payer's bank disputes, in the smallest unit of `currency`. */
   amount: number
@@ -33,11 +33,9 @@ export type PaymentDispute = {
 }
 
 /**
- * How a module that takes payments meets refunds and disputes: which
- * records a payment paid for, and how each is marked (no hook: a person
- * handles it). What a payment leaves unsettled is raised for a person.
- * Events repeat and arrive out of order, so a hook reads what the
- * processor holds now and changes nothing already so.
+ * How a plugin handles refunds and disputes: `find` returns the records a
+ * payment paid for, and hooks mark them (with none, a person does). Events
+ * repeat and arrive out of order: a hook sets what the processor holds now.
  */
 export type RefundRegistration = {
   find: (args: {
@@ -45,21 +43,24 @@ export type RefundRegistration = {
     processor: string
     req: PayloadRequest
   }) => Promise<RefundableRecord[]>
-  /** Marks the record disputed: the payer's bank holds `amount` of its payment, for `reason`. */
+  /** Marks the record disputed: the bank holds `amount` of it, for `reason`. */
   markDisputed?: (
     args: Marked & { amount: number; reason: string },
   ) => Promise<void>
-  /** Records what went back of a record not refunded whole (`refunded`, the processor's count now); asked of several records only while nothing went back. */
+  /**
+   * Records a part refund (`refunded`, the processor's total now); for a
+   * payment of several records, called only while that total is 0.
+   */
   markPartRefunded?: (args: Marked & { refunded: number }) => Promise<void>
   /** Marks the record refunded, and tells whoever it is owed to. */
   markRefunded?: (args: Marked) => Promise<void>
-  /** The module, as the inbox names it. */
+  /** The plugin's name, as the inbox shows it. */
   owner: string
-  /** Tells the module's people of a dispute that opened or settled, once each, for every record the payment paid for. */
+  /** Tells staff, once per record, of a dispute that opened or settled. */
   tellOfDispute?: (
     args: Marked & {
       dispute: PaymentDispute
-      /** The row raised for it in the inbox. */
+      /** The id of the payments inbox document raised for it. */
       inbox: number | string
       step: 'created' | 'lost' | 'won'
     },
@@ -70,22 +71,22 @@ export type RefundRegistration = {
 
 const KEY = 'pravaha.payment.refunds'
 
-/** Declares how a module's records meet refunds, on the config; read at request time, so the order is free. */
+/** Registers a plugin's refund hooks on the config, read at request time. */
 export const registerRefunds = (
   config: Config,
   registration: RefundRegistration,
 ): Config => {
   config.custom = {
     ...config.custom,
-    [KEY]: [...refundsOf(config), registration],
+    [KEY]: [...getRefunds(config), registration],
   }
   return config
 }
 
-/** Every module's refund registration, in registration order. */
-export const refundsOf = (
+/** Returns every plugin's refund registration, in registration order. */
+export const getRefunds = (
   source: Config | Payload | SanitizedConfig,
 ): readonly RefundRegistration[] =>
-  (configOf(source).custom?.[KEY] as
+  (getPayloadConfig(source).custom?.[KEY] as
     | readonly RefundRegistration[]
     | undefined) ?? []

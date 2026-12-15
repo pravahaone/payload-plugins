@@ -2,25 +2,29 @@
  * Helpers of the payment plugin that need no Payload instance and no React.
  * @packageDocumentation
  */
-export { CURRENCY_CODES, currencyCodeOf, type CurrencyCode } from './currencies'
 export {
-  chargeStepOf,
+  CURRENCY_CODES,
+  resolveCurrencyCode,
+  type CurrencyCode,
+} from './currencies'
+export {
+  getChargeStep,
   formatAmount,
-  minorOf,
-  minorUnitsOf,
-  typedOf,
+  parseAmount,
+  getMinorUnits,
+  formatAmountInput,
 } from './format-amount'
 export {
   ATTACH_WINDOW_DAYS,
-  attachWindow,
-  bareEntries,
+  getAttachWindow,
+  normalizePaymentEntries,
   COUNTER_PAYMENT_METHODS,
-  instructionsToShow,
+  filterPaymentInstructions,
   isCounterPaymentMethod,
   isPaymentMethod,
   PAYMENT_METHOD_OPTIONS,
   PAYMENT_METHODS,
-  paymentReferenceRequired,
+  isPaymentReferenceRequired,
   sumPaymentEntries,
   type CounterPaymentMethod,
   type PaymentEntry,
@@ -28,4 +32,4 @@ export {
   type PaymentMethod,
   type PaymentPurpose,
 } from './payment-methods'
-export { stripeMinimumOf } from './stripe-minimum'
+export { getStripeMinimum } from './stripe-minimum'

@@ -4,7 +4,11 @@
  *
  * @packageDocumentation
  */
-export { searchableEntry, searchConfig } from './config'
+export { findSearchableEntry, getSearchConfig } from './searchable-entries'
 export { extractPlainText } from './extract-plain-text'
-export { indexSearch, indexSearchCount, paletteSearch } from './index-search'
+export {
+  getSearchResults,
+  countSearchResults,
+  getPaletteResults,
+} from './get-search-results'
 export { syncEveryLanguage } from './sync'

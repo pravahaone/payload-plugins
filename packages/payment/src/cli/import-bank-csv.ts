@@ -4,7 +4,7 @@ import { createPayloadRequest, strictObject, z } from 'payload'
 import { defineCLICommand } from 'payload/cli'
 
 import { importBankCsv, UnreadableExportError } from '../inbox/bank-csv-source'
-import { paymentOptions } from '../options'
+import { getPaymentOptions } from '../options'
 
 /**
  * The `payload payment:import-bank-csv <profile> <file>` command, which
@@ -31,7 +31,7 @@ export const importBankCsvCommand = defineCLICommand({
   }),
   handler: async ({ args, getPayload }) => {
     const payload = await getPayload()
-    const profiles = paymentOptions(payload).bank.profiles
+    const profiles = getPaymentOptions(payload).bank.profiles
     const profile = profiles.get(args.profile)
     if (!profile) {
       payload.logger.error(

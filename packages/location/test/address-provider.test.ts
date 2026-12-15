@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { Config, Field, UIField } from 'payload'
 import { fieldAffectsData, fieldHasSubFields } from 'payload/shared'
 
-import { locations } from '../src/collections/locations'
+import { createLocationsCollection } from '../src/collections/create-locations-collection'
 import { resolveLocationOptions, type LocationOptions } from '../src/options'
 
 const access: LocationOptions['access'] = {
   manageActivities: () => true,
   manageLegalEntities: () => true,
   manageLocations: () => true,
-  updateTimeZones: () => true,
+  updateTimezones: () => true,
 }
 
 const CLIENT = '@pravahaone/payload-fields/address/client'
@@ -23,7 +23,7 @@ const ownSearch = {
 
 /** The fields of a location's address group, for these address options. */
 const addressGroup = (address: LocationOptions['address']): Field[] => {
-  const group = locations(
+  const group = createLocationsCollection(
     resolveLocationOptions({ access, address }),
     {} as Config,
   ).fields.find((field) => fieldAffectsData(field) && field.name === 'address')

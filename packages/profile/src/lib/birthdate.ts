@@ -43,7 +43,7 @@ export const validateBirthdateParts = (
   parts: BirthdateParts,
   now: Date = new Date(),
 ): null | string => {
-  // A numeric string is judged as its number, as in `ageStatus`.
+  // A numeric string is judged as its number, as in `getAgeStatus`.
   const numeric = (value: null | number | undefined): null | number => {
     if (value === null || value === undefined) return null
     const asNumber = Number(value)
@@ -107,7 +107,7 @@ const LAST_ZONE_OFFSET_MS = 12 * 60 * 60 * 1000
  * month's last day, else 31 December), so it can delay adulthood but never
  * grant it early.
  */
-export const ageStatus = (
+export const getAgeStatus = (
   parts: BirthdateParts,
   ageOfMajority: number,
   now: Date = new Date(),

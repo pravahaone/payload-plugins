@@ -1,11 +1,11 @@
 import type { LocationAccess } from './options'
 
 /**
- * What a Pravaha site passes to `fromRoles` as `access`: the capability
- * that answers each of the module's permissions.
+ * The plugin's permissions, each with the capability name an app that grants
+ * access by role maps to it.
  */
 export const LOCATION_PERMISSIONS = {
-  updateTimeZones: 'location.updateTimeZones',
+  updateTimezones: 'location.updateTimezones',
   manageActivities: 'location.manageActivities',
   manageLegalEntities: 'location.manageLegalEntities',
   manageLocations: 'location.manageLocations',

@@ -8,11 +8,11 @@ import {
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { withOverride } from '@pravahaone/shared/payload'
+import { applyCollectionOverride } from '@pravahaone/shared/payload'
 
 import config from '../../dev/standalone.config'
 import { deleteExpiredSubmissions } from '../../src/forms/routing'
-import { contentOptions } from '../../src/options'
+import { getContentOptions } from '../../src/options'
 import { CONTENT_REGISTRY_KEY } from '../../src/registry'
 import { CONTENT_SLUGS } from '../../src/slugs'
 
@@ -27,7 +27,7 @@ let payload: Payload
 const stamp = Date.now().toString(36)
 
 /** The site's names, as its config gives them. */
-const slugs = () => contentOptions(payload).slugs
+const slugs = () => getContentOptions(payload).slugMap
 
 const text = (value: string) => ({
   root: {
@@ -97,9 +97,9 @@ describe('contentPlugin() alone', () => {
       slugs().pages as 'pages'
     ]!.config.flattenedFields.find((field) => field.name === 'layout')
     // Payload inlines a set's blocks into the sanitized field, by slug.
-    const slugOf = (block: { slug: string } | string): string =>
+    const getSlug = (block: { slug: string } | string): string =>
       typeof block === 'string' ? block : block.slug
-    const offered = layout?.type === 'blocks' ? layout.blocks.map(slugOf) : []
+    const offered = layout?.type === 'blocks' ? layout.blocks.map(getSlug) : []
     expect(offered).toEqual(
       expect.arrayContaining(['cta', 'content', 'mediaBlock', 'formBlock']),
     )
@@ -113,7 +113,7 @@ describe('contentPlugin() alone', () => {
   })
 
   it('holds the options it was given, with defaults for the rest', () => {
-    const options = contentOptions(payload)
+    const options = getContentOptions(payload)
     expect(options.preview.secret).toBe('standalone-preview')
     const asking = (user: unknown) => ({
       req: { payload, user: user as never },
@@ -138,12 +138,12 @@ describe('contentPlugin() alone', () => {
   })
 
   it('names the app’s biographies wherever a field or a block points at them', () => {
-    const relationOf = (fields: CollectionConfig['fields'], name: string) =>
+    const findRelation = (fields: CollectionConfig['fields'], name: string) =>
       fields.find((field) => fieldAffectsData(field) && field.name === name) as
         | { relationTo?: unknown }
         | undefined
     expect(
-      relationOf(collection(slugs().posts).fields, 'byline')?.relationTo,
+      findRelation(collection(slugs().posts).fields, 'byline')?.relationTo,
     ).toBe('people')
     const quote = (payload.config.blocks ?? []).find(
       ({ slug }) => slug === 'quote',
@@ -151,7 +151,7 @@ describe('contentPlugin() alone', () => {
     const row = quote?.fields.find((field) => field.type === 'row') as
       | { fields: CollectionConfig['fields'] }
       | undefined
-    expect(relationOf(row?.fields ?? [], 'source')?.relationTo).toBe('people')
+    expect(findRelation(row?.fields ?? [], 'source')?.relationTo).toBe('people')
   })
 
   it('lets a signed-in user write and refuses a visitor, by the fallback predicate', async () => {
@@ -305,9 +305,9 @@ describe('the module’s reads, under the app’s slugs', () => {
       'Editorial board',
     )
     expect(story.path).toBe(`articles/reviewed-${stamp}`)
-    // The slug is the `slugs` option's, never an override's.
+    // The slug is the `slugMap` option's, never an override's.
     await expect(
-      withOverride(
+      applyCollectionOverride(
         'content',
         { slug: 'tags', fields: [] },
         ({ defaultCollection }) => ({

@@ -2,14 +2,14 @@ import { HeadingFeature, lexicalEditor } from '@payloadcms/richtext-lexical'
 import type { Block } from 'payload'
 
 import { linkGroup } from '../../fields/link-group'
-import { linkTargetsOf, type ContentSlugs } from '../../slugs'
+import { getLinkTargets, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 
 /**
  * Builds the call-to-action block: a heading, text and up to two links,
  * whose targets are the collections `slugs` names.
  */
-export const callToActionBlock = (slugs: ContentSlugs): Block => ({
+export const callToActionBlock = (slugs: ContentSlugMap): Block => ({
   slug: 'cta',
   interfaceName: 'CallToActionBlock',
   fields: [
@@ -30,7 +30,7 @@ export const callToActionBlock = (slugs: ContentSlugs): Block => ({
       overrides: {
         maxRows: 2,
       },
-      relationTo: linkTargetsOf(slugs),
+      relationTo: getLinkTargets(slugs),
     }),
   ],
   labels: {

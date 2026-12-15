@@ -8,41 +8,35 @@ import {
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { anyone, canForms, formsFieldLevel } from '../access'
-import { staffOnlyAuthorshipOf } from '../authorship'
-import { sendFormEmailsAfterCommit } from '../forms/form-emails'
+import { anyone, canManageForms, canManageFormsField } from '../access'
+import { restrictPluginAuthorshipToStaff } from '../authorship'
 import {
-  guardSubmission,
-  refuseMalformedAnswers,
-} from '../forms/guard-submission'
+  assertCanSubmitForm,
+  assertAnswerList,
+} from '../forms/assert-can-submit-form'
+import { sendFormEmailsAfterCommit } from '../forms/form-emails'
 import {
   deleteExpiredSubmissionsTask,
   formRoutingFields,
-  routeSubmission,
-  stampSubmissionLocale,
+  sendRoutedSubmissionEmails,
+  setSubmissionLocale,
   submissionLocaleField,
   submissionSenderField,
 } from '../forms/routing'
 import { selectWithAnswers, suggestPagesField } from '../forms/select-answers'
-import { contentOptions } from '../options'
-import type { ContentSlugs } from '../slugs'
+import { getContentOptions } from '../options'
+import type { ContentSlugMap } from '../slugs'
+
+// The form builder takes `req.user.collection === admin.user` as staff,
+// which is every signed-in user where members and staff share a collection,
+// and Payload lets any signed-in user do what it does not name. So every
+// operation's access is set here.
 
 /**
- * The plugin decides who is staff by `req.user.collection === admin.user`.
- * Where every account holder is a `users` user, as here, so that test is
- * true of every signed-in member: left alone, any account could read every
- * form submission and the addresses a form notifies, and (for the
- * operations the plugin does not name, which Payload answers with "any
- * signed-in user") create, change and delete forms and delete submissions.
- * Every operation is named here.
+ * Refuses to delete a form that has submissions, saying how many, where
+ * the database would refuse with an error of its own.
  */
-
-/**
- * A form is not deleted from under its submissions, which cannot stand
- * without it: the refusal says how many there are, where the database would
- * refuse with an error of its own.
- */
-const refuseWhileSubmitted =
+const assertNoSubmissions =
   (submissions: string): CollectionBeforeDeleteHook =>
   async ({ id, req }) => {
     const { totalDocs } = await req.payload.count({
@@ -64,11 +58,11 @@ const refuseWhileSubmitted =
   }
 
 /**
- * The form builder as this plugin configures it, its collections under the
- * site's slugs. With `disabled`, the same collections send no mail: the
- * guard stays, since anyone may still create a submission.
+ * Returns the form builder as the plugin configures it, its collections
+ * under `slugs`. With `disabled`, the same collections send no email; the
+ * submission checks stay, since anyone may still create a submission.
  */
-const formBuilderFor = (slugs: ContentSlugs, disabled: boolean): Plugin =>
+const formBuilderFor = (slugs: ContentSlugMap, disabled: boolean): Plugin =>
   formBuilderPlugin({
     beforeEmail: disabled ? () => [] : sendFormEmailsAfterCommit,
     fields: {
@@ -78,11 +72,11 @@ const formBuilderFor = (slugs: ContentSlugs, disabled: boolean): Plugin =>
     formOverrides: {
       slug: slugs.forms,
       access: {
-        create: canForms,
-        delete: canForms,
+        create: canManageForms,
+        delete: canManageForms,
         // A form is rendered on a public page.
         read: anyone,
-        update: canForms,
+        update: canManageForms,
       },
       fields: ({ defaultFields }) => [
         ...defaultFields.map((field) => {
@@ -91,7 +85,7 @@ const formBuilderFor = (slugs: ContentSlugs, disabled: boolean): Plugin =>
             return {
               ...field,
               access: {
-                read: formsFieldLevel,
+                read: canManageFormsField,
               },
             }
           }
@@ -113,22 +107,20 @@ const formBuilderFor = (slugs: ContentSlugs, disabled: boolean): Plugin =>
         ...formRoutingFields,
         suggestPagesField,
       ],
-      hooks: { beforeDelete: [refuseWhileSubmitted(slugs.formSubmissions)] },
+      hooks: { beforeDelete: [assertNoSubmissions(slugs.formSubmissions)] },
       // Payload 4 versions every collection unless told otherwise.
       versions: false,
     },
-    // Payload 4: same reasoning as `formOverrides` above, and more
-    // pointed here - a form SUBMISSION is an immutable record of what a
-    // member typed; versioning it would just duplicate the same row
-    // forever, not track meaningful edits.
+    // Not versioned: a submission is never changed, so a version would only
+    // repeat it.
     formSubmissionOverrides: {
       slug: slugs.formSubmissions,
       access: {
         // Anyone submits a form; that is what it is for.
         create: anyone,
         // What visitors sent is read and removed by whoever keeps the forms.
-        delete: canForms,
-        read: canForms,
+        delete: canManageForms,
+        read: canManageForms,
         // A submission is what a visitor sent, and stays so.
         update: () => false,
       },
@@ -140,15 +132,13 @@ const formBuilderFor = (slugs: ContentSlugs, disabled: boolean): Plugin =>
         submissionLocaleField,
         submissionSenderField,
       ],
-      // The one thing on the site a stranger writes: guarded on the
-      // collection, for every form, with no switch to forget; its language
-      // recorded; and written to the staff the form routes it to, after the
-      // plugin has queued the form's own emails.
+      // Checked for every form (`assertCanSubmitForm`), its locale recorded,
+      // and sent to the staff the form routes it to.
       hooks: {
-        afterChange: disabled ? [] : [routeSubmission],
-        beforeChange: [stampSubmissionLocale],
-        beforeOperation: [refuseMalformedAnswers],
-        beforeValidate: [guardSubmission],
+        afterChange: disabled ? [] : [sendRoutedSubmissionEmails],
+        beforeChange: [setSubmissionLocale],
+        beforeOperation: [assertAnswerList],
+        beforeValidate: [assertCanSubmitForm],
       },
       versions: false,
     },
@@ -159,7 +149,7 @@ const formBuilderFor = (slugs: ContentSlugs, disabled: boolean): Plugin =>
  * deletes the submissions their forms keep no longer.
  */
 export const formBuilder: Plugin = async (config) => {
-  const { disabled, slugs } = contentOptions(config)
+  const { disabled, slugMap: slugs } = getContentOptions(config)
   const installed = await formBuilderFor(
     slugs,
     disabled,
@@ -172,6 +162,8 @@ export const formBuilder: Plugin = async (config) => {
   })
   return {
     ...installed,
-    collections: staffOnlyAuthorshipOf(installed.collections, [slugs.forms]),
+    collections: restrictPluginAuthorshipToStaff(installed.collections, [
+      slugs.forms,
+    ]),
   }
 }

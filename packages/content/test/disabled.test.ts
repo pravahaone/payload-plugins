@@ -23,8 +23,8 @@ vi.mock('@pravahaone/payload-messaging/server', async (importOriginal) => ({
 }))
 
 import { content, searchIndex, type ContentAccess } from '../src'
+import { CONTENT_PERMISSIONS } from '../src/permissions'
 import { registerListable, registerSearchable } from '../src/registries'
-import { CONTENT_PERMISSIONS } from '../src/roles'
 
 // Each test builds whole configs, which takes longer than vitest's five
 // seconds while the workspace's suites run side by side.
@@ -84,7 +84,7 @@ const bare = (plugins: Plugin[]): Config =>
     secret: 'test',
   }) as unknown as Config
 
-const pluginsOf = (
+const getPlugins = (
   disabled?: boolean,
   { content, searchIndex } = CONTENT,
 ): Plugin[] => [
@@ -100,7 +100,7 @@ const pluginsOf = (
 
 /** Runs the plugins in `order`, as `buildConfig` does, before sanitizing. */
 const build = async (disabled?: boolean): Promise<Config> => {
-  const plugins = pluginsOf(disabled)
+  const plugins = getPlugins(disabled)
   let config = bare(plugins)
   for (const plugin of [...plugins].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
@@ -152,7 +152,7 @@ const sanitized = async (disabled?: boolean) => {
   vi.resetModules()
   const fresh = await import('../src')
   return (await buildConfig({
-    ...bare(pluginsOf(disabled, fresh)),
+    ...bare(getPlugins(disabled, fresh)),
     db: postgresAdapter({
       pool: { connectionString: 'postgresql://localhost:5432/unused' },
     }),
@@ -161,7 +161,7 @@ const sanitized = async (disabled?: boolean) => {
 }
 
 /** The schema the plugins leave: collections, globals, blocks and sizes. */
-const schemaOf = (config: Config) => ({
+const getSchema = (config: Config) => ({
   blocks: (config.blocks ?? []).map(({ fields, slug }) => ({
     fields: shape(fields),
     slug,
@@ -186,7 +186,7 @@ const hookCount = (collection: CollectionConfig | undefined): number =>
   )
 
 /** What runs: endpoints, start-up work and hooks on the app's collections. */
-const behaviorOf = (config: Config) => ({
+const getBehavior = (config: Config) => ({
   collectionEndpoints: (config.collections ?? []).flatMap((collection) =>
     Array.isArray(collection.endpoints)
       ? collection.endpoints.map(
@@ -205,7 +205,7 @@ const behaviorOf = (config: Config) => ({
   onInit: Boolean(config.onInit),
 })
 
-const tasksOf = (config: Config): TaskConfig[] =>
+const getTasks = (config: Config): TaskConfig[] =>
   (config.jobs?.tasks ?? []) as TaskConfig[]
 
 /** Sends a new submission through the hooks of `form-submissions`. */
@@ -246,15 +246,15 @@ const submit = async (config: Config) => {
 
 describe('content({ disabled })', () => {
   it('leaves the same collections, globals, fields and sizes', async () => {
-    const on = schemaOf(await build())
-    const off = schemaOf(await build(true))
+    const on = getSchema(await build())
+    const off = getSchema(await build(true))
     expect(off.collections.map(({ slug }) => slug)).toContain('pages')
     expect(off).toEqual(on)
   })
 
   it('leaves Payload’s own tables as they are, the jobs’ task column too', async () => {
-    const on = schemaOf(await sanitized())
-    const off = schemaOf(await sanitized(true))
+    const on = getSchema(await sanitized())
+    const off = getSchema(await sanitized(true))
     expect(off).toEqual(on)
     const jobs = JSON.stringify(
       on.collections.find(({ slug }) => slug === 'payload-jobs'),
@@ -266,14 +266,14 @@ describe('content({ disabled })', () => {
 
   it('keeps its tasks; only the submission cleanup still works', async () => {
     const config = await build(true)
-    expect(tasksOf(config).map(({ slug }) => slug)).toEqual(
-      tasksOf(await build()).map(({ slug }) => slug),
+    expect(getTasks(config).map(({ slug }) => slug)).toEqual(
+      getTasks(await build()).map(({ slug }) => slug),
     )
     const nothing = () => {
       throw new Error('a disabled task read or wrote')
     }
     const payload = { config, count: nothing, find: nothing, update: nothing }
-    for (const task of tasksOf(config)) {
+    for (const task of getTasks(config)) {
       const handler = task.handler as (args: unknown) => Promise<{
         output: Record<string, number>
       }>
@@ -292,14 +292,14 @@ describe('content({ disabled })', () => {
   })
 
   it('adds no endpoint, start-up work or hook on the app’s collections', async () => {
-    const baseline = behaviorOf(bare([]))
-    expect(behaviorOf(await build(true))).toEqual(baseline)
+    const baseline = getBehavior(bare([]))
+    expect(getBehavior(await build(true))).toEqual(baseline)
   })
 
   it('adds them when off, which is the default', async () => {
-    const baseline = behaviorOf(bare([]))
+    const baseline = getBehavior(bare([]))
     for (const config of [await build(), await build(false)]) {
-      const behavior = behaviorOf(config)
+      const behavior = getBehavior(config)
       expect(behavior.endpoints).toEqual(
         expect.arrayContaining([
           'get /quick-search',

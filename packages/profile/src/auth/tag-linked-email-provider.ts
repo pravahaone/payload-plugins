@@ -1,7 +1,7 @@
 import type { BasePayload } from 'payload'
 
-import { findEmailOwner, updateEmailRows } from '../account/user-emails'
-import { unverifiedClaims } from './token-claims'
+import { getEmailOwner, updateEmailRows } from '../account/user-emails'
+import { decodeUnverifiedClaims } from './token-claims'
 
 /** An `accounts` row as Better Auth's hooks pass it. */
 type LinkedAccount = {
@@ -19,9 +19,9 @@ const isTaggableProvider = (value: string): value is TaggableProvider =>
   TAGGABLE_PROVIDERS.some((provider) => provider === value)
 
 /** Returns the address an account's id token names, if it names one. */
-const emailOf = (account: LinkedAccount): string | undefined => {
+const getEmail = (account: LinkedAccount): string | undefined => {
   const email = account.idToken
-    ? unverifiedClaims(account.idToken)?.email
+    ? decodeUnverifiedClaims(account.idToken)?.email
     : undefined
   return typeof email === 'string' && email ? email : undefined
 }
@@ -41,11 +41,11 @@ export const tagLinkedEmailProvider = async (
   if (!providerId || !isTaggableProvider(providerId)) return
   if (!account.id || !account.userId || !account.idToken) return
 
-  const email = emailOf(account)
+  const email = getEmail(account)
   if (!email) return
 
   try {
-    const found = await findEmailOwner({ address: email, payload })
+    const found = await getEmailOwner({ address: email, payload })
     if (!found) return
 
     const { owner, row } = found
@@ -92,11 +92,11 @@ export const untagLinkedEmailProvider = async (
   if (!providerId || !isTaggableProvider(providerId)) return
   if (!account.id || !account.userId || !account.idToken) return
 
-  const email = emailOf(account)
+  const email = getEmail(account)
   if (!email) return
 
   try {
-    const found = await findEmailOwner({ address: email, payload })
+    const found = await getEmailOwner({ address: email, payload })
     if (!found) return
 
     const { owner, row } = found

@@ -1,9 +1,9 @@
 import type { BasePayload, EmailAdapter } from 'payload'
 
-import { messagingOptions } from '../options'
-import { screenEmail, withinSendLimit } from './deliver'
+import { getMessagingOptions } from '../options'
+import { screenEmail, awaitSendWithTimeout } from './deliver'
 
-/** Who a message comes from when it names nobody: a name and an address, either possibly unknown. */
+/** The fallback sender's name and address, either possibly unknown. */
 type EmailSender = {
   address: string | undefined
   name: string | undefined
@@ -30,18 +30,16 @@ export const formatMailbox = (
 }
 
 /**
- * The sender every message falls back to, read at send time rather than
- * baked in: the `mail.sender` option first (deliverability is
- * infrastructure, and an editor choosing the site's contact address cannot
- * know which domains are verified), then the site identity in the
- * default locale (an editor's rename reaches the next message;
- * transactional mail is not translated, so its sender does not vary by
- * locale either). Undefined parts are the adapter's to default.
+ * Returns the sender a message falls back to, read at send time so that an
+ * editor's rename reaches the next message: the `mail.sender` option first,
+ * since an editor choosing the app's contact address cannot know which
+ * domains are verified to send from, then `site.identity` in the default
+ * locale. A part still unknown is left undefined, for the adapter's default.
  */
-export const emailSender = async (
+export const resolveEmailSender = async (
   payload: BasePayload,
 ): Promise<EmailSender> => {
-  const { mail, site } = messagingOptions(payload)
+  const { mail, site } = getMessagingOptions(payload)
   let { address, name } = mail.sender
   if (site.identity && (!name || !address)) {
     try {
@@ -64,12 +62,12 @@ export const emailSender = async (
 }
 
 /**
- * Payload's adapter with the sender filled in, and every message screened
- * as `deliverEmail` screens its own (`screenEmail`): Payload invokes the adapter
- * factory after it has initialized, so a database read inside `sendEmail`
- * is possible even though an adapter's own defaults must be static strings.
- * A message that names its own `from` keeps it. A provider that does not
- * answer in time fails the send, whoever called it (`withinSendLimit`).
+ * Wraps Payload's email adapter so that every message gets the fallback
+ * sender and is screened as `deliverEmail` screens its own (`screenEmail`).
+ * Payload calls the adapter factory after it has initialized, so a database
+ * read inside `sendEmail` works, though an adapter's own defaults must be
+ * static strings. A message that names its own `from` keeps it. A provider
+ * that does not answer in time fails the send (`awaitSendWithTimeout`).
  */
 export const withSender = (adapter: EmailAdapter): EmailAdapter => {
   return ({ payload }) => {
@@ -80,11 +78,11 @@ export const withSender = (adapter: EmailAdapter): EmailAdapter => {
       sendEmail: async (given) => {
         const message = screenEmail(payload, given)
         if (!message) return
-        const sender = await emailSender(payload)
+        const sender = await resolveEmailSender(payload)
         const name = sender.name || base.defaultFromName
         const address = sender.address || base.defaultFromAddress
 
-        return withinSendLimit(
+        return awaitSendWithTimeout(
           base.sendEmail({
             ...message,
             from: message.from ?? formatMailbox(name, address),

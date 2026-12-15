@@ -4,7 +4,7 @@ import {
   type CollectionBeforeChangeHook,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 import type { RegistrationStatus } from '../lib/registration-status'
 import { promoteWaitlistFor, PROMOTION_REASONS } from '../server/promotion'
@@ -16,7 +16,7 @@ import type { Registration } from '../types'
  * status a write reads first may be stale and a promotion with nothing open
  * changes nothing.
  */
-const mayGiveSeatsBack = (
+const isCancellation = (
   from: null | RegistrationStatus | undefined,
   to: null | RegistrationStatus | undefined,
 ): boolean => to === 'cancelled' && from !== 'cancelled'
@@ -29,11 +29,11 @@ const mayGiveSeatsBack = (
 export const lockEventOnRelease: CollectionBeforeChangeHook<
   Registration
 > = async ({ data, operation, originalDoc, req }) => {
-  const eventId = idOf(originalDoc?.event)
+  const eventId = getId(originalDoc?.event)
   if (
     operation === 'update' &&
     eventId !== undefined &&
-    mayGiveSeatsBack(originalDoc?.status, data?.status)
+    isCancellation(originalDoc?.status, data?.status)
   ) {
     await lockEvent(req, eventId)
   }
@@ -52,10 +52,10 @@ export const promoteWaitlist: CollectionAfterChangeHook<Registration> = async ({
   req,
 }) => {
   if (operation !== 'update') return doc
-  if (!mayGiveSeatsBack(previousDoc?.status, doc.status)) return doc
+  if (!isCancellation(previousDoc?.status, doc.status)) return doc
 
   const promoted = await promoteWaitlistFor({
-    eventId: idOf(doc.event),
+    eventId: getId(doc.event),
     reason: PROMOTION_REASONS.cancellation,
     req: isolateObjectProperty(req, 'context'),
   })

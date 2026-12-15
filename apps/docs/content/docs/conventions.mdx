@@ -28,7 +28,7 @@ The options that recur:
 | ----------- | -------------------------------------------------------------------------------------------------------- |
 | `access`    | Functions that answer the plugin's staff permissions. Required where the plugin has any.                 |
 | `notify`    | Functions that say who on staff is told of an event, such as a new booking. Required where present.      |
-| `slugs`     | The slugs of your collections the plugin points at, such as your auth collection or your uploads.        |
+| `slugMap`   | The slugs of your collections the plugin points at, such as your auth collection or your uploads.        |
 | `overrides` | Changes to the collections the plugin adds, as `({ defaultCollection }) => CollectionConfig`, slug kept. |
 
 Each plugin's README has the full table, with what is required and each
@@ -176,7 +176,7 @@ reads the plugin's string, else English:
 import { getRequestConfig } from 'next-intl/server'
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
-import { profileMessages } from '@pravahaone/payload-profile/messages'
+import { getProfileMessages } from '@pravahaone/payload-profile/messages'
 
 const OWN: Record<string, () => Promise<{ default: object }>> = {
   de: () => import('../../messages/de.json'),
@@ -185,7 +185,7 @@ const OWN: Record<string, () => Promise<{ default: object }>> = {
 export default getRequestConfig(async ({ requestLocale }) => {
   const locale = (await requestLocale) ?? 'en'
   const own = (await OWN[locale]?.())?.default ?? {}
-  const messages = deepMergeWithSourceArrays(await profileMessages(locale), own)
+  const messages = deepMergeWithSourceArrays(await getProfileMessages(locale), own)
   return { locale, messages }
 })
 ```

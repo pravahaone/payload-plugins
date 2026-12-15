@@ -12,11 +12,11 @@ import {
 } from 'payload'
 import { slugify } from 'payload/shared'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { isPublished, throwOnBulkErrors } from '@pravahaone/shared/payload'
 
-import { writeQuietly } from '../lib/write-quietly'
-import { searchableOf } from '../search/registry'
+import { updateWithoutHooks } from '../lib/update-without-hooks'
+import { getSearchableRegistrations } from '../search/registry'
 
 /** A document of a tree, as far as its place in it. */
 type TreeNode = TypeWithID & {
@@ -27,8 +27,8 @@ type TreeNode = TypeWithID & {
 }
 
 /**
- * Payload's `slugify`, which keeps Latin letters and digits only; for text
- * with none, its words in any script joined by hyphens.
+ * Returns Payload's `slugify` of the text, which keeps Latin letters and
+ * digits only; for text with none, its words in any script, hyphenated.
  */
 const slugOfText = (text: string): string => {
   const latin = slugify(text) ?? ''
@@ -41,12 +41,11 @@ const slugOfText = (text: string): string => {
 }
 
 /**
- * An empty slug is the title, slugified; a given one is kept as given. For
- * a tree's plain text `slug`: Payload's own slug field keeps its value
- * unique across the whole collection, and a tree wants it unique among
- * siblings only.
+ * Sets an empty slug from the title, slugified; a given one is kept. For a
+ * tree's plain text `slug`, since Payload's own slug field is unique across
+ * the whole collection and a tree's slug among siblings only.
  */
-export const deriveSlug: CollectionBeforeValidateHook<TreeNode> = ({
+export const setSlugFromTitle: CollectionBeforeValidateHook<TreeNode> = ({
   data,
   originalDoc,
 }) => {
@@ -60,12 +59,12 @@ export const deriveSlug: CollectionBeforeValidateHook<TreeNode> = ({
   return data
 }
 
-/** What a tree with a stored path says of itself. */
+/** The options of `saveTreePath`. */
 export type StoredPathOptions = {
   collection: CollectionSlug
   /**
-   * Refuse a path for a reason of the collection's own (a path a module
-   * serves): the sentence, or nothing. It is shown against the slug.
+   * Returns why the collection refuses a path (such as one another plugin
+   * serves), or nothing. It is shown against the slug.
    */
   reject?: (
     path: string,
@@ -81,7 +80,7 @@ export type StoredPathOptions = {
   taken: string
 }
 
-const refuseSlug = (
+const throwSlugError = (
   collection: CollectionSlug,
   message: string,
   req: PayloadRequest,
@@ -91,14 +90,14 @@ const refuseSlug = (
 }
 
 /**
- * The stored path, from the parent chain: `<parent's path>/<slug>`, kept at
- * every save so an address is answered from one indexed field. Payload's hierarchy computes such a path on read and stores
- * nothing, which leaves an address to be resolved by walking candidates and
- * sibling uniqueness with no constraint to stand on. A document with no
- * slug yet has no path: null never collides in a unique index where an
- * empty string would.
+ * Builds the hook that sets the stored path from the parent chain,
+ * `<parent's path>/<slug>`, at every save, so a document is found by one
+ * indexed field. Payload's hierarchy computes such a path on read and
+ * stores nothing, which leaves no unique constraint to rely on. A document
+ * with no slug yet has no path: null never collides in a unique index
+ * where an empty string would.
  */
-export const storePath =
+export const saveTreePath =
   ({
     collection,
     reject,
@@ -111,21 +110,21 @@ export const storePath =
       data.path = null
       return data
     }
-    const parentId = idOf(data.parent)
+    const parentId = getId(data.parent)
     if (parentId && originalDoc?.id && parentId === originalDoc.id) {
-      refuseSlug(
+      throwSlugError(
         collection,
         'A document cannot be its own parent.',
         req,
         'parent',
       )
     }
-    const scopeId = scope ? idOf(Reflect.get(data, scope)) : undefined
+    const scopeId = scope ? getId(Reflect.get(data, scope)) : undefined
     // Its subtree would stay behind: moved one by one, or not at all.
     if (
       scope &&
       originalDoc?.id !== undefined &&
-      idOf(Reflect.get(originalDoc, scope)) !== scopeId
+      getId(Reflect.get(originalDoc, scope)) !== scopeId
     ) {
       const beneath = await req.payload.count({
         collection,
@@ -134,7 +133,7 @@ export const storePath =
         where: { parent: { equals: originalDoc.id } },
       })
       if (beneath.totalDocs > 0) {
-        refuseSlug(
+        throwSlugError(
           collection,
           `Documents are beneath this one, and would stay in this ${scope}. Move or delete what is beneath it first.`,
           req,
@@ -150,8 +149,8 @@ export const storePath =
         overrideAccess: true,
         req,
       })) as unknown as Record<string, unknown>
-      if (scope && idOf(parent[scope]) !== scopeId) {
-        refuseSlug(
+      if (scope && getId(parent[scope]) !== scopeId) {
+        throwSlugError(
           collection,
           `The parent belongs to another ${scope}.`,
           req,
@@ -167,7 +166,7 @@ export const storePath =
     }
 
     const refusal = await reject?.(data.path, req)
-    if (refusal) refuseSlug(collection, refusal, req)
+    if (refusal) throwSlugError(collection, refusal, req)
 
     // The unique index would refuse the collision too; this names the field.
     const where: Where = {
@@ -185,7 +184,7 @@ export const storePath =
         overrideAccess: true,
         req,
       })
-      if (found) refuseSlug(collection, taken, req)
+      if (found) throwSlugError(collection, taken, req)
     }
     return data
   }
@@ -220,7 +219,7 @@ const readdressSearchRow = async (
 ): Promise<void> => {
   const { payload } = req
   if (!payload.collections[SEARCH]) return
-  const entry = searchableOf(payload).find(
+  const entry = getSearchableRegistrations(payload).find(
     (candidate) => candidate.collection === collection,
   )
   if (!entry) return
@@ -254,19 +253,17 @@ const readdressSearchRow = async (
 }
 
 /**
- * A moved or renamed document carries its subtree with it once the move
- * is saved, not while it is a draft. Each descendant's
- * stored path is rewritten where it is kept, the document and its latest
- * version, and nothing else of the descendant is touched.
+ * Builds the hook that moves a document's subtree with it once a move or
+ * rename is saved, not while it is a draft. Each descendant's stored path
+ * is rewritten where it is kept, the document and its latest version, and
+ * nothing else of it is touched.
  *
- * It is not re-saved, though a re-save would recompute the path through
- * `storePath`. Payload's update starts from a document's latest version, so
- * re-saving a published descendant whose editor has a change pending
- * publishes that change: moving a parent would put unreviewed words on the
- * site. A descendant keeps exactly what it said and what it had pending, and
- * only answers at a new address.
+ * Descendants are not saved again: Payload's update starts from a
+ * document's latest version, so saving a published descendant with a
+ * pending change would publish that change. A descendant keeps what it
+ * said and had pending, and only its path changes.
  */
-export const repathChildren = ({
+export const syncChildPaths = ({
   collection,
   onMoved,
 }: RepathOptions): CollectionAfterChangeHook<TreeNode> => {
@@ -276,11 +273,10 @@ export const repathChildren = ({
     req: PayloadRequest,
   ): Promise<void> => {
     const { payload } = req
-    // The adapter, not the Local API: every language at once (a status kept
-    // per language is an object here, and a path is the same in all), and
-    // a Local API call given `req` and a `locale` sets that locale on the
-    // shared `req` for the rest of the operation, where the next hook to
-    // save something would save it under "all" and fail.
+    // The adapter, not the Local API: every locale at once (a status per
+    // locale is an object here, and a path is the same in all); a Local API
+    // call given `req` and a `locale` would set it on the shared `req`, and
+    // the next hook's save would run under "all" and fail.
     const children = await payload.db.find({
       collection,
       limit: 500,
@@ -300,7 +296,12 @@ export const repathChildren = ({
       const path = parentPath ? `${parentPath}/${child.slug}` : child.slug
       const previousPath = child.path ?? null
       if (path === previousPath) continue
-      await writeQuietly({ collection, data: { path }, id: child.id, req })
+      await updateWithoutHooks({
+        collection,
+        data: { path },
+        id: child.id,
+        req,
+      })
       await readdressSearchRow(collection, child.id, req)
       await onMoved?.(
         {
@@ -331,7 +332,7 @@ export const repathChildren = ({
  * it, since the database would set each child's parent to nothing and leave
  * its path naming a page that is gone.
  */
-export const refuseWhileItHasChildren =
+export const assertNoChildren =
   (collection: CollectionSlug): CollectionBeforeDeleteHook =>
   async ({ id, req }) => {
     const children = await req.payload.count({

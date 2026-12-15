@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { readGlobal } from '../../src/globals/read-global'
+import { getGlobalAsVisitor } from '../../src/globals/get-global-as-visitor'
 
 /**
  * The site reads a global as a visitor does, so a read that bypassed
@@ -45,7 +45,7 @@ describe('a global as the site reads it', () => {
       user: { ...editor, collection: 'users' } as never,
     })
 
-    const read = (await readGlobal(payload, 'header', 'en', 1)) as {
+    const read = (await getGlobalAsVisitor(payload, 'header', 'en', 1)) as {
       updatedBy?: unknown
     }
 

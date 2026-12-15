@@ -1,8 +1,5 @@
-import type { Access, PayloadRequest } from 'payload'
-
 import { hasAnyPermission } from '../access'
-
-type Req = Pick<PayloadRequest, 'payload' | 'user'>
+import type { Permission } from '../options'
 
 /**
  * Returns whether the request's person may reconcile payments: read the
@@ -11,8 +8,5 @@ type Req = Pick<PayloadRequest, 'payload' | 'user'>
  * needs its target's `AllocationTarget.allowed`, so that reconciling
  * payments does not let a person write a donation.
  */
-export const reconcilePayments = (req: Req): boolean =>
+export const canReconcilePayments: Permission = ({ req }) =>
   hasAnyPermission(req, 'reconcilePayments')
-
-/** Collection level: those who may reconcile payments. */
-export const inboxAccess: Access = ({ req }) => reconcilePayments(req)

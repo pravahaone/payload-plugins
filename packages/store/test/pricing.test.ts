@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  quote,
-  shippingFor,
-  shippingRateFor,
-  taxRateFor,
-  volumeTierFor,
+  priceCart,
+  getShippingLine,
+  findShippingRate,
+  getTaxRate,
+  getVolumeTier,
   type StoreRules,
 } from '../src/lib/pricing'
 
@@ -46,33 +46,33 @@ const taxed: StoreRules = { ...rules, taxRates }
 
 const book = { unitPrice: 2000, quantity: 1, weight: 400 }
 
-describe('volumeTierFor', () => {
+describe('getVolumeTier', () => {
   it('picks the highest tier the subtotal reaches, or none', () => {
-    expect(volumeTierFor(rules.volumeTiers, 4999)).toBeUndefined()
-    expect(volumeTierFor(rules.volumeTiers, 5000)?.percent).toBe(5)
-    expect(volumeTierFor(rules.volumeTiers, 12000)?.percent).toBe(10)
+    expect(getVolumeTier(rules.volumeTiers, 4999)).toBeUndefined()
+    expect(getVolumeTier(rules.volumeTiers, 5000)?.percent).toBe(5)
+    expect(getVolumeTier(rules.volumeTiers, 12000)?.percent).toBe(10)
   })
 })
 
-describe('shippingRateFor', () => {
+describe('findShippingRate', () => {
   it('matches a named country, case-insensitively, else the rate for everywhere else', () => {
-    expect(shippingRateFor(rules.shippingRates, 'us')?.label).toBe('Domestic')
-    expect(shippingRateFor(rules.shippingRates, 'IN')?.label).toBe(
+    expect(findShippingRate(rules.shippingRates, 'us')?.label).toBe('Domestic')
+    expect(findShippingRate(rules.shippingRates, 'IN')?.label).toBe(
       'International',
     )
-    expect(shippingRateFor([rules.shippingRates[0]!], 'IN')).toBeUndefined()
+    expect(findShippingRate([rules.shippingRates[0]!], 'IN')).toBeUndefined()
   })
 })
 
-describe('taxRateFor', () => {
+describe('getTaxRate', () => {
   it('prefers the region, falls back to the country, and taxes an unmatched destination at nothing', () => {
-    expect(taxRateFor(taxRates, { country: 'US', region: 'IL' })).toBe(10)
-    expect(taxRateFor(taxRates, { country: 'us', region: 'il' })).toBe(10)
-    expect(taxRateFor(taxRates, { country: 'US', region: 'NY' })).toBe(5)
-    expect(taxRateFor(taxRates, { country: 'US' })).toBe(5)
-    expect(taxRateFor(taxRates, { country: 'CA', region: 'ON' })).toBe(0)
-    expect(taxRateFor(taxRates, { country: 'FR' })).toBe(0)
-    expect(taxRateFor(taxRates, {})).toBe(0)
+    expect(getTaxRate(taxRates, { country: 'US', region: 'IL' })).toBe(10)
+    expect(getTaxRate(taxRates, { country: 'us', region: 'il' })).toBe(10)
+    expect(getTaxRate(taxRates, { country: 'US', region: 'NY' })).toBe(5)
+    expect(getTaxRate(taxRates, { country: 'US' })).toBe(5)
+    expect(getTaxRate(taxRates, { country: 'CA', region: 'ON' })).toBe(0)
+    expect(getTaxRate(taxRates, { country: 'FR' })).toBe(0)
+    expect(getTaxRate(taxRates, {})).toBe(0)
   })
 
   it("takes a tax class's own rate where the table has one, else the standard rate", () => {
@@ -81,31 +81,31 @@ describe('taxRateFor', () => {
       { country: 'GB', percent: 5, taxClass: 'reduced' },
       { country: 'GB', percent: 0, taxClass: 'zero' },
     ]
-    expect(taxRateFor(classed, { country: 'GB' }, 'reduced')).toBe(5)
-    expect(taxRateFor(classed, { country: 'GB' }, ' Zero ')).toBe(0)
-    expect(taxRateFor(classed, { country: 'GB' }, 'luxury')).toBe(20)
-    expect(taxRateFor(classed, { country: 'GB' })).toBe(20)
+    expect(getTaxRate(classed, { country: 'GB' }, 'reduced')).toBe(5)
+    expect(getTaxRate(classed, { country: 'GB' }, ' Zero ')).toBe(0)
+    expect(getTaxRate(classed, { country: 'GB' }, 'luxury')).toBe(20)
+    expect(getTaxRate(classed, { country: 'GB' })).toBe(20)
     expect(
-      taxRateFor(taxRates, { country: 'US', region: 'IL' }, 'reduced'),
+      getTaxRate(taxRates, { country: 'US', region: 'IL' }, 'reduced'),
     ).toBe(10)
   })
 })
 
-describe('shippingFor', () => {
+describe('getShippingLine', () => {
   it('takes the first band the weight fits, free above the threshold, unavailable beyond the last', () => {
     const rate = rules.shippingRates[0]!
-    expect(shippingFor(rate, 400, 1000)).toEqual({
+    expect(getShippingLine(rate, 400, 1000)).toEqual({
       available: true,
       label: 'Domestic',
       amount: 500,
     })
-    expect(shippingFor(rate, 501, 1000)).toMatchObject({ amount: 900 })
-    expect(shippingFor(rate, 400, 7500)).toMatchObject({ amount: 0 })
-    expect(shippingFor(rate, 2001, 1000)).toEqual({
+    expect(getShippingLine(rate, 501, 1000)).toMatchObject({ amount: 900 })
+    expect(getShippingLine(rate, 400, 7500)).toMatchObject({ amount: 0 })
+    expect(getShippingLine(rate, 2001, 1000)).toEqual({
       available: false,
       reason: 'too-heavy',
     })
-    expect(shippingFor(undefined, 1, 1)).toEqual({
+    expect(getShippingLine(undefined, 1, 1)).toEqual({
       available: false,
       reason: 'no-rate',
     })
@@ -114,7 +114,7 @@ describe('shippingFor', () => {
 
 describe('quote', () => {
   it('sums a plain cart with shipping and no discount', () => {
-    const result = quote({
+    const result = priceCart({
       fulfillment: { method: 'ship', country: 'US' },
       items: [book, { ...book, quantity: 2 }],
       rules,
@@ -131,7 +131,7 @@ describe('quote', () => {
   })
 
   it('takes the coupon from what the volume discount leaves, and caps a fixed one', () => {
-    const percent = quote({
+    const percent = priceCart({
       coupon: { code: 'HALF', kind: 'percent', value: 50 },
       fulfillment: { method: 'pickup' },
       items: [{ ...book, quantity: 5 }],
@@ -150,7 +150,7 @@ describe('quote', () => {
       pickup: true,
     })
 
-    const fixed = quote({
+    const fixed = priceCart({
       coupon: { code: 'BIG', kind: 'fixed', value: 99999 },
       fulfillment: { method: 'pickup' },
       items: [book],
@@ -162,7 +162,7 @@ describe('quote', () => {
     expect(fixed.total).toBe(0)
 
     // A percentage over the whole takes the whole, and tax none.
-    const over = quote({
+    const over = priceCart({
       coupon: { code: 'OVER', kind: 'percent', value: 150 },
       fulfillment: { method: 'pickup' },
       items: [book],
@@ -177,7 +177,7 @@ describe('quote', () => {
   })
 
   it('applies a tax rate to the discounted goods, not to shipping', () => {
-    const result = quote({
+    const result = priceCart({
       fulfillment: { method: 'ship', country: 'US' },
       items: [book],
       rules,
@@ -188,20 +188,20 @@ describe('quote', () => {
   })
 
   it("taxes by the destination's table rate: the region's, the country's, or nothing", () => {
-    const shipped = quote({
+    const shipped = priceCart({
       fulfillment: { method: 'ship', country: 'US', region: 'IL' },
       items: [book],
       rules: taxed,
     })
     expect(shipped.tax).toEqual({ amount: 200, included: false, rate: 10 })
-    const collected = quote({
+    const collected = priceCart({
       fulfillment: { method: 'pickup', country: 'US', region: 'NY' },
       items: [book],
       rules: taxed,
     })
     expect(collected.tax).toEqual({ amount: 100, included: false, rate: 5 })
     expect(collected.total).toBe(2100)
-    const unknown = quote({
+    const unknown = priceCart({
       fulfillment: { method: 'pickup' },
       items: [book],
       rules: taxed,
@@ -218,7 +218,7 @@ describe('quote', () => {
       ],
       volumeTiers: [{ threshold: 2000, percent: 10 }],
     }
-    const result = quote({
+    const result = priceCart({
       fulfillment: { method: 'pickup', country: 'GB' },
       items: [book, { ...book, taxClass: 'Reduced' }],
       rules: classed,
@@ -234,7 +234,7 @@ describe('quote', () => {
       pricesIncludeTax: true,
       taxRates: [{ country: 'GB', percent: 20 }],
     }
-    const result = quote({
+    const result = priceCart({
       fulfillment: { method: 'pickup', country: 'GB' },
       items: [{ ...book, unitPrice: 1200 }],
       rules: inclusive,
@@ -245,7 +245,7 @@ describe('quote', () => {
 
   it('rounds an ISK discount and tax to whole krónur', () => {
     // Stripe counts ISK in hundredths but refuses any that are not 00.
-    const result = quote({
+    const result = priceCart({
       chargeStep: 100,
       coupon: { code: 'SALE', kind: 'percent', value: 15 },
       fulfillment: { method: 'ship', country: 'IS' },
@@ -271,7 +271,7 @@ describe('quote', () => {
   })
 
   it('ships free above the rate threshold, measured after discounts', () => {
-    const result = quote({
+    const result = priceCart({
       fulfillment: { method: 'ship', country: 'US' },
       items: [{ ...book, quantity: 4 }],
       rules,
@@ -281,14 +281,14 @@ describe('quote', () => {
   })
 
   it('leaves the total undefined when a line has no price or the cart cannot ship', () => {
-    const unpriced = quote({
+    const unpriced = priceCart({
       fulfillment: { method: 'pickup' },
       items: [{ ...book, unitPrice: undefined }],
       rules,
     })
     expect(unpriced.total).toBeUndefined()
 
-    const heavy = quote({
+    const heavy = priceCart({
       fulfillment: { method: 'ship', country: 'FR' },
       items: [{ ...book, weight: 3000 }],
       rules,

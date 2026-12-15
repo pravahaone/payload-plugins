@@ -1,8 +1,8 @@
 import type { Payload } from 'payload'
 
-import { suggestionWords } from '../lib/suggestion-words'
-import type { QuickSearchHit } from './config'
-import { indexSearch } from './index-search'
+import { getSuggestionWords } from '../lib/get-suggestion-words'
+import { getSearchResults } from './get-search-results'
+import type { QuickSearchHit } from './searchable-entries'
 
 /** The most pages offered. */
 const MOST_PAGES = 3
@@ -25,12 +25,12 @@ export const suggestPages = async ({
   payload: Payload
   text: string
 }): Promise<QuickSearchHit[]> => {
-  const words = suggestionWords(text, locale)
+  const words = getSuggestionWords(text, locale)
   if (words.length < 3) return []
 
   const found = await Promise.all(
     words.map((word) =>
-      indexSearch({ limit: 5, locale, payload, query: word }),
+      getSearchResults({ limit: 5, locale, payload, query: word }),
     ),
   )
   const ranked = new Map<

@@ -13,7 +13,7 @@ import { fieldAffectsData } from 'payload/shared'
  * module's blocks are objects every build in a process shares.
  */
 
-const shapeOf = ({ collections, globals }: SanitizedConfig) => ({
+const getShape = ({ collections, globals }: SanitizedConfig) => ({
   collections: collections.map(({ fields, slug }) => [
     slug,
     fields.flatMap((field) => (fieldAffectsData(field) ? [field.name] : [])),
@@ -24,7 +24,7 @@ const shapeOf = ({ collections, globals }: SanitizedConfig) => ({
 const forwards = async () => {
   vi.resetModules()
   const { default: listed } = await import('../../dev/payload.config')
-  return shapeOf(await listed)
+  return getShape(await listed)
 }
 
 const backwards = async () => {
@@ -34,7 +34,7 @@ const backwards = async () => {
     import('../../dev/app'),
   ])
   // Each kept whole: `content()` is a list a site spreads as it comes.
-  return shapeOf(await buildConfig(appConfig(appPlugins().reverse().flat())))
+  return getShape(await buildConfig(appConfig(appPlugins().reverse().flat())))
 }
 
 // Backwards at the granularity a site controls: the entries of its

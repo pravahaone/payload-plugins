@@ -1,9 +1,9 @@
 import { APIError, type Endpoint } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
-import { authOf } from '../../auth/instance'
+import { getAuth } from '../../auth/instance'
 
 // server-strings: staff — staff resend a verification email from the admin panel
 
@@ -43,10 +43,10 @@ export const resendVerificationEndpoint: Endpoint = {
       return Response.json({ ok: true, alreadyVerified: true })
     }
 
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
     const locale = isSiteLocale(payload, user.preferredLocale)
       ? user.preferredLocale
-      : defaultLocaleOf(payload)
+      : getDefaultLocale(payload)
 
     try {
       await auth.api.sendVerificationEmail({

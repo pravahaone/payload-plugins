@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  cancellation,
+  getCancellationAction,
   canPayAgain,
-  captureBy,
-  holdsMoney,
+  getCaptureDate,
+  isMoneyHeld,
   isPending,
   needsCapture,
   needsReminder,
-  payAgainBy,
-  payAgainOver,
+  getPayAgainDeadline,
+  isPayAgainOver,
   PAYMENT_STATUSES,
-  reminderDates,
-  tookMoney,
+  getReminderDates,
+  isMoneyTaken,
   type HoldState,
 } from '../src/lib/hold'
 
@@ -25,12 +25,14 @@ const at = (
 describe('the hold clock', () => {
   it('captures on the sixth day, reminds on the third and fifth, and gives three days to pay again', () => {
     const placed = new Date('2026-09-18T10:00:00.000Z')
-    expect(captureBy(placed).toISOString()).toBe('2026-09-24T10:00:00.000Z')
-    expect(reminderDates(placed).map((d) => d.toISOString())).toEqual([
+    expect(getCaptureDate(placed).toISOString()).toBe(
+      '2026-09-24T10:00:00.000Z',
+    )
+    expect(getReminderDates(placed).map((d) => d.toISOString())).toEqual([
       '2026-09-21T10:00:00.000Z',
       '2026-09-23T10:00:00.000Z',
     ])
-    expect(payAgainBy('2026-09-24T10:00:00.000Z').toISOString()).toBe(
+    expect(getPayAgainDeadline('2026-09-24T10:00:00.000Z').toISOString()).toBe(
       '2026-09-27T10:00:00.000Z',
     )
   })
@@ -38,16 +40,16 @@ describe('the hold clock', () => {
 
 describe('what each state allows', () => {
   it('lets the customer cancel while pending: a hold is released, money is refunded, a decline gives nothing back', () => {
-    expect(cancellation(at('authorized'))).toBe('release')
-    expect(cancellation(at('paid'))).toBe('refund')
-    expect(cancellation(at('failed'))).toBe('nothing')
+    expect(getCancellationAction(at('authorized'))).toBe('release')
+    expect(getCancellationAction(at('paid'))).toBe('refund')
+    expect(getCancellationAction(at('failed'))).toBe('nothing')
     // To be paid at pickup: ended, with no money to give back.
-    expect(cancellation(at('due'))).toBe('unpaid')
-    expect(cancellation(at('due', 'collected'))).toBe('nothing')
-    expect(cancellation(at('paid', 'shipped'))).toBe('nothing')
-    expect(cancellation(at('authorized', 'pending', 'cancelled'))).toBe(
-      'nothing',
-    )
+    expect(getCancellationAction(at('due'))).toBe('unpaid')
+    expect(getCancellationAction(at('due', 'collected'))).toBe('nothing')
+    expect(getCancellationAction(at('paid', 'shipped'))).toBe('nothing')
+    expect(
+      getCancellationAction(at('authorized', 'pending', 'cancelled')),
+    ).toBe('nothing')
   })
 
   it('captures a hold once, whether the order is pending or already fulfilled by a staff save', () => {
@@ -77,24 +79,24 @@ describe('what each state allows', () => {
 
   it('stops paying again at the moment the lapse job may run', () => {
     const by = '2026-09-27T10:00:00.000Z'
-    expect(payAgainOver(by, new Date('2026-09-27T09:59:59.999Z'))).toBe(false)
-    expect(payAgainOver(by, new Date(by))).toBe(true)
-    expect(payAgainOver(by, new Date('2026-09-28T10:00:00.000Z'))).toBe(true)
+    expect(isPayAgainOver(by, new Date('2026-09-27T09:59:59.999Z'))).toBe(false)
+    expect(isPayAgainOver(by, new Date(by))).toBe(true)
+    expect(isPayAgainOver(by, new Date('2026-09-28T10:00:00.000Z'))).toBe(true)
     // A decline always sets the time; without one there is no job to race.
-    expect(payAgainOver(null)).toBe(false)
-    expect(payAgainOver(undefined)).toBe(false)
+    expect(isPayAgainOver(null)).toBe(false)
+    expect(isPayAgainOver(undefined)).toBe(false)
   })
 })
 
 describe('the money behind an order', () => {
   it('stands behind goods leaving while it is held or taken, and not once it went back or never came', () => {
-    const held = PAYMENT_STATUSES.filter(holdsMoney)
+    const held = PAYMENT_STATUSES.filter(isMoneyHeld)
     expect(held).toEqual(['authorized', 'paid', 'partiallyRefunded'])
-    expect(PAYMENT_STATUSES.filter(tookMoney)).toEqual([
+    expect(PAYMENT_STATUSES.filter(isMoneyTaken)).toEqual([
       'paid',
       'partiallyRefunded',
     ])
-    expect(holdsMoney(null)).toBe(false)
-    expect(holdsMoney(undefined)).toBe(false)
+    expect(isMoneyHeld(null)).toBe(false)
+    expect(isMoneyHeld(undefined)).toBe(false)
   })
 })

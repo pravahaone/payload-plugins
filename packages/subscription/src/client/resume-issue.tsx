@@ -12,7 +12,7 @@ import {
 import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
-import { formError, FormRefusal } from '@pravahaone/shared'
+import { getFormErrorMessage, FormRefusal } from '@pravahaone/shared'
 
 import { ISSUES_SLUG } from '../slugs'
 import type {
@@ -86,7 +86,10 @@ export function ResumeIssue() {
       <div style={{ marginTop: '0.5rem' }}>
         {resumed
           ? t('subscription:status.resumed')
-          : formError(failure, t('subscription:status.couldNotResume'))}
+          : getFormErrorMessage(
+              failure,
+              t('subscription:status.couldNotResume'),
+            )}
       </div>
     </div>
   )

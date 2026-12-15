@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'vitest'
 
-import { signUpNameFallback } from '../src/auth/sign-up-name'
+import { getSignUpNameFallback } from '../src/auth/sign-up-name'
 
-describe('signUpNameFallback', () => {
+describe('getSignUpNameFallback', () => {
   it('keeps a name the sign-up already carries', () => {
     expect(
-      signUpNameFallback({ email: 'a@example.org', name: 'Ada Lovelace' }),
+      getSignUpNameFallback({ email: 'a@example.org', name: 'Ada Lovelace' }),
     ).toBeUndefined()
   })
 
   it('starts a nameless sign-up with the local part, never the address', () => {
-    expect(signUpNameFallback({ email: 'ada@example.org', name: '' })).toBe(
+    expect(getSignUpNameFallback({ email: 'ada@example.org', name: '' })).toBe(
       'ada',
     )
-    expect(signUpNameFallback({ email: 'ada@example.org', name: '  ' })).toBe(
-      'ada',
-    )
+    expect(
+      getSignUpNameFallback({ email: 'ada@example.org', name: '  ' }),
+    ).toBe('ada')
   })
 
   it('falls back when there is no usable local part', () => {
-    expect(signUpNameFallback({ email: '@example.org', name: '' })).toBe(
+    expect(getSignUpNameFallback({ email: '@example.org', name: '' })).toBe(
       'Member',
     )
-    expect(signUpNameFallback({ name: '' })).toBe('Member')
+    expect(getSignUpNameFallback({ name: '' })).toBe('Member')
   })
 })

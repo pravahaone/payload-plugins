@@ -1,6 +1,6 @@
 import type { Block, BlockSlug, Config } from 'payload'
 
-import { contentRegistry, type ContentRegistry } from '../registry'
+import { getContentRegistry, type ContentRegistry } from '../registry'
 
 /**
  * The name of a block set, a place blocks go: a page's layout, a post's
@@ -16,19 +16,19 @@ export type BlockRegistration = {
 }
 
 /**
- * Register a module's blocks: defined once, in Payload's
- * `config.blocks`, by the owning module, and offered in the sets named; a field
- * names a set (`blockSet`), never a list of blocks. So a module adds a block to
- * the page builder without the content module knowing, and the client config
- * and generated types carry each block once. Registering a slug again adds to
- * its sets; a second, different block under a taken slug stops the boot.
+ * Registers a plugin's blocks: each defined once, in Payload's
+ * `config.blocks`, and offered in the sets named; a field names a set
+ * (`getBlockSet`), never a list of blocks. So a plugin adds a block to the
+ * page builder without the content plugin knowing it, and the client
+ * config and generated types carry each block once. Registering a slug
+ * again adds to its sets; a different block under a taken slug throws.
  */
 export const registerBlocks = (
   config: Config,
   module: string,
   registrations: readonly BlockRegistration[],
 ): Config => {
-  const { blocks } = contentRegistry(config)
+  const { blocks } = getContentRegistry(config)
   for (const { block, sets } of registrations) {
     const owner = blocks.owners.get(block.slug)
     const known = (config.blocks ?? []).find(({ slug }) => slug === block.slug)
@@ -40,14 +40,14 @@ export const registerBlocks = (
     if (!known) config.blocks = [...(config.blocks ?? []), block]
     if (!owner) blocks.owners.set(block.slug, module)
     for (const set of sets) {
-      const slugs = slugsOf(blocks, set)
+      const slugs = getSlugs(blocks, set)
       if (!slugs.includes(block.slug)) slugs.push(block.slug)
     }
   }
   return config
 }
 
-const slugsOf = (
+const getSlugs = (
   blocks: ContentRegistry['blocks'],
   set: BlockSetName,
 ): string[] => {
@@ -59,21 +59,22 @@ const slugsOf = (
 }
 
 /**
- * The blocks of a set, for a blocks field or a rich-text blocks feature:
- * `blocks: blockSet(config, 'page')`. The registry's own list, filling until
- * the last plugin has run, so a later module is in it when Payload reads it.
+ * Returns the blocks of a set, for a blocks field or a rich-text blocks
+ * feature: `blocks: getBlockSet(config, 'page')`. It is the registry's own
+ * list, so blocks a later plugin registers are in it when Payload reads it.
  */
-export const blockSet = (config: Config, set: BlockSetName): BlockSlug[] => {
-  const { blocks } = contentRegistry(config)
+export const getBlockSet = (config: Config, set: BlockSetName): BlockSlug[] => {
+  const { blocks } = getContentRegistry(config)
   blocks.read.add(set)
-  return slugsOf(blocks, set) as BlockSlug[]
+  return getSlugs(blocks, set) as BlockSlug[]
 }
 
 /**
- * Once every plugin has run: a set with blocks in it that no field reads is
- * a misspelled set, and its blocks would be offered nowhere without a word.
+ * Throws, once every plugin has run, when a set with blocks in it is read
+ * by no field: a misspelled set, whose blocks would otherwise be offered
+ * nowhere without an error.
  */
-export const checkBlockSets = (registry: ContentRegistry): void => {
+export const assertNoUnreadBlockSets = (registry: ContentRegistry): void => {
   const { read, sets } = registry.blocks
   const unread = [...sets.entries()]
     .filter(([set, slugs]) => slugs.length > 0 && !read.has(set))

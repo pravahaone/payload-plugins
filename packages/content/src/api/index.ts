@@ -8,4 +8,4 @@
  */
 export { exitPreview } from './preview'
 export { submitForm } from './form-submission'
-export { pageSuggestions, quickSearch } from './search'
+export { fetchPageSuggestions, fetchPaletteResults } from './search'

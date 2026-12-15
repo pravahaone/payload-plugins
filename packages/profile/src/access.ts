@@ -1,49 +1,49 @@
 import type { Access, PayloadRequest } from 'payload'
 
-import { permissionChecks } from '@pravahaone/shared/payload'
+import { createPermissionChecks } from '@pravahaone/shared/payload'
 
-import { profileOptions, type ProfileAccess } from './options'
+import {
+  getProfileOptions,
+  type Permission,
+  type ProfileAccess,
+} from './options'
 
-/** One of the permissions a site gives for the plugin. */
+/** One of the permissions an app gives for the plugin. */
 type PermissionName = keyof ProfileAccess
 
-const checks = permissionChecks<PermissionName>(
+const checks = createPermissionChecks<PermissionName>(
   'profile',
-  (payload) => profileOptions(payload).access,
+  (payload) => getProfileOptions(payload).access,
 )
 
-/** Whether the request's person holds any of the permissions, and access by them. */
+/** The permission checks, as a boolean or as an `Access` (`can`). */
 export const { can, hasAnyPermission } = checks
 const { canFieldLevel } = checks
 
 type Asking = Pick<PayloadRequest, 'payload' | 'user'>
 
-/** Whether the request's user writes records about people: notes, documents, the journal. */
-export const writeUserRecords = (req: Asking): boolean =>
-  hasAnyPermission(req, 'writeUserRecords', 'manageUserRecords')
-
-/** Whether the request's user may delete a record about a person, or change a colleague's. */
-export const manageUserRecords = (req: Asking): boolean =>
-  hasAnyPermission(req, 'manageUserRecords')
-
-/** Whether the request's user may correct another person's record. */
-export const updateUsers = (req: Asking): boolean =>
+/** Returns whether the request's user may correct another's record. */
+export const canUpdateOtherUsers = (req: Asking): boolean =>
   hasAnyPermission(req, 'updateUsers')
 
-/** Whether the request's user may change what proves who a person is. The superuser's. */
-export const manageCredentials = (req: Asking): boolean =>
+/** Returns whether the request's user may change what proves who one is. */
+export const canManageCredentials = (req: Asking): boolean =>
   hasAnyPermission(req, 'manageCredentials')
 
-export const canWriteUserRecords = can('writeUserRecords', 'manageUserRecords')
-export const canManageUserRecords = can('manageUserRecords')
-export const canMerge = can('mergeUsers', 'manageUserRecords')
+/** Returns whether the user may write notes and documents about people. */
+export const canWriteUserRecords: Permission = ({ req }) =>
+  hasAnyPermission(req, 'writeUserRecords', 'manageUserRecords')
+/** Returns whether the request's user may delete records or edit others'. */
+export const canManageUserRecords: Permission = ({ req }) =>
+  hasAnyPermission(req, 'manageUserRecords')
+export const canMergeUsers = can('mergeUsers', 'manageUserRecords')
 
-/** A field on `users` only whoever reads people reads; its holder does not. */
-export const readUsersFieldLevel = canFieldLevel('readUsers')
-/** A field on `users` only whoever edits people writes; its holder does not. */
-export const updateUsersFieldLevel = canFieldLevel('updateUsers')
-/** A field on `users` that proves who the person is. */
-export const manageCredentialsFieldLevel = canFieldLevel('manageCredentials')
+/** Lets only a holder of `readUsers` read a `users` field, not its owner. */
+export const canReadUsersField = canFieldLevel('readUsers')
+/** Lets only a holder of `updateUsers` write a `users` field, not its owner. */
+export const canUpdateUsersField = canFieldLevel('updateUsers')
+/** Lets only a holder of `manageCredentials` reach a field on `users`. */
+export const canManageCredentialsField = canFieldLevel('manageCredentials')
 
-/** Nobody, whoever they are: the operation is closed, and only the Local API writes. */
+/** Refuses everyone: closed to HTTP, so only the Local API performs it. */
 export const nobody: Access = () => false

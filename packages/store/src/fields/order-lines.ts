@@ -1,10 +1,14 @@
 import type { Field } from 'payload'
 
-import { wholeAmount } from '@pravahaone/payload-payment'
+import { validateWholeAmount } from '@pravahaone/payload-payment'
 
 import type { WeightUnit } from '../options'
 import { COUPONS_SLUG } from '../slugs'
-import { tr, trWith, weightUnitKey } from '../translations/labels'
+import {
+  tr,
+  translateWithValues,
+  getWeightUnitKey,
+} from '../translations/labels'
 
 /** The kinds of discount an order records, one line each. */
 const DISCOUNT_KINDS = ['volume', 'coupon'] as const
@@ -35,13 +39,13 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
           {
             name: 'subtotal',
             type: 'number',
-            validate: wholeAmount,
+            validate: validateWholeAmount,
             admin: { width: '50%', readOnly: true },
           },
           {
             name: 'total',
             type: 'number',
-            validate: wholeAmount,
+            validate: validateWholeAmount,
             admin: { width: '50%', readOnly: true },
           },
         ],
@@ -70,7 +74,7 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
               {
                 name: 'amount',
                 type: 'number',
-                validate: wholeAmount,
+                validate: validateWholeAmount,
                 required: true,
                 admin: { width: '20%' },
               },
@@ -109,7 +113,7 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
               {
                 name: 'amount',
                 type: 'number',
-                validate: wholeAmount,
+                validate: validateWholeAmount,
                 admin: { width: '30%' },
               },
               {
@@ -134,7 +138,7 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
               {
                 name: 'amount',
                 type: 'number',
-                validate: wholeAmount,
+                validate: validateWholeAmount,
                 admin: { width: '30%' },
               },
               {
@@ -142,9 +146,12 @@ export const orderLinesFields = (weightUnit: WeightUnit): Field[] => [
                 type: 'number',
                 admin: {
                   width: '30%',
-                  description: trWith('store:lines.weightDescription', {
-                    unit: weightUnitKey(weightUnit),
-                  }),
+                  description: translateWithValues(
+                    'store:lines.weightDescription',
+                    {
+                      unit: getWeightUnitKey(weightUnit),
+                    },
+                  ),
                 },
               },
             ],

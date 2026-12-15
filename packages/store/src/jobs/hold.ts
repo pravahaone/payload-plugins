@@ -1,11 +1,11 @@
 import type { TaskConfig } from 'payload'
 
-import { storeOptions } from '../options'
+import { getStoreOptions } from '../options'
 import {
   CAPTURE_HOLD_TASK,
-  captureByJob,
-  LAPSE_ORDER_TASK,
-  lapseOrder,
+  captureHoldFromJob,
+  CANCEL_LAPSED_ORDER_TASK,
+  cancelLapsedOrder,
   REMIND_STAFF_TASK,
   remindStaff,
 } from '../payments/hold'
@@ -17,10 +17,10 @@ type Output = { result: string }
 const DISABLED = { output: { result: 'disabled' } }
 
 /**
- * Charge the hold behind an order nobody has reached, queued at placement
- * for the sixth day. One job per order; the capture is idempotent, so
- * staff fulfilling first and this job never charge twice. Does nothing
- * while the plugin is `disabled`.
+ * The task that charges the hold behind an order still pending, queued at
+ * placement for the sixth day. One job per order; the capture is
+ * idempotent, so staff fulfilling first and this job never charge twice.
+ * Does nothing while the plugin is `disabled`.
  */
 export const captureHoldTask: TaskConfig<{
   input: OrderInput
@@ -37,19 +37,19 @@ export const captureHoldTask: TaskConfig<{
     supersedes: true,
   },
   handler: async ({ input, req }) =>
-    storeOptions(req.payload).disabled
+    getStoreOptions(req.payload).disabled
       ? DISABLED
       : {
           output: {
-            result: await captureByJob(req.payload, input.orderId, req),
+            result: await captureHoldFromJob(req.payload, input.orderId, req),
           },
         },
 }
 
 /**
- * Remind staff of an order still pending, queued at placement for the
- * third and fifth days. Reads the order when it runs and says nothing
- * once it has moved on, or while the plugin is `disabled`.
+ * The task that reminds staff of an order still pending, queued at
+ * placement for the third and fifth days. Reads the order when it runs and
+ * sends nothing once it has moved on, or while the plugin is `disabled`.
  */
 export const remindStaffTask: TaskConfig<{
   input: OrderInput & { day: number }
@@ -63,7 +63,7 @@ export const remindStaffTask: TaskConfig<{
   outputSchema: [{ name: 'result', type: 'text' }],
   retries: 2,
   handler: async ({ input, req }) =>
-    storeOptions(req.payload).disabled
+    getStoreOptions(req.payload).disabled
       ? DISABLED
       : {
           output: {
@@ -82,18 +82,20 @@ export const remindStaffTask: TaskConfig<{
  * the deadline, queued when the decline was recorded. Does nothing while
  * the plugin is `disabled`.
  */
-export const lapseOrderTask: TaskConfig<{ input: OrderInput; output: Output }> =
-  {
-    slug: LAPSE_ORDER_TASK,
-    inputSchema: [{ name: 'orderId', type: 'text', required: true }],
-    outputSchema: [{ name: 'result', type: 'text' }],
-    retries: 2,
-    handler: async ({ input, req }) =>
-      storeOptions(req.payload).disabled
-        ? DISABLED
-        : {
-            output: {
-              result: await lapseOrder(req.payload, input.orderId, req),
-            },
+export const cancelLapsedOrderTask: TaskConfig<{
+  input: OrderInput
+  output: Output
+}> = {
+  slug: CANCEL_LAPSED_ORDER_TASK,
+  inputSchema: [{ name: 'orderId', type: 'text', required: true }],
+  outputSchema: [{ name: 'result', type: 'text' }],
+  retries: 2,
+  handler: async ({ input, req }) =>
+    getStoreOptions(req.payload).disabled
+      ? DISABLED
+      : {
+          output: {
+            result: await cancelLapsedOrder(req.payload, input.orderId, req),
           },
-  }
+        },
+}

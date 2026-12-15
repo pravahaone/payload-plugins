@@ -4,13 +4,13 @@ import type { Config } from 'payload'
 
 import {
   addListableFilters,
-  listableEntry,
-  listableOf,
+  getListableEntry,
+  getListableRegistrations,
   LISTING_VIEWS,
-  listingVariantsOf,
+  getListingVariants,
   registerListable,
   registerListingVariants,
-  viewsFor,
+  getOfferedViews,
   type ListableEntry,
 } from '../src/blocks/listing/registry'
 
@@ -33,17 +33,16 @@ describe('the listable registry', () => {
     const config = build()
     registerListable(config, [posts, biographies])
     registerListable(config, [{ ...posts, sort: '-publishedAt' }])
-    expect(listableOf(config).map((entry) => entry.collection)).toEqual([
-      'posts',
-      'biographies',
-    ])
-    expect(listableEntry(config, 'posts')?.sort).toBe('-publishedAt')
-    expect(listableEntry(config, 'events')).toBeUndefined()
+    expect(
+      getListableRegistrations(config).map((entry) => entry.collection),
+    ).toEqual(['posts', 'biographies'])
+    expect(getListableEntry(config, 'posts')?.sort).toBe('-publishedAt')
+    expect(getListableEntry(config, 'events')).toBeUndefined()
   })
 
   it('offers a collection only the views its items can feed, and only views with a look', () => {
     const config = build()
-    expect(viewsFor(config, posts)).toEqual([])
+    expect(getOfferedViews(config, posts)).toEqual([])
     for (const view of Object.keys(
       LISTING_VIEWS,
     ) as (keyof typeof LISTING_VIEWS)[]) {
@@ -51,14 +50,14 @@ describe('the listable registry', () => {
         { label: 'Default', name: 'default' },
       ])
     }
-    expect(viewsFor(config, posts)).toEqual([
+    expect(getOfferedViews(config, posts)).toEqual([
       'list',
       'cards',
       'timeline',
       'gallery',
       'carousel',
     ])
-    expect(viewsFor(config, biographies)).toEqual([
+    expect(getOfferedViews(config, biographies)).toEqual([
       'list',
       'cards',
       'gallery',
@@ -75,11 +74,11 @@ describe('the listable registry', () => {
     registerListingVariants(config, 'cards', [
       { counts: [1], label: 'One', name: 'feature' },
     ])
-    expect(listingVariantsOf(config, 'cards')).toEqual([
+    expect(getListingVariants(config, 'cards')).toEqual([
       { label: 'Default', name: 'default' },
       { counts: [1], label: 'One', name: 'feature' },
     ])
-    expect(listingVariantsOf(config, 'map')).toEqual([])
+    expect(getListingVariants(config, 'map')).toEqual([])
   })
 
   it('adds a filter to another module’s entry as a copy, and nothing to a collection nobody registered', () => {
@@ -93,8 +92,8 @@ describe('the listable registry', () => {
     } as const
     addListableFilters(config, 'posts', [filter])
     addListableFilters(config, 'events', [filter])
-    expect(listableEntry(config, 'posts')?.filters).toEqual([filter])
+    expect(getListableEntry(config, 'posts')?.filters).toEqual([filter])
     expect(posts.filters).toBeUndefined()
-    expect(listableEntry(config, 'events')).toBeUndefined()
+    expect(getListableEntry(config, 'events')).toBeUndefined()
   })
 })

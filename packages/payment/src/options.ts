@@ -11,30 +11,41 @@ import type { BankFeed } from './feed/types'
 import { resolveWaysToPay } from './instructions/ways-to-pay'
 import type { PaymentInstructionRow } from './instructions/wording'
 import type { BankProfile } from './lib/bank-csv'
-import { currencyCodeOf } from './lib/currencies'
+import { resolveCurrencyCode } from './lib/currencies'
 import type { StripeAdapter } from './stripe/adapter'
 
 /**
- * A permission the site gives: may the request's person do this? Asked
- * with the person and the config alone and answered at once, so a site
- * passes the same function where Payload takes an `Access`.
+ * A permission the app gives: a function that answers whether the request's
+ * person may do something. It is called with the person and the config
+ * alone and answers at once, so the app can pass the same function where
+ * Payload takes an `Access`.
  */
 export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
-/** Who links the organization's bank account and reconciles payments: required, as ecommerce's staff access is. */
+/**
+ * The permissions that decide who links the organization's bank account and
+ * who reconciles payments.
+ */
 export type PaymentAccess = {
   /**
-   * Links the organization's own bank account to the bank feed. Where money
-   * is sent is the `waysToPay` option, which no permission changes.
+   * Whether the person may link the organization's own bank account to the
+   * bank feed. Where money is sent is the `waysToPay` option, which no
+   * permission changes.
    */
   managePaymentInstructions: Permission
-  /** Reconciles the payments inbox: reads what arrived, imports a bank export, sets a row aside, pairs payers. */
+  /**
+   * Whether the person may reconcile the payments inbox: read what arrived,
+   * import a bank export, set a payment aside and pair payers.
+   */
   reconcilePayments: Permission
 }
 
-/** Who the organization is on a way to pay: whom a check is made out to, and where it is mailed. */
+/**
+ * The organization as a way to pay names it: whom a check is made out to,
+ * and where it is mailed.
+ */
 export type Payee = {
   /** The address a check is mailed to, one line each. */
   addressLines?: string[]
@@ -42,30 +53,52 @@ export type Payee = {
 }
 
 /**
- * The plugin's options, set by the site: each processor
- * is an adapter carrying its own keys, which a site builds from wherever it
- * keeps them.
+ * The options of the payment plugin. Each processor is an adapter that
+ * carries its own keys, which the app reads from wherever it keeps them.
  */
 export type PaymentOptions = {
-  /** Who does the money's staff work; allocating a payment also asks the target's module. */
-  access: PaymentAccess
   /**
-   * The bank's side of the inbox: the export formats
-   * it reads, none by default (a site passes a profile of its own
-   * bank's), and a feed of the site's own account read
-   * without a person, `stripeBankFeed({ profile })`, off by default. With
-   * a feed: how many business days a reported Zelle waits for it before
-   * it is flagged (3), and when the feed is read (hourly, at seven past)
-   * and the unfound reports are flagged (daily, 14:45 UTC), as Payload's
-   * job schedules write a time, seconds first.
+   * The permissions for staff work; allocating a payment also asks the
+   * allocation target's own permission.
    */
+  access: PaymentAccess
+  /** The bank's side of the payments inbox: its export formats and its feed. */
   bank?: {
+    /**
+     * A feed of the organization's own bank account, read without a person,
+     * such as `stripeBankFeed({ profile })`. None, and no feed is read.
+     */
     feed?: BankFeed
+    /**
+     * The bank export formats the inbox reads, one profile per bank.
+     * @default []
+     */
     profiles?: readonly BankProfile[]
-    schedule?: { flagUnfound?: string; read?: string }
+    /** With a feed, when its jobs run, as cron patterns with seconds first. */
+    schedule?: {
+      /**
+       * When the reports the feed has not shown in time are flagged.
+       * @default '0 45 14 * * *' (daily at 14:45, server time)
+       */
+      flagUnfound?: string
+      /**
+       * When the feed is read.
+       * @default '0 7 * * * *' (hourly, at seven past)
+       */
+      read?: string
+    }
+    /**
+     * With a feed, how many business days a reported Zelle payment waits for
+     * the feed to show it before it is flagged as not found.
+     * @default 3
+     */
     unfoundAfterBusinessDays?: number
   }
-  /** The currency a payment or a member's report is recorded in when its source names none, a three-letter code. Default `usd`. */
+  /**
+   * The ISO 4217 code a payment or a member's report is recorded in when its
+   * source names no currency.
+   * @default 'usd'
+   */
   currency?: string
   /**
    * Whether the plugin adds only what shapes the database: its collections,
@@ -77,39 +110,53 @@ export type PaymentOptions = {
    * @default false
    */
   disabled?: boolean
-  /** The plugin's collections as the site would have them, slug aside. */
+  /** A change to each of the plugin's collections; the slug stays. */
   overrides?: {
+    /** A change to the `incoming-payments` collection, the payments inbox. */
     incomingPayments?: CollectionOverride
+    /** A change to the `payer-pairings` collection. */
     payerPairings?: CollectionOverride
+    /** A change to the `payment-reports` collection. */
     paymentReports?: CollectionOverride
   }
   /**
-   * Reads who the organization is when the ways to pay are worded, for a
-   * check row that names no payee or address; none, and only what the row
-   * says is printed.
+   * A function that reads who the organization is when the ways to pay are
+   * worded, for a check row that names no payee or address. None, and only
+   * what the row says is printed.
    */
   payee?: (payload: Payload, req?: PayloadRequest) => Promise<null | Payee>
-  /** The accounts that pay and hold the processor's customer. */
-  slugs?: { users?: CollectionSlug }
+  /** The app's collections the plugin links to. */
+  slugMap?: {
+    /**
+     * The auth collection whose accounts pay and hold the processor's
+     * customer.
+     * @default 'users'
+     */
+    users?: CollectionSlug
+  }
   /**
    * The payment processors, `[stripeAdapter({ secretKey, webhookSecret, … })]`,
-   * each listed once; none, and nothing charges and the webhook route is
-   * not mounted.
+   * each listed once. None, and nothing charges and the webhook route is not
+   * mounted.
+   * @default []
    */
   processors?: StripeAdapter[]
   /**
    * How to pay the organization outside the processor, in the order the
-   * pages show them: one row per method it takes, with the fields that are
-   * true of it, a check's payee and where to mail it, a Zelle address, a
-   * PayPal link, bank details given on request or published. The plugin
-   * words the sentences round them in every language; `name`, `where` and
-   * `note` are the organization's own words, a string or a record by
-   * locale (`{ en: 'Bill pay', es: 'Pago de facturas' }`). A method with no
-   * row is not offered; several `other` rows are allowed, every named
-   * method has at most one. Where money is sent is changed by a deploy and
-   * seen in review, never typed into the panel. Each row is checked at
-   * start-up, and a bank transfer's account numbers are dropped unless
-   * `bankDetails` is `published`.
+   * pages show them: one {@link PaymentInstructionRow} per method it takes,
+   * such as a check's payee and where to mail it, a Zelle address, a PayPal
+   * link, or bank details given on request or published.
+   *
+   * The plugin words the sentences around them in every language; `name`,
+   * `where` and `note` are the organization's own words, a string or a
+   * record by locale (`{ en: 'Bill pay', es: 'Pago de facturas' }`). A method
+   * with no row is not offered; several `other` rows are allowed, and every
+   * named method has at most one.
+   *
+   * Each row is checked at start-up, and a bank transfer's account numbers
+   * are dropped unless `bankDetails` is `'published'`. They are options, not
+   * admin settings, so that a change to where money is sent is a deploy and
+   * is seen in review.
    * @default []
    */
   waysToPay?: PaymentInstructionRow[]
@@ -128,12 +175,15 @@ export type ResolvedPaymentOptions = {
   overrides: NonNullable<PaymentOptions['overrides']>
   payee: PaymentOptions['payee']
   processors: readonly StripeAdapter[]
-  slugs: { users: CollectionSlug }
-  /** The rows as checked, account numbers dropped where they are not published. */
+  slugMap: { users: CollectionSlug }
+  /**
+   * The rows as checked, account numbers dropped where they are not
+   * published.
+   */
   waysToPay: readonly PaymentInstructionRow[]
 }
 
-const businessDaysOf = (days: number | undefined): number => {
+const resolveBusinessDays = (days: number | undefined): number => {
   if (days === undefined) return 3
   if (!Number.isInteger(days) || days < 1) {
     throw new Error(
@@ -143,8 +193,8 @@ const businessDaysOf = (days: number | undefined): number => {
   return days
 }
 
-/** The processors as listed; one listed twice is refused at boot. */
-const processorsOf = (
+/** Returns the processors as listed; throws at start-up on one listed twice. */
+const resolveProcessors = (
   listed: readonly StripeAdapter[] = [],
 ): readonly StripeAdapter[] => {
   const names = new Set<string>()
@@ -163,7 +213,7 @@ const processorsOf = (
  * Returns the cron pattern, or the default, once croner reads it; throws at
  * start-up naming the option, rather than at the first run.
  */
-const scheduleOf = (
+const resolveSchedule = (
   name: string,
   pattern: string | undefined,
   fallback: string,
@@ -194,22 +244,26 @@ export const resolvePaymentOptions = (
       (options.bank?.profiles ?? []).map((profile) => [profile.key, profile]),
     ),
     schedule: {
-      flagUnfound: scheduleOf(
+      flagUnfound: resolveSchedule(
         'flagUnfound',
         options.bank?.schedule?.flagUnfound,
         '0 45 14 * * *',
       ),
-      read: scheduleOf('read', options.bank?.schedule?.read, '0 7 * * * *'),
+      read: resolveSchedule(
+        'read',
+        options.bank?.schedule?.read,
+        '0 7 * * * *',
+      ),
     },
-    unfoundAfterBusinessDays: businessDaysOf(
+    unfoundAfterBusinessDays: resolveBusinessDays(
       options.bank?.unfoundAfterBusinessDays,
     ),
   },
-  currency: currencyCodeOf('payment', options.currency),
+  currency: resolveCurrencyCode('payment', options.currency),
   overrides: options.overrides ?? {},
   payee: options.payee,
-  processors: processorsOf(options.processors),
-  slugs: { users: options.slugs?.users ?? 'users' },
+  processors: resolveProcessors(options.processors),
+  slugMap: { users: options.slugMap?.users ?? 'users' },
   waysToPay: resolveWaysToPay(options.waysToPay, defaultLocale),
 })
 
@@ -232,4 +286,4 @@ export const paymentOptionsStore = defineOptionsStore<ResolvedPaymentOptions>(
  * Returns the plugin's options as it resolved them, or the defaults where it
  * has not run.
  */
-export const paymentOptions = paymentOptionsStore.read
+export const getPaymentOptions = paymentOptionsStore.read

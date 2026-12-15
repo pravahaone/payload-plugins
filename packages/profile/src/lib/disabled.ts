@@ -6,7 +6,7 @@ import { fieldHasSubFields } from 'payload/shared'
  * groups, arrays and tabs: a disabled plugin's panels would call endpoints
  * it no longer adds.
  */
-export const withoutPanels = (fields: readonly Field[]): Field[] =>
+export const disableUiFields = (fields: readonly Field[]): Field[] =>
   fields.map((field): Field => {
     if (field.type === 'ui') {
       return { ...field, admin: { ...field.admin, disabled: true } }
@@ -16,12 +16,12 @@ export const withoutPanels = (fields: readonly Field[]): Field[] =>
         ...field,
         tabs: field.tabs.map((tab) => ({
           ...tab,
-          fields: withoutPanels(tab.fields),
+          fields: disableUiFields(tab.fields),
         })),
       }
     }
     return fieldHasSubFields(field)
-      ? ({ ...field, fields: withoutPanels(field.fields) } as Field)
+      ? ({ ...field, fields: disableUiFields(field.fields) } as Field)
       : field
   })
 
@@ -30,7 +30,7 @@ export const withoutPanels = (fields: readonly Field[]): Field[] =>
  * plugin keeps its tasks, since their slugs are the values of the
  * `payload-jobs` collection's `taskSlug` column.
  */
-export const idleTask = <Task extends Pick<TaskConfig, 'schedule'>>(
+export const disableTask = <Task extends Pick<TaskConfig, 'schedule'>>(
   task: Task,
 ): Task => ({
   ...task,

@@ -2,22 +2,24 @@ import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest, TypedLocale } from 'payload'
 
 import { sendConfirmSubscriptionEmail } from '../email/confirm-subscription'
-import { subscriptionOptions } from '../options'
+import { getSubscriptionOptions } from '../options'
 import { CONFIRM_PATH } from '../paths'
 import type { Subscription } from '../types'
-import type { SubscribableTag } from './fields'
+import type { SubscribableTag } from './consent-fields'
 
 /** The id form of a relationship value that may arrive populated. */
-type IdOf<T> = Exclude<T, object> | (T extends { id: infer I } ? I : never)
+type RelationId<T> =
+  | Exclude<T, object>
+  | (T extends { id: infer I } ? I : never)
 
 /** Returns a subscription with its tag reduced to an id, as writes need it. */
 export const flattenTag = <T extends { tag: Subscription['tag'] }>(
   row: T,
-): Omit<T, 'tag'> & { tag: IdOf<T['tag']> } => ({
+): Omit<T, 'tag'> & { tag: RelationId<T['tag']> } => ({
   ...row,
   tag: (typeof row.tag === 'object' && row.tag !== null
     ? row.tag.id
-    : row.tag) as IdOf<T['tag']>,
+    : row.tag) as RelationId<T['tag']>,
 })
 
 /**
@@ -44,7 +46,7 @@ export const sendConfirmationRequest = async ({
   if (pending.length === 0) return false
 
   const tags = await payload.find({
-    collection: subscriptionOptions(payload).tags,
+    collection: getSubscriptionOptions(payload).slugMap.tags,
     where: { id: { in: pending.map((row) => row.tag) } },
     depth: 0,
     limit: pending.length,

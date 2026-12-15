@@ -1,7 +1,7 @@
 export { SUBSCRIPTION_PATHS } from './paths'
 export { SUBSCRIPTION_PLUGIN_SLUG, subscriptionPlugin } from './plugin'
 export {
-  subscriptionOptions,
+  getSubscriptionOptions,
   type Permission,
   type SubscriptionAccess,
   type ResolvedSubscriptionOptions,
@@ -12,11 +12,14 @@ export {
   HARD_SUPPRESSION_REASONS,
   SUPPRESSION_REASONS,
 } from './collections/suppressions'
-export { ISSUE_KINDS, ISSUE_STATUSES } from './collections/issues'
+export {
+  ISSUE_KINDS,
+  ISSUE_STATUSES,
+} from './collections/create-issues-collection'
 export { scheduleIssue } from './issues/create-issue'
 export { TAG_FREQUENCIES } from './tags/frequencies'
-export { VISIBILITIES } from './sources/extend'
+export { VISIBILITIES } from './sources/source-extension'
 export { ISSUES_SLUG, SUBSCRIBERS_SLUG, SUPPRESSIONS_SLUG } from './slugs'
-export { RESEND_WEBHOOK_PATH } from './webhook/resend'
+export { RESEND_WEBHOOK_PATH } from './webhook/resend-webhook'
 export { SUBSCRIPTION_PERMISSIONS } from './roles'
 export type * from './types'

@@ -6,13 +6,17 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig, getPayload, type Payload } from 'payload'
 
-import { content, legalBodyFromStarter, type ContentAccess } from '../../src'
-import { listableOf } from '../../src/blocks/listing/registry'
-import { readGlobal } from '../../src/globals/read-global'
-import { readAlbum, readAlbums } from '../../src/server/albums'
+import {
+  content,
+  buildLegalBodyFromTemplate,
+  type ContentAccess,
+} from '../../src'
+import { getListableRegistrations } from '../../src/blocks/listing/registry'
+import { getGlobalAsVisitor } from '../../src/globals/get-global-as-visitor'
+import { getAlbum, getAlbums } from '../../src/server/albums'
 import { createLegalDocuments } from '../../src/server/legal-documents'
-import { listingItemsOf } from '../../src/server/listing'
-import { readSaying } from '../../src/server/saying'
+import { getCollectionListingItems } from '../../src/server/listing'
+import { getStoredSaying } from '../../src/server/saying'
 
 // Outside a Next request there is no cache to keep the documents in.
 vi.mock('next/cache', async (importOriginal) => ({
@@ -163,33 +167,33 @@ describe('a language that falls back to another', () => {
       overrideAccess: true,
     })
 
-    expect((await readGlobal(payload, 'header', 'es')).navItems).toMatchObject([
-      { label: `Inicio ${stamp}` },
-    ])
     expect(
-      (await readGlobal(payload, 'header', MEXICAN)).navItems,
+      (await getGlobalAsVisitor(payload, 'header', 'es')).navItems,
+    ).toMatchObject([{ label: `Inicio ${stamp}` }])
+    expect(
+      (await getGlobalAsVisitor(payload, 'header', MEXICAN)).navItems,
     ).toMatchObject([{ label: `Inicio ${stamp}` }])
   })
 
   it('reads the albums in the language they fall back to', async () => {
     const reader = { locale: MEXICAN, payload, user: undefined }
 
-    const albums = await readAlbums(reader, {
+    const albums = await getAlbums(reader, {
       where: { id: { equals: album.id } },
     })
     expect(albums.map(({ title }) => title)).toEqual([
       `Feria de verano ${stamp}`,
     ])
-    expect((await readAlbum(reader, album.slug))?.album.title).toBe(
+    expect((await getAlbum(reader, album.slug))?.album.title).toBe(
       `Feria de verano ${stamp}`,
     )
   })
 
   it('lists items in the language they fall back to', async () => {
-    const entry = listableOf(payload).find(
+    const entry = getListableRegistrations(payload).find(
       ({ collection }) => collection === 'albums',
     )!
-    const items = await listingItemsOf(payload, entry, {
+    const items = await getCollectionListingItems(payload, entry, {
       locale: MEXICAN,
       where: { id: { equals: album.id } },
     })
@@ -199,7 +203,7 @@ describe('a language that falls back to another', () => {
 
     // The same, read as a collection whose documents recur.
     const start = '2026-08-01T10:00:00.000Z'
-    const recurring = await listingItemsOf(
+    const recurring = await getCollectionListingItems(
       payload,
       { ...entry, occurrences: () => [{ start }] },
       {
@@ -227,16 +231,19 @@ describe('a language that falls back to another', () => {
       text: `Empieza donde estás ${stamp}`,
     })
 
-    expect((await readSaying(payload, { quote: quote.id }, 'es'))?.text).toBe(
-      `Empieza donde estás ${stamp}`,
-    )
     expect(
-      (await readSaying(payload, { quote: quote.id }, MEXICAN))?.text,
+      (await getStoredSaying(payload, { quote: quote.id }, 'es'))?.text,
+    ).toBe(`Empieza donde estás ${stamp}`)
+    expect(
+      (await getStoredSaying(payload, { quote: quote.id }, MEXICAN))?.text,
     ).toBe(`Empieza donde estás ${stamp}`)
   })
 
   it('names the legal documents in the language they fall back to', async () => {
-    const body = await legalBodyFromStarter(payload, '# Terms\n\nThe terms.')
+    const body = await buildLegalBodyFromTemplate(
+      payload,
+      '# Terms\n\nThe terms.',
+    )
     const terms = (await payload.create({
       collection: 'legal-documents',
       data: {

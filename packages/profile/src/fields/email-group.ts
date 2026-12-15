@@ -3,7 +3,7 @@ import { deepMergeWithSourceArrays } from 'payload/shared'
 
 import { normalizeEmail } from '@pravahaone/shared'
 
-import { manageCredentialsFieldLevel } from '../access'
+import { canManageCredentialsField } from '../access'
 import { tr } from '../translations/labels'
 
 type EmailGroupType = (options?: { overrides?: Partial<ArrayField> }) => Field
@@ -13,7 +13,7 @@ type EmailGroupType = (options?: { overrides?: Partial<ArrayField> }) => Field
  * Payload's own auth email field keeps it: the unique index cannot tell cases
  * apart.
  */
-export const lowerCaseEmail: FieldHook = ({ value }) =>
+export const normalizeStoredEmail: FieldHook = ({ value }) =>
   typeof value === 'string' ? normalizeEmail(value) : value
 
 /**
@@ -29,7 +29,7 @@ export const emailGroup: EmailGroupType = ({ overrides = {} } = {}) => {
     name: 'emails',
     type: 'array',
     access: {
-      update: manageCredentialsFieldLevel,
+      update: canManageCredentialsField,
     },
     admin: {
       description: tr('profile:emailsDescription'),
@@ -45,9 +45,9 @@ export const emailGroup: EmailGroupType = ({ overrides = {} } = {}) => {
             required: true,
             unique: true,
             index: true,
-            hooks: { beforeChange: [lowerCaseEmail] },
+            hooks: { beforeChange: [normalizeStoredEmail] },
             access: {
-              update: manageCredentialsFieldLevel,
+              update: canManageCredentialsField,
             },
             admin: {
               description: tr('profile:emailAddressDescription'),
@@ -122,12 +122,12 @@ export const emailGroup: EmailGroupType = ({ overrides = {} } = {}) => {
             // the stored row of the same id when a write leaves it out.
             hidden: true,
             index: true,
-            access: { read: manageCredentialsFieldLevel },
+            access: { read: canManageCredentialsField },
           },
           {
             name: 'revertTokenExpiresAt',
             type: 'date',
-            access: { read: manageCredentialsFieldLevel },
+            access: { read: canManageCredentialsField },
             admin: {
               date: { pickerAppearance: 'dayAndTime' },
               readOnly: true,

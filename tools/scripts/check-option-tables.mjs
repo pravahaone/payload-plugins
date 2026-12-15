@@ -43,7 +43,7 @@ const program = ts.createProgram(
 const checker = program.getTypeChecker()
 
 /** The type's keys, each with whether every shape of it requires the key. */
-const keysOf = (file, name) => {
+const getKeys = (file, name) => {
   let argument
   const visit = (node) => {
     if (
@@ -72,7 +72,7 @@ const keysOf = (file, name) => {
 }
 
 /** The options table's rows: each key it names, and whether it says "Required". */
-const rowsOf = (page) => {
+const getRows = (page) => {
   const lines = readFileSync(page, 'utf8').split('\n')
   const start = lines.findIndex((line) => /^\|\s*Option\s*\|/.test(line))
   if (start < 0) return null
@@ -99,8 +99,8 @@ const tables = plugins.map((plugin) => ({
   label: `packages/${plugin.dir}/README.md`,
 }))
 for (const { file, label, name } of tables) {
-  const keys = keysOf(file, name)
-  const rows = rowsOf(join(ROOT, label))
+  const keys = getKeys(file, name)
+  const rows = getRows(join(ROOT, label))
   if (!rows) {
     findings.push(`${label}: no options table for ${name}`)
     continue

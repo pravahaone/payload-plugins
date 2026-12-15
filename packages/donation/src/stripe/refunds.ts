@@ -7,17 +7,17 @@ import type {
   RefundRegistration,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import { getStripeClient } from '@pravahaone/payload-payment/stripe'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
 
 import { sendDonationPaymentFailedNotice } from '../email/payment-failed'
 import { sendDonationRefundEmail } from '../email/refund'
-import { standingAmountOf } from '../lib/standing-amount'
-import { donationOptions } from '../options'
-import { recipientOf } from '../server/recipient'
+import { getNetAmount } from '../lib/standing-amount'
+import { getDonationOptions } from '../options'
+import { getRecipient } from '../server/recipient'
 import { DONATIONS_SLUG } from '../slugs'
 import type { Donation } from '../types'
-import { getStripeClient } from './client'
 
 const byReference = async (
   req: PayloadRequest,
@@ -35,12 +35,12 @@ const byReference = async (
 }
 
 /**
- * The invoice a recurring donation's month was paid by: a month is kept by
- * its invoice, and a refund names the payment. Nothing for a payment that
- * paid no invoice. A read that fails throws, and Stripe delivers the event
- * again: answering nothing would drop a month's refund or dispute unseen.
+ * Returns the id of the invoice a payment paid, which is the reference of a
+ * recurring donation's charge; `null` for a payment that paid no invoice. A
+ * failed read throws, so Stripe delivers the event again rather than a
+ * month's refund or dispute being dropped.
  */
-const invoiceOf = async (
+const retrieveInvoiceId = async (
   stripe: Stripe,
   paymentIntent: string,
 ): Promise<null | string> => {
@@ -48,22 +48,25 @@ const invoiceOf = async (
     limit: 1,
     payment: { payment_intent: paymentIntent, type: 'payment_intent' },
   })
-  return idOf(payments.data[0]?.invoice) ?? null
+  return getId(payments.data[0]?.invoice) ?? null
 }
 
-/** What of a donation went back: its own count, else all of one marked refunded with none entered. */
-const refundedOf = (donation: Donation): number =>
+/**
+ * Returns what of a donation was refunded: its `refundedAmount`, else the
+ * whole amount for one marked refunded with none entered.
+ */
+const getRefundedAmount = (donation: Donation): number =>
   donation.refundedAmount ??
   (donation.status === 'refunded' ? donation.amount : 0)
 
-/** A donation as the refund's record, its amounts in `locale`. */
-const recordOf =
+/** Returns a donation as a refundable record, its amounts in `locale`. */
+const buildRefundableRecord =
   (locale: string) =>
   (donation: Donation): RefundableRecord => {
-    const refunded = refundedOf(donation)
+    const refunded = getRefundedAmount(donation)
     const amount = formatAmount(donation.amount, donation.currency, locale)
     const stands = formatAmount(
-      standingAmountOf({ amount: donation.amount, refundedAmount: refunded }),
+      getNetAmount({ amount: donation.amount, refundedAmount: refunded }),
       donation.currency,
       locale,
     )
@@ -75,7 +78,7 @@ const recordOf =
     }
   }
 
-const read = async (req: PayloadRequest, id: string) =>
+const getDonationById = async (req: PayloadRequest, id: string) =>
   (await req.payload.findByID({
     collection: DONATIONS_SLUG,
     depth: 0,
@@ -85,13 +88,14 @@ const read = async (req: PayloadRequest, id: string) =>
   })) as Donation
 
 /**
- * Writes what a refund or a dispute leaves of a donation. The row is taken
- * before it is read, so two deliveries of one event arriving together
- * write once, and whoever is told is told once, after the write is saved.
- * The status is worked out from the row every time, never switched:
- * disputed while the payer's bank holds the money, else refunded once all
- * of it went back, else completed. A donation that never completed is left
- * as it is. Answers the row as it was, or nothing where nothing changed.
+ * Writes what a refund or a dispute leaves of a donation, and returns the
+ * donation as it was, or `null` where nothing changed. A failed donation is
+ * left as it is.
+ *
+ * The donation is locked before it is read, so two deliveries of one event
+ * write once, and whoever is told is told once, after the write is saved. The
+ * status is worked out each time: disputed while the payer's bank holds the
+ * money, else refunded once all of it went back, else completed.
  */
 const settle = async (
   req: PayloadRequest,
@@ -100,9 +104,9 @@ const settle = async (
 ): Promise<Donation | null> =>
   withTransaction(req, async () => {
     await lockRow(req, { collection: DONATIONS_SLUG, id })
-    const found = await read(req, id)
+    const found = await getDonationById(req, id)
     if (found.status === 'failed') return null
-    const was = refundedOf(found)
+    const was = getRefundedAmount(found)
     const refundedAmount = Math.min(found.amount, to.refunded ?? was)
     const disputed = to.disputed ?? found.status === 'disputed'
     const status = disputed
@@ -131,11 +135,11 @@ const tellDonor = async (
   before: Donation | null,
   refunded: number,
 ): Promise<void> => {
-  if (!before?.receiptSent || refunded <= refundedOf(before)) return
+  if (!before?.receiptSent || refunded <= getRefundedAmount(before)) return
   try {
     await sendDonationRefundEmail({
       donation: { ...before, refundedAmount: refunded },
-      ...(await recipientOf(req, before)),
+      ...(await getRecipient(req, before)),
       payload: req.payload,
       req,
     })
@@ -149,29 +153,31 @@ const tellDonor = async (
 }
 
 /**
- * How donations meet refunds and disputes. A donation keeps the
- * payment it came from as its reference: a one-time gift's and a gift
- * beside a booking's are the payment intent, a month of a recurring gift's
- * is its invoice. What went back of a donation is recorded on it beside
- * what was charged: a part lowers what its receipt and the year's letter
- * count, the whole marks it refunded and takes it off both, and a donor
- * who was sent a receipt is told either way. What went back is Stripe's
- * count when the event is handled, so a refund that failed counts no
- * more. A dispute marks the donation disputed while the payer's bank
- * holds the money, which takes it off letters as a refund does. Whom the
- * site's `notify.failedPayments` names are mailed when it opens and when
- * it settles, and the donor never is: the address on the gift may not be
- * the cardholder's, so writing there is a person's decision. A gift
- * beside a booking is marked as one paid alone is, by a dispute of its
- * payment and by the whole of it refunded; a part refunded of that
- * payment is raised for a person, who enters what went back of the gift.
+ * The plugin's refund and dispute handlers, registered with the payment
+ * plugin. A donation's reference is the payment it came from: the payment
+ * intent, or the invoice of a recurring donation's charge.
+ *
+ * A refund is recorded beside what was charged, as Stripe counts it when the
+ * event is handled: a part lowers what the receipt and the annual letter
+ * count, the whole marks the donation refunded, and a donor who was sent a
+ * receipt is told either way.
+ *
+ * A dispute marks the donation disputed while the payer's bank holds the
+ * money. `notify.failedPayments` is emailed when it opens and when it closes,
+ * never the donor, whose address may not be the cardholder's. A part refunded
+ * of a payment shared with a booking is raised for staff, who enter it.
  */
 export const donationRefunds: RefundRegistration = {
   find: async ({ paymentId, processor, req }) => {
     const direct = await byReference(req, paymentId)
-    const record = recordOf(formattingLocale('en', siteCountryOf(req.payload)))
+    const record = buildRefundableRecord(
+      getFormattingLocale('en', getSiteCountry(req.payload)),
+    )
     if (direct.length > 0 || processor !== 'stripe') return direct.map(record)
-    const invoice = await invoiceOf(getStripeClient(req.payload), paymentId)
+    const invoice = await retrieveInvoiceId(
+      getStripeClient(req.payload),
+      paymentId,
+    )
     return invoice ? (await byReference(req, invoice)).map(record) : []
   },
   markDisputed: async ({ record, req }) => {
@@ -184,7 +190,7 @@ export const donationRefunds: RefundRegistration = {
     }),
   markRefunded: async ({ record, req }) =>
     withTransaction(req, async () => {
-      // All of it: the write keeps it to what the row holds as charged.
+      // All of it: `settle` caps it at the donation's amount.
       const before = await settle(req, record.doc, { refunded: Infinity })
       await tellDonor(req, before, before?.amount ?? 0)
     }),
@@ -194,9 +200,9 @@ export const donationRefunds: RefundRegistration = {
     // In a write of its own, as a failed payment's: a notice that fails is
     // logged, and Stripe is answered all the same.
     await withTransaction(req, async () => {
-      const donation = await read(req, record.doc)
-      const locale = formattingLocale('en', siteCountryOf(req.payload))
-      const told = await donationOptions(req.payload).notify.failedPayments({
+      const donation = await getDonationById(req, record.doc)
+      const locale = getFormattingLocale('en', getSiteCountry(req.payload))
+      const told = await getDonationOptions(req.payload).notify.failedPayments({
         payload: req.payload,
         req,
       })

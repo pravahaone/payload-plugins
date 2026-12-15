@@ -1,12 +1,9 @@
-// The hold on the customer's card: when the job captures
-// it, when staff are reminded, when a declined hold lapses, and who may do what.
-
 const DAY = 24 * 60 * 60 * 1000
 
-/** The plugin's name for the second payment method: paid when the order is collected. */
+/** The name of the plugin's payment method for paying on collection. */
 export const PICKUP_PAYMENT_METHOD = 'pickup'
 
-// Inside every brand's seven-day customer-initiated hold, a day to retry.
+// Inside every card brand's seven-day hold, with a day left to retry.
 const CAPTURE_DAY = 6
 
 /** The days on which staff are reminded of an order still pending. */
@@ -15,7 +12,7 @@ const REMINDER_DAYS = [3, 5] as const
 /** How long a customer has to pay again after a hold declined. */
 const PAY_AGAIN_DAYS = 3
 
-/** Where the money stands, as the order records it, in the order the states are reached. */
+/** The payment statuses an order records, in the order they are reached. */
 export const PAYMENT_STATUSES = [
   'due',
   'authorized',
@@ -27,18 +24,18 @@ export const PAYMENT_STATUSES = [
 ] as const
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
 
-/** The moment the job captures a hold authorized at `authorizedAt`. */
-export const captureBy = (authorizedAt: Date | string): Date =>
+/** Returns the moment the job captures a hold authorized at `authorizedAt`. */
+export const getCaptureDate = (authorizedAt: Date | string): Date =>
   new Date(new Date(authorizedAt).getTime() + CAPTURE_DAY * DAY)
 
-/** The moments staff are reminded of an order authorized at `authorizedAt`. */
-export const reminderDates = (authorizedAt: Date | string): Date[] =>
+/** Returns the moments staff are reminded of an order authorized then. */
+export const getReminderDates = (authorizedAt: Date | string): Date[] =>
   REMINDER_DAYS.map(
     (day) => new Date(new Date(authorizedAt).getTime() + day * DAY),
   )
 
-/** The last moment a declined hold may be paid again. */
-export const payAgainBy = (declinedAt: Date | string): Date =>
+/** Returns the last moment a declined hold may be paid again. */
+export const getPayAgainDeadline = (declinedAt: Date | string): Date =>
   new Date(new Date(declinedAt).getTime() + PAY_AGAIN_DAYS * DAY)
 
 export type HoldState = {
@@ -47,17 +44,16 @@ export type HoldState = {
   status: 'cancelled' | 'completed' | 'processing' | 'refunded'
 }
 
-/** Whether the order is still in the store's hands: paid for or held, and not yet handed over, though it may be ready to collect. */
+/** Returns whether the order is processing and not yet handed over. */
 export const isPending = (order: HoldState): boolean =>
   order.status === 'processing' &&
   (order.fulfillment === 'pending' || order.fulfillment === 'ready')
 
 /**
- * What cancelling does: release the hold, refund the money, end an order to
- * be paid at pickup, or nothing once shipped, collected, ended, declined or
- * partly refunded, which staff finish from the admin panel.
+ * Returns what cancelling does: release, refund, end an unpaid pickup order,
+ * or nothing once handed over, ended, declined or partly refunded.
  */
-export const cancellation = (
+export const getCancellationAction = (
   order: HoldState,
 ): 'nothing' | 'refund' | 'release' | 'unpaid' => {
   if (!isPending(order)) return 'nothing'
@@ -67,28 +63,28 @@ export const cancellation = (
   return 'nothing'
 }
 
-/** Whether money is held on the card or taken, and not all given back: only then may the goods leave. */
-export const holdsMoney = (payment: null | string | undefined): boolean =>
-  payment === 'authorized' || tookMoney(payment)
+/** Returns whether money is held or taken and not all given back. */
+export const isMoneyHeld = (payment: null | string | undefined): boolean =>
+  payment === 'authorized' || isMoneyTaken(payment)
 
-/** Whether money was taken for the order and not all given back. */
-export const tookMoney = (payment: null | string | undefined): boolean =>
+/** Returns whether money was taken for the order and not all given back. */
+export const isMoneyTaken = (payment: null | string | undefined): boolean =>
   payment === 'paid' || payment === 'partiallyRefunded'
 
-/** Whether the capture job, or staff fulfilling, has a hold to capture. */
+/** Returns whether the job, or staff fulfilling, has a hold to capture. */
 export const needsCapture = (order: HoldState): boolean =>
   order.status === 'processing' && order.payment === 'authorized'
 
-/** Whether staff should still be reminded of the order. */
+/** Returns whether staff should still be reminded of the order. */
 export const needsReminder = (order: HoldState): boolean =>
   isPending(order) && order.payment !== 'failed' && order.payment !== 'due'
 
-/** Whether the customer may pay again: the hold declined and nothing else has happened. */
+/** Returns whether the customer may pay again: only after a declined hold. */
 export const canPayAgain = (order: HoldState): boolean =>
   isPending(order) && order.payment === 'failed'
 
-/** Whether the time to pay again, `by`, has come: the lapse job may run from then on. */
-export const payAgainOver = (
+/** Returns whether the time to pay again, `by`, has come. */
+export const isPayAgainOver = (
   by: Date | null | string | undefined,
   now: Date = new Date(),
 ): boolean => (by ? new Date(by).getTime() <= now.getTime() : false)

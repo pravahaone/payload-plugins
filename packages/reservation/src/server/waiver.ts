@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto'
 import { isolateObjectProperty, sanitizeFallbackLocale } from 'payload'
 import type { Payload, PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { refuse } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
-import { askedWaiver } from '../lib/waiver'
-import { reservationOptions } from '../options'
+import { resolveWaiver } from '../lib/waiver'
+import { getReservationOptions } from '../options'
 import {
   LOCATIONS_SLUG,
   STAY_TYPES_SLUG,
@@ -30,7 +30,7 @@ export type WaiverContent = Record<string, WaiverText>
  * Returns the SHA-256 hash of the frozen content, every locale, in a stable key
  * order.
  */
-const waiverHashOf = (content: WaiverContent): string => {
+const hashWaiver = (content: WaiverContent): string => {
   const ordered = Object.keys(content)
     .sort()
     .map((locale) => [locale, content[locale]])
@@ -38,12 +38,12 @@ const waiverHashOf = (content: WaiverContent): string => {
 }
 
 /**
- * A legal document's current published wording in every site locale it
- * has text for, ready to freeze. A locale the document has no text for is
- * left out, and its reader is shown the language it falls back to
- * (`waiverTextFor`); the acceptance's own `locale` records the reader's.
+ * Returns a legal document's current published wording in every app locale it
+ * has text for, ready to freeze. A locale without text is left out, and its
+ * reader is shown the language it falls back to (`getWaiverText`); the
+ * acceptance's own `locale` records the reader's.
  */
-export const readWaiverContent = async (
+export const getWaiverContent = async (
   req: PayloadRequest,
   documentId: number | string,
 ): Promise<{
@@ -52,7 +52,7 @@ export const readWaiverContent = async (
   version: null | string
 }> => {
   const document = (await req.payload.findByID({
-    collection: reservationOptions(req.payload).slugs.legalDocuments,
+    collection: getReservationOptions(req.payload).slugMap.legalDocuments,
     id: documentId,
     depth: 0,
     draft: false,
@@ -92,7 +92,7 @@ export const readWaiverContent = async (
     content[locale] = { body: body ?? null, title: title ?? '' }
   }
   if (Object.keys(content).length === 0) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.notSetUp',
       'The waiver document has no published text.',
@@ -115,11 +115,11 @@ export const freezeWaiver = async (
   documentId: number | string,
   { eventId }: { eventId?: number | string } = {},
 ): Promise<WaiverSnapshot> => {
-  const { content, effectiveDate, version } = await readWaiverContent(
+  const { content, effectiveDate, version } = await getWaiverContent(
     req,
     documentId,
   )
-  const hash = waiverHashOf(content)
+  const hash = hashWaiver(content)
   if (!eventId) {
     const shared = await req.payload.findOne({
       collection: WAIVER_SNAPSHOTS_SLUG,
@@ -172,12 +172,13 @@ const eventWaiverSnapshot = async (
  * Returns a location's waiver rule and document, where the app has locations
  * and the event or stay names one.
  */
-export const locationWaiverSetting = async (
+export const getLocationWaiverSetting = async (
   req: PayloadRequest,
   location: unknown,
 ): Promise<null | WaiverSetting> => {
-  const id = idOf(location)
-  if (id === undefined || !reservationOptions(req.payload).places) return null
+  const id = getId(location)
+  if (id === undefined || !getReservationOptions(req.payload).places)
+    return null
   return (await req.payload.findByID({
     collection: LOCATIONS_SLUG,
     depth: 0,
@@ -195,12 +196,12 @@ export const locationWaiverSetting = async (
  * location's. A stay booked with a registration follows its event instead,
  * which its caller resolves.
  */
-export const stayAskedWaiver = async (
+export const resolveStayWaiver = async (
   req: PayloadRequest,
   { location, stayType }: { location: unknown; stayType: unknown },
 ): Promise<null | { document?: unknown }> => {
-  if (!reservationOptions(req.payload).waivers) return null
-  const typeId = idOf(stayType)
+  if (!getReservationOptions(req.payload).waivers) return null
+  const typeId = getId(stayType)
   const [type, place] = await Promise.all([
     typeof stayType === 'object' && stayType
       ? (stayType as WaiverSetting)
@@ -215,33 +216,37 @@ export const stayAskedWaiver = async (
             req,
             select: { waiver: true, waiverRule: true },
           }) as Promise<null | WaiverSetting>),
-    locationWaiverSetting(req, location),
+    getLocationWaiverSetting(req, location),
   ])
-  return askedWaiver({
+  return resolveWaiver({
     documents: [type?.waiver, place?.waiver],
     rules: [place?.waiverRule, type?.waiverRule],
   })
 }
 
 /**
- * The waiver an event asks (`askedWaiver`): the document frozen for it once anyone has accepted one, else
- * what its own rule and document and its location's say.
+ * Returns the waiver an event asks for (`askedWaiver`): the document frozen for
+ * it once anyone has accepted one, else what its own rule and document and its
+ * location's say.
  */
-export const eventAskedWaiver = async (
+export const resolveEventWaiver = async (
   req: PayloadRequest,
   event: Pick<Event, 'id' | 'location' | 'waiver' | 'waiverRule'>,
 ): Promise<null | { document?: unknown }> => {
-  if (!reservationOptions(req.payload).waivers) return null
+  if (!getReservationOptions(req.payload).waivers) return null
   const frozen = await eventWaiverSnapshot(req, event.id)
   if (frozen) return { document: frozen.document }
-  const location = await locationWaiverSetting(req, event.location)
-  return askedWaiver({
+  const location = await getLocationWaiverSetting(req, event.location)
+  return resolveWaiver({
     documents: [event.waiver, location?.waiver],
     rules: [event.waiverRule, location?.waiverRule],
   })
 }
 
-/** Where a request keeps what its reads of events are asked against. */
+/**
+ * The `context` key where a request caches what its event reads resolve the
+ * waiver against.
+ */
 const ON_READ = 'pravaha.reservation.askedWaivers'
 
 type OnRead = {
@@ -250,12 +255,12 @@ type OnRead = {
 }
 
 /**
- * The waiver an event asks, as a read of it reports it (its virtual
- * `askedWaiver`): what `eventAskedWaiver` says, read against every frozen
- * waiver and every location's setting fetched once per request, so a
- * page listing a hundred events makes two reads, not two hundred.
+ * Returns the waiver an event asks for, as a read reports it (its virtual
+ * `askedWaiver`): what `resolveEventWaiver` says, against the frozen waivers
+ * and the locations' settings fetched once per request, so a page listing a
+ * hundred events makes two reads, not two hundred.
  */
-export const eventAskedWaiverOnRead = async (
+export const resolveEventWaiverOnRead = async (
   req: PayloadRequest,
   event: Pick<Event, 'id' | 'location' | 'waiver' | 'waiverRule'>,
 ): Promise<null | { document?: unknown }> => {
@@ -272,7 +277,7 @@ export const eventAskedWaiverOnRead = async (
         select: { document: true, event: true },
         where: { event: { exists: true } },
       }),
-      reservationOptions(req.payload).places
+      getReservationOptions(req.payload).places
         ? req.payload.find({
             collection: LOCATIONS_SLUG,
             depth: 0,
@@ -287,7 +292,7 @@ export const eventAskedWaiverOnRead = async (
     return {
       frozen: new Map(
         (snapshots.docs as WaiverSnapshot[]).map((snapshot) => [
-          String(idOf(snapshot.event)),
+          String(getId(snapshot.event)),
           snapshot.document,
         ]),
       ),
@@ -302,42 +307,41 @@ export const eventAskedWaiverOnRead = async (
   if (frozen.has(String(event.id))) {
     return { document: frozen.get(String(event.id)) }
   }
-  const location = locations.get(String(idOf(event.location)))
-  return askedWaiver({
+  const location = locations.get(String(getId(event.location)))
+  return resolveWaiver({
     documents: [event.waiver, location?.waiver],
     rules: [event.waiverRule, location?.waiverRule],
   })
 }
 
 /**
- * The event's frozen waiver, freezing it now when nothing has yet: called
- * on the first registration, inside its transaction, where the event row
- * is already locked, so two first registrations cannot freeze twice.
- * Nothing where the event asks none; refused where it asks one and no
- * document is named.
+ * Returns the event's frozen waiver, freezing it now if not yet frozen: called
+ * on the first registration, in its transaction, where the event is already
+ * locked, so two first registrations cannot freeze twice. `null` where the
+ * event asks for none; throws where it asks for one and names no document.
  */
 export const ensureEventWaiverFrozen = async (
   req: PayloadRequest,
   event: Pick<Event, 'id' | 'location' | 'waiver' | 'waiverRule'>,
 ): Promise<null | WaiverSnapshot> => {
-  if (!reservationOptions(req.payload).waivers) return null
+  if (!getReservationOptions(req.payload).waivers) return null
   const existing = await eventWaiverSnapshot(req, event.id)
   if (existing) return existing
-  const asked = await eventAskedWaiver(req, event)
+  const asked = await resolveEventWaiver(req, event)
   if (!asked) return null
   return freezeWaiver(req, requireWaiverDocument(asked), { eventId: event.id })
 }
 
 /**
- * Returns the document of the waiver an event asks (`eventAskedWaiver`),
- * and refuses as not set up where it names none.
+ * Returns the document of the waiver an event asks for (`resolveEventWaiver`);
+ * throws as not set up where it names none.
  */
 export const requireWaiverDocument = (asked: {
   document?: unknown
 }): number | string => {
-  const documentId = idOf(asked.document)
+  const documentId = getId(asked.document)
   if (documentId === undefined) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.notSetUp',
       'This event asks a waiver and names none; one must be set before anyone can register.',
@@ -349,7 +353,7 @@ export const requireWaiverDocument = (asked: {
 /**
  * Returns whether the event's waiver is frozen, after which it cannot change.
  */
-export const eventWaiverFrozen = async (
+export const isEventWaiverFrozen = async (
   req: PayloadRequest,
   eventId: number | string,
 ): Promise<boolean> => Boolean(await eventWaiverSnapshot(req, eventId))
@@ -361,7 +365,7 @@ export const eventWaiverFrozen = async (
  * where the app turns fallback off, since an accepted waiver always has
  * words to show.
  */
-export const waiverFallbackOf = (
+export const getWaiverFallback = (
   payload: Pick<Payload, 'config'>,
   locale: string,
 ): string => {
@@ -379,9 +383,9 @@ export const waiverFallbackOf = (
 
 /**
  * Returns the wording to show a reader: their locale's, else that of the
- * language theirs falls back to (`waiverFallbackOf`), else any.
+ * language theirs falls back to (`getWaiverFallback`), else any.
  */
-export const waiverTextFor = (
+export const getWaiverText = (
   content: unknown,
   locale: string,
   fallbackLocale: string,

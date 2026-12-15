@@ -1,14 +1,12 @@
 /**
- * An event as schema.org structured data, for an event held at a place:
- * Google shows events only when they are bookable by the public and held
- * at a physical location on a date, so one with no location or no start
- * gets nothing, and a cancelled one says so rather than disappearing. The
- * place is a schema.org `Place` the caller makes: the venue's name where
- * the event names one, else the location's own (`placeJsonLd` of the
- * location plugin). An event held away from its location names the
- * location as its `organizer`.
+ * Builds an event as schema.org structured data. Google shows only events held
+ * at a physical place on a date, so one with no `place` or no start returns
+ * `null`, and a cancelled one says so rather than disappearing. The `place` is
+ * a schema.org `Place` the caller builds: the venue's name where the event
+ * names one, else the location's (`buildPlaceJsonLd` of the location plugin).
+ * An event held away from its location names the location as `organizer`.
  */
-export const eventJsonLd = ({
+export const buildEventJsonLd = ({
   cancelled,
   endDate,
   image,

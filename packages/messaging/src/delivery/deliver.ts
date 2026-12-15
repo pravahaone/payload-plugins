@@ -2,11 +2,11 @@ import type { BasePayload, PayloadRequest, SendEmailOptions } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 
-import { messagingOptions } from '../options'
+import { getMessagingOptions } from '../options'
 import type { BatchRequest, BatchResult } from './bulk/types'
-import { mailIsQueued, queueEmail } from './mail-queue'
-import { markSent, type SentMark } from './sent-mark'
-import { sinkMail } from './sink'
+import { isMailQueued, queueEmail } from './mail-queue'
+import { updateSentMark, type SentMark } from './sent-mark'
+import { writeToMailSink } from './sink'
 
 /**
  * The Payload instances already warned that the plugin is missing or
@@ -113,21 +113,21 @@ export const deliverEmail = async (
   message: OutboundEmail,
   { req, sentMark }: DeliverOptions = {},
 ): Promise<void> => {
-  if (!mailIsQueued(payload) && !warned.has(payload)) {
+  if (!isMailQueued(payload) && !warned.has(payload)) {
     warned.add(payload)
-    const why = messagingOptions(payload).disabled
+    const why = getMessagingOptions(payload).disabled
       ? 'is disabled'
       : 'is not among the plugins'
     payload.logger.warn(
       `messaging: messagingPlugin ${why}, so mail is sent at once rather than after its write commits, and without the site's sender.`,
     )
   }
-  if (req?.transactionID && mailIsQueued(payload)) {
+  if (req?.transactionID && isMailQueued(payload)) {
     await queueEmail(payload, message, req, sentMark)
     return
   }
   await sendEmailNow(payload, message)
-  if (sentMark) await markSent(payload, sentMark, req)
+  if (sentMark) await updateSentMark(payload, sentMark, req)
 }
 
 /** How long one message may wait for the mail provider's answer. */
@@ -139,7 +139,7 @@ const SEND_LIMIT_MS = 15_000
  * nor its transaction nor the job run. The send itself is not stopped and
  * may still be delivered, as an answer lost on the way may be.
  */
-export const withinSendLimit = async <T>(send: Promise<T>): Promise<T> => {
+export const awaitSendWithTimeout = async <T>(send: Promise<T>): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -160,10 +160,11 @@ export const withinSendLimit = async <T>(send: Promise<T>): Promise<T> => {
 }
 
 /**
- * The send itself. The sink is written first, whatever happens next; a
- * reserved recipient is logged and returned, never thrown, with the body
- * only where the sink is set: the body holds sign-in links and codes. A
- * provider that does not answer in time is a failed send (`withinSendLimit`).
+ * Sends a message at once. The sink is written first, whatever happens next.
+ * A reserved recipient is logged and skipped, never thrown, with the body
+ * logged only where the sink is set, since the body holds sign-in links and
+ * codes. A provider that does not answer in time fails the send
+ * (`awaitSendWithTimeout`).
  */
 export const sendEmailNow = async (
   payload: BasePayload,
@@ -179,13 +180,14 @@ export const sendEmailNow = async (
     to,
   }: OutboundEmail,
 ): Promise<void> => {
-  sinkMail(payload, { html, subject, text, to })
+  writeToMailSink(payload, { html, subject, text, to })
 
   if (isUndeliverable(to)) {
-    const development = Boolean(messagingOptions(payload).mail.sink)
+    const development = Boolean(getMessagingOptions(payload).mail.sink)
+    const bodyNote = development ? ' Body follows.' : ''
     payload.logger.info(
       { subject, to },
-      `Skipping email: the recipient domain is reserved as undeliverable (RFC 2606 / 6761).${development ? ' Body follows.' : ''}`,
+      `Skipping email: the recipient domain is reserved as undeliverable (RFC 2606 / 6761).${bodyNote}`,
     )
     if (development) payload.logger.info({ text }, 'Email body (not sent)')
 
@@ -205,7 +207,7 @@ export const sendEmailNow = async (
   }
   // Copies are screened with the sender, as any other message is.
   if (!bcc && !cc) screened.add(message)
-  await withinSendLimit(payload.sendEmail(message))
+  await awaitSendWithTimeout(payload.sendEmail(message))
 }
 
 /** Messages `sendEmailNow` has already written to the sink and checked. */
@@ -214,14 +216,14 @@ const screened = new WeakSet<object>()
 /** A recipient as Nodemailer takes one: an address, or a name and address. */
 type Recipient = string | { address: string; name?: string }
 
-const addressOf = (entry: Recipient): string =>
+const getRecipientAddress = (entry: Recipient): string =>
   typeof entry === 'string' ? entry : entry.address
 
 /**
  * Returns the recipients of a `to`, `cc` or `bcc`, with a comma-separated
  * string split into one per address.
  */
-const recipientsOf = (field: unknown): Recipient[] =>
+const normalizeRecipients = (field: unknown): Recipient[] =>
   (
     (Array.isArray(field) ? field : field ? [field] : []) as Recipient[]
   ).flatMap((entry): Recipient[] =>
@@ -245,15 +247,17 @@ export const screenEmail = (
 ): SendEmailOptions | undefined => {
   if (screened.has(message)) return message
   const kept = (field: unknown) =>
-    recipientsOf(field).filter((entry) => !isUndeliverable(addressOf(entry)))
+    normalizeRecipients(field).filter(
+      (entry) => !isUndeliverable(getRecipientAddress(entry)),
+    )
   const to = kept(message.to)
   const cc = kept(message.cc)
   const bcc = kept(message.bcc)
-  sinkMail(payload, {
+  writeToMailSink(payload, {
     html: typeof message.html === 'string' ? message.html : undefined,
     subject: message.subject ?? '',
     text: typeof message.text === 'string' ? message.text : '',
-    to: recipientsOf(message.to).map(addressOf).join(', '),
+    to: normalizeRecipients(message.to).map(getRecipientAddress).join(', '),
   })
   if (to.length + cc.length + bcc.length === 0) {
     payload.logger.info(
@@ -275,7 +279,7 @@ export const screenEmail = (
  * sink; check it before starting a mailing.
  */
 export const hasBulkTransport = (payload: BasePayload): boolean => {
-  const { bulk, sink } = messagingOptions(payload).mail
+  const { bulk, sink } = getMessagingOptions(payload).mail
 
   return Boolean(bulk || sink)
 }
@@ -284,8 +288,8 @@ export const hasBulkTransport = (payload: BasePayload): boolean => {
  * Returns the most messages one `deliverBatch` accepts, for the caller to
  * split a mailing into chunks of: the bulk mailer's `batchMax`, else 100.
  */
-export const batchMaxOf = (payload: BasePayload): number =>
-  messagingOptions(payload).mail.bulk?.batchMax ?? 100
+export const getBatchMax = (payload: BasePayload): number =>
+  getMessagingOptions(payload).mail.bulk?.batchMax ?? 100
 
 /**
  * Sends one chunk of a mailing through the bulk mailer. A reserved recipient
@@ -299,7 +303,7 @@ export const deliverBatch = async (
   const { messages } = request
   if (messages.length === 0) return { accepted: [] }
 
-  const { bulk, sink } = messagingOptions(payload).mail
+  const { bulk, sink } = getMessagingOptions(payload).mail
   const batchMax = bulk?.batchMax ?? 100
 
   if (messages.length > batchMax) {
@@ -309,7 +313,7 @@ export const deliverBatch = async (
     }
   }
 
-  for (const message of messages) sinkMail(payload, message)
+  for (const message of messages) writeToMailSink(payload, message)
 
   const deliverable = messages.filter((message) => !isUndeliverable(message.to))
   const notSent = messages

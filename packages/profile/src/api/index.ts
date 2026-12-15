@@ -6,35 +6,35 @@
  *
  * @packageDocumentation
  */
-export { acceptTerms, dataExportUrl, saveAccount } from './account'
+export { acceptTerms, getDataExportUrl, saveAccount } from './account'
 export {
   cancelAccountDeletion,
   confirmAccountDeletion,
-  deletionImpact,
+  fetchDeletionImpact,
   requestAccountDeletion,
   type DeletionImpactRow,
   type StepUp,
 } from './deletion'
-export { documentsOf } from './documents'
+export { fetchUserDocuments } from './documents'
 export {
   cancelAddEmail,
   confirmAddEmail,
-  pendingEmailsOf,
-  previewAddEmail,
+  fetchPendingEmails,
+  fetchAddEmailPreview,
   promoteEmail,
   removeEmail,
   requestAddEmail,
   revertEmail,
 } from './emails'
-export { confirmMerge, requestOwnMerge, whichAddress } from './merge'
+export { confirmMerge, requestOwnMerge, requestWhichAddress } from './merge'
 export {
   answerInvitation,
   cancelInvitation,
   endRelationship,
   inviteRelative,
-  previewInvitation,
-  relatedPeopleOf,
+  fetchInvitationPreview,
+  fetchRelatedPeople,
   type InvitationPreview,
 } from './related'
 export { promotePhone, requestPhoneVerification, verifyPhone } from './phones'
-export { SignInAgain } from './sign-in-again'
+export { RecentSignInRequired } from './recent-sign-in-required'

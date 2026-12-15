@@ -5,14 +5,14 @@
  * @packageDocumentation
  */
 export {
-  ancestors,
-  neighbors,
-  readDownload,
-  readEntries,
-  readEntry,
-  readPublication,
-  readPublications,
-  readSeries,
-  readSeriesParts,
+  getAncestorEntries,
+  getNeighborEntries,
+  getDownload,
+  getEntries,
+  getEntry,
+  getPublication,
+  getPublications,
+  getSeries,
+  getSeriesParts,
 } from './read'
-export { addressBookLinks } from './links'
+export { resolvePublicationLinks } from './resolve-publication-links'

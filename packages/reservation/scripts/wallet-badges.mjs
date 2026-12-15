@@ -2,7 +2,7 @@
 // official "Add to" packs: the badge each wallet allows for a link to it,
 // in each language the module speaks that the pack draws, as SVG strings
 // with their size. A language without its own badge is given English's
-// (`walletBadge`). Run it when either maker publishes new art:
+// (`getWalletBadge`). Run it when either maker publishes new art:
 //
 //   node scripts/wallet-badges.mjs <folder holding the two zips>
 //

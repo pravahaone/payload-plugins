@@ -50,22 +50,25 @@ vi.mock('../src/server/lodging', () => ({
 
 vi.mock('../src/server/reminder', () => ({ queueReminder: async () => {} }))
 
-vi.mock('../src/jobs/follow-zone', async (importOriginal) => {
+vi.mock('../src/jobs/sync-event-timezones-task', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../src/jobs/follow-zone')>()
+    await importOriginal<
+      typeof import('../src/jobs/sync-event-timezones-task')
+    >()
   return {
     ...actual,
-    followEvent: (event: never, req: PayloadRequest) =>
+    syncRegistrationSessions: (event: never, req: PayloadRequest) =>
       followEventStub.run ? followEventStub.run(event, req) : undefined,
   }
 })
 
 const { promoteWaitlist } = await import('../src/hooks/promote-waitlist')
-const { linkedStayFollows } = await import('../src/hooks/linked-stay-follows')
-const { followSessionTimes } = await import('../src/hooks/follow-session-times')
-const { followEvent } = await vi.importActual<
-  typeof import('../src/jobs/follow-zone')
->('../src/jobs/follow-zone')
+const { syncLinkedStay } = await import('../src/hooks/sync-linked-stay')
+const { syncRegistrationTimes } =
+  await import('../src/hooks/sync-registration-times')
+const { syncRegistrationSessions } = await vi.importActual<
+  typeof import('../src/jobs/sync-event-timezones-task')
+>('../src/jobs/sync-event-timezones-task')
 
 const session = { id: 's1', endTime: '2027-01-01T12:00:00.000Z' }
 
@@ -137,7 +140,7 @@ describe('a nested write run by a hook', () => {
         previousDoc: { status: 'confirmed' },
       }),
     )
-    // `notifyStaffOfCancellation` is handed `req.context` as it is then.
+    // `sendStaffCancellationNotice` is handed `req.context` as it is then.
     expect(req.context.promotedOnCancellation).toBe(2)
     expect(req.context.outer).toBe(true)
     expect(req.context.inner).toBeUndefined()
@@ -145,7 +148,7 @@ describe('a nested write run by a hook', () => {
 
   it('keeps its context from the registration when it cancels the linked stay', async () => {
     const { context, req } = outerRequest()
-    await linkedStayFollows(
+    await syncLinkedStay(
       hookArgs(req, {
         doc: { status: 'cancelled' },
         operation: 'update',
@@ -157,7 +160,7 @@ describe('a nested write run by a hook', () => {
 
   it('keeps its context from the registration when it books the linked stay', async () => {
     const { context, req } = outerRequest()
-    const doc = await linkedStayFollows(
+    const doc = await syncLinkedStay(
       hookArgs(req, {
         doc: {
           event: 1,
@@ -174,7 +177,7 @@ describe('a nested write run by a hook', () => {
 
   it('keeps its context from the registration when it copies the party to the stay', async () => {
     const { context, req } = outerRequest()
-    await linkedStayFollows(
+    await syncLinkedStay(
       hookArgs(req, {
         doc: { party: [{ name: 'A' }], reservation: 5, status: 'confirmed' },
         operation: 'update',
@@ -187,7 +190,7 @@ describe('a nested write run by a hook', () => {
   it('keeps its context from the event when its registrations follow new times', async () => {
     const { context, req } = outerRequest()
     followEventStub.run = (_event, inner) => nestedWrite(inner)
-    await followSessionTimes(
+    await syncRegistrationTimes(
       hookArgs(req, {
         doc: { _status: 'published', cancelled: false },
         operation: 'update',
@@ -198,7 +201,7 @@ describe('a nested write run by a hook', () => {
 
   it('keeps its context from the event when a moved registration’s stay follows', async () => {
     const { context, req } = outerRequest()
-    await followEvent(
+    await syncRegistrationSessions(
       {
         id: 1,
         sessions: [{ ...session, startTime: '2027-01-01T10:00:00.000Z' }],

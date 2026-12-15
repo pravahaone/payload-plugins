@@ -9,76 +9,83 @@ import {
 } from 'payload'
 
 import { metaTab } from '@pravahaone/payload-fields/seo'
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
   isPublished,
   revalidateAddressed,
   revalidateEveryLocale,
-  sideEffectsDisabled,
+  hasSideEffectsDisabled,
 } from '@pravahaone/shared/payload'
 
 import {
-  canPages,
-  canRecords,
-  draftsOrPublished,
+  canManagePages,
+  canManageRecords,
+  canReadContent,
   hasAnyPermission,
-  publishGated,
+  createPublishingAccess,
 } from '../../access'
-import { setWhenPublished } from '../../fields/published-at'
+import { setPublishedAt } from '../../fields/set-published-at'
 import { hero } from '../../heros/config'
-import { HOME_SLUG, pagePath } from '../../lib/page-path'
+import { HOME_SLUG, buildPagePath } from '../../lib/build-page-path'
 import { generatePreviewPath } from '../../lib/preview-path'
 import { SITEMAP_TAG } from '../../lib/sitemap-tag'
-import { contentOptions } from '../../options'
-import { reservedPathOwnerOf } from '../../paths'
-import { followMoves } from '../../redirects/follow-moves'
-import { slugOf, type ContentSlugs } from '../../slugs'
+import { getContentOptions } from '../../options'
+import { getPathOwner } from '../../paths'
+import { createMoveRedirectHooks } from '../../redirects/create-move-redirect-hooks'
+import { getSlug, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 import {
-  deriveSlug,
-  refuseWhileItHasChildren,
-  repathChildren,
-  storePath,
+  setSlugFromTitle,
+  assertNoChildren,
+  syncChildPaths,
+  saveTreePath,
   type Moved,
 } from '../../tree/path'
 import type { Page } from '../../types'
 
-/** A published page's address in every language, and the sitemap, purged after a change or a delete. */
+/**
+ * The page's cache hooks: purge a published page's path in every locale,
+ * and the sitemap, after a change or a delete.
+ */
 const revalidatePage = revalidateAddressed<Page>({
-  pathOf: pagePath,
-  revalidate: (req) => contentOptions(req.payload).revalidate,
+  pathOf: buildPagePath,
+  revalidate: (req) => getContentOptions(req.payload).revalidate,
   tags: [SITEMAP_TAG],
 })
 
 /**
- * A page whose ancestor moved answers at a new address without being saved:
- * the address it left and the one it took are purged in every language, and
- * the sitemap. Harmless for a page that is not published, whose addresses
- * were never cached.
+ * Purges a page whose ancestor moved, which has a new path without being
+ * saved: the path it left and the one it took, in every locale, and the
+ * sitemap. Harmless for a page that is not published, whose paths were
+ * never cached.
  */
 const revalidateMovedPage = (
   { path, previousPath }: Moved,
   req: PayloadRequest,
 ): void => {
-  const { revalidate } = contentOptions(req.payload)
-  if (sideEffectsDisabled(req.context, 'disableRevalidate') || !revalidate)
+  const { revalidate } = getContentOptions(req.payload)
+  if (hasSideEffectsDisabled(req.context, 'disableRevalidate') || !revalidate)
     return
   if (previousPath)
-    revalidateEveryLocale(revalidate, req, pagePath({ path: previousPath }))
-  revalidateEveryLocale(revalidate, req, pagePath({ path }))
+    revalidateEveryLocale(
+      revalidate,
+      req,
+      buildPagePath({ path: previousPath }),
+    )
+  revalidateEveryLocale(revalidate, req, buildPagePath({ path }))
   revalidate.tag(SITEMAP_TAG)
 }
 
 /**
- * The home page is served at the site's root by its slug, so nothing can
- * hang beneath it: a child's address would begin `/home/`.
+ * Refuses a page under the home page, which is served at the root by its
+ * slug: a child's path would begin `/home/`.
  */
-const homeTakesNoChildren: CollectionBeforeValidateHook<Page> = async ({
+const assertParentNotHome: CollectionBeforeValidateHook<Page> = async ({
   collection,
   data,
   req,
 }) => {
-  const parentId = idOf(data?.parent)
+  const parentId = getId(data?.parent)
   if (!parentId) return data
   const parent = await req.payload.findByID({
     collection: collection.slug as 'pages',
@@ -114,7 +121,7 @@ const publishedBeneath = async (
   id: number | string,
   req: PayloadRequest,
 ): Promise<boolean> => {
-  // The adapter, in every language, as `repathChildren` reads the children
+  // The adapter, in every language, as `syncChildPaths` reads the children
   // it carries: one without a slug stays where it is, with what is beneath.
   const { docs } = await req.payload.db.find({
     collection,
@@ -146,7 +153,7 @@ const publishedBeneath = async (
  * beneath is published, since it gives those pages new paths. A write with
  * `overrideAccess` is not checked.
  */
-const keepPublishedBeneath =
+const assertCanChangePath =
   (collection: CollectionSlug): FieldHook<Page> =>
   async ({ data, operation, originalDoc, overrideAccess, req, value }) => {
     if (
@@ -167,7 +174,7 @@ const keepPublishedBeneath =
             message:
               'A page beneath this one is published, and its address would change. Renaming or moving this page is for whoever publishes.',
             path:
-              idOf(data?.parent) === idOf(originalDoc.parent)
+              getId(data?.parent) === getId(originalDoc.parent)
                 ? 'slug'
                 : 'parent',
           },
@@ -182,11 +189,11 @@ export type PagesOptions = {
   /** The blocks a page's layout offers: the `page` set. */
   blocks: BlockSlug[]
   /** The slugs the collection answers to and reaches for. */
-  slugs: ContentSlugs
+  slugMap: ContentSlugMap
 }
 
 /** Returns the path a preview opens: the stored path, else the slug. */
-const addressOf = (data: unknown): string => {
+const getDocumentPath = (data: unknown): string => {
   const { path, slug } = (data ?? {}) as { path?: unknown; slug?: unknown }
   return typeof path === 'string' && path
     ? path
@@ -195,14 +202,14 @@ const addressOf = (data: unknown): string => {
       : ''
 }
 
-const pagesConfig = ({
+const createTypedPagesCollection = ({
   blocks,
-  slugs,
+  slugMap: slugs,
 }: PagesOptions): CollectionConfig<'pages'> => {
-  const slug = slugOf(slugs, 'pages')
+  const slug = getSlug(slugs, 'pages')
   // The redirects a moved or renamed page leaves behind.
-  const pageMoves = followMoves({
-    address: (path) => pagePath({ path }) || '/',
+  const pageMoves = createMoveRedirectHooks({
+    address: (path) => buildPagePath({ path }) || '/',
     collection: slug,
   })
   return {
@@ -221,12 +228,12 @@ const pagesConfig = ({
       // Pages are the website's structure, so `managePages` only, never an
       // author. Publishing a page, and changing or removing a published one,
       // is `publishContent`'s.
-      ...publishGated(canPages),
-      read: draftsOrPublished,
+      ...createPublishingAccess(canManagePages),
+      read: canReadContent,
       // Payload gives versions `read`'s rule when none is set, and an old
       // published version keeps text since removed: they are for whoever
       // reads drafts.
-      readVersions: canRecords,
+      readVersions: canManageRecords,
     },
     // What a relationship to a page populates by default, typed by the slug
     // generic, `CollectionConfig<'pages'>`.
@@ -240,7 +247,7 @@ const pagesConfig = ({
       livePreview: {
         url: ({ data, locale, req }) =>
           generatePreviewPath({
-            slug: addressOf(data),
+            slug: getDocumentPath(data),
             collection: slug,
             locale: locale.code,
             req,
@@ -248,7 +255,7 @@ const pagesConfig = ({
       },
       preview: (data, { locale, req }) =>
         generatePreviewPath({
-          slug: addressOf(data),
+          slug: getDocumentPath(data),
           collection: slug,
           locale,
           req,
@@ -283,7 +290,7 @@ const pagesConfig = ({
             ],
             label: tr('content:tabs.content'),
           },
-          metaTab({ media: slugOf(slugs, 'media') }),
+          metaTab({ media: getSlug(slugs, 'media') }),
         ],
       },
       {
@@ -292,12 +299,12 @@ const pagesConfig = ({
         admin: {
           position: 'sidebar',
         },
-        hooks: { beforeChange: [setWhenPublished] },
+        hooks: { beforeChange: [setPublishedAt] },
       },
       /*
-      A text field, not Payload's `slug` field: that field keeps its value unique across the whole collection, and a page's
-      slug is unique among its siblings only, so every location may have a
-      `history`. `deriveSlug` fills it from the title.
+      A text field, not Payload's `slug` field, which is unique across the
+      whole collection: a page's slug is unique among its siblings only.
+      `setSlugFromTitle` fills it from the title.
     */
       {
         name: 'slug',
@@ -317,15 +324,15 @@ const pagesConfig = ({
           position: 'sidebar',
           readOnly: true,
         },
-        // After `storePath`, which sets the path this compares.
-        hooks: { beforeChange: [keepPublishedBeneath(slug)] },
+        // After `saveTreePath`, which sets the path this compares.
+        hooks: { beforeChange: [assertCanChangePath(slug)] },
         index: true,
         unique: true,
       },
     ],
     hooks: {
       afterChange: [
-        repathChildren({
+        syncChildPaths({
           collection: slug,
           onMoved: async (moved, req) => {
             revalidateMovedPage(moved, req)
@@ -340,10 +347,10 @@ const pagesConfig = ({
       beforeChange: [
         // A page cannot take a path a plugin serves (`reservedPathOwner`), at
         // any depth: `/store/checkout` cannot be built out of two pages.
-        storePath({
+        saveTreePath({
           collection: slug,
           reject: (path, req) => {
-            const owner = reservedPathOwnerOf(req.payload, path)
+            const owner = getPathOwner(req.payload, path)
             return owner
               ? `"/${path}" is reserved by the ${owner} module and cannot be a page’s address.`
               : undefined
@@ -351,12 +358,12 @@ const pagesConfig = ({
           taken:
             'Another page under the same parent already has this slug. Two pages cannot share an address.',
         }),
-        // After `storePath`, which is what sets the path this reads.
+        // After `saveTreePath`, which is what sets the path this reads.
         pageMoves.beforeChange,
         revalidatePage.beforeChange,
       ],
-      beforeValidate: [deriveSlug, homeTakesNoChildren],
-      beforeDelete: [refuseWhileItHasChildren(slug), pageMoves.beforeDelete],
+      beforeValidate: [setSlugFromTitle, assertParentNotHome],
+      beforeDelete: [assertNoChildren(slug), pageMoves.beforeDelete],
       afterDelete: [revalidatePage.afterDelete],
     },
     versions: {
@@ -375,5 +382,7 @@ const pagesConfig = ({
 // signature `CollectionConfig`'s `defaultPopulate` expects, so the
 // slug-typed config is widened once, here, for `collections: [...]`.
 
-export const pages = (options: PagesOptions): CollectionConfig =>
-  pagesConfig(options) as unknown as CollectionConfig
+export const createPagesCollection = (
+  options: PagesOptions,
+): CollectionConfig =>
+  createTypedPagesCollection(options) as unknown as CollectionConfig

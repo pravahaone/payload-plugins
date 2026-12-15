@@ -12,22 +12,24 @@ export const FULFILLMENT_STATUSES = [
 export type FulfillmentStatus = (typeof FULFILLMENT_STATUSES)[number]
 
 /** Returns whether the goods have left the store: shipped, or collected. */
-export const handedOver = (status: null | string | undefined): boolean =>
+export const isHandedOver = (status: null | string | undefined): boolean =>
   status === 'shipped' || status === 'collected'
 
-/** An address a shipment goes to as the checkout gives it, without saving it: a guest's. */
+/**
+ * An address a shipment goes to, in the order's address fields' names
+ * (`addressFields()` of the fields plugin, with `recipient`): one given at
+ * checkout, or one of the customer's saved addresses as the order keeps it.
+ */
 export type ShippingAddressInput = {
-  addressLine1: string
-  addressLine2?: null | string
-  city: string
-  company?: null | string
   country: string
-  firstName: string
-  lastName?: null | string
-  phone?: null | string
+  dependentLocality?: null | string
+  extendedAddress?: null | string
+  locality?: null | string
+  organization?: null | string
   postalCode?: null | string
-  state?: null | string
-  title?: null | string
+  recipient: string
+  region?: null | string
+  streetAddress: string
 }
 
 /**

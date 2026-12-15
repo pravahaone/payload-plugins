@@ -79,9 +79,9 @@ keeps who confirmed, when, and the sentence (`review.consentWording`).
 
 ### Show albums
 
-`readAlbums`, `readAlbum` and `albumAwaitsSignIn` in `./server` read
+`getAlbums`, `getAlbum` and `isAlbumBehindSignIn` in `./server` read
 albums for a page. Render them per request, with the reader's session.
-`readAlbum` reads the first `limit` photos, `ALBUM_PAGE_SIZE` (100) by
+`getAlbum` reads the first `limit` photos, `ALBUM_PAGE_SIZE` (100) by
 default, and `totalPhotos` says how many the reader may see in all. For a
 signed-out reader, `morePhotosSignedIn` says whether there are photos that
 signing in would show: `member` photos, not those of an audience.

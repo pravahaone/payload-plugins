@@ -14,10 +14,10 @@ under a key derived from Payload's `secret`, so a code cannot be forged.
 shows a six-character `checkInCode`, unique within the event, for staff to
 type when the QR code cannot be scanned.
 
-- The QR code holds `scanPath(code)`, with no locale, so the phone that
+- The QR code holds `buildScanPath(code)`, with no locale, so the phone that
   scans it opens the page in its own language.
-- The emailed link is `ticketLinkPath(locale, code, key)`. Its key (`?k=`)
-  opens that one ticket without signing in. `ticketLinkKey` makes the key
+- The emailed link is `buildTicketLinkPath(locale, code, key)`. Its key (`?k=`)
+  opens that one ticket without signing in. `computeTicketLinkKey` makes the key
   and `verifyTicketLinkKey` checks it.
 - `GET /api/registrations/ticket/:code/qr` serves the QR code as a PNG.
 
@@ -83,7 +83,7 @@ Apple's WWDR G4 intermediate certificate ships with the plugin
 | `GET /api/registrations/wallet/badge/:wallet`       | Each wallet's "Add to" badge                                     |
 
 The two pass endpoints admit the ticket link's key, the owner or staff,
-and only while the registration holds a place. `walletLinks` from `/server`
+and only while the registration holds a place. `buildWalletLinks` from `/server`
 gives a page the links. A saved pass does not change after the booking
 does, so check-in refuses a cancelled ticket whatever the phone shows. The
 badges are Apple's and Google's artwork, used under their guidelines and
@@ -92,11 +92,11 @@ not under the package's license.
 ## Check people in
 
 Check-in is a page on your site for the staff who work it.
-`checkInEventsOf(req)` from `/server` lists the events the reader can check
-people in at. `checkInOf(req, { code, key, view })` returns what a code
+`getCheckInEvents(req)` from `/server` lists the events the reader can check
+people in at. `getCheckIn(req, { code, key, view })` returns what a code
 opens: an event's list, a registration's check-in screen or its ticket.
-Each returns `NotFound` to someone who may not see it. `checkInPath`,
-`eventCheckInPath` and `ticketPath` from `/lib` build the paths.
+Each returns `NotFound` to someone who may not see it. `buildCheckInPath`,
+`buildEventCheckInPath` and `buildTicketPath` from `/lib` build the paths.
 
 Staff check guests in at an event when `checkInGuestsAt` holds at its
 location, narrowed to the event's `checkInStaff` if it names anyone. The
@@ -105,7 +105,7 @@ in.
 
 | Endpoint                                            | What it does                                                                                             |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `GET /api/registrations/ticket/:code/check-in`      | Returns a registration as check-in sees it. `ticketCodeFromScan` from `/lib` reads a code from a scanner |
+| `GET /api/registrations/ticket/:code/check-in`      | Returns a registration as check-in sees it. `parseScannedTicketCode` from `/lib` reads a code from a scanner |
 | `POST /api/registrations/:id/check-in`              | Adds a `checkIns` row per person and session, with the staff member and the time                         |
 | `DELETE /api/registrations/:id/check-in/:checkInId` | Undoes one check-in                                                                                      |
 | `POST /api/registrations/:id/check-in-payment`      | Records a payment: an amount in the smallest unit, a `method` and a `reference`                          |

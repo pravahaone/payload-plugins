@@ -9,7 +9,7 @@ import { CARTS_SLUG } from '../slugs'
  * opened it. Read with `overrideAccess`, since the secret is hidden from every
  * read.
  */
-export const findOpenCart = async (
+export const getOpenCartId = async (
   req: PayloadRequest,
   { cartId, secret }: { cartId?: unknown; secret?: unknown },
 ): Promise<string | undefined> => {
@@ -46,7 +46,7 @@ export const findOpenCart = async (
 }
 
 /** Returns whether `secret` opens guest cart `cartId`, open or purchased. */
-export const holdsCart = async (
+export const isGuestCartSecret = async (
   req: PayloadRequest,
   cartId: unknown,
   secret: unknown,

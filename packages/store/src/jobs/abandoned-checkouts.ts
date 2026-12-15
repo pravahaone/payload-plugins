@@ -1,8 +1,8 @@
 import type { PayloadRequest, TaskConfig } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { storeOptions } from '../options'
+import { getStoreOptions } from '../options'
 import { CARTS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 
 /** The task that deletes the checkouts nobody finished. */
@@ -20,7 +20,7 @@ export const deleteAbandonedCheckouts = async (
   req: PayloadRequest,
   now: number = Date.now(),
 ): Promise<number> => {
-  const days = storeOptions(req.payload).retention.abandonedCheckoutDays
+  const days = getStoreOptions(req.payload).retention.abandonedCheckoutDays
   if (days === false) return 0
   const before = new Date(now - days * 86_400_000).toISOString()
   const { docs } = await req.payload.delete({
@@ -72,7 +72,7 @@ const deleteAbandonedCarts = async (
     select: { cart: true },
     where: { cart: { in: carts.map(({ id }) => id) } },
   })
-  const kept = new Set(named.map(({ cart }) => String(idOf(cart))))
+  const kept = new Set(named.map(({ cart }) => String(getId(cart))))
   const left = carts.filter(({ id }) => !kept.has(String(id)))
   if (left.length === 0) return 0
   const { docs } = await req.payload.delete({

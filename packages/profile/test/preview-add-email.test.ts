@@ -4,7 +4,7 @@ import { hashToken } from '@pravahaone/shared/payload'
 
 import { confirmAddEmailEndpoint } from '../src/users/endpoints/confirm-add-email'
 import { previewAddEmailEndpoint } from '../src/users/endpoints/preview-add-email'
-import { answerOf } from './answer'
+import { getAnswer } from './answer'
 
 // The stand-in Payload keeps no transaction and locks no row; that the
 // writes take one is the integration suite's to show.
@@ -68,9 +68,9 @@ const makeReq = ({
 }
 
 const preview = (req: unknown) =>
-  answerOf(previewAddEmailEndpoint.handler(req as never))
+  getAnswer(previewAddEmailEndpoint.handler(req as never))
 const confirm = (req: unknown) =>
-  answerOf(confirmAddEmailEndpoint.handler(req as never))
+  getAnswer(confirmAddEmailEndpoint.handler(req as never))
 
 describe('POST /api/users/preview-add-email', () => {
   it('shows the account that asked by its masked address alone, and changes nothing', async () => {

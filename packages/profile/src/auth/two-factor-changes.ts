@@ -9,17 +9,17 @@ import type { BasePayload, Payload } from 'payload'
 
 import {
   checkSecondStepCode,
-  failStepUp,
-  passStepUp,
-  stepUpLocked,
+  countStepUpFailure,
+  clearStepUpFailures,
+  getStepUpLockError,
   type CodeRefusal,
 } from '../account/step-up'
 import type { AuthEmailKind } from '../email/auth-email'
-import { emailLocaleFor } from '../email/context'
-import { profileOptions } from '../options'
+import { resolveEmailLocale } from '../email/email-locale'
+import { getProfileOptions } from '../options'
 import { sendAuthMessage } from './auth-mail'
-import { authOf } from './instance'
-import { hasStrongSecondStep } from './second-step'
+import { getAuth } from './instance'
+import { getStrongSecondSteps } from './second-step'
 
 const CODE_NEEDED = 'TWO_FACTOR_CODE_NEEDED'
 
@@ -43,7 +43,7 @@ export const forgetTrustedBrowsers = async (
  * nothing. The button leads to `path` in the app, in the reader's language:
  * the password reset by default.
  */
-export const mailEveryAddress = async (
+export const sendAuthEmailToEveryAddress = async (
   payload: BasePayload,
   userId: number | string,
   kind: AuthEmailKind,
@@ -87,7 +87,9 @@ export const mailEveryAddress = async (
       (address): address is string => Boolean(address),
     ),
   )
-  const locale = emailLocaleFor(payload, { preferred: user.preferredLocale })
+  const locale = resolveEmailLocale(payload, {
+    preferred: user.preferredLocale,
+  })
   for (const email of addresses) {
     await sendAuthMessage(payload, {
       email,
@@ -125,16 +127,16 @@ const codeRefusal = (refused: CodeRefusal) =>
  * off, or replacing the app when `twoFactor.mode` is `'mandatory'`, needs.
  * Wrong answers count toward the step-up lock.
  */
-const checkCurrentCode = async (
+const assertPasswordAndCode = async (
   payload: Payload,
   ctx: { body?: Record<string, unknown>; headers?: Headers },
   userId: string,
 ): Promise<void> => {
   // Before the password, so a locked account cannot test passwords.
-  if (await stepUpLocked(payload, userId)) throw locked()
+  if (await getStepUpLockError(payload, userId)) throw locked()
 
   const headers = ctx.headers ?? new Headers()
-  const auth = authOf(payload)
+  const auth = getAuth(payload)
   const { internalAdapter } = await auth.$context
   const password =
     typeof ctx.body?.password === 'string' ? ctx.body.password : ''
@@ -146,12 +148,12 @@ const checkCurrentCode = async (
         () => false,
       )
     if (!right) {
-      if (await failStepUp(payload, userId)) throw locked()
+      if (await countStepUpFailure(payload, userId)) throw locked()
       throw refusal('INVALID_PASSWORD', 'BAD_REQUEST')
     }
     // The lock again, as Payload's login reads it after a right password:
     // wrong ones sent at once may have locked it while this one was checked.
-    if (await stepUpLocked(payload, userId)) throw locked()
+    if (await getStepUpLockError(payload, userId)) throw locked()
   }
 
   const refused = await checkSecondStepCode(payload, userId, {
@@ -159,7 +161,7 @@ const checkCurrentCode = async (
     headers,
   })
   if (refused) throw codeRefusal(refused)
-  await passStepUp(payload, userId)
+  await clearStepUpFailures(payload, userId)
 }
 
 /** Returns whether the route answered as it does when it succeeds. */
@@ -194,7 +196,11 @@ export const twoFactorChangesPlugin = (
           const session = await getSessionFromCtx(ctx)
           // No session: the route refuses it itself.
           if (!session) return
-          await checkCurrentCode(getPayload() as Payload, ctx, session.user.id)
+          await assertPasswordAndCode(
+            getPayload() as Payload,
+            ctx,
+            session.user.id,
+          )
         }),
       },
       {
@@ -205,14 +211,14 @@ export const twoFactorChangesPlugin = (
         matcher: (ctx) => ctx.path === '/two-factor/enable',
         handler: createAuthMiddleware(async (ctx) => {
           const payload = getPayload() as Payload
-          if (profileOptions(payload).twoFactor.mode !== 'mandatory') return
+          if (getProfileOptions(payload).twoFactor.mode !== 'mandatory') return
           // Turning on the emailed code changes nothing while it is on.
           if (ctx.body?.method === 'otp') return
           const session = await getSessionFromCtx(ctx)
           if (!session) return
-          const { app } = await hasStrongSecondStep(payload, session.user.id)
+          const { app } = await getStrongSecondSteps(payload, session.user.id)
           if (!app) return
-          await checkCurrentCode(payload, ctx, session.user.id)
+          await assertPasswordAndCode(payload, ctx, session.user.id)
           await payload.db.updateMany({
             collection: 'twoFactors',
             data: { verified: false },
@@ -252,7 +258,7 @@ export const twoFactorChangesPlugin = (
           if (path === '/two-factor/disable') {
             await forgetTrustedBrowsers(payload, userId)
           }
-          await mailEveryAddress(
+          await sendAuthEmailToEveryAddress(
             payload,
             userId,
             path === '/two-factor/disable'

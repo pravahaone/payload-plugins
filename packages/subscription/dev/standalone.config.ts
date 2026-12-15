@@ -81,7 +81,7 @@ export default buildConfig({
       },
       collections: [{ slug: 'posts', tagsField: 'categories' }],
       replyTo: 'replies@standalone.test',
-      tags: CATEGORIES,
+      slugMap: { tags: CATEGORIES },
       // A Svix secret is base64 after its prefix, as Resend issues one.
       webhook: { secret: 'whsec_cml2ZXJzaWRlIHN0YW5kYWxvbmUga2V5' },
     }),

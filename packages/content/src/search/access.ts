@@ -1,6 +1,6 @@
 import type { Access } from 'payload'
 
-import { searchAccessPassedBy } from './registry'
+import { getPassedSearchAccessValues } from './registry'
 
 /**
  * Grants read access to the search index. A row carries its source's
@@ -11,9 +11,9 @@ import { searchAccessPassedBy } from './registry'
  * The searches run as an anonymous reader; this rule keeps that true
  * whoever queries the index.
  */
-export const readsSearchIndex: Access = ({ req }) => ({
+export const canReadSearchIndex: Access = ({ req }) => ({
   or: [
     { access: { exists: false } },
-    { access: { in: ['public', ...searchAccessPassedBy(req)] } },
+    { access: { in: ['public', ...getPassedSearchAccessValues(req)] } },
   ],
 })

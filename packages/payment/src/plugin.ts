@@ -4,25 +4,25 @@ import { fieldAffectsData } from 'payload/shared'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
-  requireCollections,
-  requirePermissions,
-  staffOnlyAuthorship,
+  assertCollectionsPresent,
+  assertPermissionsGiven,
+  restrictAuthorshipToStaff,
   warnWithoutTransactions,
-  withOverride,
+  applyCollectionOverride,
 } from '@pravahaone/shared/payload'
 
 import { importBankCsvCommand } from './cli/import-bank-csv'
-import { readBankFeedCommand } from './cli/read-bank-feed'
-import { queueBankFeedRead, readBankFeedTask } from './feed/bank-feed'
+import { importBankFeedCommand } from './cli/import-bank-feed'
+import { queueBankFeedRead, importBankFeedTask } from './feed/bank-feed'
 import { stripeCustomerField } from './fields/stripe-customer'
+import { createIncomingPaymentsCollection } from './inbox/create-incoming-payments-collection'
+import { createPayerPairingsCollection } from './inbox/create-payer-pairings-collection'
 import {
   deleteCustomerOfErased,
   deleteCustomerWithMember,
   deletePayerRecordsWithMember,
   erasePayerRecords,
 } from './inbox/erase-with-member'
-import { incomingPayments } from './inbox/incoming-payments'
-import { payerPairings } from './inbox/payer-pairings'
 import { paymentInstructionsEndpoint } from './instructions/read'
 import {
   paymentOptionsStore,
@@ -31,15 +31,15 @@ import {
   type ResolvedPaymentOptions,
 } from './options'
 import { REFUND_STRIPE_WEBHOOKS } from './refunds/webhooks'
-import { reportsStaff } from './reports/access'
+import { canReadReportsField } from './reports/access'
+import { createPaymentReportsCollection } from './reports/create-payment-reports-collection'
 import { deleteMemberReports } from './reports/delete-with-member'
 import { flagUnfoundReportsTask } from './reports/not-found'
-import { paymentReports } from './reports/payment-reports'
 import { settlePaidReportTask } from './reports/reports'
 import { PAYMENT_PERMISSIONS } from './roles'
 import {
   registerStripeWebhooks,
-  stripeWebhookEndpoint,
+  createStripeWebhookEndpoint,
 } from './stripe/webhooks'
 import { translations } from './translations'
 
@@ -71,29 +71,43 @@ declare module 'payload' {
 }
 
 /**
- * Payments as a plugin: the
- * card processor as an adapter the site configures, the account's one
- * processor customer on the site's auth collection, the webhook route every
- * module's handlers register on (one URL a site gives Stripe), the
- * payments inbox for money that arrives outside the processor,
- * the payments members report sending that way, and the ways to pay a site
- * lists in its `waysToPay` option, worded for a reader. Runs before the modules that charge
- * (`PLUGIN_ORDER.payments`), so what they extend is there when they run;
- * a module checks the plugin is there by its slug and refuses to boot
- * without it. It tells a platform nothing of itself.
+ * Adds payments to a Payload app: the card processor as an adapter the app
+ * configures, the account's one processor customer on the app's auth
+ * collection, one Stripe webhook route on which every plugin's handlers
+ * register, the payments inbox for money that arrives outside the
+ * processor, the payments members report sending that way, and the ways to
+ * pay the app lists in its `waysToPay` option, worded for a reader.
+ *
+ * Runs before the plugins that charge (`PLUGIN_ORDER.payments`), so what
+ * they extend is there when they run; such a plugin finds this one by its
+ * slug and throws at start-up without it.
+ *
+ * @example
+ * ```ts
+ * plugins: [
+ *   paymentPlugin({
+ *     access: {
+ *       managePaymentInstructions: ({ req }) => req.user?.role === 'admin',
+ *       reconcilePayments: ({ req }) => req.user?.role === 'admin',
+ *     },
+ *     processors: [stripeAdapter({ secretKey, webhookSecret })],
+ *     waysToPay: [{ method: 'zelle', handle: 'pay@example.org' }],
+ *   }),
+ * ]
+ * ```
  */
 export const paymentPlugin = definePlugin<PaymentOptions>({
   slug: PAYMENT_PLUGIN_SLUG,
   order: PLUGIN_ORDER.payments,
   plugin: async ({ config: payloadConfig, options }) => {
-    requirePermissions('payment', PAYMENT_PERMISSIONS, options.access)
+    assertPermissionsGiven('payment', PAYMENT_PERMISSIONS, options.access)
     const resolved = resolvePaymentOptions(
       options,
       payloadConfig.localization
         ? payloadConfig.localization.defaultLocale
         : 'en',
     )
-    // Disabled, it charges nothing and reads no bank: a module that asks
+    // Disabled, it charges nothing and reads no bank: a plugin that asks
     // finds no processor, and the inbox offers no import.
     const used: ResolvedPaymentOptions = options.disabled
       ? {
@@ -104,34 +118,34 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
       : resolved
     paymentOptionsStore.remember(payloadConfig, used)
     mergeTranslations(payloadConfig, translations)
-    requireCollections('payment', payloadConfig, used.slugs)
+    assertCollectionsPresent('payment', payloadConfig, used.slugMap)
 
     const own = [
-      await withOverride(
+      await applyCollectionOverride(
         'payment',
-        incomingPayments(used),
+        createIncomingPaymentsCollection(used),
         used.overrides.incomingPayments,
       ),
-      await withOverride(
+      await applyCollectionOverride(
         'payment',
-        payerPairings(used),
+        createPayerPairingsCollection(used),
         used.overrides.payerPairings,
       ),
       // A member reads their own reports: the stamps are staff's.
-      staffOnlyAuthorship(
-        await withOverride(
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'payment',
-          paymentReports(used),
+          createPaymentReportsCollection(used),
           used.overrides.paymentReports,
         ),
-        reportsStaff,
+        canReadReportsField,
       ),
     ]
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
       ...(options.disabled ? own.map(inert) : own),
     ]
-    const { users } = used.slugs
+    const { users } = used.slugMap
     if (!payloadConfig.collections.some(({ slug }) => slug === users)) {
       throw new Error(
         `payment: no collection with slug "${users}"; list the plugin that adds it before this one.`,
@@ -194,7 +208,7 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
         settlePaidReportTask,
         ...(feed
           ? [
-              readBankFeedTask(resolved.bank.schedule.read),
+              importBankFeedTask(resolved.bank.schedule.read),
               // Only a feed shows a payment soon enough to call a report's
               // number unfound.
               flagUnfoundReportsTask(resolved.bank.schedule.flagUnfound),
@@ -228,7 +242,7 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
       paymentInstructionsEndpoint,
       // The route is mounted only with an adapter: without one there is
       // nothing to verify a signature with, and no plugin can have charged.
-      ...(stripe ? [stripeWebhookEndpoint(stripe)] : []),
+      ...(stripe ? [createStripeWebhookEndpoint(stripe)] : []),
     ]
     // `cli: false` turns Payload's CLI off, which the commands must not undo.
     if (payloadConfig.cli !== false) {
@@ -237,7 +251,9 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
         ...cli,
         commands: {
           'payment:import-bank-csv': importBankCsvCommand,
-          ...(feed ? { 'payment:import-bank-feed': readBankFeedCommand } : {}),
+          ...(feed
+            ? { 'payment:import-bank-feed': importBankFeedCommand }
+            : {}),
           ...cli.commands,
         },
       }

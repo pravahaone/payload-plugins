@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import type { Field, SanitizedConfig } from 'payload'
 
-import { deriveSchema } from '../src/derive'
+import { buildTranslationSchema } from '../src/derive'
 
 const config = { blocks: [] } as unknown as SanitizedConfig
 
-describe('deriveSchema()', () => {
+describe('buildTranslationSchema()', () => {
   it('takes every localized text leaf and nothing that is not localized', () => {
     const fields: Field[] = [
       { name: 'title', type: 'text', localized: true },
@@ -14,7 +14,7 @@ describe('deriveSchema()', () => {
       { name: 'summary', type: 'textarea', localized: true },
       { name: 'count', type: 'number', localized: true },
     ]
-    expect(deriveSchema(fields, config)).toEqual({
+    expect(buildTranslationSchema(fields, config)).toEqual({
       summary: { kind: 'text' },
       title: { kind: 'text' },
     })
@@ -45,7 +45,7 @@ describe('deriveSchema()', () => {
         ],
       },
     ]
-    expect(deriveSchema(fields, config)).toEqual({
+    expect(buildTranslationSchema(fields, config)).toEqual({
       a: { kind: 'text' },
       b: { kind: 'text' },
       c: { kind: 'text' },
@@ -79,7 +79,7 @@ describe('deriveSchema()', () => {
         fields: [{ name: 'flag', type: 'checkbox' }],
       },
     ]
-    expect(deriveSchema(fields, config)).toEqual({
+    expect(buildTranslationSchema(fields, config)).toEqual({
       own: {
         kind: 'array',
         fields: { word: { kind: 'text' } },
@@ -99,7 +99,9 @@ describe('deriveSchema()', () => {
       },
       { name: 'tagline', type: 'text', localized: true },
     ]
-    expect(deriveSchema(fields, config)).toEqual({ tagline: { kind: 'text' } })
+    expect(buildTranslationSchema(fields, config)).toEqual({
+      tagline: { kind: 'text' },
+    })
   })
 
   it('reads a blocks field by block, a block named by slug from the config', () => {
@@ -125,7 +127,7 @@ describe('deriveSchema()', () => {
         ],
       },
     ]
-    expect(deriveSchema(fields, withBlocks)).toEqual({
+    expect(buildTranslationSchema(fields, withBlocks)).toEqual({
       layout: {
         kind: 'blocks',
         blocks: {

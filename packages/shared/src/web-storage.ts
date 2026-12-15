@@ -1,7 +1,7 @@
 /** Which web storage to use: `localStorage` or `sessionStorage`. */
 export type StorageKind = 'local' | 'session'
 
-const storageOf = (kind: StorageKind): Storage =>
+const getStorage = (kind: StorageKind): Storage =>
   kind === 'local' ? window.localStorage : window.sessionStorage
 
 /**
@@ -12,7 +12,7 @@ const storageOf = (kind: StorageKind): Storage =>
  */
 export const readStored = (kind: StorageKind, key: string): null | string => {
   try {
-    return storageOf(kind).getItem(key)
+    return getStorage(kind).getItem(key)
   } catch {
     return null
   }
@@ -29,8 +29,8 @@ export const writeStored = (
   value: null | string,
 ): void => {
   try {
-    if (value === null) storageOf(kind).removeItem(key)
-    else storageOf(kind).setItem(key, value)
+    if (value === null) getStorage(kind).removeItem(key)
+    else getStorage(kind).setItem(key, value)
   } catch {
     // Nothing is kept.
   }

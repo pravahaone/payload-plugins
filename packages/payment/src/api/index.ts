@@ -4,10 +4,10 @@
  * the processor. The hooks of the `client/react` entry are built on them.
  * @packageDocumentation
  */
-export { paymentInstructions } from './instructions'
+export { fetchPaymentInstructions } from './instructions'
 export {
-  openPaymentReports,
-  paymentReport,
+  fetchOpenPaymentReports,
+  fetchPaymentReport,
   REPORT_METHODS,
   reportPayment,
   withdrawPaymentReport,

@@ -1,18 +1,18 @@
 import type { Field } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { updateUsersFieldLevel, readUsersFieldLevel } from '../access'
+import { canUpdateUsersField, canReadUsersField } from '../access'
 import { tr } from '../translations/labels'
 
 /**
- * Relationships between different people (spouse, sibling, parent), read by
- * staff. A member reads and ends their own rows of the member's types
- * through `relatedPeopleEndpoint` and `endRelationshipEndpoint`, never the
- * note. An association grants nothing: no shared
- * view, no sign-in, no role, and no access rule reads it. A type
- * may repeat, and there is no `self`. `mirrorRelationshipInverse` keeps the
- * inverse edge on the other person; the types follow schema.org/Person.
+ * Returns the `relationships` field: relationships between different people
+ * (spouse, sibling, parent), read by staff. A member reads and ends their own
+ * rows of the member's types through `relatedPeopleEndpoint` and
+ * `endRelationshipEndpoint`, never the note. A relationship grants nothing: no
+ * shared view, no sign-in, no role, and no access rule reads it. A type may
+ * repeat, and there is no `self`. `syncInverseRelationships` keeps the inverse
+ * edge on the other person; the types follow schema.org/Person.
  */
 export const relationshipsField = (): Field => ({
   name: 'relationships',
@@ -24,9 +24,9 @@ export const relationshipsField = (): Field => ({
   access: {
     // A member reading their own document never receives it; the member's
     // endpoints answer for it.
-    read: readUsersFieldLevel,
-    create: updateUsersFieldLevel,
-    update: updateUsersFieldLevel,
+    read: canReadUsersField,
+    create: canUpdateUsersField,
+    update: canUpdateUsersField,
   },
   admin: {
     description: tr('profile:relationshipsDescription'),
@@ -69,7 +69,7 @@ export const relationshipsField = (): Field => ({
       // people; not a record either of them holds.
       custom: { excludeFromRecordsRegistry: true },
       validate: (value: unknown, { id }: { id?: number | string }) => {
-        const relatedId = idOf(value)?.toString()
+        const relatedId = getId(value)?.toString()
         const ownId = id != null ? String(id) : undefined
         // `id` is unset on create; the mirror hook skips a self-edge too.
         if (relatedId && ownId && relatedId === ownId) {

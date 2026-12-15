@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Config } from 'payload'
 
-import { accessValuesPassedBeyondPublic } from '../src/collections/albums/access'
+import { getPassedAccessValues } from '../src/collections/albums/access'
 import { contentOptionsStore, resolveContentOptions } from '../src/options'
 
 /**
@@ -25,7 +25,7 @@ const buildRequest = (answer: unknown) => {
 
 describe("an album's wall", () => {
   it('is passed by an audience the app answers yes for', () => {
-    expect(accessValuesPassedBeyondPublic(buildRequest(true))).toEqual([
+    expect(getPassedAccessValues(buildRequest(true))).toEqual([
       'member',
       'audience:choir',
     ])
@@ -33,11 +33,11 @@ describe("an album's wall", () => {
 
   it('refuses an `inAudience` that answers anything but true or false', () => {
     expect(() =>
-      accessValuesPassedBeyondPublic(buildRequest(Promise.resolve(true))),
+      getPassedAccessValues(buildRequest(Promise.resolve(true))),
     ).toThrow(
       'content: `inAudience` (choir) must answer true or false at once, not a promise.',
     )
-    expect(() => accessValuesPassedBeyondPublic(buildRequest('yes'))).toThrow(
+    expect(() => getPassedAccessValues(buildRequest('yes'))).toThrow(
       'content: `inAudience` (choir) must answer true or false at once, not string.',
     )
   })

@@ -4,22 +4,22 @@ import {
   HONORIFIC_PREFIX_OPTIONS,
   HONORIFIC_SUFFIX_OPTIONS,
 } from '@pravahaone/payload-fields/name'
-import { refusalOf } from '@pravahaone/shared'
+import { getRefusal } from '@pravahaone/shared'
 
 import {
-  honorificPrefixOptionsOf,
-  honorificSuffixOptionsOf,
+  getHonorificPrefixOptions,
+  getHonorificSuffixOptions,
   resolveProfileOptions,
 } from '../src/options'
-import { guardStaffHonorific } from '../src/users/hooks/guard-staff-honorific'
+import { assertNoStaffOnlyHonorific } from '../src/users/hooks/assert-no-staff-only-honorific'
 import { configWith, payloadWith, testPermissions } from './options'
 
 describe('the titles and suffixes an app offers', () => {
   it('are the built-in ones where it gives none', () => {
-    expect(honorificPrefixOptionsOf(configWith())).toEqual(
+    expect(getHonorificPrefixOptions(configWith())).toEqual(
       HONORIFIC_PREFIX_OPTIONS,
     )
-    expect(honorificSuffixOptionsOf(configWith())).toEqual(
+    expect(getHonorificSuffixOptions(configWith())).toEqual(
       HONORIFIC_SUFFIX_OPTIONS,
     )
   })
@@ -32,28 +32,21 @@ describe('the titles and suffixes an app offers', () => {
       ],
       honorificSuffixes: [{ label: 'MD', value: 'md' }],
     })
-    expect(honorificPrefixOptionsOf(config).map(({ value }) => value)).toEqual([
-      'hon',
-      'sir',
-    ])
-    expect(honorificSuffixOptionsOf(config).map(({ value }) => value)).toEqual([
-      'md',
-    ])
+    expect(getHonorificPrefixOptions(config).map(({ value }) => value)).toEqual(
+      ['hon', 'sir'],
+    )
+    expect(getHonorificSuffixOptions(config).map(({ value }) => value)).toEqual(
+      ['md'],
+    )
   })
 
   it('keep the built-in ones the app spreads into its own', () => {
     const config = configWith({
       honorifics: [...HONORIFIC_PREFIX_OPTIONS, { label: 'Hon', value: 'hon' }],
     })
-    expect(honorificPrefixOptionsOf(config).map(({ value }) => value)).toEqual([
-      'mr',
-      'mrs',
-      'ms',
-      'dr',
-      'rev',
-      'prof',
-      'hon',
-    ])
+    expect(getHonorificPrefixOptions(config).map(({ value }) => value)).toEqual(
+      ['mr', 'mrs', 'ms', 'dr', 'rev', 'prof', 'hon'],
+    )
   })
 
   it('take a built-in code the app relabels, and refuse one given twice', () => {
@@ -136,7 +129,7 @@ describe('a title the app gives by staff alone', () => {
     { held, staff = false }: { held?: string; staff?: boolean } = {},
   ) =>
     (async () =>
-      guardStaffHonorific({
+      assertNoStaffOnlyHonorific({
         collection: {} as never,
         context: {},
         data: { honorificPrefix } as never,
@@ -152,7 +145,7 @@ describe('a title the app gives by staff alone', () => {
   it('is refused to a member, by a key the page words', async () => {
     await expect(write('chair')).rejects.toMatchObject({ status: 403 })
     const refused = await write('chair').catch((error: unknown) => error)
-    expect(refusalOf({ errors: [refused] })).toEqual({
+    expect(getRefusal({ errors: [refused] })).toEqual({
       key: 'profile.refusals.titleStaffOnly',
     })
   })

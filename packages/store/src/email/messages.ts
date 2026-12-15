@@ -1,5 +1,5 @@
 import {
-  withAppMessages,
+  mergeAppMessages,
   type AppMessages,
 } from '@pravahaone/payload-messaging/server'
 
@@ -19,8 +19,8 @@ const MESSAGES: Record<string, StoreEmailMessages> = {
  * falling back to English. Kept apart from the UI strings in
  * `../messages.ts`, which the browser bundle carries.
  */
-export const storeEmailMessages = (
+export const getStoreEmailMessages = (
   locale: string,
   app?: AppMessages,
 ): StoreEmailMessages =>
-  withAppMessages(MESSAGES, locale, app?.email?.[locale]?.store)
+  mergeAppMessages(MESSAGES, locale, app?.email?.[locale]?.store)

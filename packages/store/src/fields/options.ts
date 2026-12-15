@@ -70,18 +70,18 @@ const worded = <V extends string>(
   keys: Record<V, StoreTranslationKeys>,
 ): OptionObject[] => values.map((value) => ({ label: tr(keys[value]), value }))
 
-export const fulfillmentMethodOptions = (): OptionObject[] =>
+export const getFulfillmentMethodOptions = (): OptionObject[] =>
   worded(FULFILLMENT_METHODS, METHOD_KEYS)
-export const fulfillmentStatusOptions = (): Option[] =>
+export const getFulfillmentStatusOptions = (): Option[] =>
   worded(FULFILLMENT_STATUSES, FULFILLMENT_STATUS_KEYS)
-export const paymentStatusOptions = (): Option[] =>
+export const getPaymentStatusOptions = (): Option[] =>
   worded(PAYMENT_STATUSES, PAYMENT_STATUS_KEYS)
-export const identifierTypeOptions = (): Option[] =>
+export const getIdentifierTypeOptions = (): Option[] =>
   worded(
     IDENTIFIER_TYPE_OPTIONS.map((option) => option.value),
     IDENTIFIER_TYPE_KEYS,
   )
-export const scanCodeFormatOptions = (): Option[] =>
+export const getScanCodeFormatOptions = (): Option[] =>
   worded(SCAN_CODE_FORMATS, SCAN_CODE_FORMAT_KEYS)
-export const couponKindOptions = (): Option[] =>
+export const getCouponKindOptions = (): Option[] =>
   worded(COUPON_KINDS, COUPON_KIND_KEYS)

@@ -1,13 +1,13 @@
 import type { Field, FieldHook } from 'payload'
 
 import { tr } from '../translations/labels'
-import { scanCodeFormatOptions } from './options'
+import { getScanCodeFormatOptions } from './options'
 
 /**
  * Stores a cleared code as unset: a unique text column treats `''` as a value
  * that collides, where NULL never does, and most items have no code.
  */
-const emptyScanCodeToUndefined: FieldHook = ({ value }) =>
+const normalizeScanCode: FieldHook = ({ value }) =>
   value === '' ? undefined : value
 
 /**
@@ -31,14 +31,14 @@ export const scanCodeFields = (): Field[] => [
           description: tr('store:scanCode.valueDescription'),
         },
         hooks: {
-          beforeValidate: [emptyScanCodeToUndefined],
+          beforeValidate: [normalizeScanCode],
         },
       },
       {
         name: 'scanCodeFormat',
         type: 'select',
         defaultValue: 'qr',
-        options: scanCodeFormatOptions(),
+        options: getScanCodeFormatOptions(),
         admin: {
           width: '50%',
         },

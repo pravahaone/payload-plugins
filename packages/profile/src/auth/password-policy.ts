@@ -6,8 +6,8 @@ import type { BasePayload } from 'payload'
 
 import { COMMON_PASSWORDS } from './common-passwords'
 import type { AuthDeps } from './database-hooks'
-import { authErrorWording } from './error-language'
 import { hashPassword, needsRehash, verifyPassword } from './password-hash'
+import { createAuthErrorTranslator } from './resolve-error-language'
 
 /** The routes that set a password, and the body field each takes it in. */
 const SETS_PASSWORD: Readonly<Record<string, 'newPassword' | 'password'>> = {
@@ -31,7 +31,7 @@ export const PASSWORD_CHECK_TIMEOUT_MS = 5_000
  * to `failed` and refuses the password as `PASSWORD_CHECK_UNAVAILABLE`,
  * unless `breached` is `'bestEffort'`, which accepts it.
  */
-export const refusesPassword = async (
+export const getPasswordRefusalCode = async (
   password: string,
   breached: boolean | 'bestEffort',
   failed: (error: unknown) => void,
@@ -83,7 +83,7 @@ export const passwordPolicyPlugin = (
   deps: Pick<AuthDeps, 'getPayload' | 'options'>,
 ): BetterAuthPlugin => {
   const breached = deps.options.auth.breachedPasswords
-  const word = authErrorWording(deps)
+  const word = createAuthErrorTranslator(deps)
   return {
     id: 'pravaha-password-policy',
     hooks: {
@@ -96,13 +96,16 @@ export const passwordPolicyPlugin = (
               ctx.body as Record<string, unknown> | undefined
             )?.[field]
             if (typeof password !== 'string') return
-            const refusal = await refusesPassword(password, breached, (error) =>
-              ctx.context.logger.error(
-                breached === 'bestEffort'
-                  ? 'The breached-password check failed; the password was accepted'
-                  : 'The breached-password check failed; the password was refused',
-                error,
-              ),
+            const refusal = await getPasswordRefusalCode(
+              password,
+              breached,
+              (error) =>
+                ctx.context.logger.error(
+                  breached === 'bestEffort'
+                    ? 'The breached-password check failed; the password was accepted'
+                    : 'The breached-password check failed; the password was refused',
+                  error,
+                ),
             )
             if (!refusal) return
             // server-string: worded in the request's language, with its code

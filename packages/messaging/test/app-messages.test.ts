@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { emailMessages } from '../src/email'
+import { getEmailMessages } from '../src/email'
 import { resolveMessagingOptions } from '../src/options'
 
 describe("an app's own strings for mail", () => {
@@ -8,9 +8,9 @@ describe("an app's own strings for mail", () => {
     const app = {
       email: { es: { messaging: { footer: { ignore: 'Puede ignorarlo.' } } } },
     }
-    const strings = emailMessages('es', app)
+    const strings = getEmailMessages('es', app)
     expect(strings.footer.ignore).toBe('Puede ignorarlo.')
-    expect(strings.footer.notice).toBe(emailMessages('es').footer.notice)
+    expect(strings.footer.notice).toBe(getEmailMessages('es').footer.notice)
   })
 
   it('add a language the plugin does not ship, English where a key is missing', () => {
@@ -19,10 +19,10 @@ describe("an app's own strings for mail", () => {
         de: { messaging: { footer: { ignore: 'Sie können sie ignorieren.' } } },
       },
     }
-    const strings = emailMessages('de', app)
+    const strings = getEmailMessages('de', app)
     expect(strings.footer.ignore).toBe('Sie können sie ignorieren.')
-    expect(strings.footer.notice).toBe(emailMessages('en').footer.notice)
-    expect(emailMessages('de')).toEqual(emailMessages('en'))
+    expect(strings.footer.notice).toBe(getEmailMessages('en').footer.notice)
+    expect(getEmailMessages('de')).toEqual(getEmailMessages('en'))
   })
 
   it('reach a message through the resolved options', () => {

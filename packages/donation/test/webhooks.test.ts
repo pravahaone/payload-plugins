@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PayloadRequest } from 'payload'
 
-import { emailTheme } from '@pravahaone/payload-messaging/email'
+import { resolveEmailTheme } from '@pravahaone/payload-messaging/email'
 import { deliverEmail } from '@pravahaone/payload-messaging/server'
 import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
@@ -11,22 +11,22 @@ import {
   resolveDonationOptions,
   type DonationOptions,
 } from '../src/options'
-import { sendReceiptNow } from '../src/server/receipt-now'
+import { sendReceiptNow } from '../src/server/send-receipt-now'
 import { donationStripeWebhooks } from '../src/stripe/webhooks'
 
 vi.mock('@pravahaone/payload-messaging/server', async (original) => ({
   ...(await original<typeof import('@pravahaone/payload-messaging/server')>()),
   deliverEmail: vi.fn(),
-  siteEmailContext: async (_payload: unknown, locale: string) => ({
+  buildSiteEmailContext: async (_payload: unknown, locale: string) => ({
     site: {
       locale,
       name: 'Example Organization',
       url: 'https://site.example',
     },
-    theme: emailTheme(),
+    theme: resolveEmailTheme(),
   }),
 }))
-vi.mock('../src/server/receipt-now', () => ({ sendReceiptNow: vi.fn() }))
+vi.mock('../src/server/send-receipt-now', () => ({ sendReceiptNow: vi.fn() }))
 
 type Row = { collection: string; data: Record<string, unknown> }
 type Query = {
@@ -92,7 +92,7 @@ const requestOver = (
 const BEGAN = Date.UTC(2026, 11, 29, 20) / 1000
 const CLEARED = Date.UTC(2027, 0, 4, 15) / 1000
 
-/** A guest's one-time gift of $500 by bank debit, as its checkout session. */
+/** A guest's one-time donation of $500 by bank debit, as its checkout session. */
 const session = (payment_status: 'paid' | 'unpaid') => ({
   amount_total: 50_000,
   created: BEGAN,
@@ -107,7 +107,7 @@ const session = (payment_status: 'paid' | 'unpaid') => ({
 
 describe('the donation webhooks', () => {
   let rows: Row[]
-  const dataOf = (collection: string) =>
+  const getData = (collection: string) =>
     rows.filter((row) => row.collection === collection).map((row) => row.data)
 
   beforeEach(() => {
@@ -115,7 +115,7 @@ describe('the donation webhooks', () => {
     vi.mocked(deliverEmail).mockReset()
   })
 
-  it('date a gift when its charge was made, not when its event arrives', async () => {
+  it('date a donation when its charge was made, not when its event arrives', async () => {
     const stripe = {
       paymentIntents: {
         retrieve: async () => ({
@@ -132,12 +132,12 @@ describe('the donation webhooks', () => {
       req: requestOver(rows),
       stripe,
     } as never)
-    expect(dataOf('donations')).toMatchObject([
+    expect(getData('donations')).toMatchObject([
       { amount: 50_000, donatedAt: new Date(BEGAN * 1000).toISOString() },
     ])
   })
 
-  it('record and receipt a gift in rupees on a site that takes them', async () => {
+  it('record and receipt a donation in rupees on a site that takes them', async () => {
     const stripe = {
       paymentIntents: {
         retrieve: async () => ({
@@ -160,7 +160,7 @@ describe('the donation webhooks', () => {
       req: requestOver(rows, undefined, 'inr'),
       stripe,
     } as never)
-    expect(dataOf('donations')).toMatchObject([
+    expect(getData('donations')).toMatchObject([
       { amount: 250_000, currency: 'inr' },
     ])
     expect(sendReceiptNow).toHaveBeenCalledTimes(1)
@@ -189,7 +189,7 @@ describe('the donation webhooks', () => {
       } as never)
     await deliver()
     await deliver()
-    expect(dataOf('incoming-payments')).toMatchObject([
+    expect(getData('incoming-payments')).toMatchObject([
       {
         amount: 50_000,
         kind: 'refund',
@@ -227,7 +227,7 @@ describe('the donation webhooks', () => {
       .filter(({ to }) => to === 'ledger@example.org')
     expect(toStaff).toHaveLength(1)
     expect(toStaff[0]).toMatchObject({
-      subject: 'A gift of $500.00 failed to clear (pi_1)',
+      subject: 'A donation of $500.00 failed to clear (pi_1)',
     })
     for (const said of [
       'A Donor',
@@ -258,7 +258,7 @@ describe('the donation webhooks', () => {
         event: { created: CLEARED, data: { object: session('unpaid') } },
         req,
       } as never)
-      expect(dataOf('incoming-payments')).toHaveLength(1)
+      expect(getData('incoming-payments')).toHaveLength(1)
       expect(req.payload.logger.error).toHaveBeenCalledOnce()
     }
     expect(
@@ -591,24 +591,24 @@ describe('a Stripe account another site shares', () => {
     expect(sendReceiptNow).not.toHaveBeenCalled()
   })
 
-  it('ignores a gift beside a booking another site sold', async () => {
+  it('ignores a donation beside a booking another site sold', async () => {
     await completed(
       markedSession('main', {
         bookingCollection: 'registrations',
         bookingId: '42',
-        giftAmount: '1000',
-        giftFor: 'A retreat',
+        donationAmount: '1000',
+        givenWith: 'A retreat',
       }),
     )
     expect(dataOf('donations')).toEqual([])
   })
 
-  it('ignores a monthly gift another site began', async () => {
+  it('ignores a monthly donation another site began', async () => {
     await completed(markedSession('main', undefined, 'subscription'))
     expect(dataOf('recurring-donations')).toEqual([])
   })
 
-  it('answers Stripe for a charge of a monthly gift another site began', async () => {
+  it('answers Stripe for a charge of a monthly donation another site began', async () => {
     const invoice = {
       amount_paid: 50_000,
       billing_reason: 'subscription_cycle',
@@ -631,7 +631,7 @@ describe('a Stripe account another site shares', () => {
     expect(rows).toEqual([])
   })
 
-  it('tells nobody of a debit that failed on a gift another site took', async () => {
+  it('tells nobody of a debit that failed on a donation another site took', async () => {
     await donationStripeWebhooks['checkout.session.async_payment_failed']!({
       event: { created: CLEARED, data: { object: markedSession('main') } },
       req: requestOnThisSite(),

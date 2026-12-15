@@ -1,11 +1,11 @@
 import { importPKCS8, SignJWT } from 'jose'
 
 import { formatMessage } from '@pravahaone/payload-messaging/server'
-import { labelledHmac } from '@pravahaone/shared/payload'
-import { onZoneClock } from '@pravahaone/shared/zones'
+import { createLabelledHmac } from '@pravahaone/shared/payload'
+import { toZonedTime } from '@pravahaone/shared/zones'
 
 import type { GoogleWalletOptions } from '../../options'
-import type { TicketPass } from './content'
+import type { TicketPass } from './ticket-pass'
 
 /** Google's page a signed pass is saved from, which adds it to the phone. */
 export const GOOGLE_SAVE_URL = 'https://pay.google.com/gp/v/save/'
@@ -15,8 +15,8 @@ export const GOOGLE_SAVE_URL = 'https://pay.google.com/gp/v/save/'
  * the part before the offset as the venue's local time, so a UTC instant would
  * show UTC's hour.
  */
-const atVenue = (instant: string, timeZone: string): string =>
-  onZoneClock(instant, timeZone).toISOString()
+const atVenue = (instant: string, timezone: string): string =>
+  toZonedTime(instant, timezone).toISOString()
 
 /** How long before each session the pass shows, as for the Apple pass. */
 const VALID_BEFORE_MS = 2 * 60 * 60 * 1000
@@ -28,12 +28,12 @@ const VALID_BEFORE_MS = 2 * 60 * 60 * 1000
  */
 const CLASS_HMAC_INFO = 'pravaha:reservation-wallet-class:v1'
 
-export const googleClassSuffix = (
+export const computeGoogleClassSuffix = (
   secret: string,
   eventId: string,
   locale: string,
 ): string =>
-  `event-${labelledHmac(secret, CLASS_HMAC_INFO, `${eventId}:${locale}`)
+  `event-${createLabelledHmac(secret, CLASS_HMAC_INFO, `${eventId}:${locale}`)
     .toString('hex')
     .slice(0, 24)}`
 
@@ -48,7 +48,7 @@ const localized = (locale: string, value: string) => ({
  * code beneath it. Google fetches the logo from `logoUrl`, which must be public
  * HTTPS; without one the pass has none.
  */
-const googlePassPayload = (
+const buildGooglePassPayload = (
   pass: TicketPass,
   google: Pick<GoogleWalletOptions, 'issuerId'>,
   { logoUrl, secret }: { logoUrl?: string; secret: string },
@@ -56,7 +56,7 @@ const googlePassPayload = (
   const { labels, locale, sessions } = pass
   const first = sessions[0]
   const last = sessions.at(-1)
-  const classId = `${google.issuerId}.${googleClassSuffix(secret, pass.event.id, locale)}`
+  const classId = `${google.issuerId}.${computeGoogleClassSuffix(secret, pass.event.id, locale)}`
   const attending =
     pass.guests > 1
       ? `${pass.holder} · ${formatMessage(locale, labels.guests, { count: pass.guests })}`
@@ -67,8 +67,8 @@ const googlePassPayload = (
         ...(first && last
           ? {
               dateTime: {
-                end: atVenue(last.end, pass.timeZone),
-                start: atVenue(first.start, pass.timeZone),
+                end: atVenue(last.end, pass.timezone),
+                start: atVenue(first.start, pass.timezone),
               },
             }
           : {}),
@@ -140,7 +140,7 @@ const googlePassPayload = (
  * signed with the issuer's service account (`jose`), on Google's save page.
  * `origin` is the app's, which Google checks the link came from.
  */
-export const googleSaveUrl = async (
+export const buildGoogleSaveUrl = async (
   pass: TicketPass,
   google: GoogleWalletOptions,
   options: { logoUrl?: string; origin: string; secret: string },
@@ -148,7 +148,7 @@ export const googleSaveUrl = async (
   const key = await importPKCS8(google.serviceAccount.privateKey, 'RS256')
   const jwt = await new SignJWT({
     origins: [options.origin],
-    payload: googlePassPayload(pass, google, options),
+    payload: buildGooglePassPayload(pass, google, options),
     typ: 'savetowallet',
   })
     .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })

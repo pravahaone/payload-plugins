@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Payload, PayloadRequest } from 'payload'
 
-import { emailTheme } from '@pravahaone/payload-messaging/email'
+import { resolveEmailTheme } from '@pravahaone/payload-messaging/email'
 import { deliverEmail } from '@pravahaone/payload-messaging/server'
 
 import { sendDonationRefundEmail } from '../src/email/refund'
@@ -12,13 +12,13 @@ import { donationStripeWebhooks } from '../src/stripe/webhooks'
 vi.mock('@pravahaone/payload-messaging/server', async (original) => ({
   ...(await original<typeof import('@pravahaone/payload-messaging/server')>()),
   deliverEmail: vi.fn(),
-  siteEmailContext: async (_payload: unknown, locale: string) => ({
+  buildSiteEmailContext: async (_payload: unknown, locale: string) => ({
     site: {
       locale,
       name: 'Example Organization',
       url: 'https://example.com',
     },
-    theme: emailTheme(),
+    theme: resolveEmailTheme(),
   }),
 }))
 
@@ -72,7 +72,7 @@ describe('the refund mail, for a reader of Spanish', () => {
         donatedAt: GIVEN,
         donor,
         refundedAmount,
-        timeZone: 'UTC',
+        timezone: 'UTC',
       },
       donorEmail: 'donor@example.org',
       donorMailLocale: 'es',

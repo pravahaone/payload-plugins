@@ -1,23 +1,25 @@
-// The quote block's read, published on its own (`./server/saying`) as the
-// listing's is: the block is server-rendered but sits in the sections'
-// barrel beside client components, and this entry carries no Next-bound
-// module, so a client bundle that imports the barrel never reaches one.
+/**
+ * The quote block's read, for a server-rendered component that sits in a
+ * file client components also import. It loads nothing bound to Next,
+ * so a client bundle never reaches one.
+ *
+ * @packageDocumentation
+ */
 import type { Payload } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { sayingOf, sayingOfRecord, type Saying } from '../lib/saying'
-import { keptSlugsOf } from '../slugs'
+import { getSaying, getSayingFromRecord, type Saying } from '../lib/saying'
+import { getContentSlugMapFromConfig } from '../slugs'
 import type { QuoteBlock as QuoteBlockProps } from '../types'
 
 /**
- * The saying a block holds, a picked record read again rather than trusted
- * as the page populated it: two levels deep, for who said it and their
- * portrait, with only what a saying shows of them, and with the page's
- * access and language, so a quote not yet published (not yet checked)
- * shows nothing. Words typed in the block are its own.
+ * Returns the saying a block holds, a picked record read again rather than
+ * trusted as the page populated it: two levels deep, for who said it and
+ * their portrait, and with the page's access and locale, so an unpublished
+ * (unchecked) quote shows nothing. Words typed in the block are its own.
  */
-export const readSaying = async (
+export const getStoredSaying = async (
   payload: Payload,
   block: Pick<
     QuoteBlockProps,
@@ -25,9 +27,9 @@ export const readSaying = async (
   >,
   locale: string,
 ): Promise<Saying | undefined> => {
-  const id = idOf(block.quote)
-  if (id === undefined) return sayingOf(block)
-  const slugs = keptSlugsOf(payload.config)
+  const id = getId(block.quote)
+  if (id === undefined) return getSaying(block)
+  const slugs = getContentSlugMapFromConfig(payload.config)
   const record = await payload.findByID({
     collection: slugs.quotes as never,
     depth: 2,
@@ -39,5 +41,5 @@ export const readSaying = async (
       [slugs.biographies]: { link: true, name: true, portrait: true },
     } as never,
   })
-  return sayingOfRecord(record)
+  return getSayingFromRecord(record)
 }

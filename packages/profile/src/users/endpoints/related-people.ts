@@ -1,14 +1,14 @@
 import { APIError, type Endpoint } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
   readJsonBody,
   requireUser,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
+import { getAccountRelatedPeople } from '../../account/get-related-people'
 import { lockAccounts } from '../../account/lock-accounts'
-import { relatedPeopleOf } from '../../account/related-people'
 import { isMemberRelationshipType } from '../../lib/relationship-types'
 import type { User } from '../../types'
 
@@ -25,7 +25,7 @@ export const relatedPeopleEndpoint: Endpoint = {
     const user = requireUser(req, 'profile.refusals.signInRequired')
     // answer: the member's related people: account id, name and type
     return Response.json({
-      people: await relatedPeopleOf(req.payload, user.id, req, {
+      people: await getAccountRelatedPeople(req.payload, user.id, req, {
         closed: true,
       }),
     })
@@ -33,12 +33,12 @@ export const relatedPeopleEndpoint: Endpoint = {
 }
 
 /**
- * `POST /api/users/end-relationship`: the signed-in member ends one of their
- * relationships, `{ relatedUser, type }`. `mirrorRelationshipInverse`
- * removes the other person's row and journals both. A row that is not
- * there, or not of a member's type, is answered as done. Both people's rows
- * are taken before the member's list is read again, so two ends at once,
- * from one side or from both, each land.
+ * The `POST /api/users/end-relationship` endpoint, with which the signed-in
+ * member ends one of their relationships, `{ relatedUser, type }`.
+ * `syncInverseRelationships` removes the other person's row and journals both.
+ * A row that is not there, or not of a member's type, is answered as done. Both
+ * people's rows are taken before the member's list is read again, so two ends
+ * at once, from one side or from both, each land.
  */
 export const endRelationshipEndpoint: Endpoint = {
   method: 'post',
@@ -60,7 +60,7 @@ export const endRelationshipEndpoint: Endpoint = {
       throw new APIError('Missing relationship.', 400)
     }
 
-    const relationshipsOf = async () =>
+    const getRelationships = async () =>
       (
         (await payload.findByID({
           collection: 'users',
@@ -71,16 +71,16 @@ export const endRelationshipEndpoint: Endpoint = {
         })) as User
       ).relationships ?? []
     const ending = (row: NonNullable<User['relationships']>[number]) =>
-      row.type === body.type && String(idOf(row.relatedUser)) === relatedUser
+      row.type === body.type && String(getId(row.relatedUser)) === relatedUser
 
     // Only an edge that is there names an account to take.
-    if (!(await relationshipsOf()).some(ending)) {
+    if (!(await getRelationships()).some(ending)) {
       return Response.json({ ok: true })
     }
     try {
       await withTransaction(req, async () => {
         await lockAccounts(req, [user.id, relatedUser])
-        const rows = await relationshipsOf()
+        const rows = await getRelationships()
         const kept = rows.filter((row) => !ending(row))
         if (kept.length === rows.length) return
         await payload.update({

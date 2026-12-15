@@ -1,37 +1,36 @@
 import type { PayloadRequest } from 'payload'
 
-import { idOf, readerZoneOf } from '@pravahaone/shared'
+import { getId, getReaderTimezone } from '@pravahaone/shared'
 
-import { donationOptions } from '../options'
+import { getDonationOptions } from '../options'
 import type { Donation } from '../types'
 
-/** Who a gift's mail is for, as the receipt and the refund mail take it. */
-export type GiftRecipient = {
+/** The recipient of a donation's email, for receipt and refund emails. */
+export type DonationRecipient = {
   donorEmail: string
   donorMailLocale?: null | string
   donorName: string
-  donorTimeZone: string
+  donorTimezone: string
 }
 
 /**
- * A gift's mail goes to the linked account's address where there is one,
- * as the account has it now, else to the address on its row, greeting the
- * name there. Its language and zone are the account's where it says, else
- * the language it was made in and the zone it was made from. The account
- * is read as the server: a webhook has no user, and the account's address
- * and preferences are hidden from most callers.
+ * Returns the recipient of a donation's email: the linked account's current
+ * address where there is one, else the donation's, greeting the donation's
+ * name. The language and time zone are the account's where it sets them, else
+ * those the donation was made in. Reads the account with `overrideAccess`: a
+ * webhook has no user, and most callers may not read an account's email.
  */
-export const recipientOf = async (
+export const getRecipient = async (
   req: PayloadRequest,
-  gift: Pick<
+  donation: Pick<
     Donation,
-    'donor' | 'email' | 'name' | 'preferredLocale' | 'timeZone'
+    'donor' | 'email' | 'name' | 'preferredLocale' | 'timezone'
   >,
-): Promise<GiftRecipient> => {
-  const id = gift.donor ? idOf(gift.donor) : null
+): Promise<DonationRecipient> => {
+  const id = donation.donor ? getId(donation.donor) : null
   const account = id
     ? ((await req.payload.findByID({
-        collection: donationOptions(req.payload).slugs.users,
+        collection: getDonationOptions(req.payload).slugMap.users,
         depth: 0,
         disableErrors: true,
         id,
@@ -53,11 +52,11 @@ export const recipientOf = async (
       })
     : null
   return {
-    donorEmail: account?.email || gift.email,
-    donorMailLocale: account?.preferredLocale || gift.preferredLocale,
-    donorName: gift.name || account?.name || gift.email,
-    donorTimeZone: readerZoneOf(req.payload, {
-      deviceTimezone: account?.deviceTimezone || gift.timeZone,
+    donorEmail: account?.email || donation.email,
+    donorMailLocale: account?.preferredLocale || donation.preferredLocale,
+    donorName: donation.name || account?.name || donation.email,
+    donorTimezone: getReaderTimezone(req.payload, {
+      deviceTimezone: account?.deviceTimezone || donation.timezone,
       timezone: account?.timezone,
     }),
   }

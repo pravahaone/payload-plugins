@@ -4,8 +4,8 @@ import { getPayload, type CollectionConfig, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import config from '../../dev/standalone.config'
-import { paymentOptions } from '../../src'
-import { STRIPE_WEBHOOK_PATH, stripeOf } from '../../src/stripe'
+import { getPaymentOptions } from '../../src'
+import { STRIPE_WEBHOOK_PATH, getStripeClient } from '../../src/stripe'
 
 /**
  * The plugin in a site that is not Pravaha: no registry on the config, the
@@ -30,14 +30,14 @@ describe('paymentPlugin() without pravaha()', () => {
   })
 
   it('holds the app’s options', () => {
-    const options = paymentOptions(payload)
-    expect(options.slugs.users).toBe('accounts')
+    const options = getPaymentOptions(payload)
+    expect(options.slugMap.users).toBe('accounts')
     const asking = (user: unknown) => ({
       req: { payload, user: user as never },
     })
     expect(options.access.reconcilePayments(asking({ id: 1 }))).toBe(true)
     expect(options.access.reconcilePayments(asking(null))).toBe(false)
-    expect(stripeOf(payload)).toBeDefined()
+    expect(getStripeClient(payload)).toBeDefined()
   })
 
   it('installs the inbox, and the endpoint of the ways to pay with no global', () => {

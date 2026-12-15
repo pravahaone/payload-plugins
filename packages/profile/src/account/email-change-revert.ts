@@ -3,26 +3,30 @@ import type { BasePayload, PayloadRequest } from 'payload'
 import { createToken, hashToken } from '@pravahaone/shared/payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
-import { emailLocaleFor, preferredLocaleOf } from '../email/context'
+import {
+  resolveEmailLocale,
+  getPreferredLocaleByEmail,
+} from '../email/email-locale'
 import type { UserEmailRow } from './user-emails'
 
-// Fourteen days: whoever this protects may have lost easy access to the
-// account and check the old inbox rarely; a week risks being too short.
+// Fourteen days: the person this protects may check the old inbox rarely.
 const REVERT_TTL_MS = 1000 * 60 * 60 * 24 * 14
 
 const revertTokenExpiry = (): string =>
   new Date(Date.now() + REVERT_TTL_MS).toISOString()
 
-/** When a row's revert link was armed (its address lost primary), from the link's expiry. */
-// shortcut: read back from the expiry, so a change of REVERT_TTL_MS shifts it for links already out; store the armed time on the row if the lifetime ever changes.
-export const revertArmedAt = (expiresAt: number): number =>
+/**
+ * Returns when a row's revert link was issued, read back from its expiry: a
+ * change to `REVERT_TTL_MS` shifts it for links already sent.
+ */
+export const getRevertIssuedAt = (expiresAt: number): number =>
   expiresAt - REVERT_TTL_MS
 
 /**
- * Whether an undo link for an email change is still live on any of the
- * account's addresses: closing it would kill the one way back.
+ * Returns whether an email change's undo link is live on any of the
+ * account's addresses, which closing the account would end.
  */
-export const undoLinkLive = (
+export const isRevertLinkLive = (
   rows: readonly Pick<UserEmailRow, 'revertTokenExpiresAt'>[] = [],
 ): boolean =>
   rows.some(
@@ -31,7 +35,7 @@ export const undoLinkLive = (
       new Date(row.revertTokenExpiresAt).getTime() >= Date.now(),
   )
 
-/** The accounts an undo is asking Better Auth to mail a reset for, right now. */
+/** The accounts an undo is asking Better Auth to send a reset email for. */
 const undoResets = new Set<string>()
 
 /**
@@ -40,7 +44,7 @@ const undoResets = new Set<string>()
  * nothing a caller can set, and only this process can add to the set, so no
  * request from outside can ask for that wording.
  */
-export const asUndoReset = async (
+export const runAsUndoReset = async (
   userId: string,
   send: () => Promise<unknown>,
 ): Promise<void> => {
@@ -52,19 +56,19 @@ export const asUndoReset = async (
   }
 }
 
-/** The reset mail an account is due: the undo's, once, while one is being sent; else the ordinary one. */
-export const resetMailKind = (
+/** Returns the undo's reset email, once, while one is sent; else the usual. */
+export const getResetMailKind = (
   userId: string,
 ): 'resetAfterUndo' | 'resetPassword' =>
   undoResets.delete(userId) ? 'resetAfterUndo' : 'resetPassword'
 
 /**
- * Arms a revert link, in place, on the row a new address just took primary
- * from on a verified account, in the same write (`mirrorPrimaryEmail` runs in
- * `beforeChange`). The token is its own, never the newsletter's, so widening
- * one never widens the other. Returns it for the caller to mail.
+ * Sets a revert link's token, in place, on the row a new address just took
+ * primary from on a verified account, in the same write (`syncPrimaryEmail`
+ * runs in `beforeChange`). The token is its own, separate from the
+ * newsletter's. Returns it for the caller to email.
  */
-export const armRevertToken = (row: UserEmailRow): string => {
+export const setRevertToken = (row: UserEmailRow): string => {
   const token = createToken()
 
   row.revertTokenHash = hashToken(token)
@@ -87,13 +91,13 @@ export const sendEmailChangeRevertNotice = async ({
   newEmail: string
   payload: BasePayload
   previousAddress: string
-  /** The write that armed the token: inside its transaction the notice waits for its commit. */
+  /** The write's request: in a transaction, the email waits for its commit. */
   req?: PayloadRequest
   token: string
 }): Promise<void> => {
   // The account now carries the new address; its locale is the reader's.
-  const locale = emailLocaleFor(payload, {
-    preferred: await preferredLocaleOf(payload, newEmail, req),
+  const locale = resolveEmailLocale(payload, {
+    preferred: await getPreferredLocaleByEmail(payload, newEmail, req),
   })
   const url = `${payload.config.serverURL}/${locale}/account/revert-email?token=${encodeURIComponent(token)}`
 

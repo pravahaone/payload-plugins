@@ -1,11 +1,11 @@
 import type { APIError, Payload, PayloadRequest } from 'payload'
 
-import { refuse, requireUser } from '@pravahaone/shared/payload'
+import { createRefusalError, requireUser } from '@pravahaone/shared/payload'
 
-import { authOf } from '../auth/instance'
-import { signedInRecently } from '../auth/recent-sign-in'
-import { hasStrongSecondStep } from '../auth/second-step'
-import { withData } from './refusals'
+import { getAuth } from '../auth/instance'
+import { isSessionFresh } from '../auth/recent-sign-in'
+import { getStrongSecondSteps } from '../auth/second-step'
+import { attachRefusalData } from './refusals'
 
 /** Wrong passwords or codes before a step-up locks. */
 const MAX_ATTEMPTS = 5
@@ -18,7 +18,7 @@ type StepUpState = {
   stepUpLockUntil?: null | string
 }
 
-const stateOf = async (
+const getStepUpState = async (
   payload: Payload,
   userId: number | string,
 ): Promise<StepUpState> =>
@@ -28,7 +28,7 @@ const stateOf = async (
     where: { id: { equals: userId } },
   })) ?? {}) as StepUpState
 
-const lockedFor = (state: StepUpState): number =>
+const getLockTimeLeft = (state: StepUpState): number =>
   state.stepUpLockUntil
     ? new Date(state.stepUpLockUntil).getTime() - Date.now()
     : 0
@@ -37,15 +37,15 @@ const lockedFor = (state: StepUpState): number =>
  * Returns the 429 to throw for a locked step-up, with the time left where it is
  * known.
  */
-export const tooManyTries = (retryAfterMs?: number): APIError => {
-  const refusal = refuse(
+export const createTooManyTriesError = (retryAfterMs?: number): APIError => {
+  const refusal = createRefusalError(
     429,
     'profile.refusals.tooManyTries',
     'Too many wrong tries. Wait 15 minutes, then try again.',
   )
   return retryAfterMs === undefined
     ? refusal
-    : withData(refusal, { retryAfterMs })
+    : attachRefusalData(refusal, { retryAfterMs })
 }
 
 /**
@@ -54,12 +54,12 @@ export const tooManyTries = (retryAfterMs?: number): APIError => {
  * call it in-process, so the count is the account's own and lives in its row,
  * where every server instance reads it.
  */
-export const stepUpLocked = async (
+export const getStepUpLockError = async (
   payload: Payload,
   userId: number | string,
 ): Promise<APIError | undefined> => {
-  const remaining = lockedFor(await stateOf(payload, userId))
-  return remaining > 0 ? tooManyTries(remaining) : undefined
+  const remaining = getLockTimeLeft(await getStepUpState(payload, userId))
+  return remaining > 0 ? createTooManyTriesError(remaining) : undefined
 }
 
 /**
@@ -77,12 +77,12 @@ export const stepUpLocked = async (
  * one try that still finds the old lock written clears it, and every try, that
  * one too, then adds one.
  */
-export const failStepUp = async (
+export const countStepUpFailure = async (
   payload: Payload,
   userId: number | string,
 ): Promise<boolean> => {
-  const state = await stateOf(payload, userId)
-  if (state.stepUpLockUntil && lockedFor(state) <= 0) {
+  const state = await getStepUpState(payload, userId)
+  if (state.stepUpLockUntil && getLockTimeLeft(state) <= 0) {
     await payload.db.updateOne({
       collection: 'users',
       data: { stepUpAttempts: 0, stepUpLockUntil: null },
@@ -114,7 +114,7 @@ export const failStepUp = async (
 }
 
 /** Clears the count after a step-up that passed. */
-export const passStepUp = async (
+export const clearStepUpFailures = async (
   payload: Payload,
   userId: number | string,
 ): Promise<void> => {
@@ -127,15 +127,15 @@ export const passStepUp = async (
 }
 
 /**
- * The step-up for a change to how an account is reached or recovered. Where
- * the caller takes a password (`typed`) and the account has one, that
- * password, counted against the lock above. Otherwise a sign-in within
- * Better Auth's `session.freshAge`, by whatever way the account has: an
- * account with no password is never asked for one. Throws the refusal, or
- * returns once it passes; the caller clears the count (`passStepUp`) when
- * its own checks have passed too. A wrong password is counted outside any
- * transaction, so the throw does not undo the count. A right one is refused
- * still when wrong ones sent with it locked the account while it was checked.
+ * Checks the step-up for a change to how an account is reached or recovered.
+ * Where the caller takes a password (`typed`) and the account has one, that
+ * password, counted against the lock above. Otherwise a sign-in within Better
+ * Auth's `session.freshAge`, by whatever way the account has: an account with
+ * no password is never asked for one. Throws the refusal, or returns once it
+ * passes; the caller clears the count (`clearStepUpFailures`) when its own
+ * checks have passed too. A wrong password is counted outside any transaction,
+ * so the throw does not undo the count. A right one is refused still when wrong
+ * ones sent with it locked the account while it was checked.
  */
 export const stepUp = async (
   req: PayloadRequest,
@@ -144,7 +144,7 @@ export const stepUp = async (
   const { payload } = req
   const user = requireUser(req, 'profile.refusals.signInRequired')
 
-  const auth = authOf(payload)
+  const auth = getAuth(payload)
   const { internalAdapter, sessionConfig } = await auth.$context
 
   if (
@@ -152,14 +152,14 @@ export const stepUp = async (
     (await internalAdapter.findCredentialAccount(String(user.id)))?.password
   ) {
     if (!typed.password) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.passwordNeeded',
         'Enter your password to confirm this.',
       )
     }
 
-    const locked = await stepUpLocked(payload, user.id)
+    const locked = await getStepUpLockError(payload, user.id)
     if (locked) throw locked
 
     try {
@@ -168,14 +168,17 @@ export const stepUp = async (
         headers: req.headers,
       })
     } catch {
-      const pastLimit = await failStepUp(payload, user.id)
+      const pastLimit = await countStepUpFailure(payload, user.id)
       // Logged at info, not error: a wrong password is an ordinary mistake.
       payload.logger.info({ userId: user.id }, 'step-up: password check failed')
 
       // The same refusal as a right one's below, time left and all.
       if (pastLimit)
-        throw (await stepUpLocked(payload, user.id)) ?? tooManyTries()
-      throw refuse(
+        throw (
+          (await getStepUpLockError(payload, user.id)) ??
+          createTooManyTriesError()
+        )
+      throw createRefusalError(
         400,
         'profile.refusals.passwordWrong',
         'That password was not right.',
@@ -183,17 +186,17 @@ export const stepUp = async (
     }
 
     // The lock again, as Payload's login reads it after a right password.
-    const lockedSince = await stepUpLocked(payload, user.id)
+    const lockedSince = await getStepUpLockError(payload, user.id)
     if (lockedSince) throw lockedSince
     return
   }
 
   const session = await auth.api.getSession({ headers: req.headers })
-  if (session && signedInRecently(session.session, sessionConfig.freshAge)) {
+  if (session && isSessionFresh(session.session, sessionConfig.freshAge)) {
     return
   }
 
-  throw refuse(
+  throw createRefusalError(
     403,
     'profile.refusals.signInAgain',
     'For your security, sign in again to continue.',
@@ -208,7 +211,7 @@ export type CodeRefusal = 'codeNeeded' | 'codeWrong' | 'locked'
  * account, turning two-step off, or replacing the app. `body.method` says
  * where the code comes from (`'totp'`, `'backup'` or `'otp'`); without it,
  * the app where the account has one, else the emailed code. Returns why it
- * refused, or undefined; the caller clears the count (`passStepUp`). A
+ * refused, or undefined; the caller clears the count (`clearStepUpFailures`). A
  * right code is refused still when wrong ones sent with it locked the
  * account while it was checked.
  *
@@ -224,10 +227,11 @@ export const checkSecondStepCode = async (
 ): Promise<CodeRefusal | undefined> => {
   const code = typeof body?.code === 'string' ? body.code.trim() : ''
   if (!code) return 'codeNeeded'
-  if (lockedFor(await stateOf(payload, userId)) > 0) return 'locked'
+  if (getLockTimeLeft(await getStepUpState(payload, userId)) > 0)
+    return 'locked'
 
-  const { api } = authOf(payload)
-  const { app } = await hasStrongSecondStep(payload, userId)
+  const { api } = getAuth(payload)
+  const { app } = await getStrongSecondSteps(payload, userId)
   const asked = body?.method
   const method =
     asked === 'backup' || asked === 'otp' || asked === 'totp'
@@ -251,10 +255,12 @@ export const checkSecondStepCode = async (
     : false
   if (accepted) {
     // The lock again, as Payload's login reads it after a right password.
-    return lockedFor(await stateOf(payload, userId)) > 0 ? 'locked' : undefined
+    return getLockTimeLeft(await getStepUpState(payload, userId)) > 0
+      ? 'locked'
+      : undefined
   }
 
-  const pastLimit = await failStepUp(payload, userId)
+  const pastLimit = await countStepUpFailure(payload, userId)
   // Logged at info, not error: a wrong code is an ordinary mistake.
   payload.logger.info({ method, userId }, 'step-up: second-step code refused')
   return pastLimit ? 'locked' : 'codeWrong'

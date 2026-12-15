@@ -2,79 +2,83 @@ import { isolateObjectProperty, type PayloadRequest } from 'payload'
 
 import type { Fact } from '@pravahaone/payload-messaging/email'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { stripeConfigured, stripeOf } from '@pravahaone/payload-payment/stripe'
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
 import {
-  refuse,
+  isStripeConfigured,
+  getStripeClient,
+} from '@pravahaone/payload-payment/stripe'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
+import {
+  createRefusalError,
   requireUser,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
 import {
-  overridesAt,
-  checkInGuestsAnywhere,
-  checkInGuestsAt,
+  canOverrideCapacityAt,
+  canCheckInGuestsAnywhere,
+  canCheckInGuestsAt,
 } from '../access/predicates'
 import { sendCancellationNotice } from '../email/cancellation-notice'
 import { resolveRegistrationDeadlineHours } from '../hooks/resolve-deadline'
-import { seatsOf } from '../lib/capacity'
+import { countSeats } from '../lib/capacity'
+import { isWithinSelfServiceWindow } from '../lib/is-within-self-service-window'
 import {
-  awaitsVouch,
+  isAwaitingVouch,
   PricingError,
-  quote,
-  unitMultiplier,
+  quoteBooking,
+  getUnitMultiplier,
 } from '../lib/pricing'
-import { withinSelfServiceWindow } from '../lib/window'
-import { currencyOf } from '../options'
+import { getCurrency } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
 import { REGISTRANT } from './check-in'
-import { storedPagePaidAndUnrecorded } from './checkout'
+import { isCheckoutPaidButUnrecorded } from './checkout'
+import { getCancellerName, getStaffRecipients } from './get-staff-recipients'
 import { syncLinkedStayNights } from './lodging'
-import { reasonPastLargestParty, requireNames, type PartyInput } from './party'
+import {
+  requireReasonPastLargestParty,
+  assertPartyNamed,
+  type PartyInput,
+} from './party'
 import { promoteWaitlistFor, PROMOTION_REASONS } from './promotion'
 import {
-  fits,
-  heldSeats,
+  canSeatPartyAtEvent,
+  getHeldSeats,
   lockEvent,
   selectSessions,
   snapshotSessions,
 } from './registration-placement'
 import { queueReminder } from './reminder'
-import { cancelledBy, staffToTell } from './staff-to-tell'
 
 /** What the member is told when their extra person does not fit. */
 export const FULL_FOR_MEMBER = 'The hall is full for one more; ask at the desk.'
 
-/** What the desk is told when a change needs an editor's reason. */
+/** What the check-in desk is told when a change needs staff's reason. */
 export const FULL_FOR_CHECK_IN =
   'This change goes over capacity; an editor or an admin makes it, with a reason.'
 
-/** The refusal of a change to a registration that is cancelled. */
+/** Returns the refusal of a change to a cancelled registration. */
 const cancelledAlready = () =>
-  refuse(
+  createRefusalError(
     409,
     'reservation.refusals.registrationCancelled',
     'This registration is cancelled; register again instead.',
   )
 
 /**
- * The one audited way a registration's sessions or party change after
- * placement, by its guest only outside the self-service deadline: the
- * registration is re-placed
- * under the event's lock with the new session set and the new party,
- * the seats it holds itself left out of the count. It fits, or it does
- * not: a member's change that does not fit is refused outright, never
- * half-waitlisted. The desk (any staff) may make a change that fits for
- * anyone, and staff who may change bookings go through capacity with a
- * reason, recorded as `overrideReason` like an approval. A waitlisted
- * registration that now fits is confirmed. Sessions and party rows that
- * already have check-in rows cannot be taken away. The amount agreed
- * follows the new head count and sessions (`requote`); what is owing
- * follows from `amountPaid`. A change that lowers the price below what
- * was paid tells staff what is owed back, since nothing refunds it. A
- * change that gives seats back promotes the waitlist; a change of
- * sessions re-queues the reminder.
+ * Changes a registration's sessions or party after placement, the one audited
+ * way to do so. The registration is placed again under the event's lock with
+ * the new sessions and party, its own seats left out of the count. A member's
+ * change, before the self-service deadline, fits or is refused, never partly
+ * waitlisted; check-in staff may make a change that fits at their events; staff
+ * who may override capacity go over it with a reason, recorded as
+ * `overrideReason`. A waitlisted registration that now fits is confirmed.
+ *
+ * Sessions and party members with check-ins cannot be removed. The amount
+ * agreed follows the new count and sessions (`requote`); a change that lowers
+ * it below what was paid tells staff what is owed back, since nothing refunds
+ * it. A change that frees seats promotes the waitlist; a change of sessions
+ * queues the reminder again.
  */
 export const changeRegistration = async ({
   id,
@@ -110,37 +114,37 @@ export const changeRegistration = async ({
         })
         .catch(() => null)) as null | Registration
       if (!registration)
-        throw refuse(
+        throw createRefusalError(
           404,
           'reservation.refusals.registrationNotFound',
           'Registration not found.',
         )
-      // Whoever looks after bookings acts on anyone's registration, an event
-      // coordinator past capacity at their locations' events, and the desk
-      // on any at the events whose desk it works.
-      const overrides = await overridesAt(req, registration.event)
+      // Whoever manages bookings acts on any registration, an event
+      // coordinator over capacity at their locations' events, and check-in
+      // staff on any at the events whose desk they work.
+      const overrides = await canOverrideCapacityAt(req, registration.event)
       const desk =
         overrides ||
-        (checkInGuestsAnywhere(req) &&
-          (await checkInGuestsAt(req, registration.event)))
-      const ownerId = idOf(registration.customer)
+        (canCheckInGuestsAnywhere(req) &&
+          (await canCheckInGuestsAt(req, registration.event)))
+      const ownerId = getId(registration.customer)
       if (!desk && String(ownerId) !== String(user.id)) {
-        throw refuse(
+        throw createRefusalError(
           404,
           'reservation.refusals.registrationNotFound',
           'Registration not found.',
         )
       }
       if (registration.status === 'cancelled') throw cancelledAlready()
-      // The guest's own change is held to the self-service deadline, as
-      // their cancellation is; staff and the desk are not.
+      // The guest's own change is held to the self-service deadline, as their
+      // cancellation is; staff are not.
       if (!desk) {
         const hours = await resolveRegistrationDeadlineHours({
           data: registration,
           req,
         })
-        if (!withinSelfServiceWindow(registration.startTime ?? '', hours)) {
-          throw refuse(
+        if (!isWithinSelfServiceWindow(registration.startTime ?? '', hours)) {
+          throw createRefusalError(
             400,
             'reservation.refusals.tooLateToChangeRegistration',
             `Changes to this registration require at least ${hours} hours notice before the event starts.`,
@@ -148,7 +152,7 @@ export const changeRegistration = async ({
           )
         }
       }
-      const eventId = idOf(registration.event)
+      const eventId = getId(registration.event)
       await lockEvent(req, eventId)
       // Read again under the lock, which a cancellation takes too: the
       // write below is worked out from the registration as it is now.
@@ -175,7 +179,7 @@ export const changeRegistration = async ({
       )
       const nextParty = party ?? (registration.party ?? []).map(bareRow)
       const guestCount = nextParty.length + 1
-      if (party) await requireNames(req, event, party)
+      if (party) await assertPartyNamed(req, event, party)
 
       // Nothing that has a check-in can be removed.
       const keptSessions = new Set(selected.map((session) => session.id ?? ''))
@@ -189,7 +193,7 @@ export const changeRegistration = async ({
           !keptRows.has(row.partyMember ?? REGISTRANT),
       )
       if (stranded) {
-        throw refuse(
+        throw createRefusalError(
           409,
           'reservation.refusals.checkedInAlready',
           `${stranded.name} is already checked in for a session this change drops; undo that check-in first.`,
@@ -198,7 +202,7 @@ export const changeRegistration = async ({
       }
 
       // Does the new shape fit, with this registration's own seats set aside?
-      const held = await heldSeats({ event, payload, req })
+      const held = await getHeldSeats({ event, payload, req })
       if (
         registration.status === 'confirmed' ||
         registration.status === 'attended'
@@ -207,15 +211,15 @@ export const changeRegistration = async ({
           held.set(
             attended.session,
             (held.get(attended.session) ?? 0) -
-              seatsOf(event, registration.party),
+              countSeats(event, registration.party),
           )
         }
       }
-      const fitting = fits(
+      const fitting = canSeatPartyAtEvent(
         event,
         held,
         selected.map((session) => session.id ?? ''),
-        seatsOf(event, nextParty),
+        countSeats(event, nextParty),
       )
       const amountAgreed = requote(event, registration, {
         guestCount,
@@ -227,7 +231,7 @@ export const changeRegistration = async ({
       // past it keeps its size.
       if (guestCount > (registration.guestCount ?? 1)) {
         overrideReason =
-          reasonPastLargestParty({
+          requireReasonPastLargestParty({
             event,
             guestCount,
             payload,
@@ -237,10 +241,14 @@ export const changeRegistration = async ({
       }
       if (!fitting) {
         if (!desk) {
-          throw refuse(409, 'reservation.refusals.full', FULL_FOR_MEMBER)
+          throw createRefusalError(
+            409,
+            'reservation.refusals.full',
+            FULL_FOR_MEMBER,
+          )
         }
         if (!overrides) {
-          throw refuse(
+          throw createRefusalError(
             403,
             'reservation.refusals.checkIn.overCapacity',
             FULL_FOR_CHECK_IN,
@@ -248,7 +256,7 @@ export const changeRegistration = async ({
         }
         const why = reason?.trim()
         if (!why) {
-          throw refuse(
+          throw createRefusalError(
             400,
             'reservation.refusals.checkIn.reasonNeeded',
             'This change goes over capacity; a reason is required and is recorded on the registration.',
@@ -260,20 +268,20 @@ export const changeRegistration = async ({
       } else if (status === 'waitlisted') {
         // A freed place is held as a promotion holds it: pending where the
         // event asks for a vouch or a payment first.
-        status = awaitsVouch(event.pricing, {
+        status = isAwaitingVouch(event.pricing, {
           ...registration.payment,
           amountAgreed,
         })
           ? 'pending'
           : 'confirmed'
       }
-      // A bank debit in flight was taken against the price as it stands; a
+      // A bank debit in progress was taken against the current price; a
       // change that moves the price waits until it clears or is returned.
       if (
         amountAgreed !== (registration.payment?.amountAgreed ?? 0) &&
         registration.payment?.status === 'processing'
       ) {
-        throw refuse(
+        throw createRefusalError(
           409,
           'reservation.refusals.paymentProcessing',
           'A payment for this registration is still being processed.',
@@ -285,14 +293,14 @@ export const changeRegistration = async ({
         registration.payment.checkoutId
           ? registration.payment.checkoutId
           : null
-      // So does a page the guest has paid whose payment is not recorded
-      // yet: it cannot be closed, and the price it paid is not known to be
-      // owed until Stripe's event records it.
+      // So does a checkout the guest has paid whose payment is not recorded
+      // yet: it cannot be closed, and what it paid is not known until
+      // Stripe's event records it.
       if (
         supersededCheckout &&
-        (await storedPagePaidAndUnrecorded(req, registration.payment))
+        (await isCheckoutPaidButUnrecorded(req, registration.payment))
       ) {
-        throw refuse(
+        throw createRefusalError(
           409,
           'reservation.refusals.paymentProcessing',
           'A payment for this registration is still being processed.',
@@ -305,7 +313,7 @@ export const changeRegistration = async ({
         context: { changeRegistration: true, skipRegistrationHooks: true },
         data: {
           overrideReason,
-          // The rows are the site's party rows; their account is an id.
+          // The app's party members; their account is an id.
           party: nextParty as never,
           payment: {
             amountAgreed,
@@ -336,7 +344,7 @@ export const changeRegistration = async ({
       const freed =
         (registration.status === 'confirmed' ||
           registration.status === 'attended') &&
-        (seatsOf(event, nextParty) < seatsOf(event, registration.party) ||
+        (countSeats(event, nextParty) < countSeats(event, registration.party) ||
           sessionsChanged)
       if (freed) {
         await promoteWaitlistFor({
@@ -361,8 +369,8 @@ export const changeRegistration = async ({
   // The old checkout session priced the old party and sessions; expire it so
   // a stale tab cannot pay the wrong amount. Best effort, outside the
   // transaction.
-  if (supersededCheckout && stripeConfigured(req.payload)) {
-    await stripeOf(req.payload)
+  if (supersededCheckout && isStripeConfigured(req.payload)) {
+    await getStripeClient(req.payload)
       .checkout.sessions.expire(supersededCheckout)
       .catch(() => undefined)
   }
@@ -398,8 +406,8 @@ const tellStaffOfMoneyOwedBack = async ({
     const money = (amount: number) =>
       formatAmount(
         amount,
-        currencyOf(changed.payment, payload),
-        formattingLocale('en', siteCountryOf(payload)),
+        getCurrency(changed.payment, payload),
+        getFormattingLocale('en', getSiteCountry(payload)),
       )
     const was = (then: string, now: string) =>
       then === now ? now : `${now} (was ${then})`
@@ -430,7 +438,7 @@ const tellStaffOfMoneyOwedBack = async ({
       { label: 'Owed back', value: owedBack },
       {
         label: 'Changed by',
-        value: cancelledBy(req, idOf(changed.customer)),
+        value: getCancellerName(req, getId(changed.customer)),
       },
     ]
     await sendCancellationNotice({
@@ -443,10 +451,10 @@ const tellStaffOfMoneyOwedBack = async ({
         'Nothing has been refunded. Refund the difference the way it was paid, in the Stripe Dashboard for a card payment.',
       ],
       payload,
-      recipients: await staffToTell({
+      recipients: await getStaffRecipients({
         about: 'bookings',
         except: (req.user as null | { email?: null | string })?.email,
-        locationId: idOf(event.location),
+        locationId: getId(event.location),
         req,
       }),
       req,
@@ -476,14 +484,13 @@ const bareRow = (
 })
 
 /**
- * The agreed amount for the new head count and sessions. Units already
- * booked keep the amount agreed for them, whatever the price is now: a
- * change that leaves the units as they were keeps the amount. Under a
+ * Returns the amount agreed for the new head count and sessions. Units already
+ * booked keep the amount agreed for them, whatever the price is now. With a
  * fixed price, each unit added is charged at today's price and each unit
- * taken away gives back what one was booked at. A sliding scale or a
- * donation is re-quoted from the per-unit amount the guest chose, read
- * back from what was agreed. A registration with a staff discount, or an
- * amount that no longer divides, keeps its amount for staff to revisit.
+ * removed gives back what one was booked at. A sliding scale or a suggested
+ * amount is quoted again from the guest's per-unit amount, read back from the
+ * amount agreed. A registration with a staff discount, or an amount that no
+ * longer divides evenly, keeps its amount for staff to revisit.
  */
 const requote = (
   event: Event,
@@ -499,12 +506,12 @@ const requote = (
   ) {
     return agreed
   }
-  const before = unitMultiplier(pricing.unit, {
+  const before = getUnitMultiplier(pricing.unit, {
     guestCount: registration.guestCount ?? 1,
     nights: 1,
     sessions: Math.max(1, registration.sessions?.length ?? 1),
   })
-  const after = unitMultiplier(pricing.unit, {
+  const after = getUnitMultiplier(pricing.unit, {
     guestCount,
     nights: 1,
     sessions,
@@ -512,12 +519,18 @@ const requote = (
   if (after === before) return agreed
   try {
     if (pricing.mode === 'fixed' && after > before) {
-      // One unit's price: every unit counts once for one person, one session.
-      return agreed + quote(pricing, { guestCount: 1 }) * (after - before)
+      // One unit's price: one person, one session.
+      return (
+        agreed + quoteBooking(pricing, { guestCount: 1 }) * (after - before)
+      )
     }
     if (before <= 0 || agreed % before !== 0) return agreed
     if (pricing.mode === 'fixed') return (agreed / before) * after
-    return quote(pricing, { chosen: agreed / before, guestCount, sessions })
+    return quoteBooking(pricing, {
+      chosen: agreed / before,
+      guestCount,
+      sessions,
+    })
   } catch (error) {
     if (error instanceof PricingError) return agreed
     throw error

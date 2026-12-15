@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { dayWindow, whereOf } from '../src/blocks/listing/items'
+import {
+  expandToWholeDays,
+  buildListingWhere,
+} from '../src/blocks/listing/items'
 
 describe("a listing's window", () => {
   it('runs from the start of its first day to the end of its last, on the site’s clock', () => {
     // Days picked in the panel, kept at 12:00 UTC.
-    const window = dayWindow(
+    const window = expandToWholeDays(
       {
         from: '2026-12-01T12:00:00.000Z',
         until: '2026-12-31T12:00:00.000Z',
@@ -22,7 +25,10 @@ describe("a listing's window", () => {
 
   it('opens at the start of the first day east of UTC too', () => {
     expect(
-      dayWindow({ from: '2026-12-01T12:00:00.000Z' }, 'Australia/Sydney').from,
+      expandToWholeDays(
+        { from: '2026-12-01T12:00:00.000Z' },
+        'Australia/Sydney',
+      ).from,
     ).toBe('2026-11-30T13:00:00.000Z')
   })
 
@@ -31,11 +37,11 @@ describe("a listing's window", () => {
       from: '2026-10-30T17:00:00.000Z',
       until: '2026-11-02T17:00:00.000Z',
     }
-    expect(dayWindow(exact, 'America/Chicago')).toEqual(exact)
+    expect(expandToWholeDays(exact, 'America/Chicago')).toEqual(exact)
   })
 
   it('leaves an empty side empty', () => {
-    expect(dayWindow({}, 'UTC')).toEqual({})
+    expect(expandToWholeDays({}, 'UTC')).toEqual({})
   })
 })
 
@@ -47,7 +53,7 @@ describe("a listing's anniversaries this month", () => {
   it('are this month on the site’s clock', () => {
     // 7 PM on 31 December in Chicago: January in UTC.
     vi.useFakeTimers({ now: new Date('2027-01-01T01:00:00.000Z') })
-    const where = whereOf(
+    const where = buildListingWhere(
       { collection: 'biographies', fields: { dated: 'born' } } as never,
       { window: { thisMonth: true } },
       'America/Chicago',

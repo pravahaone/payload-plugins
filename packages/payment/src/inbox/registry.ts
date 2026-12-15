@@ -1,10 +1,10 @@
 import type { Config, Payload, PayloadRequest, SanitizedConfig } from 'payload'
 
-import { configOf } from '@pravahaone/shared/payload'
+import { getPayloadConfig } from '@pravahaone/shared/payload'
 
 import type { ReportMethod, ReportStatus } from '../api/reports'
 import type { PaymentMethod, PaymentPurpose } from '../lib/payment-methods'
-import type { CheckDetails } from '../lib/reported'
+import type { CheckDetails } from '../lib/report-details'
 
 /** A payment as the inbox holds it, as far as a target needs to read it. */
 export type IncomingPaymentRow = {
@@ -28,16 +28,16 @@ export type IncomingPaymentRow = {
 }
 
 /**
- * One thing an incoming payment could be: `settle`
- * pays toward what a member owes, `create` makes a new record (a donation),
- * `attach` names an entry a person already typed in.
+ * One thing an incoming payment could be: `settle` pays toward what a member
+ * owes, `create` makes a new record (a donation), `attach` names an entry a
+ * person already typed in.
  */
 export type AllocationCandidate = {
-  /** What the target suggests this payment puts toward it, in the smallest unit. */
+  /** What the target suggests this payment puts toward it, in minor units. */
   amount: number
   /** The record, for `settle` and `attach`. */
   doc?: string
-  /** The typed payment entry inside the record, for an `attach` to a ledger. */
+  /** The typed payment entry inside the record, for `attach`. */
   entry?: string
   kind: 'attach' | 'create' | 'settle'
   /** What a person reads to tell this candidate from the next. */
@@ -45,12 +45,15 @@ export type AllocationCandidate = {
   member?: number | string
   /** What is still owing on the record, for `settle`. */
   owing?: number
-  /** The member's report this payment would settle, where one is open for it. */
+  /** The member's open report this payment would settle, if any. */
   report?: string
-  /** That the report's member asked for anything over what is owing to be a gift. */
-  restIsGift?: boolean
+  /** That the report's member asked for any surplus to be a donation. */
+  restIsDonation?: boolean
   target: string
-  /** Why it is offered: a reported number (`reference`), a report like it, the payer, or the amount. */
+  /**
+   * Why it is offered: a reported number (`reference`), a report like it
+   * (`reported`), the payer (`member`), or the amount (`amount`).
+   */
   why: 'amount' | 'member' | 'reference' | 'reported'
 }
 
@@ -65,7 +68,7 @@ export type AllocationPart = {
   report?: string
 }
 
-/** What a target wrote, recorded on the inbox row. */
+/** What a target wrote, recorded on the payments inbox document. */
 type AllocationResult = {
   collection: string
   doc: string
@@ -78,7 +81,7 @@ type TargetArgs = {
   req: PayloadRequest
 }
 
-/** A member's report of a payment, as a target reads it; `doc` is none for a gift. */
+/** A member's report as a target reads it; `doc` is none for a donation. */
 export type ReportedPayment = {
   amount: number
   check?: null | Partial<CheckDetails>
@@ -91,14 +94,14 @@ export type ReportedPayment = {
   label?: null | string
   member: { id: number | string } | number | string
   method: ReportMethod
-  /** When the bank feed had shown no payment with its number in time; the report stays open. */
+  /** When the feed had not shown its number in time; the report stays open. */
   notFoundAt?: null | string
   payerName?: null | string
   /** The Zelle transaction number, or the check's number. */
   reference?: null | string
   referenceKey?: null | string
   reportedAt?: null | string
-  restIsGift?: boolean | null
+  restIsDonation?: boolean | null
   status: ReportStatus
   target: string
   updatedAt?: string
@@ -106,8 +109,8 @@ export type ReportedPayment = {
 
 /**
  * A record a member reports a payment toward, as its target words it: what
- * it owes (null for a gift, whose amount the member says), and what the
- * target keeps with the report (`details`, where a gift is for).
+ * it owes (null for a donation, whose amount the member says), and what the
+ * target keeps with the report (`details`, where a donation is for).
  */
 export type ReportableRecord = {
   currency: string
@@ -117,11 +120,11 @@ export type ReportableRecord = {
 }
 
 /**
- * What a target lets its members report: a claim, never money; `allocate`
- * writes the money when the bank's row is matched or a person receives it.
+ * What a target lets its members report: a claim, never money. `allocate`
+ * writes the money when the bank's payment is matched or a person gets it.
  */
 export type ReportHooks = {
-  /** The record `member` reports toward, theirs and still taking payments, or null; a gift's `doc` is null. */
+  /** Returns the member's own record that still takes payments, or `null`. */
   open: (args: {
     details?: unknown
     doc: null | string
@@ -129,14 +132,14 @@ export type ReportHooks = {
     payload: Payload
     req: PayloadRequest
   }) => Promise<null | ReportableRecord>
-  /** The record waits for the open report's money (`report`), or no longer (null). */
+  /** Marks the record as waiting for `report`'s money, or not (`null`). */
   mark?: (args: {
     doc: string
     payload: Payload
     report: null | number | string
     req: PayloadRequest
   }) => Promise<void>
-  /** Whose ways to pay the report's form offers: the organization's instructions for this purpose. */
+  /** The purpose whose ways to pay the report's form offers. */
   purpose: PaymentPurpose
 }
 
@@ -198,13 +201,13 @@ type InboxRegistry = {
 const KEY = 'pravaha.payment.inbox'
 
 /**
- * The inbox's registrations, on the config and never on a process global, created on the first registration so a module
- * registers in any order.
+ * Returns the inbox's registrations on the config, never a process global,
+ * creating them on first use so plugins register in any order.
  */
-const registryOf = (
+const getInboxRegistry = (
   source: Config | Payload | SanitizedConfig,
 ): InboxRegistry => {
-  const config = configOf(source)
+  const config = getPayloadConfig(source)
   const existing = config.custom?.[KEY] as InboxRegistry | undefined
   if (existing) return existing
   const created: InboxRegistry = { allocationTargets: [] }
@@ -213,18 +216,18 @@ const registryOf = (
 }
 
 /**
- * Declares what incoming payments a module can take; the inbox reads the
- * registry at request time, so modules register in any order.
+ * Registers the allocation targets a plugin offers incoming payments; the
+ * inbox reads them at request time, so plugins register in any order.
  */
 export const registerAllocationTargets = (
   config: Config,
   targets: readonly AllocationTarget[],
 ): Config => {
-  registryOf(config).allocationTargets.push(...targets)
+  getInboxRegistry(config).allocationTargets.push(...targets)
   return config
 }
 
-/** Every registered allocation target, in registration order. */
-export const allocationTargetsOf = (
+/** Returns every registered allocation target, in registration order. */
+export const getAllocationTargets = (
   source: Config | Payload | SanitizedConfig,
-): readonly AllocationTarget[] => registryOf(source).allocationTargets
+): readonly AllocationTarget[] => getInboxRegistry(source).allocationTargets

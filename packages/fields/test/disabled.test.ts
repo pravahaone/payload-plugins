@@ -48,7 +48,7 @@ const sanitized = async (disabled?: boolean) =>
   })) as unknown as Config
 
 /** Each slug with its fields written out, a function as its name. */
-const entriesOf = (list: readonly { fields: unknown; slug: string }[] = []) =>
+const getEntries = (list: readonly { fields: unknown; slug: string }[] = []) =>
   list.map(({ fields, slug }) => [
     slug,
     JSON.stringify(fields, (_, value) =>
@@ -57,27 +57,27 @@ const entriesOf = (list: readonly { fields: unknown; slug: string }[] = []) =>
   ])
 
 /** The schema a config gives the database: slugs and their fields. */
-const schemaOf = (config: Config) => ({
-  collections: entriesOf(config.collections),
-  globals: entriesOf(config.globals),
+const getSchema = (config: Config) => ({
+  collections: getEntries(config.collections),
+  globals: getEntries(config.globals),
 })
 
 describe('payloadFields({ disabled: true })', () => {
   it("leaves the app's collections, globals and fields as when enabled", () => {
-    expect(schemaOf(build(true))).toEqual(schemaOf(build()))
-    expect(schemaOf(build(true))).toEqual(schemaOf(app()))
+    expect(getSchema(build(true))).toEqual(getSchema(build()))
+    expect(getSchema(build(true))).toEqual(getSchema(app()))
   })
 
   it("leaves Payload's own collections and globals as when enabled", async () => {
     const enabled = await sanitized()
     const disabled = await sanitized(true)
-    expect(schemaOf(disabled)).toEqual(schemaOf(enabled))
-    expect(schemaOf(disabled).collections.map(([slug]) => slug)).toContain(
+    expect(getSchema(disabled)).toEqual(getSchema(enabled))
+    expect(getSchema(disabled).collections.map(([slug]) => slug)).toContain(
       'payload-preferences',
     )
     // The plugin adds no task, so Payload adds no jobs collection.
     expect(
-      schemaOf(enabled).collections.some(([slug]) => slug === 'payload-jobs'),
+      getSchema(enabled).collections.some(([slug]) => slug === 'payload-jobs'),
     ).toBe(false)
     const commands = (config: Config) =>
       config.cli ? Object.keys(config.cli.commands ?? {}) : []

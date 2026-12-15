@@ -1,8 +1,12 @@
-export { chargeableAmount, currencyOptions, wholeAmount } from './fields/money'
+export {
+  chargeableAmount,
+  getCurrencyOptions,
+  validateWholeAmount,
+} from './fields/money'
 export { paymentEntriesField } from './fields/payment-entries'
 export { PAYMENT_PLUGIN_SLUG, paymentPlugin } from './plugin'
 export {
-  paymentOptions,
+  getPaymentOptions,
   type Permission,
   type Payee,
   type PaymentAccess,
@@ -22,12 +26,15 @@ export {
   type RefundableRecord,
   type RefundRegistration,
 } from './refunds/registry'
-export { paymentInstructionsFor } from './instructions/read'
-export { textIn } from './instructions/text-in'
-export { offeredFor, type PaymentInstructionRow } from './instructions/wording'
+export { getPaymentInstructions } from './instructions/read'
+export { getLocalizedText } from './instructions/get-localized-text'
+export {
+  isOfferedFor,
+  type PaymentInstructionRow,
+} from './instructions/wording'
 export { importBankCsv } from './inbox/bank-csv-source'
 export type { BankFeed, BankFeedTransaction } from './feed/bank-feed'
-export { incomingPayments } from './inbox/incoming-payments'
+export { createIncomingPaymentsCollection } from './inbox/create-incoming-payments-collection'
 export {
   allocateIncomingPayment,
   recordIncomingPayments,
@@ -36,9 +43,9 @@ export {
   voidIncomingPayment,
   type IncomingPaymentInput,
 } from './inbox/inbox'
-export { reconcilePayments } from './inbox/access'
+export { canReconcilePayments } from './inbox/access'
 export {
-  allocationTargetsOf,
+  getAllocationTargets,
   registerAllocationTargets,
   type AllocationCandidate,
   type AllocationTarget,
@@ -47,22 +54,22 @@ export {
   type ReportedPayment,
   type ReportHooks,
 } from './inbox/registry'
-export { paymentReports } from './reports/payment-reports'
+export { createPaymentReportsCollection } from './reports/create-payment-reports-collection'
 export {
-  entrySourceOf,
+  getEntrySource,
   receiveReport,
-  reportEndsWhenPaid,
+  closeReportWhenPaid,
   SETTLE_PAID_REPORT_TASK,
   withdrawReport,
   type ReportInput,
 } from './reports/reports'
 export { reportPayment } from './reports/report-payment'
-export { payerPairings } from './inbox/payer-pairings'
+export { createPayerPairingsCollection } from './inbox/create-payer-pairings-collection'
 export {
-  giftRecorderOf,
-  registerGiftRecorder,
-  type CounterGift,
-  type GiftRecorder,
-} from './gifts'
+  getDonationRecorder,
+  registerDonationRecorder,
+  type CounterDonation,
+  type DonationRecorder,
+} from './donation-recorder'
 export type { BankProfile } from './lib/bank-csv'
-export type { CheckDetails } from './lib/reported'
+export type { CheckDetails } from './lib/report-details'

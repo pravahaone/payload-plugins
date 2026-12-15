@@ -135,7 +135,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'La versión de las condiciones de uso que el comprador aceptó con este pedido. Vacío donde no había condiciones publicadas. Se establece automáticamente.',
     'orders.termsAcceptedVersionIdDescription':
       'El id de la versión publicada del texto de las condiciones que se aceptó. Se establece automáticamente.',
-    'orders.shippingAddress': 'Dirección de envío',
     'lines.description':
       'Lo que se cobró, línea por línea, con los precios de la confirmación.',
     'lines.couponDescription': 'El cupón que canjeó una línea de cupón.',

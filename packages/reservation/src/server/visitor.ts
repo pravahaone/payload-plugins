@@ -1,9 +1,9 @@
 import type { PayloadRequest } from 'payload'
 import { email as checkEmail } from 'payload/shared'
 
-import { refuse } from '@pravahaone/shared/payload'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
-import { reservationOptions } from '../options'
+import { getReservationOptions } from '../options'
 import type { HostedGuestInput } from './registration-placement'
 
 /**
@@ -20,23 +20,22 @@ const REGISTER_CAPTCHA_ACTION = 'register'
  * lowercase, as a hosted guest's is, so an account that verifies it later finds
  * it.
  */
-export const visitingGuest = async (
+export const resolveVisitorGuest = async (
   req: PayloadRequest,
   input: unknown,
   locale: string,
 ): Promise<HostedGuestInput> => {
-  const captcha: { ok: boolean; reason?: string } = (await reservationOptions(
-    req.payload,
-  ).captcha.verify?.(
-    req.headers.get('x-captcha-response'),
-    REGISTER_CAPTCHA_ACTION,
-  )) ?? { ok: true }
+  const captcha: { ok: boolean; reason?: string } =
+    (await getReservationOptions(req.payload).captcha.verify?.(
+      req.headers.get('x-captcha-response'),
+      REGISTER_CAPTCHA_ACTION,
+    )) ?? { ok: true }
   if (!captcha.ok) {
     req.payload.logger.warn({
       msg: 'Registration refused by captcha',
       reason: captcha.reason,
     })
-    throw refuse(
+    throw createRefusalError(
       403,
       'reservation.refusals.captcha',
       'Verification failed. Please complete the challenge and try again.',
@@ -49,7 +48,7 @@ export const visitingGuest = async (
   const address = text(given.email, 320).toLowerCase()
   const phone = text(given.phone, 50)
   if (!name || checkEmail(address, { req, required: true } as never) !== true) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.visitorDetailsNeeded',
       'Your name and email address are needed to book.',

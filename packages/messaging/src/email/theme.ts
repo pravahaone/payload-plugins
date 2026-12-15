@@ -55,7 +55,7 @@ export const NEUTRAL_THEME: MailTheme = {
 }
 
 /** Returns a mail theme with the font stacks its headings and body use. */
-export const emailTheme = ({
+export const resolveEmailTheme = ({
   colors,
   display,
   radius,

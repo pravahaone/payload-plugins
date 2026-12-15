@@ -1,6 +1,6 @@
 export { storePlugin } from './plugin'
 export {
-  storeOptions,
+  getStoreOptions,
   type Permission,
   type PublishedTerms,
   type Recipients,
@@ -14,12 +14,12 @@ export {
 } from './options'
 export { STORE_PERMISSIONS } from './roles'
 export {
-  checkoutPath,
-  ordersPath,
-  productPath,
+  buildCheckoutPath,
+  buildOrdersPath,
+  buildProductPath,
   STORE_PATHS,
   STORE_SEGMENT,
-  storePath,
+  buildStorePath,
 } from './lib/routes'
 export {
   inventoryByLocationField,

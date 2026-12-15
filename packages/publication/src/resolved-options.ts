@@ -1,7 +1,7 @@
 export {
-  epubLocalesOf,
-  numberedKind,
-  publicationOptions,
+  getEpubLocales,
+  isKindNumbered,
+  getPublicationOptions,
   type CollectionOverride,
   type EpubSubject,
   type Permission,

@@ -5,7 +5,9 @@ import { decodeJwt, type JWTPayload } from 'jose'
  * Auth has verified already or verifies when it is used, never to decide what
  * anyone may do. Nothing when the token is not a JWT.
  */
-export const unverifiedClaims = (token: string): JWTPayload | undefined => {
+export const decodeUnverifiedClaims = (
+  token: string,
+): JWTPayload | undefined => {
   try {
     return decodeJwt(token)
   } catch {

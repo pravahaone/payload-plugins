@@ -2,7 +2,7 @@
   "name": "payload-plugins",
   "version": "0.2.0",
   "private": true,
-  "description": "Payload plugins for sites that take members, gifts, bookings and orders.",
+  "description": "Payload plugins for sites that take members, donations, bookings and orders.",
   "homepage": "https://github.com/pravahaone/payload-plugins",
   "license": "MIT",
   "type": "module",

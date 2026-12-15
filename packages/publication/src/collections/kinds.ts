@@ -33,7 +33,7 @@ export const PUBLICATION_KINDS: readonly PublicationKind[] = [
  * Returns the kind a stored value names, or undefined for one no longer
  * offered.
  */
-export const publicationKindOf = (
+export const findPublicationKind = (
   kinds: readonly PublicationKind[],
   value: null | string | undefined,
 ): PublicationKind | undefined => kinds.find((kind) => kind.value === value)

@@ -2,42 +2,36 @@ import type { BasePayload, PayloadRequest, Where } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 
-import { profileOptions } from '../options'
+import { getProfileOptions } from '../options'
 import type { User } from '../types'
 import { hasAnyProfileRecords } from './records-registry'
-import { erasureTombstone, reclaimTombstone } from './tombstones'
-import { findEmailOwner, updateEmailRows } from './user-emails'
-
-/*
- * Lazy release of an address held by a closed or erased account, checked
- * when someone claims it, never on a schedule: a soft-deleted
- * row still holds its unique `email`. Every read passes `trash: true`, since
- * Payload leaves trashed rows out by default.
- */
+import { buildErasureTombstone, buildReclaimTombstone } from './tombstones'
+import { getEmailOwner, updateEmailRows } from './user-emails'
 
 type Claim = { payload: BasePayload; req?: PayloadRequest }
 
-/** When a closed account's recovery window (`recovery.windowDays`) ends. */
-export const recoveryEndsAt = (
+/**
+ * Returns when a closed account's recovery window (`recovery.windowDays`) ends.
+ */
+export const getRecoveryEndTime = (
   payload: BasePayload,
   owner: Pick<User, 'deletedAt'>,
 ): number =>
   new Date(owner.deletedAt ?? 0).getTime() +
-  profileOptions(payload).recovery.windowDays * 24 * 60 * 60 * 1000
+  getProfileOptions(payload).recovery.windowDays * 24 * 60 * 60 * 1000
 
 /**
- * Whether a closed account's hold has lapsed: at once for an erased one,
- * whose address held would be retention (`suppressions` keeps it), and past
- * the recovery window (`recovery.windowDays`) for a closed one.
+ * Returns whether a closed account's hold on its addresses has lapsed: at
+ * once for an erased one, and past the recovery window for a closed one.
  */
 const pastRecoveryWindow = (
   payload: BasePayload,
   owner: Pick<User, 'deletedAt' | 'erasedAt'>,
 ): boolean =>
-  Boolean(owner.erasedAt) || Date.now() >= recoveryEndsAt(payload, owner)
+  Boolean(owner.erasedAt) || Date.now() >= getRecoveryEndTime(payload, owner)
 
 /** Returns the account a value belongs to, closed ones included. */
-const holderOf = async ({ payload, req }: Claim, where: Where) =>
+const getAccountHolder = async ({ payload, req }: Claim, where: Where) =>
   (await payload.findOne({
     collection: 'users',
     depth: 0,
@@ -101,13 +95,13 @@ export const releaseExpiredAddressClaim = async ({
   if (!address) return false
   return releaseLapsed(
     claim,
-    await holderOf(claim, { email: { equals: address } }),
+    await getAccountHolder(claim, { email: { equals: address } }),
     'email',
     (holder) =>
       updateHolder(claim, holder, {
         email: holder.erasedAt
-          ? erasureTombstone(holder.id)
-          : reclaimTombstone(holder.id, address),
+          ? buildErasureTombstone(holder.id)
+          : buildReclaimTombstone(holder.id, address),
         emails: (holder.emails ?? []).filter((row) => row.address !== address),
       }),
   )
@@ -124,9 +118,7 @@ export const releaseExpiredEmailClaim = async ({
   ...claim
 }: Claim & { email: string }): Promise<boolean> => {
   const address = normalizeEmail(email)
-  const found = address
-    ? await findEmailOwner({ address, ...claim })
-    : undefined
+  const found = address ? await getEmailOwner({ address, ...claim }) : undefined
   if (found?.owner.deletedAt && found.row.isPrimary) {
     return releaseExpiredAddressClaim({ email: address, ...claim })
   }

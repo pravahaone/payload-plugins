@@ -1,13 +1,13 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { readCalendar } from '../server/calendar'
+import { getCalendar } from '../server/calendar'
 
-const localeOf = (req: PayloadRequest): string =>
+const getQueryLocale = (req: PayloadRequest): string =>
   isSiteLocale(req.payload, req.query?.locale)
     ? req.query.locale
-    : defaultLocaleOf(req.payload)
+    : getDefaultLocale(req.payload)
 
 const calendarResponse = (ics: string): Response =>
   new Response(ics, {
@@ -30,8 +30,8 @@ export const siteCalendarEndpoint: Endpoint = {
       typeof req.query?.location === 'string' && req.query.location
         ? req.query.location
         : undefined
-    const calendar = await readCalendar(req.payload, {
-      locale: localeOf(req),
+    const calendar = await getCalendar(req.payload, {
+      locale: getQueryLocale(req),
       location,
     })
     return calendarResponse(calendar.ics)
@@ -39,20 +39,20 @@ export const siteCalendarEndpoint: Endpoint = {
 }
 
 /**
- * `GET /api/events/:slug/calendar.ics`: one published event's calendar
- * file, for "Add to calendar" on its page. Public, as the page is; a slug
- * that is not a published event's is not found.
+ * The `GET /api/events/:slug/calendar.ics` endpoint: one published event's
+ * calendar file, for "Add to calendar" on its page. Public, as the page is; a
+ * slug that is not a published event's answers 404.
  */
 export const eventCalendarEndpoint: Endpoint = {
   method: 'get',
   path: '/:slug/calendar.ics',
   handler: async (req) => {
-    const calendar = await readCalendar(req.payload, {
+    const calendar = await getCalendar(req.payload, {
       event: (req.routeParams?.slug as string | undefined) ?? '',
-      locale: localeOf(req),
+      locale: getQueryLocale(req),
     })
     if (calendar.entries.length === 0) {
-      // server-string: a calendar client fetches the file; no page shows its answer
+      // server-string: a calendar client fetches the file; no page shows it
       throw new APIError('Not a published event.', 404)
     }
     return calendarResponse(calendar.ics)

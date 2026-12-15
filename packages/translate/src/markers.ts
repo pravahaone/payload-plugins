@@ -1,22 +1,22 @@
 /**
- * The run markers: where the formatting of rich text changes inside a
- * sentence, the pieces are sent as one text with `⟦0⟧`, `⟦1⟧`, … before
- * each, so the sentence is translated whole and each piece is found again
- * by its marker, wherever the translation moved it.
+ * Returns the run marker of piece `index`. Where the formatting of rich
+ * text changes inside a sentence, the pieces are sent as one text with
+ * `⟦0⟧`, `⟦1⟧`, … before each, so the sentence is translated whole and each
+ * piece is found again by its marker, wherever the translation moved it.
  */
-export const runMarker = (index: number): string => `⟦${index}⟧`
+export const buildRunMarker = (index: number): string => `⟦${index}⟧`
 
 /** Every marker in a text, with the piece's index as its first group. */
 export const RUN_MARKERS = /⟦(\d+)⟧/g
 
-/** Whether a text carries run markers, which a provider must give back. */
+/** Returns whether a text carries run markers, which a provider must keep. */
 export const hasRunMarkers = (text: string): boolean => /⟦\d+⟧/.test(text)
 
 /**
- * The pieces of a translated run, by index: the text after each marker up
- * to the next, in the order the translation put them. Nothing when the
- * markers did not come back as they went, each of `count` once and nothing
- * but spaces before the first.
+ * Returns the pieces of a translated run, by index: the text after each
+ * marker up to the next, in the order the translation put them. Returns
+ * nothing when the markers did not come back as they went: each of `count`
+ * once, and nothing but spaces before the first.
  */
 export const splitRun = (text: string, count: number): string[] | undefined => {
   const found = [...text.matchAll(RUN_MARKERS)]

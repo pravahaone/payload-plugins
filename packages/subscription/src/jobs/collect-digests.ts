@@ -2,19 +2,23 @@ import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest, TaskConfig, TypedLocale } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import { siteZoneOf } from '@pravahaone/shared'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
+import { getSiteTimezone } from '@pravahaone/shared'
 import {
-  publishedWhere,
-  defaultLocaleOf,
-  siteLocaleCodesOf,
+  buildPublishedWhere,
+  getDefaultLocale,
+  getSiteLocaleCodes,
 } from '@pravahaone/shared/payload'
 
-import { digestContent, excerptOf, type DigestItem } from '../digests/compose'
-import { digestWindow } from '../digests/schedule'
-import { newsletterEmailMessages } from '../email/messages'
-import { readIssueContent, snapshotFrom } from '../issues/content'
-import { readersOf } from '../issues/recipients'
+import {
+  buildDigestContent,
+  buildExcerpt,
+  type DigestItem,
+} from '../digests/build-digest-body'
+import { getDigestWindow } from '../digests/digest-schedule'
+import { getNewsletterEmailMessages } from '../email/get-newsletter-email-messages'
+import { getIssueContent, renderSnapshot } from '../issues/get-issue-content'
+import { createReaderCheck } from '../issues/recipients'
 import type { IssueContent, ResolvedSubscriptionOptions } from '../options'
 import { ISSUES_SLUG } from '../slugs'
 import type { TagFrequency } from '../tags/frequencies'
@@ -70,7 +74,7 @@ const publishedBetween = async ({
           },
           { 'newsletter.sendOnPublish': { not_equals: false } },
           { 'newsletter.visibility': { not_equals: 'web' } },
-          publishedWhere(payload, slug),
+          buildPublishedWhere(payload, slug),
         ],
       },
       depth: 0,
@@ -83,7 +87,7 @@ const publishedBetween = async ({
 
     for (const doc of page.docs) {
       const source = { collection: slug, id: doc.id }
-      if (await readersOf({ options, payload, source })) continue
+      if (await createReaderCheck({ options, payload, source })) continue
       found.push(source)
     }
   }
@@ -116,7 +120,7 @@ export const collectDigestsTask = (
     let issued = 0
 
     const tags = await payload.find({
-      collection: options.tags,
+      collection: options.slugMap.tags,
       where: {
         and: [
           { 'newsletter.subscribable': { equals: true } },
@@ -148,12 +152,12 @@ export const collectDigestsTask = (
       })
       const last = previous?.createdAt ? new Date(previous.createdAt) : null
 
-      const window = digestWindow(
+      const window = getDigestWindow(
         frequency,
         last,
         now,
         options.digest,
-        siteZoneOf(payload),
+        getSiteTimezone(payload),
       )
       if (!window) continue
 
@@ -168,9 +172,9 @@ export const collectDigestsTask = (
 
       const contents: Record<string, IssueContent> = {}
 
-      for (const locale of siteLocaleCodesOf(payload)) {
+      for (const locale of getSiteLocaleCodes(payload)) {
         const localizedTag = (await payload.findByID({
-          collection: options.tags,
+          collection: options.slugMap.tags,
           id: tag.id,
           depth: 0,
           locale: locale as TypedLocale,
@@ -180,7 +184,7 @@ export const collectDigestsTask = (
 
         const items: DigestItem[] = []
         for (const { collection, id } of published) {
-          const content = await readIssueContent({
+          const content = await getIssueContent({
             collection,
             id,
             kind: 'digest',
@@ -192,7 +196,7 @@ export const collectDigestsTask = (
           if (!content?.body) continue
           items.push({
             body: content.body,
-            excerpt: content.preheader ?? excerptOf(content.body),
+            excerpt: content.preheader ?? buildExcerpt(content.body),
             title: content.subject,
             url: content.webPath
               ? `${payload.config.serverURL}/${locale}${content.webPath}`
@@ -201,9 +205,9 @@ export const collectDigestsTask = (
         }
         if (items.length === 0) continue
 
-        const strings = newsletterEmailMessages(
+        const strings = getNewsletterEmailMessages(
           locale,
-          messagingOptions(payload).messages,
+          getMessagingOptions(payload).messages,
         ).digest
         const values = {
           count: items.length,
@@ -211,7 +215,7 @@ export const collectDigestsTask = (
           // A tag with no title in the language is named by its slug.
           tag: localizedTag.title || localizedTag.slug || '',
         }
-        contents[locale] = digestContent({
+        contents[locale] = buildDigestContent({
           blocks: options.blocks,
           items,
           preheader: formatMessage(locale, strings.preheader, values),
@@ -220,7 +224,7 @@ export const collectDigestsTask = (
         })
       }
 
-      const taken = await snapshotFrom({ contents, options, payload })
+      const taken = await renderSnapshot({ contents, options, payload })
       if ('error' in taken) {
         payload.logger.error({
           msg: 'Digest not issued',
@@ -233,7 +237,7 @@ export const collectDigestsTask = (
       const sendAt = new Date(
         now.getTime() + options.cancelWindowMinutes * 60_000,
       ).toISOString()
-      const defaultLocale = defaultLocaleOf(payload)
+      const defaultLocale = getDefaultLocale(payload)
 
       const issue = await payload.create({
         collection: ISSUES_SLUG,

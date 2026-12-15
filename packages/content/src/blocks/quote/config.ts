@@ -19,7 +19,7 @@ const typed = (_: unknown, siblingData: unknown): boolean =>
  * beside the person where both are given. `biographies` and `quotes` are
  * the records' collection slugs.
  */
-export const quote = (
+export const quoteBlock = (
   biographies: CollectionSlug,
   quotes: CollectionSlug,
 ): Block => ({

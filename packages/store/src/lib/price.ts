@@ -1,11 +1,10 @@
 /**
- * The plugin stores a price per currency as `priceIn<CODE>` with an
- * `priceIn<CODE>Enabled` switch beside it. The switch decides: a number
- * left behind a switch that is off is not a price. A variant's price never
- * falls back to its product's: a variant with pricing unset is "price
- * unavailable", not "the product's price".
+ * Returns a document's price in a currency, or undefined when it has none.
+ * The ecommerce plugin stores a price per currency as `priceIn<CODE>` beside
+ * a `priceIn<CODE>Enabled` checkbox; a number whose checkbox is off is not a
+ * price. A variant with no price has none: it never takes its product's.
  */
-export const priceOf = (
+export const getPrice = (
   doc: null | object | undefined,
   currencyCode: string,
 ): number | undefined => {
@@ -18,8 +17,11 @@ export const priceOf = (
     : undefined
 }
 
-/** The plugin's price field names for a currency, for a query's `populate`. */
-export const priceFieldsOf = (currencyCode: string): Record<string, true> => {
+/**
+ * Returns the ecommerce plugin's price field names for a currency, for a
+ * query's `populate`.
+ */
+export const getPriceFields = (currencyCode: string): Record<string, true> => {
   const key = `priceIn${currencyCode.toUpperCase()}`
   return { [key]: true, [`${key}Enabled`]: true }
 }

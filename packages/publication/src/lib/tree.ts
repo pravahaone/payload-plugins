@@ -1,4 +1,4 @@
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 import type { PublicationEntry } from '../types'
 
@@ -6,13 +6,13 @@ import type { PublicationEntry } from '../types'
 export type EntryNode = { children: EntryNode[]; entry: PublicationEntry }
 
 /**
- * The contents tree of a publication from its entries, read in the
+ * Builds the contents tree of a publication from its entries, read in the
  * collection's order (`_order`): siblings keep that order, nested through
  * `parent`. An entry whose parent is not among the given entries (a draft
  * parent of a published child) is placed at the root, so the reader still
  * reaches it.
  */
-export const entryTree = (
+export const buildEntryTree = (
   entries: readonly PublicationEntry[],
 ): EntryNode[] => {
   const nodes = new Map<string, EntryNode>()
@@ -20,7 +20,7 @@ export const entryTree = (
     nodes.set(String(entry.id), { children: [], entry })
   const roots: EntryNode[] = []
   for (const node of nodes.values()) {
-    const parentId = idOf(node.entry.parent)
+    const parentId = getId(node.entry.parent)
     const parent =
       parentId === undefined ? undefined : nodes.get(String(parentId))
     if (parent && parent !== node) parent.children.push(node)
@@ -29,7 +29,7 @@ export const entryTree = (
   return roots
 }
 
-/** The tree flattened in reading order, each entry with its depth from 0. */
+/** Returns the entries in reading order, each with its depth from 0. */
 export const flattenTree = (
   nodes: readonly EntryNode[],
   depth = 0,
@@ -40,10 +40,10 @@ export const flattenTree = (
   ])
 
 /**
- * Each entry's number from its place in the tree, by id: `1`, `2` at the
- * root, `1.1`, `1.2` beneath the first.
+ * Returns each entry's number from its place in the tree, by id: `1`, `2`
+ * at the root, `1.1`, `1.2` beneath the first.
  */
-export const entryNumbers = (
+export const getEntryNumbers = (
   nodes: readonly EntryNode[],
   prefix = '',
 ): Map<string, string> =>
@@ -52,19 +52,19 @@ export const entryNumbers = (
       const number = `${prefix}${index + 1}`
       return [
         [String(node.entry.id), number] as const,
-        ...entryNumbers(node.children, `${number}.`),
+        ...getEntryNumbers(node.children, `${number}.`),
       ]
     }),
   )
 
-/** The entries directly beneath the entry at `path`, each with its own. */
-export const childrenOf = (
+/** Returns the nodes directly beneath the entry at `path`, or none. */
+export const getChildEntries = (
   nodes: readonly EntryNode[],
   path: string,
 ): EntryNode[] => {
   for (const node of nodes) {
     if (node.entry.path === path) return node.children
-    const found = childrenOf(node.children, path)
+    const found = getChildEntries(node.children, path)
     if (found.length > 0) return found
   }
   return []

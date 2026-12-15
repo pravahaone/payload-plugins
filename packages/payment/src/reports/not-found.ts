@@ -8,31 +8,34 @@ import {
   type TaskConfig,
 } from 'payload'
 
-import { idOf, readerZoneOf } from '@pravahaone/shared'
+import { getId, getReaderTimezone } from '@pravahaone/shared'
 import { withTransaction } from '@pravahaone/shared/payload'
 
 import { sendReportNotFoundEmail } from '../email/report-not-found'
 import type { ReportedPayment } from '../inbox/registry'
-import { paymentOptions } from '../options'
+import { getPaymentOptions } from '../options'
 import { INCOMING_PAYMENTS_SLUG, PAYMENT_REPORTS_SLUG } from '../slugs'
-import { openReport, unmark } from './reports'
+import { lockOpenReport, clearRecordReport } from './reports'
 
 const DAY = 24 * 60 * 60 * 1000
 
 /**
- * The instant `days` business days, Monday to Friday in `timeZone`, after
- * `from`, at the clock time `from` shows there: counted on the zone's
- * calendar, so a change of the clocks moves no day. A bank holiday counts
- * as a business day.
+ * Returns the instant `days` business days, Monday to Friday in `timeZone`,
+ * after `from`, at the clock time `from` shows there: counted on the zone's
+ * calendar, so a change of the clocks moves no day. A bank holiday counts as
+ * a business day.
  */
-export const businessDaysAfter = (
+export const addBusinessDaysInZone = (
   from: Date,
   days: number,
   timeZone = 'UTC',
 ): Date => new Date(addBusinessDays(new TZDate(from, timeZone), days).getTime())
 
-/** When a report's clock starts: the member's report or last correction of it. */
-const reportedAtOf = (report: ReportedPayment): Date =>
+/**
+ * Returns when the wait for a report starts: when the member made it or last
+ * corrected it.
+ */
+const getReportedAt = (report: ReportedPayment): Date =>
   new Date(report.reportedAt ?? report.createdAt ?? Date.now())
 
 /**
@@ -55,7 +58,7 @@ const waitingInInbox = async ({
   report: ReportedPayment
   req: PayloadRequest
 }): Promise<boolean> => {
-  const since = reportedAtOf(report).getTime() - 7 * DAY
+  const since = getReportedAt(report).getTime() - 7 * DAY
   const { totalDocs } = await payload.count({
     collection: INCOMING_PAYMENTS_SLUG,
     overrideAccess: true,
@@ -99,7 +102,7 @@ export const flagUnfoundReports = async ({
   payload: Payload
   req: PayloadRequest
 }): Promise<(number | string)[]> => {
-  const feed = paymentOptions(payload).bank.feed
+  const feed = getPaymentOptions(payload).bank.feed
   if (!feed) return []
   const latest = await payload.findOne({
     collection: INCOMING_PAYMENTS_SLUG,
@@ -127,21 +130,25 @@ export const flagUnfoundReports = async ({
       ],
     },
   })
-  const zone = readerZoneOf(payload, null)
-  const businessDays = paymentOptions(payload).bank.unfoundAfterBusinessDays
-  const users = paymentOptions(payload).slugs.users
+  const zone = getReaderTimezone(payload, null)
+  const businessDays = getPaymentOptions(payload).bank.unfoundAfterBusinessDays
+  const users = getPaymentOptions(payload).slugMap.users
   const flagged: (number | string)[] = []
   for (const candidate of docs as unknown as ReportedPayment[]) {
-    const due = businessDaysAfter(reportedAtOf(candidate), businessDays, zone)
+    const due = addBusinessDaysInZone(
+      getReportedAt(candidate),
+      businessDays,
+      zone,
+    )
     if (due > now || new Date(shownUntil) < due) continue
     if (await waitingInInbox({ due, payload, report: candidate, req })) continue
     try {
       // The member is asked in the same write as the mark: a mail that
       // cannot be sent or queued leaves the report for the next run.
       const report = await withTransaction(req, async () => {
-        const open = await openReport({ id: candidate.id, req })
+        const open = await lockOpenReport({ id: candidate.id, req })
         if (open.notFoundAt) return null
-        await unmark(open, { payload, req })
+        await clearRecordReport(open, { payload, req })
         const updated = (await payload.update({
           collection: PAYMENT_REPORTS_SLUG,
           data: { notFoundAt: now.toISOString() },
@@ -154,7 +161,7 @@ export const flagUnfoundReports = async ({
           .findByID({
             collection: users,
             depth: 0,
-            id: idOf(updated.member),
+            id: getId(updated.member),
             overrideAccess: true,
             req,
           })

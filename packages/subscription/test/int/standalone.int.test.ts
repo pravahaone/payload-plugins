@@ -12,11 +12,11 @@ import { fieldAffectsData } from 'payload/shared'
 
 import config from '../../dev/standalone.config'
 import { countRecipientsUntil } from '../../src/issues/recipients'
-import { subscriptionOptions } from '../../src/options'
+import { getSubscriptionOptions } from '../../src/options'
 import {
   RESEND_WEBHOOK_PATH,
   resendWebhookEndpoint,
-} from '../../src/webhook/resend'
+} from '../../src/webhook/resend-webhook'
 
 /**
  * The plugin in a site that is not Pravaha, shaped as Payload's website
@@ -142,14 +142,14 @@ describe('subscriptionPlugin() without pravaha()', () => {
   })
 
   it('holds the options it was given, with defaults for the rest', () => {
-    const options = subscriptionOptions(payload)
+    const options = getSubscriptionOptions(payload)
     expect(options.collections.map(({ slug }) => slug)).toEqual(['posts'])
     expect(options.replyTo).toBe('replies@standalone.test')
     expect(options.webhook.secret).toBe(
       'whsec_cml2ZXJzaWRlIHN0YW5kYWxvbmUga2V5',
     )
     expect(options.cancelWindowMinutes).toBe(15)
-    expect(options.tags).toBe('categories')
+    expect(options.slugMap.tags).toBe('categories')
     expect(options.collections[0]?.tagsField).toBe('categories')
     const asking = (user: unknown) => ({
       req: { payload, user: user as never },
@@ -183,7 +183,7 @@ describe('subscriptionPlugin() without pravaha()', () => {
         text: async () => body,
       }) as unknown as PayloadRequest
     const signed = new Webhook(
-      subscriptionOptions(payload).webhook.secret,
+      getSubscriptionOptions(payload).webhook.secret,
     ).sign('msg_1', sentAt, body)
 
     const forged = await resendWebhookEndpoint.handler(request('v1,forged'))
@@ -209,7 +209,7 @@ describe('subscriptionPlugin() without pravaha()', () => {
       headers: new Headers({
         'svix-id': 'msg_2',
         'svix-signature': new Webhook(
-          subscriptionOptions(payload).webhook.secret,
+          getSubscriptionOptions(payload).webhook.secret,
         ).sign('msg_2', sentAgain, transient),
         'svix-timestamp': String(sentAgain.getTime() / 1000),
       }),
@@ -237,7 +237,7 @@ describe('subscriptionPlugin() without pravaha()', () => {
       headers: new Headers({
         'svix-id': messageId,
         'svix-signature': new Webhook(
-          subscriptionOptions(payload).webhook.secret,
+          getSubscriptionOptions(payload).webhook.secret,
         ).sign(messageId, sentAt, body),
         'svix-timestamp': String(sentAt.getTime() / 1000),
       }),
@@ -274,7 +274,7 @@ describe('subscriptionPlugin() without pravaha()', () => {
       headers: new Headers({
         'svix-id': messageId,
         'svix-signature': new Webhook(
-          subscriptionOptions(payload).webhook.secret,
+          getSubscriptionOptions(payload).webhook.secret,
         ).sign(messageId, sentAt, body),
         'svix-timestamp': String(sentAt.getTime() / 1000),
       }),

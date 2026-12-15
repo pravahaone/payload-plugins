@@ -6,20 +6,20 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { mainLocationOf } from '@pravahaone/payload-location'
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { getMainLocation } from '@pravahaone/payload-location'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
 import {
-  allocationTargetsOf,
-  paymentOptions,
+  getAllocationTargets,
+  getPaymentOptions,
 } from '@pravahaone/payload-payment'
-import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
+import { getStripeWebhooks } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/standalone.config'
 import { createCheckoutEndpoint } from '../../src/endpoints/create-checkout'
 import { donationLetterEndpoints } from '../../src/endpoints/letter'
 import { donationVerifyEndpoint } from '../../src/endpoints/verify'
-import { giftYearOf } from '../../src/lib/gift-zone'
-import { donationOptions } from '../../src/options'
+import { getDonationYear } from '../../src/lib/donation-zone'
+import { getDonationOptions } from '../../src/options'
 
 /**
  * The plugin in a site that is not Pravaha: no registry on the config, the
@@ -33,14 +33,14 @@ let payload: Payload
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  if (!(await mainLocationOf(payload))) {
+  if (!(await getMainLocation(payload))) {
     const stamp = Date.now().toString(36)
     await payload.create({
       collection: 'locations',
       data: {
         name: `Main ${stamp}`,
         slug: `main-${stamp}`,
-        timeZone: 'America/Chicago',
+        timezone: 'America/Chicago',
       } as never,
       overrideAccess: true,
     })
@@ -57,9 +57,9 @@ describe('donationPlugin() without pravaha()', () => {
   })
 
   it('holds the app’s options, and the app’s permissions answer', () => {
-    const options = donationOptions(payload)
+    const options = getDonationOptions(payload)
     expect(options.accountPath).toBe('/me/giving')
-    expect(options.slugs.users).toBe('accounts')
+    expect(options.slugMap.users).toBe('accounts')
     const asking = (user: unknown) => ({
       req: { payload, user: user as never },
     })
@@ -84,10 +84,10 @@ describe('donationPlugin() without pravaha()', () => {
   })
 
   it('registers with the payment plugin, and adds no global', () => {
-    expect(stripeWebhooksOf(payload).map((entry) => entry.owner)).toContain(
+    expect(getStripeWebhooks(payload).map((entry) => entry.owner)).toContain(
       'donation',
     )
-    expect(allocationTargetsOf(payload).map((target) => target.key)).toContain(
+    expect(getAllocationTargets(payload).map((target) => target.key)).toContain(
       'donation.donations',
     )
     expect(payload.globals.config.map(({ slug }) => slug)).not.toContain(
@@ -96,13 +96,13 @@ describe('donationPlugin() without pravaha()', () => {
   })
 })
 
-describe('a guest’s gift in an app with no accounts of Pravaha’s', () => {
+describe('a guest’s donation in an app with no accounts of Pravaha’s', () => {
   it('records it under the address Stripe took, and receipts it there', async () => {
     const stamp = Date.now().toString(36)
     const sink = mkdtempSync(join(tmpdir(), 'donation-standalone-'))
-    messagingOptions(payload).mail.sink = sink
+    getMessagingOptions(payload).mail.sink = sink
     const address = `guest-${stamp}@example.test`
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     await handlers['checkout.session.completed']!({
@@ -133,7 +133,7 @@ describe('a guest’s gift in an app with no accounts of Pravaha’s', () => {
         },
       } as never,
     })
-    const [gift] = (
+    const [donation] = (
       await payload.find({
         collection: 'donations',
         depth: 0,
@@ -141,7 +141,7 @@ describe('a guest’s gift in an app with no accounts of Pravaha’s', () => {
         where: { externalReference: { equals: `pi_standalone_${stamp}` } },
       })
     ).docs
-    expect(gift).toMatchObject({
+    expect(donation).toMatchObject({
       email: address,
       name: 'Gail Guest',
       receiptSent: false,
@@ -151,7 +151,7 @@ describe('a guest’s gift in an app with no accounts of Pravaha’s', () => {
       await payload.findByID({
         collection: 'donations',
         depth: 0,
-        id: gift!.id,
+        id: donation!.id,
         overrideAccess: true,
       }),
     ).toMatchObject({ receiptSent: true })
@@ -164,7 +164,7 @@ describe('a guest’s gift in an app with no accounts of Pravaha’s', () => {
 })
 
 describe('a signed-in donor whose app’s accounts carry no public id', () => {
-  it('checks out as the account’s customer, and the gift is the account’s', async () => {
+  it('checks out as the account’s customer, and the donation is the account’s', async () => {
     const stamp = Date.now().toString(36)
     const account = (await payload.create({
       collection: 'accounts' as never,
@@ -176,7 +176,7 @@ describe('a signed-in donor whose app’s accounts carry no public id', () => {
       overrideAccess: true,
     })) as { id: string }
     const asked: Record<string, unknown>[] = []
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () =>
       ({
@@ -203,7 +203,7 @@ describe('a signed-in donor whose app’s accounts carry no public id', () => {
     expect(asked[0]).toMatchObject({ customer: `cus_member_${stamp}` })
     expect(asked[0]).not.toHaveProperty('client_reference_id')
 
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     await handlers['checkout.session.completed']!({
@@ -234,7 +234,7 @@ describe('a signed-in donor whose app’s accounts carry no public id', () => {
         },
       } as never,
     })
-    const [gift] = (
+    const [donation] = (
       await payload.find({
         collection: 'donations',
         depth: 0,
@@ -242,14 +242,14 @@ describe('a signed-in donor whose app’s accounts carry no public id', () => {
         where: { externalReference: { equals: `pi_member_${stamp}` } },
       })
     ).docs
-    expect(gift).toMatchObject({
+    expect(donation).toMatchObject({
       donor: account.id,
       email: `member-${stamp}@example.test`,
     })
 
     // The year's letter verifies with no public id on the account: its
     // donor is found among the year's donors by the id the code spells.
-    const year = giftYearOf(gift as never)
+    const year = getDonationYear(donation as never)
     const asking = await createPayloadRequest({
       payload,
       user: { ...account, collection: 'accounts' } as never,

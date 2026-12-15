@@ -1,4 +1,4 @@
-import { shippedFor } from '@pravahaone/shared'
+import { getForLocale } from '@pravahaone/shared'
 
 /**
  * The plugin's front-end strings, under the `content` namespace, for an app
@@ -11,8 +11,8 @@ const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
 }
 
 /** Returns the `content` namespace in one locale. */
-export const contentMessages = async (locale: string): Promise<object> =>
-  (await shippedFor(MESSAGES, locale)()).default
+export const getContentMessages = async (locale: string): Promise<object> =>
+  (await getForLocale(MESSAGES, locale)()).default
 
 /** The shape of the `content` namespace, for the app's typed message keys. */
 export type ContentMessages = typeof import('../messages/en.json')

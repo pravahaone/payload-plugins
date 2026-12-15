@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createLinkKey,
-  labelledHmac,
+  createLabelledHmac,
   verifyLinkKey,
 } from '../src/payload/link-key'
 
@@ -61,7 +61,7 @@ describe('a link signed before the secret was rotated', () => {
 describe('a labelled HMAC', () => {
   it('is an HMAC under a key the label derives from the secret', () => {
     const key = createHmac('sha256', 's3cret').update('pravaha:test').digest()
-    expect(labelledHmac('s3cret', 'pravaha:test', '42')).toEqual(
+    expect(createLabelledHmac('s3cret', 'pravaha:test', '42')).toEqual(
       createHmac('sha256', key).update('42').digest(),
     )
   })

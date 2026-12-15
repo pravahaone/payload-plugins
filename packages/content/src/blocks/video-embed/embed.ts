@@ -17,7 +17,7 @@ const VIMEO = /^(?:https?:\/\/)?(?:www\.)?vimeo\.com\/(?:video\/)?(\d+)/
  * YouTube through `youtube-nocookie.com`, Vimeo with `dnt=1`: neither sets
  * a cookie before playback, which cookie consent requires.
  */
-export const embedOf = (url: string): Embed | undefined => {
+export const parseEmbedUrl = (url: string): Embed | undefined => {
   const youtube = url.trim().match(YOUTUBE)
   if (youtube) {
     return {

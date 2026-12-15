@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { answered, permissionChecks } from '../src/payload/permissions'
+import {
+  requirePermissionAnswer,
+  createPermissionChecks,
+} from '../src/payload/permissions'
 
 type Name = 'manageThings' | 'readThings'
 
 const checks = (access: Record<Name, () => unknown>) =>
-  permissionChecks<Name>('things', () => access as never)
+  createPermissionChecks<Name>('things', () => access as never)
 
 const req = { payload: {}, user: { id: 1 } } as never
 
@@ -32,7 +35,7 @@ describe("a module's permission checks", () => {
     expect(() => hasAnyPermission(req, 'readThings')).toThrow(
       'things: `readThings` must answer true or false at once, not object.',
     )
-    expect(() => answered('access', '`x`', 'yes')).toThrow(
+    expect(() => requirePermissionAnswer('access', '`x`', 'yes')).toThrow(
       'access: `x` must answer true or false at once, not string.',
     )
   })

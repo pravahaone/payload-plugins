@@ -31,7 +31,7 @@ vi.mock('../src/auth/auth-mail', () => ({
 }))
 
 vi.mock('../src/auth/instance', () => ({
-  authOf: () => ({ $context: Promise.resolve({ secret: SECRET }) }),
+  getAuth: () => ({ $context: Promise.resolve({ secret: SECRET }) }),
 }))
 
 const member = { id: 'member-1', email: 'sam.r@example.test', name: 'Sam R.' }

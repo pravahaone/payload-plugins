@@ -14,7 +14,7 @@ const GRAVATAR_SIZE = 128
  * since every caller is a render. `d=404` makes an address with no Gravatar
  * fail to load, so the avatar falls through to the identicon on its own.
  */
-export const gravatarUrl = (
+export const buildGravatarUrl = (
   email: string | null | undefined,
 ): string | undefined => {
   const normalized = email?.trim().toLowerCase()

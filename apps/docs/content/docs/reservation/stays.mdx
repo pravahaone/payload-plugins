@@ -100,7 +100,7 @@ An event's `lodging` group offers a bed at its location:
 | `pricing`   | A price of its own, used instead of the stay type's             |
 
 The registrant asks for a bed with `lodging: { requested: true }`, and may
-give `checkIn` and `checkOut` when nights are extendable. `eventNights`
+give `checkIn` and `checkOut` when nights are extendable. `getEventNights`
 from `/lib` gives the event's own nights for the sessions chosen, as days
 on the event's clock, for a form's date inputs. A visitor's bed is refused
 when it must be paid online.
@@ -132,5 +132,5 @@ takes stays.
 | `POST /api/reservations/:id/house/payment`          | Records `{ amount, method, reference? }`                               |
 
 A payment beyond what is owed is recorded as a donation, when your app has
-a gift recorder (the donation plugin registers one) and the stay belongs to
+a donation recorder (the donation plugin registers one) and the stay belongs to
 an account.

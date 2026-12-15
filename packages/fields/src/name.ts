@@ -2,7 +2,7 @@ import type { Field } from 'payload'
 
 import { cleanText } from './clean-text'
 import type { FieldsTranslationKeys } from './translations'
-import { tr } from './translations/labels'
+import { translateLabel } from './translations/labels'
 
 type HonorificPrefixCode = 'mr' | 'mrs' | 'ms' | 'dr' | 'rev' | 'prof'
 
@@ -42,7 +42,7 @@ export const HONORIFIC_SUFFIX_OPTIONS: {
 ]
 
 /** Returns a stored code's label; `''` for none, or for one not on the list. */
-export const honorificLabel = (
+export const getHonorificLabel = (
   code: null | string | undefined,
   options: readonly { label: string; value: string }[],
 ): string => options.find((option) => option.value === code)?.label ?? ''
@@ -63,7 +63,7 @@ export type NameParts = {
  * with neither a given nor a family name, since a title or a middle name
  * alone names nobody.
  */
-export const composeName = (
+export const formatFullName = (
   parts: NameParts,
   prefixes: readonly HonorificOption[] = HONORIFIC_PREFIX_OPTIONS,
   suffixes: readonly HonorificOption[] = HONORIFIC_SUFFIX_OPTIONS,
@@ -72,11 +72,11 @@ export const composeName = (
   const family = parts.familyName?.trim() ?? ''
   if (!given && !family) return ''
   return [
-    honorificLabel(parts.honorificPrefix, prefixes),
+    getHonorificLabel(parts.honorificPrefix, prefixes),
     given,
     parts.additionalName?.trim() ?? '',
     family,
-    honorificLabel(parts.honorificSuffix, suffixes),
+    getHonorificLabel(parts.honorificSuffix, suffixes),
   ]
     .filter(Boolean)
     .join(' ')
@@ -110,7 +110,7 @@ const inPanel = (
     label:
       Object.hasOwn(PANEL_KEYS, value) &&
       builtIn.some((option) => option.value === value && option.label === text)
-        ? tr(PANEL_KEYS[value as keyof typeof PANEL_KEYS])
+        ? translateLabel(PANEL_KEYS[value as keyof typeof PANEL_KEYS])
         : text,
     value,
   }))
@@ -148,14 +148,14 @@ export const nameFields = ({
         name: 'givenName',
         type: 'text',
         maxLength: NAME_PART_LENGTH,
-        label: tr('payload-fields:givenName'),
+        label: translateLabel('payload-fields:givenName'),
         hooks: cleaned,
       },
       {
         name: 'familyName',
         type: 'text',
         maxLength: NAME_PART_LENGTH,
-        label: tr('payload-fields:familyName'),
+        label: translateLabel('payload-fields:familyName'),
         hooks: cleaned,
       },
     ],
@@ -167,7 +167,7 @@ export const nameFields = ({
       {
         name: 'honorificPrefix',
         type: 'select',
-        label: tr('payload-fields:honorificPrefix'),
+        label: translateLabel('payload-fields:honorificPrefix'),
         options: inPanel(honorifics, HONORIFIC_PREFIX_OPTIONS),
       },
       // The middle name.
@@ -175,14 +175,14 @@ export const nameFields = ({
         name: 'additionalName',
         type: 'text',
         maxLength: NAME_PART_LENGTH,
-        label: tr('payload-fields:additionalName'),
+        label: translateLabel('payload-fields:additionalName'),
         hooks: cleaned,
       },
       // Generational suffixes and credentials alike, as schema.org has it.
       {
         name: 'honorificSuffix',
         type: 'select',
-        label: tr('payload-fields:honorificSuffix'),
+        label: translateLabel('payload-fields:honorificSuffix'),
         options: inPanel(honorificSuffixes, HONORIFIC_SUFFIX_OPTIONS),
       },
     ],

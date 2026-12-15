@@ -4,7 +4,7 @@ import { getPayload, type CollectionConfig, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import config from '../../dev/standalone.config'
-import { locationOptions } from '../../src/options'
+import { getLocationOptions } from '../../src/options'
 
 /**
  * The plugin alone, without the content module: it
@@ -40,10 +40,10 @@ describe('locationPlugin() alone', () => {
   })
 
   it('holds the options it was given, with defaults for the rest', () => {
-    const options = locationOptions(payload)
+    const options = getLocationOptions(payload)
     expect(options.pages).toBe('module')
     expect(options.collections).toEqual(['notes'])
-    expect(options.slugs.media).toBe('pictures')
+    expect(options.slugMap.media).toBe('pictures')
     const asking = (user: unknown) => ({
       req: { payload, user: user as never },
     })
@@ -87,7 +87,7 @@ describe('locationPlugin() alone', () => {
     })
     expect(anonymous.totalDocs).toBe(1)
     // Left unnamed, the zone is the site's default.
-    expect(created.timeZone).toBe('America/New_York')
+    expect(created.timezone).toBe('America/New_York')
     await expect(
       payload.create({
         collection: 'locations',

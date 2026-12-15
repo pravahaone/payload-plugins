@@ -136,7 +136,7 @@ export const encryptedField: {
     isEmpty(value) ? null : decryptValue(value, req.payload, keys(req.payload))
   const own = (field.validate ??
     (type === 'text' ? text : textarea)) as Validate
-  const validate: Validate = (value, options) =>
+  const validateDecrypted: Validate = (value, options) =>
     own(
       isEncrypted(value)
         ? decryptValue(value, options.req.payload, keys(options.req.payload))
@@ -148,7 +148,7 @@ export const encryptedField: {
     ...field,
     // How `reencryptFields` finds the field and its keys.
     custom: { ...field.custom, encryptedField: { keys } },
-    validate,
+    validate: validateDecrypted,
     admin: {
       ...field.admin,
       disabled:

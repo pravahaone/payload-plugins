@@ -1,8 +1,8 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { storeOptions } from '../options'
+import { getStoreOptions } from '../options'
 import { LOCATIONS_SLUG } from '../slugs'
 
 /**
@@ -17,7 +17,7 @@ export const resolveRevenueLocation = async (
   pickupLocation: unknown,
   req?: PayloadRequest,
 ): Promise<string | undefined> => {
-  if (!storeOptions(payload).places) return undefined
+  if (!getStoreOptions(payload).places) return undefined
   if (
     pickupLocation &&
     typeof pickupLocation === 'object' &&
@@ -26,7 +26,7 @@ export const resolveRevenueLocation = async (
   ) {
     return pickupLocation.slug
   }
-  const id = idOf(pickupLocation)
+  const id = getId(pickupLocation)
   const location = await payload
     .findOne({
       collection: LOCATIONS_SLUG,

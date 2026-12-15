@@ -18,7 +18,7 @@ import {
 } from '@pravahaone/payload-content'
 import {
   locationPlugin,
-  organizationIdentity,
+  getOrganizationIdentity,
 } from '@pravahaone/payload-location'
 import { messagingPlugin } from '@pravahaone/payload-messaging'
 import { paymentPlugin } from '@pravahaone/payload-payment'
@@ -27,13 +27,16 @@ import { profilePlugin, type ProfileAccess } from '@pravahaone/payload-profile'
 import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
 
 import { storePlugin, type StoreAccess } from '../src'
-import { storeImportExport } from '../src/import-export'
+import { createStoreImportExportOptions } from '../src/import-export'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
 type Permission = keyof StoreAccess
 
-/** This site's roles for the store, by the permissions each answers yes; the superuser answers every one. */
+/**
+ * The test app's store roles, by the permissions each grants; the superuser
+ * holds every one.
+ */
 const ROLES: Readonly<Record<string, readonly Permission[]>> = {
   'store:administrator': [
     'manageProducts',
@@ -47,13 +50,13 @@ const ROLES: Readonly<Record<string, readonly Permission[]>> = {
 }
 const SUPERUSER = 'superuser'
 
-/** The roles an account holds, from its grants. */
-const rolesOf = (user: unknown): string[] =>
+/** Returns the roles an account holds, from its grants. */
+const getRoles = (user: unknown): string[] =>
   ((user as { grants?: { role?: string }[] } | null)?.grants ?? []).flatMap(
     ({ role }) => (role ? [role] : []),
   )
 
-/** The roles that answer `permission` yes, the superuser's among them. */
+/** Returns the roles that grant `permission`, the superuser's among them. */
 const rolesFor = (permission?: Permission): string[] => [
   SUPERUSER,
   ...Object.keys(ROLES).filter(
@@ -61,14 +64,21 @@ const rolesFor = (permission?: Permission): string[] => [
   ),
 ]
 
-/** A permission of this site's, by the roles above; none named is the superuser's alone. */
+/**
+ * Returns a permission that answers yes for the roles above that hold
+ * `permission`, by the account's grants; with none named, for the superuser
+ * alone.
+ */
 const decides =
   (permission?: Permission) =>
   ({ req }: { req: Pick<PayloadRequest, 'user'> }): boolean =>
-    rolesOf(req.user).some((role) => rolesFor(permission).includes(role))
+    getRoles(req.user).some((role) => rolesFor(permission).includes(role))
 
-/** Who is told of what a permission covers: the addresses of the accounts that hold it. */
-const holdersOf =
+/**
+ * Returns a function that gives the email addresses of the accounts holding
+ * `permission`, for `notify`.
+ */
+const getHolders =
   (permission: Permission) =>
   async ({ payload, req }: { payload: Payload; req?: PayloadRequest }) => {
     const { docs } = await payload.find({
@@ -82,7 +92,10 @@ const holdersOf =
     return docs.map((user) => user.email)
   }
 
-/** The grants on this site's accounts, added once the profile plugin has made them. */
+/**
+ * A plugin that adds the `grants` field to the test app's accounts, once the
+ * profile plugin has made them.
+ */
 const grants = definePlugin({
   slug: 'app-grants',
   order: PLUGIN_ORDER.accounts + 1,
@@ -205,7 +218,7 @@ export default buildConfig({
         managePaymentInstructions: decides(),
         reconcilePayments: decides(),
       },
-      payee: organizationIdentity,
+      payee: getOrganizationIdentity,
       processors: [
         stripeAdapter({
           secretKey: 'sk_test_fake',
@@ -219,7 +232,7 @@ export default buildConfig({
     }),
     locationPlugin({
       access: {
-        updateTimeZones: decides(),
+        updateTimezones: decides(),
         manageActivities: decides(),
         manageLegalEntities: decides(),
         manageLocations: decides(),
@@ -232,7 +245,7 @@ export default buildConfig({
         manageStoreSettings: decides('manageStoreSettings'),
         manageOrders: decides('manageOrders'),
       },
-      notify: { orders: holdersOf('manageOrders') },
+      notify: { orders: getHolders('manageOrders') },
       payAtPickup: true,
       // The rules the suites price carts by: a tier from 50.00, a rate for
       // the United States and one for everywhere else, and Illinois's tax.
@@ -253,7 +266,9 @@ export default buildConfig({
     }),
     // The catalog's spreadsheets, added as the docs tell an app to: after
     // the store, which makes the collections.
-    Object.assign(importExportPlugin(storeImportExport()), { order: 100 }),
+    Object.assign(importExportPlugin(createStoreImportExportOptions()), {
+      order: 100,
+    }),
     searchIndex,
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-store-dev',

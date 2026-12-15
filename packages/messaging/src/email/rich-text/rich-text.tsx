@@ -31,13 +31,13 @@ import {
 } from '@payloadcms/richtext-lexical/react'
 
 import { Divider } from '../components/divider'
-import { CONTENT_WIDTH } from '../components/layout'
+import { CONTENT_WIDTH } from '../components/email-layout'
 import { Heading, Link, Paragraph } from '../components/typography'
 import type { EmailSite } from '../context'
 import type { EmailTheme } from '../theme'
 import {
   isRichTextValue,
-  textOf,
+  getNodeText,
   type InternalLink,
   type UploadDocument,
 } from './nodes'
@@ -153,7 +153,7 @@ const linkHref = (
  * so Outlook, which ignores `max-width`, still fits the image to the card.
  * Absolute, as every mail URL is.
  */
-export const emailImageSource = (
+export const getEmailImageSource = (
   upload: UploadDocument,
   site: EmailSite,
 ): { height?: number; src: string; width: number } => {
@@ -184,7 +184,7 @@ export const emailImageSource = (
 
 /**
  * An upload drawn in a mail: an image sized to the card
- * ({@link emailImageSource}), or a link to a file by its name, at its
+ * ({@link getEmailImageSource}), or a link to a file by its name, at its
  * absolute URL. An upload that is not populated, or has no URL, draws
  * nothing.
  */
@@ -215,7 +215,7 @@ export const EmailUpload = ({
     )
   }
 
-  const source = emailImageSource(doc, site)
+  const source = getEmailImageSource(doc, site)
 
   return (
     <Img
@@ -383,10 +383,10 @@ const mailConverters = (renderer: Renderer): JSXConverters => {
     // A node with no converter still gives its words, as a paragraph at
     // the root and a run inside one: a mail with a gap where a table was
     // is a defect the reader cannot report. A block with no renderer gives
-    // nothing; `unrenderedBlockTypes` lets the sender find it first.
+    // nothing; `getUnrenderedBlockTypes` lets the sender find it first.
     unknown: ({ node, parent }) => {
       if (node.type === 'block' || node.type === 'inlineBlock') return null
-      const text = textOf(node)
+      const text = getNodeText(node)
       if (!text) return null
       return parent.type === 'root' ? (
         <Paragraph theme={theme}>{text}</Paragraph>
@@ -490,11 +490,11 @@ const render = (content: unknown, renderer: Renderer): ReactNode =>
   ) : null
 
 /**
- * The block types a value uses that `blocks` has no renderer for. A sender
- * checks this before rendering, since a block without a renderer leaves a
- * gap in every copy of the message.
+ * Returns the block types a value uses that `blocks` has no renderer for. A
+ * sender checks this before rendering, since a block without a renderer
+ * leaves a gap in every copy of the message.
  */
-export const unrenderedBlockTypes = (
+export const getUnrenderedBlockTypes = (
   content: unknown,
   blocks: Record<string, BlockRenderer> = {},
 ): string[] => {
@@ -518,10 +518,10 @@ export const unrenderedBlockTypes = (
 }
 
 /**
- * A rich-text field's value laid out for mail: every node in the palette's
- * colors and the identity's faces, styles inline, images sized to the
- * card, links absolute. The same tree gives the text part its links and
- * its list markers, so nothing here is rendered twice.
+ * A rich-text field's value laid out for mail: every node in the theme's
+ * colors and fonts, styles inline, images sized to the card, links absolute.
+ * The same tree gives the text part its links and its list markers, so
+ * nothing here is rendered twice.
  */
 export const RichText = ({
   blocks = {},

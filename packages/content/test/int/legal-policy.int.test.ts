@@ -3,14 +3,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { legalBodyFromStarter } from '../../src'
+import { buildLegalBodyFromTemplate } from '../../src'
 import { checkLegalDocuments } from '../../src/legal/check'
 import { legalNudges } from '../../src/legal/nudges'
 import { refreshLegalDocuments } from '../../src/legal/refresh'
 import {
-  coveredFeatures,
-  statedValues,
-  unfinishedOf,
+  getCoveredFeatures,
+  getStatedValues,
+  getUnfinished,
 } from '../../src/legal/values'
 
 /**
@@ -71,7 +71,7 @@ const write = async (
     collection: 'legal-documents',
     data: {
       _status: draft ? 'draft' : 'published',
-      body: (await legalBodyFromStarter(payload, markdown)) as never,
+      body: (await buildLegalBodyFromTemplate(payload, markdown)) as never,
       effectiveDate: new Date().toISOString(),
       slug: `${type}-${Date.now().toString(36)}`,
       title: `A ${type} document`,
@@ -116,7 +116,7 @@ describe('a legal value', () => {
       'terms',
       'We keep a closed thing for <legalValue name="devsiteWindowDays"/> days.',
     )
-    expect(statedValues(terms.body)).toEqual([
+    expect(getStatedValues(terms.body)).toEqual([
       { name: 'devsiteWindowDays', value: '30' },
     ])
 
@@ -134,7 +134,7 @@ describe('a legal value', () => {
       id: terms.id,
       overrideAccess: true,
     })
-    expect(statedValues(saved.body)).toEqual([
+    expect(getStatedValues(saved.body)).toEqual([
       { name: 'devsiteWindowDays', value: '14' },
     ])
   })
@@ -154,7 +154,7 @@ describe('a value that cannot be read', () => {
       id: terms.id,
       overrideAccess: true,
     })
-    expect(statedValues(saved.body)).toEqual([
+    expect(getStatedValues(saved.body)).toEqual([
       { name: 'devsiteWindowDays', value: '30' },
     ])
     const [check] = await checkLegalDocuments(payload, { id: terms.id })
@@ -171,18 +171,18 @@ describe('a starting text', () => {
       '',
       'Kept for <legalValue name="devsiteWindowDays"/> days, at <legalValue name="postalAddress" value="[postal address]"/>.',
     ].join('\n')
-    const off = await legalBodyFromStarter(payload, markdown)
-    expect(coveredFeatures(off)).toEqual(new Set())
+    const off = await buildLegalBodyFromTemplate(payload, markdown)
+    expect(getCoveredFeatures(off)).toEqual(new Set())
     expect(JSON.stringify(off)).not.toContain('Said only with the mailing')
 
     process.env.DEVSITE_MAILING = 'on'
-    const on = await legalBodyFromStarter(
+    const on = await buildLegalBodyFromTemplate(
       payload,
       markdown,
       new Map([['postalAddress', '1 Long Lane']]),
     )
-    expect(coveredFeatures(on)).toEqual(new Set(['devsiteMailing']))
-    expect(statedValues(on)).toEqual([
+    expect(getCoveredFeatures(on)).toEqual(new Set(['devsiteMailing']))
+    expect(getStatedValues(on)).toEqual([
       { name: 'devsiteWindowDays', value: '30' },
       { name: 'postalAddress', value: '1 Long Lane' },
     ])
@@ -196,7 +196,7 @@ describe('publishing', () => {
       '<legalPlaceholder note="Finish me."/>\n\nWrite to <legalValue name="postalAddress" value="[postal address]"/>.',
       { draft: true },
     )
-    expect(unfinishedOf(draft.body)).toEqual({
+    expect(getUnfinished(draft.body)).toEqual({
       placeholder: true,
       unfilled: ['postalAddress'],
     })
@@ -213,7 +213,7 @@ describe('publishing', () => {
     await payload.update({
       collection: 'legal-documents',
       data: {
-        body: (await legalBodyFromStarter(
+        body: (await buildLegalBodyFromTemplate(
           payload,
           '<legalPlaceholder note="Termíname."/>\n\nEscríbanos.',
         )) as never,
@@ -228,7 +228,7 @@ describe('publishing', () => {
       collection: 'legal-documents',
       data: {
         _status: 'published',
-        body: (await legalBodyFromStarter(
+        body: (await buildLegalBodyFromTemplate(
           payload,
           'Write to <legalValue name="postalAddress" value="1 Long Lane"/>.',
         )) as never,
@@ -254,7 +254,7 @@ describe('publishing', () => {
     await payload.update({
       collection: 'legal-documents',
       data: {
-        body: (await legalBodyFromStarter(
+        body: (await buildLegalBodyFromTemplate(
           payload,
           '<legalPlaceholder note="Termíname."/>\n\nNuestra política.',
         )) as never,
@@ -300,7 +300,7 @@ describe('the check', () => {
     await payload.update({
       collection: 'legal-documents',
       data: {
-        body: (await legalBodyFromStarter(
+        body: (await buildLegalBodyFromTemplate(
           payload,
           '<legalFeature feature="devsiteMailing"/>We send a mailing.',
         )) as never,
@@ -350,7 +350,7 @@ describe('the hourly refresh', () => {
       overrideAccess: true,
     })
     expect(draft._status).toBe('draft')
-    expect(statedValues(draft.body)).toEqual([
+    expect(getStatedValues(draft.body)).toEqual([
       { name: 'devsiteWindowDays', value: '14' },
     ])
     const published = await payload.findByID({
@@ -358,7 +358,7 @@ describe('the hourly refresh', () => {
       id: terms.id,
       overrideAccess: true,
     })
-    expect(statedValues(published.body)).toEqual([
+    expect(getStatedValues(published.body)).toEqual([
       { name: 'devsiteWindowDays', value: '30' },
     ])
     const [check] = await checkLegalDocuments(payload, { id: terms.id })

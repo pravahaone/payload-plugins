@@ -3,14 +3,13 @@ import type { CollectionSlug, Field } from 'payload'
 import { tr } from '../translations/labels'
 
 /**
- * Who arrived, when, for which session: one row per
- * person per session, appended by the check-in endpoint and by nothing
- * else: the field refuses every write through the API, and the endpoint
- * writes with access overridden. The attendee is the registrant when
- * `partyMember` is empty, otherwise the party row's id; the name is
- * copied at check-in so the record reads on its own after the party is
- * edited. The registration's `status` follows the rows
- * (`deriveAttended`): `attended` while there is at least one.
+ * The `checkIns` field: who arrived, when, for which session, one entry per
+ * person per session. Only the check-in endpoint adds entries, with
+ * `overrideAccess`; the field refuses every other write. The attendee is the
+ * registrant when `partyMember` is empty, else that party member's id; the name
+ * is copied at check-in so it stays readable after the party is edited. The
+ * registration's `status` is `attended` while there is an entry
+ * (`setAttended`).
  */
 export const checkInsField = (users: CollectionSlug): Field => ({
   name: 'checkIns',

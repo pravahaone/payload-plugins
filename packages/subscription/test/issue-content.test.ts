@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { readIssueContent, snapshotFrom } from '../src/issues/content'
+import {
+  getIssueContent,
+  renderSnapshot,
+} from '../src/issues/get-issue-content'
 
 /** The issue a post reads as, the post being `doc`. */
-const issueOf = (doc: Record<string, unknown>) =>
-  readIssueContent({
+const getIssue = (doc: Record<string, unknown>) =>
+  getIssueContent({
     collection: 'posts',
     id: 1,
     kind: 'publish',
@@ -17,7 +20,7 @@ describe('the names an issue credits', () => {
   it('are the linked biographies, then the printed names', async () => {
     expect(
       (
-        await issueOf({
+        await getIssue({
           byline: [{ name: 'Ana Ortiz' }],
           printedByline: [{ id: 'a', name: 'Guest Writer' }],
         })
@@ -27,13 +30,13 @@ describe('the names an issue credits', () => {
 
   it('are the printed names where the post links no biography', async () => {
     expect(
-      (await issueOf({ printedByline: [{ name: 'Guest Writer' }] }))?.byline,
+      (await getIssue({ printedByline: [{ name: 'Guest Writer' }] }))?.byline,
     ).toBe('Guest Writer')
   })
 
   it('are the template’s authors where the post has no byline', async () => {
     expect(
-      (await issueOf({ populatedAuthors: [{ name: 'Dana Fox' }] }))?.byline,
+      (await getIssue({ populatedAuthors: [{ name: 'Dana Fox' }] }))?.byline,
     ).toBe('Dana Fox')
   })
 })
@@ -52,7 +55,7 @@ describe('a body with a block the mail cannot lay out', () => {
   }
 
   it('links that part to the page where the piece has one', async () => {
-    const taken = await snapshotFrom({
+    const taken = await renderSnapshot({
       contents: { en: { body, subject: 'Spring', webPath: '/posts/spring' } },
       options,
       payload,
@@ -64,7 +67,7 @@ describe('a body with a block the mail cannot lay out', () => {
 
   it('is refused where the piece has no page', async () => {
     expect(
-      await snapshotFrom({
+      await renderSnapshot({
         contents: { en: { body, subject: 'Spring' } },
         options,
         payload,

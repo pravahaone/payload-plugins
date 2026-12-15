@@ -1,16 +1,18 @@
 import type { Endpoint } from 'payload'
 
-import { loggedError } from '@pravahaone/payload-payment/stripe'
+import {
+  getStripeClient,
+  sanitizeError,
+} from '@pravahaone/payload-payment/stripe'
 import {
   readJsonBody,
-  refuse,
+  createRefusalError,
   requireUser,
-  defaultLocaleOf,
+  getDefaultLocale,
   isSiteLocale,
 } from '@pravahaone/shared/payload'
 
-import { donationOptions } from '../options'
-import { getStripeClient } from '../stripe/client'
+import { getDonationOptions } from '../options'
 import type { RecurringDonation } from '../types'
 
 /**
@@ -28,7 +30,7 @@ export const createPortalEndpoint: Endpoint = {
     const body = await readJsonBody<{ id?: unknown; locale?: unknown }>(req)
     const locale = isSiteLocale(req.payload, body?.locale)
       ? body.locale
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
     const id =
       typeof body.id === 'string' || typeof body.id === 'number'
         ? body.id
@@ -55,7 +57,7 @@ export const createPortalEndpoint: Endpoint = {
     ).docs as RecurringDonation[]
     const recurring = docs.find(({ status }) => status === 'active') ?? docs[0]
     if (!recurring?.processorReference) {
-      throw refuse(
+      throw createRefusalError(
         404,
         'donation.refusals.noRecurringDonation',
         'No recurring donation found for your account.',
@@ -66,24 +68,24 @@ export const createPortalEndpoint: Endpoint = {
       const stripe = getStripeClient(req.payload)
 
       // The portal opens on the subscription's own customer, not the
-      // account's: a gift begun before the donor had an account keeps the
+      // account's: a donation begun before the donor had an account keeps the
       // customer its checkout made.
       const { customer } = await stripe.subscriptions.retrieve(
         recurring.processorReference,
       )
       const session = await stripe.billingPortal.sessions.create({
         customer: typeof customer === 'string' ? customer : customer.id,
-        return_url: `${req.payload.config.serverURL}/${locale}${donationOptions(req.payload).accountPath}`,
+        return_url: `${req.payload.config.serverURL}/${locale}${getDonationOptions(req.payload).accountPath}`,
       })
 
       return Response.json({ url: session.url })
     } catch (error) {
       req.payload.logger.error({
-        ...loggedError(error),
+        ...sanitizeError(error),
         msg: 'recurring-donations/portal: failed to create a Stripe Billing Portal session',
       })
 
-      throw refuse(
+      throw createRefusalError(
         502,
         'donation.refusals.portalNotOpened',
         'Could not open the billing portal. Please try again.',

@@ -8,13 +8,13 @@ import { fieldAffectsData } from 'payload/shared'
 
 import { can, nobody } from '../access'
 import type { ResolvedProfileOptions } from '../options'
-import { betterAuthSchemaOptions, createAuth } from './better-auth.config'
+import { buildBetterAuthSchemaOptions, createAuth } from './better-auth.config'
+import type { TermsVersionSource } from './build-terms-acceptance'
 import {
-  markPasswordChange,
+  setPasswordChangedFlag,
   sendPasswordChangedNotice,
 } from './password-changed-notice'
-import { noticeSignInAdded } from './sign-in-added-notice'
-import type { TermsVersionSource } from './terms-acceptance'
+import { sendSignInAddedNoticeOnCreate } from './sign-in-added-notice'
 
 /**
  * Adds to a Better Auth collection the indexes its schema asks for, which the
@@ -59,7 +59,7 @@ const withAuthIndexes = (
  */
 export const authCollections = (options: ResolvedProfileOptions): Plugin =>
   betterAuthCollections({
-    betterAuthOptions: betterAuthSchemaOptions(options),
+    betterAuthOptions: buildBetterAuthSchemaOptions(options),
     skipCollections: ['user'],
     // Only the adapter writes a row, with access overridden: a session made by
     // hand would let staff act as a member untraced. Reading and deleting
@@ -117,11 +117,11 @@ export const authCollections = (options: ResolvedProfileOptions): Plugin =>
               afterChange: [
                 ...(plain.hooks?.afterChange ?? []),
                 sendPasswordChangedNotice,
-                noticeSignInAdded,
+                sendSignInAddedNoticeOnCreate,
               ],
               beforeChange: [
                 ...(plain.hooks?.beforeChange ?? []),
-                markPasswordChange,
+                setPasswordChangedFlag,
               ],
             }
           : modelKey === 'passkey'
@@ -129,7 +129,7 @@ export const authCollections = (options: ResolvedProfileOptions): Plugin =>
                 ...plain.hooks,
                 afterChange: [
                   ...(plain.hooks?.afterChange ?? []),
-                  noticeSignInAdded,
+                  sendSignInAddedNoticeOnCreate,
                 ],
               }
             : plain.hooks
@@ -157,7 +157,7 @@ export const authCollections = (options: ResolvedProfileOptions): Plugin =>
  * Returns the Better Auth adapter's Payload plugin, which builds the live
  * instance at init and adds the admin login views.
  */
-export const betterAuth = (
+export const betterAuthPlugin = (
   currentTermsVersion: TermsVersionSource,
   options: ResolvedProfileOptions,
 ): Plugin =>
@@ -166,7 +166,7 @@ export const betterAuth = (
     admin: {
       // The adapter shows passkey and two-factor management only for the
       // Better Auth plugins it reads here, never from `createAuth`.
-      betterAuthOptions: betterAuthSchemaOptions(options),
+      betterAuthOptions: buildBetterAuthSchemaOptions(options),
       login: {
         // The adapter's role check reads its `roleField` (`role`), which
         // the plugin does not add: `users.access.admin` decides instead.

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { isSoldOut, recordOrder } from '../../src/payments/confirm'
+import { isSoldOutError, recordOrder } from '../../src/payments/confirm'
 import { cancelOrder, storeStripe } from '../../src/payments/hold'
 import { pickupAdapter } from '../../src/payments/pickup'
 import type { Order, Transaction } from '../../src/types'
@@ -77,7 +77,7 @@ const stocked = async (
     overrideAccess: true,
   })) as { id: string }
 
-const countsOf = async (id: string, collection = 'products') =>
+const getCounts = async (id: string, collection = 'products') =>
   (
     ((await payload.db.findOne({
       collection: collection as 'products',
@@ -157,8 +157,8 @@ describe('stock that orders draw on', () => {
     )
     expect(placed).toHaveLength(1)
     expect(refused).toHaveLength(1)
-    expect(isSoldOut(refused[0])).toBe(true)
-    expect(await countsOf(lantern.id)).toEqual([0])
+    expect(isSoldOutError(refused[0])).toBe(true)
+    expect(await getCounts(lantern.id)).toEqual([0])
     const order = (placed[0] as PromiseFulfilledResult<Order>).value
     expect(order.stock?.taken).toMatchObject([
       { location: atHall.id, product: lantern.id, quantity: 1 },
@@ -183,8 +183,8 @@ describe('stock that orders draw on', () => {
     ])
     await expect(
       open(await createUser(['member']), lantern.id, 2),
-    ).rejects.toSatisfy(isSoldOut)
-    expect(await countsOf(lantern.id)).toEqual([1, 5])
+    ).rejects.toSatisfy(isSoldOutError)
+    expect(await getCounts(lantern.id)).toEqual([1, 5])
     // The other location holds enough.
     const opened = await open(
       await createUser(['member']),
@@ -193,7 +193,7 @@ describe('stock that orders draw on', () => {
       atAnnex.id,
     )
     await place(opened)
-    expect(await countsOf(lantern.id)).toEqual([1, 3])
+    expect(await getCounts(lantern.id)).toEqual([1, 3])
   })
 
   it('gives stock back once when the order is cancelled', async () => {
@@ -201,9 +201,9 @@ describe('stock that orders draw on', () => {
     const order = await place(
       await open(await createUser(['member']), lantern.id, 2),
     )
-    expect(await countsOf(lantern.id)).toEqual([1])
+    expect(await getCounts(lantern.id)).toEqual([1])
     await cancelOrder({ order, payload })
-    expect(await countsOf(lantern.id)).toEqual([3])
+    expect(await getCounts(lantern.id)).toEqual([3])
     const cancelled = (await payload.findByID({
       collection: 'orders',
       depth: 0,
@@ -218,7 +218,7 @@ describe('stock that orders draw on', () => {
       id: order.id,
       overrideAccess: true,
     })
-    expect(await countsOf(lantern.id)).toEqual([3])
+    expect(await getCounts(lantern.id)).toEqual([3])
   })
 
   it('gives nothing back, and leaves the order as it was, when an item cannot be locked', async () => {
@@ -247,7 +247,7 @@ describe('stock that orders draw on', () => {
     })) as Order
     expect(kept.status).toBe(order.status)
     expect(kept.stock?.returnedAt).toBeFalsy()
-    expect(await countsOf(lantern.id)).toEqual([1])
+    expect(await getCounts(lantern.id)).toEqual([1])
   })
 
   it('gives stock back when staff cancel in the panel, or refund an order not yet handed over', async () => {
@@ -259,7 +259,7 @@ describe('stock that orders draw on', () => {
     const refunded = await place(
       await open(await createUser(['member']), lantern.id),
     )
-    expect(await countsOf(lantern.id)).toEqual([0])
+    expect(await getCounts(lantern.id)).toEqual([0])
     await payload.update({
       collection: 'orders',
       data: { status: 'cancelled' } as never,
@@ -267,7 +267,7 @@ describe('stock that orders draw on', () => {
       overrideAccess: false,
       user: staff as never,
     })
-    expect(await countsOf(lantern.id)).toEqual([1])
+    expect(await getCounts(lantern.id)).toEqual([1])
     const read = (id: number | string) =>
       payload.findByID({
         collection: 'orders',
@@ -283,7 +283,7 @@ describe('stock that orders draw on', () => {
       id: refunded.id,
       overrideAccess: true,
     })
-    expect(await countsOf(lantern.id)).toEqual([2])
+    expect(await getCounts(lantern.id)).toEqual([2])
     expect((await read(refunded.id)).stock?.returnedAt).toBeTruthy()
   })
 
@@ -292,7 +292,7 @@ describe('stock that orders draw on', () => {
     const order = await place(
       await open(await createUser(['member']), lantern.id),
     )
-    expect(await countsOf(lantern.id)).toEqual([0])
+    expect(await getCounts(lantern.id)).toEqual([0])
     expect(order.stock?.taken ?? []).toEqual([])
   })
 
@@ -329,7 +329,7 @@ describe('stock that orders draw on', () => {
       req: await req(),
       transaction: await transaction(2),
     })
-    expect(await countsOf(lantern.id)).toEqual([0, 0])
+    expect(await getCounts(lantern.id)).toEqual([0, 0])
     expect(shipped.stock?.taken).toHaveLength(2)
 
     const late = intent(1500)
@@ -338,7 +338,7 @@ describe('stock that orders draw on', () => {
       req: await req(),
       transaction: await transaction(1),
     }).catch((error: unknown) => error)
-    expect(isSoldOut(refused)).toBe(true)
+    expect(isSoldOutError(refused)).toBe(true)
     expect(stripeCalls).toContain(`cancel ${late.id}`)
   })
 
@@ -361,7 +361,7 @@ describe('stock that orders draw on', () => {
       overrideAccess: true,
     })) as unknown as Record<string, unknown>
     await place(await open(await createUser(['member']), lantern.id))
-    expect(await countsOf(lantern.id)).toEqual([0])
+    expect(await getCounts(lantern.id)).toEqual([0])
 
     // The form as it was opened, published with a change to the title.
     const { createdAt, id, updatedAt, ...form } = opened
@@ -372,7 +372,7 @@ describe('stock that orders draw on', () => {
       overrideAccess: false,
       user: merchandiser as never,
     })
-    expect(await countsOf(lantern.id)).toEqual([0])
+    expect(await getCounts(lantern.id)).toEqual([0])
     void createdAt
     void id
     void updatedAt
@@ -387,7 +387,7 @@ describe('stock that orders draw on', () => {
       overrideAccess: false,
       user: merchandiser as never,
     })
-    expect(await countsOf(lantern.id)).toEqual([4])
+    expect(await getCounts(lantern.id)).toEqual([4])
   })
 
   it('keeps the counts orders left when a form opened before a sale is saved untouched, or with another location changed', async () => {
@@ -471,7 +471,7 @@ describe('stock that orders draw on', () => {
         })
 
       await save(await openThenSell())
-      expect(await countsOf(id, collection), collection).toEqual([2, 2])
+      expect(await getCounts(id, collection), collection).toEqual([2, 2])
 
       const form = await openThenSell()
       await save({
@@ -482,7 +482,7 @@ describe('stock that orders draw on', () => {
             : row,
         ),
       })
-      expect(await countsOf(id, collection), collection).toEqual([1, 5])
+      expect(await getCounts(id, collection), collection).toEqual([1, 5])
     }
   })
 })

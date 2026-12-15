@@ -108,10 +108,10 @@ the message waits for the write to commit:
 import { renderEmail } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 
-const context = await siteEmailContext(payload, locale)
+const context = await buildSiteEmailContext(payload, locale)
 const { html, text } = await renderEmail(<Message context={context} />)
 await deliverEmail(payload, { to, subject, html, text }, { req })
 ```

@@ -11,18 +11,18 @@ import {
 } from 'payload'
 import { fieldAffectsData, fieldIsPresentationalOnly } from 'payload/shared'
 
-import { locationOptions } from '@pravahaone/payload-location'
+import { getLocationOptions } from '@pravahaone/payload-location'
 import {
   deliverQueuedMail,
-  messagingOptions,
+  getMessagingOptions,
 } from '@pravahaone/payload-messaging/server'
-import { allocationTargetsOf } from '@pravahaone/payload-payment'
-import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
+import { getAllocationTargets } from '@pravahaone/payload-payment'
+import { getStripeWebhooks } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/standalone.config'
 import { requestRegistrationEndpoint } from '../../src/endpoints/registration-request'
-import { reservationOptions } from '../../src/options'
-import { readWaiverContent } from '../../src/server/waiver'
+import { getReservationOptions } from '../../src/options'
+import { getWaiverContent } from '../../src/server/waiver'
 
 /**
  * The plugin in a site that is not Pravaha: no registry on the config, the
@@ -42,7 +42,7 @@ afterAll(async () => {
   await payload.db.destroy?.()
 })
 
-const collectionOf = (slug: string): CollectionConfig =>
+const getCollection = (slug: string): CollectionConfig =>
   (payload.collections as Record<string, { config: CollectionConfig }>)[slug]!
     .config
 
@@ -52,7 +52,7 @@ describe('reservationPlugin() without pravaha()', () => {
   })
 
   it('holds the app’s options, and the app’s permissions answer', () => {
-    const options = reservationOptions(payload)
+    const options = getReservationOptions(payload)
     expect(options.deadlines).toEqual({
       pendingStayHours: null,
       reminderHoursBefore: 48,
@@ -68,7 +68,7 @@ describe('reservationPlugin() without pravaha()', () => {
   })
 
   it('installs its collections as the app would have them', () => {
-    const events = collectionOf('events')
+    const events = getCollection('events')
     expect(events.admin?.group).toBe('Standalone')
     expect(
       events.fields.some(
@@ -80,7 +80,7 @@ describe('reservationPlugin() without pravaha()', () => {
     }
     // A collection the stays plugin builds is the site's to override too,
     // and keeps the stays plugin's own fields and this plugin's.
-    const rooms = collectionOf('stay-rooms')
+    const rooms = getCollection('stay-rooms')
     for (const name of ['appField', 'quantity', 'location']) {
       expect(
         rooms.fields.some(
@@ -92,11 +92,11 @@ describe('reservationPlugin() without pravaha()', () => {
   })
 
   it('registers with the payment plugin', () => {
-    expect(stripeWebhooksOf(payload).map((entry) => entry.owner)).toContain(
+    expect(getStripeWebhooks(payload).map((entry) => entry.owner)).toContain(
       'reservation',
     )
     expect(
-      allocationTargetsOf(payload)
+      getAllocationTargets(payload)
         .map((target) => target.key)
         .filter((key) => key.startsWith('reservation')),
     ).toHaveLength(2)
@@ -104,13 +104,13 @@ describe('reservationPlugin() without pravaha()', () => {
 })
 
 /** Every `relationTo` and join `collection` named by a field, at any depth. */
-const targetsOf = (fields: unknown, seen = new Set<unknown>()): string[] => {
+const getTargets = (fields: unknown, seen = new Set<unknown>()): string[] => {
   if (!fields || typeof fields !== 'object' || seen.has(fields)) return []
   seen.add(fields)
   return Object.entries(fields).flatMap(([key, inner]) =>
     key === 'relationTo' || (key === 'collection' && typeof inner === 'string')
       ? [inner].flat().filter((slug) => typeof slug === 'string')
-      : targetsOf(inner, seen),
+      : getTargets(inner, seen),
   )
 }
 
@@ -124,12 +124,12 @@ const fieldNamed = (config: CollectionConfig, name: string) =>
 
 describe('content’s collections, under the app’s slugs', () => {
   it('are what the location plugin takes from content’s map, and what the app names to reservation', () => {
-    expect(reservationOptions(payload).slugs).toMatchObject({
+    expect(getReservationOptions(payload).slugMap).toMatchObject({
       albums: 'galleries',
       legalDocuments: 'policies',
       posts: 'stories',
     })
-    expect(locationOptions(payload).slugs).toMatchObject({
+    expect(getLocationOptions(payload).slugMap).toMatchObject({
       forms: 'inquiry-forms',
       pages: 'sections',
     })
@@ -137,7 +137,7 @@ describe('content’s collections, under the app’s slugs', () => {
 
   it('name the app’s legal documents as a waiver, and read the waiver there', async () => {
     for (const slug of ['events', 'stay-types', 'waiver-snapshots']) {
-      const targets = targetsOf(collectionOf(slug).fields)
+      const targets = getTargets(getCollection(slug).fields)
       expect(targets, slug).toContain('policies')
       expect(targets, slug).not.toContain('legal-documents')
     }
@@ -170,7 +170,7 @@ describe('content’s collections, under the app’s slugs', () => {
       overrideAccess: true,
     })
     const req = await createPayloadRequest({ payload })
-    const read = await readWaiverContent(req, (document as { id: string }).id)
+    const read = await getWaiverContent(req, (document as { id: string }).id)
     expect(read.version).toBe('1')
     expect(read.content.en?.title).toBe('Waiver')
   })
@@ -209,23 +209,23 @@ describe('content’s collections, under the app’s slugs', () => {
     })
     const req = await createPayloadRequest({ payload })
     await expect(
-      readWaiverContent(req, (draft as { id: string }).id),
+      getWaiverContent(req, (draft as { id: string }).id),
     ).rejects.toThrow(/no published text/)
   })
 
   it('give the location field to the app’s pages and forms, and join the pages to a location', () => {
-    expect(fieldNamed(collectionOf('sections'), 'location')).toBeDefined()
-    expect(fieldNamed(collectionOf('locations'), 'pages')).toMatchObject({
+    expect(fieldNamed(getCollection('sections'), 'location')).toBeDefined()
+    expect(fieldNamed(getCollection('locations'), 'pages')).toMatchObject({
       collection: 'sections',
       type: 'join',
     })
     expect(
-      targetsOf(fieldNamed(collectionOf('inquiry-forms'), 'routes')),
+      getTargets(fieldNamed(getCollection('inquiry-forms'), 'routes')),
     ).toContain('locations')
   })
 
   it('open a report among the app’s posts', () => {
-    const report = fieldNamed(collectionOf('events'), 'writeReport') as {
+    const report = fieldNamed(getCollection('events'), 'writeReport') as {
       admin?: { components?: { Field?: { clientProps?: unknown } } }
     }
     // This site's location plugin adds a location to its pages only.
@@ -240,13 +240,13 @@ describe('a visitor’s registration in an app with no accounts of Pravaha’s',
   it('is placed as the guest they name, and mailed to them with its ticket', async () => {
     const stamp = Date.now().toString(36)
     const sink = mkdtempSync(join(tmpdir(), 'reservation-standalone-'))
-    messagingOptions(payload).mail.sink = sink
+    getMessagingOptions(payload).mail.sink = sink
     const place = await payload.create({
       collection: 'locations',
       data: {
         name: `Hall ${stamp}`,
         slug: `hall-${stamp}`,
-        timeZone: 'America/Chicago',
+        timezone: 'America/Chicago',
       } as never,
       overrideAccess: true,
     })

@@ -94,7 +94,7 @@ export const enTranslations = {
       'Nothing is offered for this payment. Choose the member it came from, or set it aside.',
     'inbox.owing': '{{amount}} owing',
     'inbox.partsAddUp': '{{allocated}} of {{total}} allocated',
-    'inbox.restIsGift': 'the member asked that the rest be a gift',
+    'inbox.restIsDonation': 'the member asked that the rest be a donation',
     'inbox.payerByEmail': 'The payer’s email is {{member}}’s.',
     'inbox.payerByPairing': 'The payer is remembered as {{member}}.',
     'inbox.payerIntermediary':
@@ -139,8 +139,9 @@ export const enTranslations = {
     'paymentReports.collectionDescription':
       'Payments members say they sent by Zelle or by check. A report is a claim, never money: it is settled when the bank’s row with its number is allocated, or when a person records the check as received, and closed when nothing comes.',
     'paymentReports.detailsDescription':
-      'What the module kept for when the money is recorded: where a gift is for.',
-    'paymentReports.docDescription': 'The record it is for; none for a gift.',
+      'What the module kept for when the money is recorded: where a donation is for.',
+    'paymentReports.docDescription':
+      'The record it is for; none for a donation.',
     'paymentReports.entryDescription':
       'The payment entry or the donation it became.',
     'paymentReports.failed': 'That did not go through.',
@@ -164,8 +165,8 @@ export const enTranslations = {
       'The Zelle transaction number, or the check’s number, as the member typed it.',
     'paymentReports.reportedAtDescription':
       'When the member made this report or last corrected it: the business days before it is flagged count from here.',
-    'paymentReports.restIsGiftDescription':
-      'The member asked that anything sent over what the record owes be taken as a gift. Splitting it to a gift is still yours to confirm in the inbox.',
+    'paymentReports.restIsDonationDescription':
+      'The member asked that anything sent over what the record owes be taken as a donation. Splitting it to a donation is still yours to confirm in the inbox.',
     'paymentReports.resolvedAtDescription':
       'When it was settled, withdrawn or closed.',
     'paymentReports.resolvedByDescription':

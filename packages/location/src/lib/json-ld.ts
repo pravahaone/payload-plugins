@@ -1,10 +1,10 @@
 import {
-  googleMapsUrl,
+  buildGoogleMapsUrl,
   type PostalAddressRow,
 } from '@pravahaone/payload-fields/address'
 import type { HoursRow } from '@pravahaone/payload-fields/hours'
 
-import { addressOf } from './address-of'
+import { getAddress } from './get-address'
 
 type Phone = { isPrimary?: boolean | null; number?: null | string }
 
@@ -33,7 +33,7 @@ export type PlaceSubject = {
  * telephone is the primary number, else the first; the map is the Google
  * Maps link; the address carries only the parts that are set.
  */
-export const placeJsonLd = ({
+export const buildPlaceJsonLd = ({
   address,
   alternateName,
   containedInPlace,
@@ -77,9 +77,9 @@ export const placeJsonLd = ({
     (phones ?? []).find((phone) => phone.isPrimary) ?? phones?.[0]
   if (primaryPhone?.number) jsonLd.telephone = primaryPhone.number
 
-  const written = addressOf({ address })
+  const written = getAddress({ address })
   if (written) {
-    const mapsUrl = googleMapsUrl(written)
+    const mapsUrl = buildGoogleMapsUrl(written)
     if (mapsUrl) jsonLd.hasMap = mapsUrl
 
     const postalAddress: Record<string, string> = {}
@@ -87,8 +87,8 @@ export const placeJsonLd = ({
       postalAddress.streetAddress = written.streetAddress
     if (written.extendedAddress)
       postalAddress.extendedAddress = written.extendedAddress
-    if (written.city) postalAddress.addressLocality = written.city
-    if (written.state) postalAddress.addressRegion = written.state
+    if (written.locality) postalAddress.addressLocality = written.locality
+    if (written.region) postalAddress.addressRegion = written.region
     if (written.postalCode) postalAddress.postalCode = written.postalCode
     if (written.country) postalAddress.addressCountry = written.country
     if (Object.keys(postalAddress).length > 0) {

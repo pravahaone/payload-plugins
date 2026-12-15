@@ -9,11 +9,11 @@
  */
 export {
   addListableFilters,
-  listableEntry,
-  listableOf,
+  getListableEntry,
+  getListableRegistrations,
   registerListable,
   registerListingVariants,
-  viewsFor,
+  getOfferedViews,
   type ListableEntry,
   type ListableFilter,
   type ListableOccurrence,
@@ -25,7 +25,7 @@ export {
   type RegistrySelectProps,
 } from './blocks/listing/select'
 export {
-  blockSet,
+  getBlockSet,
   registerBlocks,
   type BlockRegistration,
   type BlockSetName,
@@ -33,14 +33,14 @@ export {
 export {
   registerSearchable,
   registerSearchAccess,
-  searchableOf,
-  searchAccessPassedBy,
+  getSearchableRegistrations,
+  getPassedSearchAccessValues,
   type SearchableEntry,
   type SearchAccess,
 } from './search/registry'
 export {
-  addressReaderLinks,
-  contentRegistry,
+  resolveReaderLinks,
+  getContentRegistry,
   registerAfterPlugins,
   registerReaderLinks,
   type ContentRegistry,

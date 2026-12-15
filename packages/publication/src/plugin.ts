@@ -1,6 +1,6 @@
 import { definePlugin, type Config } from 'payload'
 
-import { staffOnlyAuthorship } from '@pravahaone/payload-content'
+import { restrictAuthorshipToStaff } from '@pravahaone/payload-content'
 import {
   registerListable,
   registerReaderLinks,
@@ -10,15 +10,15 @@ import {
 import {
   mergeTranslations,
   PLUGIN_ORDER,
-  requireCollections,
-  requirePermissions,
-  withOverride,
+  assertCollectionsPresent,
+  assertPermissionsGiven,
+  applyCollectionOverride,
 } from '@pravahaone/shared/payload'
 
-import { accessValuesOf } from './access'
-import { entries } from './collections/entries'
-import { files } from './collections/files'
-import { publications } from './collections/publications'
+import { getPassedAccessValues } from './access'
+import { createPublicationEntriesCollection } from './collections/create-publication-entries-collection'
+import { createPublicationFilesCollection } from './collections/create-publication-files-collection'
+import { createPublicationsCollection } from './collections/create-publications-collection'
 import { series } from './collections/series'
 import { generateEpubTask } from './jobs/generate-epub'
 import {
@@ -30,10 +30,10 @@ import {
 } from './options'
 import { PUBLICATION_PERMISSIONS } from './roles'
 import { publicationListable, publicationSearchable } from './search'
-import { addressBookLinks } from './server/links'
+import { resolvePublicationLinks } from './server/resolve-publication-links'
 import { translations } from './translations'
 
-/** The slug the plugin registers under; a site finds it in `plugins`. */
+/** The slug the plugin registers under, by which the app finds it. */
 const PUBLICATION_PLUGIN_SLUG = '@pravahaone/payload-publication'
 
 declare module 'payload' {
@@ -43,30 +43,48 @@ declare module 'payload' {
 }
 
 /**
- * Long-form publications as a Payload plugin in the first-party shape: periodicals, and whatever kinds a site names, as trees of entries read
- * on the web, series across issues, a role-gated wall, and an ePub
- * generated when a publication or one of its entries publishes. It
- * installs the same in any site that brings the collections it names in
- * `slugs` (an upload collection for the cover, an auth collection for the
- * editors, the biographies a byline names), and the content module's tree
- * helpers it is built on, and asks the site for nothing. It writes what the search and the listings may show, and
- * the wall the index reads by, to content's registries, which content
- * completes where it is installed.
- * It runs after the content plugin, whose media, biographies and meta tab
- * the collections use, and before the search and translation plugins,
- * which read what it registers (`PLUGIN_ORDER.onContent`).
+ * Adds long-form publications to a Payload app: periodicals, and the kinds
+ * the app names, as trees of entries read on the web, with series across
+ * publications, read access set per publication, and an ePub generated when
+ * a publication or one of its entries is published.
+ *
+ * Runs after the content plugin, whose tree helpers, media, biographies and
+ * meta tab its collections use, and before the search index and translate
+ * plugins, which read what it registers (`PLUGIN_ORDER.onContent`). Throws
+ * at start-up when `access` lacks a permission or a collection of `slugMap`
+ * is not in the config.
+ *
+ * @example
+ * ```ts
+ * plugins: [
+ *   ...content({ ... }),
+ *   publicationPlugin({
+ *     access: {
+ *       deletePublicationFiles: ({ req }) => req.user?.role === 'admin',
+ *       managePublicationFiles: ({ req }) => req.user?.role === 'admin',
+ *       managePublications: ({ req }) => req.user?.role === 'admin',
+ *       readRestrictedPublications: ({ req }) => Boolean(req.user),
+ *     },
+ *   }),
+ *   searchIndex,
+ * ]
+ * ```
  */
 export const publicationPlugin = definePlugin<PublicationOptions>({
   slug: PUBLICATION_PLUGIN_SLUG,
   order: PLUGIN_ORDER.onContent,
   plugin: async ({ config: payloadConfig, options }) => {
-    requirePermissions('publication', PUBLICATION_PERMISSIONS, options.access)
+    assertPermissionsGiven(
+      'publication',
+      PUBLICATION_PERMISSIONS,
+      options.access,
+    )
     const resolved = resolvePublicationOptions(options)
     publicationOptionsStore.remember(payloadConfig, resolved)
     // Printed names alone point at no biography.
     const linked = Object.values(resolved.byline).some((m) => m !== 'printed')
-    const { biographies, ...needed } = resolved.slugs
-    requireCollections('publication', payloadConfig, {
+    const { biographies, ...needed } = resolved.slugMap
+    assertCollectionsPresent('publication', payloadConfig, {
       ...needed,
       ...(linked ? { biographies } : {}),
     })
@@ -75,29 +93,33 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
     mergeTranslations(payloadConfig, translations)
 
     const own = [
-      await withOverride(
+      await applyCollectionOverride(
         'publication',
-        publications(resolved),
+        createPublicationsCollection(resolved),
         resolved.overrides.publications,
       ),
-      await withOverride(
+      await applyCollectionOverride(
         'publication',
-        entries(resolved),
+        createPublicationEntriesCollection(resolved),
         resolved.overrides.entries,
       ),
-      await withOverride('publication', series, resolved.overrides.series),
-      await withOverride(
+      await applyCollectionOverride(
         'publication',
-        files(resolved),
+        series,
+        resolved.overrides.series,
+      ),
+      await applyCollectionOverride(
+        'publication',
+        createPublicationFilesCollection(resolved),
         resolved.overrides.files,
       ),
     ]
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      ...own.map((config) => staffOnlyAuthorship(config)),
+      ...own.map((config) => restrictAuthorshipToStaff(config)),
     ]
     // Registered when `disabled` too, since its slug is a value of the jobs
-    // table's enum; `epubLocalesOf` then gives it nothing to do.
+    // table's enum; `getEpubLocales` then gives it nothing to do.
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
       tasks: [...(payloadConfig.jobs?.tasks ?? []), generateEpubTask as never],
@@ -108,22 +130,21 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
   },
 })
 
-/** What the plugin writes to the content module's registries, which content completes where it is installed. */
+/** Registers the plugin's collections with the content plugin's registries. */
 const registerWithContent = (
   payloadConfig: Config,
   { basePath }: ResolvedPublicationOptions,
 ) => {
   registerSearchable(payloadConfig, publicationSearchable(basePath))
   registerListable(payloadConfig, publicationListable(basePath))
-  // An index row of a walled publication is read by the publication's rule.
-  registerSearchAccess(payloadConfig, accessValuesOf)
-  // A page's or a post's link to an entry or a publication takes its address.
-  registerReaderLinks(payloadConfig, addressBookLinks)
+  // A search result is shown to a reader who may read its `access` value.
+  registerSearchAccess(payloadConfig, getPassedAccessValues)
+  // A link from a page or a post to an entry or a publication gets its path.
+  registerReaderLinks(payloadConfig, resolvePublicationLinks)
 }
 
 /**
- * The site paths the module's reader occupies with the default `basePath`;
- * the app mounts its pages there. A site that moves them names the path in
- * `basePath`, and the reservation follows it.
+ * The paths of the plugin's reader pages with the default `basePath`; the
+ * app mounts its pages there.
  */
 export const PUBLICATION_PATHS = [DEFAULT_BASE_PATH] as const

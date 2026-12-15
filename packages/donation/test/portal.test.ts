@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PayloadRequest } from 'payload'
 
-import { createPortalEndpoint } from '../src/endpoints/create-portal'
-import { getStripeClient } from '../src/stripe/client'
+import { getStripeClient } from '@pravahaone/payload-payment/stripe'
 
-vi.mock('../src/stripe/client', () => ({ getStripeClient: vi.fn() }))
+import { createPortalEndpoint } from '../src/endpoints/create-portal'
+
+vi.mock('@pravahaone/payload-payment/stripe', async (original) => ({
+  ...(await original<typeof import('@pravahaone/payload-payment/stripe')>()),
+  getStripeClient: vi.fn(),
+}))
 
 const create = vi.fn(async (_: { customer: string; return_url: string }) => ({
   url: 'https://billing.example/session',
@@ -32,7 +36,7 @@ describe('the billing portal', () => {
     } as never)
   })
 
-  it('opens on the customer of a gift begun as a guest, and comes back to the giving page', async () => {
+  it('opens on the customer of a donation begun as a guest, and comes back to the donations page', async () => {
     const answer = await createPortalEndpoint.handler(
       requestOver([{ status: 'active', processorReference: 'sub_1' }]),
     )

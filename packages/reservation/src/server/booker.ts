@@ -9,7 +9,7 @@ export type Booker = 'hosted' | 'member' | 'visitor'
  * without is a guest's, `hosted` where staff booked it (`bookedBy`) and a
  * visitor's own where nobody signed in did.
  */
-export const bookerOf = (booking: {
+export const getBooker = (booking: {
   bookedBy?: unknown
   customer?: unknown
 }): Booker =>

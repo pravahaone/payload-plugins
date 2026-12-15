@@ -7,10 +7,10 @@
  */
 export {
   confirmSubscription,
-  heldSubscriptions,
+  fetchHeldSubscriptions,
   type HeldSubscription,
   savePreferences,
-  subscribableTags,
+  fetchSubscribableTags,
   subscribe,
   unsubscribe,
 } from './subscriptions'

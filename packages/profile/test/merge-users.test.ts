@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MergeAbortedError, mergeUsers } from '../src/account/merge-users'
-import { userRecordFields } from '../src/account/records-registry'
+import { getUserRecordFields } from '../src/account/records-registry'
 
 // `mergeUsers` against a small in-memory store rather than a mock per call:
 // its steps read each other's writes across several collections, so the
 // tests assert on the state that results ("the donation belongs to the
 // survivor"), which survives a refactor that keeps the behavior.
-// `userRecordFields` is mocked, as in `reassign-records.test.ts`: it reads
+// `getUserRecordFields` is mocked, as in `reassign-records.test.ts`: it reads
 // the Payload config, which is not this file's to exercise.
 
 // The fake store keeps no transaction and locks no row; that the steps
@@ -21,10 +21,10 @@ vi.mock('@pravahaone/shared/payload', async (importOriginal) => ({
 // The scan is the test's; the repoint is the module's own.
 vi.mock('../src/account/records-registry', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/account/records-registry')>()),
-  userRecordFields: vi.fn(),
+  getUserRecordFields: vi.fn(),
 }))
 
-const mockedUserRecordFields = userRecordFields as unknown as ReturnType<
+const mockedUserRecordFields = getUserRecordFields as unknown as ReturnType<
   typeof vi.fn
 >
 
@@ -709,7 +709,7 @@ describe('mergeUsers, the profile: filled where empty, recorded where it differs
 
   it("adds the loser's postal addresses and phones the survivor lacks, never as primary", async () => {
     const home = {
-      city: 'Anytown',
+      locality: 'Anytown',
       country: 'US',
       isPrimary: true,
       postalCode: '10001',

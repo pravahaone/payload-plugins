@@ -1,6 +1,6 @@
 import type { CollectionBeforeChangeHook, TypeWithID } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { lockRow } from '@pravahaone/shared/payload'
 
 import { returnStock, type StockMovement } from '../server/stock'
@@ -16,7 +16,7 @@ type Stocked = { inventoryByLocation?: null | StockRow[] }
  * shipped or collected. The return and its date are written in the same
  * save, so a second save finds it done.
  */
-export const giveBackStock: CollectionBeforeChangeHook<Order> = async ({
+export const restoreStock: CollectionBeforeChangeHook<Order> = async ({
   data,
   operation,
   originalDoc,
@@ -38,7 +38,7 @@ export const giveBackStock: CollectionBeforeChangeHook<Order> = async ({
 const countsBy = (rows: null | StockRow[] | undefined) =>
   new Map(
     (rows ?? []).map((row) => [
-      String(idOf(row.location as string)),
+      String(getId(row.location as string)),
       row.quantity ?? 0,
     ]),
   )
@@ -49,7 +49,7 @@ const countsBy = (rows: null | StockRow[] | undefined) =>
  * from, so a save would otherwise write back the count before the sale. A
  * count staff typed in is saved as typed.
  */
-export const keepSoldCounts: CollectionBeforeChangeHook<
+export const setStockFromStored: CollectionBeforeChangeHook<
   TypeWithID & Stocked & { _status?: null | string }
 > = async ({ collection, data, operation, originalDoc, req }) => {
   const rows = data.inventoryByLocation
@@ -71,7 +71,7 @@ export const keepSoldCounts: CollectionBeforeChangeHook<
   return {
     ...data,
     inventoryByLocation: rows.map((row) => {
-      const location = String(idOf(row.location as string))
+      const location = String(getId(row.location as string))
       const was = opened.get(location)
       const sold = now.get(location)
       return was !== undefined && sold !== undefined && row.quantity === was

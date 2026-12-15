@@ -16,18 +16,18 @@ import {
 } from 'payload'
 
 import { messagingPlugin } from '@pravahaone/payload-messaging'
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
 import { paymentPlugin } from '@pravahaone/payload-payment'
 import {
   stripeAdapter,
-  stripeWebhooksOf,
+  getStripeWebhooks,
 } from '@pravahaone/payload-payment/stripe'
 
 import { donationPlugin } from '../../src'
 import { donationLetterEndpoints } from '../../src/endpoints/letter'
 import { donationVerifyEndpoint } from '../../src/endpoints/verify'
-import { donationOptions } from '../../src/options'
-import { readIssuer, readSignature } from '../../src/server/issuer'
+import { getDonationOptions } from '../../src/options'
+import { getIssuer, getSignatureImage } from '../../src/server/issuer'
 import { waysToDonate } from '../../src/server/ways-to-donate'
 
 /**
@@ -95,7 +95,7 @@ const donation = donationPlugin({
     issuer: {
       taxId: '12-3456789',
       legalName: 'Example Organization, Inc.',
-      mailingAddress: { city: 'Eastfield', state: 'OH' },
+      mailingAddress: { locality: 'Eastfield', region: 'OH' },
       signatoryName: 'Tara Treasurer',
       signature,
       taxStatus: 'us-501c3',
@@ -151,13 +151,13 @@ const ask = async (
 
 describe('donationPlugin() where the app has no locations', () => {
   it('keeps no location, no entity and no PayPal link by location', () => {
-    expect(donationOptions(payload).places).toBe(false)
+    expect(getDonationOptions(payload).places).toBe(false)
     for (const slug of ['donations', 'recurring-donations'] as const) {
       const names = namesIn(payload.collections[slug]!.config.fields)
       expect(names, slug).not.toContain('location')
       expect(names, slug).not.toContain('receiptingEntity')
     }
-    expect(donationOptions(payload).paypalByLocation).toEqual([])
+    expect(getDonationOptions(payload).paypalByLocation).toEqual([])
   })
 
   it('refuses an issuer where the app has locations, whose entities issue the receipts', async () => {
@@ -174,11 +174,11 @@ describe('donationPlugin() where the app has no locations', () => {
 })
 
 describe('a receipt where the app has no locations', () => {
-  it('records a guest’s card gift for no location, and names the issuer on its receipt', async () => {
+  it('records a guest’s card donation for no location, and names the issuer on its receipt', async () => {
     const sink = mkdtempSync(join(tmpdir(), 'donation-without-locations-'))
-    messagingOptions(payload).mail.sink = sink
+    getMessagingOptions(payload).mail.sink = sink
     const address = `guest-${stamp}@example.test`
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     await handlers['checkout.session.completed']!({
@@ -209,7 +209,7 @@ describe('a receipt where the app has no locations', () => {
         },
       } as never,
     })
-    const [gift] = (
+    const [donation] = (
       await payload.find({
         collection: 'donations',
         depth: 0,
@@ -217,14 +217,14 @@ describe('a receipt where the app has no locations', () => {
         where: { processorReference: { equals: `pi_nowhere_${stamp}` } },
       })
     ).docs
-    expect(gift).toMatchObject({ email: address, receiptSent: false })
-    expect(gift).not.toHaveProperty('location')
+    expect(donation).toMatchObject({ email: address, receiptSent: false })
+    expect(donation).not.toHaveProperty('location')
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
     expect(
       await payload.findByID({
         collection: 'donations',
         depth: 0,
-        id: gift!.id,
+        id: donation!.id,
         overrideAccess: true,
       }),
     ).toMatchObject({ receiptSent: true })
@@ -251,15 +251,15 @@ describe('a receipt where the app has no locations', () => {
   })
 
   it('stamps a letter with the issuer’s signature file', async () => {
-    const issuer = await readIssuer(payload, null)
-    expect(await readSignature(payload, issuer)).toEqual(
+    const issuer = await getIssuer(payload, null)
+    expect(await getSignatureImage(payload, issuer)).toEqual(
       readFileSync(signature),
     )
   })
 })
 
 describe('an annual letter where the app has no locations', () => {
-  it('is the issuer’s, and verifies for the gifts it receipted', async () => {
+  it('is the issuer’s, and verifies for the donations it receipted', async () => {
     const donor = await payload.create({
       collection: 'users',
       data: {
@@ -269,7 +269,7 @@ describe('an annual letter where the app has no locations', () => {
       } as never,
       overrideAccess: true,
     })
-    const gift = (base: Record<string, unknown>) =>
+    const createDonation = (base: Record<string, unknown>) =>
       payload.create({
         collection: 'donations',
         data: {
@@ -285,10 +285,13 @@ describe('an annual letter where the app has no locations', () => {
         overrideAccess: true,
       })
     // Typed in with no zone: the site's, since no location says one.
-    const typed = await gift({})
-    expect(typed.timeZone).toBe('America/Chicago')
-    // A giving platform's gift is not the issuer's to count.
-    await gift({ receiptedBy: 'giving-platform', receiptedByName: 'A Fund' })
+    const typed = await createDonation({})
+    expect(typed.timezone).toBe('America/Chicago')
+    // A giving platform's donation is not the issuer's to count.
+    await createDonation({
+      receiptedBy: 'giving-platform',
+      receiptedByName: 'A Fund',
+    })
 
     const identities = await ask(endpoint('/identities'), '', donor)
     expect(identities).toMatchObject({

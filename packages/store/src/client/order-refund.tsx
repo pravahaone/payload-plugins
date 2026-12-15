@@ -15,8 +15,12 @@ import {
 import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
-import { formatAmount, minorOf, typedOf } from '@pravahaone/payload-payment/lib'
-import { formError, FormRefusal } from '@pravahaone/shared'
+import {
+  formatAmount,
+  parseAmount,
+  formatAmountInput,
+} from '@pravahaone/payload-payment/lib'
+import { getFormErrorMessage, FormRefusal } from '@pravahaone/shared'
 
 import { ORDERS_SLUG } from '../slugs'
 import type { StoreTranslationKeys, StoreTranslations } from '../translations'
@@ -54,9 +58,9 @@ export function OrderRefund() {
 
   if (!id || (status !== 'paid' && status !== 'partiallyRefunded')) return null
   const left = total - refunded
-  const typed = shown ?? typedOf(left, currency)
+  const typed = shown ?? formatAmountInput(left, currency)
   // Blank or not a number reads as 0, which is never valid.
-  const amount = minorOf(typed, currency) ?? 0
+  const amount = parseAmount(typed, currency) ?? 0
   const valid = amount >= 1 && amount <= left
   const money = (value: number) => formatAmount(value, currency, i18n.language)
 
@@ -89,7 +93,7 @@ export function OrderRefund() {
         toast.success(t('store:refund.done', { amount: money(amount) }))
         router.refresh()
       } catch (error) {
-        toast.error(formError(error, t('store:refund.failed')))
+        toast.error(getFormErrorMessage(error, t('store:refund.failed')))
       }
     })
 

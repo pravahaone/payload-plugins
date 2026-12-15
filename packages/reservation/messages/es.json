@@ -199,12 +199,12 @@
       "missed": "No vino",
       "missedConfirm": "Toca otra vez: el huésped no vino",
       "markedMissed": "Marcada como no presentada. La estancia está cerrada.",
-      "contribution": "Contribución de la estancia",
+      "price": "Para ayudar a cubrir los gastos",
       "noMoreThanOwing": "Solo se deben {amount} por esta estancia. No registres más que eso.",
       "recorded": "Registrados {amount}.",
-      "recordedWithGift": "Registrados {amount} para la estancia y un donativo de {gift}.",
-      "giftNote": "Lo que supere lo debido se registra como donativo: una donación del huésped, con su propio recibo.",
-      "noGiftNote": "No registres más de lo que se debe; un donativo de este huésped se registra en el panel."
+      "recordedWithDonation": "Registrados {amount} para la estancia y una donación de {donation}.",
+      "donationNote": "Lo que supere lo debido se registra como donación, con su propio recibo.",
+      "noDonationNote": "No registres más de lo que se debe; una donación de este huésped se registra en el panel."
     },
     "search": {
       "group": "Eventos"
@@ -250,20 +250,20 @@
       "guests": "{count, plural, one {# acompañante} other {# acompañantes}}"
     },
     "money": {
-      "price": "{subject, select, stay {Contribución a los gastos de la estancia} other {Precio}}",
+      "price": "{subject, select, stay {Para ayudar a cubrir los gastos} other {Precio}}",
       "free": "{subject, select, registration {La inscripción es gratuita.} stay {La estancia es gratuita.} other {Esta reserva es gratuita.}}",
       "freeShort": "gratis",
       "fromAmount": "desde {amount} {unit, select, party {por grupo} partyNight {por grupo y noche} personNight {por persona y noche} partySession {por grupo y sesión} personSession {por persona y sesión} other {por persona}}",
       "fixed": "{unit, select, party {{amount} por grupo} partyNight {{amount} por grupo y noche} personNight {{amount} por persona y noche} partySession {{amount} por grupo y sesión} personSession {{amount} por persona y sesión} other {{amount} por persona}}",
       "sliding": "Elige un importe {unit, select, party {por grupo} partyNight {por grupo y noche} personNight {por persona y noche} partySession {por grupo y sesión} personSession {por persona y sesión} other {por persona}}, {maximum, select, none {de al menos {minimum}} other {entre {minimum} y {maximum}}}{suggested, select, none {} other { (sugerido: {suggested})}}",
-      "donation": "Tu aportación {unit, select, party {por grupo} partyNight {por grupo y noche} personNight {por persona y noche} partySession {por grupo y sesión} personSession {por persona y sesión} other {por persona}}{minimum, select, none {} other {, como mínimo {minimum}}}{suggested, select, none {} other { (sugerido: {suggested})}}",
+      "chosenAmount": "Tu importe {unit, select, party {por grupo} partyNight {por grupo y noche} personNight {por persona y noche} partySession {por grupo y sesión} personSession {por persona y sesión} other {por persona}}{minimum, select, none {} other {, como mínimo {minimum}}}{suggested, select, none {} other { (sugerido: {suggested})}}",
       "total": "En total: {amount}. {settlement, select, now {Se paga ahora, en una página segura de Stripe.} other {Se paga a la llegada.}}",
-      "withGift": "Con su donativo: {amount}.",
-      "stayGift": "Un donativo además es bienvenido, en la recepción o con su pago; es una donación, con su propio recibo.",
-      "gift": {
-        "label": "Añadir un donativo (opcional)",
-        "line": "Donativo para {site}",
-        "note": "Se entrega como donativo además del precio, con su propio recibo."
+      "totalWithDonation": "Con su donación: {amount}.",
+      "stayDonation": "Una donación además es bienvenida, en la recepción o con su pago, con su propio recibo.",
+      "donation": {
+        "label": "Añadir una donación (opcional)",
+        "line": "Donación para {site}",
+        "note": "Se dona además del precio, con su propio recibo."
       },
       "unpriced": "Sin precio.",
       "standing": {
@@ -490,8 +490,8 @@
       "price": {
         "fixed": "{unit, select, party {{amount} por grupo} person {{amount} por persona} partySession {{amount} por grupo y sesión} personSession {{amount} por persona y sesión} other {{amount}}}",
         "sliding": "{unit, select, party {{maximum, select, none {{minimum} o más} other {De {minimum} a {maximum}}} por grupo, a tu elección} person {{maximum, select, none {{minimum} o más} other {De {minimum} a {maximum}}} por persona, a tu elección} partySession {{maximum, select, none {{minimum} o más} other {De {minimum} a {maximum}}} por grupo y sesión, a tu elección} personSession {{maximum, select, none {{minimum} o más} other {De {minimum} a {maximum}}} por persona y sesión, a tu elección} other {{maximum, select, none {{minimum} o más} other {De {minimum} a {maximum}}}, a tu elección}}",
-        "donationSuggested": "{unit, select, party {Por donativo; se sugieren {amount} por grupo} person {Por donativo; se sugieren {amount} por persona} partySession {Por donativo; se sugieren {amount} por grupo y sesión} personSession {Por donativo; se sugieren {amount} por persona y sesión} other {Por donativo; se sugieren {amount}}}",
-        "donation": "Por donativo"
+        "suggested": "{unit, select, party {Sugerido: {amount} por grupo} person {Sugerido: {amount} por persona} partySession {Sugerido: {amount} por grupo y sesión} personSession {Sugerido: {amount} por persona y sesión} other {Sugerido: {amount}}}",
+        "chosen": "Tú eliges el importe"
       },
       "bedOptional": "Con tu inscripción puedes solicitar una cama en {venue}.",
       "stayRequired": "El evento incluye una estancia en {venue}.",
@@ -599,7 +599,7 @@
         "noMoneyHere": "No se puede registrar ningún pago de una estancia cancelada o no presentada.",
         "nothingOwing": "No se debe nada por esta estancia.",
         "moreThanOwing": "Eso es más de lo que se debe por esta estancia. No registres más de lo que se debe.",
-        "giftNeedsAccount": "Este huésped no tiene cuenta, así que no se puede registrar un donativo con su estancia. Registra aquí lo que se debe, y el donativo como donación en el panel."
+        "donationNeedsAccount": "Este huésped no tiene cuenta, así que no se puede registrar una donación con su estancia. Registra aquí lo que se debe, y la donación en el panel."
       },
       "namesNeeded": "Añade tu nombre y apellidos a tu cuenta antes de reservar.",
       "captcha": "La verificación falló. Completa el desafío e inténtalo de nuevo.",

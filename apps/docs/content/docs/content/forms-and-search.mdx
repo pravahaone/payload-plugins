@@ -97,12 +97,12 @@ them.
 
 Two queries read the index, both in `./search`:
 
-- `indexSearch` matches title, body text, descriptions and author names,
-  ordered by `priority` then title. `indexSearchCount` counts what the same
+- `getSearchResults` matches title, body text, descriptions and author names,
+  ordered by `priority` then title. `countSearchResults` counts what the same
   search finds in the default language, so a results page in another
   language can link there.
-- `paletteSearch`, behind `GET /api/quick-search`, matches a title or an
-  address, five per collection. `quickSearch` in `./api` and
+- `getPaletteResults`, behind `GET /api/quick-search`, matches a title or an
+  address, five per collection. `fetchPaletteResults` in `./api` and
   `useQuickSearch` in `./client/react` call it.
 
 Author names are those of a document's published biographies, then its

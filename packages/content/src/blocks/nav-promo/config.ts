@@ -1,7 +1,7 @@
 import type { Block } from 'payload'
 
 import { optionalLink } from '../../fields/optional-link'
-import { linkTargetsOf, slugOf, type ContentSlugs } from '../../slugs'
+import { getLinkTargets, getSlug, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 
 /**
@@ -13,7 +13,7 @@ import { tr } from '../../translations/labels'
  * block a named generated type that components import, instead of an
  * anonymous inline one.
  */
-export const navPromoBlock = (slugs: ContentSlugs): Block => ({
+export const navPromoBlock = (slugs: ContentSlugMap): Block => ({
   slug: 'navPromo',
   fields: [
     {
@@ -42,13 +42,13 @@ export const navPromoBlock = (slugs: ContentSlugs): Block => ({
       admin: {
         description: tr('content:blocks.promoImageDescription'),
       },
-      relationTo: slugOf(slugs, 'media'),
+      relationTo: getSlug(slugs, 'media'),
     },
     /*
       Optional: a promo card may have no call to action, and `link()` would
       make the label required.
     */
-    optionalLink({ admin: { hideGutter: true } }, linkTargetsOf(slugs)),
+    optionalLink({ admin: { hideGutter: true } }, getLinkTargets(slugs)),
   ],
   interfaceName: 'NavPromoBlock',
   labels: {

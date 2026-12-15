@@ -54,7 +54,7 @@ const {
 } = config
 
 /** Every `export interface`/`export type` declaration of the generated file, by name. */
-const declarationsOf = (source) => {
+const getDeclarations = (source) => {
   const lines = source.split('\n')
   const declarations = new Map()
   for (let i = 0; i < lines.length; i += 1) {
@@ -120,7 +120,7 @@ const transform = (name, text) => {
 }
 
 const generate = () => {
-  const declarations = declarationsOf(readFileSync(GENERATED, 'utf8'))
+  const declarations = getDeclarations(readFileSync(GENERATED, 'utf8'))
   let body = order
     .map((name) => {
       const text = declarations.get(name)

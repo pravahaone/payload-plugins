@@ -3,14 +3,14 @@
  *
  * @packageDocumentation
  */
-export { buildEpub } from '../epub/build'
-export { richTextToXhtml } from '../epub/html'
+export { buildEpub } from '../epub/build-epub'
+export { richTextToXhtml } from '../epub/rich-text-to-xhtml'
 export { extractHeadings, type Heading } from './headings'
-export { PAGE_SEGMENT, publicationPath, SERIES_SEGMENT } from './paths'
+export { PAGE_SEGMENT, buildPublicationPath, SERIES_SEGMENT } from './paths'
 export {
-  childrenOf,
-  entryNumbers,
-  entryTree,
+  getChildEntries,
+  getEntryNumbers,
+  buildEntryTree,
   flattenTree,
   type EntryNode,
 } from './tree'

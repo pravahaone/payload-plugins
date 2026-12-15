@@ -3,38 +3,38 @@ import type { PayloadRequest } from 'payload'
 import { applyRefundsAndDisputes } from '@pravahaone/payload-payment'
 import {
   ensureStripeCustomer,
-  stripeSiteMark,
+  getStripeSiteMark,
 } from '@pravahaone/payload-payment/stripe'
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
-  defaultLocaleOf,
+  getDefaultLocale,
   isSiteLocale,
   lockRow,
-  refuse,
+  createRefusalError,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
-import { canPayAgain, payAgainOver } from '../lib/hold'
-import { totalOf } from '../lib/orders'
-import { guestOrderPath, ORDERS_PATH } from '../lib/routes'
-import { orderCurrencyOf } from '../options'
+import { canPayAgain, isPayAgainOver } from '../lib/hold'
+import { getTotal } from '../lib/orders'
+import { buildGuestOrderPath, ORDERS_PATH } from '../lib/routes'
+import { getOrderCurrency } from '../options'
 import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import type { Order, Transaction, User } from '../types'
 import {
-  intentOfSession,
+  getSessionPaymentIntent,
   isHeldOrPaid,
   lockTransaction,
-  paymentSummaryOf,
+  getPaymentSummary,
   type PaymentSummary,
 } from './confirm'
 import {
-  stateOf,
+  getState,
   storeStripe,
-  tellCustomer,
-  tellStaff,
-  transactionOf,
+  sendOrderUpdate,
+  sendStaffUpdate,
+  getTransaction,
 } from './hold'
-import { orderNumberOf, stripeLineOf } from './lines'
+import { formatOrderNumber, buildStripeLine } from './lines'
 import { resolveRevenueLocation } from './revenue-location'
 
 /**
@@ -49,7 +49,7 @@ const payAgainReturn = (
 ) => {
   const id = String(order.id)
   const page = key
-    ? `${guestOrderPath(locale, id, key)}&`
+    ? `${buildGuestOrderPath(locale, id, key)}&`
     : `/${locale}${ORDERS_PATH}?`
   return `${payload.config.serverURL}${page}pay-again=${encodeURIComponent(id)}`
 }
@@ -64,7 +64,7 @@ const payAgainReturn = (
  * comes back to the page its link opens (`key`); a member's to their
  * orders.
  */
-export const openPayAgain = ({
+export const createPayAgainSession = ({
   key = null,
   locale,
   order: given,
@@ -97,8 +97,8 @@ const openOn = async (
     req,
   }: { key: null | string; locale?: unknown; req: PayloadRequest },
 ): Promise<{ url: string }> => {
-  if (!canPayAgain(stateOf(order))) {
-    throw refuse(
+  if (!canPayAgain(getState(order))) {
+    throw createRefusalError(
       409,
       'store.refusals.notAwaitingPayment',
       'This order is not waiting to be paid again.',
@@ -106,8 +106,8 @@ const openOn = async (
   }
   // The lapse job runs once this time has come and does not see a page
   // opened while it works, so none is opened from then on.
-  if (payAgainOver(order.payment?.payAgainBy)) {
-    throw refuse(
+  if (isPayAgainOver(order.payment?.payAgainBy)) {
+    throw createRefusalError(
       409,
       'store.refusals.payAgainOver',
       'The time to pay for this order again is over.',
@@ -117,9 +117,9 @@ const openOn = async (
   // gets the fallback rather than Payload's untyped user. None for a
   // guest's order, which its link opened.
   const user = req.user as null | User
-  const total = totalOf(order)
+  const total = getTotal(order)
   if (total <= 0) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.nothingToCharge',
       'There is nothing to charge for this order.',
@@ -127,7 +127,7 @@ const openOn = async (
   }
   const stripe = storeStripe.client(req.payload)
 
-  const last = await transactionOf(req.payload, order)
+  const last = await getTransaction(req.payload, order)
   if (last?.status === 'pending' && last.stripe?.checkoutSessionID) {
     const current = await stripe.checkout.sessions
       .retrieve(last.stripe.checkoutSessionID)
@@ -154,23 +154,23 @@ const openOn = async (
     data: {
       amount: total,
       contactPhone: order.contactPhone ?? undefined,
-      currency: orderCurrencyOf(order, req.payload) as Transaction['currency'],
-      customer: idOf(order.customer),
+      currency: getOrderCurrency(order, req.payload) as Transaction['currency'],
+      customer: getId(order.customer),
       customerEmail: order.customerEmail,
       customerName: order.customerName,
       deviceTimezone: order.deviceTimezone,
       preferredLocale: order.preferredLocale,
       fulfillmentMethod: order.fulfillmentMethod ?? undefined,
       items: (order.items ?? []).map((item) => ({
-        product: idOf(item.product),
+        product: getId(item.product),
         quantity: item.quantity,
-        variant: idOf(item.variant),
+        variant: getId(item.variant),
       })),
       lines: order.lines ?? undefined,
       order: order.id,
       paymentMethod: 'stripe',
-      pickupLocation: idOf(order.pickupLocation),
-      shippingAddress: order.shippingAddress ?? undefined,
+      pickupLocation: getId(order.pickupLocation),
+      billingAddress: order.shippingAddress ?? undefined,
       status: 'pending',
       stripe: { customerID: stripeCustomerId },
     } as never,
@@ -188,11 +188,11 @@ const openOn = async (
     ...(revenueLocation ? { location: revenueLocation } : {}),
     // The app's mark, so another app sharing the Stripe account leaves the
     // session alone.
-    ...stripeSiteMark(req.payload).metadata,
+    ...getStripeSiteMark(req.payload).metadata,
   }
   const pageLocale = isSiteLocale(req.payload, locale)
     ? locale
-    : defaultLocaleOf(req.payload)
+    : getDefaultLocale(req.payload)
   const returnTo = payAgainReturn(
     req.payload,
     order,
@@ -209,12 +209,12 @@ const openOn = async (
     line_items: [
       {
         price_data: {
-          currency: orderCurrencyOf(order, req.payload).toLowerCase(),
+          currency: getOrderCurrency(order, req.payload).toLowerCase(),
           product_data: {
-            name: await stripeLineOf(
+            name: await buildStripeLine(
               req.payload,
               pageLocale,
-              orderNumberOf(order.id),
+              formatOrderNumber(order.id),
             ),
           },
           unit_amount: total,
@@ -232,7 +232,7 @@ const openOn = async (
     success_url: `${returnTo}&session_id={CHECKOUT_SESSION_ID}`,
   })
   if (!session.url) {
-    throw refuse(
+    throw createRefusalError(
       502,
       'store.refusals.paymentPageFailed',
       'Stripe did not return a payment page.',
@@ -252,7 +252,7 @@ const openOn = async (
     collection: ORDERS_SLUG,
     data: {
       transactions: [
-        ...(order.transactions ?? []).map((entry) => idOf(entry)),
+        ...(order.transactions ?? []).map((entry) => getId(entry)),
         transaction.id,
       ].filter(Boolean),
     },
@@ -282,7 +282,7 @@ export const recordPayAgain = async ({
   req: PayloadRequest
   transaction: Transaction
 }): Promise<'paid' | 'skipped'> => {
-  const orderId = idOf(transaction.order)
+  const orderId = getId(transaction.order)
   if (!orderId) return 'skipped'
   return withTransaction(req, async () => {
     await lockTransaction(req, transaction.id)
@@ -293,7 +293,7 @@ export const recordPayAgain = async ({
       overrideAccess: true,
       req,
     })) as Order
-    if (!canPayAgain(stateOf(order))) return 'skipped'
+    if (!canPayAgain(getState(order))) return 'skipped'
     const paid = (await req.payload.update({
       collection: ORDERS_SLUG,
       data: {
@@ -326,8 +326,8 @@ export const recordPayAgain = async ({
       processor: 'stripe',
       req,
     })
-    await tellCustomer(req.payload, paid, { kind: 'paid' }, req)
-    await tellStaff(req.payload, paid, { kind: 'paid' }, req)
+    await sendOrderUpdate(req.payload, paid, { kind: 'paid' }, req)
+    await sendStaffUpdate(req.payload, paid, { kind: 'paid' }, req)
     return 'paid'
   })
 }
@@ -359,7 +359,7 @@ export const confirmPayAgain = async ({
     },
   })) as Transaction | null
   if (!transaction) {
-    throw refuse(
+    throw createRefusalError(
       404,
       'store.refusals.noPaymentStarted',
       'No payment was started for this order.',
@@ -369,16 +369,16 @@ export const confirmPayAgain = async ({
   const session = await stripe.checkout.sessions.retrieve(sessionId, {
     expand: ['payment_intent.latest_charge'],
   })
-  const paymentIntent = intentOfSession(session)
+  const paymentIntent = getSessionPaymentIntent(session)
   if (!paymentIntent || !isHeldOrPaid(paymentIntent.status)) {
-    throw refuse(
+    throw createRefusalError(
       402,
       'store.refusals.paymentIncomplete',
       'The payment has not completed.',
     )
   }
   return recordPayAgain({
-    payment: await paymentSummaryOf(stripe, paymentIntent),
+    payment: await getPaymentSummary(stripe, paymentIntent),
     paymentIntentId: paymentIntent.id,
     req,
     transaction,

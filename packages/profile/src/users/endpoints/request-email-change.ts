@@ -1,12 +1,16 @@
 import type { Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
-import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  createRefusalError,
+  requireUser,
+} from '@pravahaone/shared/payload'
 
-import { findClaimOwner } from '../../account/email-claim'
-import { shown } from '../../account/refusals'
-import { passStepUp, stepUp } from '../../account/step-up'
-import { authOf } from '../../auth/instance'
+import { getClaimOwner } from '../../account/email-claim'
+import { makeErrorPublic } from '../../account/refusals'
+import { clearStepUpFailures, stepUp } from '../../account/step-up'
+import { getAuth } from '../../auth/instance'
 
 /**
  * The `POST /api/users/request-email-change` endpoint, the only way to make a
@@ -36,7 +40,7 @@ export const requestEmailChangeEndpoint: Endpoint = {
     const password = typeof body.password === 'string' ? body.password : ''
 
     if (!newEmail) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.newEmailNeeded',
         'Enter the new email address.',
@@ -44,7 +48,7 @@ export const requestEmailChangeEndpoint: Endpoint = {
     }
 
     if (typeof user.email === 'string' && user.email === newEmail) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.emailAlreadyPrimary',
         'That is already your email address.',
@@ -52,11 +56,11 @@ export const requestEmailChangeEndpoint: Endpoint = {
     }
 
     await stepUp(req, { password })
-    await passStepUp(payload, user.id)
+    await clearStepUpFailures(payload, user.id)
 
-    // The claim guard. `findClaimOwner` already accounts for a lapsed claim
+    // The claim guard. `getClaimOwner` already accounts for a lapsed claim
     // on a trashed or erased profile.
-    const ownerId = await findClaimOwner(newEmail, payload)
+    const ownerId = await getClaimOwner(newEmail, payload)
 
     if (ownerId !== undefined && String(ownerId) !== String(user.id)) {
       // Deliberately identical to the real-send response below.
@@ -64,7 +68,7 @@ export const requestEmailChangeEndpoint: Endpoint = {
     }
 
     try {
-      await authOf(payload).api.changeEmail({
+      await getAuth(payload).api.changeEmail({
         body: { newEmail },
         headers: req.headers,
       })
@@ -74,8 +78,8 @@ export const requestEmailChangeEndpoint: Endpoint = {
         'request-email-change: changeEmail call failed',
       )
 
-      throw shown(
-        refuse(
+      throw makeErrorPublic(
+        createRefusalError(
           500,
           'profile.refusals.emailChangeNotStarted',
           'Could not start the email change. Try again.',

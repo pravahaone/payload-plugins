@@ -11,7 +11,7 @@ export type CollectionOverride = (args: {
  * since other plugins name it by its slug; `plugin` names the plugin in the
  * error.
  */
-export const withOverride = async (
+export const applyCollectionOverride = async (
   plugin: string,
   defaultCollection: CollectionConfig,
   override: CollectionOverride | undefined,

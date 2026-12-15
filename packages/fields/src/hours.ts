@@ -1,6 +1,6 @@
 import type { ArrayField, TextFieldSingleValidation } from 'payload'
 
-import { tr } from './translations/labels'
+import { translateLabel } from './translations/labels'
 
 /** The days a row of hours may cover, as stored; schema.org's names. */
 export const DAYS = [
@@ -26,10 +26,13 @@ export const isClockTime = (value: unknown): value is string =>
   typeof value === 'string' && TIME.test(value)
 
 /**
- * A time as HH:MM on a 24-hour clock, or nothing; and a row has both its
- * times or neither, so a row with only a note stays.
+ * Requires a time as HH:MM on a 24-hour clock, or nothing, and a row with
+ * both its times or neither, so that a row with only a note is kept.
  */
-const aTime: TextFieldSingleValidation = (value, { req, siblingData }) => {
+const validateHoursRow: TextFieldSingleValidation = (
+  value,
+  { req, siblingData },
+) => {
   if (value && !isClockTime(value)) {
     return req.t('payload-fields:hoursTime' as never)
   }
@@ -49,31 +52,34 @@ export type HoursRow = {
 }
 
 /**
- * When somewhere is open: rows of days with the hours they keep and a
- * localized note saying what the row is for. One shape for a location and
- * for a facility that keeps its own hours, so a
- * reader of the rows reads both, and the column names never differ.
+ * Returns the `hours` field: when somewhere is open, as rows of days with the
+ * hours they keep and a localized note saying what the row is for. One shape
+ * wherever hours are kept, so that a reader of the rows reads them all.
  */
 export const hoursField = ({
   description,
 }: {
-  /** What the panel says the rows are for, where the collection's own wording differs. */
+  /**
+   * What the admin panel says the rows are for, where the collection's own
+   * wording differs.
+   */
   description?: NonNullable<ArrayField['admin']>['description']
 } = {}): ArrayField => ({
   name: 'hours',
   type: 'array',
-  label: tr('payload-fields:hours'),
+  label: translateLabel('payload-fields:hours'),
   admin: {
-    description: description ?? tr('payload-fields:hoursRowDescription'),
+    description:
+      description ?? translateLabel('payload-fields:hoursRowDescription'),
   },
   fields: [
     {
       name: 'days',
       type: 'select',
-      label: tr('payload-fields:hoursDays'),
+      label: translateLabel('payload-fields:hoursDays'),
       hasMany: true,
       options: DAYS.map((day) => ({
-        label: tr(`payload-fields:day${day}`),
+        label: translateLabel(`payload-fields:day${day}`),
         value: day,
       })),
       required: true,
@@ -84,23 +90,23 @@ export const hoursField = ({
         {
           name: 'opens',
           type: 'text',
-          label: tr('payload-fields:hoursOpens'),
+          label: translateLabel('payload-fields:hoursOpens'),
           admin: { placeholder: '09:00', width: '50%' },
-          validate: aTime,
+          validate: validateHoursRow,
         },
         {
           name: 'closes',
           type: 'text',
-          label: tr('payload-fields:hoursCloses'),
+          label: translateLabel('payload-fields:hoursCloses'),
           admin: { placeholder: '17:00', width: '50%' },
-          validate: aTime,
+          validate: validateHoursRow,
         },
       ],
     },
     {
       name: 'note',
       type: 'text',
-      label: tr('payload-fields:hoursNote'),
+      label: translateLabel('payload-fields:hoursNote'),
       localized: true,
     },
   ],

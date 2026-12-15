@@ -6,7 +6,7 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { buildConfig, getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { donationOptions } from '../../src/options'
+import { getDonationOptions } from '../../src/options'
 import { donationPlugin } from '../../src/plugin'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -30,12 +30,12 @@ afterAll(async () => {
 
 describe('donationPlugin()', () => {
   it('holds the options it was given, with defaults for the rest', () => {
-    const options = donationOptions(payload)
+    const options = getDonationOptions(payload)
     expect(options.letter.logo).toBe(
       path.resolve(dirname, '../../dev/logo.svg'),
     )
     expect(options.accountPath).toBe('/account/donations')
-    expect(options.slugs.users).toBe('users')
+    expect(options.slugMap.users).toBe('users')
     expect(options.overrides).toEqual({})
     // The site's roles answer its permissions: the superuser keeps the
     // ledger, an account with no grant does not.

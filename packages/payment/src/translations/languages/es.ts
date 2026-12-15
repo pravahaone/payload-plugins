@@ -91,7 +91,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'No se ofrece nada para este pago. Elija el miembro del que vino, o apártelo.',
     'inbox.owing': '{{amount}} pendiente',
     'inbox.partsAddUp': '{{allocated}} de {{total}} asignado',
-    'inbox.restIsGift': 'el miembro pidió que el resto sea un donativo',
+    'inbox.restIsDonation': 'el miembro pidió que el resto sea una donación',
     'inbox.payerByEmail':
       'El correo electrónico del pagador es el de {{member}}.',
     'inbox.payerByPairing': 'El pagador se recuerda como {{member}}.',
@@ -137,9 +137,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'paymentReports.collectionDescription':
       'Pagos que los miembros dicen haber enviado por Zelle o con cheque. Un aviso es una declaración, nunca dinero: se liquida cuando se asigna la fila del banco con su número, o cuando una persona registra el cheque como recibido, y se cierra cuando no llega nada.',
     'paymentReports.detailsDescription':
-      'Lo que el módulo guardó para cuando se registre el dinero: a qué se destina un donativo.',
+      'Lo que el módulo guardó para cuando se registre el dinero: a qué se destina una donación.',
     'paymentReports.docDescription':
-      'El registro al que corresponde; ninguno para un donativo.',
+      'El registro al que corresponde; ninguno para una donación.',
     'paymentReports.entryDescription':
       'La entrada de pago o la donación en que se convirtió.',
     'paymentReports.failed': 'No se pudo completar.',
@@ -163,8 +163,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'El número de transacción de Zelle, o el número del cheque, tal como lo escribió el miembro.',
     'paymentReports.reportedAtDescription':
       'Cuándo hizo el miembro este aviso o lo corrigió por última vez: desde aquí se cuentan los días hábiles antes de que se marque.',
-    'paymentReports.restIsGiftDescription':
-      'El miembro pidió que lo que se envíe por encima de lo que debe el registro se tome como donativo. Separarlo como donativo sigue siendo algo que usted confirma en la bandeja de entrada.',
+    'paymentReports.restIsDonationDescription':
+      'El miembro pidió que lo que se envíe por encima de lo que debe el registro se tome como donación. Separarlo como donación sigue siendo algo que usted confirma en la bandeja de entrada.',
     'paymentReports.resolvedAtDescription':
       'Cuándo se liquidó, se retiró o se cerró.',
     'paymentReports.resolvedByDescription':

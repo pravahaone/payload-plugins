@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { placeJsonLd } from '../src/lib/json-ld'
+import { buildPlaceJsonLd } from '../src/lib/json-ld'
 
-describe('placeJsonLd', () => {
+describe('buildPlaceJsonLd', () => {
   it('describes the place with the primary phone, the map and the address parts that are set', () => {
-    const data = placeJsonLd({
+    const data = buildPlaceJsonLd({
       address: {
-        city: 'Eastfield',
+        locality: 'Eastfield',
         googleMapsPlaceId: 'ChIJ123',
-        state: 'OH',
+        region: 'OH',
         streetAddress: '1 Main St',
       },
       image: 'https://example.test/hero.jpg',
@@ -32,7 +32,10 @@ describe('placeJsonLd', () => {
   })
 
   it('leaves out what is not set', () => {
-    const data = placeJsonLd({ name: 'Bare', url: 'https://example.test/x' })
+    const data = buildPlaceJsonLd({
+      name: 'Bare',
+      url: 'https://example.test/x',
+    })
     expect(Object.keys(data).sort()).toEqual([
       '@context',
       '@type',
@@ -44,8 +47,8 @@ describe('placeJsonLd', () => {
 
 describe('what every app needs of a place', () => {
   it('carries the other name, the larger place, the hours and the coordinates when set', () => {
-    const data = placeJsonLd({
-      address: { city: 'Eastfield', latitude: 50.5, longitude: 3.25 },
+    const data = buildPlaceJsonLd({
+      address: { locality: 'Eastfield', latitude: 50.5, longitude: 3.25 },
       alternateName: 'the main hall',
       containedInPlace: 'Old Town',
       hours: [
@@ -77,7 +80,10 @@ describe('what every app needs of a place', () => {
   })
 
   it('leaves them out otherwise', () => {
-    const data = placeJsonLd({ name: 'Office', url: 'https://example.org/o' })
+    const data = buildPlaceJsonLd({
+      name: 'Office',
+      url: 'https://example.org/o',
+    })
     for (const key of [
       'alternateName',
       'containedInPlace',

@@ -71,7 +71,7 @@ export const pravahaModule = ({
         },
       },
       {
-        // The browser's zone is read in one place, shared's `browserZone()`.
+        // The browser's zone is read in one place, shared's `getBrowserZone()`.
         files: ['src/**/*.{ts,tsx}'],
         jsPlugins: [plugin.syntax],
         rules: { 'pravaha/zone-reads': ['error', ...ZONE_READS] },

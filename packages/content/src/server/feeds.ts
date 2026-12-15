@@ -1,17 +1,17 @@
 import type { Payload, TypedLocale } from 'payload'
 
-import { siteLocaleCodesOf } from '@pravahaone/shared/payload'
+import { getSiteLocaleCodes } from '@pravahaone/shared/payload'
 
-import { listingItems, type ListingQuery } from '../blocks/listing/items'
-import { filterGroupName } from '../blocks/listing/names'
-import { listableOf } from '../blocks/listing/registry'
-import { postKindsOf } from '../collections/posts/kinds'
+import { getFilterGroupName } from '../blocks/listing/get-filter-group-name'
+import { getListingItems, type ListingQuery } from '../blocks/listing/items'
+import { getListableRegistrations } from '../blocks/listing/registry'
+import { getPostKinds } from '../collections/posts/kinds'
 import { localizeHref } from '../lib/localize-href'
 import { renderRss, type FeedItem } from '../lib/rss'
-import { contentSlugsOf } from '../options'
-import { slugOf } from '../slugs'
+import { getContentSlugMap } from '../options'
+import { getSlug } from '../slugs'
 
-/** The site path every feed lives under, reserved by the module. */
+/** The path every feed is under, reserved by the plugin. */
 const FEEDS_SEGMENT = 'feeds'
 
 /** The most a feed carries. */
@@ -28,7 +28,7 @@ export type ResolvedFeed = {
   key: string
   /**
    * The tag's or the location's name; for a kind, its title's key in the
-   * module's namespace; for a section, the registration's label, a key from
+   * plugin's namespace; for a section, the registration's label, a key from
    * the root.
    */
   subject?: string
@@ -36,11 +36,11 @@ export type ResolvedFeed = {
   page: string
 }
 
-/** The address of a feed, locale-prefixed: `/en/feeds/posts`, `/en/feeds/tags/<slug>`. */
-export const feedPath = (locale: string, ...segments: string[]): string =>
+/** Returns a feed's path: `/en/feeds/posts`, `/en/feeds/tags/<slug>`. */
+export const buildFeedPath = (locale: string, ...segments: string[]): string =>
   `/${locale}/${FEEDS_SEGMENT}/${segments.join('/')}`
 
-/** A tag and every tag beneath it, by id; the taxonomy is small and walked whole. */
+/** Returns a tag and every tag beneath it, by id; the tree is read whole. */
 const tagWithDescendants = async (
   payload: Payload,
   id: string,
@@ -49,7 +49,7 @@ const tagWithDescendants = async (
   let frontier = [id]
   while (frontier.length > 0) {
     const children = await payload.find({
-      collection: slugOf(contentSlugsOf(payload), 'tags'),
+      collection: getSlug(getContentSlugMap(payload), 'tags'),
       depth: 0,
       limit: 200,
       pagination: false,
@@ -65,8 +65,8 @@ const tagWithDescendants = async (
   return ids
 }
 
-/** The published document of a collection at a slug, as a visitor sees it, or nothing. */
-const findBySlug = async (
+/** Returns the published document at a slug, as a visitor reads it, or null. */
+const getDocumentBySlug = async (
   payload: Payload,
   collection: string,
   slug: string,
@@ -89,27 +89,27 @@ const findBySlug = async (
 
 export const createFeeds = (getPayload: () => Promise<Payload>) => {
   /**
-   * What a feed address names, or nothing: `posts` (every post), a kind's
-   * segment (`articles`), `tags/<slug>` (the tag and every tag
-   * beneath it), `locations/<slug>` (posts that name it, where the
-   * location module extended posts), and the segment a listable
-   * registration names as its `feed` (`publications`). Every feed is a listing query a
-   * visitor may read, so a walled document is never in one.
+   * Returns what a feed path names, or null: `posts` (every post), a kind's
+   * segment (`articles`), `tags/<slug>` (the tag and every tag beneath it),
+   * `locations/<slug>` (posts that name it, where posts have a `location`),
+   * and the segment a listable registration names as its `feed`. Every feed
+   * is a listing a visitor may read.
    */
   const resolveFeed = async (
     segments: readonly string[],
     locale: string,
   ): Promise<null | ResolvedFeed> => {
     const payload = await getPayload()
-    const slugs = contentSlugsOf(payload)
-    const entries = listableOf(payload)
+    const slugs = getContentSlugMap(payload)
+    const entries = getListableRegistrations(payload)
     const posts = entries.find((entry) => entry.collection === slugs.posts)
     const [head, slug] = segments
     if (!head) return null
     if (head === 'posts' && !slug && posts) {
       return {
         key: 'posts',
-        page: localizeHref(siteLocaleCodesOf(payload), '/posts', locale) ?? '/',
+        page:
+          localizeHref(getSiteLocaleCodes(payload), '/posts', locale) ?? '/',
         query: {
           collection: slugs.posts,
           limit: FEED_LIMIT,
@@ -125,8 +125,11 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
       return {
         key: 'section',
         page:
-          localizeHref(siteLocaleCodesOf(payload), section.feed.page, locale) ??
-          '/',
+          localizeHref(
+            getSiteLocaleCodes(payload),
+            section.feed.page,
+            locale,
+          ) ?? '/',
         query: {
           collection: section.collection,
           limit: FEED_LIMIT,
@@ -139,17 +142,18 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
     if (!posts) return null
     const postFilters = (filters: Record<string, unknown>): ListingQuery => ({
       collection: slugs.posts,
-      filters: { [filterGroupName(slugs.posts)]: filters },
+      filters: { [getFilterGroupName(slugs.posts)]: filters },
       limit: FEED_LIMIT,
       sort: 'newest',
       source: 'collection',
     })
     if (head === 'tags' && slug) {
-      const tag = await findBySlug(payload, slugs.tags, slug, locale)
+      const tag = await getDocumentBySlug(payload, slugs.tags, slug, locale)
       if (!tag) return null
       return {
         key: 'tag',
-        page: localizeHref(siteLocaleCodesOf(payload), '/posts', locale) ?? '/',
+        page:
+          localizeHref(getSiteLocaleCodes(payload), '/posts', locale) ?? '/',
         query: postFilters({
           tags: await tagWithDescendants(payload, tag.id),
         }),
@@ -162,7 +166,7 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
           candidate.type === 'relationship' && candidate.name === 'location',
       )
       if (filter?.type !== 'relationship') return null
-      const location = await findBySlug(
+      const location = await getDocumentBySlug(
         payload,
         filter.relationTo,
         slug,
@@ -173,7 +177,7 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
         key: 'location',
         page:
           localizeHref(
-            siteLocaleCodesOf(payload),
+            getSiteLocaleCodes(payload),
             `/${filter.relationTo}/${slug}`,
             locale,
           ) ?? '/',
@@ -182,12 +186,12 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
       }
     }
     // A kind's feed lives at its segment, as its section does.
-    const byKind = postKindsOf(payload).find((kind) => kind.segment === head)
+    const byKind = getPostKinds(payload).find((kind) => kind.segment === head)
     if (byKind && !slug) {
       return {
         key: 'kind',
         page:
-          localizeHref(siteLocaleCodesOf(payload), `/${head}`, locale) ?? '/',
+          localizeHref(getSiteLocaleCodes(payload), `/${head}`, locale) ?? '/',
         query: postFilters({ kind: [byKind.value] }),
         subject: `postKinds.${byKind.value}.title`,
       }
@@ -211,7 +215,7 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
     title: string
   }): Promise<Response> => {
     const payload = await getPayload()
-    const items = await listingItems(payload, feed.query, { locale })
+    const items = await getListingItems(payload, feed.query, { locale })
     const entries: FeedItem[] = items.flatMap((item) =>
       item.href
         ? [

@@ -227,25 +227,25 @@ const bareProject = (scratch) => {
   }
 }
 
-const manifestOf = (dir) =>
+const getManifest = (dir) =>
   JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'))
 
 /** Every workspace package's directory, by name. */
 const DIRS = Object.fromEntries(
   readdirSync(join(ROOT, 'packages'))
     .filter((dir) => existsSync(join(ROOT, 'packages', dir, 'package.json')))
-    .map((dir) => [manifestOf(`packages/${dir}`).name, `packages/${dir}`]),
+    .map((dir) => [getManifest(`packages/${dir}`).name, `packages/${dir}`]),
 )
 
 /** The workspace packages `name` depends on, and theirs. */
-const workspaceOf = (name, found = new Set()) => {
+const getWorkspace = (name, found = new Set()) => {
   for (const [dependency, range] of Object.entries(
-    manifestOf(DIRS[name]).dependencies ?? {},
+    getManifest(DIRS[name]).dependencies ?? {},
   )) {
     if (!String(range).startsWith('workspace:') || found.has(dependency))
       continue
     found.add(dependency)
-    workspaceOf(dependency, found)
+    getWorkspace(dependency, found)
   }
   return found
 }
@@ -254,7 +254,7 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
   const scratch = mkdtempSync(join(tmpdir(), 'pravaha-install-'))
   try {
     const dir = DIRS[name]
-    const manifest = manifestOf(dir)
+    const manifest = getManifest(dir)
     const { peerDependencies = {}, peerDependenciesMeta = {} } = manifest
     const requires = Object.keys(peerDependencies).filter(
       (peer) => !peerDependenciesMeta[peer]?.optional,
@@ -263,10 +263,10 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
     // depends on is, at this commit's version, which npm may not have yet.
     const workspace = [
       ...new Set([
-        ...workspaceOf(name),
+        ...getWorkspace(name),
         ...requires
           .filter((peer) => DIRS[peer])
-          .flatMap((peer) => [peer, ...workspaceOf(peer)]),
+          .flatMap((peer) => [peer, ...getWorkspace(peer)]),
       ]),
     ]
     // Every entry it publishes but a pattern; one of types alone has nothing to load.
@@ -304,7 +304,7 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
         .map((peer) => [peer, `${peer}@${builtAgainst(dir, peer)}`]),
     )
     for (const each of workspace) {
-      const { peerDependencies = {}, peerDependenciesMeta = {} } = manifestOf(
+      const { peerDependencies = {}, peerDependenciesMeta = {} } = getManifest(
         DIRS[each],
       )
       for (const peer of Object.keys(peerDependencies)) {

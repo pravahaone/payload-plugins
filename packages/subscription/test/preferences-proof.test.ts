@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { PayloadRequest } from 'payload'
 
 import {
-  preferencesEndpoint,
+  savePreferencesEndpoint,
   preferencesReadEndpoint,
 } from '../src/subscribers/endpoints/preferences'
 
@@ -17,7 +17,7 @@ const ROW = {
 }
 
 /** A signed-in `user`'s request over a store holding `ROW`, keeping what it writes. */
-const requestOf = (user: Record<string, unknown>) => {
+const getRequest = (user: Record<string, unknown>) => {
   const written: Record<string, unknown>[] = []
   const req = {
     data: { tags: [] },
@@ -38,14 +38,14 @@ const requestOf = (user: Record<string, unknown>) => {
 
 /** What the preference page lists for `user`. */
 const read = async (user: Record<string, unknown>) => {
-  const response = await preferencesReadEndpoint.handler(requestOf(user).req)
+  const response = await preferencesReadEndpoint.handler(getRequest(user).req)
   return ((await response.json()) as { subscriptions: unknown[] }).subscriptions
 }
 
 /** The account a save that drops every topic links the row to, if any. */
 const linkedOnSave = async (user: Record<string, unknown>) => {
-  const { req, written } = requestOf(user)
-  await preferencesEndpoint.handler(req)
+  const { req, written } = getRequest(user)
+  await savePreferencesEndpoint.handler(req)
   return written[0]?.account
 }
 

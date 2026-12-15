@@ -11,23 +11,26 @@ import {
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { listableEntry, viewsFor } from '@pravahaone/payload-content/registries'
-import { listingItems } from '@pravahaone/payload-content/server/listing'
+import {
+  getListableEntry,
+  getOfferedViews,
+} from '@pravahaone/payload-content/registries'
+import { getListingItems } from '@pravahaone/payload-content/server/listing'
 
 import config from '../../dev/payload.config'
 import { LOCATION_HEADER_SLUG } from '../../src/blocks/location-header'
 import {
-  acknowledgmentOf,
-  legalEntityOf,
-  mainLocationOf,
-  revenueLocationSlug,
-  signatureImage,
-  taxStatementOf,
+  getAcknowledgment,
+  getLegalEntity,
+  getMainLocation,
+  getRevenueLocationSlug,
+  getSignatureImage,
+  getTaxStatement,
   US_501C3_ACKNOWLEDGMENT,
   US_501C3_RELIGIOUS_ACKNOWLEDGMENT,
 } from '../../src/entities'
-import { locationPagesMode } from '../../src/options'
-import { locationServer } from '../../src/server'
+import { getLocationPagesMode } from '../../src/options'
+import { createLocationServer } from '../../src/server'
 
 /**
  * The content module and this module, on a site of their own, against a
@@ -38,7 +41,7 @@ import { locationServer } from '../../src/server'
 
 let payload: Payload
 const stamp = Date.now().toString(36)
-const server = locationServer(async () => payload)
+const server = createLocationServer(async () => payload)
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -52,7 +55,7 @@ describe('location()', () => {
   it('installs the collection, orderable, its pages in tree mode', () => {
     expect(payload.collections.locations).toBeDefined()
     expect(payload.collections.locations!.config.orderable).toBe(true)
-    expect(locationPagesMode(payload)).toBe('tree')
+    expect(getLocationPagesMode(payload)).toBe('tree')
   })
 
   it('offers the location header block to the page builder, and lists a location’s pages on the record', () => {
@@ -134,9 +137,9 @@ describe('the readers', () => {
       collection: 'locations',
       data: {
         address: {
-          city: 'Eastfield',
+          locality: 'Eastfield',
           postalCode: '43004',
-          state: 'OH',
+          region: 'OH',
           streetAddress: '1 Main Street',
         },
         name: `Community Center ${stamp}`,
@@ -437,12 +440,12 @@ describe('who keeps locations and legal entities', () => {
     })
     expect(populated.legalEntity).not.toHaveProperty('signature')
 
-    expect(await signatureImage(payload, entity as never)).toEqual(png)
+    expect(await getSignatureImage(payload, entity as never)).toEqual(png)
     // None is no image; an entity gone, or a signature no key opens, is said,
     // for the caller to log.
-    expect((await signatureImage(payload, null)).length).toBe(0)
+    expect((await getSignatureImage(payload, null)).length).toBe(0)
     await expect(
-      signatureImage(payload, { id: crypto.randomUUID() } as never),
+      getSignatureImage(payload, { id: crypto.randomUUID() } as never),
     ).rejects.toThrow()
     await payload.db.updateOne({
       collection: 'legal-entities',
@@ -453,7 +456,7 @@ describe('who keeps locations and legal entities', () => {
       },
       where: { id: { equals: entity.id } },
     })
-    await expect(signatureImage(payload, entity as never)).rejects.toThrow(
+    await expect(getSignatureImage(payload, entity as never)).rejects.toThrow(
       /no encryption key opens/,
     )
   })
@@ -564,7 +567,7 @@ describe('the main location', () => {
     })
     const after = await mains()
     expect(after.map((location) => location.id)).toEqual([next.id])
-    expect((await mainLocationOf(payload))?.id).toBe(next.id)
+    expect((await getMainLocation(payload))?.id).toBe(next.id)
 
     await expect(
       payload.update({
@@ -628,7 +631,7 @@ describe('the main location', () => {
       } as never,
       overrideAccess: true,
     })
-    const main = (await mainLocationOf(payload))!
+    const main = (await getMainLocation(payload))!
     await payload.update({
       collection: 'locations',
       id: main.id,
@@ -650,18 +653,18 @@ describe('the main location', () => {
       overrideAccess: true,
     })
 
-    expect((await legalEntityOf(payload, eastside.id))?.taxId).toBe(
+    expect((await getLegalEntity(payload, eastside.id))?.taxId).toBe(
       '36-0000001',
     )
-    expect((await legalEntityOf(payload, sideHall))?.taxId).toBe('38-0000002')
+    expect((await getLegalEntity(payload, sideHall))?.taxId).toBe('38-0000002')
     // Nothing named at all: the main location's.
-    expect((await legalEntityOf(payload, null))?.taxId).toBe('36-0000001')
+    expect((await getLegalEntity(payload, null))?.taxId).toBe('36-0000001')
 
     // What a payment's metadata carries for the back office's split.
-    expect(await revenueLocationSlug(payload, sideHall.id)).toBe(
+    expect(await getRevenueLocationSlug(payload, sideHall.id)).toBe(
       `foundation-${stamp}`,
     )
-    expect(await revenueLocationSlug(payload, null)).toBe(main.slug)
+    expect(await getRevenueLocationSlug(payload, null)).toBe(main.slug)
   })
 })
 
@@ -676,27 +679,27 @@ describe('what a legal entity says of itself', () => {
 
   it('says nothing where no status is chosen, on the page or on a letter', async () => {
     const silent = await entity({})
-    expect(await taxStatementOf(silent as never, 'en')).toBeNull()
-    expect(acknowledgmentOf(silent as never)).toBeNull()
+    expect(await getTaxStatement(silent as never, 'en')).toBeNull()
+    expect(getAcknowledgment(silent as never)).toBeNull()
   })
 
   it('words 501(c)(3) in the reader’s language, with the EIN where there is one', async () => {
     const charity = await entity({ taxId: '36-0000009', taxStatus: 'us-501c3' })
-    expect(await taxStatementOf(charity as never, 'en')).toBe(
-      `Sayer ${stamp} is a 501(c)(3) tax-exempt organization (EIN 36-0000009). Contributions are tax-deductible to the extent allowed by law.`,
+    expect(await getTaxStatement(charity as never, 'en')).toBe(
+      `Sayer ${stamp} is a 501(c)(3) tax-exempt organization (EIN 36-0000009). Donations are tax-deductible to the extent allowed by law.`,
     )
-    expect(await taxStatementOf(charity as never, 'es')).toContain(
+    expect(await getTaxStatement(charity as never, 'es')).toContain(
       'sección 501(c)(3) (EIN 36-0000009)',
     )
     const noEin = await entity({ taxStatus: 'us-501c3' })
-    expect(await taxStatementOf(noEin as never, 'en')).not.toContain('EIN')
+    expect(await getTaxStatement(noEin as never, 'en')).not.toContain('EIN')
     // A letter says none were given, or none but religious benefits.
-    expect(acknowledgmentOf(charity as never)).toBe(US_501C3_ACKNOWLEDGMENT)
+    expect(getAcknowledgment(charity as never)).toBe(US_501C3_ACKNOWLEDGMENT)
     const hall = await entity({
       religiousBenefitsOnly: true,
       taxStatus: 'us-501c3',
     })
-    expect(acknowledgmentOf(hall as never)).toBe(
+    expect(getAcknowledgment(hall as never)).toBe(
       US_501C3_RELIGIOUS_ACKNOWLEDGMENT,
     )
   })
@@ -708,8 +711,8 @@ describe('what a legal entity says of itself', () => {
         'Donations are eligible for deduction under section 80G of the Income Tax Act.',
       taxStatus: 'other',
     })
-    expect(await taxStatementOf(trust as never, 'en')).toContain('section 80G')
-    expect(acknowledgmentOf(trust as never)).toBe(
+    expect(await getTaxStatement(trust as never, 'en')).toContain('section 80G')
+    expect(getAcknowledgment(trust as never)).toBe(
       'No benefit was received in return.',
     )
     // Its own words win over the platform's for a status the platform knows.
@@ -717,10 +720,10 @@ describe('what a legal entity says of itself', () => {
       taxStatement: 'Counsel’s wording.',
       taxStatus: 'us-501c3',
     })
-    expect(await taxStatementOf(own as never, 'en')).toBe('Counsel’s wording.')
+    expect(await getTaxStatement(own as never, 'en')).toBe('Counsel’s wording.')
     // `other` with nothing written says nothing.
     expect(
-      await taxStatementOf(
+      await getTaxStatement(
         (await entity({ taxStatus: 'other' })) as never,
         'en',
       ),
@@ -769,7 +772,7 @@ describe('a location’s page in the tree', () => {
       ),
     ).toMatch(new RegExp(`must be "north-${stamp}"`))
 
-    const server = locationServer(async () => payload)
+    const server = createLocationServer(async () => payload)
     const before = await server.getLocations('en')
     expect(before.find(({ slug }) => slug === `north-${stamp}`)?.hasPage).toBe(
       false,
@@ -931,11 +934,11 @@ describe('the zone a location keeps', () => {
       data: { name: `Zoned ${stamp}`, slug: `zoned-${stamp}` } as never,
       overrideAccess: true,
     })
-    expect(place.timeZone).toBe(siteZone)
+    expect(place.timezone).toBe(siteZone)
     await expect(
       payload.update({
         collection: 'locations',
-        data: { timeZone: null } as never,
+        data: { timezone: null } as never,
         id: place.id,
         overrideAccess: true,
       }),
@@ -944,7 +947,7 @@ describe('the zone a location keeps', () => {
     await expect(
       payload.update({
         collection: 'locations',
-        data: { timeZone: 'America/Chicag' } as never,
+        data: { timezone: 'America/Chicag' } as never,
         id: place.id,
         overrideAccess: true,
       }),
@@ -953,7 +956,7 @@ describe('the zone a location keeps', () => {
     // A row with no zone stored reads as the site's.
     await payload.db.updateOne({
       collection: 'locations',
-      data: { timeZone: null } as never,
+      data: { timezone: null } as never,
       id: place.id,
     })
     const read = await payload.findByID({
@@ -961,14 +964,14 @@ describe('the zone a location keeps', () => {
       id: place.id,
       overrideAccess: true,
     })
-    expect(read.timeZone).toBe(siteZone)
+    expect(read.timezone).toBe(siteZone)
   })
 })
 
 describe('a location on a cached page', () => {
   it('purges the address it leaves when its slug changes', async () => {
-    const { locationOptions } = await import('../../src/options')
-    const options = locationOptions(payload) as {
+    const { getLocationOptions } = await import('../../src/options')
+    const options = getLocationOptions(payload) as {
       revalidate?: { path: (path: string) => void; tag: (tag: string) => void }
     }
     const before = options.revalidate
@@ -1249,7 +1252,7 @@ describe('what recurs at a location', () => {
       data: {
         name: `Guest House ${stamp}`,
         slug: `guest-house-${stamp}`,
-        timeZone: 'America/Chicago',
+        timezone: 'America/Chicago',
       } as never,
       overrideAccess: true,
     })
@@ -1290,7 +1293,7 @@ describe('what recurs at a location', () => {
       }),
     ).rejects.toMatchObject({ status: 400 })
 
-    const items = await listingItems(
+    const items = await getListingItems(
       payload,
       {
         collection: 'activities',
@@ -1306,7 +1309,7 @@ describe('what recurs at a location', () => {
       { locale: 'en' },
     )
     expect(
-      items.map((item) => [item.title, item.schedule?.start, item.timeZone]),
+      items.map((item) => [item.title, item.schedule?.start, item.timezone]),
     ).toEqual([
       [`Evening class ${stamp}`, '2026-10-31T00:00:00.000Z', 'America/Chicago'],
       [`Evening class ${stamp}`, '2026-11-01T00:00:00.000Z', 'America/Chicago'],
@@ -1318,7 +1321,10 @@ describe('what recurs at a location', () => {
       location: `Guest House ${stamp}`,
     })
     expect(
-      viewsFor(payload.config, listableEntry(payload.config, 'activities')!),
+      getOfferedViews(
+        payload.config,
+        getListableEntry(payload.config, 'activities')!,
+      ),
     ).toEqual(expect.arrayContaining(['schedule', 'calendar']))
   })
 
@@ -1342,7 +1348,7 @@ describe('what recurs at a location', () => {
       } as never,
       overrideAccess: true,
     })
-    const items = await listingItems(
+    const items = await getListingItems(
       payload,
       {
         collection: 'activities',

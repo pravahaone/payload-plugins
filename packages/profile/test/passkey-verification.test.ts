@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { betterAuthSchemaOptions } from '../src/auth/better-auth.config'
+import { buildBetterAuthSchemaOptions } from '../src/auth/better-auth.config'
 
 // A passkey opens an account with no second step, so it must prove its PIN
 // or fingerprint as well as the device: registering and signing in alike.
 
 describe('a passkey', () => {
   it('requires user verification when it is registered and when it signs in', async () => {
-    const plugin = (betterAuthSchemaOptions().plugins ?? []).find(
+    const plugin = (buildBetterAuthSchemaOptions().plugins ?? []).find(
       (each) => each.id === 'passkey',
     ) as
       | { options?: { authenticatorSelection?: { userVerification?: string } } }

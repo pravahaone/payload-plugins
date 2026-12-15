@@ -19,7 +19,7 @@ export const parseTicketCode = (
  * URL, on any host and with or without a locale, or the bare code; else `null`.
  * The host is not checked here; the server accepts only a code it issued.
  */
-export const ticketCodeFromScan = (text: string): null | string => {
+export const parseScannedTicketCode = (text: string): null | string => {
   const read = text.trim()
   if (parseTicketCode(read)) return read.toUpperCase()
   let path: string

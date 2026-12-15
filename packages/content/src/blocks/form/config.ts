@@ -1,18 +1,18 @@
 import { HeadingFeature, lexicalEditor } from '@payloadcms/richtext-lexical'
 import type { Block } from 'payload'
 
-import { slugOf, type ContentSlugs } from '../../slugs'
+import { getSlug, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 
 /** Builds the form block: one of the form builder's forms, under `slugs`. */
-export const formBlock = (slugs: ContentSlugs): Block => ({
+export const formBlock = (slugs: ContentSlugMap): Block => ({
   slug: 'formBlock',
   interfaceName: 'FormBlock',
   fields: [
     {
       name: 'form',
       type: 'relationship',
-      relationTo: slugOf(slugs, 'forms'),
+      relationTo: getSlug(slugs, 'forms'),
       required: true,
     },
     {

@@ -1,35 +1,39 @@
 import type { BasePayload } from 'payload'
 
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { buildPublishedWhere } from '@pravahaone/shared/payload'
 
-import { contentSlugsOf } from '../../options'
-import { slugOf } from '../../slugs'
+import { getContentSlugMap } from '../../options'
+import { getSlug } from '../../slugs'
 
 /**
- * The terms in force: the published terms document's `version`, `null`
- * where it has none, and the id of its published version in Payload's
- * versions, which keep every one, so an acceptance points at the exact text.
- * Published is asked for (`publishedWhere`), since `draft: false` only says
- * whether a draft's words overlay the result, not whether an unpublished
- * document is returned. Consent is never recorded to text the public cannot
- * read, and a terms document saved and not yet published prompts nobody.
+ * Returns the terms in force: the published terms document's `version`,
+ * null where it has none, and the id of its published version in Payload's
+ * versions, which keep every one, so an acceptance points at the exact
+ * text. Returns null when no terms document is published.
+ *
+ * It asks for published documents (`buildPublishedWhere`), since
+ * `draft: false` only decides whether a draft's text overlays the result,
+ * not whether an unpublished document is returned.
  */
-export const publishedTermsVersion = (
+export const getTermsVersion = (
   payload: BasePayload,
 ): Promise<null | { version: null | string; versionId: number | string }> =>
-  publishedVersionOf(payload, 'terms')
+  getPublishedLegalVersion(payload, 'terms')
 
-/** The version of the privacy policy in force, which a newsletter subscription records. */
-export const publishedPrivacyVersion = async (
+/**
+ * Returns the version of the published privacy policy, for a consent to
+ * record; null when there is none.
+ */
+export const getPrivacyVersion = async (
   payload: BasePayload,
 ): Promise<null | string> =>
-  (await publishedVersionOf(payload, 'privacy'))?.version ?? null
+  (await getPublishedLegalVersion(payload, 'privacy'))?.version ?? null
 
-const publishedVersionOf = async (
+const getPublishedLegalVersion = async (
   payload: BasePayload,
   type: 'privacy' | 'terms',
 ): Promise<null | { version: null | string; versionId: number | string }> => {
-  const collection = slugOf(contentSlugsOf(payload), 'legalDocuments')
+  const collection = getSlug(getContentSlugMap(payload), 'legalDocuments')
   const result = (await payload.findOne({
     collection,
     depth: 0,
@@ -37,7 +41,10 @@ const publishedVersionOf = async (
     overrideAccess: true,
     select: { version: true },
     where: {
-      and: [{ type: { equals: type } }, publishedWhere(payload, collection)],
+      and: [
+        { type: { equals: type } },
+        buildPublishedWhere(payload, collection),
+      ],
     },
   })) as null | { id: number | string; version?: unknown }
   if (!result) return null

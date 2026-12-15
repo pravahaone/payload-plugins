@@ -8,17 +8,21 @@ import {
   type SelectFieldSingleValidation,
 } from 'payload'
 
-import { slugOf, type ContentSlugs } from '../../slugs'
+import { getSlug, type ContentSlugMap } from '../../slugs'
 import { albumsGroupLabel, tr } from '../../translations/labels'
 import {
   canAddPhotos,
-  manageAlbumsFieldLevel,
-  ownPendingPhotosOrAll,
-  readsPhotos,
+  canManageAlbumsField,
+  canChangeAlbumPhotos,
+  canReadAlbumPhotos,
   accessField,
-  manageAlbumsOrAddPhotosFieldLevel,
+  canManageAlbumsOrAddPhotosField,
 } from './access'
-import { copyAlbumAccess, publishShownPhoto, stampReview } from './hooks'
+import {
+  syncAccessFromAlbum,
+  assertCanPublishPhoto,
+  setReviewer,
+} from './hooks'
 
 /** Who can be recognized in a photo: nobody, adults only, or a child. */
 const PEOPLE_IN_PHOTO = ['none', 'adults', 'minors'] as const
@@ -50,7 +54,10 @@ export const PHOTO_SETTINGS = {
   ],
 } satisfies SharpCollectionConfig
 
-/** The image formats a photo may be, by their extension: what sharp decodes and every browser shows. */
+/**
+ * The image formats a photo may be, with their file extensions: what sharp
+ * decodes and every browser shows.
+ */
 const PHOTO_EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -59,8 +66,8 @@ const PHOTO_EXTENSIONS: Record<string, string> = {
 const PHOTO_MIME_TYPES = Object.keys(PHOTO_EXTENSIONS)
 
 /**
- * A stored photo is named by no part of its uploaded name, which may name
- * the people in it and is in every address the page uses.
+ * Renames an uploaded photo to a random name, since its own may name the
+ * people in it and is in every URL the page uses.
  */
 const renameUpload: CollectionBeforeOperationHook = ({ args, req }) => {
   if (req.file) {
@@ -70,8 +77,11 @@ const renameUpload: CollectionBeforeOperationHook = ({ args, req }) => {
   return args
 }
 
-/** A photo is approved only once someone has said who can be recognized in it. */
-const peopleSaidBeforeApproval: SelectFieldSingleValidation = (
+/**
+ * Validates that a photo is approved only once someone has said who can be
+ * recognized in it.
+ */
+const validateApprovalStatus: SelectFieldSingleValidation = (
   value,
   { data, req },
 ) =>
@@ -80,31 +90,30 @@ const peopleSaidBeforeApproval: SelectFieldSingleValidation = (
     : req.t('content:albums.photos.peopleBeforeApproval' as never)
 
 /**
- * The album photos: a private upload collection, one document per file,
- * each in one album. Never `media`, which the site serves to everyone: a
- * photo here is read only through Payload's file route, which runs the
- * wall on every request. Every original is re-encoded to at most 2560 px
- * without its metadata, and its variants are the media library's, so a
- * photo renders as any image does. Its alt text comes from the alt-text plugin,
- * as the media library's does.
+ * Builds the album photos collection: a private upload collection, one
+ * document per file, each in one album. Kept apart from the media library,
+ * which is public: a photo here is read only through Payload's file route,
+ * which checks its `access` on every request. With `albums.transformer`,
+ * every original is re-encoded to at most 2560 px without its metadata,
+ * with the media library's variants, so a photo renders as any image does.
  *
  * Nothing is shown outside the panel until someone who keeps the albums
  * has approved it, said who can be recognized in it, and the album is
  * published.
  */
-export const albumPhotos = ({
-  slugs,
+export const createAlbumPhotosCollection = ({
+  slugMap: slugs,
   staticDir,
 }: {
-  slugs: ContentSlugs
+  slugMap: ContentSlugMap
   staticDir?: string
 }): CollectionConfig => ({
   slug: slugs.albumPhotos,
   access: {
     create: canAddPhotos,
-    delete: ownPendingPhotosOrAll,
-    read: readsPhotos,
-    update: ownPendingPhotosOrAll,
+    delete: canChangeAlbumPhotos,
+    read: canReadAlbumPhotos,
+    update: canChangeAlbumPhotos,
   },
   admin: {
     defaultColumns: ['filename', 'album', 'review.status', 'access'],
@@ -113,7 +122,7 @@ export const albumPhotos = ({
     useAsTitle: 'filename',
   },
   hooks: {
-    beforeChange: [stampReview, publishShownPhoto, copyAlbumAccess],
+    beforeChange: [setReviewer, assertCanPublishPhoto, syncAccessFromAlbum],
     beforeOperation: [renameUpload],
   },
   labels: {
@@ -141,7 +150,7 @@ export const albumPhotos = ({
       admin: { position: 'sidebar' },
       index: true,
       label: tr('content:albums.photos.album'),
-      relationTo: slugOf(slugs, 'albums'),
+      relationTo: getSlug(slugs, 'albums'),
       required: true,
     },
     {
@@ -159,15 +168,15 @@ export const albumPhotos = ({
         position: 'sidebar',
       },
       hasMany: true,
-      relationTo: slugOf(slugs, 'tags'),
+      relationTo: getSlug(slugs, 'tags'),
     },
     {
       name: 'people',
       type: 'select',
       access: {
-        create: manageAlbumsFieldLevel,
-        read: manageAlbumsOrAddPhotosFieldLevel,
-        update: manageAlbumsFieldLevel,
+        create: canManageAlbumsField,
+        read: canManageAlbumsOrAddPhotosField,
+        update: canManageAlbumsField,
       },
       admin: {
         description: tr('content:albums.photos.peopleDescription'),
@@ -183,9 +192,9 @@ export const albumPhotos = ({
       name: 'review',
       type: 'group',
       access: {
-        create: manageAlbumsFieldLevel,
-        read: manageAlbumsOrAddPhotosFieldLevel,
-        update: manageAlbumsFieldLevel,
+        create: canManageAlbumsField,
+        read: canManageAlbumsOrAddPhotosField,
+        update: canManageAlbumsField,
       },
       admin: { position: 'sidebar' },
       label: tr('content:albums.photos.review'),
@@ -201,7 +210,7 @@ export const albumPhotos = ({
             value,
           })),
           required: true,
-          validate: peopleSaidBeforeApproval,
+          validate: validateApprovalStatus,
         },
         {
           name: 'note',
@@ -211,13 +220,13 @@ export const albumPhotos = ({
         {
           name: 'by',
           type: 'relationship',
-          // Written by `stampReview` alone: what a request sends is dropped.
+          // Written by `setReviewer` alone: what a request sends is dropped.
           access: stampOnly,
           admin: { readOnly: true },
           // Who reviewed the photo: a stamp, not a record the reviewer holds.
           custom: { excludeFromRecordsRegistry: true },
           label: tr('content:albums.photos.reviewBy'),
-          relationTo: slugOf(slugs, 'users'),
+          relationTo: getSlug(slugs, 'users'),
         },
         {
           name: 'at',
@@ -259,7 +268,7 @@ export const albumPhotos = ({
     {
       name: 'albumAccess',
       type: 'text',
-      access: { read: manageAlbumsOrAddPhotosFieldLevel },
+      access: { read: canManageAlbumsOrAddPhotosField },
       admin: { hidden: true, readOnly: true },
       index: true,
     },
@@ -267,7 +276,7 @@ export const albumPhotos = ({
     // Payload's authorship stamp, shown to whoever works on albums.
     createCreatedByField({
       overrides: {
-        access: { read: manageAlbumsOrAddPhotosFieldLevel },
+        access: { read: canManageAlbumsOrAddPhotosField },
         admin: { hidden: false, position: 'sidebar', readOnly: true },
         label: tr('content:albums.photos.uploadedBy'),
       },

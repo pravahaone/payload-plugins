@@ -11,14 +11,14 @@ stays.
 
 Events, their lodging and stay types share one `pricing` group:
 
-| Field                       | What it is                                                                                                                                                                                                        |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`                      | `free` (the default), `fixed`, `sliding` (the guest chooses between a minimum and a maximum) or `donation` (a suggested amount, zero allowed unless a minimum is set). Stay types and lodging offer no `donation` |
-| `unit`                      | `per-person` (the default) or `per-party`. Stays add `per-person-per-night` and `per-party-per-night`, events `per-person-per-session` and `per-party-per-session`                                                |
-| `settlement`                | `now`, paid through Stripe Checkout when booking, or `on-arrival` (the default), recorded by staff                                                                                                                |
-| `paymentReminderDays`       | For `on-arrival`: days before the start that a booking that still owes is reminded, once                                                                                                                          |
-| `requiresStaffConfirmation` | For an event's `on-arrival` price: staff confirm each registration first. See [Ask staff to confirm a registration](/docs/reservation/events#ask-staff-to-confirm-a-registration)                                 |
-| `invitesGift`               | For `now`, with `gifts` on: the form offers a donation beside the price                                                                                                                                           |
+| Field                       | What it is                                                                                                                                                                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                      | `free` (the default), `fixed`, `sliding` (the guest chooses between a minimum and a maximum) or `suggested` (a suggested amount: the guest chooses, zero allowed unless a minimum is set). Stay types and lodging offer no `suggested` |
+| `unit`                      | `per-person` (the default) or `per-party`. Stays add `per-person-per-night` and `per-party-per-night`, events `per-person-per-session` and `per-party-per-session`                                                                     |
+| `settlement`                | `now`, paid through Stripe Checkout when booking, or `on-arrival` (the default), recorded by staff                                                                                                                                     |
+| `paymentReminderDays`       | For `on-arrival`: days before the start that a booking that still owes is reminded, once                                                                                                                                               |
+| `requiresStaffConfirmation` | For an event's `on-arrival` price: staff confirm each registration first. See [Ask staff to confirm a registration](/docs/reservation/events#ask-staff-to-confirm-a-registration)                                                      |
+| `invitesDonation`           | For `now`, with `donationsWithBookings` on: the form offers a donation beside the price                                                                                                                                                |
 
 `now` is refused when the payment plugin has no Stripe adapter. Amounts are
 whole numbers in the currency's smallest unit, so `2500` is 25.00. A price
@@ -104,11 +104,12 @@ marks it when the whole payment is refunded or disputed.
 
 ## Invite a donation with the price
 
-With `gifts` on, a price paid `now` can set `invitesGift`. `gifts` is on by
-default when the donation plugin is installed. The form then takes an
-optional amount, kept in `payment.gift` and never part of `amountAgreed`.
+With `donationsWithBookings` on, a price paid `now` can set `invitesDonation`.
+`donationsWithBookings` is on by default when the donation plugin is installed.
+The form then takes an optional amount, kept in `payment.donation` and never
+part of `amountAgreed`.
 
 The first online payment charges the donation as its own line. It puts
-`giftAmount` and `giftFor` in the session's metadata for the donation plugin
-to record, and sets `payment.giftGiven`. A stay type's staff-only
+`donationAmount` and `givenWith` in the session's metadata for the donation
+plugin to record, and sets `payment.donationPaid`. A stay type's staff-only
 `nightValue` is passed to the donation as the value of the stay received.

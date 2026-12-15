@@ -1,8 +1,8 @@
 export { TRANSLATE_PLUGIN_SLUG, translatePlugin } from './plugin'
 export {
-  translateOptions,
+  getTranslateOptions,
   type ResolvedTranslateOptions,
   type TranslateOptions,
 } from './options'
 export type { TranslationProvider } from './provider/types'
-export { deriveSchema } from './derive'
+export { buildTranslationSchema } from './derive'

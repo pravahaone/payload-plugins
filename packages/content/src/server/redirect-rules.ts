@@ -7,7 +7,7 @@ import { CACHE_TTL_SECONDS } from './cache'
 
 /**
  * A rule as the redirects plugin's collection stores it. Exported so the
- * declaration of `contentServer`, which is inferred, can name it.
+ * declaration of `createContentServer`, which is inferred, can name it.
  */
 export type Redirect = DataFromCollectionSlug<'redirects'>
 

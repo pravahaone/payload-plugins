@@ -9,7 +9,7 @@ import {
 } from 'payload'
 
 import config, { STAFF_DOMAIN } from '../../dev/payload.config'
-import { subscriptionOptions } from '../../src/options'
+import { getSubscriptionOptions } from '../../src/options'
 
 /**
  * A refused request to the plugin's endpoints, answered by Payload's REST
@@ -298,7 +298,7 @@ describe('a refused staff request', () => {
 
 describe('a refused visitor request', () => {
   it('to subscribe with a failed captcha answers 403 with the key the page words it by', async () => {
-    const { captcha } = subscriptionOptions(payload)
+    const { captcha } = getSubscriptionOptions(payload)
     const { verify } = captcha
     captcha.verify = async () => ({ ok: false, reason: 'test' })
     afterError.mockClear()

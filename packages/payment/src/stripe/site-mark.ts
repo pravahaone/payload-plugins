@@ -1,6 +1,6 @@
 import type { Config, Payload, SanitizedConfig } from 'payload'
 
-import { paymentOptions } from '../options'
+import { getPaymentOptions } from '../options'
 
 /**
  * Returns the app's mark at Stripe, the `siteMark` pair of its Stripe
@@ -15,7 +15,7 @@ import { paymentOptions } from '../options'
  * taken as the app's own. The mark is a fixed name, never the app's
  * address, since a subscription carries it for as long as it runs.
  */
-export const stripeSiteMark = (
+export const getStripeSiteMark = (
   source: Config | Payload | SanitizedConfig,
 ): {
   madeElsewhere: (
@@ -23,7 +23,7 @@ export const stripeSiteMark = (
   ) => boolean
   metadata: Record<string, string>
 } => {
-  const mark = paymentOptions(source).processors.find(
+  const mark = getPaymentOptions(source).processors.find(
     ({ name }) => name === 'stripe',
   )?.siteMark
   return {

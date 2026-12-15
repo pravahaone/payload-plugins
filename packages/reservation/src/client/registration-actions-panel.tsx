@@ -20,8 +20,8 @@ import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import {
   formatDateTime,
-  formattingLocale,
-  siteCountryOf,
+  getFormattingLocale,
+  getSiteCountry,
 } from '@pravahaone/shared'
 
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
@@ -44,27 +44,33 @@ type Registration = {
   party: PartyRow[]
   sessionIds: string[]
   status: string
-  /** The event's place's zone, else the site's: the clock its sessions are on. */
-  timeZone: string
+  /** The time zone of the event's location, else the app's default zone. */
+  timezone: string
 }
 
 const muted = { color: 'var(--color-text-secondary)' }
 
-/** A session as staff pick it: its label, and its start on its place's clock. */
-const label = (session: Session, locale: string, timeZone: string) =>
+/**
+ * Returns a session's label as staff pick it: its label and its start time in
+ * the location's time zone.
+ */
+const label = (session: Session, locale: string, timezone: string) =>
   `${session.label ? `${session.label}: ` : ''}${formatDateTime(
     session.startTime,
     locale,
-    timeZone,
+    timezone,
   )}`
 
-/** The panel's requests: the API's address, and the headers Payload's own panels send. */
+/**
+ * Returns what the panel's requests need: the API's address and the headers
+ * Payload's own panels send.
+ */
 const usePanelApi = () => {
   const { i18n } = useTranslation()
   const { config } = useConfig()
   return {
-    /** The panel's language in the site's country, which times are written in. */
-    locale: formattingLocale(i18n.language, siteCountryOf({ config })),
+    /** The panel's language in the app's country, for writing times. */
+    locale: getFormattingLocale(i18n.language, getSiteCountry({ config })),
     siteZone: config.admin.timezones?.defaultTimezone ?? 'UTC',
     headers: {
       'Accept-Language': i18n.language,
@@ -87,14 +93,14 @@ type ReadRegistration = {
 type ReadEvent = {
   attendance?: Registration['attendance']
   id: number | string
-  location?: null | { timeZone?: null | string } | string
+  location?: null | { timezone?: null | string } | string
   sessions?: Session[]
 }
 
 /**
- * The registration and its event, as the panel edits them, read with
- * Payload's own hook: the event once the registration has named it.
- * Nothing while either is read; `failed` when either could not be.
+ * Reads the registration and its event with Payload's `usePayloadAPI`, the
+ * event once the registration has named it. Returns no registration while
+ * either is loading, and `failed` when either could not be read.
  */
 const useRegistration = (
   { siteZone, url }: PanelApi,
@@ -135,7 +141,7 @@ const useRegistration = (
     return { failed: false, registration: null }
   }
   const placeZone =
-    typeof event.location === 'object' ? event.location?.timeZone : null
+    typeof event.location === 'object' ? event.location?.timezone : null
   return {
     failed: false,
     registration: {
@@ -146,22 +152,23 @@ const useRegistration = (
         (session) => session.session,
       ),
       status: registration.status,
-      timeZone: placeZone || siteZone,
+      timezone: placeZone || siteZone,
     },
   }
 }
 
 /**
- * Staff actions on a registration's edit view: the sessions and the party as they should be, saved through the
- * change endpoint (capacity checked, the price re-quoted, a reason
- * required and recorded when the change goes over), and, for a
- * waitlisted or pending registration, approval over capacity with a
- * reason through the approve endpoint. The record's own `sessions` and
- * `party` fields are refused on save (`lockPlacement`), so this panel is
- * the one door. Reads the registration and its event from the API
- * rather than the form, since array fields in form state are keyed per
- * row; neither action patches the surrounding form: both report and ask
- * for a reload, the shape every other admin action button uses.
+ * The staff actions on a registration's edit view: change its sessions and
+ * party through the change endpoint, which checks capacity, quotes the price
+ * again and records a reason when the change goes over capacity; and approve a
+ * waitlisted or pending registration over capacity, with a reason, through the
+ * approve endpoint.
+ *
+ * The registration's own `sessions` and `party` fields are refused on save
+ * (`assertPlacementUnchanged`), so this panel is the only way to change them.
+ * It reads the registration and its event from the API rather than the form,
+ * since array fields in form state are keyed per row. After an action it asks
+ * for a reload instead of patching the surrounding form.
  */
 export function RegistrationActionsPanel() {
   const { t } = useTranslation<
@@ -314,7 +321,7 @@ const RegistrationEditor = ({
           <CheckboxInput
             checked={sessionIds.value.includes(session.id)}
             key={session.id}
-            label={label(session, locale, state.timeZone)}
+            label={label(session, locale, state.timezone)}
             name={`session-${session.id}`}
             onToggle={(e) =>
               sessionIds.setValue(

@@ -1,11 +1,11 @@
 import { APIError, type Endpoint } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
   hashToken,
   lockRow,
   readJsonBody,
-  refuse,
+  createRefusalError,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
@@ -34,7 +34,7 @@ export const confirmMergeRequestEndpoint: Endpoint = {
     const id = routeParams?.id as string | undefined
 
     const invalid = () =>
-      refuse(
+      createRefusalError(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
@@ -150,8 +150,8 @@ export const confirmMergeRequestEndpoint: Endpoint = {
     const memberStarted = Boolean(
       (mergeRequest as { memberStarted?: boolean | null }).memberStarted,
     )
-    const survivorId = idOf(mergeRequest.survivor)
-    const loserId = idOf(mergeRequest.loser)
+    const survivorId = getId(mergeRequest.survivor)
+    const loserId = getId(mergeRequest.loser)
     if (memberStarted && bothConfirmed && survivorId && loserId) {
       try {
         await completeMerge({

@@ -1,8 +1,8 @@
 import type Stripe from 'stripe'
 
 import type { PaymentMethod } from '../lib/payment-methods'
-import { stripeResourceMissing } from './client'
-import { paymentMethodOf } from './method'
+import { isStripeResourceMissing } from './client'
+import { getPaymentMethod } from './get-payment-method'
 
 /** What a Stripe payment was paid with, as a record stores it. */
 export type StripePaidWith = {
@@ -37,11 +37,11 @@ export type StripePaidWith = {
  * and Stripe delivers the event again, rather than the record saying
  * `other` for good; a caller that would rather record what it has catches.
  */
-export const stripePaidWith = async (
+export const getStripePaidWith = async (
   stripe: Stripe,
   intent: Pick<Stripe.PaymentIntent, 'latest_charge'> | string,
 ): Promise<StripePaidWith> => {
-  const charge = await chargeOf(stripe, intent)
+  const charge = await retrieveCharge(stripe, intent)
   const details = charge?.payment_method_details
   return {
     ...(charge?.amount_refunded
@@ -51,7 +51,7 @@ export const stripePaidWith = async (
     cardLast4: details?.card?.last4 ?? undefined,
     chargeId: charge?.id,
     ...(charge?.disputed ? { disputed: true } : {}),
-    method: paymentMethodOf(details?.type),
+    method: getPaymentMethod(details?.type),
     paidAt: (charge
       ? new Date(charge.created * 1000)
       : new Date()
@@ -60,7 +60,7 @@ export const stripePaidWith = async (
   }
 }
 
-const chargeOf = async (
+const retrieveCharge = async (
   stripe: Stripe,
   intent: Pick<Stripe.PaymentIntent, 'latest_charge'> | string,
 ): Promise<null | Stripe.Charge> => {
@@ -78,7 +78,7 @@ const chargeOf = async (
       ? await stripe.charges.retrieve(latest)
       : latest
   } catch (error) {
-    if (stripeResourceMissing(error)) return null
+    if (isStripeResourceMissing(error)) return null
     throw error
   }
 }

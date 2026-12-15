@@ -1,27 +1,20 @@
 import type { Payload, Sort, TypedLocale, Where } from 'payload'
 
-import { idOf, siteZoneOf } from '@pravahaone/shared'
-import { dayInZone, instantInZone } from '@pravahaone/shared/zones'
+import { getId, getSiteTimezone } from '@pravahaone/shared'
+import { getDayInZone, getInstantInZone } from '@pravahaone/shared/zones'
 
 import { CONTENT_REGISTRY_KEY, type ContentRegistry } from '../../registry'
-import { keptSlugsOf } from '../../slugs'
-import { keptBaseMapOf } from './base-map'
-import type { ListingContext, ListingItem } from './item'
-import { filterGroupName } from './names'
+import { getContentSlugMapFromConfig } from '../../slugs'
+import { getKeptBaseMap } from './base-map'
+import { getFilterGroupName } from './get-filter-group-name'
+import type { ListingContext, ListingItem } from './listing-types'
 import type { ListableEntry } from './registry'
 
-/*
- * The fetch behind the listing block. The listing section renders it on the
- * server but sits in the `./ui` barrel, which client components import (the
- * store's checkout, for one), so nothing here may reach Payload at runtime
- * (`check-client-boundaries`): the registry is read off the config where
- * the modules keep it, and the locales off Payload's own localization, with
- * types only. Server code elsewhere reads them through `listableOf` and
- * `../../locales`.
- */
+// Nothing here may load Payload at runtime: a client component's bundle may
+// import this file. The registry and locales are read off the config.
 
-/** The listable registry, as the modules left it on the config. */
-const registryOf = (payload: Payload): ContentRegistry => {
+/** Returns the listable registry the plugins left on the config. */
+const getContentRegistry = (payload: Payload): ContentRegistry => {
   const registry = payload.config.custom?.[CONTENT_REGISTRY_KEY] as
     | ContentRegistry
     | undefined
@@ -29,21 +22,25 @@ const registryOf = (payload: Payload): ContentRegistry => {
   return registry
 }
 
-/** The registration for one collection, or undefined when it is not listable. */
-const entryOf = (
+/**
+ * Returns the registration for one collection, or undefined when it is not
+ * listable.
+ */
+const getListableEntry = (
   payload: Payload,
   collection: string,
-): ListableEntry | undefined => registryOf(payload).listable.get(collection)
+): ListableEntry | undefined =>
+  getContentRegistry(payload).listable.get(collection)
 
-// Not `@pravahaone/shared/payload`'s, which imports `payload`: the browser
-// loads this module.
-const localesOf = (payload: Payload): readonly string[] =>
+// Not `@pravahaone/shared/payload`'s, which imports `payload`: a browser
+// bundle may load this file.
+const getLocales = (payload: Payload): readonly string[] =>
   payload.config.localization ? payload.config.localization.localeCodes : ['en']
 
 /** A document as the registry's field map reads it. */
 type Document = Record<string, unknown>
 
-/** The value at a dotted path, or undefined. */
+/** Returns the value at a dotted path, or undefined. */
 const at = (document: unknown, path: string): unknown =>
   path
     .split('.')
@@ -58,20 +55,25 @@ const at = (document: unknown, path: string): unknown =>
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value : undefined
 
-/** Returns whether a stored date is a day: Payload keeps one picked with no time at 12:00 UTC. */
+/**
+ * Returns whether a stored date is a day: Payload keeps a date picked with
+ * no time at 12:00 UTC.
+ */
 const isDay = (iso: string | undefined): boolean =>
   Boolean(iso?.endsWith('T12:00:00.000Z'))
 
-/** The field map's word for "the document is the picture": an album's photo. */
-const THE_DOCUMENT = '.'
+/** The image path of a document that is itself the picture (album photos). */
+const WHOLE_DOCUMENT = '.'
 
 /**
- * What the listing selects of a document: the top of every path the map
- * names. Everything, where the document is itself the picture, whose file
- * fields an image needs.
+ * Returns what the listing selects of a document: the first segment of
+ * every path the field map names. Undefined, so everything, where the
+ * document is itself the picture, whose file fields an image needs.
  */
-const selectOf = (entry: ListableEntry): Record<string, true> | undefined => {
-  if (entry.fields.image === THE_DOCUMENT) return undefined
+const buildSelect = (
+  entry: ListableEntry,
+): Record<string, true> | undefined => {
+  if (entry.fields.image === WHOLE_DOCUMENT) return undefined
   const paths = [
     entry.addressField ?? 'slug',
     entry.fields.title,
@@ -85,14 +87,14 @@ const selectOf = (entry: ListableEntry): Record<string, true> | undefined => {
     entry.fields.kind,
     ...[entry.fields.location ?? []].flat(),
     entry.fields.readerLink,
-    entry.fields.timeZone,
+    entry.fields.timezone,
   ]
   return Object.fromEntries(
     paths.flatMap((path) => (path ? [[path.split('.')[0]!, true]] : [])),
   )
 }
 
-/** Where the reader of an unaddressed record goes, as its `link` group says. */
+/** Returns where a record without a path links to, from its `link` group. */
 const readerHref = (
   link: unknown,
   pages: ListableEntry | undefined,
@@ -113,8 +115,8 @@ const readerHref = (
   return undefined
 }
 
-/** The item's kind, with the icon its registration shows it with. */
-const kindOf = (
+/** Returns the item's kind, with the icon its registration gives it. */
+const getItemKind = (
   entry: ListableEntry,
   document: Document,
 ): ListingItem['kind'] => {
@@ -127,8 +129,8 @@ const kindOf = (
 }
 
 /**
- * One document as an item, read through its registration. Undefined where
- * it has no title, which a view cannot draw.
+ * Returns one document as an item, read through its registration;
+ * undefined where it has no title, which a view cannot draw.
  */
 export const toListingItem = (
   payload: Payload,
@@ -137,9 +139,9 @@ export const toListingItem = (
   locale: string,
 ): ListingItem | undefined => {
   const title = text(at(document, entry.fields.title))
-  const id = idOf(document.id)?.toString()
+  const id = getId(document.id)?.toString()
   if (!title || !id) return undefined
-  const locales = localesOf(payload)
+  const locales = getLocales(payload)
   const address = text(at(document, entry.addressField ?? 'slug'))
   const href = entry.href
     ? address
@@ -148,13 +150,16 @@ export const toListingItem = (
     : entry.fields.readerLink
       ? readerHref(
           at(document, entry.fields.readerLink),
-          entryOf(payload, keptSlugsOf(payload.config).pages),
+          getListableEntry(
+            payload,
+            getContentSlugMapFromConfig(payload.config).pages,
+          ),
           locales,
           locale,
         )
       : undefined
   const image =
-    entry.fields.image === THE_DOCUMENT
+    entry.fields.image === WHOLE_DOCUMENT
       ? document
       : entry.fields.image
         ? at(document, entry.fields.image)
@@ -198,7 +203,7 @@ export const toListingItem = (
         ? (image as ListingItem['image'])
         : undefined,
     ...(entry.imagesFromSizes ? { imageFromSizes: true as const } : {}),
-    kind: kindOf(entry, document),
+    kind: getItemKind(entry, document),
     location: [entry.fields.location ?? []]
       .flat()
       .map((path) => text(at(document, path)))
@@ -214,18 +219,18 @@ export const toListingItem = (
     summary: entry.fields.summary
       ? text(at(document, entry.fields.summary))
       : undefined,
-    // A time is on its place's clock, else the site's, and so is a moment
-    // such as a page's `publishedAt`; a day, or a date with a precision,
-    // keeps none, and the day it names.
-    timeZone:
-      (entry.fields.timeZone
-        ? text(at(document, entry.fields.timeZone))
+    // A time is in its place's zone, else the app's, and so is a moment such
+    // as a page's `publishedAt`; a day, or a date with a precision, has no
+    // zone and names the same day everywhere.
+    timezone:
+      (entry.fields.timezone
+        ? text(at(document, entry.fields.timezone))
         : undefined) ||
       (start ||
       (!entry.fields.dated &&
         entry.fields.date &&
         !isDay(text(at(document, entry.fields.date))))
-        ? siteZoneOf(payload)
+        ? getSiteTimezone(payload)
         : undefined),
     title,
   }
@@ -234,13 +239,13 @@ export const toListingItem = (
 /** A day, in milliseconds. */
 const DAY = 24 * 60 * 60 * 1000
 
-/** How far ahead a recurring collection is laid out where the editor set no end. */
+/** How far ahead a recurring collection is laid out without an end set. */
 const OCCURRENCES_AHEAD = 7 * DAY
 
 /**
- * A recurring collection's items: each document as an item per time it
- * falls on in the window, the time as its schedule, soonest first. The
- * window runs a week from its start where the editor set no end.
+ * Returns a recurring collection's items: each document as one item per
+ * time it falls on in the window, the time as its schedule, soonest first.
+ * The window runs a week from its start when the editor set no end.
  */
 const occurrenceItems = (
   payload: Payload,
@@ -269,8 +274,11 @@ const occurrenceItems = (
     .sort((a, b) => a.schedule.start.localeCompare(b.schedule.start))
 }
 
-/** How a listing orders a collection's documents, by the editor's word or the registration's. */
-export const sortOf = (
+/**
+ * Returns how a listing sorts a collection's documents: by the editor's
+ * choice, else by the registration's `sort`.
+ */
+export const buildListingSort = (
   entry: ListableEntry,
   sort: null | string | undefined,
 ): Sort => {
@@ -288,11 +296,12 @@ export const sortOf = (
 }
 
 /**
- * The items of one collection a visitor may read, in the page's language
- * with the site's fallback, through the registration. What a page may
- * show is what an anonymous reader may see: `overrideAccess` is off.
+ * Returns the items of one collection a visitor may read, in the page's
+ * locale with the app's fallback, through the registration. Reads with
+ * `overrideAccess: false` and no user, so a page shows only what an
+ * anonymous visitor may see.
  */
-export const listingItemsOf = async (
+export const getCollectionListingItems = async (
   payload: Payload,
   entry: ListableEntry,
   {
@@ -332,8 +341,8 @@ export const listingItemsOf = async (
     pagination: false,
     locale: locale as TypedLocale,
     overrideAccess: false,
-    ...(selectOf(entry) ? { select: selectOf(entry) as never } : {}),
-    sort: sortOf(entry, sort),
+    ...(buildSelect(entry) ? { select: buildSelect(entry) as never } : {}),
+    sort: buildListingSort(entry, sort),
     ...(conditions.length > 0 ? { where: { and: conditions } } : {}),
   })
   return (result.docs as Document[]).flatMap((document) => {
@@ -383,7 +392,7 @@ const isPickedDay = (value: string): boolean =>
  * an event on the evening of the last day would fall outside. A side given
  * as an exact time is kept.
  */
-export const dayWindow = <
+export const expandToWholeDays = <
   W extends { from?: null | string; until?: null | string },
 >(
   window: W,
@@ -391,17 +400,17 @@ export const dayWindow = <
 ): W => {
   const shaped = { ...window }
   if (window.from && isPickedDay(window.from)) {
-    shaped.from = instantInZone(
-      dayInZone(window.from, 'UTC'),
+    shaped.from = getInstantInZone(
+      getDayInZone(window.from, 'UTC'),
       '00:00',
       timeZone,
     ).toISOString()
   }
   if (window.until && isPickedDay(window.until)) {
-    const next = new Date(`${dayInZone(window.until, 'UTC')}T00:00:00.000Z`)
+    const next = new Date(`${getDayInZone(window.until, 'UTC')}T00:00:00.000Z`)
     next.setUTCDate(next.getUTCDate() + 1)
     shaped.until = new Date(
-      instantInZone(
+      getInstantInZone(
         next.toISOString().slice(0, 10),
         '00:00',
         timeZone,
@@ -415,13 +424,13 @@ export const dayWindow = <
  * Returns the `where` an editor's filters and window make, for one
  * registration; "this month" is the month on `timeZone`'s clock.
  */
-export const whereOf = (
+export const buildListingWhere = (
   entry: ListableEntry,
   { filters, window }: Pick<ListingQuery, 'filters' | 'window'>,
   timeZone = 'UTC',
 ): Where | undefined => {
   const conditions: Where[] = []
-  const own = filters?.[filterGroupName(entry.collection)] as
+  const own = filters?.[getFilterGroupName(entry.collection)] as
     | Record<string, unknown>
     | undefined
   for (const filter of entry.filters ?? []) {
@@ -429,7 +438,7 @@ export const whereOf = (
     const field = filter.field ?? filter.name
     if (filter.type === 'relationship') {
       const ids = (Array.isArray(value) ? value : [value]).flatMap((v) => {
-        const id = idOf(v)?.toString()
+        const id = getId(v)?.toString()
         return id ? [id] : []
       })
       // A nested filter matches three levels of a tree (`NESTED`); a document
@@ -453,7 +462,7 @@ export const whereOf = (
   if (window?.thisMonth && entry.fields.dated)
     conditions.push({
       [`${entry.fields.dated}.month`]: {
-        equals: Number(dayInZone(new Date(), timeZone).slice(5, 7)),
+        equals: Number(getDayInZone(new Date(), timeZone).slice(5, 7)),
       },
     })
   if (date && window?.from)
@@ -469,7 +478,7 @@ export const whereOf = (
  * of the page the block is on. A hand-picked document is read again rather
  * than trusted as populated, so its access and locale are the page's.
  */
-export const listingItems = async (
+export const getListingItems = async (
   payload: Payload,
   query: ListingQuery,
   {
@@ -480,7 +489,7 @@ export const listingItems = async (
   const limit = query.limit ?? undefined
   if (query.source === 'selection') {
     const picked = (query.selection ?? []).flatMap(({ relationTo, value }) => {
-      const id = idOf(value)?.toString()
+      const id = getId(value)?.toString()
       return id ? [{ collection: relationTo, id }] : []
     })
     const byCollection = new Map<string, string[]>()
@@ -493,9 +502,9 @@ export const listingItems = async (
     const found = new Map<string, ListingItem>()
     await Promise.all(
       [...byCollection].map(async ([collection, ids]) => {
-        const entry = entryOf(payload, collection)
+        const entry = getListableEntry(payload, collection)
         if (!entry) return
-        const items = await listingItemsOf(payload, entry, {
+        const items = await getCollectionListingItems(payload, entry, {
           limit: ids.length,
           locale,
           where: { id: { in: ids } },
@@ -508,9 +517,11 @@ export const listingItems = async (
       .slice(0, limit)
   }
   if (query.source === 'children') {
-    const entry = document ? entryOf(payload, document.collection) : undefined
+    const entry = document
+      ? getListableEntry(payload, document.collection)
+      : undefined
     if (!entry) return []
-    return listingItemsOf(payload, entry, {
+    return getCollectionListingItems(payload, entry, {
       limit,
       locale,
       sort: query.sort,
@@ -518,18 +529,18 @@ export const listingItems = async (
     })
   }
   const entry = query.collection
-    ? entryOf(payload, query.collection)
+    ? getListableEntry(payload, query.collection)
     : undefined
   if (!entry) return []
   const ahead = Boolean(query.view && AHEAD_VIEWS.has(query.view))
   const picked = query.window
-    ? dayWindow(query.window, siteZoneOf(payload))
+    ? expandToWholeDays(query.window, getSiteTimezone(payload))
     : undefined
   const window =
     ahead && !picked?.from
       ? { ...picked, from: new Date().toISOString() }
       : picked
-  return listingItemsOf(payload, entry, {
+  return getCollectionListingItems(payload, entry, {
     limit,
     locale,
     // What is coming reads soonest first, whatever the registration's order.
@@ -537,10 +548,10 @@ export const listingItems = async (
       ahead && (!query.sort || query.sort === 'default')
         ? 'oldest'
         : query.sort,
-    where: whereOf(
+    where: buildListingWhere(
       entry,
       { filters: query.filters, window },
-      siteZoneOf(payload),
+      getSiteTimezone(payload),
     ),
     // What recurs is laid out from the window's start, or from now.
     window: { ...window, from: window?.from ?? new Date().toISOString() },
@@ -558,25 +569,25 @@ const MAP_WORKER_URL = '/maplibre/maplibre-gl-worker.mjs'
  * calendar subscription, narrowed as the listing is, where the collection
  * has one; and, for the map view, the base map's styles.
  */
-export const listingContext = (
+export const getListingContext = (
   payload: Payload,
   query: ListingQuery,
   locale: string,
 ): ListingContext => {
   const entry =
     query.source === 'collection' && query.collection
-      ? entryOf(payload, query.collection)
+      ? getListableEntry(payload, query.collection)
       : undefined
   const subscribe = entry?.calendarHref?.(
-    localesOf(payload),
+    getLocales(payload),
     locale,
-    query.filters?.[filterGroupName(entry.collection)] as
+    query.filters?.[getFilterGroupName(entry.collection)] as
       | Record<string, unknown>
       | undefined,
   )
   const map =
     query.view === 'map'
-      ? { ...keptBaseMapOf(payload.config), workerUrl: MAP_WORKER_URL }
+      ? { ...getKeptBaseMap(payload.config), workerUrl: MAP_WORKER_URL }
       : undefined
   return { ...(map ? { map } : {}), ...(subscribe ? { subscribe } : {}) }
 }

@@ -11,7 +11,7 @@ import {
 import { fieldAffectsData, fieldHasSubFields, tabHasName } from 'payload/shared'
 
 import { fakeProvider } from '../dev/provider'
-import { translateOptions, translatePlugin } from '../src'
+import { getTranslateOptions, translatePlugin } from '../src'
 
 // Each test builds whole configs, which takes longer than vitest's five
 // seconds while the workspace's suites run side by side.
@@ -44,7 +44,7 @@ const app = (): Config =>
     onInit: appInit,
   }) as unknown as Config
 
-const pluginOf = (
+const getPlugin = (
   disabled?: boolean,
   provider: ReturnType<typeof fakeProvider> = fakeProvider(),
 ) =>
@@ -59,7 +59,7 @@ const pluginOf = (
 const build = async (
   disabled?: boolean,
   provider?: ReturnType<typeof fakeProvider>,
-): Promise<Config> => pluginOf(disabled, provider)(app())
+): Promise<Config> => getPlugin(disabled, provider)(app())
 
 /**
  * The config as Payload sanitizes it, with the collections and globals
@@ -71,19 +71,19 @@ const sanitized = async (disabled?: boolean) =>
     db: postgresAdapter({
       pool: { connectionString: 'postgresql://localhost:5432/unused' },
     }),
-    plugins: [pluginOf(disabled)],
+    plugins: [getPlugin(disabled)],
     secret: 'unused',
   })
 
 /** Whether a field says `localized: true`. */
-const localizedOf = (field: Field) =>
+const getLocalized = (field: Field) =>
   'localized' in field && Boolean(field.localized)
 
 /**
  * Every named field with its type and whether it is localized, or a
  * select's values, by its path through groups, arrays, rows and tabs.
  */
-const namesOf = (fields: readonly Field[], prefix = ''): string[] =>
+const getNames = (fields: readonly Field[], prefix = ''): string[] =>
   fields.flatMap((field): string[] => {
     const name =
       fieldAffectsData(field) || field.type === 'ui'
@@ -98,42 +98,42 @@ const namesOf = (fields: readonly Field[], prefix = ''): string[] =>
               typeof option === 'string' ? option : option.value,
             )
             .join('|')}`
-        : `${name}: ${field.type}${localizedOf(field) ? ' localized' : ''}`
+        : `${name}: ${field.type}${getLocalized(field) ? ' localized' : ''}`
     if (field.type === 'tabs') {
       return field.tabs.flatMap((tab) =>
-        namesOf(tab.fields, tabHasName(tab) ? `${inner}${tab.name}.` : inner),
+        getNames(tab.fields, tabHasName(tab) ? `${inner}${tab.name}.` : inner),
       )
     }
     if (fieldHasSubFields(field)) {
-      return [...(own ? [own] : []), ...namesOf(field.fields, inner)]
+      return [...(own ? [own] : []), ...getNames(field.fields, inner)]
     }
     return own ? [own] : []
   })
 
 /** The schema a config gives the database: slugs and their fields. */
-const schemaOf = (config: Config) => ({
+const getSchema = (config: Config) => ({
   collections: (config.collections ?? []).map(
-    ({ fields, slug }): [string, string[]] => [slug, namesOf(fields)],
+    ({ fields, slug }): [string, string[]] => [slug, getNames(fields)],
   ),
   globals: (config.globals ?? []).map(
-    ({ fields, slug }): [string, string[]] => [slug, namesOf(fields)],
+    ({ fields, slug }): [string, string[]] => [slug, getNames(fields)],
   ),
 })
 
-const notesOf = (config: Config) =>
+const findNotes = (config: Config) =>
   config.collections?.find(({ slug }) => slug === 'notes')
-const bannerOf = (config: Config) =>
+const findBanner = (config: Config) =>
   config.globals?.find(({ slug }) => slug === 'banner')
 
 /** The hooks the bare app gives its collection and global. */
-const bareOf = (config: Config) => ({
-  banner: bannerOf(config)?.hooks,
-  notes: notesOf(config)?.hooks,
+const getBare = (config: Config) => ({
+  banner: findBanner(config)?.hooks,
+  notes: findNotes(config)?.hooks,
 })
 
 /** Each `ui` field the plugin adds, with whether the admin panel hides it. */
-const panelsOf = (config: Config) =>
-  [notesOf(config), bannerOf(config)].flatMap((entity) =>
+const getPanels = (config: Config) =>
+  [findNotes(config), findBanner(config)].flatMap((entity) =>
     (entity?.fields ?? []).flatMap((field) =>
       field.type === 'ui'
         ? [[entity?.slug, field.name, field.admin?.disabled ?? false]]
@@ -142,15 +142,15 @@ const panelsOf = (config: Config) =>
   )
 
 /** What the plugin adds that runs, as far as a config shows it. */
-const behaviorOf = (config: Config) => ({
-  bannerHooks: bannerOf(config)?.hooks,
+const getBehavior = (config: Config) => ({
+  bannerHooks: findBanner(config)?.hooks,
   endpoints: (config.endpoints ?? []).map(
     ({ method, path }) => `${method} ${path}`,
   ),
-  notesHooks: notesOf(config)?.hooks,
+  notesHooks: findNotes(config)?.hooks,
   onInit: config.onInit,
-  panels: panelsOf(config),
-  provider: translateOptions(config).provider,
+  panels: getPanels(config),
+  provider: getTranslateOptions(config).provider,
 })
 
 /**
@@ -162,7 +162,7 @@ const jobRequestFor = (config: Config) => {
     throw new Error('the job read or wrote')
   })
   const payload = {
-    collections: { notes: { config: notesOf(config) } },
+    collections: { notes: { config: findNotes(config) } },
     config: {
       localization: { defaultLocale: 'en', localeCodes: ['en', 'es'] },
     },
@@ -175,7 +175,7 @@ const jobRequestFor = (config: Config) => {
   return { req: { payload }, touch }
 }
 
-const translateTaskOf = (config: Config) => {
+const findTranslateTask = (config: Config) => {
   const task = config.jobs?.tasks?.find(
     ({ slug }) => slug === 'translateContent',
   )
@@ -183,15 +183,15 @@ const translateTaskOf = (config: Config) => {
 }
 
 const runJob = (config: Config, req: unknown) =>
-  translateTaskOf(config)!({
+  findTranslateTask(config)!({
     input: { id: '1', kind: 'collection', slug: 'notes' },
     req,
   } as unknown as Parameters<TaskHandler<'translateContent'>>[0])
 
 describe('translatePlugin({ disabled: true })', () => {
   it('adds the same fields to the same collections and global as when enabled', async () => {
-    const enabled = schemaOf(await build())
-    const disabled = schemaOf(await build(true))
+    const enabled = getSchema(await build())
+    const disabled = getSchema(await build(true))
     expect(disabled).toEqual(enabled)
     expect(disabled.collections.find(([slug]) => slug === 'notes')).toEqual([
       'notes',
@@ -206,8 +206,8 @@ describe('translatePlugin({ disabled: true })', () => {
   })
 
   it("leaves Payload's own tables as they are, the jobs' task column too", async () => {
-    const enabled = schemaOf((await sanitized()) as unknown as Config)
-    const disabled = schemaOf((await sanitized(true)) as unknown as Config)
+    const enabled = getSchema((await sanitized()) as unknown as Config)
+    const disabled = getSchema((await sanitized(true)) as unknown as Config)
     expect(disabled).toEqual(enabled)
     // The task's slug is a value of the jobs collection's task column; with
     // no task there is no jobs collection at all.
@@ -220,10 +220,10 @@ describe('translatePlugin({ disabled: true })', () => {
 
   it('adds no endpoint, start-up step or hook, and hides its panels', async () => {
     const bare = app()
-    expect(behaviorOf(await build(true))).toEqual({
-      bannerHooks: bareOf(bare).banner,
+    expect(getBehavior(await build(true))).toEqual({
+      bannerHooks: getBare(bare).banner,
       endpoints: [],
-      notesHooks: bareOf(bare).notes,
+      notesHooks: getBare(bare).notes,
       onInit: appInit,
       panels: [
         ['notes', 'needsReviewNotice', true],
@@ -237,7 +237,7 @@ describe('translatePlugin({ disabled: true })', () => {
 
   it('adds each of them when enabled', async () => {
     for (const disabled of [undefined, false]) {
-      const enabled = behaviorOf(await build(disabled))
+      const enabled = getBehavior(await build(disabled))
       expect(enabled.endpoints).toEqual(['post /translate/refresh'])
       expect(enabled.onInit).not.toBe(appInit)
       expect(enabled.notesHooks?.beforeChange).toHaveLength(2)

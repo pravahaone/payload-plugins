@@ -16,14 +16,14 @@ type Authored = CollectionConfig | GlobalConfig
  * stamps with no read rule; added here, they keep Payload's own stamping
  * hooks. A stamp the config defines itself, or turns off, is left as it is.
  */
-export const staffOnlyAuthorship = <T extends Authored>(
+export const restrictAuthorshipToStaff = <T extends Authored>(
   config: T,
   staff?: FieldAccess,
 ): T => {
   const update = config.access?.update as
     | ((args: { req: unknown }) => unknown)
     | undefined
-  const read: FieldAccess =
+  const canReadAuthorship: FieldAccess =
     staff ??
     (async ({ req }) => Boolean(req.user && update && (await update({ req }))))
   const turnedOff = config.authorship === false
@@ -37,7 +37,7 @@ export const staffOnlyAuthorship = <T extends Authored>(
     !(
       typeof config.authorship === 'object' && config.authorship[name] === false
     )
-  const overrides = { access: { read } }
+  const overrides = { access: { read: canReadAuthorship } }
   return {
     ...config,
     fields: [
@@ -52,11 +52,13 @@ export const staffOnlyAuthorship = <T extends Authored>(
  * Applies `restrictAuthorshipToStaff` to the configs whose slug is in
  * `slugs`, such as those another plugin built.
  */
-export const staffOnlyAuthorshipOf = <T extends Authored>(
+export const restrictPluginAuthorshipToStaff = <T extends Authored>(
   configs: T[] | undefined,
   slugs: readonly string[],
   staff?: FieldAccess,
 ): T[] =>
   (configs ?? []).map((config) =>
-    slugs.includes(config.slug) ? staffOnlyAuthorship(config, staff) : config,
+    slugs.includes(config.slug)
+      ? restrictAuthorshipToStaff(config, staff)
+      : config,
   )

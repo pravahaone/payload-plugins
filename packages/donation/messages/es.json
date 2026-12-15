@@ -29,7 +29,7 @@
       "amount": "Importe de la donación",
       "custom": "O introduce otro importe",
       "coverFee": "Añadir {fee} para cubrir la comisión de pago con tarjeta, para que los {amount} lleguen íntegros",
-      "coverFeeNote": "La comisión indicada es la de una tarjeta. Un donativo por débito bancario cuesta menos de cobrar, y la diferencia nos llega con su donativo.",
+      "coverFeeNote": "La comisión indicada es la de una tarjeta. Una donación por débito bancario cuesta menos de cobrar, y la diferencia nos llega con su donación.",
       "redirecting": "Redirigiendo…",
       "submit": "Donar {amount}{frequency, select, monthly { al mes} other {}}",
       "submitAnother": "Iniciar una segunda donación mensual de {amount}",
@@ -106,19 +106,19 @@
     "enrichment": {
       "donorAddress": {
         "title": "Añade una dirección postal",
-        "description": "Los donativos requieren un nombre y una dirección postal para tu recibo fiscal; la dirección de facturación de una tarjeta no siempre coincide.",
+        "description": "Las donaciones requieren un nombre y una dirección postal para tu recibo fiscal; la dirección de facturación de una tarjeta no siempre coincide.",
         "action": "Añadir tu dirección"
       }
     },
     "badges": {
       "donor": {
         "label": "Donante",
-        "description": "Has hecho un donativo en {years, plural, one {el último año} other {los últimos # años}}. Gracias."
+        "description": "Has hecho una donación en {years, plural, one {el último año} other {los últimos # años}}. Gracias."
       }
     },
     "records": {
-      "donations": "{count, plural, one {# donativo} other {# donativos}}",
-      "recurring": "{count, plural, one {# donativo periódico} other {# donativos periódicos}}"
+      "donations": "{count, plural, one {# donación} other {# donaciones}}",
+      "recurring": "{count, plural, one {# donación periódica} other {# donaciones periódicas}}"
     },
     "refusals": {
       "amountTooSmall": "Ese importe es inferior a la donación mínima que este sitio puede aceptar.",
@@ -154,8 +154,8 @@
       }
     },
     "taxStatus": {
-      "us501c3": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita.",
-      "us501c3WithEin": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3) (EIN {taxId}). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita."
+      "us501c3": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3). Las donaciones son deducibles de impuestos en la medida en que la ley lo permita.",
+      "us501c3WithEin": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3) (EIN {taxId}). Las donaciones son deducibles de impuestos en la medida en que la ley lo permita."
     },
     "checkout": {
       "line": "Donación",

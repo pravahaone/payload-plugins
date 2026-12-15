@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { embedOf } from '../src/blocks/video-embed/embed'
+import { parseEmbedUrl } from '../src/blocks/video-embed/embed'
 import { CONTENT_BLOCKS } from '../src/plugin'
 
 describe('the content blocks an editor types beyond a paragraph', () => {
@@ -22,16 +22,16 @@ describe('a video embed', () => {
       'https://www.youtube.com/shorts/dQw4w9WgXcQ',
       'youtube.com/watch?feature=share&v=dQw4w9WgXcQ',
     ]) {
-      expect(embedOf(url), url).toEqual({
+      expect(parseEmbedUrl(url), url).toEqual({
         player: 'youtube',
         src: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0',
       })
     }
-    expect(embedOf('https://vimeo.com/76979871')).toEqual({
+    expect(parseEmbedUrl('https://vimeo.com/76979871')).toEqual({
       player: 'vimeo',
       src: 'https://player.vimeo.com/video/76979871?autoplay=1&dnt=1',
     })
-    expect(embedOf('https://example.org/video.mp4')).toBeUndefined()
-    expect(embedOf('https://www.youtube.com/')).toBeUndefined()
+    expect(parseEmbedUrl('https://example.org/video.mp4')).toBeUndefined()
+    expect(parseEmbedUrl('https://www.youtube.com/')).toBeUndefined()
   })
 })

@@ -16,8 +16,8 @@
     },
     "footerHeading": "Our locations",
     "taxStatus": {
-      "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Contributions are tax-deductible to the extent allowed by law.",
-      "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Contributions are tax-deductible to the extent allowed by law."
+      "us501c3": "{legalName} is a 501(c)(3) tax-exempt organization. Donations are tax-deductible to the extent allowed by law.",
+      "us501c3WithEin": "{legalName} is a 501(c)(3) tax-exempt organization (EIN {taxId}). Donations are tax-deductible to the extent allowed by law."
     },
     "search": {
       "group": "Locations"

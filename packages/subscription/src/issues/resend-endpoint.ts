@@ -10,11 +10,11 @@ import { readJsonBody } from '@pravahaone/shared/payload'
 import { hasAnyPermission } from '../access'
 import type { ResolvedSubscriptionOptions } from '../options'
 import { SUBSCRIBERS_SLUG } from '../slugs'
-import { createIssue, subscribableTagsOf, titleOf } from './create-issue'
+import { createIssue, getIssueTags, getDocumentTitle } from './create-issue'
 import {
-  candidateSubscribersWhere,
+  buildCandidateSubscribersWhere,
   countRecipientsUntil,
-  readersOf,
+  createReaderCheck,
   type RecipientLimits,
 } from './recipients'
 
@@ -30,7 +30,7 @@ const PREVIEW_BUDGET_MS = 10_000
  *
  * @throws a 400 `APIError` when it names none, and a 404 when there is none.
  */
-const sourceOf = async (
+const getIssueSource = async (
   req: PayloadRequest,
   options: ResolvedSubscriptionOptions,
 ): Promise<{
@@ -63,7 +63,7 @@ const sourceOf = async (
  * Returns the ids of the document's subscribable tags, from the field its
  * collection names.
  */
-const tagIdsOf = async (
+const getDocumentTagIds = async (
   payload: Payload,
   req: PayloadRequest,
   options: ResolvedSubscriptionOptions,
@@ -72,9 +72,9 @@ const tagIdsOf = async (
   const field =
     options.collections.find((entry) => entry.slug === collection)?.tagsField ??
     'tags'
-  return (
-    await subscribableTagsOf({ options, payload, req, tags: doc[field] })
-  ).map((tag) => tag.id)
+  return (await getIssueTags({ options, payload, req, tags: doc[field] })).map(
+    (tag) => tag.id,
+  )
 }
 
 /**
@@ -83,7 +83,7 @@ const tagIdsOf = async (
  * subscribers with a matching subscription, which the send can only narrow,
  * with `estimated` set.
  */
-const recipientsOf = async (
+const getRecipients = async (
   payload: Payload,
   req: PayloadRequest,
   tagIds: readonly (number | string)[],
@@ -102,7 +102,7 @@ const recipientsOf = async (
     collection: SUBSCRIBERS_SLUG,
     overrideAccess: true,
     req,
-    where: candidateSubscribersWhere(tagIds),
+    where: buildCandidateSubscribersWhere(tagIds),
   })
   return { estimated: true, recipients: totalDocs }
 }
@@ -122,15 +122,15 @@ export const previewResendEndpoint = (
       throw new APIError('You may not preview a second send.', 403)
     }
 
-    const source = await sourceOf(req, options)
+    const source = await getIssueSource(req, options)
 
-    const tagIds = await tagIdsOf(req.payload, req, options, source)
-    const { estimated, recipients } = await recipientsOf(
+    const tagIds = await getDocumentTagIds(req.payload, req, options, source)
+    const { estimated, recipients } = await getRecipients(
       req.payload,
       req,
       tagIds,
       {
-        mayRead: await readersOf({
+        mayRead: await createReaderCheck({
           options,
           payload: req.payload,
           source: { collection: source.collection, id: source.id },
@@ -174,13 +174,13 @@ export const resendEndpoint = (
       )
     }
 
-    const source = await sourceOf(req, options)
+    const source = await getIssueSource(req, options)
 
     if (source.doc._status !== 'published') {
       throw new APIError('Only a published document can be sent.', 409)
     }
 
-    const tagIds = await tagIdsOf(req.payload, req, options, source)
+    const tagIds = await getDocumentTagIds(req.payload, req, options, source)
 
     if (tagIds.length === 0) {
       throw new APIError(
@@ -196,7 +196,7 @@ export const resendEndpoint = (
       reason: reason.slice(0, 500),
       req,
       source: { collection: source.collection, id: source.id },
-      title: await titleOf({
+      title: await getDocumentTitle({
         collection: source.collection,
         id: source.id,
         payload: req.payload,

@@ -7,8 +7,8 @@ import { getPayload, type Payload } from 'payload'
 import { generateKeyBetween } from 'payload/shared'
 
 import {
-  searchableOf,
-  searchAccessPassedBy,
+  getSearchableRegistrations,
+  getPassedSearchAccessValues,
 } from '@pravahaone/payload-content/registries'
 
 import config from '../../dev/payload.config'
@@ -16,11 +16,11 @@ import { ACCESS_VALUES } from '../../src/access'
 import { extractHeadings } from '../../src/lib/headings'
 import { flattenTree } from '../../src/lib/tree'
 import {
-  readDownload,
-  readEntries,
-  readPublications,
-  readSeries,
-  readSeriesParts,
+  getDownload,
+  getEntries,
+  getPublications,
+  getSeries,
+  getSeriesParts,
 } from '../../src/server/read'
 import { body, heading, paragraph } from '../fixtures'
 
@@ -75,9 +75,9 @@ describe('publication()', () => {
   })
 
   it('registers its collections for search', () => {
-    expect(searchableOf(payload).map((entry) => entry.collection)).toEqual(
-      expect.arrayContaining(['publications', 'publication-entries']),
-    )
+    expect(
+      getSearchableRegistrations(payload).map((entry) => entry.collection),
+    ).toEqual(expect.arrayContaining(['publications', 'publication-entries']))
   })
 
   it('registers the ePub task', () => {
@@ -407,10 +407,7 @@ describe('entries', () => {
     const newest = await entry('Closing')
     const titles = async () =>
       flattenTree(
-        await readEntries(
-          { locale: 'en', payload, user: null },
-          publication.id,
-        ),
+        await getEntries({ locale: 'en', payload, user: null }, publication.id),
       ).map((item) => `${item.depth}:${item.entry.title}`)
     expect(await titles()).toEqual([
       '0:Opening',
@@ -469,8 +466,8 @@ describe('series', () => {
       overrideAccess: true,
     })
     const reader = { locale: 'en', payload, user: null }
-    expect((await readSeries(reader, `letters-${stamp}`))?.id).toBe(series.id)
-    expect(await readSeries(reader, `nothing-${stamp}`)).toBeNull()
+    expect((await getSeries(reader, `letters-${stamp}`))?.id).toBe(series.id)
+    expect(await getSeries(reader, `nothing-${stamp}`)).toBeNull()
   })
 })
 
@@ -519,18 +516,18 @@ describe('the archive', () => {
       ids.push(publication.id)
     }
     const reader = { locale: 'en', payload, user: null }
-    const first = await readPublications(reader, { kind: 'book' })
+    const first = await getPublications(reader, { kind: 'book' })
     expect(first).toMatchObject({ page: 1, totalDocs: 101, totalPages: 9 })
     expect(first.docs[0]?.id).toBe(ids[100])
 
     const read: (number | string)[] = []
     for (let page = 1; page <= first.totalPages; page += 1) {
-      const { docs } = await readPublications(reader, { kind: 'book', page })
+      const { docs } = await getPublications(reader, { kind: 'book', page })
       read.push(...docs.map((publication) => publication.id))
     }
     // Newest first, each issue once.
     expect(read).toEqual([...ids].reverse())
-    const past = await readPublications(reader, { kind: 'book', page: 10 })
+    const past = await getPublications(reader, { kind: 'book', page: 10 })
     expect(past.docs).toEqual([])
   })
 
@@ -568,7 +565,7 @@ describe('the archive', () => {
         overrideAccess: true,
       })
     }
-    const parts = await readSeriesParts(
+    const parts = await getSeriesParts(
       { locale: 'en', payload, user: null },
       series.id,
     )
@@ -580,7 +577,7 @@ describe('the archive', () => {
 
 describe('search', () => {
   it('finds an entry at its address within its publication, in the palette and on the search page', async () => {
-    const { indexSearch, paletteSearch } =
+    const { getSearchResults, getPaletteResults } =
       await import('@pravahaone/payload-content/search')
     const word = `zebracrossing${stamp}`
     const publication = await payload.create({
@@ -607,7 +604,7 @@ describe('search', () => {
     })
 
     const address = `/en/publications/gazette-${stamp}/chapter-${stamp}`
-    for (const search of [paletteSearch, indexSearch]) {
+    for (const search of [getPaletteResults, getSearchResults]) {
       const hits = await search({ locale: 'en', payload, query: word })
       expect(
         hits.map((hit) => [hit.title, hit.href]),
@@ -704,7 +701,7 @@ describe('the ePub', () => {
           overrideAccess: true,
         })
         .then((read) =>
-          readDownload({ locale: 'en', payload, user: null }, read as never),
+          getDownload({ locale: 'en', payload, user: null }, read as never),
         )
     expect(await offered()).toBeTruthy()
 
@@ -900,7 +897,7 @@ describe('the ePub, while editors work', () => {
       .join('')
   }
   const offered = async (publicationId: number | string) =>
-    readDownload(
+    getDownload(
       { locale: 'en', payload, user: null },
       (await payload.findByID({
         collection: 'publications',
@@ -1016,7 +1013,7 @@ describe('the ePub, while editors work', () => {
     })) as never
     const offered = await Promise.all(
       ['en', 'es'].map((locale) =>
-        readDownload({ locale, payload, user: null }, read),
+        getDownload({ locale, payload, user: null }, read),
       ),
     )
     expect(offered.filter(Boolean)).toHaveLength(1)
@@ -1072,7 +1069,7 @@ describe('the ePub, while editors work', () => {
       'en',
       ...Array.from({ length: 10 }, (_, at) => `x${at}`),
     ])
-    const offered = await readDownload(
+    const offered = await getDownload(
       { locale: 'x99', payload, user: null },
       publication as never,
     )
@@ -1131,7 +1128,7 @@ describe('the ePub, while editors work', () => {
         overrideAccess: true,
       })
     }
-    const tree = await readEntries(
+    const tree = await getEntries(
       { locale: 'en', payload, user: null },
       publication.id,
     )
@@ -1312,13 +1309,13 @@ describe('who reaches publications', () => {
     expect((await found(null)).totalDocs).toBe(0)
 
     // The index row of it is read by the same rule, whoever queries.
-    expect(searchAccessPassedBy({ payload, user: reader as never })).toEqual(
-      expect.arrayContaining(['member', 'restricted']),
-    )
-    expect(searchAccessPassedBy({ payload, user: member as never })).toEqual([
-      'member',
-    ])
-    expect(searchAccessPassedBy({ payload, user: null })).toEqual([])
+    expect(
+      getPassedSearchAccessValues({ payload, user: reader as never }),
+    ).toEqual(expect.arrayContaining(['member', 'restricted']))
+    expect(
+      getPassedSearchAccessValues({ payload, user: member as never }),
+    ).toEqual(['member'])
+    expect(getPassedSearchAccessValues({ payload, user: null })).toEqual([])
 
     // A content author made and changed publications until now; no longer.
     await expect(

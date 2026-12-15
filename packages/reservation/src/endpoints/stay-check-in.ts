@@ -1,14 +1,14 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
 import { isCounterPaymentMethod } from '@pravahaone/payload-payment/lib'
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import { readJsonBody, createRefusalError } from '@pravahaone/shared/payload'
 
 import {
   checkInStay,
   checkOutStay,
-  houseDay,
-  houseStay,
-  markStayMissed,
+  getHouseDay,
+  getHouseStay,
+  recordStayNoShow,
   recordStayPayment,
   undoStayCheckIn,
 } from '../server/stay-check-in'
@@ -21,7 +21,10 @@ const stayId = (req: PayloadRequest): string => {
   return String(id)
 }
 
-/** A house desk action on one stay: done, then answered with the desk's view of it. */
+/**
+ * Returns the handler of a check-in desk action on one stay, which answers with
+ * the desk's view of the stay.
+ */
 const stayAction =
   (
     act: (req: PayloadRequest, id: string) => Promise<Reservation>,
@@ -29,21 +32,20 @@ const stayAction =
   async (req) => {
     const id = stayId(req)
     await act(req, id)
-    return Response.json(await houseStay(req, id))
+    return Response.json(await getHouseStay(req, id))
   }
 
 /**
- * `GET /api/reservations/house/:house?day=YYYY-MM-DD`: one house's day for
- * whoever works its desk: who is arriving, who is
- * in and staying on, who is leaving, on the house's clock; today there
- * when no day is asked.
+ * The `GET /api/reservations/house/:house?day=YYYY-MM-DD` endpoint: one house's
+ * day for whoever works its check-in desk (who is arriving, staying on and
+ * leaving), in the house's time zone; today there when no day is given.
  */
 const houseDayEndpoint: Endpoint = {
   method: 'get',
   path: '/house/:house',
   handler: async (req) =>
     Response.json(
-      await houseDay({
+      await getHouseDay({
         day: req.searchParams?.get('day'),
         houseId: req.routeParams?.house,
         req,
@@ -51,47 +53,62 @@ const houseDayEndpoint: Endpoint = {
     ),
 }
 
-/** `GET /api/reservations/:id/house`: the house desk's view of one stay. */
+/**
+ * The `GET /api/reservations/:id/house` endpoint: the house check-in desk's
+ * view of one stay.
+ */
 const houseStayEndpoint: Endpoint = {
   method: 'get',
   path: '/:id/house',
-  handler: async (req) => Response.json(await houseStay(req, stayId(req))),
+  handler: async (req) => Response.json(await getHouseStay(req, stayId(req))),
 }
 
-/** `POST /api/reservations/:id/house/check-in`: the guest has come. */
+/**
+ * The `POST /api/reservations/:id/house/check-in` endpoint, which records the
+ * guest's arrival.
+ */
 const houseCheckInEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/house/check-in',
   handler: stayAction(checkInStay),
 }
 
-/** `POST /api/reservations/:id/house/undo-check-in`: an arrival stamped by mistake. */
+/**
+ * The `POST /api/reservations/:id/house/undo-check-in` endpoint, which undoes
+ * an arrival recorded by mistake.
+ */
 const houseUndoCheckInEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/house/undo-check-in',
   handler: stayAction(undoStayCheckIn),
 }
 
-/** `POST /api/reservations/:id/house/check-out`: the guest has left; the stay is completed. */
+/**
+ * The `POST /api/reservations/:id/house/check-out` endpoint, which records the
+ * guest's departure and completes the stay.
+ */
 const houseCheckOutEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/house/check-out',
   handler: stayAction(checkOutStay),
 }
 
-/** `POST /api/reservations/:id/house/missed`: the guest never came; the stay is a no-show. */
+/**
+ * The `POST /api/reservations/:id/house/missed` endpoint, which marks a guest
+ * who never came as a no-show.
+ */
 const houseMissedEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/house/missed',
-  handler: stayAction((req, id) => markStayMissed(req, id)),
+  handler: stayAction((req, id) => recordStayNoShow(req, id)),
 }
 
 /**
- * `POST /api/reservations/:id/house/payment`: money taken at the house:
- * `{ amount, method, reference? }`, the amount in the smallest unit, the
- * method one a desk is offered, the reference required for a check.
- * Answers `{ gift, stay }`: what of it was recorded as a gift beyond what
- * was owing, and the desk's view of the stay.
+ * The `POST /api/reservations/:id/house/payment` endpoint, which records money
+ * taken at the house: `{ amount, method, reference? }`, the amount in the
+ * currency's smallest unit, the method one the desk offers, and the reference
+ * required for a check. Answers `{ donation, stay }`: the part recorded as a
+ * donation beyond what was owed, and the desk's view of the stay.
  */
 const housePaymentEndpoint: Endpoint = {
   method: 'post',
@@ -104,7 +121,7 @@ const housePaymentEndpoint: Endpoint = {
       reference?: unknown
     }>(req)
     if (!isCounterPaymentMethod(body?.method)) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.checkIn.methodNeeded',
         'How was the payment taken?',
@@ -119,8 +136,8 @@ const housePaymentEndpoint: Endpoint = {
       req,
     })
     return Response.json({
-      gift: recorded.gift,
-      stay: await houseStay(req, id),
+      donation: recorded.donation,
+      stay: await getHouseStay(req, id),
     })
   },
 }

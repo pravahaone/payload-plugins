@@ -12,5 +12,5 @@ type AvatarSubject = {
  * no Gravatar, so its URL asks for a 404 (`d=404`), which the image's own
  * load-error handling falls through.
  */
-export const avatarImageSrc = (subject: AvatarSubject): string | undefined =>
+export const getAvatarImageSrc = (subject: AvatarSubject): string | undefined =>
   subject.image ?? subject.gravatar ?? undefined

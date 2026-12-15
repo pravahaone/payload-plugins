@@ -1,20 +1,24 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import { APIError } from 'payload'
 
-import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
+import {
+  lockRow,
+  createRefusalError,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import { PICKUP_PAYMENT_METHOD } from '../lib/hold'
 import { CARTS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
 import type { Cart, Transaction } from '../types'
-import { orderKeyFor, placesOrder, recordOrder } from './confirm'
-import { holdCoupon } from './coupon-hold'
+import { getOrderKey, canPlaceOrder, recordOrder } from './confirm'
+import { assertCouponApplies } from './coupon-hold'
 import { storeStripe } from './hold'
 import {
-  admitInitiate,
+  validateCheckoutRequest,
   priceCheckout,
-  pendingTransactionOf,
-  refuseOrderedCart,
+  getPendingTransaction,
+  assertCartNotOrdered,
 } from './initiate'
 
 /**
@@ -59,9 +63,9 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
       resolved: { fulfillment, location },
       terms,
       user,
-    } = await admitInitiate({ body: req.data, req })
+    } = await validateCheckoutRequest({ body: req.data, req })
     if (fulfillment.method !== 'pickup') {
-      throw refuse(
+      throw createRefusalError(
         400,
         'store.refusals.payAtPickupNeedsPickup',
         'Only an order you collect can be paid when you collect it.',
@@ -88,14 +92,14 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
     // is waited for.
     return withTransaction(req, async () => {
       await lockRow(req, { collection: CARTS_SLUG, id: cartId })
-      await refuseOrderedCart(req, cartId)
-      await holdCoupon(req, priced, {
+      await assertCartNotOrdered(req, cartId)
+      await assertCouponApplies(req, priced, {
         cartId,
         entered: Boolean(request.coupon?.trim()),
       })
       // A Stripe page the cart left open could still be paid and make a
       // second order of it; one paid already is refused when recorded.
-      const card = await pendingTransactionOf(
+      const card = await getPendingTransaction(
         req,
         transactionsSlug,
         cartId,
@@ -114,7 +118,7 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
       }
       // One pending transaction per cart, repriced in place when the
       // customer changes their mind before placing the order.
-      const pending = await pendingTransactionOf(
+      const pending = await getPendingTransaction(
         req,
         transactionsSlug,
         cartId,
@@ -164,9 +168,9 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
       // An app's generated types offer the method only where payment at
       // pickup is on, so the stored value is read as text.
       String(transaction.paymentMethod) !== PICKUP_PAYMENT_METHOD ||
-      !(await placesOrder(req, transaction, data))
+      !(await canPlaceOrder(req, transaction, data))
     ) {
-      throw refuse(
+      throw createRefusalError(
         404,
         'store.refusals.noPaymentStarted',
         'No payment was started for this cart.',
@@ -184,7 +188,7 @@ export const pickupAdapter = (currencyCode: string): PaymentAdapter => ({
     return {
       message: 'Order placed',
       orderID: order.id,
-      ...orderKeyFor(req, order),
+      ...getOrderKey(req, order),
       transactionID: transaction.id,
     }
   },

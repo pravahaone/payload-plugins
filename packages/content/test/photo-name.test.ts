@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { albumPhotos } from '../src/collections/albums/photos'
+import { createAlbumPhotosCollection } from '../src/collections/albums/photos'
 
 // Without an image transformer, Payload keeps what follows the last dot of
 // the name the hook gives; with one, it writes the type it detects.
 const rename = (name: string, mimetype: string) => {
-  const config = albumPhotos({
-    slugs: { albumPhotos: 'album-photos' } as never,
+  const config = createAlbumPhotosCollection({
+    slugMap: { albumPhotos: 'album-photos' } as never,
   })
   const req = { file: { mimetype, name } } as never
   for (const hook of config.hooks?.beforeOperation ?? []) {

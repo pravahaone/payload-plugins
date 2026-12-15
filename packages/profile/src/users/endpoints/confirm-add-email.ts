@@ -1,9 +1,9 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import { readJsonBody, createRefusalError } from '@pravahaone/shared/payload'
 
-import { findLiveAddEmailLink } from '../../account/email-add-link'
-import { findClaimOwner } from '../../account/email-claim'
+import { getLiveAddEmailLink } from '../../account/email-add-link'
+import { getClaimOwner } from '../../account/email-claim'
 import { normalizeEmail, updateEmailRows } from '../../account/user-emails'
 import { sendSignInAddedNotice } from '../../auth/sign-in-added-notice'
 
@@ -25,7 +25,7 @@ export const confirmAddEmailEndpoint: Endpoint = {
     const { payload } = req
 
     const invalid = () =>
-      refuse(
+      createRefusalError(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
@@ -37,7 +37,7 @@ export const confirmAddEmailEndpoint: Endpoint = {
 
     if (!token) throw invalid()
 
-    const link = await findLiveAddEmailLink(req, token)
+    const link = await getLiveAddEmailLink(req, token)
 
     if (!link) throw invalid()
 
@@ -47,7 +47,7 @@ export const confirmAddEmailEndpoint: Endpoint = {
     // The claim guard runs again at redemption time, not only at request
     // time: the address could have been claimed by someone else (or by this
     // same owner, via a different path) in the interim.
-    const claimedBy = await findClaimOwner(pending.address, payload)
+    const claimedBy = await getClaimOwner(pending.address, payload)
 
     // Cleanup happens on every exit from here on.
     const deletePending = () =>

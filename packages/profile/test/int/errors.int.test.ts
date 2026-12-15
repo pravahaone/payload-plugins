@@ -11,7 +11,7 @@ import {
 import { hashToken } from '@pravahaone/shared/payload'
 
 import config, { STAFF_DOMAIN } from '../../dev/payload.config'
-import { authOf } from '../../src/auth'
+import { getAuth } from '../../src/auth'
 
 /**
  * A refused request to the plugin's endpoints, answered by Payload's REST
@@ -103,7 +103,7 @@ const refused = (message: string) => ({ errors: [{ message }] })
 
 /** A member with a verified address, and the cookie of a session just opened. */
 const signedInMember = async (mark: string) => {
-  const auth = authOf(payload)
+  const auth = getAuth(payload)
   const email = `errors-${mark}-${stamp}@example.test`
   await auth.api.signUpEmail({ body: { email, name: 'Member', password } })
   const member = (
@@ -495,7 +495,7 @@ describe('a refused member request', () => {
 
   it('whose change of address fails answers 500 with the key, not a hidden message', async () => {
     const { cookie, email } = await signedInMember('fails')
-    const { api } = authOf(payload)
+    const { api } = getAuth(payload)
     const failing = vi
       .spyOn(api, 'changeEmail')
       .mockRejectedValueOnce(new Error('the mail provider is away'))

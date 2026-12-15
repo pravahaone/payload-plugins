@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PayloadRequest } from 'payload'
 
-import { emailTheme } from '@pravahaone/payload-messaging/email'
+import { resolveEmailTheme } from '@pravahaone/payload-messaging/email'
 import { deliverEmail } from '@pravahaone/payload-messaging/server'
 import { registerRefunds } from '@pravahaone/payload-payment'
 import { REFUND_STRIPE_WEBHOOKS } from '@pravahaone/payload-payment/stripe'
-import { derivePublicId } from '@pravahaone/shared/payload'
+import { generatePublicId } from '@pravahaone/shared/payload'
 
 import { sendReceiptEndpoint } from '../src/endpoints/send-receipt'
 import { donationVerifyEndpoint } from '../src/endpoints/verify'
-import { standingAmountOf } from '../src/lib/standing-amount'
+import { getNetAmount } from '../src/lib/standing-amount'
 import {
   donationOptionsStore,
   resolveDonationOptions,
@@ -24,23 +24,26 @@ import { donationRefunds } from '../src/stripe/refunds'
 
 /** The Stripe client the event is handled with, which the module reads an invoice through too. */
 let stripe: unknown
-vi.mock('../src/stripe/client', () => ({ getStripeClient: () => stripe }))
+vi.mock('@pravahaone/payload-payment/stripe', async (original) => ({
+  ...(await original<typeof import('@pravahaone/payload-payment/stripe')>()),
+  getStripeClient: () => stripe,
+}))
 
 vi.mock('@pravahaone/payload-messaging/server', async (original) => ({
   ...(await original<typeof import('@pravahaone/payload-messaging/server')>()),
   deliverEmail: vi.fn(),
-  siteEmailContext: async (_payload: unknown, locale: string) => ({
+  buildSiteEmailContext: async (_payload: unknown, locale: string) => ({
     site: {
       locale,
       name: 'Example Organization',
       url: 'https://site.example',
     },
-    theme: emailTheme(),
+    theme: resolveEmailTheme(),
   }),
 }))
 
 /**
- * A gift's refunds and disputes, from Stripe's event to what a donor is
+ * A donation's refunds and disputes, from Stripe's event to what a donor is
  * shown: the payment plugin's route and the donation's own registration
  * over a ledger that keeps what is written, then the receipt, the page that
  * verifies it and the year's letter read from the same rows.
@@ -111,7 +114,7 @@ const request = (over: Record<string, unknown> = {}): PayloadRequest => {
     places: false,
   })
   registerRefunds(config as never, donationRefunds)
-  // A booking the gift `pi_shared` was given beside.
+  // A booking the donation `pi_shared` was made beside.
   registerRefunds(config as never, {
     find: async ({ paymentId }) =>
       paymentId === 'pi_shared'
@@ -126,9 +129,9 @@ const request = (over: Record<string, unknown> = {}): PayloadRequest => {
         : [],
     owner: 'test.bookings',
   })
-  const rowsOf = (collection: string) => (tables[collection] ??= [])
+  const getRows = (collection: string) => (tables[collection] ??= [])
   const byId = (collection: string, id: unknown) =>
-    rowsOf(collection).find((doc) => String(doc.id) === String(id))
+    getRows(collection).find((doc) => String(doc.id) === String(id))
   return {
     payload: {
       collections: { users: { config: { flattenedFields: [] } } },
@@ -140,7 +143,8 @@ const request = (over: Record<string, unknown> = {}): PayloadRequest => {
         collection: string
         where?: Where
       }) => ({
-        totalDocs: rowsOf(collection).filter((doc) => holds(doc, where)).length,
+        totalDocs: getRows(collection).filter((doc) => holds(doc, where))
+          .length,
       }),
       create: async ({
         collection,
@@ -153,8 +157,8 @@ const request = (over: Record<string, unknown> = {}): PayloadRequest => {
           failing = undefined
           throw new Error('the write failed')
         }
-        const doc = { ...data, id: rowsOf(collection).length + 1 }
-        rowsOf(collection).push(doc)
+        const doc = { ...data, id: getRows(collection).length + 1 }
+        getRows(collection).push(doc)
         return doc
       },
       db: {
@@ -167,7 +171,7 @@ const request = (over: Record<string, unknown> = {}): PayloadRequest => {
         }: {
           collection: string
           where: Where
-        }) => rowsOf(collection).find((doc) => holds(doc, where)) ?? null,
+        }) => getRows(collection).find((doc) => holds(doc, where)) ?? null,
       },
       find: async ({
         collection,
@@ -176,7 +180,7 @@ const request = (over: Record<string, unknown> = {}): PayloadRequest => {
         collection: string
         where?: Where
       }) => ({
-        docs: rowsOf(collection).filter((doc) => holds(doc, where)),
+        docs: getRows(collection).filter((doc) => holds(doc, where)),
       }),
       // A copy, as a read is: what is written later does not reach it.
       findByID: async ({
@@ -304,10 +308,10 @@ const dispute = (
     status,
   })
 
-/** The gift as the ledger holds it now. */
-const gift = (id = 1) => tables.donations!.find((doc) => doc.id === id)!
+/** The donation as the ledger holds it now. */
+const donation = (id = 1) => tables.donations!.find((doc) => doc.id === id)!
 const held = (id = 1) => {
-  const { refundedAmount, status } = gift(id)
+  const { refundedAmount, status } = donation(id)
   return { refundedAmount: refundedAmount ?? null, status }
 }
 
@@ -321,7 +325,7 @@ const receiptCode = () => computeDonationVerificationCode(SECRET, '1')
 const letterCode = () =>
   computeAnnualLetterVerificationCode(SECRET, String(DONOR), 2026)
 
-/** What the page is answered for a receipt that was issued and no longer stands: whose, and nothing of the gift. */
+/** What the page is answered for a receipt that was issued and no longer stands: whose, and nothing of the donation. */
 const WITHDRAWN = {
   legalName: 'Example Organization',
   type: 'donation',
@@ -332,7 +336,7 @@ const WITHDRAWN = {
 const sendReceipt = (id: number) =>
   sendReceiptEndpoint.handler(request({ routeParams: { id: String(id) } }))
 
-/** The refusal to receipt a gift that no longer stands. */
+/** The refusal to receipt a donation that no longer stands. */
 const NOT_COMPLETED = {
   message: 'This donation was not completed.',
   status: 422,
@@ -361,7 +365,7 @@ beforeEach(() => {
         id: 1,
         name: 'A Donor',
         processorReference: 'pi_1',
-        publicId: derivePublicId('1'),
+        publicId: generatePublicId('1'),
         receiptSent: true,
         status: 'completed',
       },
@@ -394,19 +398,19 @@ const orders = <T>(events: T[]): T[][] =>
         ]),
       )
 
-describe('what stands of a gift', () => {
+describe('what stands of a donation', () => {
   it('is what was charged less what went back, and never less than nothing', () => {
-    expect(standingAmountOf({ amount: 1000 })).toBe(1000)
-    expect(standingAmountOf({ amount: 1000, refundedAmount: 200 })).toBe(800)
-    expect(standingAmountOf({ amount: 1000, refundedAmount: 1200 })).toBe(0)
+    expect(getNetAmount({ amount: 1000 })).toBe(1000)
+    expect(getNetAmount({ amount: 1000, refundedAmount: 200 })).toBe(800)
+    expect(getNetAmount({ amount: 1000, refundedAmount: 1200 })).toBe(0)
   })
 })
 
-describe('a refund of a gift paid alone', () => {
+describe('a refund of a donation paid alone', () => {
   it('records a part beside what was charged, tells the donor once, and the receipt and the letter follow', async () => {
     await refunded(200)
     await refunded(200)
-    expect(gift()).toMatchObject({
+    expect(donation()).toMatchObject({
       amount: 1000,
       refundedAmount: 200,
       status: 'completed',
@@ -514,8 +518,8 @@ describe('a refund of a gift paid alone', () => {
     expect(deliverEmail).not.toHaveBeenCalled()
   })
 
-  it('is found by its invoice for a month of a recurring gift, and not dropped when Stripe cannot say', async () => {
-    gift().processorReference = 'in_1'
+  it('is found by its invoice for a month of a recurring donation, and not dropped when Stripe cannot say', async () => {
+    donation().processorReference = 'in_1'
     invoices = { list: async () => ({ data: [{ invoice: 'in_1' }] }) }
     await refunded(200)
     expect(held()).toEqual({ refundedAmount: 200, status: 'completed' })
@@ -529,8 +533,8 @@ describe('a refund of a gift paid alone', () => {
   })
 })
 
-describe('a dispute of a gift paid alone', () => {
-  it('takes the gift off its receipt and the letter while the bank holds the money, and mails nobody', async () => {
+describe('a dispute of a donation paid alone', () => {
+  it('takes the donation off its receipt and the letter while the bank holds the money, and mails nobody', async () => {
     await dispute('created', 'needs_response')
     await dispute('funds_withdrawn', 'needs_response')
     expect(held()).toEqual({ refundedAmount: 0, status: 'disputed' })
@@ -563,8 +567,8 @@ describe('a dispute of a gift paid alone', () => {
     expect(await verify(receiptCode())).toEqual(WITHDRAWN)
   })
 
-  it('keeps a gift refunded in full refunded when its dispute is won', async () => {
-    Object.assign(gift(), { status: 'refunded' })
+  it('keeps a donation refunded in full refunded when its dispute is won', async () => {
+    Object.assign(donation(), { status: 'refunded' })
     await dispute('created', 'needs_response')
     expect(held()).toEqual({ refundedAmount: 1000, status: 'disputed' })
     await dispute('closed', 'won')
@@ -604,7 +608,7 @@ describe('a dispute of a gift paid alone', () => {
       },
     ]) {
       for (const order of orders([...events])) {
-        Object.assign(gift(), { refundedAmount: 200, status: 'completed' })
+        Object.assign(donation(), { refundedAmount: 200, status: 'completed' })
         disputeNow = ends
         for (const [type, sent] of order) await dispute(type, sent)
         expect(held()).toEqual({ refundedAmount: 200, status })
@@ -636,14 +640,14 @@ describe('a dispute of a gift paid alone', () => {
   })
 })
 
-describe('a receipt whose gift no longer stands', () => {
-  it('is told apart from a code nobody issued, and from a gift that never completed', async () => {
+describe('a receipt whose donation no longer stands', () => {
+  it('is told apart from a code nobody issued, and from a donation that never completed', async () => {
     const unknown = computeDonationVerificationCode('another secret', '1')
     await expect(verify(unknown)).rejects.toMatchObject({
       message: 'That donation no longer exists.',
       status: 404,
     })
-    Object.assign(gift(), { status: 'failed' })
+    Object.assign(donation(), { status: 'failed' })
     await expect(verify(receiptCode())).rejects.toMatchObject({
       message: 'That donation was not completed.',
       status: 404,
@@ -700,10 +704,12 @@ describe('the staff told of a dispute', () => {
     await dispute('created', 'needs_response')
     await dispute('funds_withdrawn', 'needs_response')
     expect(mails().map(({ to }) => to)).toEqual(STAFF)
-    expect(subjects()[0]).toBe('A gift is disputed: $10.00 of $10.00 (dp_1)')
+    expect(subjects()[0]).toBe(
+      'A donation is disputed: $10.00 of $10.00 (dp_1)',
+    )
     const { text } = mails()[0]!
     for (const said of [
-      /disputed \$10\.00 of a gift of \$10\.00/,
+      /disputed \$10\.00 of a donation of \$10\.00/,
       /A Donor/,
       /donor@example\.org/,
       /\$10\.00 \(fraudulent\)/,
@@ -711,7 +717,7 @@ describe('the staff told of a dispute', () => {
       /Response due\s+October 11, 2026/,
       /Receipt sent\s+Yes/,
       /dp_1/,
-      /marked the gift disputed: while the dispute is open it is off/,
+      /marked the donation disputed: while the dispute is open it is off/,
       /whether to write is your decision/,
       /may not be the cardholder's/,
       /https:\/\/site\.example\/admin\/collections\/incoming-payments\/1/,
@@ -727,7 +733,7 @@ describe('the staff told of a dispute', () => {
     await dispute('closed', 'lost')
     await dispute('funds_reinstated', 'lost')
     expect(subjects()).toEqual(
-      STAFF.map(() => "A gift's dispute was lost: $10.00 of $10.00 (dp_1)"),
+      STAFF.map(() => "A donation's dispute was lost: $10.00 of $10.00 (dp_1)"),
     )
     expect(mails()[0]!.text).toMatch(/stays with the donor's bank/)
     expect(mails()[0]!.text).toMatch(/stays marked disputed/)
@@ -738,13 +744,13 @@ describe('the staff told of a dispute', () => {
     await dispute('funds_reinstated', 'won')
     await dispute('closed', 'won')
     expect(subjects()).toEqual(
-      STAFF.map(() => "A gift's dispute was won: $10.00 of $10.00 (dp_1)"),
+      STAFF.map(() => "A donation's dispute was won: $10.00 of $10.00 (dp_1)"),
     )
     expect(mails()[0]!.text).toMatch(/back with the organization/)
     expect(mails()[0]!.text).toMatch(/is not marked disputed on the site/)
   })
 
-  it('are told what stands of the gift when a win is handled again after its row could not be written', async () => {
+  it('are told what stands of the donation when a win is handled again after its row could not be written', async () => {
     await dispute('created', 'needs_response')
     vi.mocked(deliverEmail).mockReset()
     failing = 'incoming-payments'
@@ -770,17 +776,17 @@ describe('the staff told of a dispute', () => {
     expect(mails()[0]!.text).not.toMatch(/Response due/)
   })
 
-  it('are mailed of a gift that shared its payment as of one paid alone, and that what it was given with is theirs', async () => {
+  it('are mailed of a donation that shared its payment as of one paid alone, and that what it was given with is theirs', async () => {
     await dispute('created', 'needs_response', 'pi_shared')
     expect(mails()).toHaveLength(STAFF.length)
     const { text } = mails()[0]!
-    expect(text).toMatch(/marked the gift disputed/)
+    expect(text).toMatch(/marked the donation disputed/)
     expect(text).toMatch(
       /given with a registration, on the one payment\.\s+The site changed nothing there/,
     )
   })
 
-  it('leave Stripe answered and the gift marked where the notice does not go', async () => {
+  it('leave Stripe answered and the donation marked where the notice does not go', async () => {
     vi.mocked(deliverEmail).mockRejectedValue(new Error('no mailer'))
     await dispute('created', 'needs_response')
     expect(logged).toHaveBeenCalledTimes(STAFF.length)
@@ -801,9 +807,9 @@ describe('the staff told of a dispute', () => {
   })
 })
 
-describe('a gift won back after the year has turned', () => {
+describe('a donation won back after the year has turned', () => {
   it('counts toward the year it was made, and no other', async () => {
-    Object.assign(gift(), { donatedAt: '2026-12-30T12:00:00.000Z' })
+    Object.assign(donation(), { donatedAt: '2026-12-30T12:00:00.000Z' })
     await dispute('created', 'needs_response')
     expect(await verify(letterCode())).toMatchObject({
       donationCount: 1,
@@ -830,7 +836,7 @@ describe('a gift won back after the year has turned', () => {
   })
 })
 
-describe('a gift that shares its payment with a booking', () => {
+describe('a donation that shares its payment with a booking', () => {
   const rows = () =>
     tables['incoming-payments']!.map(({ memo }) => memo as string)
 
@@ -866,7 +872,7 @@ describe('a gift that shares its payment with a booking', () => {
       ),
     ])
 
-    // The refund fails: none of the payment went back, so none of the gift.
+    // The refund fails: none of the payment went back, so none of the donation.
     await failed(3000, 'pi_shared')
     expect(held(2)).toEqual({ refundedAmount: 0, status: 'completed' })
   })
@@ -885,7 +891,7 @@ describe('a gift that shares its payment with a booking', () => {
   })
 
   it('counts for what a person enters as refunded', async () => {
-    Object.assign(gift(2), { refundedAmount: 400 })
+    Object.assign(donation(2), { refundedAmount: 400 })
     expect(await verify(letterCode())).toMatchObject({
       totals: [{ amount: '$16.00', currency: 'usd' }],
     })

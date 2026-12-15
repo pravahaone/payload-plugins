@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { normalizeFrom, unprefixed } from '../src/redirects/rules'
+import { normalizeFrom, removeLocalePrefix } from '../src/redirects/rules'
 
 const locales = ['en', 'es']
 
@@ -22,9 +22,9 @@ describe('a rule’s from', () => {
 
 describe('the path a request is for', () => {
   it('is the served URL without its locale', () => {
-    expect(unprefixed('/en/visit', 'en')).toBe('/visit')
-    expect(unprefixed('/es/centers/north', 'es')).toBe('/centers/north')
-    expect(unprefixed('/en', 'en')).toBe('/')
-    expect(unprefixed('/enroll', 'en')).toBe('/enroll')
+    expect(removeLocalePrefix('/en/visit', 'en')).toBe('/visit')
+    expect(removeLocalePrefix('/es/centers/north', 'es')).toBe('/centers/north')
+    expect(removeLocalePrefix('/en', 'en')).toBe('/')
+    expect(removeLocalePrefix('/enroll', 'en')).toBe('/enroll')
   })
 })

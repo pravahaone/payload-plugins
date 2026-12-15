@@ -5,13 +5,13 @@
  * may do to an order.
  * @packageDocumentation
  */
-export { quoteCart, type QuoteResponse } from './quote'
+export { fetchCartQuote, type QuoteResponse } from './quote'
 export {
   cancelOrder,
   confirmMemberOrder,
-  markPaid,
-  ordersOf,
-  payAgain,
+  confirmOrderPaidAgain,
+  fetchOrders,
+  payOrderAgain,
   type CancelledMoney,
   type OrderRow,
 } from './orders'

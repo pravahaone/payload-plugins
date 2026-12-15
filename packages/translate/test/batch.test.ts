@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { translateBatched } from '../src/batch'
-import { resolveField } from '../src/resolve'
+import { resolveField } from '../src/resolve-field'
 
 describe('a locale’s texts, asked of the provider at once', () => {
   const schema = {

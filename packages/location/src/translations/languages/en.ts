@@ -121,9 +121,9 @@ export const enTranslations = {
       'What the organization is in tax law. Left empty, the site says nothing of it. The wording is a legal claim: have the organization’s counsel read what the site then prints.',
     taxStatusOther: 'Something else: say it in your own words',
     taxStatusUs501c3: 'United States: 501(c)(3)',
-    timeZoneDescription:
+    timezoneDescription:
       'The time zone this place keeps: its events, stays and opening hours are written in it wherever they are shown, whoever reads them. A new place starts in the site’s own zone. Once saved, only a superuser corrects it, and every session at the place keeps its clock time in the corrected zone.',
-    timeZoneRequired: 'A place keeps time in a zone: choose one.',
+    timezoneRequired: 'A place keeps time in a zone: choose one.',
   },
 }
 

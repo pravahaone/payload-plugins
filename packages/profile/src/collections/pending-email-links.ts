@@ -1,14 +1,13 @@
 import type { Access, CollectionConfig, Where } from 'payload'
 
-import {
-  hasAnyPermission,
-  manageCredentialsFieldLevel,
-  nobody,
-} from '../access'
+import { hasAnyPermission, canManageCredentialsField, nobody } from '../access'
 import { groupLabel, tr } from '../translations/labels'
 
-/** Its owner, to see that a request is pending; and whoever answers for identity. */
-const ownOrIdentity: Access = ({ req }) => {
+/**
+ * Lets the owner read their own rows, to see that a request is pending, and
+ * a holder of `manageCredentials` read every row.
+ */
+const canReadPendingEmailLinks: Access = ({ req }) => {
   const { user } = req
   if (!user) return false
   if (hasAnyPermission(req, 'manageCredentials')) return true
@@ -17,7 +16,8 @@ const ownOrIdentity: Access = ({ req }) => {
 }
 
 /**
- * A member's request to add an address, one row each, held until the mailed
+ * The `pending-email-links` collection: a member's requests to add an
+ * address, one row each, held until the mailed
  * token redeems it into `users.emails` or it is cancelled or expires. Only
  * the add-email endpoints write here, with `overrideAccess`; the owner may
  * read a row to see a request is pending.
@@ -32,7 +32,7 @@ export const PendingEmailLinks: CollectionConfig = {
   access: {
     create: nobody,
     delete: nobody,
-    read: ownOrIdentity,
+    read: canReadPendingEmailLinks,
     update: nobody,
   },
   admin: {
@@ -71,7 +71,7 @@ export const PendingEmailLinks: CollectionConfig = {
       unique: true,
       index: true,
       // The SHA-256 of the mailed token. The owner reads the row, never this.
-      access: { read: manageCredentialsFieldLevel },
+      access: { read: canManageCredentialsField },
       admin: {
         description: tr('profile:pendingLinkTokenDescription'),
         readOnly: true,

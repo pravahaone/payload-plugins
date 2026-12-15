@@ -1,51 +1,65 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { refuse } from '@pravahaone/shared/payload'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
-import { reservationOptions } from '../options'
+import { getReservationOptions } from '../options'
 import type { Event, Registration } from '../types'
-import { eventAskedWaiver } from './waiver'
+import { resolveEventWaiver } from './waiver'
 
-/** A gender code as the site's generated types know them: one of its `genders`. */
+/** A gender code as the app's generated types know it: one of its `genders`. */
 export type Gender = NonNullable<
   NonNullable<Registration['party']>[number]['gender']
 >
 
-/** A guest row as a request form sends it, checked field by field. */
+/** A party member as a request form sends it, checked field by field. */
 export type PartyInput = {
-  /** The guest's account, where the member picked a person related to them; `null` clears it (`checkPartyLinks`). */
+  /**
+   * The guest's account, where the member picked a person related to them;
+   * `null` clears it (`assertValidPartyLinks`).
+   */
   account?: NonNullable<Registration['party']>[number]['account']
   ageGroup: 'adult' | 'minor'
-  /** One of the site's genders (`genders`). */
+  /** One of the app's genders (`genders`). */
   gender?: Gender
-  /** The row's id when the form edits an existing party; absent for a new row. */
+  /**
+   * The party member's id when the form edits an existing party; absent for a
+   * new one.
+   */
   id?: string
   /** Absent where the booking asks numbers only. */
   name?: string
   needsBed?: boolean
 }
 
-/** The most guest rows any request may send, whoever sends it and whatever the limits say. */
+/**
+ * The most party members any request may send, whoever sends it and whatever
+ * the limits say.
+ */
 export const MOST_PARTY_ROWS = 100
 
-/** One of the site's genders, else nothing: a code the site does not offer is dropped. */
-export const genderOf = (
+/**
+ * Returns the gender when it is one of the app's, else `undefined`: a code the
+ * app does not offer is dropped.
+ */
+export const getGender = (
   payload: Payload,
   value: unknown,
 ): Gender | undefined =>
   typeof value === 'string' &&
-  reservationOptions(payload).genders.some((option) => option.value === value)
+  getReservationOptions(payload).genders.some(
+    (option) => option.value === value,
+  )
     ? (value as Gender)
     : undefined
 
 /**
- * The party a request names, each row with an age group, the name where
- * given (`names` requires one), the gender when it is one of the site's,
- * whether the guest needs a bed, the account the row links to where one is
- * named and the caller is signed in (`links`), and the row's id when it edits a row that exists (so check-in rows
- * keep pointing at it, and a link it holds is kept where none is named).
- * Anything else the form sent is dropped. More than `MOST_PARTY_ROWS`
- * rows are refused before any is read.
+ * Returns the party a request names, each member with an age group, the name
+ * where given (`names` requires one), the gender when it is one of the app's,
+ * whether they need a bed, the linked account where one is named and the caller
+ * is signed in (`links`), and the id when it edits an existing member (so
+ * check-ins keep pointing at it, and a link it holds is kept where none is
+ * named). Anything else is dropped; more than `MOST_PARTY_ROWS` members are
+ * refused before any is read.
  */
 export const validateParty = (
   payload: Payload,
@@ -54,7 +68,7 @@ export const validateParty = (
 ): PartyInput[] => {
   const rows = Array.isArray(party) ? party : []
   if (rows.length > MOST_PARTY_ROWS) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.partyTooLarge',
       `A registration may bring at most ${MOST_PARTY_ROWS + 1} people, the registrant included.`,
@@ -76,12 +90,12 @@ export const validateParty = (
         (member?.ageGroup !== 'adult' && member?.ageGroup !== 'minor')
       ) {
         throw names
-          ? refuse(
+          ? createRefusalError(
               400,
               'reservation.refusals.guestDetailsNeeded',
               'Every accompanying guest needs a name and an age group.',
             )
-          : refuse(
+          : createRefusalError(
               400,
               'reservation.refusals.ageGroupNeeded',
               'Every accompanying guest needs an age group.',
@@ -95,7 +109,7 @@ export const validateParty = (
           ? { account: member.account as PartyInput['account'] }
           : {}),
         ageGroup: member.ageGroup,
-        gender: genderOf(payload, member.gender),
+        gender: getGender(payload, member.gender),
         ...(typeof member.id === 'string' && member.id
           ? { id: member.id }
           : {}),
@@ -119,13 +133,13 @@ const eventAsksNames = async (
 ): Promise<boolean> =>
   Boolean(event.party?.askNames) ||
   (event.lodging?.offer ?? 'none') !== 'none' ||
-  Boolean(await eventAskedWaiver(req, event))
+  Boolean(await resolveEventWaiver(req, event))
 
 /**
  * Refuses a party with a member who has no name, where the event asks for
  * names.
  */
-export const requireNames = async (
+export const assertPartyNamed = async (
   req: PayloadRequest,
   event: Parameters<typeof eventAsksNames>[1],
   party: readonly { name?: null | string }[],
@@ -134,7 +148,7 @@ export const requireNames = async (
     party.some((row) => !row.name?.trim()) &&
     (await eventAsksNames(req, event))
   ) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.guestDetailsNeeded',
       'Every accompanying guest needs a name and an age group.',
@@ -146,13 +160,13 @@ export const requireNames = async (
  * Returns the most people one registration at an event may bring: its own
  * limit, else the app's; `null` for no limit.
  */
-export const largestPartyAt = (
+export const getLargestParty = (
   payload: Payload,
   event: { largestParty?: null | number },
 ): null | number =>
   typeof event.largestParty === 'number'
     ? event.largestParty
-    : reservationOptions(payload).largestParty
+    : getReservationOptions(payload).largestParty
 
 /**
  * Holds a party to its event's limit, the registrant included: a member over it
@@ -160,7 +174,7 @@ export const largestPartyAt = (
  * returned to be recorded on the registration as an override's is. Within the
  * limit, it asks for and returns nothing.
  */
-export const reasonPastLargestParty = ({
+export const requireReasonPastLargestParty = ({
   event,
   guestCount,
   payload,
@@ -177,10 +191,10 @@ export const reasonPastLargestParty = ({
    */
   staff: boolean
 }): null | string => {
-  const largest = largestPartyAt(payload, event)
+  const largest = getLargestParty(payload, event)
   if (largest === null || guestCount <= largest) return null
   if (!staff) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.partyTooLarge',
       `A registration may bring at most ${largest} people, the registrant included.`,
@@ -189,7 +203,7 @@ export const reasonPastLargestParty = ({
   }
   const why = reason?.trim()
   if (!why) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.checkIn.partyReasonNeeded',
       'This party is larger than the event allows; a reason is required and is recorded on the registration.',

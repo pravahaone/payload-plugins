@@ -3,9 +3,9 @@ import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
 import { readJsonBody } from '@pravahaone/shared/payload'
 
-import { paymentOptions } from '../options'
+import { getPaymentOptions } from '../options'
 import { INCOMING_PAYMENTS_SLUG } from '../slugs'
-import { reconcilePayments } from './access'
+import { canReconcilePayments } from './access'
 import { importBankCsv } from './bank-csv-source'
 import {
   allocateIncomingPayment,
@@ -18,12 +18,12 @@ import type { AllocationPart, IncomingPaymentRow } from './registry'
 // English sentences and not message keys.
 const gate = (req: PayloadRequest) => {
   if (!req.user) throw new APIError('Sign in to work the payments inbox.', 401)
-  if (!reconcilePayments(req)) {
+  if (!canReconcilePayments({ req })) {
     throw new APIError('You may not work the payments inbox.', 403)
   }
 }
 
-const routeIdOf = (req: PayloadRequest): string => {
+const getRouteId = (req: PayloadRequest): string => {
   const id = req.routeParams?.id as string | undefined
   if (typeof id !== 'string' && typeof id !== 'number') {
     throw new APIError('Which payment?', 400)
@@ -42,7 +42,7 @@ const importEndpoint: Endpoint = {
   handler: async (req) => {
     gate(req)
     const body = await readJsonBody(req)
-    const profiles = paymentOptions(req.payload).bank.profiles
+    const profiles = getPaymentOptions(req.payload).bank.profiles
     const profile =
       typeof body.profile === 'string' ? profiles.get(body.profile) : undefined
     if (!profile) {
@@ -81,7 +81,7 @@ const suggestionsEndpoint: Endpoint = {
     gate(req)
     const payment = await req.payload.findByID({
       collection: INCOMING_PAYMENTS_SLUG,
-      id: routeIdOf(req),
+      id: getRouteId(req),
       depth: 0,
       overrideAccess: true,
       req,
@@ -91,7 +91,7 @@ const suggestionsEndpoint: Endpoint = {
     if (typeof chosen === 'string' && chosen) {
       const found = await req.payload
         .findByID({
-          collection: paymentOptions(req.payload).slugs.users,
+          collection: getPaymentOptions(req.payload).slugMap.users,
           depth: 0,
           id: chosen,
           overrideAccess: true,
@@ -115,7 +115,9 @@ const suggestionsEndpoint: Endpoint = {
   },
 }
 
-const partOf = (value: unknown): AllocationPart & { target: string } => {
+const parseAllocationPart = (
+  value: unknown,
+): AllocationPart & { target: string } => {
   const part = (value ?? {}) as Record<string, unknown>
   const kind = part.kind
   if (kind !== 'attach' && kind !== 'create' && kind !== 'settle') {
@@ -159,9 +161,11 @@ const allocateEndpoint: Endpoint = {
         ? body.member
         : null
     const allocated = await allocateIncomingPayment({
-      id: routeIdOf(req),
+      id: getRouteId(req),
       member,
-      parts: Array.isArray(body.parts) ? body.parts.map(partOf) : [],
+      parts: Array.isArray(body.parts)
+        ? body.parts.map(parseAllocationPart)
+        : [],
       payload: req.payload,
       remember: body.remember === true,
       req,
@@ -190,7 +194,7 @@ const setAsideEndpoint: Endpoint = {
     gate(req)
     const body = await readJsonBody(req)
     const payment = await setIncomingPaymentAside({
-      id: routeIdOf(req),
+      id: getRouteId(req),
       payload: req.payload,
       reason: typeof body.reason === 'string' ? body.reason : '',
       req,
@@ -218,7 +222,7 @@ const reopenEndpoint: Endpoint = {
   handler: async (req) => {
     gate(req)
     const payment = await setIncomingPaymentAside({
-      id: routeIdOf(req),
+      id: getRouteId(req),
       payload: req.payload,
       reason: null,
       req,

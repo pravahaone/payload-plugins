@@ -1,14 +1,14 @@
 import type { Config, Field, RelationshipField } from 'payload'
 import { fieldHasSubFields } from 'payload/shared'
 
-import { listableOf } from '../blocks/listing/registry'
+import { getListableRegistrations } from '../blocks/listing/registry'
 import { registerAfterPlugins } from '../registry'
 
 /**
- * Marks a relationship whose targets are every collection with an address: a link's `reference`, whatever field points a
- * visitor somewhere. Widened once every plugin has run, so a button or a
- * menu row can point at anything a module registered as listable with a
- * site path, not only at pages and posts.
+ * The `custom` marker of a relationship whose targets are every collection
+ * with a path, such as a link's `reference`. It is widened once every
+ * plugin has run, so a button or a menu row can point at anything a plugin
+ * registered as listable with a path of its own.
  */
 export const ADDRESSED = { addressed: true } as const
 
@@ -34,14 +34,14 @@ const walk = (
 }
 
 /**
- * Widen every addressed relationship to the listable collections that have
- * a site path of their own. A collection whose items borrow another's
- * address, read through a relationship (an album's photo, listed at its
- * album's page), is not a place a link goes.
+ * Widens every relationship marked `ADDRESSED` to the listable collections
+ * that have a path of their own. A collection whose items take another's
+ * path through a relationship (an album's photo, listed at its album's
+ * page) is left out.
  */
 const widenAddressed = (config: Config): void => {
   const known = new Set((config.collections ?? []).map(({ slug }) => slug))
-  const addressed = listableOf(config)
+  const addressed = getListableRegistrations(config)
     .filter(
       (entry) =>
         entry.href &&
@@ -61,6 +61,6 @@ const widenAddressed = (config: Config): void => {
   for (const block of config.blocks ?? []) walk(block.fields, visit)
 }
 
-/** Ask for the widening once every plugin has run. */
+/** Registers the widening of `ADDRESSED` relationships after the plugins. */
 export const widenAddressedAfterPlugins = (config: Config): void =>
   registerAfterPlugins(config, widenAddressed)

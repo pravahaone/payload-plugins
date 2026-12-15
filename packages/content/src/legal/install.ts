@@ -9,10 +9,15 @@ const reportLines = (check: LegalDocumentCheck): string[] => {
   const names = (gaps: { name: string }[]) =>
     gaps.map((gap) => gap.name).join(', ')
   return [
-    ...check.moved.map(
-      (moved) =>
-        `${name} states ${moved.name} as ${moved.stated}${moved.locales.length > 0 ? ` (${moved.locales.join(', ')})` : ''}; the configuration now ${moved.now === null ? 'has no such setting' : `says ${moved.now}`}${check.refreshed ? ', and a draft says so' : ''}.`,
-    ),
+    ...check.moved.map((moved) => {
+      const locales =
+        moved.locales.length > 0 ? ` (${moved.locales.join(', ')})` : ''
+      const configurationNow =
+        moved.now === null ? 'has no such setting' : `says ${moved.now}`
+      const draftNote = check.refreshed ? ', and a draft says so' : ''
+      const stated = `${name} states ${moved.name} as ${moved.stated}${locales}`
+      return `${stated}; the configuration now ${configurationNow}${draftNote}.`
+    }),
     ...(check.features.uncovered.length > 0
       ? [
           `${name} does not cover ${names(check.features.uncovered)}, switched on.`,

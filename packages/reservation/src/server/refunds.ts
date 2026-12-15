@@ -6,14 +6,14 @@ import type {
   RefundRegistration,
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
 import { withTransaction } from '@pravahaone/shared/payload'
 
 import { sendDisputeNotice } from '../email/dispute-notice'
-import { currencyOf } from '../options'
+import { getCurrency } from '../options'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Reservation, Registration } from '../types'
-import { staffToTell } from './staff-to-tell'
+import { getStaffRecipients } from './get-staff-recipients'
 
 type Booking = {
   id: number | string
@@ -55,7 +55,7 @@ const bookingsPaidBy = async (
         amount,
         collection,
         doc: String(booking.id),
-        label: `${noun} ${booking.publicId ?? booking.id} (${formatAmount(amount, currencyOf(booking.payment, req.payload), formattingLocale('en', siteCountryOf(req.payload)))} paid toward it)`,
+        label: `${noun} ${booking.publicId ?? booking.id} (${formatAmount(amount, getCurrency(booking.payment, req.payload), getFormattingLocale('en', getSiteCountry(req.payload)))} paid toward it)`,
       })
     }
   }
@@ -66,7 +66,7 @@ const bookingsPaidBy = async (
  * Returns a booking's guest as staff read it: the member's name, else the
  * hosted guest's.
  */
-const guestNameOf = (booking: Reservation | Registration): string => {
+const getGuestName = (booking: Reservation | Registration): string => {
   const member =
     typeof booking.customer === 'object' && booking.customer
       ? booking.customer
@@ -110,7 +110,7 @@ const tellStaffOfDispute = async ({
       overrideAccess: true,
       req,
     })) as Reservation | Registration
-    const guestName = guestNameOf(booking)
+    const guestName = getGuestName(booking)
     const held = isStay ? null : (booking as Registration).event
     const event = typeof held === 'object' ? held : null
     const location = isStay
@@ -122,7 +122,7 @@ const tellStaffOfDispute = async ({
     await sendDisputeNotice({
       booking: {
         collection: record.collection,
-        currency: currencyOf(booking.payment, payload),
+        currency: getCurrency(booking.payment, payload),
         id: booking.id,
         noun: isStay ? 'stay' : 'registration',
         paid: record.amount,
@@ -134,9 +134,9 @@ const tellStaffOfDispute = async ({
       dispute,
       inbox,
       payload,
-      recipients: await staffToTell({
+      recipients: await getStaffRecipients({
         about: isStay ? 'stays' : 'bookings',
-        locationId: idOf(location),
+        locationId: getId(location),
         req,
       }),
       req,

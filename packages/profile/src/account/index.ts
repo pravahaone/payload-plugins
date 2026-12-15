@@ -1,16 +1,16 @@
 export { validateUserInfo } from './email-claim'
-export { memberPolicy } from './member-policy'
+export { getMemberPolicy } from './get-member-policy'
 export { mergeUsers } from './merge-users'
 export type { PhoneRow } from './phones'
 export {
-  heldRecordFields,
-  profileRecordCounts,
+  getHeldRecordFields,
+  countProfileRecords,
   type ExportReader,
   type RecordField,
 } from './records-registry'
 export {
-  relatedPeople,
-  relatedPeopleOf,
+  getRelatedPeople,
+  getAccountRelatedPeople,
   type RelatedPerson,
-} from './related-people'
+} from './get-related-people'
 export type { UserEmailRow } from './user-emails'

@@ -38,11 +38,11 @@
     "report": {
       "heading": "¿Pagó por Zelle o con cheque?",
       "intro": "Díganos qué envió para que podamos encontrarlo. Aparecerá como pagado cuando nuestro banco lo reciba.",
-      "giftHeading": "¿Donó por Zelle o con cheque?",
-      "giftIntro": "Díganos qué envió para que podamos encontrarlo y enviarle su recibo. Se registra como donación cuando nuestro banco lo reciba.",
+      "donationHeading": "¿Donó por Zelle o con cheque?",
+      "donationIntro": "Díganos qué envió para que podamos encontrarlo y enviarle su recibo. Se registra como donación cuando nuestro banco lo reciba.",
       "method": "Cómo pagó",
       "amount": "Importe enviado",
-      "restIsGift": "Lo que exceda lo que debo es una donación",
+      "restIsDonation": "Lo que exceda lo que debo es una donación",
       "zelleNumber": "Número de transacción",
       "zelleNumberHint": "En la aplicación de su banco, en los detalles del pago: por ejemplo, once dígitos, o nueve o doce letras y dígitos.",
       "payerName": "Nombre en la cuenta de origen (opcional)",
@@ -62,9 +62,9 @@
       "withdraw": "Retirarlo",
       "withdrawing": "Retirando…",
       "withdrawn": "Retirado.",
-      "giftsOnTheWay": "Donaciones en camino",
-      "giftOnTheWay": "{amount} por {method}, informado el {date}: se registra cuando nuestro banco lo reciba.",
-      "giftNotFound": "{amount} por Zelle, número {reference}, nos lo indicó el {date}: nuestro banco no muestra ningún pago con ese número. Revíselo, retírelo y vuelva a indicárnoslo."
+      "donationsOnTheWay": "Donaciones en camino",
+      "donationOnTheWay": "{amount} por {method}, informado el {date}: se registra cuando nuestro banco lo reciba.",
+      "donationNotFound": "{amount} por Zelle, número {reference}, nos lo indicó el {date}: nuestro banco no muestra ningún pago con ese número. Revíselo, retírelo y vuelva a indicárnoslo."
     },
     "refusals": {
       "signInRequired": "Inicie sesión para informarnos de un pago.",

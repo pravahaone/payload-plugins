@@ -97,10 +97,8 @@
     "address": {
       "saved": "Saved address",
       "addNew": "Add a new address",
-      "firstName": "First name",
-      "lastName": "Last name",
-      "company": "Company (optional)",
-      "phone": "Phone (optional)",
+      "recipient": "Recipient",
+      "organization": "Organization (optional)",
       "saveToProfile": "Also save this address to my profile",
       "saving": "Saving…",
       "profileSaveFailed": "The address is saved for this order, but it could not be added to your profile.",

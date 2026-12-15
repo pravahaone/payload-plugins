@@ -2,7 +2,7 @@ import type { Endpoint } from 'payload'
 
 import {
   readJsonBody,
-  refuse,
+  createRefusalError,
   isSiteLocale,
   withTransaction,
 } from '@pravahaone/shared/payload'
@@ -11,7 +11,7 @@ import { clearSoftSuppression } from '../../lib/suppress'
 import { hashToken } from '../../lib/tokens'
 import { SUBSCRIBERS_SLUG } from '../../slugs'
 import type { Subscriber } from '../../types'
-import { findAccounts, stopsMail } from '../accounts'
+import { getSubscriberAccounts, isMailStopped } from '../accounts'
 import { flattenTag } from '../confirmation-request'
 
 /**
@@ -33,7 +33,7 @@ export const confirmSubscriptionEndpoint: Endpoint = {
     const token = typeof body.token === 'string' ? body.token : ''
 
     const invalid = () =>
-      refuse(
+      createRefusalError(
         400,
         'subscription.refusals.linkInvalid',
         'That confirmation link is no longer valid.',
@@ -65,7 +65,11 @@ export const confirmSubscriptionEndpoint: Endpoint = {
       // confirm, even by a link mailed before; `invalid()` explains nothing,
       // since whoever holds the link may not be the person the account is
       // about.
-      if ((await findAccounts(payload, [subscriber], req)).some(stopsMail)) {
+      if (
+        (await getSubscriberAccounts(payload, [subscriber], req)).some(
+          isMailStopped,
+        )
+      ) {
         throw invalid()
       }
 

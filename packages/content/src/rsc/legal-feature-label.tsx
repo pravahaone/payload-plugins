@@ -1,6 +1,6 @@
 import type { UIFieldServerProps } from 'payload'
 
-import { policyLabel } from '../legal/policy'
+import { getPolicyLabel } from '../legal/policy'
 import { tr } from '../translations/labels'
 
 /**
@@ -19,7 +19,7 @@ export const LegalFeatureLabel = ({
       {tr('content:legal.featureLabel')({ t: i18n.t })}
       <span style={{ marginInlineStart: '0.375rem' }}>
         {typeof feature === 'string' && feature
-          ? policyLabel(payload, 'features', feature, i18n)
+          ? getPolicyLabel(payload, 'features', feature, i18n)
           : '…'}
       </span>
     </span>

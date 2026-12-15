@@ -2,47 +2,51 @@ import { readFile } from 'node:fs/promises'
 
 import type { Payload, PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { donationOptions } from '../options'
+import { getDonationOptions } from '../options'
 import { LEGAL_ENTITIES_SLUG } from '../slugs'
 import type { LegalEntity, Location } from '../types.fallback'
-import { readLegalEntitiesByLocation, readLegalEntity } from './places'
+import { getLegalEntitiesByLocation, getLegalEntity } from './locations'
 
-/*
- * Who issues a receipt: with the location plugin, the
- * legal entity of the donation's location, by that plugin's rule; without
- * it, the site's `receipt.issuer`, the one entity there is.
+/**
+ * The id `receipt.issuer` goes by, in an annual letter's code and on the
+ * account page.
  */
-
-/** The id the site's own issuer goes by, on an annual letter's code and the account page. */
 const ISSUER_ID = 'issuer'
 
 const ownIssuer = (payload: Payload): LegalEntity | null => {
-  const issuer = donationOptions(payload).issuer
-  // Its signature is a file on disk, which `readSignature` reads.
+  const issuer = getDonationOptions(payload).issuer
+  // Its signature is a file on disk, which `getSignatureImage` reads.
   return issuer ? { ...issuer, id: ISSUER_ID, signature: null } : null
 }
 
 type Reading = { depth?: number; locale?: string; req?: PayloadRequest }
 
-/** The legal entity that issues the receipts of a location's donations; `null` where none is on file. */
-export const readIssuer = async (
+/**
+ * Returns the legal entity that issues the receipts of a location's
+ * donations: with the location plugin, the location's (by `getLegalEntity`);
+ * without it, `receipt.issuer`. `null` where none is on file.
+ */
+export const getIssuer = async (
   payload: Payload,
   location: unknown,
   reading: Reading = {},
 ): Promise<LegalEntity | null> =>
-  donationOptions(payload).places
-    ? readLegalEntity(payload, location, reading)
+  getDonationOptions(payload).places
+    ? getLegalEntity(payload, location, reading)
     : ownIssuer(payload)
 
-/** A legal entity by its id, as a donation or an annual letter names one; `null` for an id that names none. */
-export const readIssuerById = async (
+/**
+ * Returns a legal entity by its id, as a donation or an annual letter names
+ * one; `null` for an id that names none.
+ */
+export const getIssuerById = async (
   payload: Payload,
   id: number | string,
   { depth = 0, locale, req }: Reading = {},
 ): Promise<LegalEntity | null> => {
-  if (!donationOptions(payload).places) {
+  if (!getDonationOptions(payload).places) {
     return String(id) === ISSUER_ID ? ownIssuer(payload) : null
   }
   return (await payload
@@ -61,11 +65,11 @@ export const readIssuerById = async (
 }
 
 /**
- * Every issuer, the locations, and which issuer receives each location's
- * donations (`entityIdOf`, the main location's for `null`), for a caller
- * that sorts many donations by issuer.
+ * Returns every issuer, the locations, and which issuer receives each
+ * location's donations (`entityIdOf`, the main location's for `null`), for a
+ * caller that sorts many donations by issuer.
  */
-export const readIssuersByLocation = async (
+export const getIssuersByLocation = async (
   payload: Payload,
   req?: PayloadRequest,
 ): Promise<{
@@ -73,7 +77,7 @@ export const readIssuersByLocation = async (
   entityIdOf: (location: unknown) => null | string
   locations: Location[]
 }> => {
-  if (!donationOptions(payload).places) {
+  if (!getDonationOptions(payload).places) {
     const issuer = ownIssuer(payload)
     return {
       entities: issuer ? [issuer] : [],
@@ -82,7 +86,7 @@ export const readIssuersByLocation = async (
     }
   }
   const [{ entityIdOf, locations }, { docs }] = await Promise.all([
-    readLegalEntitiesByLocation(payload, req),
+    getLegalEntitiesByLocation(payload, req),
     payload.find({
       collection: LEGAL_ENTITIES_SLUG,
       // The signature is read alone, where a document is stamped.
@@ -103,15 +107,15 @@ export const readIssuersByLocation = async (
  * where there is none. Throws, for the caller to log, for an entity that is
  * gone, a signature no encryption key opens, or a file that cannot be read.
  */
-export const readSignature = async (
+export const getSignatureImage = async (
   payload: Payload,
   entity: LegalEntity | null,
 ): Promise<Buffer> => {
-  if (!donationOptions(payload).places) {
-    const file = entity && donationOptions(payload).issuer?.signature
+  if (!getDonationOptions(payload).places) {
+    const file = entity && getDonationOptions(payload).issuer?.signature
     return file ? readFile(file) : Buffer.alloc(0)
   }
-  const id = idOf(entity)
+  const id = getId(entity)
   if (!id) return Buffer.alloc(0)
   const { signature } = (await payload.findByID({
     collection: LEGAL_ENTITIES_SLUG,

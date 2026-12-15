@@ -1,23 +1,23 @@
 import { getCountryData } from 'lib-address/lite'
 
-import { addressRules } from './address-rules'
+import { getAddressRules } from './get-address-rules'
 
 /** What a map link or printed address reads of any `addressFields()` row. */
 export type PostalAddressRow = {
   appleMapsAuid?: null | string
-  city?: null | string
   country?: null | string
   dependentLocality?: null | string
   extendedAddress?: null | string
   googleMapsPlaceId?: null | string
   label?: null | string
   latitude?: null | number
+  locality?: null | string
   longitude?: null | number
   openStreetMapId?: null | string
   organization?: null | string
   postalCode?: null | string
   recipient?: null | string
-  state?: null | string
+  region?: null | string
   streetAddress?: null | string
 }
 
@@ -27,7 +27,7 @@ export type PostalAddressRow = {
  * locality, `%C` city, `%S` state, `%Z` postal code, `%n` new line); an
  * unknown country prints as most do.
  */
-const layoutOf = (country: null | string | undefined): string => {
+const getLayout = (country: null | string | undefined): string => {
   const data = country ? getCountryData(country.toUpperCase()) : undefined
   return data?.lfmt ?? '%A%n%C, %S %Z'
 }
@@ -41,10 +41,12 @@ const STATE_AS_STORED = new Set(['AU', 'BR', 'CA', 'HK', 'IT', 'US'])
 /** Returns the state as the post writes it: a listed key becomes its name. */
 const stateLine = (row: PostalAddressRow): null | string | undefined => {
   const country = row.country?.toUpperCase()
-  if (!row.state || !country || STATE_AS_STORED.has(country)) return row.state
+  if (!row.region || !country || STATE_AS_STORED.has(country)) {
+    return row.region
+  }
   return (
-    addressRules(country).subdivisions.find(({ key }) => key === row.state)
-      ?.name ?? row.state
+    getAddressRules(country).subdivisions.find(({ key }) => key === row.region)
+      ?.name ?? row.region
   )
 }
 
@@ -56,7 +58,7 @@ const stateLine = (row: PostalAddressRow): null | string | undefined => {
 const fillLine = (line: string, row: PostalAddressRow): string => {
   const values: Record<string, null | string | undefined> = {
     A: [row.streetAddress, row.extendedAddress].filter(Boolean).join(', '),
-    C: row.city,
+    C: row.locality,
     D: row.dependentLocality,
     N: row.recipient,
     O: row.organization,
@@ -86,8 +88,8 @@ const fillLine = (line: string, row: PostalAddressRow): string => {
  * the country's format has one. A recipient and an organization are printed
  * where the format puts them, above the street in most countries.
  */
-export function addressLines(row: PostalAddressRow): string[] {
-  return layoutOf(row.country)
+export function formatPostalAddressLines(row: PostalAddressRow): string[] {
+  return getLayout(row.country)
     .split('%n')
     .flatMap((line) =>
       line.trim() === '%A'
@@ -103,13 +105,17 @@ export function addressLines(row: PostalAddressRow): string[] {
  * search takes it.
  */
 export function formatAddressLine(row: PostalAddressRow): string {
-  return addressLines({ ...row, organization: null, recipient: null }).join(
-    ', ',
-  )
+  return formatPostalAddressLines({
+    ...row,
+    organization: null,
+    recipient: null,
+  }).join(', ')
 }
 
 /** Returns an Apple Maps link: by AUID where given, else an address search. */
-export function appleMapsUrl(address: PostalAddressRow): string | undefined {
+export function buildAppleMapsUrl(
+  address: PostalAddressRow,
+): string | undefined {
   if (address.appleMapsAuid) {
     return `https://maps.apple.com/place?auid=${encodeURIComponent(address.appleMapsAuid)}`
   }
@@ -126,7 +132,7 @@ export const OPEN_STREET_MAP_ID = /^(?:node|way|relation)\/[1-9]\d*$/
  * Returns an OpenStreetMap link: to the element when the row names one, else
  * a marker at the coordinates, else a search on the formatted address.
  */
-export function openStreetMapUrl(
+export function buildOpenStreetMapUrl(
   address: PostalAddressRow,
 ): string | undefined {
   const id = address.openStreetMapId?.trim()
@@ -148,7 +154,9 @@ export function openStreetMapUrl(
  * ID, when the row has one, disambiguates the search.
  * https://developers.google.com/maps/documentation/urls/get-started
  */
-export function googleMapsUrl(address: PostalAddressRow): string | undefined {
+export function buildGoogleMapsUrl(
+  address: PostalAddressRow,
+): string | undefined {
   const query = formatAddressLine(address) || address.label
   if (!query) return undefined
   const params = new URLSearchParams({ api: '1', query })

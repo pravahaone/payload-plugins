@@ -4,18 +4,18 @@ import { decodeJwt, jwtVerify } from 'jose'
 import sharp from 'sharp'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { reservationEmailMessages } from '../src/email/messages'
+import { getReservationEmailMessages } from '../src/email/messages'
 import { WALLETS } from '../src/lib/routes'
-import { applePass, applePassJson } from '../src/server/wallet/apple'
-import { walletBadge } from '../src/server/wallet/badges'
-import type { TicketPass } from '../src/server/wallet/content'
+import { buildApplePass, buildApplePassJson } from '../src/server/wallet/apple'
+import { getWalletBadge } from '../src/server/wallet/badges'
 import {
   GOOGLE_SAVE_URL,
-  googleClassSuffix,
-  googleSaveUrl,
+  computeGoogleClassSuffix,
+  buildGoogleSaveUrl,
 } from '../src/server/wallet/google'
+import type { TicketPass } from '../src/server/wallet/ticket-pass'
 import { APPLE_WWDR_G4 } from '../src/server/wallet/wwdr'
-import { testWalletOptions } from '../src/testing'
+import { createTestWalletOptions } from '../src/testing'
 import { verifyApplePass } from './verify-apple-pass'
 
 const code = 'RSV-93AF2C1B19FEDCBA-93AF2C1B19'
@@ -26,7 +26,7 @@ const pass: TicketPass = {
   event: { id: '42', title: 'Morning walk' },
   guests: 3,
   holder: 'Mira Rao',
-  labels: reservationEmailMessages('en').labels,
+  labels: getReservationEmailMessages('en').labels,
   locale: 'en',
   organization: 'Example Organization',
   scanUrl: `https://example.org/events/check-in/${code}`,
@@ -47,15 +47,15 @@ const pass: TicketPass = {
     },
   ],
   ticketUrl: `https://example.org/en/events/check-in/${code}?k=a-key`,
-  timeZone: 'Asia/Kolkata',
+  timezone: 'Asia/Kolkata',
   venue: { name: 'The main hall' },
 }
 
-let wallet: ReturnType<typeof testWalletOptions>
+let wallet: ReturnType<typeof createTestWalletOptions>
 let icon: Buffer
 
 beforeAll(async () => {
-  wallet = testWalletOptions()
+  wallet = createTestWalletOptions()
   icon = await sharp({
     create: { background: '#1b1d1f', channels: 4, height: 29, width: 29 },
   })
@@ -65,7 +65,7 @@ beforeAll(async () => {
 
 describe('the Apple pass', () => {
   it('is the classic event ticket, with the QR the desk scans', () => {
-    const json = applePassJson(pass, wallet.apple) as {
+    const json = buildApplePassJson(pass, wallet.apple) as {
       barcodes: { altText: string; format: string; message: string }[]
       eventTicket: Record<string, { key: string; value: string }[]>
       expirationDate: string
@@ -126,7 +126,7 @@ describe('the Apple pass', () => {
 
   it('is signed by the pass type’s certificate, with the intermediate it carries', () => {
     const files = unzipSync(
-      new Uint8Array(applePass(pass, wallet.apple, { 'icon.png': icon })),
+      new Uint8Array(buildApplePass(pass, wallet.apple, { 'icon.png': icon })),
     )
     expect(Object.keys(files).sort()).toEqual([
       'icon.png',
@@ -141,13 +141,15 @@ describe('the Apple pass', () => {
       'pass.json': new TextEncoder().encode('{"formatVersion":1}'),
     }
     expect(verifyApplePass(changed, wallet.apple.wwdr)).toBe(false)
-    expect(verifyApplePass(files, testWalletOptions().apple.wwdr)).toBe(false)
+    expect(verifyApplePass(files, createTestWalletOptions().apple.wwdr)).toBe(
+      false,
+    )
   })
 })
 
 describe('the Google save link', () => {
   it('carries the event as a class and the ticket as its object, signed by the service account', async () => {
-    const url = await googleSaveUrl(pass, wallet.google, {
+    const url = await buildGoogleSaveUrl(pass, wallet.google, {
       logoUrl: 'https://example.org/api/registrations/wallet/icon',
       origin: 'https://example.org',
       secret: 'a-payload-secret',
@@ -167,7 +169,7 @@ describe('the Google save link', () => {
     }
     const [eventClass] = eventTicketClasses
     const [ticket] = eventTicketObjects
-    const classId = `${wallet.google.issuerId}.${googleClassSuffix('a-payload-secret', '42', 'en')}`
+    const classId = `${wallet.google.issuerId}.${computeGoogleClassSuffix('a-payload-secret', '42', 'en')}`
     expect(eventClass).toMatchObject({
       dateTime: {
         end: '2027-10-05T08:00:00.000+05:30',
@@ -197,15 +199,19 @@ describe('the Google save link', () => {
   })
 
   it('names the event’s class by a key of its own, never by its id, one per language', () => {
-    const suffix = googleClassSuffix('a-payload-secret', '42', 'en')
+    const suffix = computeGoogleClassSuffix('a-payload-secret', '42', 'en')
     expect(suffix).toMatch(/^event-[0-9a-f]{24}$/)
     expect(suffix).not.toContain('42')
-    expect(googleClassSuffix('a-payload-secret', '42', 'hi')).not.toBe(suffix)
-    expect(googleClassSuffix('another-secret', '42', 'en')).not.toBe(suffix)
+    expect(computeGoogleClassSuffix('a-payload-secret', '42', 'hi')).not.toBe(
+      suffix,
+    )
+    expect(computeGoogleClassSuffix('another-secret', '42', 'en')).not.toBe(
+      suffix,
+    )
   })
 
   it('has no logo where the site is not public HTTPS', async () => {
-    const url = await googleSaveUrl(pass, wallet.google, {
+    const url = await buildGoogleSaveUrl(pass, wallet.google, {
       origin: 'http://localhost:3000',
       secret: 'a-payload-secret',
     })
@@ -216,22 +222,26 @@ describe('the Google save link', () => {
   })
 
   it('gives the event on the venue’s clock with its offset, and UTC’s with UTC', async () => {
-    const classOf = async (timeZone: string) => {
-      const url = await googleSaveUrl({ ...pass, timeZone }, wallet.google, {
-        origin: 'https://example.org',
-        secret: 'a-payload-secret',
-      })
+    const getClass = async (timezone: string) => {
+      const url = await buildGoogleSaveUrl(
+        { ...pass, timezone },
+        wallet.google,
+        {
+          origin: 'https://example.org',
+          secret: 'a-payload-secret',
+        },
+      )
       return (
         decodeJwt(url.slice(GOOGLE_SAVE_URL.length)) as {
           payload: { eventTicketClasses: { dateTime: unknown }[] }
         }
       ).payload.eventTicketClasses[0]!.dateTime
     }
-    expect(await classOf('America/Chicago')).toEqual({
+    expect(await getClass('America/Chicago')).toEqual({
       end: '2027-10-04T21:30:00.000-05:00',
       start: '2027-10-03T19:30:00.000-05:00',
     })
-    expect(await classOf('UTC')).toEqual({
+    expect(await getClass('UTC')).toEqual({
       end: '2027-10-05T02:30:00.000+00:00',
       start: '2027-10-04T00:30:00.000+00:00',
     })
@@ -240,19 +250,19 @@ describe('the Google save link', () => {
 
 describe('the wallets’ own badges', () => {
   it('are each maker’s art in the reader’s language where the pack draws it, else English', () => {
-    const english = walletBadge('apple', 'en')
-    expect(walletBadge('apple', 'hi').svg).not.toBe(english.svg)
-    expect(walletBadge('apple', 'ta').svg).toBe(english.svg)
-    expect(walletBadge('apple', 'bn').svg).toBe(english.svg)
-    expect(walletBadge('google', 'bn').svg).not.toBe(
-      walletBadge('google', 'en').svg,
+    const english = getWalletBadge('apple', 'en')
+    expect(getWalletBadge('apple', 'hi').svg).not.toBe(english.svg)
+    expect(getWalletBadge('apple', 'ta').svg).toBe(english.svg)
+    expect(getWalletBadge('apple', 'bn').svg).toBe(english.svg)
+    expect(getWalletBadge('google', 'bn').svg).not.toBe(
+      getWalletBadge('google', 'en').svg,
     )
-    expect(walletBadge('google', 'te').svg).toBe(
-      walletBadge('google', 'en').svg,
+    expect(getWalletBadge('google', 'te').svg).toBe(
+      getWalletBadge('google', 'en').svg,
     )
     for (const which of WALLETS) {
       for (const locale of ['bn', 'en', 'es', 'fr', 'hi', 'ta', 'te']) {
-        const badge = walletBadge(which, locale)
+        const badge = getWalletBadge(which, locale)
         expect(badge.svg.startsWith('<svg')).toBe(true)
         expect(badge.svg).not.toMatch(/<script|<foreignObject|href="http/i)
         expect(badge.width).toBeGreaterThan(badge.height)
@@ -280,7 +290,7 @@ describe('Apple’s WWDR intermediate the module ships', () => {
   it('is what a pass signed with no intermediate of the app’s carries', () => {
     const files = unzipSync(
       new Uint8Array(
-        applePass(
+        buildApplePass(
           pass,
           { ...wallet.apple, wwdr: undefined },
           { 'icon.png': icon },

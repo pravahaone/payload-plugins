@@ -1,7 +1,7 @@
 import type { CollectionSlug, Field, GroupField } from 'payload'
 import { deepMergeWithSourceArrays } from 'payload/shared'
 
-import { CONTENT_SLUGS, linkTargetsOf } from '../slugs'
+import { CONTENT_SLUGS, getLinkTargets } from '../slugs'
 import { tr } from '../translations/labels'
 import { ADDRESSED } from './addressed'
 
@@ -18,7 +18,7 @@ import { ADDRESSED } from './addressed'
  */
 export const optionalLink = (
   overrides: Partial<GroupField> = {},
-  relationTo: CollectionSlug[] = linkTargetsOf(CONTENT_SLUGS),
+  relationTo: CollectionSlug[] = getLinkTargets(CONTENT_SLUGS),
 ): Field => {
   const result: GroupField = {
     name: 'link',

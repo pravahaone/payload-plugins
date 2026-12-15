@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 
-import { contentOptions } from '../options'
+import { getContentOptions } from '../options'
 
 type Props = {
   /** The collection the document is in, by the slug it answers to. */
@@ -27,7 +27,7 @@ export const generatePreviewPath = ({
     slug: slug ?? address.split('/').pop() ?? '',
     collection,
     path: locale ? `/${locale}${address}` : address,
-    previewSecret: contentOptions(req.payload.config).preview.secret,
+    previewSecret: getContentOptions(req.payload.config).preview.secret,
   })
 
   const url = `/next/preview?${encodedParams.toString()}`

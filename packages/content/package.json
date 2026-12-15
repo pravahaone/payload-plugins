@@ -40,7 +40,7 @@
     "./preview": "./src/lib/preview-path.ts",
     "./records": "./src/records/index.ts",
     "./registration": "./src/registration.ts",
-    "./roles": "./src/roles.ts",
+    "./roles": "./src/permissions.ts",
     "./search": "./src/search/index.ts",
     "./server": "./src/server/index.ts",
     "./server/listing": "./src/server/listing.ts",
@@ -114,9 +114,9 @@
         "default": "./dist/lib/preview-path.js"
       },
       "./roles": {
-        "types": "./dist/roles.d.ts",
-        "import": "./dist/roles.js",
-        "default": "./dist/roles.js"
+        "types": "./dist/permissions.d.ts",
+        "import": "./dist/permissions.js",
+        "default": "./dist/permissions.js"
       },
       "./search": {
         "types": "./dist/search/index.d.ts",

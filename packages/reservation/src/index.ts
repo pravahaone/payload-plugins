@@ -3,8 +3,8 @@ export { RESERVATION_PATHS } from './lib/routes'
 export type { ReservationOptions } from './options'
 export { RESERVATIONS_SLUG } from './slugs'
 export {
-  reservationGendersOf,
-  reservationOptions,
+  getReservationGenderOptions,
+  getReservationOptions,
   type AppleWalletOptions,
   type BookablePerson,
   type Permission,

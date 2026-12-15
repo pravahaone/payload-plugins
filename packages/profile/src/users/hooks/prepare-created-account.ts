@@ -1,8 +1,8 @@
 import type { CollectionBeforeValidateHook } from 'payload'
 
-import { refuse } from '@pravahaone/shared/payload'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
-import { findClaimOwner } from '../../account/email-claim'
+import { getClaimOwner } from '../../account/email-claim'
 import { normalizeEmail } from '../../account/user-emails'
 import type { User } from '../../types'
 
@@ -25,8 +25,8 @@ export const prepareCreatedAccount: CollectionBeforeValidateHook<
   const email = normalizeEmail(data.email)
   data.email = email
 
-  if (email && (await findClaimOwner(email, req.payload))) {
-    throw refuse(
+  if (email && (await getClaimOwner(email, req.payload))) {
+    throw createRefusalError(
       409,
       'profile.refusals.addressHeld',
       'An account already holds that email address. Find that account; do not create another for the same person.',

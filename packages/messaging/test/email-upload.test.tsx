@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { EmailUpload, emailTheme, renderEmail } from '../src/email'
+import { EmailUpload, resolveEmailTheme, renderEmail } from '../src/email'
 
 const site = { locale: 'en', name: 'Site', url: 'https://example.com' }
-const theme = emailTheme()
+const theme = resolveEmailTheme()
 
 const image = {
   alt: 'Upload alt',

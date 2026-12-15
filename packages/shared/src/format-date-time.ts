@@ -23,13 +23,15 @@ const TIME_PARTS: Record<Style, Intl.DateTimeFormatOptions> = {
 }
 
 /**
- * The options as their parts, in the zone, with the zone's short name
- * beside any time: "7:00 PM CDT", or "GMT+5:30" where the zone has no
- * abbreviation. `Intl` refuses a zone name beside a
- * style, hence the parts. A day alone names no zone: it is the day it says.
- * Typed as the options given, which next-intl's narrower type then takes.
+ * Returns the options as their parts, in the zone, with the zone's short
+ * name beside any time: "7:00 PM CDT", or "GMT+5:30" where the zone has no
+ * abbreviation. `Intl` refuses a zone name beside a style, hence the parts.
+ * A day alone names no zone: it is the day it says. Typed as the options
+ * given, which next-intl's narrower type then takes.
  */
-export const zoneOptions = <Options extends Intl.DateTimeFormatOptions>(
+export const buildDateTimeFormatOptions = <
+  Options extends Intl.DateTimeFormatOptions,
+>(
   { dateStyle, timeStyle, ...parts }: Options,
   timeZone: string,
 ): Options => {
@@ -45,11 +47,11 @@ export const zoneOptions = <Options extends Intl.DateTimeFormatOptions>(
 }
 
 /**
- * A moment in the reader's language on a zone's clock, the zone named
- * beside any time: a place's zone for what happens there, the
- * site's for what has no place, the reader's for their own acts, so the
- * time reads the same wherever the page or the message was made. The zone
- * is always given: the renderer's own is no one's in particular.
+ * Formats a moment in `locale` on the clock of `timeZone`, the zone named
+ * beside any time. The caller picks the zone: a place's for what happens
+ * there, the app's for what has no place, the reader's for their own acts.
+ * The zone is required, so the time reads the same wherever the page or the
+ * message was made.
  */
 export const formatDateTime = (
   iso: string,
@@ -57,9 +59,10 @@ export const formatDateTime = (
   timeZone: string,
   options: Intl.DateTimeFormatOptions = DATE_AND_TIME,
 ): string =>
-  new Intl.DateTimeFormat(locale, zoneOptions(options, timeZone)).format(
-    new Date(iso),
-  )
+  new Intl.DateTimeFormat(
+    locale,
+    buildDateTimeFormatOptions(options, timeZone),
+  ).format(new Date(iso))
 
 /**
  * Formats a span as `formatDateTime` formats a moment, its shared parts and
@@ -72,7 +75,7 @@ export const formatDateTimeRange = (
   timeZone: string,
   options: Intl.DateTimeFormatOptions = DATE_AND_TIME,
 ): string =>
-  new Intl.DateTimeFormat(locale, zoneOptions(options, timeZone)).formatRange(
-    new Date(startIso),
-    new Date(endIso),
-  )
+  new Intl.DateTimeFormat(
+    locale,
+    buildDateTimeFormatOptions(options, timeZone),
+  ).formatRange(new Date(startIso), new Date(endIso))

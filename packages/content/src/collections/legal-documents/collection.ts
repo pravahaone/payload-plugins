@@ -20,14 +20,14 @@ import {
   canUpdateLegalDocuments,
   canManageLegalDocuments,
   hasAnyPermission,
-  legalOrPublished,
-  publishGated,
+  canReadLegalDocuments,
+  createPublishingAccess,
 } from '../../access'
-import { fillLegalValues, policyCheckEndpoint } from '../../legal/endpoints'
 import { FEATURE_OPTIONS } from '../../legal/features'
-import { finishedToPublish } from '../../legal/finished'
-import { contentOptions } from '../../options'
-import type { ContentSlugs } from '../../slugs'
+import { setLegalValues, policyCheckEndpoint } from '../../legal/policy-check'
+import { validateLegalBody } from '../../legal/validate-legal-body'
+import { getContentOptions } from '../../options'
+import type { ContentSlugMap } from '../../slugs'
 import { everyLanguage, tr } from '../../translations/labels'
 import { legalFeatureBlock } from './legal-feature'
 import { legalPlaceholderBlock } from './legal-placeholder'
@@ -42,7 +42,7 @@ const revalidateLegalDocument = revalidateAddressed<{
   slug?: null | string
 }>({
   pathOf: (doc) => (doc.slug ? `/legal/${doc.slug}` : undefined),
-  revalidate: (req) => contentOptions(req.payload).revalidate,
+  revalidate: (req) => getContentOptions(req.payload).revalidate,
   tags: ['legal-documents'],
 })
 
@@ -61,7 +61,7 @@ export const LEGAL_DOCUMENT_TYPES = [
  * Validates one document per reserved type, which code finds by type;
  * `other` repeats, so the field is not `unique`.
  */
-const uniqueReservedType: SelectFieldSingleValidation = async (
+const validateReservedType: SelectFieldSingleValidation = async (
   value,
   { collectionSlug, id, req },
 ) => {
@@ -92,7 +92,7 @@ const uniqueReservedType: SelectFieldSingleValidation = async (
  * `/${locale}/legal/${slug}`; a bad one is refused at save, never cleaned
  * on read.
  */
-const slugIsASegment: TextFieldSingleValidation = (value, { req }) => {
+const validateSlugSegment: TextFieldSingleValidation = (value, { req }) => {
   if (!value) return req.t('content:legal.slugRequired' as never)
 
   if (value !== value.trim()) {
@@ -136,15 +136,17 @@ const policyCheckField: Field = {
  * (`legalFeature`), the values filled at each save, and the check in the
  * sidebar, which `disabled` hides and leaves without its endpoint.
  */
-export const legalDocuments = (
-  slugs: ContentSlugs,
+export const createLegalDocumentsCollection = (
+  slugs: ContentSlugMap,
   {
     disabled = false,
     policy = false,
   }: { disabled?: boolean; policy?: boolean } = {},
 ): CollectionConfig => {
   const featureOptions: OptionObject[] = []
-  const { create, delete: remove } = publishGated(canManageLegalDocuments)
+  const { create, delete: remove } = createPublishingAccess(
+    canManageLegalDocuments,
+  )
   return {
     slug: slugs.legalDocuments,
     access: {
@@ -153,11 +155,11 @@ export const legalDocuments = (
       // removing a published one, is `publishContent`'s.
       create,
       delete: remove,
-      read: legalOrPublished,
+      read: canReadLegalDocuments,
       // Old published versions keep text since replaced.
       readVersions: ({ req }) =>
         hasAnyPermission(req, 'updateLegalDocuments', 'manageLegalDocuments'),
-      update: publishGated(canUpdateLegalDocuments).update,
+      update: createPublishingAccess(canUpdateLegalDocuments).update,
     },
     admin: {
       defaultColumns: ['title', 'type', 'version', 'effectiveDate'],
@@ -178,7 +180,7 @@ export const legalDocuments = (
         options: [...LEGAL_DOCUMENT_TYPES],
         required: true,
         index: true,
-        validate: uniqueReservedType,
+        validate: validateReservedType,
         admin: {
           description: tr('content:legal.kindDescription'),
         },
@@ -191,7 +193,7 @@ export const legalDocuments = (
         index: true,
         // Shared across locales and typed by hand, never derived from the
         // title: app store listings and print quote these URLs.
-        validate: slugIsASegment,
+        validate: validateSlugSegment,
         admin: {
           // Its example holds no slash, so nobody pastes a path.
           description: tr('content:legal.slugDescription'),
@@ -233,7 +235,7 @@ export const legalDocuments = (
         type: 'richText',
         required: true,
         localized: true,
-        validate: finishedToPublish,
+        validate: validateLegalBody,
         // Lists, the values the text states inline, the feature tags, and
         // the placeholder a starting text opens with.
         editor: lexicalEditor({
@@ -262,7 +264,7 @@ export const legalDocuments = (
       afterChange: [revalidateLegalDocument.afterChange],
       afterDelete: [revalidateLegalDocument.afterDelete],
       beforeChange: [
-        ...(policy ? [fillLegalValues] : []),
+        ...(policy ? [setLegalValues] : []),
         revalidateLegalDocument.beforeChange,
       ],
     },

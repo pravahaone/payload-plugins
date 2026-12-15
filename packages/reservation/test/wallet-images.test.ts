@@ -4,20 +4,25 @@ import {
   walletBadgeEndpoint,
   walletIconEndpoint,
 } from '../src/endpoints/ticket-wallet'
-import { badgePng, walletIcon } from '../src/server/wallet/art'
+import {
+  renderBadgePng,
+  renderWalletIcon,
+} from '../src/server/wallet/wallet-images'
 
-vi.mock('../src/server/wallet/art', () => ({
-  applePassImages: vi.fn(),
-  badgePng: vi.fn(),
+vi.mock('../src/server/wallet/wallet-images', () => ({
+  renderApplePassImages: vi.fn(),
+  renderBadgePng: vi.fn(),
   GOOGLE_LOGO_PIXELS: 660,
-  walletIcon: vi.fn(),
+  renderWalletIcon: vi.fn(),
 }))
 vi.mock('@pravahaone/payload-messaging/server', () => ({
-  siteEmailContext: async () => ({ theme: { colors: { ink: '#123456' } } }),
+  buildSiteEmailContext: async () => ({
+    theme: { colors: { ink: '#123456' } },
+  }),
 }))
 vi.mock('../src/options', async (original) => ({
   ...(await original<typeof import('../src/options')>()),
-  reservationOptions: () => ({ wallet: { google: {} } }),
+  getReservationOptions: () => ({ wallet: { google: {} } }),
 }))
 
 const ask = (
@@ -32,28 +37,28 @@ const ask = (
 
 describe('the wallet images', () => {
   beforeEach(() => {
-    vi.mocked(badgePng).mockReset()
-    vi.mocked(walletIcon).mockReset()
+    vi.mocked(renderBadgePng).mockReset()
+    vi.mocked(renderWalletIcon).mockReset()
   })
 
   it('draw the icon once per process, and let a shared cache keep it', async () => {
-    vi.mocked(walletIcon).mockResolvedValue(Buffer.from('icon'))
+    vi.mocked(renderWalletIcon).mockResolvedValue(Buffer.from('icon'))
     const [first] = [
       await ask(walletIconEndpoint),
       await ask(walletIconEndpoint),
     ]
-    expect(walletIcon).toHaveBeenCalledOnce()
+    expect(renderWalletIcon).toHaveBeenCalledOnce()
     expect(first!.headers.get('Cache-Control')).toContain('s-maxage=86400')
   })
 
   it('draw a badge once per badge, and again after a drawing that failed', async () => {
-    vi.mocked(badgePng)
+    vi.mocked(renderBadgePng)
       .mockRejectedValueOnce(new Error('no fonts'))
       .mockResolvedValue(Buffer.from('badge'))
     const badge = { query: 'format=png&locale=en', wallet: 'google' }
     await expect(ask(walletBadgeEndpoint, badge)).rejects.toThrow('no fonts')
     await ask(walletBadgeEndpoint, badge)
     await ask(walletBadgeEndpoint, badge)
-    expect(badgePng).toHaveBeenCalledTimes(2)
+    expect(renderBadgePng).toHaveBeenCalledTimes(2)
   })
 })

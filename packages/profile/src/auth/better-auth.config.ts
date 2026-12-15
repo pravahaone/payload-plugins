@@ -17,49 +17,53 @@ import type {} from 'zod/v4/core'
 import type { BasePayload } from 'payload'
 
 import {
-  messagingOptions,
+  getMessagingOptions,
   sendSms,
-  smsConfigured,
+  isSmsConfigured,
 } from '@pravahaone/payload-messaging/server'
 
-import { resetMailKind } from '../account/email-change-revert'
+import { getResetMailKind } from '../account/email-change-revert'
 import { validateUserInfo } from '../account/email-claim'
-import { normalizePhoneNumber, textsReach } from '../account/phones'
+import { normalizePhoneNumber, canTextNumber } from '../account/phones'
 import {
-  emailLocaleFor,
-  preferredLocaleOf,
-  preferredLocaleOfPhone,
-} from '../email/context'
+  resolveEmailLocale,
+  getPreferredLocaleByEmail,
+  getPreferredLocaleByPhone,
+} from '../email/email-locale'
 import { USER_ADDITIONAL_FIELDS } from '../lib/additional-fields'
 import { MIN_PASSWORD_LENGTH } from '../lib/password-rules'
 import {
-  profileOptions,
+  getProfileOptions,
   resolveProfileOptions,
   type ProfileOptionsSource,
   type ResolvedProfileOptions,
 } from '../options'
-import { smsBody } from '../sms/messages'
+import { buildSmsBody } from '../sms/build-sms-body'
 import {
   countTextToday,
-  giveTextBack,
+  restoreTextCount,
 } from '../users/endpoints/request-phone-verification'
-import { afterAnswer, codeMailKind, sendAuthMessage } from './auth-mail'
+import {
+  runTaskAfterResponse,
+  getCodeMailKind,
+  sendAuthMessage,
+} from './auth-mail'
+import type { TermsVersionSource } from './build-terms-acceptance'
 import { authDatabaseHooks, type AuthDeps } from './database-hooks'
 import { enrollmentGuardPlugin } from './enrollment-guard'
-import { errorLanguagePlugin } from './error-language'
-import { cookieSeconds } from './lifetimes'
-import { refuseMagicLinkForUnknownAddress } from './magic-link-guard'
+import { getCookieLifetimeSeconds } from './lifetimes'
+import { assertTermsAccepted } from './magic-link-guard'
 import { mapAppleProfileToUser } from './map-apple-profile-to-user'
 import { mapGoogleProfileToUser } from './map-google-profile-to-user'
 import { newDeviceNoticePlugin } from './new-device-notice'
 import { passwordHasher, passwordPolicyPlugin } from './password-policy'
 import { RECENT_SIGN_IN_SECONDS, recentSignInPlugin } from './recent-sign-in'
+import { errorLanguagePlugin } from './resolve-error-language'
 import {
-  markCodeNotSent,
+  setCodeNotSentFlag,
   secondStepOnPlugin,
   secondStepPlugin,
 } from './second-step'
-import type { TermsVersionSource } from './terms-acceptance'
 import {
   forgetTrustedBrowsers,
   twoFactorChangesPlugin,
@@ -72,7 +76,7 @@ import { whichAddressPlugin } from './which-address'
  * Returns the language a user record names, which Better Auth passes because
  * `USER_ADDITIONAL_FIELDS` declares it.
  */
-const preferredOf = (user: object): null | string | undefined =>
+const getPreferredLocale = (user: object): null | string | undefined =>
   (user as { preferredLocale?: null | string }).preferredLocale
 
 /**
@@ -99,7 +103,7 @@ export const getSocialProviderDisableSignUp = () =>
 export const getConfiguredSocialProviders = (
   source: ProfileOptionsSource,
 ): Array<'apple' | 'google'> => {
-  const { apple, google } = profileOptions(source).social
+  const { apple, google } = getProfileOptions(source).social
   return [
     ...(google ? (['google'] as const) : []),
     ...(apple ? (['apple'] as const) : []),
@@ -139,9 +143,9 @@ const buildSocialProviders = ({ getPayload, options }: AuthDeps) => {
 }
 
 /**
- * The plugins every site registers. Magic link and email OTP pass no
- * second-factor challenge, so an account with a passkey or an app gets no
- * session from them (`refuseSingleFactorSignIn`); for any other, whoever
+ * Returns the Better Auth plugins every app registers. Magic link and email OTP
+ * pass no second-factor challenge, so an account with a passkey or an app gets
+ * no session from them (`assertNoSingleFactorSignIn`); for any other, whoever
  * holds the mailbox holds the account.
  */
 const alwaysOnPlugins = (deps: AuthDeps) => [
@@ -158,7 +162,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     // A member without a password enrolls too; `enrollmentGuardPlugin` holds
     // the precondition, and one with a password still gives it.
     allowPasswordless: true,
-    trustDeviceMaxAge: cookieSeconds('trustedDevice'),
+    trustDeviceMaxAge: getCookieLifetimeSeconds('trustedDevice'),
     otpOptions: {
       // Stored as its hash, as Better Auth's links and emailed codes are. The
       // phone plugin's codes are not (it cannot hash them), and backup codes
@@ -182,17 +186,19 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
           phoneNumberVerified &&
           typeof phoneNumber === 'string' &&
           phoneNumber &&
-          textsReach(phoneNumber, payload) &&
-          smsConfigured(payload) &&
+          canTextNumber(phoneNumber, payload) &&
+          isSmsConfigured(payload) &&
           (await countTextToday(payload, user.id))
         ) {
           try {
             await sendSms(payload, {
-              body: smsBody(
-                emailLocaleFor(payload, { preferred: preferredOf(user) }),
+              body: buildSmsBody(
+                resolveEmailLocale(payload, {
+                  preferred: getPreferredLocale(user),
+                }),
                 'secondFactorCode',
                 { code: otp },
-                messagingOptions(payload).messages,
+                getMessagingOptions(payload).messages,
               ),
               to: phoneNumber,
             })
@@ -203,7 +209,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
               msg: 'profile: a second-step code could not be texted, so it goes by email',
               userId: user.id,
             })
-            await giveTextBack(payload, user.id).catch(
+            await restoreTextCount(payload, user.id).catch(
               (giveBackError: unknown) => {
                 payload.logger.error({
                   err: giveBackError,
@@ -219,7 +225,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
             code: otp,
             email: user.email,
             kind: 'secondFactorCode',
-            preferred: preferredOf(user),
+            preferred: getPreferredLocale(user),
           })
         } catch (error) {
           payload.logger.error({
@@ -227,7 +233,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
             msg: 'profile: a second-step code could not be emailed',
             userId: user.id,
           })
-          markCodeNotSent(ctx)
+          setCodeNotSentFlag(ctx)
         }
       },
     },
@@ -249,13 +255,13 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     sendOTP: async ({ code, phoneNumber: to }) => {
       const payload = deps.getPayload()
       await sendSms(payload, {
-        body: smsBody(
-          emailLocaleFor(payload, {
-            preferred: await preferredLocaleOfPhone(payload, to),
+        body: buildSmsBody(
+          resolveEmailLocale(payload, {
+            preferred: await getPreferredLocaleByPhone(payload, to),
           }),
           'verifyPhone',
           { code },
-          messagingOptions(payload).messages,
+          getMessagingOptions(payload).messages,
         ),
         to,
       })
@@ -264,16 +270,16 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
 
   // Signs up an unknown address only when the request carries the terms
   // checkbox, through the captcha, and answers it as a known one
-  // (`refuseMagicLinkForUnknownAddress`).
+  // (`assertTermsAccepted`).
   magicLink({
     storeToken: 'hashed',
     sendMagicLink: async ({ email, url }) => {
       const payload = deps.getPayload()
-      await afterAnswer(payload, async () =>
+      await runTaskAfterResponse(payload, async () =>
         sendAuthMessage(payload, {
           email,
           kind: 'magicLink',
-          preferred: await preferredLocaleOf(payload, email),
+          preferred: await getPreferredLocaleByEmail(payload, email),
           url,
         }),
       )
@@ -287,19 +293,19 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     storeOTP: 'hashed',
     async sendVerificationOTP({ email, otp, type }) {
       const payload = deps.getPayload()
-      await afterAnswer(payload, async () =>
+      await runTaskAfterResponse(payload, async () =>
         sendAuthMessage(payload, {
           code: otp,
           email,
-          kind: codeMailKind(type),
-          preferred: await preferredLocaleOf(payload, email),
+          kind: getCodeMailKind(type),
+          preferred: await getPreferredLocaleByEmail(payload, email),
         }),
       )
     },
   }),
 
   // A cookie the sign-in screens read.
-  lastLoginMethod({ maxAge: cookieSeconds('lastSignInMethod') }),
+  lastLoginMethod({ maxAge: getCookieLifetimeSeconds('lastSignInMethod') }),
 
   // After `twoFactor`, so it sees a sign-in only once its code is given.
   newDeviceNoticePlugin({ getPayload: deps.getPayload }),
@@ -395,11 +401,11 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
       // Signing up with an address that has an account answers as a new
       // signup would, and mails the owner instead.
       onExistingUserSignUp: async ({ user }) => {
-        await afterAnswer(getPayload(), () =>
+        await runTaskAfterResponse(getPayload(), () =>
           sendAuthMessage(getPayload(), {
             email: user.email,
             kind: 'existingAccount',
-            preferred: preferredOf(user),
+            preferred: getPreferredLocale(user),
           }),
         )
       },
@@ -412,11 +418,11 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
       },
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ url, user }) => {
-        await afterAnswer(getPayload(), () =>
+        await runTaskAfterResponse(getPayload(), () =>
           sendAuthMessage(getPayload(), {
             email: user.email,
-            kind: resetMailKind(String(user.id)),
-            preferred: preferredOf(user),
+            kind: getResetMailKind(String(user.id)),
+            preferred: getPreferredLocale(user),
             url,
           }),
         )
@@ -427,12 +433,12 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
       autoSignInAfterVerification: true,
       sendOnSignUp: true,
       sendVerificationEmail: (data) =>
-        afterAnswer(getPayload(), () =>
+        runTaskAfterResponse(getPayload(), () =>
           sendVerificationMail(getPayload(), data),
         ),
     },
 
-    hooks: { before: refuseMagicLinkForUnknownAddress(getPayload) },
+    hooks: { before: assertTermsAccepted(getPayload) },
 
     ...(baseURL ? { onAPIError: { errorURL: `${baseURL}/auth/error` } } : {}),
 
@@ -476,7 +482,7 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
     // Renewed once a day while it is used, Better Auth's own rhythm. A
     // change to how the account is reached needs a sign-in this recent.
     session: {
-      expiresIn: cookieSeconds('session'),
+      expiresIn: getCookieLifetimeSeconds('session'),
       freshAge: RECENT_SIGN_IN_SECONDS,
     },
 
@@ -517,12 +523,12 @@ export const createAuth = (
     ...createBetterAuthOptions({
       currentTermsVersion,
       getPayload: () => payload,
-      options: profileOptions(payload),
+      options: getProfileOptions(payload),
     }),
-    // What an authenticator app and a passkey prompt call the site: the
-    // name the site fixes for its messages, else the server's host.
+    // What an authenticator app and a passkey prompt call the app: the
+    // messaging plugin's `site.name`, else the server's host.
     appName:
-      messagingOptions(payload).site.name ??
+      getMessagingOptions(payload).site.name ??
       (payload.config.serverURL
         ? new URL(payload.config.serverURL).host
         : undefined),
@@ -530,12 +536,12 @@ export const createAuth = (
   })
 
 /**
- * The options before Payload exists: for deriving the schema of the
+ * Returns the options before Payload exists: for deriving the schema of the
  * collections the adapter generates, for the admin views, and for tests that
  * read static settings such as rate limits. No callback in them can run. Built
  * from the plugin's resolved options where it has them, the defaults otherwise.
  */
-export const betterAuthSchemaOptions = (
+export const buildBetterAuthSchemaOptions = (
   options: ResolvedProfileOptions = resolveProfileOptions(),
 ) =>
   createBetterAuthOptions({

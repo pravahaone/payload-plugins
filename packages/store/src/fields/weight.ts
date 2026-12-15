@@ -1,7 +1,7 @@
 import type { NumberField } from 'payload'
 
 import type { WeightUnit } from '../options'
-import { trWith, weightUnitKey } from '../translations/labels'
+import { translateWithValues, getWeightUnitKey } from '../translations/labels'
 
 /**
  * How much an item weighs, in the store's unit, which is what prices its
@@ -28,11 +28,11 @@ export const weightField = ({
   min: 0,
   required,
   admin: {
-    description: trWith(
+    description: translateWithValues(
       overrides
         ? 'store:weight.overridesDescription'
         : 'store:weight.description',
-      { unit: weightUnitKey(unit) },
+      { unit: getWeightUnitKey(unit) },
     ),
   },
 })

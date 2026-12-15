@@ -1,4 +1,7 @@
-import { chargeStepOf, stripeMinimumOf } from '@pravahaone/payload-payment/lib'
+import {
+  getChargeStep,
+  getStripeMinimum,
+} from '@pravahaone/payload-payment/lib'
 
 export const PRICING_MODES = [
   { label: 'Free', value: 'free' },
@@ -8,8 +11,9 @@ export const PRICING_MODES = [
     value: 'sliding',
   },
   {
-    label: 'Donation: a suggested amount, zero allowed unless a minimum is set',
-    value: 'donation',
+    label:
+      'Suggested amount: the guest chooses, zero allowed unless a minimum is set',
+    value: 'suggested',
   },
 ] as const
 
@@ -58,8 +62,8 @@ export type Settlement = (typeof SETTLEMENTS)[number]['value']
 export type Pricing = {
   amount?: null | number
   currency?: null | string
-  /** Whether the booking may add a gift beside the price, paid with it. */
-  invitesGift?: boolean | null
+  /** Whether the booking may add a donation to the price, paid with it. */
+  invitesDonation?: boolean | null
   maximum?: null | number
   minimum?: null | number
   mode?: 'inherit' | null | PricingMode
@@ -70,11 +74,11 @@ export type Pricing = {
 }
 
 /**
- * Whether a booking under this price waits for a person's word or its
- * payment before it holds a place: the price asks
- * for it, the booking is settled on arrival, and something is still owing.
+ * Returns whether a booking under this price waits for staff to vouch for it,
+ * or for its payment, before it holds a place: the price asks for that, the
+ * booking is paid on arrival, and something is still owed.
  */
-export const awaitsVouch = (
+export const isAwaitingVouch = (
   pricing: null | Pick<Pricing, 'requiresStaffConfirmation'> | undefined,
   payment:
     | null
@@ -90,7 +94,7 @@ export const awaitsVouch = (
   (payment.amountAgreed ?? 0) > (payment.amountPaid ?? 0)
 
 /** Returns how many times the unit amount applies. */
-export const unitMultiplier = (
+export const getUnitMultiplier = (
   unit: null | PricingUnit | undefined,
   {
     guestCount,
@@ -115,12 +119,12 @@ export const unitMultiplier = (
 }
 
 /**
- * The good-faith value of a stay, for the receipt of a gift paid with it:
- * the stay type's value of a night, counted as its price is counted (per
- * person when the price is, else per party) over the stay's nights. None
- * where the stay type gives no value.
+ * Returns the fair value of a stay, for the receipt of a donation paid with it:
+ * the stay type's value of a night, counted as its price is (per person when
+ * the price is, else per party), over the stay's nights. `null` where the stay
+ * type gives no value.
  */
-export const stayValue = (
+export const getStayValue = (
   nightValue: null | number | undefined,
   unit: null | PricingUnit | undefined,
   { guestCount, nights }: { guestCount: number; nights: number },
@@ -141,11 +145,11 @@ export type PricingProblem =
   | 'wholeUnits'
 
 /**
- * A price that cannot be quoted. `quote` runs on the page and on the server,
- * so the error names its `problem` and whoever shows it words it: the price
- * chooser by `reservation.money.problems`, with `amount` (the bound, in the
- * currency's smallest unit) formatted for the visitor; the server by
- * `pricingRefusal`. The sentence is for the log.
+ * The error for a price that cannot be quoted. `quoteBooking` runs in the
+ * browser and on the server, so the error names its `problem` and the caller
+ * words it: the price picker by `reservation.money.problems`, with `amount`
+ * (the bound, in the currency's smallest unit) formatted for the visitor; the
+ * server by `createPricingRefusal`. The message is for the log.
  */
 export class PricingError extends Error {
   constructor(
@@ -158,13 +162,13 @@ export class PricingError extends Error {
 }
 
 /**
- * The amount a booking agrees to: the price's unit amount, or the guest's
- * choice within a sliding scale or a donation's floor, times the unit
- * multiplier (the people, the nights of a stay, the sessions a
- * registration holds). Throws `PricingError` when the choice is outside what the
- * mode allows or a chosen amount is missing where one is needed.
+ * Returns the amount a booking agrees to: the price's unit amount, or the
+ * guest's choice within a sliding scale or above a suggested amount's minimum,
+ * times the unit multiplier (the people, the nights of a stay, the sessions a
+ * registration holds). Throws `PricingError` when the choice is outside what
+ * the mode allows or a needed amount is missing.
  */
-export const quote = (
+export const quoteBooking = (
   pricing: null | Pricing | undefined,
   {
     chosen,
@@ -187,7 +191,7 @@ export const quote = (
     )
   }
 
-  const multiplier = unitMultiplier(pricing?.unit, {
+  const multiplier = getUnitMultiplier(pricing?.unit, {
     guestCount,
     nights,
     sessions,
@@ -206,7 +210,7 @@ export const quote = (
     throw new PricingError('amountNeeded', 'Choose an amount.')
   }
   // Stripe charges ISK and UGX in whole units only.
-  if (pricing?.currency && chosen % chargeStepOf(pricing.currency) !== 0) {
+  if (pricing?.currency && chosen % getChargeStep(pricing.currency) !== 0) {
     throw new PricingError(
       'wholeUnits',
       'Choose an amount in whole units of the currency.',
@@ -232,7 +236,7 @@ export const quote = (
     return payable(pricing, chosen, multiplier)
   }
 
-  // donation
+  // The `suggested` mode.
   const minimum = pricing?.minimum ?? 0
   if (chosen < minimum) {
     throw new PricingError(
@@ -245,9 +249,9 @@ export const quote = (
 }
 
 /**
- * A chosen amount times its unit, refused where it is paid now and falls
- * between nothing and Stripe's least charge, which the booking's page could
- * not take. The bound is per unit, as the amount is chosen.
+ * Returns a chosen amount times its multiplier; throws where it is paid now and
+ * falls between zero and Stripe's minimum charge, which the checkout could not
+ * take. The bound is per unit, as the amount is chosen.
  */
 const payable = (
   pricing: null | Pricing | undefined,
@@ -257,7 +261,7 @@ const payable = (
   const total = chosen * multiplier
   const least =
     pricing?.settlement === 'now' && pricing.currency
-      ? stripeMinimumOf(pricing.currency)
+      ? getStripeMinimum(pricing.currency)
       : 0
   if (total > 0 && total < least) {
     const bound = Math.ceil(least / multiplier)
@@ -274,38 +278,44 @@ const payable = (
 const MOST_ONE_PAYMENT = 99_999_999
 
 /**
- * The gift a booking carries beside its price: a whole amount in the
- * smallest currency unit that Stripe charges (`chargeStepOf`), where the
- * price invites one, the site
- * records gifts (the plugin's `gifts`), and the booking costs something and
- * is paid now, since the gift is charged on the booking's own Stripe page.
- * Anything else is no gift. Never part of what the booking agrees to.
+ * Returns the donation a booking carries on top of its price: a whole amount in
+ * the smallest currency unit Stripe charges (`getChargeStep`), where the price
+ * invites one, `donationsWithBookings` is set, and the booking costs something
+ * and is paid now, since the donation is charged on the booking's own Stripe
+ * checkout. Anything else returns 0. Never part of the amount agreed.
  */
-export const acceptedGift = (
+export const getAcceptedDonationAmount = (
   raw: unknown,
   {
     amountAgreed,
-    gifts,
+    donationsWithBookings,
     pricing,
   }: {
     amountAgreed: number
-    gifts: boolean
+    donationsWithBookings: boolean
     pricing: null | Pricing | undefined
   },
 ): number => {
-  if (!gifts || !pricing?.invitesGift || pricing.settlement !== 'now') return 0
+  if (
+    !donationsWithBookings ||
+    !pricing?.invitesDonation ||
+    pricing.settlement !== 'now'
+  )
+    return 0
   if (amountAgreed <= 0) return 0
   return typeof raw === 'number' &&
     Number.isInteger(raw) &&
     raw > 0 &&
-    raw % chargeStepOf(pricing.currency ?? '') === 0 &&
+    raw % getChargeStep(pricing.currency ?? '') === 0 &&
     raw + amountAgreed <= MOST_ONE_PAYMENT
     ? raw
     : 0
 }
 
-/** The nights between two instants, rounded to whole days, at least one. */
-export const nightsBetween = (checkIn: string, checkOut: string): number =>
+/**
+ * Returns the nights between two instants, rounded to whole days, at least one.
+ */
+export const countNights = (checkIn: string, checkOut: string): number =>
   Math.max(
     1,
     Math.round(

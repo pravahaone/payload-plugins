@@ -10,19 +10,19 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 export const createToken = (): string => randomBytes(32).toString('base64url')
 
 /**
- * What is stored for a bearer token: its SHA-256, hex. A copy of the
- * database then holds no working link; a presented token is hashed and
+ * Returns what is stored for a bearer token: its SHA-256, hex. A copy of
+ * the database then holds no working link; a presented token is hashed and
  * looked up. A plain hash is enough for 256 random bits.
  */
 export const hashToken = (token: string): string =>
   createHash('sha256').update(token).digest('hex')
 
 /**
- * Whether a presented secret (a token, a signed tag, a header) is the one
- * expected, compared in constant time, so the answer takes as long however
- * much of it matches.
+ * Returns whether a presented secret (a token, a signed tag, a header) is
+ * the one expected, compared in constant time, so the answer takes as long
+ * however much of it matches.
  */
-export const safeEqual = (given: string, expected: string): boolean => {
+export const isSecretEqual = (given: string, expected: string): boolean => {
   const a = Buffer.from(given)
   const b = Buffer.from(expected)
   return a.length === b.length && timingSafeEqual(a, b)
@@ -36,6 +36,6 @@ export const safeEqual = (given: string, expected: string): boolean => {
  */
 const CONFIRMATION_TTL_MS = 1000 * 60 * 60 * 48
 
-/** When a confirmation link made now stops working, as an ISO instant. */
-export const confirmationExpiry = (): string =>
+/** Returns when a confirmation link made now expires, as an ISO instant. */
+export const getConfirmationExpiry = (): string =>
   new Date(Date.now() + CONFIRMATION_TTL_MS).toISOString()

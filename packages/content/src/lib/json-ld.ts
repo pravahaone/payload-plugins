@@ -1,13 +1,9 @@
 /**
- * schema.org structured data for what the content module publishes, built
- * from plain fields so the caller chooses what leaves a record. Each
- * starts from what the type requires and adds an optional member only
- * where there is a value, so a sparse record gives a small, valid object
- * rather than empty strings.
+ * Builds the schema.org data of the organization behind the site, for
+ * every page. Like every builder here, it takes plain fields and adds an
+ * optional member only where there is a value.
  */
-
-/** The organization behind the site, on every page. */
-export const organizationJsonLd = ({
+export const buildOrganizationJsonLd = ({
   logo,
   name,
   sameAs,
@@ -18,7 +14,7 @@ export const organizationJsonLd = ({
   name: string
   /** Its profiles elsewhere: the footer's social links. */
   sameAs?: readonly string[]
-  /** The schema.org type that says what kind of organization it is: `NGO`, `EducationalOrganization`, `Corporation`. */
+  /** The schema.org type: `NGO`, `EducationalOrganization`, `Corporation`. */
   type?: string
   url: string
 }): Record<string, unknown> => ({
@@ -30,8 +26,8 @@ export const organizationJsonLd = ({
   ...(sameAs && sameAs.length > 0 ? { sameAs: [...sameAs] } : {}),
 })
 
-/** Where a page sits in the site: its ancestors, then itself, each named and linked. */
-export const breadcrumbJsonLd = (
+/** Builds a page's breadcrumb data: its ancestors, then itself, each linked. */
+export const buildBreadcrumbJsonLd = (
   items: readonly { name: string; url: string }[],
 ): Record<string, unknown> => ({
   '@context': 'https://schema.org',
@@ -44,8 +40,11 @@ export const breadcrumbJsonLd = (
   })),
 })
 
-/** A post, as an article: its headline, its page, when, by whom, and the site that publishes it. */
-export const articleJsonLd = ({
+/**
+ * Builds a post's article data: its headline, its page, when, by whom, and
+ * the site that publishes it.
+ */
+export const buildArticleJsonLd = ({
   authors,
   dateModified,
   datePublished,
@@ -80,7 +79,7 @@ export const articleJsonLd = ({
  * each photo with its alt text as the caption. Only for an album everyone
  * may see, since another album's page is not indexed.
  */
-export const imageGalleryJsonLd = ({
+export const buildImageGalleryJsonLd = ({
   datePublished,
   description,
   images,

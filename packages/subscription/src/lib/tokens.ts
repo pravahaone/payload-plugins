@@ -1,5 +1,5 @@
 import {
-  confirmationExpiry,
+  getConfirmationExpiry,
   createLinkKey,
   createToken,
   hashToken,
@@ -7,19 +7,22 @@ import {
   type LinkSecrets,
 } from '@pravahaone/shared/payload'
 
-export { createToken, confirmationExpiry, hashToken }
+export { createToken, getConfirmationExpiry, hashToken }
 
 const UNSUBSCRIBE_LINK = 'pravaha:subscription-unsubscribe:v1'
 
-/** An unsubscribe link's token: the subscriber's id signed with the Payload secret, made again for every mail and never stored. */
-export const unsubscribeToken = (secret: string, id: number | string) =>
+/**
+ * Returns an unsubscribe link's token: the subscriber's id signed with the
+ * Payload secret, made again for every mail and never stored.
+ */
+export const createUnsubscribeToken = (secret: string, id: number | string) =>
   `${id}.${createLinkKey(secret, UNSUBSCRIBE_LINK, id)}`
 
 /**
- * The subscriber id an unsubscribe token signs, or undefined when it is not
- * one this server made under Payload's current or a previous secret.
+ * Returns the subscriber id an unsubscribe token signs, or undefined when it
+ * is not one this server made under Payload's current or a previous secret.
  */
-export const subscriberOfUnsubscribeToken = (
+export const parseUnsubscribeToken = (
   secrets: LinkSecrets,
   token: string,
 ): string | undefined => {
@@ -32,19 +35,12 @@ export const subscriberOfUnsubscribeToken = (
 }
 
 /**
- * How soon a repeat request for the same address is treated as a resend of
- * an in-flight one rather than a new one. Shared by the anonymous subscribe
- * endpoint and the authenticated preference center, which both write a
- * `pending` row and mail a confirmation link. Not a token lifetime: at
- * most one confirmation mail an hour to an address, however often a form
- * names it, so the form cannot be used to flood a stranger's mailbox.
+ * How long after the latest request for an address no tag is added and no
+ * confirmation mailed, so a form cannot flood a stranger's mailbox.
  */
 const RESUBSCRIBE_COOLDOWN_MS = 1000 * 60 * 60
 
-/**
- * The most recent `requestedAt` across a user's subscription rows, as an
- * epoch millisecond, or `0` when there are none.
- */
+/** Returns the latest `requestedAt` in epoch milliseconds, or `0` if none. */
 const lastRequestedAtMs = (
   subscriptions: readonly { requestedAt?: string | null }[] | null | undefined,
 ): number =>
@@ -57,8 +53,8 @@ const lastRequestedAtMs = (
       : latest
   }, 0)
 
-/** Whether a request now falls inside the cooldown after the latest one. */
-export const withinResubscribeCooldown = (
+/** Returns whether a request at `now` falls within the cooldown. */
+export const isInResubscribeCooldown = (
   subscriptions: readonly { requestedAt?: string | null }[] | null | undefined,
   now = Date.now(),
 ): boolean => {

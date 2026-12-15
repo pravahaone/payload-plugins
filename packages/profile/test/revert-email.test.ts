@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { hashToken } from '@pravahaone/shared/payload'
 
-import { resetMailKind } from '../src/account/email-change-revert'
+import { getResetMailKind } from '../src/account/email-change-revert'
 import { revertEmailEndpoint } from '../src/users/endpoints/revert-email'
-import { answerOf } from './answer'
+import { getAnswer } from './answer'
 
 // The stand-in Payload keeps no transaction and locks no row; that the
 // writes take one is the integration suite's to show.
@@ -37,7 +37,7 @@ const adapter = {
 const requestPasswordReset = vi.fn()
 
 vi.mock('../src/auth/instance', () => ({
-  authOf: () => ({
+  getAuth: () => ({
     $context: Promise.resolve({ adapter, internalAdapter }),
     api: { requestPasswordReset },
   }),
@@ -97,7 +97,7 @@ const makeReq = () => {
 }
 
 const call = (req: unknown) =>
-  answerOf(revertEmailEndpoint.handler(req as never))
+  getAnswer(revertEmailEndpoint.handler(req as never))
 
 describe('POST /api/users/revert-email', () => {
   beforeEach(() => {
@@ -127,7 +127,7 @@ describe('POST /api/users/revert-email', () => {
     const { payload, req } = makeReq()
     let kindOfUndoReset: string | undefined
     requestPasswordReset.mockImplementationOnce(async () => {
-      kindOfUndoReset = resetMailKind('member-1')
+      kindOfUndoReset = getResetMailKind('member-1')
     })
 
     const response = await call(req)
@@ -208,7 +208,7 @@ describe('POST /api/users/revert-email', () => {
     // The new password is set through the restored address, by a mail that
     // says why; a later reset is the ordinary one.
     expect(kindOfUndoReset).toBe('resetAfterUndo')
-    expect(resetMailKind('member-1')).toBe('resetPassword')
+    expect(getResetMailKind('member-1')).toBe('resetPassword')
     expect(requestPasswordReset).toHaveBeenCalledWith({
       body: {
         email: 'old@example.test',

@@ -457,7 +457,7 @@ export interface PaymentReportUntyped {
     | 'zwl'
   reference?: string | null
   payerName?: string | null
-  restIsGift?: boolean | null
+  restIsDonation?: boolean | null
   referenceKey?: string | null
   claimKey?: string | null
   check?: {

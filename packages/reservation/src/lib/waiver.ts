@@ -1,4 +1,4 @@
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 /**
  * Returns whether a booking is asked to accept a waiver, and which document:
@@ -9,7 +9,7 @@ import { idOf } from '@pravahaone/shared'
  * its location's rule before its type's, and its type's document before its
  * location's.
  */
-export const askedWaiver = ({
+export const resolveWaiver = ({
   documents,
   rules,
 }: {
@@ -18,6 +18,6 @@ export const askedWaiver = ({
 }): null | { document?: unknown } => {
   const rule = rules.find((each) => each === 'ask' || each === 'none')
   if (rule === 'none') return null
-  const document = documents.find((each) => idOf(each) !== undefined)
+  const document = documents.find((each) => getId(each) !== undefined)
   return rule === 'ask' || document !== undefined ? { document } : null
 }

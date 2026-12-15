@@ -1,11 +1,11 @@
 import type { APIError } from 'payload'
 
 /**
- * A thrown refusal with plain values beside its message key, such as
- * `retryAfterMs`. Payload answers them at `errors[0].data`, where the page
- * reads them.
+ * Adds plain values beside a refusal's message key, such as `retryAfterMs`,
+ * and returns the refusal. Payload answers them at `errors[0].data`, where
+ * the page reads them.
  */
-export const withData = <T extends object>(
+export const attachRefusalData = <T extends object>(
   refusal: APIError<T>,
   values: Record<string, unknown>,
 ): APIError<T> => {
@@ -14,12 +14,14 @@ export const withData = <T extends object>(
 }
 
 /**
- * A thrown 500 whose sentence and data the endpoint wrote for its reader.
- * Payload hides a 500's message and data, since an unexpected failure's
- * may say anything; this one keeps them, so the page or the panel still
- * says what failed.
+ * Marks a 500 whose message and data the endpoint wrote for its reader as
+ * public, and returns it. Payload hides a 500's message and data, since an
+ * unexpected failure's may say anything; this keeps them, so the page or the
+ * admin panel still says what failed.
  */
-export const shown = <T extends APIError<null | object>>(error: T): T => {
+export const makeErrorPublic = <T extends APIError<null | object>>(
+  error: T,
+): T => {
   error.isPublic = true
   return error
 }

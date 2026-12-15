@@ -1,7 +1,7 @@
 import type { CollectionSlug, Payload, PayloadRequest } from 'payload'
 
 import {
-  bylineMode,
+  resolveBylineMode,
   CONTENT_SLUGS,
   type BylineMode,
 } from '@pravahaone/payload-content/lib'
@@ -14,7 +14,7 @@ export type { CollectionOverride } from '@pravahaone/shared/payload'
 
 import {
   PUBLICATION_KINDS,
-  publicationKindOf,
+  findPublicationKind,
   type PublicationKind,
 } from './collections/kinds'
 
@@ -137,7 +137,11 @@ export type PublicationOptions = {
    * The app's collections the plugin's fields point at, which must already
    * be in the config.
    */
-  slugs?: {
+  slugMap?: {
+    /**
+     * The collection a linked byline names.
+     * @default 'biographies'
+     */
     biographies?: CollectionSlug
     /**
      * The upload collection a cover is from.
@@ -166,7 +170,7 @@ export type ResolvedPublicationOptions = {
   files: { staticDir?: string }
   kinds: readonly PublicationKind[]
   overrides: NonNullable<PublicationOptions['overrides']>
-  slugs: {
+  slugMap: {
     biographies: CollectionSlug
     media: CollectionSlug
     users: CollectionSlug
@@ -197,7 +201,7 @@ export const resolvePublicationOptions = (
     )
   }
   const unknown = Object.keys(options.epub ?? {}).filter(
-    (value) => !publicationKindOf(kinds, value),
+    (value) => !findPublicationKind(kinds, value),
   )
   if (unknown.length > 0) {
     throw new Error(
@@ -208,8 +212,8 @@ export const resolvePublicationOptions = (
     access: options.access,
     basePath: (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/+$/, ''),
     byline: {
-      entries: bylineMode(options.byline?.entries),
-      publications: bylineMode(options.byline?.publications),
+      entries: resolveBylineMode(options.byline?.entries),
+      publications: resolveBylineMode(options.byline?.publications),
     },
     disabled: options.disabled ?? false,
     epub: Object.fromEntries(
@@ -218,13 +222,13 @@ export const resolvePublicationOptions = (
     files: { staticDir: options.files?.staticDir },
     kinds,
     overrides: options.overrides ?? {},
-    slugs: {
+    slugMap: {
       // Typed as the app's slug, which an app without biographies lacks.
       biographies:
-        options.slugs?.biographies ??
+        options.slugMap?.biographies ??
         (CONTENT_SLUGS.biographies as CollectionSlug),
-      media: options.slugs?.media ?? 'media',
-      users: options.slugs?.users ?? 'users',
+      media: options.slugMap?.media ?? 'media',
+      users: options.slugMap?.users ?? 'users',
     },
   }
 }
@@ -245,13 +249,16 @@ export const publicationOptionsStore =
     }),
   )
 
-/** The plugin's options as it resolved them; the defaults where it has not run. */
-export const publicationOptions = publicationOptionsStore.read
+/**
+ * Returns the plugin's resolved options from the config or Payload, or the
+ * defaults where the plugin is not installed.
+ */
+export const getPublicationOptions = publicationOptionsStore.read
 
 /**
- * The languages a publication of `kind` gets an ePub in: the kind's list,
- * else every site language; none for a kind switched off or not offered,
- * and none while the plugin is disabled.
+ * Returns the locales a publication of `kind` gets an ePub in: the kind's
+ * list, else every locale of the app. None for a kind set to `false` or not
+ * offered, and none while the plugin is disabled.
  */
 const epubLocalesFor = (
   options: ResolvedPublicationOptions,
@@ -265,11 +272,16 @@ const epubLocalesFor = (
     : siteLocales
 }
 
-/** Whether the entries of a publication of `kind` are numbered: what its kind says. */
-export const numberedKind = (payload: Payload, kind: string): boolean =>
-  Boolean(publicationKindOf(publicationOptions(payload).kinds, kind)?.numbered)
+/** Returns whether the entries of a publication of `kind` are numbered. */
+export const isKindNumbered = (payload: Payload, kind: string): boolean =>
+  Boolean(
+    findPublicationKind(getPublicationOptions(payload).kinds, kind)?.numbered,
+  )
 
-/** What of a publication decides whether, and in which languages, its ePub is made. */
+/**
+ * The fields of a publication that decide whether, and in which locales, its
+ * ePub is generated.
+ */
 export type EpubSubject = {
   _status?: null | string
   id: number | string
@@ -278,18 +290,18 @@ export type EpubSubject = {
 }
 
 /**
- * The languages a publication's ePub is generated in: none unless it is
- * published and not digitized, else what `epub` says of its kind. None
+ * Returns the locales a publication's ePub is generated in: none unless it
+ * is published and not digitized, else what `epub` says of its kind. None
  * while the plugin is disabled, so nothing is queued or generated.
  */
-export const epubLocalesOf = (
+export const getEpubLocales = (
   payload: Payload,
   publication: EpubSubject,
 ): readonly string[] =>
   publication._status !== 'published' || publication.provenance === 'digitized'
     ? []
     : epubLocalesFor(
-        publicationOptions(payload),
+        getPublicationOptions(payload),
         publication.kind,
         payload.config.localization
           ? payload.config.localization.localeCodes

@@ -1,14 +1,14 @@
 import { isolateObjectProperty, type Endpoint } from 'payload'
 
-import { afterAnswer } from '@pravahaone/payload-messaging/server'
+import { runTaskAfterResponse } from '@pravahaone/payload-messaging/server'
 import {
   readJsonBody,
-  defaultLocaleOf,
+  getDefaultLocale,
   isSiteLocale,
-  refuse,
+  createRefusalError,
 } from '@pravahaone/shared/payload'
 
-import { subscriptionOptions } from '../../options'
+import { getSubscriptionOptions } from '../../options'
 import { subscribeAddress } from '../subscribe-address'
 
 type SubscribeBody = {
@@ -49,7 +49,7 @@ export const subscribeEndpoint: Endpoint = {
 
     const locale = isSiteLocale(payload, body.locale)
       ? body.locale
-      : defaultLocaleOf(payload)
+      : getDefaultLocale(payload)
     const name =
       typeof body.name === 'string' ? body.name.trim().slice(0, 200) : undefined
     const source =
@@ -63,7 +63,7 @@ export const subscribeEndpoint: Endpoint = {
     // caller's session, not the address, and a silent failure would leave
     // someone waiting for mail never requested.
     const captcha: { ok: boolean; reason?: string } =
-      (await subscriptionOptions(payload).captcha.verify?.(
+      (await getSubscriptionOptions(payload).captcha.verify?.(
         req.headers.get('x-captcha-response'),
         'subscribe',
       )) ?? {
@@ -76,7 +76,7 @@ export const subscribeEndpoint: Endpoint = {
         reason: captcha.reason,
       })
 
-      throw refuse(
+      throw createRefusalError(
         403,
         'subscription.refusals.captchaFailed',
         'Verification failed. Please complete the challenge and try again.',
@@ -87,7 +87,7 @@ export const subscribeEndpoint: Endpoint = {
 
     // The rest runs after the answer: what it does differs by address, so
     // its time would tell who is on the list.
-    await afterAnswer(
+    await runTaskAfterResponse(
       payload,
       () =>
         subscribeAddress(

@@ -22,15 +22,15 @@ A visitor gets an empty list. Nothing is stored. The `useGuestSuggestions`
 hook from `@pravahaone/payload-reservation/client/react` reads it.
 
 ```ts
-import { relatedPeople } from '@pravahaone/payload-profile/account'
+import { getRelatedPeople } from '@pravahaone/payload-profile/account'
 
 reservationPlugin({
   // ...
-  relatedPeople,
+  relatedPeople: getRelatedPeople,
 })
 ```
 
-`relatedPeople` takes the request and returns `{ id, name }[]`. The profile
+`getRelatedPeople` takes the request and returns `{ id, name }[]`. The profile
 plugin's version returns the spouse, parent, child, sibling and other
 relatives recorded on the member's account, and never the staff-only
 relationships.

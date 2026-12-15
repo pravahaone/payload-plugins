@@ -10,5 +10,5 @@ export type WalletBadge = { height: number; svg: string; width: number }
  * ships each of its languages that the maker's pack has
  * (`scripts/wallet-badges.mjs`).
  */
-export const walletBadge = (wallet: Wallet, locale: string): WalletBadge =>
+export const getWalletBadge = (wallet: Wallet, locale: string): WalletBadge =>
   WALLET_BADGES[wallet][locale] ?? WALLET_BADGES[wallet].en!

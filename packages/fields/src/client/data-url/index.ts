@@ -4,4 +4,4 @@
  * file picker, preview and remove button.
  * @packageDocumentation
  */
-export { DataURLInput } from './input'
+export { DataURLInput } from './data-url-input'

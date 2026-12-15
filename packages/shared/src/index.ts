@@ -5,33 +5,38 @@
  *
  * @packageDocumentation
  */
-export { FormRefusal, formError } from './form-refusal'
-export { idOf } from './id-of'
-export { normalizeEmail } from './email-address'
-export { browserZone } from './browser-zone'
-export { isZoneName, readerZone, readerZoneOf, siteZoneOf } from './reader-zone'
+export { FormRefusal, getFormErrorMessage } from './form-refusal'
+export { getId } from './get-id'
+export { normalizeEmail } from './normalize-email'
+export { getBrowserZone } from './get-browser-zone'
 export {
-  refusalMessage,
-  refusalOf,
+  isZoneName,
+  resolveReaderZone,
+  getReaderTimezone,
+  getSiteTimezone,
+} from './resolve-reader-zone'
+export {
+  formatRefusalMessage,
+  getRefusal,
   type Refusal,
   type RefusalTranslator,
 } from './refusal'
 export {
-  answered,
-  api,
+  requireFetchResult,
+  getApiRoute,
   configureRequests,
-  docsOf,
-  read,
-  requestLanguage,
-  send,
+  fetchDocuments,
+  fetchJson,
+  getConfiguredLanguage,
+  postJson,
   type Outcome,
 } from './request'
 export {
   formatDateTime,
   formatDateTimeRange,
-  zoneOptions,
+  buildDateTimeFormatOptions,
 } from './format-date-time'
-export { formattingLocale, siteCountryOf } from './formatting-locale'
+export { getFormattingLocale, getSiteCountry } from './get-formatting-locale'
 export { readStored, writeStored, type StorageKind } from './web-storage'
-export { shippedFor } from './shipped-for'
-export { labelIn, type LocalizedLabel } from './label-in'
+export { getForLocale } from './get-for-locale'
+export { getLocalizedLabel, type LocalizedLabel } from './get-localized-label'

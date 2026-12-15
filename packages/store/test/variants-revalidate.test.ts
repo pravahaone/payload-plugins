@@ -19,7 +19,7 @@ storeOptionsStore.remember(
 )
 
 const collection = variantsOverride({
-  slugs: { media: 'media', users: 'users' },
+  slugMap: { media: 'media', users: 'users' },
   weightUnit: 'kg',
 } as never)({
   defaultCollection: { slug: 'variants', fields: [] } as CollectionConfig,

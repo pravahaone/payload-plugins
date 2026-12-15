@@ -4,20 +4,19 @@ import { email as checkEmail } from 'payload/shared'
 
 import {
   ensureStripeCustomer,
-  stripeSiteMark,
+  getStripeSiteMark,
 } from '@pravahaone/payload-payment/stripe'
 import { isZoneName } from '@pravahaone/shared'
 import {
-  defaultLocaleOf,
+  getDefaultLocale,
   isSiteLocale,
   lockRow,
-  refuse,
+  createRefusalError,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
-import type { ShippingAddressInput } from '../lib/fulfillment'
-import { checkoutPath } from '../lib/routes'
-import { storeOptions } from '../options'
+import { buildCheckoutPath } from '../lib/routes'
+import { getStoreOptions } from '../options'
 import {
   isFulfillmentRequest,
   resolveFulfillment,
@@ -25,13 +24,13 @@ import {
   type ResolvedFulfillment,
 } from '../server/fulfillment'
 import { quoteCart, type CartQuote } from '../server/quote'
-import { stockSuffices } from '../server/stock'
+import { hasEnoughStock } from '../server/stock'
 import { CARTS_SLUG } from '../slugs'
 import type { Cart, Transaction, User } from '../types'
-import { soldOut } from './confirm'
-import { holdCoupon } from './coupon-hold'
+import { createSoldOutError } from './confirm'
+import { assertCouponApplies } from './coupon-hold'
 import { storeStripe } from './hold'
-import { itemsOf, linesOf, stripeLineOf } from './lines'
+import { getItems, buildOrderLines, buildStripeLine } from './lines'
 import { resolveRevenueLocation } from './revenue-location'
 
 /**
@@ -55,13 +54,13 @@ type InitiateRequest = {
    * The time zone the buyer's browser reports, in which a guest's emails
    * show times.
    */
-  timeZone?: null | string
+  timezone?: null | string
 }
 
-const requestOf = (data: unknown): InitiateRequest => {
+const parseInitiateRequest = (data: unknown): InitiateRequest => {
   const body = (data ?? {}) as Partial<InitiateRequest>
   if (!isFulfillmentRequest(body.fulfillment)) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.fulfillmentNeeded',
       'Choose how the order should reach you.',
@@ -71,7 +70,7 @@ const requestOf = (data: unknown): InitiateRequest => {
     body.fulfillment.method === 'pickup' &&
     !body.fulfillment.pickupLocationId
   ) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.pickupPlaceNeeded',
       'Choose where to collect the order.',
@@ -82,7 +81,7 @@ const requestOf = (data: unknown): InitiateRequest => {
     !('addressId' in body.fulfillment) &&
     !('address' in body.fulfillment)
   ) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.shipAddressNeeded',
       'Choose the address to ship to.',
@@ -96,7 +95,7 @@ const requestOf = (data: unknown): InitiateRequest => {
     fulfillment: body.fulfillment,
     locale: typeof body.locale === 'string' ? body.locale : null,
     note: typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '',
-    timeZone: isZoneName(body.timeZone) ? body.timeZone : null,
+    timezone: isZoneName(body.timezone) ? body.timezone : null,
   }
 }
 
@@ -168,7 +167,7 @@ export type CheckoutRecord = BuyerRecord &
  * nobody foresaw. Asked again on the same request, it returns what it found
  * the first time.
  */
-export const admitInitiate = ({
+export const validateCheckoutRequest = ({
   body,
   req,
 }: {
@@ -186,16 +185,16 @@ const admit = async (body: unknown, req: PayloadRequest): Promise<Admitted> => {
   // The customer as the plugin reads them: an app with no generated types
   // gets the fallback rather than Payload's untyped user.
   const user = req.user as null | User
-  const request = requestOf(body)
+  const request = parseInitiateRequest(body)
   const buyer = user
     ? {
         customer: user.id,
         customerEmail: user.email,
         customerName: user.name || null,
-        deviceTimezone: request.timeZone || null,
+        deviceTimezone: request.timezone || null,
         preferredLocale: request.locale || user.preferredLocale || null,
       }
-    : guestOf(req, body, request)
+    : parseGuest(req, body, request)
   const resolved = await resolveFulfillment({
     customerId: user ? String(user.id) : null,
     payload: req.payload,
@@ -203,17 +202,17 @@ const admit = async (body: unknown, req: PayloadRequest): Promise<Admitted> => {
     request: request.fulfillment,
   })
   if (resolved.fulfillment.method === 'ship' && !request.contactPhone) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.phoneNeeded',
       'A shipped order needs a contact phone.',
     )
   }
-  const published = await storeOptions(req.payload).currentTermsVersion(
+  const published = await getStoreOptions(req.payload).currentTermsVersion(
     req.payload,
   )
   if (published && !request.acceptedTerms) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.termsNeeded',
       'Accept the terms of use to place the order.',
@@ -231,17 +230,17 @@ const admit = async (body: unknown, req: PayloadRequest): Promise<Admitted> => {
  * Returns a guest buyer by the address and name the checkout gives, with the
  * address in lower case.
  */
-const guestOf = (
+const parseGuest = (
   req: PayloadRequest,
   body: unknown,
-  { locale, timeZone }: InitiateRequest,
+  { locale, timezone }: InitiateRequest,
 ): BuyerRecord => {
   const given = (body ?? {}) as Record<string, unknown>
   const text = (value: unknown, longest: number) =>
     typeof value === 'string' ? value.trim().slice(0, longest) : ''
   const customerEmail = text(given.customerEmail, 320).toLowerCase()
   if (checkEmail(customerEmail, { req, required: true } as never) !== true) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.emailNeeded',
       'Give the email address the order is sent to.',
@@ -251,25 +250,10 @@ const guestOf = (
     customer: null,
     customerEmail,
     customerName: text(given.customerName, 200) || null,
-    deviceTimezone: timeZone || null,
+    deviceTimezone: timezone || null,
     preferredLocale: locale || null,
   }
 }
-
-/** The address as the order and transaction freeze it, without its own id and owner. */
-const shippingAddressOf = (address: ShippingAddressInput) => ({
-  title: address.title,
-  firstName: address.firstName,
-  lastName: address.lastName,
-  company: address.company,
-  addressLine1: address.addressLine1,
-  addressLine2: address.addressLine2,
-  city: address.city,
-  state: address.state,
-  postalCode: address.postalCode,
-  country: address.country,
-  phone: address.phone,
-})
 
 /**
  * Returns the transaction already opened for this cart by a payment method
@@ -278,7 +262,7 @@ const shippingAddressOf = (address: ShippingAddressInput) => ({
  * transaction rather than leaving one pending transaction per attempt. The
  * cart is the checkout's own, an account's or a guest's.
  */
-export const pendingTransactionOf = async (
+export const getPendingTransaction = async (
   req: PayloadRequest,
   transactionsSlug: string,
   cartId: string,
@@ -306,7 +290,7 @@ export const pendingTransactionOf = async (
  * Refuses, under the cart's lock, a checkout of a cart that is already an
  * order: a page left open in another tab would charge for it again.
  */
-export const refuseOrderedCart = async (
+export const assertCartNotOrdered = async (
   req: PayloadRequest,
   cartId: string,
 ): Promise<void> => {
@@ -320,7 +304,7 @@ export const refuseOrderedCart = async (
     select: { purchasedAt: true },
   })) as null | { purchasedAt?: null | string }
   if (cart?.purchasedAt) {
-    throw refuse(
+    throw createRefusalError(
       409,
       'store.refusals.cartOrdered',
       'This cart is already an order. Your orders show it.',
@@ -368,19 +352,19 @@ export const priceCheckout = async ({
   const total = priced.quote.total
   if (typeof total !== 'number') {
     throw priced.quote.shipping.available
-      ? refuse(
+      ? createRefusalError(
           400,
           'store.refusals.itemUnpriced',
           'An item in the cart has no price.',
         )
-      : refuse(
+      : createRefusalError(
           400,
           'store.refusals.cannotShipThere',
           'The cart cannot be shipped to that address.',
         )
   }
   if (total <= 0) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.nothingToCharge',
       'There is nothing to charge for this order.',
@@ -389,13 +373,13 @@ export const priceCheckout = async ({
   // Refused here, before a payment, while the refusal is simple; the order
   // takes its items under their documents' locks when it is placed.
   if (
-    !(await stockSuffices(
+    !(await hasEnoughStock(
       req,
       priced.cart.items ?? [],
       fulfillment.method === 'pickup' ? (location?.id ?? null) : null,
     ))
   ) {
-    throw soldOut()
+    throw createSoldOutError()
   }
   const record: CheckoutRecord = {
     amount: total,
@@ -404,10 +388,10 @@ export const priceCheckout = async ({
     currency: currencyCode.toUpperCase() as Transaction['currency'],
     ...buyer,
     fulfillmentMethod: fulfillment.method,
-    // What was priced, not the plugin's earlier read of the cart: one
-    // changed in between is recorded as it was charged.
-    items: itemsOf(priced.cart),
-    lines: linesOf({ ...priced.quote, total }, priced.coupon),
+    // What was priced, not the ecommerce plugin's earlier read of the cart:
+    // one changed in between is recorded as it was charged.
+    items: getItems(priced.cart),
+    lines: buildOrderLines({ ...priced.quote, total }, priced.coupon),
     note: request.note || undefined,
     pickupLocation: location?.id,
     status: 'pending',
@@ -417,17 +401,19 @@ export const priceCheckout = async ({
 }
 
 /**
- * The module's `initiatePayment`: prices the cart exactly as the estimate
- * did (the fulfillment, the coupon, the rules), and opens a Stripe
- * Checkout session for the order's total, not the cart's subtotal, on the
- * account's Stripe customer, as a hold the fulfillment captures. The
- * transaction it records carries everything the order will: the items, the
- * lines, the delivery and the contact, so the order can be written from it
- * alone when Stripe reports the payment before the browser does. The
+ * Returns the plugin's `initiatePayment`, which prices the cart exactly as
+ * the estimate did (the fulfillment, the coupon, the rules) and opens a
+ * Stripe Checkout session for the order's total, not the cart's subtotal, on
+ * the account's Stripe customer, as a hold the fulfillment captures. A cart
+ * that cannot be completed as chosen (a line without a price, a parcel no
+ * rate carries, a shipment without a phone) is refused before Stripe is
+ * asked.
+ *
+ * The transaction it records carries everything the order will: the items,
+ * the lines, the delivery and the contact, so the order can be written from
+ * it alone when Stripe reports the payment before the browser does. The
  * session and its PaymentIntent name the transaction in their metadata,
- * which is how the payment finds it. A cart that cannot be completed as
- * chosen (a line without a price, a parcel no rate carries, a shipment
- * without a phone) is refused before Stripe is asked.
+ * which is how the payment finds it.
  */
 export const initiateStorePayment =
   (currencyCode: string): PaymentAdapter['initiatePayment'] =>
@@ -438,7 +424,7 @@ export const initiateStorePayment =
       resolved: { address, fulfillment, location },
       terms,
       user,
-    } = await admitInitiate({ body: req.data, req })
+    } = await validateCheckoutRequest({ body: req.data, req })
     // The cart as the plugin shapes it: an app with no generated types gets
     // the fallback rather than the ecommerce plugin's default cart. A
     // guest's is the one the ecommerce plugin read by its secret.
@@ -463,12 +449,13 @@ export const initiateStorePayment =
     })
     const locale = isSiteLocale(req.payload, request.locale)
       ? request.locale
-      : defaultLocaleOf(req.payload)
-    const checkoutUrl = `${req.payload.config.serverURL}${checkoutPath(locale)}`
+      : getDefaultLocale(req.payload)
+    const checkoutUrl = `${req.payload.config.serverURL}${buildCheckoutPath(locale)}`
 
     // An account pays as its Stripe customer; a guest as Stripe's guest,
-    // at the address the order's mail goes to. Kept before the checkout's
-    // write, so a checkout that fails after does not lose the customer.
+    // at the address the order's email goes to. Made before the checkout's
+    // database transaction, so a checkout that fails after keeps the
+    // customer.
     const stripeCustomerId = user
       ? await ensureStripeCustomer({ payload: req.payload, req, user })
       : undefined
@@ -478,16 +465,15 @@ export const initiateStorePayment =
     // for the first and then takes up its pending transaction.
     return withTransaction(req, async () => {
       await lockRow(req, { collection: CARTS_SLUG, id: cartId })
-      await refuseOrderedCart(req, cartId)
-      await holdCoupon(req, priced, {
+      await assertCartNotOrdered(req, cartId)
+      await assertCouponApplies(req, priced, {
         cartId,
         entered: Boolean(request.coupon?.trim()),
       })
       const stripe = storeStripe.client(req.payload)
-      // Whose revenue an order is: the location that
-      // hands it over when it is collected, the main location, which ships,
-      // when it is shipped. Said on the payment, with how it is received,
-      // where the back office splits one treasury by location.
+      // Whose revenue the order is: the location that hands it over when it
+      // is collected, else the main location, which ships. Kept in the
+      // payment's metadata, for accounts kept by location.
       const revenueLocation = await resolveRevenueLocation(
         req.payload,
         fulfillment.method === 'pickup' ? location : null,
@@ -497,7 +483,7 @@ export const initiateStorePayment =
       // A session already paid keeps its transaction for its order; one
       // left open is closed before its transaction is reused. One Stripe
       // cannot answer for may be paid, so nothing is changed.
-      const pending = await pendingTransactionOf(
+      const pending = await getPendingTransaction(
         req,
         transactionsSlug,
         cartId,
@@ -507,7 +493,7 @@ export const initiateStorePayment =
         ? await stripe.checkout.sessions
             .retrieve(pending.stripe.checkoutSessionID)
             .catch(() => {
-              throw refuse(
+              throw createRefusalError(
                 502,
                 'store.refusals.paymentPageFailed',
                 'Stripe did not return a payment page.',
@@ -517,7 +503,9 @@ export const initiateStorePayment =
       const record = {
         ...common,
         paymentMethod: 'stripe' as const,
-        shippingAddress: address ? shippingAddressOf(address) : undefined,
+        // Where the order ships, which the order copies to `shippingAddress`;
+        // its country is one of the field's, checked when it was resolved.
+        billingAddress: address as Transaction['billingAddress'],
         stripe: {
           checkoutSessionID: null,
           customerID: stripeCustomerId,
@@ -561,7 +549,7 @@ export const initiateStorePayment =
         ...(revenueLocation ? { location: revenueLocation } : {}),
         // The app's mark, so another app sharing the Stripe account leaves
         // the session alone.
-        ...stripeSiteMark(req.payload).metadata,
+        ...getStripeSiteMark(req.payload).metadata,
       }
       const session = await stripe.checkout.sessions.create({
         cancel_url: checkoutUrl,
@@ -578,7 +566,9 @@ export const initiateStorePayment =
           {
             price_data: {
               currency: currencyCode.toLowerCase(),
-              product_data: { name: await stripeLineOf(req.payload, locale) },
+              product_data: {
+                name: await buildStripeLine(req.payload, locale),
+              },
               unit_amount: total,
             },
             quantity: 1,
@@ -592,7 +582,7 @@ export const initiateStorePayment =
         success_url: `${checkoutUrl}?session_id={CHECKOUT_SESSION_ID}`,
       })
       if (!session.url) {
-        throw refuse(
+        throw createRefusalError(
           502,
           'store.refusals.paymentPageFailed',
           'Stripe did not return a payment page.',

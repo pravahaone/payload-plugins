@@ -135,7 +135,7 @@ export default buildConfig({
       albums: { staticDir: path.resolve(dirname, 'album-photos') },
       preview: { secret: 'standalone-preview' },
       records,
-      slugs,
+      slugMap: slugs,
     }),
     // The records are a plugin of their own; an app installs it beside the
     // content plugin with the same options, as `content()` does, and it

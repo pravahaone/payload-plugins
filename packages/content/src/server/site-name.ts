@@ -3,21 +3,24 @@ import { getTranslations } from 'next-intl/server'
 
 import type { Payload } from 'payload'
 
-import { contentOptions, type SiteIdentity } from '../options'
+import { getContentOptions, type SiteIdentity } from '../options'
 import { CACHE_TTL_SECONDS } from './cache'
 
 /**
- * The site's identity as every title, feed and card writes it, read through
- * the reader the site passed (`site.identity`) and cached per language.
+ * Returns the readers of the site's identity as every title, feed and card
+ * writes it, through `site.identity`, cached per locale.
  */
-export const createSiteName = (getPayload: () => Promise<Payload>) => {
-  /** The site's identity in `locale`; empty where the site passed no reader or it cannot be read. */
-  const siteIdentityOf = (locale: string): Promise<SiteIdentity> =>
+export const createSiteIdentityReaders = (
+  getPayload: () => Promise<Payload>,
+) => {
+  /** Returns the site's identity in `locale`; empty if none can be read. */
+  const getSiteIdentity = (locale: string): Promise<SiteIdentity> =>
     unstable_cache(
       async () => {
         const payload = await getPayload()
         return (
-          (await contentOptions(payload).site.identity?.(payload, locale)) ?? {}
+          (await getContentOptions(payload).site.identity?.(payload, locale)) ??
+          {}
         )
       },
       ['site-identity', locale],
@@ -25,15 +28,15 @@ export const createSiteName = (getPayload: () => Promise<Payload>) => {
     )().catch(() => ({}))
 
   /**
-   * The site's name in `locale`: the identity's, or the messages' word for a
-   * website where it has none.
+   * Returns the site's name in `locale`: the identity's, or the messages'
+   * word for a website where it has none.
    */
-  const siteNameOf = async (locale: string): Promise<string> => {
-    const { name } = await siteIdentityOf(locale)
+  const getSiteName = async (locale: string): Promise<string> => {
+    const { name } = await getSiteIdentity(locale)
     if (name) return name
     const t = await getTranslations({ locale, namespace: 'content' })
     return t('siteFallback')
   }
 
-  return { siteIdentityOf, siteNameOf }
+  return { siteIdentityOf: getSiteIdentity, siteNameOf: getSiteName }
 }

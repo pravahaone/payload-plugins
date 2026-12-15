@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { computeTicketCode } from '../src/server/ticket-code'
-import { googleClassSuffix } from '../src/server/wallet/google'
+import { computeGoogleClassSuffix } from '../src/server/wallet/google'
 
 // Codes already printed on tickets and classes already saved at Google
 // must read the same after any change to how they are made.
@@ -11,7 +11,7 @@ describe('what this server has issued', () => {
   })
 
   it("keeps an event's wallet class", () => {
-    expect(googleClassSuffix('s3cret', 'e7', 'es')).toBe(
+    expect(computeGoogleClassSuffix('s3cret', 'e7', 'es')).toBe(
       'event-050f41136d8ff16bc27a9625',
     )
   })

@@ -10,20 +10,20 @@ import type {
 import {
   PAYMENT_ENTRY_SOURCES,
   PAYMENT_METHOD_OPTIONS,
-  paymentReferenceRequired,
+  isPaymentReferenceRequired,
   type PaymentEntry,
 } from '../lib/payment-methods'
 import { tr } from '../translations/labels'
-import { wholeAmount } from './money'
+import { validateWholeAmount } from './money'
 
 /**
- * A row a person adds carries who added it and when: the entry is stamped
- * with the signed-in user unless it already names one, and a row with no
- * source is a person's. Only the server names one: a request's own
- * `enteredBy` and `source` are dropped by field access before this runs.
- * Rows the processor or the inbox write say so themselves and carry no user.
+ * Stamps each row a person adds with who added it and when: the signed-in
+ * user unless the row already names one, and a row with no source is a
+ * person's. Only the server names one: a request's own `enteredBy` and
+ * `source` are dropped by field access before this runs. Rows the processor
+ * or the inbox write say so themselves and carry no user.
  */
-const stampEntries: FieldHook = ({ req, value }) => {
+const setEntryAuthor: FieldHook = ({ req, value }) => {
   if (!Array.isArray(value)) return value
   const now = new Date().toISOString()
   return (value as Partial<PaymentEntry>[]).map((entry) => {
@@ -39,17 +39,18 @@ const stampEntries: FieldHook = ({ req, value }) => {
 }
 
 /**
- * Written by the server alone: the processor, the inbox and the desk write
- * with access overridden, and a request keeps the stored value.
+ * The field access of a field only the server writes: the processor, the
+ * inbox and the front desk write with access overridden, and a request keeps
+ * the stored value.
  */
 const serverOnly = { create: () => false, update: () => false }
 
-/** A check's number is the one reference an entry must carry. */
-const checkNeedsItsNumber: TextFieldSingleValidation = (
+/** Requires the check's number on a check entry, the one reference required. */
+const validateCheckNumber: TextFieldSingleValidation = (
   value,
   { req, siblingData },
 ) =>
-  paymentReferenceRequired((siblingData as Partial<PaymentEntry>)?.method) &&
+  isPaymentReferenceRequired((siblingData as Partial<PaymentEntry>)?.method) &&
   !(typeof value === 'string' && value.trim())
     ? req.t('payment:entries.checkNeedsNumber' as never)
     : true
@@ -88,7 +89,7 @@ export const paymentEntriesField = ({
     description: description ?? tr('payment:entries.description'),
     initCollapsed: true,
   },
-  hooks: { beforeChange: [stampEntries] },
+  hooks: { beforeChange: [setEntryAuthor] },
   labels: {
     plural: tr('payment:entries.payments'),
     singular: tr('payment:entries.payment'),
@@ -100,7 +101,7 @@ export const paymentEntriesField = ({
         {
           name: 'amount',
           type: 'number',
-          validate: wholeAmount,
+          validate: validateWholeAmount,
           required: true,
           min: 1,
           admin: {
@@ -134,7 +135,7 @@ export const paymentEntriesField = ({
           admin: {
             description: tr('payment:entries.referenceDescription'),
           },
-          validate: checkNeedsItsNumber,
+          validate: validateCheckNumber,
         },
         {
           name: 'note',

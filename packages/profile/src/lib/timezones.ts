@@ -16,7 +16,7 @@ export const AUTO_TIMEZONE = 'auto'
  * one (`Asia/Calcutta`), and both are the same zone. A value the runtime does
  * not know is returned as given, for the field to refuse.
  */
-export const canonicalZone = (value: unknown): unknown => {
+export const normalizeZone = (value: unknown): unknown => {
   if (typeof value !== 'string' || !value || value === AUTO_TIMEZONE) {
     return value
   }
@@ -31,7 +31,7 @@ export const canonicalZone = (value: unknown): unknown => {
 }
 
 /** Returns a zone's offset at a moment, as `UTC+5:30`, or `UTC` for none. */
-export const timezoneOffsetLabel = (
+export const formatTimezoneOffset = (
   timeZone: string,
   now: Date = new Date(),
 ): string => {

@@ -46,7 +46,7 @@ export interface Location {
   id: number | string
   name: string
   slug?: string | null
-  timeZone?: string | null
+  timezone?: string | null
 }
 
 export interface UserUntyped {
@@ -63,8 +63,8 @@ export interface UserUntyped {
         streetAddress?: string | null
         extendedAddress?: string | null
         dependentLocality?: string | null
-        city?: string | null
-        state?: string | null
+        locality?: string | null
+        region?: string | null
         postalCode?: string | null
         country?: string | null
         isPrimary?: boolean | null
@@ -317,7 +317,7 @@ export interface StayTypeUntyped {
     maximum?: number | null
     settlement?: ('now' | 'on-arrival') | null
     paymentReminderDays?: number | null
-    invitesGift?: boolean | null
+    invitesDonation?: boolean | null
   }
   nightValue?: number | null
   waiverRule?: ('ask' | 'none') | null
@@ -347,8 +347,8 @@ export interface ReservationUntyped {
       streetAddress?: string | null
       extendedAddress?: string | null
       dependentLocality?: string | null
-      city?: string | null
-      state?: string | null
+      locality?: string | null
+      region?: string | null
       postalCode?: string | null
       country?:
         | (
@@ -831,8 +831,8 @@ export interface ReservationUntyped {
       | null
     reminderSentAt?: string | null
     report?: (number | string | null) | PaymentReport
-    gift?: number | null
-    giftGiven?: boolean | null
+    donation?: number | null
+    donationPaid?: boolean | null
     discountReason?: string | null
     entries?:
       | {
@@ -1107,7 +1107,7 @@ export interface EventUntyped {
     }
   }
   pricing: {
-    mode: 'free' | 'fixed' | 'sliding' | 'donation'
+    mode: 'free' | 'fixed' | 'sliding' | 'suggested'
     currency?:
       | (
           | 'aed'
@@ -1287,7 +1287,7 @@ export interface EventUntyped {
     maximum?: number | null
     settlement?: ('now' | 'on-arrival') | null
     paymentReminderDays?: number | null
-    invitesGift?: boolean | null
+    invitesDonation?: boolean | null
     requiresStaffConfirmation?: boolean | null
   }
   meta?: {
@@ -1320,8 +1320,8 @@ export interface RegistrationUntyped {
       streetAddress?: string | null
       extendedAddress?: string | null
       dependentLocality?: string | null
-      city?: string | null
-      state?: string | null
+      locality?: string | null
+      region?: string | null
       postalCode?: string | null
       country?:
         | (
@@ -1790,8 +1790,8 @@ export interface RegistrationUntyped {
       | null
     reminderSentAt?: string | null
     report?: (number | string | null) | PaymentReport
-    gift?: number | null
-    giftGiven?: boolean | null
+    donation?: number | null
+    donationPaid?: boolean | null
     discountReason?: string | null
     entries?:
       | {

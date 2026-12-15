@@ -3,20 +3,20 @@ import type { ReactNode } from 'react'
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getFormattingLocale, getSiteCountry } from '@pravahaone/shared'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { storeEmailMessages, type StoreEmailMessages } from './messages'
+import { getStoreEmailMessages, type StoreEmailMessages } from './messages'
 
 /** One line of the order as the mail lists it; the mail words a null title. */
 export type ShippedItem = { title: null | string; quantity: number }
@@ -25,7 +25,7 @@ export type ShippedItem = { title: null | string; quantity: number }
  * Returns a sentence with the order's number in bold, the number standing
  * for `{number}` so the sentence reads whole in the text part.
  */
-export const withNumber = (
+export const formatWithOrderNumber = (
   locale: string,
   template: string,
   orderNumber: string,
@@ -59,7 +59,7 @@ const Shipped = ({
   total: string
   trackingReference?: null | string
 }) => {
-  const { Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { Facts, Heading, Layout, Paragraph } = createEmailKit(context)
   const locale = context.site.locale
   const copy = strings.shipped
   const labels = strings.labels
@@ -71,7 +71,9 @@ const Shipped = ({
       <Paragraph>
         {formatMessage(locale, strings.greeting, { name: customerName })}
       </Paragraph>
-      <Paragraph>{withNumber(locale, copy.body, orderNumber)}</Paragraph>
+      <Paragraph>
+        {formatWithOrderNumber(locale, copy.body, orderNumber)}
+      </Paragraph>
       <Facts
         items={[
           {
@@ -130,9 +132,9 @@ export const sendOrderShippedEmail = async ({
 }): Promise<void> => {
   const locale = isSiteLocale(payload, customerLocale)
     ? customerLocale
-    : defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
-  const strings = storeEmailMessages(locale, context.messages)
+    : getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
+  const strings = getStoreEmailMessages(locale, context.messages)
 
   const { html, text } = await renderEmail(
     <Shipped
@@ -144,7 +146,7 @@ export const sendOrderShippedEmail = async ({
       total={formatAmount(
         total,
         currency,
-        formattingLocale(locale, siteCountryOf(payload)),
+        getFormattingLocale(locale, getSiteCountry(payload)),
       )}
       trackingReference={trackingReference}
     />,

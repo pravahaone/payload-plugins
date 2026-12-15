@@ -1,9 +1,9 @@
 import type { PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { lockRow } from '@pravahaone/shared/payload'
 
-import { storeOptions } from '../options'
+import { getStoreOptions } from '../options'
 import { PRODUCTS_SLUG, VARIANTS_SLUG } from '../slugs'
 
 type Id = number | string
@@ -50,12 +50,12 @@ type Want = {
   variant: Id | null
 }
 
-const wantsOf = (lines: readonly StockLine[]): Want[] => {
+const getStockWants = (lines: readonly StockLine[]): Want[] => {
   const wants = new Map<string, Want>()
   for (const line of lines) {
-    const product = idOf(line.product)
+    const product = getId(line.product)
     if (!product) continue
-    const variant = idOf(line.variant) ?? null
+    const variant = getId(line.variant) ?? null
     const collection = variant ? VARIANTS_SLUG : PRODUCTS_SLUG
     const id = variant ?? product
     const key = `${collection}:${String(id)}`
@@ -70,7 +70,8 @@ const wantsOf = (lines: readonly StockLine[]): Want[] => {
         variant,
       })
   }
-  // One order, so two orders never wait on each other's rows.
+  // Sorted, so every order locks the documents in the same sequence and two
+  // orders never wait on each other.
   return [...wants.values()].sort((a, b) =>
     `${a.collection}:${String(a.id)}`.localeCompare(
       `${b.collection}:${String(b.id)}`,
@@ -78,18 +79,18 @@ const wantsOf = (lines: readonly StockLine[]): Want[] => {
   )
 }
 
-/** The row as written back: its location by id. */
+/** Returns a stock row as it is written back, with its location by id. */
 const stored = (row: StockRow): StockRow => ({
   ...(row.id ? { id: row.id } : {}),
-  location: idOf(row.location)!,
+  location: getId(row.location)!,
   quantity: row.quantity,
 })
 
 /**
- * How a tracked item's count meets a line: from the pickup location's row
- * for an order collected there, else from the rows in their order, the
- * first first. Answers the rows after and what each gave, or nothing
- * where the rows hold too few.
+ * Takes a line's quantity from a tracked item's rows: from the pickup
+ * location's row for an order collected there, else from the rows in their
+ * order, first row first. Returns the rows after and what each gave, or null
+ * when the rows hold too few.
  */
 const draw = (
   rows: readonly StockRow[],
@@ -99,7 +100,7 @@ const draw = (
   let left = quantity
   const moves: { location: Id; quantity: number }[] = []
   const after = rows.map((row) => {
-    const location = idOf(row.location)!
+    const location = getId(row.location)!
     if (left === 0 || (at !== null && String(location) !== String(at)))
       return stored(row)
     const take = Math.min(Math.max(row.quantity ?? 0, 0), left)
@@ -111,8 +112,11 @@ const draw = (
   return left === 0 ? { moves, rows: after } : null
 }
 
-/** The row as the database holds it, the published row the shop sells from, never a draft. */
-const readStocked = async (
+/**
+ * Returns the item as the database holds it: the published document the
+ * store sells from, never a draft.
+ */
+const getStockedItem = async (
   req: PayloadRequest,
   want: Pick<Want, 'collection' | 'id'>,
 ): Promise<null | Stocked> =>
@@ -128,14 +132,14 @@ const readStocked = async (
  * across its locations. Read without a lock, to refuse a checkout early;
  * `takeStock` decides under one.
  */
-export const stockSuffices = async (
+export const hasEnoughStock = async (
   req: PayloadRequest,
   lines: readonly StockLine[],
   at: Id | null,
 ): Promise<boolean> => {
-  if (!storeOptions(req.payload).places) return true
-  for (const want of wantsOf(lines)) {
-    const item = await readStocked(req, want)
+  if (!getStoreOptions(req.payload).places) return true
+  for (const want of getStockWants(lines)) {
+    const item = await getStockedItem(req, want)
     if (!item?.trackStock) continue
     if (!draw(item.inventoryByLocation ?? [], want.quantity, at)) return false
   }
@@ -155,12 +159,12 @@ export const takeStock = async (
   lines: readonly StockLine[],
   at: Id | null,
 ): Promise<null | StockMovement[]> => {
-  if (!storeOptions(req.payload).places) return []
+  if (!getStoreOptions(req.payload).places) return []
   const writes: { rows: StockRow[]; want: Want }[] = []
   const taken: StockMovement[] = []
-  for (const want of wantsOf(lines)) {
+  for (const want of getStockWants(lines)) {
     await lockRow(req, want)
-    const item = await readStocked(req, want)
+    const item = await getStockedItem(req, want)
     if (!item?.trackStock) continue
     const drawn = draw(item.inventoryByLocation ?? [], want.quantity, at)
     if (!drawn) return null
@@ -192,11 +196,11 @@ export const returnStock = async (
 ): Promise<void> => {
   const byItem = new Map<string, { moves: StockMovement[]; want: Want }>()
   for (const move of taken) {
-    const variant = move.variant ? idOf(move.variant) : null
+    const variant = move.variant ? getId(move.variant) : null
     const want: Want = {
       collection: variant ? VARIANTS_SLUG : PRODUCTS_SLUG,
-      id: variant ?? idOf(move.product)!,
-      product: idOf(move.product)!,
+      id: variant ?? getId(move.product)!,
+      product: getId(move.product)!,
       quantity: 0,
       variant,
     }
@@ -216,13 +220,13 @@ export const returnStock = async (
         throw error
       },
     )
-    const item = gone ? null : await readStocked(req, want)
+    const item = gone ? null : await getStockedItem(req, want)
     if (!item) continue
     const rows = (item.inventoryByLocation ?? []).map(stored)
     for (const move of moves) {
-      const location = idOf(move.location)!
+      const location = getId(move.location)!
       const row = rows.find(
-        (each) => String(idOf(each.location)) === String(location),
+        (each) => String(getId(each.location)) === String(location),
       )
       if (row) row.quantity += move.quantity
       else rows.push({ location, quantity: move.quantity })

@@ -1,13 +1,13 @@
-import { permissionChecks } from '@pravahaone/shared/payload'
+import { createPermissionChecks } from '@pravahaone/shared/payload'
 
-import { paymentOptions, type PaymentAccess } from './options'
+import { getPaymentOptions, type PaymentAccess } from './options'
 
 /** One of the permissions the app gives for the plugin. */
 type PermissionName = keyof PaymentAccess
 
-const checks = permissionChecks<PermissionName>(
+const checks = createPermissionChecks<PermissionName>(
   'payment',
-  (payload) => paymentOptions(payload).access,
+  (payload) => getPaymentOptions(payload).access,
 )
 
 /**

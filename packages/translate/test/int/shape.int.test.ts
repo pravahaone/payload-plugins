@@ -8,8 +8,8 @@ import {
 } from 'payload'
 
 import config from '../../dev/payload.config'
-import { translateOptions } from '../../src/options'
-import { refreshTranslationEndpoint } from '../../src/refresh'
+import { getTranslateOptions } from '../../src/options'
+import { refreshTranslationEndpoint } from '../../src/refresh-translation'
 
 /**
  * The plugin on its own development site: the site's list and vendor held
@@ -77,7 +77,7 @@ afterAll(async () => {
 
 describe('translatePlugin() on an app with drafts', () => {
   it('holds the app’s list and the vendor', () => {
-    const options = translateOptions(payload)
+    const options = getTranslateOptions(payload)
     expect(options.collections.notes?.requiresPublished).toBe(true)
     expect(options.provider?.name).toBe('fake')
   })
@@ -128,7 +128,7 @@ describe('translatePlugin() on an app with drafts', () => {
   })
 
   it('sends no draft: a draft saved after the publish waits for the next one', async () => {
-    const provider = translateOptions(payload).provider as unknown as {
+    const provider = getTranslateOptions(payload).provider as unknown as {
       calls: string[]
     }
     const note = (await payload.create({
@@ -181,7 +181,7 @@ describe('translatePlugin() on an app with drafts', () => {
   })
 
   it('keeps a row added while the provider was answering', async () => {
-    const provider = translateOptions(payload).provider as unknown as {
+    const provider = getTranslateOptions(payload).provider as unknown as {
       translate: (...args: unknown[]) => Promise<string[]>
     }
     const note = (await payload.create({
@@ -410,7 +410,7 @@ describe('translatePlugin() on an app with drafts', () => {
   })
 
   it('translates the published text anew while the default locale has a draft', async () => {
-    const provider = translateOptions(payload).provider as unknown as {
+    const provider = getTranslateOptions(payload).provider as unknown as {
       calls: string[]
     }
     const note = (await payload.create({

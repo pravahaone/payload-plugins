@@ -1,9 +1,9 @@
 import type { Payload } from 'payload'
 
-import { ageStatus, parseBirthdate } from '../lib/birthdate'
+import { getAgeStatus, parseBirthdate } from '../lib/birthdate'
 import type { User } from '../types'
-import { plainBirthdate } from '../users/hooks/enforce-minor-restriction'
-import { memberPolicy } from './member-policy'
+import { decryptBirthdate } from '../users/hooks/set-minor-restriction'
+import { getMemberPolicy } from './get-member-policy'
 
 /**
  * Clears `minorRestrictedAt` on every account whose birthdate is now at
@@ -15,7 +15,7 @@ import { memberPolicy } from './member-policy'
 export const liftAgeRestrictions = async (
   payload: Payload,
 ): Promise<number> => {
-  const { ageOfMajority } = memberPolicy(payload)
+  const { ageOfMajority } = getMemberPolicy(payload)
   const { docs } = await payload.find({
     collection: 'users',
     depth: 0,
@@ -33,8 +33,8 @@ export const liftAgeRestrictions = async (
   })
   let lifted = 0
   for (const user of docs as unknown as Pick<User, 'birthdate' | 'id'>[]) {
-    const birthdate = parseBirthdate(plainBirthdate(payload, user.birthdate))
-    if (ageStatus(birthdate, ageOfMajority) !== 'adult') continue
+    const birthdate = parseBirthdate(decryptBirthdate(payload, user.birthdate))
+    if (getAgeStatus(birthdate, ageOfMajority) !== 'adult') continue
     try {
       await payload.update({
         collection: 'users',

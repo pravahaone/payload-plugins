@@ -90,8 +90,8 @@ describe('a page published in the default language', () => {
 
 describe('search, which does not fall back', () => {
   it('finds a page in the language it exists in and in no other, by title or by slug', async () => {
-    const { indexSearch, paletteSearch } =
-      await import('../../src/search/index-search')
+    const { getSearchResults, getPaletteResults } =
+      await import('../../src/search/get-search-results')
     const word = `zephyranth${stamp}`
     await payload.create({
       collection: 'pages',
@@ -106,7 +106,7 @@ describe('search, which does not fall back', () => {
       overrideAccess: true,
     })
 
-    for (const search of [indexSearch, paletteSearch]) {
+    for (const search of [getSearchResults, getPaletteResults]) {
       const english = await search({ locale: 'en', payload, query: word })
       expect(
         english.map((hit) => hit.title),
@@ -119,12 +119,13 @@ describe('search, which does not fall back', () => {
       ).toEqual([])
     }
     // What the default language holds is counted for the other one to name.
-    const { indexSearchCount } = await import('../../src/search/index-search')
-    expect(await indexSearchCount({ locale: 'en', payload, query: word })).toBe(
-      1,
-    )
-    expect(await indexSearchCount({ locale: 'es', payload, query: word })).toBe(
-      0,
-    )
+    const { countSearchResults } =
+      await import('../../src/search/get-search-results')
+    expect(
+      await countSearchResults({ locale: 'en', payload, query: word }),
+    ).toBe(1)
+    expect(
+      await countSearchResults({ locale: 'es', payload, query: word }),
+    ).toBe(0)
   })
 })

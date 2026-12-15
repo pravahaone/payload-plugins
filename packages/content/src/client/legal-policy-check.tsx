@@ -9,8 +9,8 @@ import {
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  staleFindings,
-  unfinishedFindings,
+  formatStaleFindings,
+  formatUnfinishedFindings,
   type LabeledCheck,
   type LegalT,
 } from '../legal/findings'
@@ -58,7 +58,10 @@ export function LegalPolicyCheck() {
   const check = keeps ? answered?.documents?.[0] : undefined
   const say = t as LegalT
   const findings = check
-    ? [...staleFindings(say, check), ...unfinishedFindings(say, check)]
+    ? [
+        ...formatStaleFindings(say, check),
+        ...formatUnfinishedFindings(say, check),
+      ]
     : []
 
   return (

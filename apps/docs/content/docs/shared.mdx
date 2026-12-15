@@ -30,7 +30,7 @@ the entries that load them. See [Entry points](#entry-points).
 ## Point the request client at your API
 
 The plugins' browser code (for example [profile](/docs/profile)'s `./api`
-and its hooks) sends its requests through this package's `send` and `read`.
+and its hooks) sends its requests through this package's `postJson` and `fetchJson`.
 By default they call `/api` and send the browser's own language.
 
 Call `configureRequests` once in the browser, before the first request, if
@@ -46,7 +46,7 @@ configureRequests({ apiRoute: '/api', language: 'es' })
 ```
 
 `language` is the Payload language code of the page's locale. It is sent as
-`Accept-Language`. `requestLanguage()` returns it, so another client can
+`Accept-Language`. `getConfiguredLanguage()` returns it, so another client can
 send the same. The setting is one for the whole page, not one per request.
 
 ## Read a refusal
@@ -54,15 +54,15 @@ send the same. The setting is one for the whole page, not one per request.
 The plugins' endpoints refuse with a message key, not a sentence, so the
 page can show the refusal in its own language.
 
-- `send(path, method, body?)` returns an `Outcome`: `{ ok: true, result }`,
+- `postJson(path, method, body?)` returns an `Outcome`: `{ ok: true, result }`,
   or `{ ok: false, refused }` with the body of the refusal. A network
   failure throws.
-- `refusalMessage({ body, fallback, t })` turns the refusal into a sentence
+- `formatRefusalMessage({ body, fallback, t })` turns the refusal into a sentence
   with the page's translator, or returns `fallback`.
-- `refusalOf(body)` reads the refusal itself.
-- `FormRefusal` and `formError` show a form's refusal.
+- `getRefusal(body)` reads the refusal itself.
+- `FormRefusal` and `getFormErrorMessage` show a form's refusal.
 
-In an endpoint of your own, `refuse(status, key, message)` from `./payload`
+In an endpoint of your own, `createRefusalError(status, key, message)` from `./payload`
 builds the same kind of refusal.
 
 ## Set the site's time zone and country
@@ -72,11 +72,11 @@ from your Payload config:
 
 | Setting                           | What it does                                                                                                                                     |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `admin.timezones.defaultTimezone` | The site's time zone. A time is shown in the account's zone, else the browser's, else this one, else UTC. `readerZone` and `siteZoneOf` read it. |
+| `admin.timezones.defaultTimezone` | The site's time zone. A time is shown in the account's zone, else the browser's, else this one, else UTC. `resolveReaderZone` and `getSiteTimezone` read it. |
 | `admin.custom.country`            | An ISO 3166-1 country code, such as `GB`. Dates and amounts are written for that country: English in `GB` is written as `en-GB`.                 |
 
-`formattingLocale(language, country)` returns the locale a plugin formats
-with, and `siteCountryOf(payload)` reads the country. A shown time always
+`getFormattingLocale(language, country)` returns the locale a plugin formats
+with, and `getSiteCountry(payload)` reads the country. A shown time always
 names its zone (`formatDateTime`, `formatDateTimeRange`).
 
 ## Write without side effects
@@ -91,20 +91,20 @@ confirmation, still sends it.
 Each hook also honors its own older key, which works alone:
 `disableRevalidate`, `disableAutoTranslate`, `newsletterSkip` and
 `publicationSkip`. A hook of your own reads both with
-`sideEffectsDisabled(req.context, ownKey)`.
+`hasSideEffectsDisabled(req.context, ownKey)`.
 
 ## Refuse a save from an out-of-date form
 
 A document that a payment, a webhook or a job changes can change while a
 staff member has it open in the admin panel. Saving that form would write
-the old values back. `refuseStaleSaves` from `./payload` is a collection
+the old values back. `assertNoStaleSave` from `./payload` is a collection
 `beforeOperation` hook that refuses such a save with a 409 and the message
 you give:
 
 ```ts
 hooks: {
   beforeOperation: [
-    refuseStaleSaves((req) => req.t('myPlugin:changedSinceOpened' as never)),
+    assertNoStaleSave((req) => req.t('myPlugin:changedSinceOpened' as never)),
   ],
 },
 ```
@@ -139,9 +139,9 @@ what each plugin registered.
 
 | Import                       | Needs          | Holds                                                                                                                                                                                                                                     |
 | ---------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/shared`         | nothing        | The request client (`send`, `read`, `configureRequests`, `requestLanguage`, `Outcome`), refusals, `idOf`, `formatDateTime`, `formatDateTimeRange`, time zones, `formattingLocale`, `siteCountryOf`                                        |
-| `@pravahaone/shared/payload` | `payload`      | `refuse`, `refusalResponse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `withOverride`, `mergeTranslations`, `PLUGIN_ORDER`, `requirePermissions`, `refuseStaleSaves`, tokens, `createStampPublicIdHook` and more |
-| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`)                                                                                                                                        |
+| `@pravahaone/shared`         | nothing        | The request client (`postJson`, `fetchJson`, `configureRequests`, `getConfiguredLanguage`, `Outcome`), refusals, `getId`, `formatDateTime`, `formatDateTimeRange`, time zones, `getFormattingLocale`, `getSiteCountry`                                        |
+| `@pravahaone/shared/payload` | `payload`      | `createRefusalError`, `createRefusalResponse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `applyCollectionOverride`, `mergeTranslations`, `PLUGIN_ORDER`, `assertPermissionsGiven`, `assertNoStaleSave`, tokens, `createSetPublicIdHook` and more |
+| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`getDayInZone`, `getInstantInZone`, `toZonedTime`, `changeZoneKeepingClock`)                                                                                                                                        |
 
 The main entry imports nothing from `payload`, `node:*` or `@date-fns/tz`,
 so a browser, a headless client and a server can all load it. Every export

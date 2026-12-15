@@ -7,7 +7,7 @@ import type { BasePayload } from 'payload'
  * them for this config (it keeps them on `admin.custom` for the admin panel);
  * its defaults where it did not run.
  */
-export const blockingStatusesOf = (payload: Pick<BasePayload, 'config'>) =>
+export const getBlockingStatuses = (payload: Pick<BasePayload, 'config'>) =>
   (
     payload.config.admin?.custom?.reservationStatusMachine as
       | { blockingStatuses?: string[] }

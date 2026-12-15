@@ -2,7 +2,7 @@ import { createElement, Fragment, type ReactNode } from 'react'
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
 import {
-  withAppMessages,
+  mergeAppMessages,
   type AppMessages,
 } from '@pravahaone/payload-messaging/server'
 
@@ -22,18 +22,18 @@ const MESSAGES: Record<string, DonationEmailMessages> = {
  * else English. Kept apart from the UI strings in `../messages.ts`, which
  * the browser bundle carries.
  */
-export const donationEmailMessages = (
+export const getDonationEmailMessages = (
   locale: string,
   app?: AppMessages,
 ): DonationEmailMessages =>
-  withAppMessages(MESSAGES, locale, app?.email?.[locale]?.donation)
+  mergeAppMessages(MESSAGES, locale, app?.email?.[locale]?.donation)
 
 /**
  * Returns a message with some of its values set as elements (a link, an
  * amount in bold): each of `parts` stands where its `{name}` is, so the
  * sentence is translated whole and reads whole in the text part.
  */
-export const richMessage = (
+export const formatRichMessage = (
   locale: string,
   message: string,
   values: Record<string, string>,

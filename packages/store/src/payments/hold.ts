@@ -8,9 +8,16 @@ import {
 
 import type { PaymentDispute } from '@pravahaone/payload-payment'
 import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
-import { loggedError, stripeOf } from '@pravahaone/payload-payment/stripe'
-import { idOf } from '@pravahaone/shared'
-import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
+import {
+  sanitizeError,
+  getStripeClient,
+} from '@pravahaone/payload-payment/stripe'
+import { getId } from '@pravahaone/shared'
+import {
+  lockRow,
+  createRefusalError,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import type { CancelledMoney } from '../api/orders'
 import { sendOrderUpdateEmail, type OrderUpdate } from '../email/order-updates'
@@ -19,32 +26,32 @@ import {
   sendStaffOrderEmail,
   type StaffNotice,
 } from '../email/staff-order'
-import { deliveryPhrase, pickupLocationName } from '../lib/delivery'
+import { formatDelivery, getPickupLocationName } from '../lib/delivery'
 import {
-  cancellation,
+  getCancellationAction,
   canPayAgain,
-  captureBy,
+  getCaptureDate,
   isPending,
   needsCapture,
   needsReminder,
-  payAgainBy,
-  reminderDates,
+  getPayAgainDeadline,
+  getReminderDates,
   type HoldState,
 } from '../lib/hold'
-import { totalOf } from '../lib/orders'
-import { orderCurrencyOf, storeOptions } from '../options'
+import { getTotal } from '../lib/orders'
+import { getOrderCurrency, getStoreOptions } from '../options'
 import { resolveBuyer } from '../server/buyer'
 import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import type { Order, Transaction } from '../types'
-import { countRedemptions } from './coupon-hold'
-import { orderNumberOf } from './lines'
+import { recordCouponRedemptions } from './coupon-hold'
+import { formatOrderNumber } from './lines'
 
-/** The job that charges a hold nobody has reached, on the sixth day. */
+/** The job that charges a hold still pending, on the sixth day. */
 export const CAPTURE_HOLD_TASK = 'storeCaptureHold'
 /** The job that reminds staff of an order still pending. */
 export const REMIND_STAFF_TASK = 'storeRemindStaff'
 /** The job that cancels an order whose declined hold was not paid again. */
-export const LAPSE_ORDER_TASK = 'storeCancelLapsedOrder'
+export const CANCEL_LAPSED_ORDER_TASK = 'storeCancelLapsedOrder'
 
 /**
  * The Stripe client the hold uses: the payment plugin's adapter, read off
@@ -52,17 +59,17 @@ export const LAPSE_ORDER_TASK = 'storeCancelLapsedOrder'
  * fake; no test calls Stripe.
  */
 export const storeStripe: { client: (payload: Payload) => Stripe } = {
-  client: (payload) => stripeOf(payload),
+  client: (payload) => getStripeClient(payload),
 }
 
-/** The order as the hold's rules read it. */
-export const stateOf = (order: Order): HoldState => ({
+/** Returns the order's state as the hold's rules read it. */
+export const getState = (order: Order): HoldState => ({
   fulfillment: order.fulfillment?.status ?? 'pending',
   payment: order.payment?.status ?? 'authorized',
   status: order.status ?? 'processing',
 })
 
-const readOrder = (
+const getOrder = (
   payload: Payload,
   id: number | string,
   req?: PayloadRequest,
@@ -76,15 +83,15 @@ const readOrder = (
   }) as Promise<Order>
 
 /**
- * One turn of an order, written once: its row is taken for a transaction
- * and read again, so Stripe's word, the sixth-day job and the customer's
- * cancel, arriving together, decide on what the other wrote (`lockRow`).
- * `turn` answers the order it wrote, or nothing when the turn was already
- * made. `tell` then mails about the order written, in the same write: the
- * mail waits on the mail queue, is sent once the write commits and tried
- * again while the provider fails, and is never sent for a rollback.
+ * Changes an order once: the order is locked for a database transaction
+ * (`lockRow`) and read again, so Stripe's webhook, the sixth-day job and the
+ * customer's cancel, arriving together, each decide on what the other wrote.
+ * `turn` returns the order it wrote, or null when the change was already
+ * made. `tell` then emails about the order written, in the same transaction:
+ * the email waits on the mail queue, is sent once the transaction commits
+ * and retried while the provider fails, and is never sent for a rollback.
  */
-export const turnOrder = async (
+export const transitionOrder = async (
   payload: Payload,
   orderId: number | string,
   given: PayloadRequest | undefined,
@@ -94,7 +101,7 @@ export const turnOrder = async (
   const req = given ?? (await createPayloadRequest({ payload }))
   const order = await withTransaction(req, async () => {
     await lockRow(req, { collection: ORDERS_SLUG, id: orderId })
-    const written = await turn(await readOrder(payload, orderId, req), req)
+    const written = await turn(await getOrder(payload, orderId, req), req)
     if (written && tell) await tell(written, req)
     return written
   })
@@ -102,10 +109,10 @@ export const turnOrder = async (
 }
 
 /**
- * Runs `tell` in a write of its own, for a mail no write of the order
- * carries: the mail waits on the mail queue as any other does.
+ * Runs `tell` in a database transaction of its own, for an email no change
+ * of the order carries: the email waits on the mail queue as any other does.
  */
-const inOwnWrite = async (
+const runInOwnTransaction = async (
   payload: Payload,
   given: PayloadRequest | undefined,
   tell: (req: PayloadRequest) => Promise<void>,
@@ -118,11 +125,11 @@ const inOwnWrite = async (
  * Returns the transaction paying an order: the last one, since paying again
  * adds another.
  */
-export const transactionOf = async (
+export const getTransaction = async (
   payload: Payload,
   order: Order,
 ): Promise<Transaction | undefined> => {
-  const id = idOf((order.transactions ?? []).at(-1))
+  const id = getId((order.transactions ?? []).at(-1))
   if (!id) return undefined
   return payload
     .findByID({
@@ -169,15 +176,17 @@ const updateTransaction = (
 
 /** Returns an order's delivery in English: "Collect at North Branch". */
 const staffDelivery = async (payload: Payload, order: Order): Promise<string> =>
-  deliveryPhrase(order, await pickupLocationName(payload, order))
+  formatDelivery(order, await getPickupLocationName(payload, order))
 
 /**
  * Returns the addresses `notify.orders` names, each once. None is chosen by
  * where the order is collected: the store's staff work every location.
  */
-export const staffFor = async (payload: Payload): Promise<string[]> => [
+export const getStaffRecipients = async (
+  payload: Payload,
+): Promise<string[]> => [
   ...new Set(
-    (await storeOptions(payload).notify.orders({ payload })).filter(Boolean),
+    (await getStoreOptions(payload).notify.orders({ payload })).filter(Boolean),
   ),
 ]
 
@@ -188,7 +197,7 @@ export const staffFor = async (payload: Payload): Promise<string[]> => [
  * have broken the transaction, which then fails and is tried again. Outside
  * a transaction a failure is logged, never thrown.
  */
-export const tellCustomer = async (
+export const sendOrderUpdate = async (
   payload: Payload,
   order: Order,
   update: OrderUpdate,
@@ -199,16 +208,16 @@ export const tellCustomer = async (
     const buyer = await resolveBuyer(payload, order)
     if (!buyer) return
     await sendOrderUpdateEmail({
-      currency: orderCurrencyOf(order, payload),
+      currency: getOrderCurrency(order, payload),
       customerEmail: buyer.email,
       customerLocale: buyer.locale,
       customerName: buyer.name,
-      customerTimeZone: buyer.timeZone,
+      customerTimezone: buyer.timezone,
       orderUrl: buyer.orderUrl,
-      orderNumber: orderNumberOf(order.id),
+      orderNumber: formatOrderNumber(order.id),
       payload,
       req,
-      total: totalOf(order),
+      total: getTotal(order),
       update,
     })
   } catch (error) {
@@ -222,11 +231,11 @@ export const tellCustomer = async (
 }
 
 /**
- * Mails staff about an order. Given a write, the mail is queued in it and
- * a failure is thrown, as for the customer's (`tellCustomer`); outside a
- * write a failure is logged, never thrown.
+ * Emails staff about an order. Given a database transaction, the email is
+ * queued in it and a failure is thrown, as for the customer's
+ * (`sendOrderUpdate`); outside one a failure is logged, never thrown.
  */
-export const tellStaff = async (
+export const sendStaffUpdate = async (
   payload: Payload,
   order: Order,
   notice: StaffNotice,
@@ -235,7 +244,7 @@ export const tellStaff = async (
   const joined = Boolean(req?.transactionID)
   try {
     await sendStaffOrderEmail({
-      currency: orderCurrencyOf(order, payload),
+      currency: getOrderCurrency(order, payload),
       delivery: await staffDelivery(payload, order),
       note:
         notice.kind === 'placed' || notice.kind === 'placedUnpaid'
@@ -243,11 +252,11 @@ export const tellStaff = async (
           : null,
       notice,
       orderId: order.id,
-      orderNumber: orderNumberOf(order.id),
+      orderNumber: formatOrderNumber(order.id),
       payload,
-      recipients: await staffFor(payload),
+      recipients: await getStaffRecipients(payload),
       req,
-      total: totalOf(order),
+      total: getTotal(order),
     })
   } catch (error) {
     if (joined) throw error
@@ -266,7 +275,7 @@ export const tellStaff = async (
  * for its commit. A failure is logged, never thrown: the payments inbox already
  * holds the dispute, and Stripe is answered all the same.
  */
-export const tellStaffOfDispute = async ({
+export const sendStaffDisputeNotice = async ({
   dispute,
   inbox,
   paymentId,
@@ -282,21 +291,21 @@ export const tellStaffOfDispute = async ({
   const { payload } = req
   await withTransaction(req, async () => {
     // Read in the request's transaction: an order recorded in it is found.
-    const found = await orderOfIntent(payload, paymentId, req)
+    const found = await getOrderForIntent(payload, paymentId, req)
     if (!found) return
     const { order } = found
     await sendStaffDisputeEmail({
-      currency: orderCurrencyOf(order, payload),
+      currency: getOrderCurrency(order, payload),
       delivery: await staffDelivery(payload, order),
       dispute,
       inbox,
       orderId: order.id,
-      orderNumber: orderNumberOf(order.id),
+      orderNumber: formatOrderNumber(order.id),
       payload,
-      recipients: await staffFor(payload),
+      recipients: await getStaffRecipients(payload),
       req,
       step,
-      total: totalOf(order),
+      total: getTotal(order),
     })
   }).catch((error: unknown) => {
     payload.logger.error({
@@ -313,7 +322,7 @@ export const tellStaffOfDispute = async ({
  * capture and the reminders on the third and fifth days. Each job reads
  * the order when it runs and does nothing when the order has moved on.
  */
-export const scheduleHold = async (
+export const queueHoldJobs = async (
   payload: Payload,
   order: Order,
   req?: PayloadRequest,
@@ -323,10 +332,10 @@ export const scheduleHold = async (
     input: { orderId: String(order.id) },
     req,
     task: CAPTURE_HOLD_TASK,
-    waitUntil: captureBy(authorizedAt),
+    waitUntil: getCaptureDate(authorizedAt),
     overrideAccess: true,
   } as never)
-  for (const [index, at] of reminderDates(authorizedAt).entries()) {
+  for (const [index, at] of getReminderDates(authorizedAt).entries()) {
     await payload.jobs.queue({
       input: { day: [3, 5][index], orderId: String(order.id) },
       req,
@@ -351,18 +360,18 @@ const recordDecline = async (
   error: unknown,
 ): Promise<void> => {
   payload.logger.warn({
-    ...loggedError(error),
+    ...sanitizeError(error),
     msg: 'store: the hold declined at capture',
     orderId: String(order.id),
   })
-  const deadline = payAgainBy(new Date())
+  const deadline = getPayAgainDeadline(new Date())
   const notice = { kind: 'declined', payAgainBy: deadline } as const
-  await turnOrder(
+  await transitionOrder(
     payload,
     order.id,
     undefined,
     async (current, req) => {
-      if (!needsCapture(stateOf(current))) return null
+      if (!needsCapture(getState(current))) return null
       const written = await updateOrder(
         payload,
         current.id,
@@ -379,15 +388,15 @@ const recordDecline = async (
       await payload.jobs.queue({
         input: { orderId: String(order.id) },
         req,
-        task: LAPSE_ORDER_TASK,
+        task: CANCEL_LAPSED_ORDER_TASK,
         waitUntil: deadline,
         overrideAccess: true,
       } as never)
       return written
     },
     async (declined, req) => {
-      await tellCustomer(payload, declined, notice, req)
-      await tellStaff(payload, declined, notice, req)
+      await sendOrderUpdate(payload, declined, notice, req)
+      await sendStaffUpdate(payload, declined, notice, req)
     },
   )
 }
@@ -409,8 +418,8 @@ export const captureHold = async ({
   | { outcome: 'captured'; payment: NonNullable<Order['payment']> }
   | { outcome: 'declined' | 'skipped' }
 > => {
-  if (!needsCapture(stateOf(order))) return { outcome: 'skipped' }
-  const transaction = await transactionOf(payload, order)
+  if (!needsCapture(getState(order))) return { outcome: 'skipped' }
+  const transaction = await getTransaction(payload, order)
   const intentId = transaction?.stripe?.paymentIntentID
   if (!intentId) return { outcome: 'skipped' }
   const stripe = storeStripe.client(payload)
@@ -454,32 +463,32 @@ export const captureHold = async ({
  * Charges a hold still pending, for the sixth-day job, and tells the
  * customer and staff.
  */
-export const captureByJob = async (
+export const captureHoldFromJob = async (
   payload: Payload,
   orderId: string,
   req?: PayloadRequest,
 ): Promise<'captured' | 'declined' | 'skipped'> => {
-  const order = await readOrder(payload, orderId)
+  const order = await getOrder(payload, orderId)
   const result = await captureHold({ order, payload })
   if (result.outcome !== 'captured') return result.outcome
   // Stripe's webhook for the capture may have been recorded, and the
   // customer told, while it was made; staff are told either way.
-  const paid = await turnOrder(
+  const paid = await transitionOrder(
     payload,
     order.id,
     req,
     (current, req) =>
-      needsCapture(stateOf(current))
+      needsCapture(getState(current))
         ? updateOrder(payload, current.id, { payment: result.payment }, req)
         : Promise.resolve(null),
     async (charged, req) => {
-      await tellCustomer(payload, charged, { kind: 'charged' }, req)
-      await tellStaff(payload, charged, { kind: 'captured' }, req)
+      await sendOrderUpdate(payload, charged, { kind: 'charged' }, req)
+      await sendStaffUpdate(payload, charged, { kind: 'captured' }, req)
     },
   )
   if (!paid) {
-    await inOwnWrite(payload, req, (req) =>
-      tellStaff(payload, order, { kind: 'captured' }, req),
+    await runInOwnTransaction(payload, req, (req) =>
+      sendStaffUpdate(payload, order, { kind: 'captured' }, req),
     )
   }
   return 'captured'
@@ -495,14 +504,16 @@ export const remindStaff = async (
   day: number,
   req?: PayloadRequest,
 ): Promise<'reminded' | 'skipped'> => {
-  const order = await readOrder(payload, orderId)
-  if (!needsReminder(stateOf(order))) return 'skipped'
-  await inOwnWrite(payload, req, (req) =>
-    tellStaff(
+  const order = await getOrder(payload, orderId)
+  if (!needsReminder(getState(order))) return 'skipped'
+  await runInOwnTransaction(payload, req, (req) =>
+    sendStaffUpdate(
       payload,
       order,
       {
-        captureBy: new Date(order.payment?.captureBy ?? captureBy(new Date())),
+        captureBy: new Date(
+          order.payment?.captureBy ?? getCaptureDate(new Date()),
+        ),
         day,
         kind: 'reminder',
       },
@@ -519,13 +530,13 @@ export const remindStaff = async (
  * can be made after; one already made keeps the order, for its webhook to
  * record. A cancel Stripe refuses is thrown, and the retry reads again.
  */
-export const lapseOrder = async (
+export const cancelLapsedOrder = async (
   payload: Payload,
   orderId: string,
   req?: PayloadRequest,
 ): Promise<'lapsed' | 'skipped'> => {
-  const order = await readOrder(payload, orderId)
-  if (!canPayAgain(stateOf(order))) return 'skipped'
+  const order = await getOrder(payload, orderId)
+  if (!canPayAgain(getState(order))) return 'skipped'
   const { docs: opened } = await payload.find({
     collection: TRANSACTIONS_SLUG,
     depth: 0,
@@ -556,24 +567,24 @@ export const lapseOrder = async (
     }
     await updateTransaction(payload, transaction.id, 'cancelled')
   }
-  const lapsed = await turnOrder(
+  const lapsed = await transitionOrder(
     payload,
     order.id,
     req,
     async (current, req) => {
-      if (!canPayAgain(stateOf(current))) return null
+      if (!canPayAgain(getState(current))) return null
       const written = await updateOrder(
         payload,
         current.id,
         { status: 'cancelled' },
         req,
       )
-      await countRedemptions(req, current.lines, -1)
+      await recordCouponRedemptions(req, current.lines, -1)
       return written
     },
     async (lapsed, req) => {
-      await tellCustomer(payload, lapsed, { kind: 'lapsed' }, req)
-      await tellStaff(payload, lapsed, { kind: 'lapsed' }, req)
+      await sendOrderUpdate(payload, lapsed, { kind: 'lapsed' }, req)
+      await sendStaffUpdate(payload, lapsed, { kind: 'lapsed' }, req)
     },
   )
   return lapsed ? 'lapsed' : 'skipped'
@@ -591,7 +602,7 @@ export const settleCancellation = async (
   current: Order,
   req: PayloadRequest,
 ): Promise<null | { money: CancelledMoney; payment: Order['payment'] }> => {
-  const plan = cancellation(stateOf(current))
+  const plan = getCancellationAction(getState(current))
   // Money taken toward an order paid at pickup, or reported sent ahead, is a
   // person's to give back: such an order is not cancelled here.
   if (
@@ -602,11 +613,11 @@ export const settleCancellation = async (
   ) {
     return null
   }
-  const transaction = await transactionOf(payload, current)
+  const transaction = await getTransaction(payload, current)
   if (plan !== 'unpaid') {
     const intentId = transaction?.stripe?.paymentIntentID
     if (!intentId) {
-      throw refuse(
+      throw createRefusalError(
         409,
         'store.refusals.noPaymentToReturn',
         'This order has no payment to return.',
@@ -632,13 +643,13 @@ export const settleCancellation = async (
     plan === 'refund' ? 'refunded' : 'cancelled',
     req,
   )
-  await countRedemptions(req, current.lines, -1)
+  await recordCouponRedemptions(req, current.lines, -1)
   return {
     money,
     payment: {
       ...current.payment,
       // The books export reads what went back.
-      ...(money === 'refunded' ? { refundedAmount: totalOf(current) } : {}),
+      ...(money === 'refunded' ? { refundedAmount: getTotal(current) } : {}),
       status: money === 'none' ? 'released' : money,
     } as Order['payment'],
   }
@@ -659,14 +670,14 @@ export const cancelOrder = async ({
   req?: PayloadRequest
 }): Promise<CancelledMoney> => {
   let money: CancelledMoney = 'none'
-  await turnOrder(
+  await transitionOrder(
     payload,
     order.id,
     req,
     async (current, req) => {
       const settled = await settleCancellation(payload, current, req)
       if (!settled) {
-        throw refuse(
+        throw createRefusalError(
           409,
           'store.refusals.cannotCancelHere',
           'This order can no longer be cancelled here.',
@@ -681,15 +692,28 @@ export const cancelOrder = async ({
       )
     },
     async (cancelled, req) => {
-      await tellCustomer(payload, cancelled, { kind: 'cancelled', money }, req)
-      await tellStaff(payload, cancelled, { kind: 'cancelled', money }, req)
+      await sendOrderUpdate(
+        payload,
+        cancelled,
+        { kind: 'cancelled', money },
+        req,
+      )
+      await sendStaffUpdate(
+        payload,
+        cancelled,
+        { kind: 'cancelled', money },
+        req,
+      )
     },
   )
   return money
 }
 
-/** The order an intent belongs to, through its transaction, or nothing when the intent is not the store's. */
-export const orderOfIntent = async (
+/**
+ * Returns the order a PaymentIntent belongs to, through its transaction, or
+ * undefined when the PaymentIntent is not the store's.
+ */
+export const getOrderForIntent = async (
   payload: Payload,
   paymentIntentId: string,
   req?: PayloadRequest,
@@ -701,29 +725,29 @@ export const orderOfIntent = async (
     req,
     where: { 'stripe.paymentIntentID': { equals: paymentIntentId } },
   })) as Transaction | null
-  const orderId = idOf(transaction?.order)
+  const orderId = getId(transaction?.order)
   if (!transaction || !orderId) return undefined
-  return { order: await readOrder(payload, orderId, req), transaction }
+  return { order: await getOrder(payload, orderId, req), transaction }
 }
 
 /**
- * Stripe reports a hold captured from its dashboard, or by the job when
- * the webhook arrives first: the order is paid and the customer is told
- * once. A capture the order already knows about changes nothing.
+ * Records a hold Stripe reports captured, from its dashboard or by the job
+ * when the webhook arrives first: the order is paid and the customer is
+ * told once. A capture the order already knows about changes nothing.
  */
-export const paidOnStripe = async (
+export const handleStripeCapture = async (
   req: PayloadRequest,
   paymentIntentId: string,
 ): Promise<'paid' | 'skipped'> => {
   const { payload } = req
-  const found = await orderOfIntent(payload, paymentIntentId)
+  const found = await getOrderForIntent(payload, paymentIntentId)
   if (!found) return 'skipped'
-  const paid = await turnOrder(
+  const paid = await transitionOrder(
     payload,
     found.order.id,
     req,
     async (order) => {
-      if (!needsCapture(stateOf(order))) return null
+      if (!needsCapture(getState(order))) return null
       const written = await updateOrder(
         payload,
         order.id,
@@ -739,7 +763,7 @@ export const paidOnStripe = async (
       await updateTransaction(payload, found.transaction.id, 'succeeded', req)
       return written
     },
-    (paid, req) => tellCustomer(payload, paid, { kind: 'charged' }, req),
+    (paid, req) => sendOrderUpdate(payload, paid, { kind: 'charged' }, req),
   )
   return paid ? 'paid' : 'skipped'
 }
@@ -749,19 +773,19 @@ export const paidOnStripe = async (
  * itself when the seven days ran out: the order is cancelled and the
  * customer and staff told, unless the order already knew.
  */
-export const releasedOnStripe = async (
+export const handleStripeRelease = async (
   req: PayloadRequest,
   paymentIntentId: string,
 ): Promise<'released' | 'skipped'> => {
   const { payload } = req
-  const found = await orderOfIntent(payload, paymentIntentId)
+  const found = await getOrderForIntent(payload, paymentIntentId)
   if (!found) return 'skipped'
-  const cancelled = await turnOrder(
+  const cancelled = await transitionOrder(
     payload,
     found.order.id,
     req,
     async (order) => {
-      const state = stateOf(order)
+      const state = getState(order)
       if (!isPending(state) || state.payment !== 'authorized') return null
       const written = await updateOrder(
         payload,
@@ -773,13 +797,13 @@ export const releasedOnStripe = async (
         req,
       )
       await updateTransaction(payload, found.transaction.id, 'cancelled', req)
-      await countRedemptions(req, order.lines, -1)
+      await recordCouponRedemptions(req, order.lines, -1)
       return written
     },
     async (cancelled, req) => {
       const notice = { kind: 'cancelled', money: 'released' } as const
-      await tellCustomer(payload, cancelled, notice, req)
-      await tellStaff(payload, cancelled, notice, req)
+      await sendOrderUpdate(payload, cancelled, notice, req)
+      await sendStaffUpdate(payload, cancelled, notice, req)
     },
   )
   return cancelled ? 'released' : 'skipped'
@@ -791,15 +815,15 @@ export const releasedOnStripe = async (
  * transaction are marked and the customer told, unless the order already
  * knew.
  */
-export const refundedOnStripe = async (
+export const handleStripeRefund = async (
   req: PayloadRequest,
   paymentIntentId: string,
 ): Promise<'refunded' | 'skipped'> => {
   const { payload } = req
   // Read in the request's transaction: a payment recorded in it is found.
-  const found = await orderOfIntent(payload, paymentIntentId, req)
+  const found = await getOrderForIntent(payload, paymentIntentId, req)
   if (!found) return 'skipped'
-  const refunded = await turnOrder(
+  const refunded = await transitionOrder(
     payload,
     found.order.id,
     req,
@@ -811,7 +835,7 @@ export const refundedOnStripe = async (
         {
           payment: {
             ...order.payment,
-            refundedAmount: totalOf(order),
+            refundedAmount: getTotal(order),
             status: 'refunded',
           },
           status: order.status === 'cancelled' ? 'cancelled' : 'refunded',
@@ -822,7 +846,7 @@ export const refundedOnStripe = async (
       return written
     },
     (refunded, req) =>
-      tellCustomer(payload, refunded, { kind: 'refunded' }, req),
+      sendOrderUpdate(payload, refunded, { kind: 'refunded' }, req),
   )
   return refunded ? 'refunded' : 'skipped'
 }
@@ -834,16 +858,16 @@ export const refundedOnStripe = async (
  * is partially refunded while any has, and the customer is told of what
  * was added. A count the order already holds changes nothing.
  */
-export const partRefundedOnStripe = async (
+export const handleStripePartialRefund = async (
   req: PayloadRequest,
   paymentIntentId: string,
   refunded: number,
 ): Promise<'recorded' | 'skipped'> => {
   const { payload } = req
-  const found = await orderOfIntent(payload, paymentIntentId, req)
+  const found = await getOrderForIntent(payload, paymentIntentId, req)
   if (!found) return 'skipped'
   let added = 0
-  const recorded = await turnOrder(
+  const recorded = await transitionOrder(
     payload,
     found.order.id,
     req,
@@ -851,7 +875,7 @@ export const partRefundedOnStripe = async (
       const status = order.payment?.status
       if (status !== 'paid' && status !== 'partiallyRefunded') return null
       const was = order.payment?.refundedAmount ?? 0
-      const now = Math.min(Math.max(refunded, 0), totalOf(order))
+      const now = Math.min(Math.max(refunded, 0), getTotal(order))
       if (now === was) return null
       added = now - was
       return updateOrder(
@@ -869,7 +893,7 @@ export const partRefundedOnStripe = async (
     },
     async (recorded, req) => {
       if (added <= 0) return
-      await tellCustomer(
+      await sendOrderUpdate(
         payload,
         recorded,
         { amount: added, kind: 'partRefunded' },

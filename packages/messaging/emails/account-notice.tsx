@@ -1,4 +1,4 @@
-import { emailKit, emailTheme } from '../src/email'
+import { createEmailKit, resolveEmailTheme } from '../src/email'
 import { EDITORIAL_THEME } from './editorial-theme'
 
 /**
@@ -22,13 +22,13 @@ export default function AccountNotice({
     Layout,
     Link,
     Paragraph,
-  } = emailKit({
+  } = createEmailKit({
     site: {
       locale: 'en',
       name: 'Example Organization',
       url: 'https://example.org',
     },
-    theme: emailTheme(EDITORIAL_THEME),
+    theme: resolveEmailTheme(EDITORIAL_THEME),
   })
   return (
     <Layout

@@ -6,7 +6,7 @@ import type {
   PayloadRequest,
 } from 'payload'
 
-import { subdivisionKey } from '@pravahaone/payload-fields/address'
+import { getSubdivisionKey } from '@pravahaone/payload-fields/address'
 import { COUNTRY_CODES } from '@pravahaone/payload-fields/countries'
 import type { LocalizedLabel } from '@pravahaone/shared'
 import {
@@ -17,7 +17,7 @@ import {
 
 export type { CollectionOverride } from '@pravahaone/shared/payload'
 
-import { currencyFor } from './lib/currency'
+import { createCurrency } from './lib/currency'
 
 /**
  * A permission the app gives: a function that answers whether the request's
@@ -134,29 +134,38 @@ export type StoreVolumeTier = {
 }
 
 /**
- * The plugin's options, set by the site. The ecommerce
- * plugin beneath is not re-exposed; `overrides` reaches the store's own.
+ * The store plugin's options, set in the app's config. The options of the
+ * ecommerce plugin it wraps are not exposed; `overrides` changes this
+ * plugin's own collections.
  */
 export type StoreOptions = {
-  /** Who works the store; a customer keeps their own carts and orders whatever it says. */
+  /**
+   * The permissions for staff work. A customer reaches their own carts and
+   * orders whatever they answer.
+   */
   access: StoreAccess
   captcha?: {
     /**
-     * The site's captcha check on a guest's payment before it is opened:
-     * the token the page sent and the action it was minted for, which
-     * refuses with `ok: false`. None leaves the form unchecked.
+     * The app's captcha check on a guest's payment, before it is opened. It
+     * takes the token the page sent and the action the token was issued for,
+     * and refuses with `ok: false`. Without it, no payment is checked.
      */
     verify?: (
       token: null | string,
       action: string,
     ) => Promise<{ ok: boolean; reason?: string }>
   }
-  /** The one currency the store sells in, an ISO 4217 code (the site's `currency`), prices in its smallest unit. Default `USD`. */
+  /**
+   * The one currency the store sells in, an ISO 4217 code; prices are in its
+   * smallest unit.
+   * @default 'USD'
+   */
   currency?: string
   /**
-   * The terms of use in force, read when a payment is started: while it
-   * answers them, labeled or not, every order needs the buyer's tick and
-   * records the version accepted. None, or `null`, asks nothing.
+   * A function that returns the terms of use in force, read when a payment is
+   * started. While it returns terms, labeled or not, every order needs the
+   * buyer's acceptance and records the version accepted. Without it, or when
+   * it returns `null`, nothing is asked.
    */
   currentTermsVersion?: TermsVersionSource
   /**
@@ -169,46 +178,80 @@ export type StoreOptions = {
    * @default false
    */
   disabled?: boolean
-  /** Who is told of an order to fulfill, a hold to charge, a card payment that did not match, a payment disputed: an empty list tells nobody. */
-  notify: { orders: Recipients }
-  /** The store's own collections as the site would have them, slug aside. */
+  /** Who is told of what happens in the store. */
+  notify: {
+    /**
+     * The addresses told of an order to fulfill, a hold to charge, a card
+     * payment that did not match and a disputed payment; an empty list tells
+     * nobody.
+     */
+    orders: Recipients
+  }
+  /**
+   * The app's overrides of the plugin's own collections, each of which may
+   * change anything but the slug.
+   */
   overrides?: {
+    /** The override of the `categories` collection. */
     categories?: CollectionOverride
+    /** The override of the `coupons` collection. */
     coupons?: CollectionOverride
+    /** The override of the `product-collections` collection. */
     productCollections?: CollectionOverride
   }
   /**
-   * Whether an order collected in person may be paid then, by any means, as
-   * staff record; shipping is paid by card. Off by
-   * default; it needs the location plugin's locations, and refuses the boot
-   * without them.
+   * Whether an order collected in person may be paid on collection, by any
+   * means staff record; a shipped order is paid by card. Needs the location
+   * plugin; without it, the plugin throws at start-up.
+   * @default false
    */
   payAtPickup?: boolean
   /**
    * Whether the prices already hold the tax, as they do where prices are
    * shown with VAT: the tax is then taken out of them for the order's tax
-   * line rather than added. A change is a deploy.
+   * line rather than added. Changing it takes a new deployment.
    * @default false
    */
   pricesIncludeTax?: boolean
+  /** The slugs of the app's collections that the plugin uses. */
+  slugMap?: {
+    /**
+     * The upload collection a product's images come from.
+     * @default 'media'
+     */
+    media?: CollectionSlug
+    /**
+     * The auth collection of the customers' accounts, which gains the `cart`
+     * join.
+     * @default 'users'
+     */
+    users?: CollectionSlug
+  }
   /**
-   * The site's collections: the accounts customers are, which gain the cart
-   * join, and the uploads a product's images come from.
+   * The app's functions that drop what it cached of a changed page, by path
+   * and by tag; without them, nothing is dropped.
    */
-  slugs?: { media?: CollectionSlug; users?: CollectionSlug }
-  /** How the site refreshes what it cached of a page that changed, by path and by tag; none purges nothing. */
   revalidate?: Revalidate
-  /** How long data that is not a record is kept. */
+  /** How long abandoned checkouts and guest order links last. */
   retention?: {
-    /** Days a checkout that was never paid keeps the buyer's details, and a cart never ordered is kept, then each is deleted; 30 unless said, `false` to keep. */
+    /**
+     * The days a checkout that was never paid keeps the buyer's details, and
+     * a cart never ordered is kept, before each is deleted; `false` keeps
+     * them.
+     * @default 30
+     */
     abandonedCheckoutDays?: false | number
-    /** Days the link in a guest's order mail opens the order, from when it was placed; 90 unless said, `false` for no end. */
+    /**
+     * The days the link in a guest's order email opens the order, from when
+     * it was placed; `false` for no end.
+     * @default 90
+     */
     guestOrderLinkDays?: false | number
   }
   /**
    * The shipping rates by country and weight. A country is in one rate at
-   * most, and one rate at most names no countries. None: no order can be
-   * shipped, only collected. A change is a deploy.
+   * most, and one rate at most names no countries. Without any, no order can
+   * be shipped, only collected. Changing them takes a new deployment.
    * @default []
    */
   shippingRates?: StoreShippingRate[]
@@ -217,14 +260,14 @@ export type StoreOptions = {
    * country and region, or the pickup location's. A region's rate wins over
    * its country's, and a tax class's over the standard rate; a destination
    * with no rate is taxed at nothing. One rate at most for each country,
-   * region and tax class. A change is a deploy.
+   * region and tax class. Changing them takes a new deployment.
    * @default []
    */
   taxRates?: StoreTaxRate[]
   /**
    * The storewide volume discount: the highest tier a cart's subtotal
    * reaches comes off the whole order, once. Thresholds rise from one tier
-   * to the next. A change is a deploy.
+   * to the next. Changing them takes a new deployment.
    * @default []
    */
   volumeTiers?: StoreVolumeTier[]
@@ -239,6 +282,11 @@ export type StoreOptions = {
 export type ResolvedStoreOptions = {
   access: StoreAccess
   captcha: { verify: NonNullable<StoreOptions['captcha']>['verify'] }
+  /**
+   * The app's country (`admin.custom.country`), else `US`: an order's
+   * address that names no country is held to its rules.
+   */
+  country: string
   currency: Currency
   currentTermsVersion: TermsVersionSource
   /** Whether the plugin adds only what shapes the database. */
@@ -247,9 +295,15 @@ export type ResolvedStoreOptions = {
   overrides: NonNullable<StoreOptions['overrides']>
   payAtPickup: boolean
   pricesIncludeTax: boolean
-  /** Whether the site has the location plugin's `locations`, where an order is collected and stock is kept. */
+  /**
+   * Whether the app has the location plugin's `locations`, where an order is
+   * collected and stock is kept.
+   */
   places: boolean
-  /** Whether the site runs `@payloadcms/plugin-seo`, whose `meta` group a product then carries. */
+  /**
+   * Whether the app runs `@payloadcms/plugin-seo`, whose `meta` group a
+   * product then carries.
+   */
   seo: boolean
   retention: {
     abandonedCheckoutDays: false | number
@@ -257,32 +311,35 @@ export type ResolvedStoreOptions = {
   }
   revalidate: Revalidate | undefined
   shippingRates: StoreShippingRate[]
-  slugs: { media: CollectionSlug; users: CollectionSlug }
+  slugMap: { media: CollectionSlug; users: CollectionSlug }
   taxRates: StoreTaxRate[]
   volumeTiers: StoreVolumeTier[]
   weightUnit: WeightUnit
 }
 
-/** The plugin's `Currency` for a three-letter code, or `USD`; anything else stops the boot. */
-const storeCurrencyOf = (code: string | undefined): Currency => {
-  if (code === undefined) return currencyFor('USD')
+/**
+ * Returns the ecommerce plugin's `Currency` for a three-letter code, or `USD`
+ * when none is given; throws at start-up on anything else.
+ */
+const resolveStoreCurrency = (code: string | undefined): Currency => {
+  if (code === undefined) return createCurrency('USD')
   if (!/^[A-Za-z]{3}$/.test(code.trim())) {
     throw new Error(
       `store: currency must be a three-letter currency code such as USD, not ${code}.`,
     )
   }
-  return currencyFor(code)
+  return createCurrency(code)
 }
 
-/** Whether `value` is a number from 0 to 100. */
+/** Returns whether `value` is a number from 0 to 100. */
 const isPercent = (value: unknown): boolean =>
   typeof value === 'number' && value >= 0 && value <= 100
 
-/** A value as a message quotes it: a string in quotes, else as it is. */
+/** Returns a value as a message quotes it: a string in quotes, else as is. */
 const shown = (value: unknown): string =>
   typeof value === 'string' ? `"${value}"` : String(value)
 
-/** A rate's country, region and tax class, compared as pricing does. */
+/** Returns a rate's country, region and tax class as pricing compares them. */
 const rateKey = ({ country, region, taxClass }: StoreTaxRate): string =>
   [
     country.toUpperCase(),
@@ -291,13 +348,13 @@ const rateKey = ({ country, region, taxClass }: StoreTaxRate): string =>
   ].join('|')
 
 /**
- * The tax rates, each checked at start-up: a country code, a region that
- * is a code of its country (a name would never match an address), a
+ * Returns the tax rates, each checked at start-up: a country code, a region
+ * that is a code of its country (a name would never match an address), a
  * percent from 0 to 100, and one rate at most for each country, region and
- * tax class. A wrong rate would tax every order to that place wrongly, so
- * anything else stops the boot.
+ * tax class. Throws on anything else, since a wrong rate would tax every
+ * order to that place wrongly.
  */
-const taxRatesOf = (rates: StoreTaxRate[] | undefined): StoreTaxRate[] => {
+const resolveTaxRates = (rates: StoreTaxRate[] | undefined): StoreTaxRate[] => {
   const seen = new Map<string, number>()
   return (rates ?? []).map((rate, index) => {
     const row = `taxRates[${index}]`
@@ -309,7 +366,7 @@ const taxRatesOf = (rates: StoreTaxRate[] | undefined): StoreTaxRate[] => {
     const region = rate.region?.trim()
     if (
       region &&
-      subdivisionKey(rate.country, region)?.toUpperCase() !==
+      getSubdivisionKey(rate.country, region)?.toUpperCase() !==
         region.toUpperCase()
     ) {
       throw new Error(
@@ -338,7 +395,7 @@ const taxRatesOf = (rates: StoreTaxRate[] | undefined): StoreTaxRate[] => {
  * and above the tier before it, and a percent from 0 to 100. Throws on
  * anything else.
  */
-const volumeTiersOf = (
+const resolveVolumeTiers = (
   tiers: StoreVolumeTier[] | undefined,
 ): StoreVolumeTier[] =>
   (tiers ?? []).map((tier, index, all) => {
@@ -373,7 +430,7 @@ const isWholeAmount = (value: unknown): boolean =>
  * band, each `upTo` at least 1 and above the one before, and whole amounts of
  * at least 0. Throws on anything else.
  */
-const shippingRatesOf = (
+const resolveShippingRates = (
   rates: StoreShippingRate[] | undefined,
   defaultLocale: string,
 ): StoreShippingRate[] => {
@@ -456,7 +513,9 @@ export const resolveStoreOptions = (
 ): ResolvedStoreOptions => ({
   access: options.access,
   captcha: { verify: options.captcha?.verify },
-  currency: storeCurrencyOf(options.currency),
+  // The plugin reads `country`, `places` and `seo` off the app's config.
+  country: 'US',
+  currency: resolveStoreCurrency(options.currency),
   currentTermsVersion:
     options.currentTermsVersion ?? (() => Promise.resolve(null)),
   disabled: options.disabled ?? false,
@@ -464,7 +523,6 @@ export const resolveStoreOptions = (
   overrides: options.overrides ?? {},
   payAtPickup: options.payAtPickup ?? false,
   pricesIncludeTax: options.pricesIncludeTax ?? false,
-  // The plugin reads these two off the site's collections and plugins.
   places: true,
   retention: {
     abandonedCheckoutDays: options.retention?.abandonedCheckoutDays ?? 30,
@@ -472,13 +530,13 @@ export const resolveStoreOptions = (
   },
   revalidate: options.revalidate,
   seo: true,
-  shippingRates: shippingRatesOf(options.shippingRates, defaultLocale),
-  slugs: {
-    media: options.slugs?.media ?? 'media',
-    users: options.slugs?.users ?? 'users',
+  shippingRates: resolveShippingRates(options.shippingRates, defaultLocale),
+  slugMap: {
+    media: options.slugMap?.media ?? 'media',
+    users: options.slugMap?.users ?? 'users',
   },
-  taxRates: taxRatesOf(options.taxRates),
-  volumeTiers: volumeTiersOf(options.volumeTiers),
+  taxRates: resolveTaxRates(options.taxRates),
+  volumeTiers: resolveVolumeTiers(options.volumeTiers),
   weightUnit: options.weightUnit ?? 'g',
 })
 
@@ -504,10 +562,10 @@ export const storeOptionsStore = defineOptionsStore<ResolvedStoreOptions>(
  * Returns the plugin's options as it resolved them, or the defaults where it
  * has not run.
  */
-export const storeOptions = storeOptionsStore.read
+export const getStoreOptions = storeOptionsStore.read
 
 /** Returns the currency an order was taken in: its own, else the store's. */
-export const orderCurrencyOf = (
+export const getOrderCurrency = (
   order: { currency?: null | string },
-  source: Parameters<typeof storeOptions>[0],
-): string => order.currency ?? storeOptions(source).currency.code
+  source: Parameters<typeof getStoreOptions>[0],
+): string => order.currency ?? getStoreOptions(source).currency.code

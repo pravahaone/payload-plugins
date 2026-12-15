@@ -1,4 +1,4 @@
-import { read } from '@pravahaone/shared'
+import { fetchJson } from '@pravahaone/shared'
 
 import type { PaymentInstruction, PaymentPurpose } from '../lib/payment-methods'
 
@@ -9,7 +9,7 @@ import type { PaymentInstruction, PaymentPurpose } from '../lib/payment-methods'
  * how a form knows to ask nothing; empty too when the request fails, since
  * a page that cannot say how to pay says nothing rather than something wrong.
  */
-export const paymentInstructions = async ({
+export const fetchPaymentInstructions = async ({
   locale,
   purpose,
 }: {
@@ -18,7 +18,7 @@ export const paymentInstructions = async ({
 }): Promise<PaymentInstruction[]> => {
   const query = new URLSearchParams({ locale })
   if (purpose) query.set('for', purpose)
-  const data = await read<{ instructions?: null | PaymentInstruction[] }>(
+  const data = await fetchJson<{ instructions?: null | PaymentInstruction[] }>(
     `/payment-instructions?${query}`,
   )
   return data?.instructions ?? []

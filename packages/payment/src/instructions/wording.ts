@@ -1,12 +1,12 @@
 import { formatMessage } from '@pravahaone/payload-messaging/server'
-import { labelIn, type LocalizedLabel } from '@pravahaone/shared'
+import { getLocalizedLabel, type LocalizedLabel } from '@pravahaone/shared'
 
 import type {
   PaymentInstruction,
   PaymentMethod,
   PaymentPurpose,
 } from '../lib/payment-methods'
-import { paymentMessagesIn, type PaymentMessages } from '../messages'
+import { getServerPaymentMessages, type PaymentMessages } from '../messages'
 import type { Payee } from '../options'
 
 type Words = PaymentMessages['payment']
@@ -16,7 +16,7 @@ type Words = PaymentMessages['payment']
  * ships none.
  */
 const paymentWords = (locale: string): Words =>
-  paymentMessagesIn(locale).payment
+  getServerPaymentMessages(locale).payment
 
 /**
  * One way to pay, as the app lists it in the plugin's `waysToPay` option: the
@@ -84,10 +84,10 @@ const said = (
 ): string | undefined =>
   (typeof value === 'string' || !value
     ? value
-    : labelIn(value, locale, locale)
+    : getLocalizedLabel(value, locale, locale)
   )?.trim() || undefined
 
-const linesOf = (value: null | string | undefined): string[] =>
+const splitLines = (value: null | string | undefined): string[] =>
   (value ?? '')
     .split('\n')
     .map((line) => line.trim())
@@ -97,7 +97,7 @@ const linesOf = (value: null | string | undefined): string[] =>
  * Returns whether a row is offered for a purpose: one that names none is
  * offered for all.
  */
-export const offeredFor = (
+export const isOfferedFor = (
   row: Pick<PaymentInstructionRow, 'offeredFor'>,
   purpose?: PaymentPurpose,
 ): boolean =>
@@ -108,7 +108,7 @@ export const offeredFor = (
  * nothing a person could act on. The organization's own words are read in
  * `locale`, else the first language they are given in.
  */
-export const wordPaymentInstruction = (
+export const formatPaymentInstruction = (
   row: PaymentInstructionRow,
   locale: string,
   identity: Payee = {},
@@ -124,7 +124,7 @@ export const wordPaymentInstruction = (
 
   if (method === 'check') {
     const payee = said(row.payee) ?? identity.name
-    const address = linesOf(row.mailTo)
+    const address = splitLines(row.mailTo)
     const mailTo = address.length ? address : (identity.addressLines ?? [])
     if (payee) lines.push(say(words.check.payable, { payee }))
     if (mailTo.length) lines.push(words.check.mailTo, ...mailTo)

@@ -159,7 +159,7 @@ carries, and the record still owes at least that amount, the inbox
 allocates it by itself. For a donation, the amount must match exactly. The
 row then names the rule in `allocatedRule`. Everything else is offered to a
 person. A record paid another way settles its open report through the
-`reportEndsWhenPaid` hook.
+`closeReportWhenPaid` hook.
 
 ## Read the bank account automatically
 
@@ -194,7 +194,7 @@ Behind it:
 
 - `GET /api/incoming-payments/bank-feed`
 - `POST /api/incoming-payments/bank-feed/link`
-- `POST /api/incoming-payments/bank-feed/read`
+- `POST /api/incoming-payments/bank-feed/542:fetchJson,735:getLegalVersions,950:readPackageJson,963:canReadDonationsOrOwn,1021:getDonationById,1183:queueBankFeedImport,1184:importBankExport,1305:getUserRecords,1387:getDocument,1473:locationRow,1564:canReadAuthorship,1714:getProductPage,1780:syncThemeTokens,1788:getStoredDocument`
 
 They answer 404 when no feed is set. `pnpm payload payment:import-bank-feed`
 reads the feed from a shell.

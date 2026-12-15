@@ -1,4 +1,4 @@
-import { send, type Outcome } from '@pravahaone/shared'
+import { postJson, type Outcome } from '@pravahaone/shared'
 
 import type { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 
@@ -13,7 +13,7 @@ export type BookingCollection =
  * ticket's link key. Refused when nothing is owed, the booking is not the
  * caller's, or no processor is configured.
  */
-export const startCheckout = async ({
+export const startBookingCheckout = async ({
   collection,
   id,
   key,
@@ -25,7 +25,7 @@ export const startCheckout = async ({
   key?: string
   locale: string
 }): Promise<Outcome<{ url: string }>> => {
-  const outcome = await send<{ url?: string }>(
+  const outcome = await postJson<{ url?: string }>(
     `/${collection}/${id}/checkout`,
     'POST',
     { key, locale },

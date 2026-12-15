@@ -7,16 +7,20 @@
  */
 export {
   countOutstandingNudges,
-  mayRemind,
+  shouldShowReminder,
   needsTermsAcceptance,
   NUDGE_SNOOZE_MS,
-  nudgeRemindersKey,
+  buildNudgeRemindersKey,
   parseNudgeReminders,
   type NudgeReminders,
 } from './account-nudges'
-export { authViewPaths, signInPath, signUpPath } from './auth-view-paths'
-export { authErrorMessage, type AuthClientError } from './auth-errors'
-export { avatarImageSrc } from './avatar-src'
+export {
+  getAuthViewPaths,
+  buildSignInPath,
+  buildSignUpPath,
+} from './get-auth-view-paths'
+export { formatAuthErrorMessage, type AuthClientError } from './auth-errors'
+export { getAvatarImageSrc } from './avatar-src'
 export {
   EARLIEST_BIRTH_YEAR,
   formatBirthdate,
@@ -25,7 +29,7 @@ export {
 } from './birthdate'
 export type { EnrollmentEligibility } from './enrollment-eligibility'
 export { PROFILE_FIELD_REFUSALS } from './field-refusals'
-export { gravatarUrl } from './gravatar'
+export { buildGravatarUrl } from './gravatar'
 export { MIN_PASSWORD_LENGTH } from './password-rules'
 export {
   getEarnedProfileBadges,
@@ -50,10 +54,10 @@ export {
   MAX_PHONE_NUMBERS,
 } from './row-limits'
 export {
-  mostSpecificTiers,
-  tierLabelIn,
+  getMostSpecificTiers,
+  getTierLabel,
   type Tier,
   type TierLabel,
 } from './tiers'
-export { AUTO_TIMEZONE, timezoneOffsetLabel, timezones } from './timezones'
+export { AUTO_TIMEZONE, formatTimezoneOffset, timezones } from './timezones'
 export { parseTypedDate } from './typed-date'

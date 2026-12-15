@@ -1,5 +1,5 @@
 import type { User } from '@pravahaone/payload-profile/types'
-import { api, send, type Outcome } from '@pravahaone/shared'
+import { getApiRoute, postJson, type Outcome } from '@pravahaone/shared'
 
 /**
  * What a member changes on their own account in one save: any of the
@@ -17,17 +17,18 @@ export const saveAccount = (
   userId: number | string,
   changes: AccountChanges,
 ): Promise<Outcome<{ doc: User }>> =>
-  send(`/users/${encodeURIComponent(String(userId))}`, 'PATCH', changes)
+  postJson(`/users/${encodeURIComponent(String(userId))}`, 'PATCH', changes)
 
 /**
  * Accepts the terms in force: the version the server holds is stamped, never
  * one the page names.
  */
 export const acceptTerms = (): Promise<Outcome<unknown>> =>
-  send('/users/accept-terms', 'POST')
+  postJson('/users/accept-terms', 'POST')
 
 /**
  * Returns where the signed-in member downloads what the app holds about them,
  * as one JSON file.
  */
-export const dataExportUrl = (): string => `${api()}/users/export-data`
+export const getDataExportUrl = (): string =>
+  `${getApiRoute()}/users/export-data`

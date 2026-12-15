@@ -1,17 +1,20 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 import { LOCATIONS_SLUG, STAY_ROOMS_SLUG, STAY_TYPES_SLUG } from '../slugs'
 import type { StayRoom, StayType } from '../types'
-import { placeZone } from './time-zone'
+import { getLocationTimezone } from './time-zone'
 
-/** A house that takes stays, with the stay types its rooms offer and its waiver rule and document. */
+/**
+ * A house (a location that takes stays), with the stay types its rooms offer
+ * and its waiver rule and document.
+ */
 export type StayHouse = {
   id: number | string
   name: string
-  /** The zone the house keeps, whose calendar a stay's nights are on. */
-  timeZone: string
+  /** The house's time zone, which a stay's nights are counted in. */
+  timezone: string
   stayTypes: StayType[]
   waiver?: unknown
   waiverRule?: null | string
@@ -19,19 +22,19 @@ export type StayHouse = {
 
 const ids = (values: readonly unknown[]): string[] =>
   values
-    .map((value) => idOf(value))
+    .map((value) => getId(value))
     .filter((id): id is number | string => id !== undefined)
     .map(String)
 
 /**
- * The houses a guest may ask to stay at: each active location with an
- * active room that offers an active stay type, with those types, by name.
- * A stay's price is its type's, so a house's types are what it charges;
- * where a house offers more than one, its coordinator settles which when
- * confirming. Read past access: stay types and rooms are staff's, and what
- * a guest learns is a house's name and its prices.
+ * Returns the houses a guest may ask to stay at: each active location with an
+ * active room that offers an active stay type, with those types, sorted by
+ * name. A stay's price is its type's; where a house offers more than one, its
+ * coordinator chooses when confirming. Read with `overrideAccess`, since only
+ * staff read stay types and rooms, and a guest learns only a house's name and
+ * prices.
  */
-export const housesTakingStays = async (
+export const getStayHouses = async (
   payload: Payload,
   {
     locationId,
@@ -56,7 +59,7 @@ export const housesTakingStays = async (
   })
   const offered = new Map<string, Set<string>>()
   for (const room of rooms.docs as StayRoom[]) {
-    const house = String(idOf(room.location))
+    const house = String(getId(room.location))
     const set = offered.get(house) ?? new Set<string>()
     for (const id of ids(room.services ?? [])) set.add(id)
     offered.set(house, set)
@@ -94,7 +97,7 @@ export const housesTakingStays = async (
     .map((location) => ({
       id: location.id,
       name: location.name,
-      timeZone: placeZone(payload, location),
+      timezone: getLocationTimezone(payload, location),
       waiver: location.waiver,
       waiverRule: location.waiverRule,
       stayTypes: (types.docs as StayType[]).filter((type) =>

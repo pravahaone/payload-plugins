@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Config } from 'payload'
 
-import { confirmStays, locationsWhere } from '../src/access/predicates'
+import { canConfirmStays, getPermissionScope } from '../src/access/predicates'
 import {
   reservationOptionsStore,
   resolveReservationOptions,
@@ -29,33 +29,40 @@ const buildRequest = (answer: unknown) => {
 
 describe("an app's permission", () => {
   it('answered by location may answer a list of locations', () => {
-    expect(locationsWhere(buildRequest([1, 2]), 'coordinateStaysAt')).toEqual([
-      '1',
-      '2',
-    ])
-    expect(locationsWhere(buildRequest(true), 'coordinateStaysAt')).toBe(true)
+    expect(
+      getPermissionScope(buildRequest([1, 2]), 'coordinateStaysAt'),
+    ).toEqual(['1', '2'])
+    expect(getPermissionScope(buildRequest(true), 'coordinateStaysAt')).toBe(
+      true,
+    )
   })
 
   it('answered by location is refused anything else, naming what it answered', () => {
     expect(() =>
-      locationsWhere(buildRequest(Promise.resolve(true)), 'coordinateStaysAt'),
+      getPermissionScope(
+        buildRequest(Promise.resolve(true)),
+        'coordinateStaysAt',
+      ),
     ).toThrow(
       'reservation: `coordinateStaysAt` must answer true, false or a list of locations at once, not a promise.',
     )
     expect(() =>
-      locationsWhere(buildRequest({ id: { equals: 1 } }), 'coordinateStaysAt'),
+      getPermissionScope(
+        buildRequest({ id: { equals: 1 } }),
+        'coordinateStaysAt',
+      ),
     ).toThrow(
       'reservation: `coordinateStaysAt` must answer true, false or a list of locations at once, not object.',
     )
   })
 
   it('not answered by location is refused a promise or a list', () => {
-    expect(() => confirmStays(buildRequest(Promise.resolve(true)))).toThrow(
+    expect(() => canConfirmStays(buildRequest(Promise.resolve(true)))).toThrow(
       'reservation: `confirmStays` must answer true or false at once, not a promise.',
     )
-    expect(() => confirmStays(buildRequest(['1']))).toThrow(
+    expect(() => canConfirmStays(buildRequest(['1']))).toThrow(
       'reservation: `confirmStays` must answer true or false at once, not object.',
     )
-    expect(confirmStays(buildRequest(false))).toBe(false)
+    expect(canConfirmStays(buildRequest(false))).toBe(false)
   })
 })

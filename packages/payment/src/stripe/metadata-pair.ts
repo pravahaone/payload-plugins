@@ -10,7 +10,7 @@ export type MetadataPair = { key: string; value: string }
  * between quotes in a search query, so neither may hold a quote or a
  * backslash. `option` names the option in the message.
  */
-export const metadataPairOf = (
+export const requireValidMetadataPair = (
   option: string,
   { key, value }: MetadataPair,
 ): MetadataPair => {

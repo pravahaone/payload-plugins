@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   cancelOrder,
-  markPaid,
-  ordersOf,
-  payAgain,
-  quoteCart,
+  confirmOrderPaidAgain,
+  fetchOrders,
+  payOrderAgain,
+  fetchCartQuote,
 } from '../src/api'
 import { STORE_PAYMENT_METHODS } from '../src/client/react'
 
@@ -37,7 +37,7 @@ describe('the requests', () => {
     vi.stubGlobal('fetch', answer(200, priced))
     const controller = new AbortController()
     expect(
-      await quoteCart({
+      await fetchCartQuote({
         coupon: '',
         fulfillment: { method: 'pickup', pickupLocationId: '3' },
         locale: 'hi',
@@ -59,7 +59,7 @@ describe('the requests', () => {
     // A refusal rejects with the server's answer, for the page to word.
     vi.stubGlobal('fetch', answer(400, { errors: [{ message: 'no' }] }))
     await expect(
-      quoteCart({
+      fetchCartQuote({
         fulfillment: { method: 'ship', addressId: '1' },
         locale: 'en',
       }),
@@ -71,14 +71,14 @@ describe('the requests', () => {
       'fetch',
       answer(200, { docs: [{ id: 1, status: 'processing' }] }),
     )
-    expect(await ordersOf(7)).toEqual([{ id: 1, status: 'processing' }])
+    expect(await fetchOrders(7)).toEqual([{ id: 1, status: 'processing' }])
     expect(calls[0]!.url).toMatch(
       /\/api\/orders\?where\[customer\]\[equals\]=7&depth=1&limit=0&sort=-createdAt$/,
     )
     expect(calls[0]!.init).toMatchObject({ credentials: 'include' })
 
     vi.stubGlobal('fetch', answer(403, { errors: [{ message: 'no' }] }))
-    expect(await ordersOf(7)).toBeNull()
+    expect(await fetchOrders(7)).toBeNull()
   })
 
   it('cancels, pays again and reports the payment on the order’s own routes, answering with the body or the refusal', async () => {
@@ -93,7 +93,7 @@ describe('the requests', () => {
     calls.length = 0
     const page = 'https://checkout.stripe.com/c/pay/cs_test_1'
     vi.stubGlobal('fetch', answer(200, { url: page }))
-    expect(await payAgain('4', 'es')).toEqual({
+    expect(await payOrderAgain('4', 'es')).toEqual({
       ok: true,
       result: { url: page },
     })
@@ -103,7 +103,7 @@ describe('the requests', () => {
     calls.length = 0
     const refusal = { errors: [{ message: 'Already paid.' }] }
     vi.stubGlobal('fetch', answer(409, refusal))
-    expect(await markPaid(4, 'cs_test_1')).toEqual({
+    expect(await confirmOrderPaidAgain(4, 'cs_test_1')).toEqual({
       ok: false,
       refused: refusal,
     })

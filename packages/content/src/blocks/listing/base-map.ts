@@ -42,7 +42,7 @@ export const resolveBaseMap = (option: BaseMapOption = {}): BaseMap => {
 }
 
 /** Returns the base map kept on a config, OpenFreeMap's by default. */
-export const keptBaseMapOf = (config: {
+export const getKeptBaseMap = (config: {
   custom?: Record<string, unknown>
 }): BaseMap =>
   (config.custom?.[CONTENT_OPTIONS_KEY] as { map?: BaseMap } | undefined)

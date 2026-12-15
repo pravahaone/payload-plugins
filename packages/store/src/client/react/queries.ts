@@ -7,10 +7,10 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
-import { answered } from '@pravahaone/shared'
+import { requireFetchResult } from '@pravahaone/shared'
 
-import { guestOrderOf, ordersOf } from '../../api/orders'
-import { quoteCart } from '../../api/quote'
+import { fetchGuestOrder, fetchOrders } from '../../api/orders'
+import { fetchCartQuote } from '../../api/quote'
 import type { FulfillmentRequest } from '../../lib/fulfillment'
 import { ORDERS_SLUG } from '../../slugs'
 
@@ -35,10 +35,10 @@ export type QuoteRequest = {
 }
 
 /**
- * The cart priced as it would be ordered; the last price stays on screen
- * (`isPlaceholderData`) while the next is read, and nothing is asked
- * without a request. A refusal is the query's error, and is not asked
- * again; a network failure is.
+ * Prices the cart as it would be ordered. The last price stays on screen
+ * (`isPlaceholderData`) while the next is read, and nothing is requested
+ * while `request` is null. A refusal is the query's error and is not
+ * retried; a network failure is.
  */
 export const useCartQuote = (request: null | QuoteRequest) =>
   useQuery({
@@ -46,7 +46,7 @@ export const useCartQuote = (request: null | QuoteRequest) =>
     retry: (count, error) => error instanceof TypeError && count < 3,
     queryFn: request
       ? ({ signal }) =>
-          quoteCart({
+          fetchCartQuote({
             cartID: request.cartID,
             coupon: request.coupon,
             fulfillment: request.fulfillment,
@@ -59,14 +59,15 @@ export const useCartQuote = (request: null | QuoteRequest) =>
   })
 
 /**
- * The customer's orders, newest first: `failed` where the server did not
- * answer (the list already shown is kept), and `refresh()` after a change.
+ * Returns the customer's orders, newest first, with `failed` when the server
+ * did not answer (the list already shown is kept) and `refresh()` to call
+ * after a change.
  */
 export const useOrders = (userId: UserId) => {
   const queryClient = useQueryClient()
   const queryKey = [`/${ORDERS_SLUG}`, userId]
   const { data, isError } = useQuery({
-    queryFn: () => answered(ordersOf(userId)),
+    queryFn: () => requireFetchResult(fetchOrders(userId)),
     queryKey,
   })
   return {
@@ -85,7 +86,7 @@ export const useGuestOrder = (orderId: string, key: string) => {
   const queryClient = useQueryClient()
   const queryKey = [`/${ORDERS_SLUG}/${orderId}/view`, key]
   const { data, isError } = useQuery({
-    queryFn: () => answered(guestOrderOf(orderId, key)),
+    queryFn: () => requireFetchResult(fetchGuestOrder(orderId, key)),
     queryKey,
     // A key the server refused is not asked again; a network failure, which
     // `fetch` rejects with a `TypeError`, is.

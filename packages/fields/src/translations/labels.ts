@@ -7,7 +7,7 @@ import type { PluginDefaultTranslationsObject } from './types'
  * Returns a label or a description for a key, read in the admin panel's
  * language at render time.
  */
-export const tr =
+export const translateLabel =
   (key: FieldsTranslationKeys) =>
   ({ t }: Pick<Parameters<LabelFunction>[0], 't'>): string =>
     t(key as never)
@@ -15,7 +15,7 @@ export const tr =
 /**
  * Returns one string in every language, for a slot Payload takes as a record.
  */
-export const everyLanguage = (
+export const buildStaticLabel = (
   pick: (file: PluginDefaultTranslationsObject) => string,
 ): Record<string, string> =>
   Object.fromEntries(

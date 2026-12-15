@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   countOutstandingNudges,
   getProfileEnrichmentChecklist,
-  mayRemind,
+  shouldShowReminder,
   needsTermsAcceptance,
   NUDGE_SNOOZE_MS,
   parseNudgeReminders,
@@ -120,10 +120,10 @@ describe('reminders', () => {
   })
 
   it('stays away until the snooze ends, and for good when off', () => {
-    expect(mayRemind({ mode: 'on' }, 10)).toBe(true)
-    expect(mayRemind({ mode: 'later', until: 20 }, 10)).toBe(false)
-    expect(mayRemind({ mode: 'later', until: 20 }, 20)).toBe(true)
-    expect(mayRemind({ mode: 'off' }, 10)).toBe(false)
+    expect(shouldShowReminder({ mode: 'on' }, 10)).toBe(true)
+    expect(shouldShowReminder({ mode: 'later', until: 20 }, 10)).toBe(false)
+    expect(shouldShowReminder({ mode: 'later', until: 20 }, 20)).toBe(true)
+    expect(shouldShowReminder({ mode: 'off' }, 10)).toBe(false)
   })
 })
 

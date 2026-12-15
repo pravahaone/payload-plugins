@@ -3,15 +3,15 @@
  * dependency, so that client components can import them.
  * @packageDocumentation
  */
-export { addressOf } from './address-of'
-export { placeJsonLd } from './json-ld'
+export { getAddress } from './get-address'
+export { buildPlaceJsonLd } from './json-ld'
 export {
   LOCATION_PATHS,
   LOCATION_SEGMENT,
   LOCATION_TREE_PATHS,
-  locationPath,
-  locationSitePath,
+  buildLocationPath,
+  buildLocationSitePath,
   VCARD_SEGMENT,
 } from './routes'
-export { timeZoneOf } from './time-zone'
-export { buildVCard, vCardFilename } from './vcard'
+export { getLocationTimezone } from './time-zone'
+export { buildVCard, buildVCardFilename } from './vcard'

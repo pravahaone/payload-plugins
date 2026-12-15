@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import { CURRENCY_CODES } from '../src/lib/currencies'
 import {
-  chargeStepOf,
+  getChargeStep,
   formatAmount,
-  minorOf,
-  minorUnitsOf,
-  typedOf,
+  parseAmount,
+  getMinorUnits,
+  formatAmountInput,
 } from '../src/lib/format-amount'
 
 describe('formatAmount', () => {
@@ -28,12 +28,12 @@ describe('formatAmount', () => {
 
   it('shows as many digits as Stripe charges, in every currency', () => {
     // In English the fraction follows a point: "$0.01", "¥1", "KWD 0.001".
-    const digitsOf = (code: string) =>
+    const getDigits = (code: string) =>
       /\.(\d+)/.exec(formatAmount(1, code, 'en'))?.[1]?.length ?? 0
     const charged = (code: string) =>
-      Math.round(Math.log10(minorUnitsOf(code) / chargeStepOf(code)))
+      Math.round(Math.log10(getMinorUnits(code) / getChargeStep(code)))
     expect(
-      CURRENCY_CODES.filter((code) => digitsOf(code) !== charged(code)),
+      CURRENCY_CODES.filter((code) => getDigits(code) !== charged(code)),
     ).toEqual([])
   })
 
@@ -45,35 +45,35 @@ describe('formatAmount', () => {
   })
 })
 
-describe('minorUnitsOf', () => {
+describe('getMinorUnits', () => {
   it('counts as Stripe does: hundredths, none for the yen, hundredths for the króna', () => {
-    expect(minorUnitsOf('usd')).toBe(100)
-    expect(minorUnitsOf('JPY')).toBe(1)
-    expect(minorUnitsOf('kwd')).toBe(1000)
-    expect(minorUnitsOf('isk')).toBe(100)
-    expect(minorUnitsOf('ugx')).toBe(100)
+    expect(getMinorUnits('usd')).toBe(100)
+    expect(getMinorUnits('JPY')).toBe(1)
+    expect(getMinorUnits('kwd')).toBe(1000)
+    expect(getMinorUnits('isk')).toBe(100)
+    expect(getMinorUnits('ugx')).toBe(100)
     // Whatever the runtime's ICU says of them.
     for (const code of ['cop', 'huf', 'idr', 'pkr', 'rsd']) {
-      expect(minorUnitsOf(code)).toBe(100)
+      expect(getMinorUnits(code)).toBe(100)
     }
     // Stripe counts these in hundredths though the runtime gives them none.
     for (const code of ['all', 'lak', 'lbp', 'mmk', 'sos', 'yer']) {
-      expect(minorUnitsOf(code), code).toBe(100)
+      expect(getMinorUnits(code), code).toBe(100)
     }
     for (const code of ['bif', 'clp', 'krw', 'vnd', 'xaf', 'xof']) {
-      expect(minorUnitsOf(code), code).toBe(1)
+      expect(getMinorUnits(code), code).toBe(1)
     }
     for (const code of ['bhd', 'jod', 'omr', 'tnd']) {
-      expect(minorUnitsOf(code), code).toBe(1000)
+      expect(getMinorUnits(code), code).toBe(1000)
     }
     expect(formatAmount(500, 'isk', 'en')).toMatch(/^ISK\s5$/)
   })
 
   it('charges ISK and UGX only in whole units, and every other currency in its smallest one', () => {
-    expect(chargeStepOf('isk')).toBe(100)
-    expect(chargeStepOf('UGX')).toBe(100)
+    expect(getChargeStep('isk')).toBe(100)
+    expect(getChargeStep('UGX')).toBe(100)
     for (const code of ['usd', 'jpy', 'kwd', 'lbp', 'huf']) {
-      expect(chargeStepOf(code), code).toBe(1)
+      expect(getChargeStep(code), code).toBe(1)
     }
     expect(formatAmount(211600, 'isk', 'en')).toMatch(/^ISK\s2,116$/)
     expect(formatAmount(1234, 'kwd', 'en')).toMatch(/^KWD\s1\.234$/)
@@ -82,22 +82,22 @@ describe('minorUnitsOf', () => {
 
 describe('an amount typed in the major unit', () => {
   it('is counted in the minor unit, whole or decimal', () => {
-    expect(minorOf('12.5', 'usd')).toBe(1250)
-    expect(minorOf(' 4.35 ', 'usd')).toBe(435)
-    expect(minorOf('2500', 'jpy')).toBe(2500)
-    expect(minorOf('1.234', 'kwd')).toBe(1234)
+    expect(parseAmount('12.5', 'usd')).toBe(1250)
+    expect(parseAmount(' 4.35 ', 'usd')).toBe(435)
+    expect(parseAmount('2500', 'jpy')).toBe(2500)
+    expect(parseAmount('1.234', 'kwd')).toBe(1234)
   })
 
   it('is nothing when blank or not a number', () => {
-    expect(minorOf('', 'usd')).toBeNull()
-    expect(minorOf('   ', 'usd')).toBeNull()
-    expect(minorOf('12,50', 'usd')).toBeNull()
-    expect(minorOf('Infinity', 'usd')).toBeNull()
+    expect(parseAmount('', 'usd')).toBeNull()
+    expect(parseAmount('   ', 'usd')).toBeNull()
+    expect(parseAmount('12,50', 'usd')).toBeNull()
+    expect(parseAmount('Infinity', 'usd')).toBeNull()
   })
 
   it('reads back as it would be typed', () => {
-    expect(typedOf(1250, 'usd')).toBe('12.5')
-    expect(typedOf(2500, 'jpy')).toBe('2500')
-    expect(minorOf(typedOf(1999, 'eur'), 'eur')).toBe(1999)
+    expect(formatAmountInput(1250, 'usd')).toBe('12.5')
+    expect(formatAmountInput(2500, 'jpy')).toBe('2500')
+    expect(parseAmount(formatAmountInput(1999, 'eur'), 'eur')).toBe(1999)
   })
 })

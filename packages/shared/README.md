@@ -19,26 +19,26 @@ pnpm add @pravahaone/shared
 `payload` and `@date-fns/tz` are optional peer dependencies. Only the entry
 that loads one needs it:
 
-| Import                       | Needs          | Holds                                                                                                                                                                                                                                                                                           |
-| ---------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/shared`         | nothing        | The request client (`send`, `read`, `configureRequests`), refusals for pages, `idOf`, date and time formatting, time zones, `formattingLocale`, web storage that never throws (`readStored`, `writeStored`), a package's words for a locale or its language (`shippedFor`). Safe in the browser |
-| `@pravahaone/shared/payload` | `payload`      | Helpers for endpoints and plugins: `refuse`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `withOverride`, `mergeTranslations`, `PLUGIN_ORDER`, `refuseStaleSaves`, tokens, and more                                                                                       |
-| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`dayInZone`, `instantInZone`, `onZoneClock`, `sameClockIn`)                                                                                                                                                                                              |
+| Import                       | Needs          | Holds                                                                                                                                                                                                                                                                                                          |
+| ---------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/shared`         | nothing        | The request client (`postJson`, `fetchJson`, `configureRequests`), refusals for pages, `getId`, date and time formatting, time zones, `getFormattingLocale`, web storage that never throws (`readStored`, `writeStored`), a package's words for a locale or its language (`getForLocale`). Safe in the browser |
+| `@pravahaone/shared/payload` | `payload`      | Helpers for endpoints and plugins: `createRefusalError`, `requireUser`, `withTransaction`, `lockRow`, `defineOptionsStore`, `applyCollectionOverride`, `mergeTranslations`, `PLUGIN_ORDER`, `assertNoStaleSave`, tokens, and more                                                                              |
+| `@pravahaone/shared/zones`   | `@date-fns/tz` | A day and a clock time in a time zone (`getDayInZone`, `getInstantInZone`, `toZonedTime`, `changeZoneKeepingClock`)                                                                                                                                                                                            |
 
 ## Use
 
 ```ts
-import { refusalMessage, send } from '@pravahaone/shared'
-import { refuse } from '@pravahaone/shared/payload'
+import { formatRefusalMessage, postJson } from '@pravahaone/shared'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
 // In a page: send a request, and show a refusal in the page's language.
-const outcome = await send<{ id: string }>('/subscriptions', 'POST', body)
+const outcome = await postJson<{ id: string }>('/subscriptions', 'POST', body)
 if (!outcome.ok) {
-  setMessage(refusalMessage({ body: outcome.refused, fallback, t }))
+  setMessage(formatRefusalMessage({ body: outcome.refused, fallback, t }))
 }
 
 // In an endpoint: refuse with a message key the page translates.
-throw refuse(
+throw createRefusalError(
   404,
   'profile.refusals.notYourNumber',
   'That number is not on your account.',

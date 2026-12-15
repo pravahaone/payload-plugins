@@ -71,7 +71,7 @@ Each import is under `@pravahaone/payload-profile`.
 
 | Import                                                     | Runs in | Holds                                                                                              |
 | ---------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------- |
-| `.`                                                        | server  | `profilePlugin`, `profileOptions`, `memberPolicyDefaults`, `PROFILE_PERMISSIONS`, the option types |
+| `.`                                                        | server  | `profilePlugin`, `getProfileOptions`, `memberPolicyDefaults`, `PROFILE_PERMISSIONS`, the option types |
 | `/account`                                                 | server  | The account's life on the server: verification, merge, erasure, records                            |
 | `/agents`                                                  | server  | `agentSessionTokens`, for the MCP plugin's OAuth server                                            |
 | `/auth`                                                    | server  | The Better Auth instance and its helpers                                                           |
@@ -80,9 +80,9 @@ Each import is under `@pravahaone/payload-profile`.
 | `/client/react`                                            | browser | The hooks over `/api` and Better Auth                                                              |
 | `/client`                                                  | admin   | The admin panel's components                                                                       |
 | `/labels`                                                  | either  | Labels for the account's records                                                                   |
-| `/lib`                                                     | either  | Helpers with no Payload instance: `authErrorMessage`, `avatarImageSrc`, `gravatarUrl`              |
-| `/messages`                                                | either  | `profileMessages(locale)`, the page strings for next-intl                                          |
-| `/options`                                                 | server  | `profileOptions` and the sign-in cookies' lifetimes (`COOKIE_DAYS`)                                |
+| `/lib`                                                     | either  | Helpers with no Payload instance: `formatAuthErrorMessage`, `getAvatarImageSrc`, `buildGravatarUrl`              |
+| `/messages`                                                | either  | `getProfileMessages(locale)`, the page strings for next-intl                                          |
+| `/options`                                                 | server  | `getProfileOptions` and the sign-in cookies' lifetimes (`COOKIE_DAYS`)                                |
 | `/roles`                                                   | either  | `PROFILE_PERMISSIONS`, a capability name for each permission                                       |
 | `/types`                                                   | either  | The document types: your generated types where you have them, the plugin's own otherwise           |
 | `/translations/languages/all`, `/translations/languages/*` | either  | The admin panel strings by language, and `ProfileTranslations` and `ProfileTranslationKeys`        |

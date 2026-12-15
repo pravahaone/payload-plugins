@@ -26,7 +26,7 @@ type SmsSegments = {
  * message as UCS-2: 70 UTF-16 code units in one segment, 67 a segment once
  * split.
  */
-export const smsSegments = (text: string): SmsSegments => {
+export const countSmsSegments = (text: string): SmsSegments => {
   const characters = [...text]
   const gsm = characters.every(
     (character) => basic.has(character) || extension.has(character),

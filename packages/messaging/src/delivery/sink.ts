@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import type { BasePayload } from 'payload'
 
-import { messagingOptions } from '../options'
+import { getMessagingOptions } from '../options'
 
 /** One message, as written to disk. */
 export type SunkMail = {
@@ -24,11 +24,11 @@ export type SunkMail = {
  * names one. Silent on failure: the caller is mid-send and can do nothing
  * useful with a sink error.
  */
-export const sinkMail = (
+export const writeToMailSink = (
   payload: BasePayload,
   message: Omit<SunkMail, 'at'>,
 ): void => {
-  const dir = messagingOptions(payload).mail.sink
+  const dir = getMessagingOptions(payload).mail.sink
 
   if (!dir) return
 

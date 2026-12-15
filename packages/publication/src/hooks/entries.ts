@@ -5,18 +5,17 @@ import type {
   PayloadRequest,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import { hasSideEffectsDisabled } from '@pravahaone/shared/payload'
 
-import { queueEpubForPublication } from '../jobs/queue'
+import { queueEpubForPublication } from '../jobs/queue-epub'
 import { ENTRIES_SLUG, PUBLICATIONS_SLUG } from '../slugs'
 import type { Publication, PublicationEntry } from '../types'
 
 /**
- * The publication's generated ePub is stale: the time of the change is
- * kept, so a file read from the entries before it is withheld until the
- * next generation rather than served out of date, and that generation is
- * queued.
+ * Marks a publication's ePub out of date and queues its generation. The
+ * time of the change is stored in `epubChangedAt`, so a file built from
+ * entries read before it is withheld until the next generation.
  */
 const markStaleAndQueue = async (
   publicationId: number | string,
@@ -32,7 +31,7 @@ const markStaleAndQueue = async (
     req,
     returning: false,
   })
-  // Read as the module's type: a site with no generated types gets the
+  // Cast to the plugin's type: an app with no generated types gets the
   // fallback rather than Payload's untyped document.
   const publication = (await req.payload.findByID({
     collection: PUBLICATIONS_SLUG,
@@ -47,7 +46,7 @@ const markStaleAndQueue = async (
 
 /**
  * The stored row of an entry: its publication, and its status, which is
- * kept per language wherever Payload localizes the status.
+ * kept per locale wherever Payload localizes the status.
  */
 type StoredEntry = {
   _status?: unknown
@@ -65,7 +64,7 @@ const isPublished = ({ _status: status }: StoredEntry): boolean =>
 
 const STORED = 'pravaha.publication.storedEntry'
 
-const storedEntries = (req: PayloadRequest): Map<string, StoredEntry> => {
+const getStoredEntries = (req: PayloadRequest): Map<string, StoredEntry> => {
   const context = req.context as Record<string, unknown>
   let map = context[STORED] as Map<string, StoredEntry> | undefined
   if (!map) {
@@ -76,19 +75,19 @@ const storedEntries = (req: PayloadRequest): Map<string, StoredEntry> => {
 }
 
 /**
- * Keeps the stored row of an entry about to be saved, for
- * `markPublicationStale`: it says which publication's book holds the entry.
- * Read through the adapter, because Payload's previous document is the
- * latest version, which may be a draft that has already moved the entry.
+ * Keeps the stored row of an entry about to be saved on the request, for
+ * `queueEpubOnEntryChange`: it names the publication whose ePub holds the
+ * entry. Read through the adapter, because Payload's previous document is
+ * the latest version, which may be a draft that has already moved the entry.
  */
-export const rememberStoredEntry: CollectionBeforeChangeHook<
+export const getEntryBeforeChange: CollectionBeforeChangeHook<
   PublicationEntry
 > = async ({ data, draft, operation, originalDoc, req }) => {
   if (
     operation !== 'update' ||
     draft ||
     originalDoc?.id === undefined ||
-    sideEffectsDisabled(req.context, 'publicationSkip')
+    hasSideEffectsDisabled(req.context, 'publicationSkip')
   ) {
     return data
   }
@@ -100,25 +99,25 @@ export const rememberStoredEntry: CollectionBeforeChangeHook<
     select: { _status: true, publication: true },
     where: { id: { equals: originalDoc.id } },
   })
-  if (stored) storedEntries(req).set(String(originalDoc.id), stored)
+  if (stored) getStoredEntries(req).set(String(originalDoc.id), stored)
   return data
 }
 
 /**
- * A change to an entry that is or was published, an unpublish included,
- * makes the publication's ePub stale and queues its generation. A draft
- * saved over a published entry leaves the book as it was. A published
- * entry moved to another publication makes both books stale: the one it
- * left still holds it.
+ * Marks the publication's ePub out of date and queues its generation after
+ * a change to an entry that is or was published, an unpublish included. A
+ * draft saved over a published entry changes nothing. A published entry
+ * moved to another publication marks both: the ePub it left still holds it.
  */
-export const markPublicationStale: CollectionAfterChangeHook<
+export const queueEpubOnEntryChange: CollectionAfterChangeHook<
   PublicationEntry
 > = async ({ doc, draft, previousDoc, req }) => {
-  if (draft || sideEffectsDisabled(req.context, 'publicationSkip')) return doc
-  const stored = storedEntries(req).get(String(doc.id))
-  storedEntries(req).delete(String(doc.id))
-  const publicationId = idOf(doc.publication)
-  const storedId = stored && isPublished(stored) && idOf(stored.publication)
+  if (draft || hasSideEffectsDisabled(req.context, 'publicationSkip'))
+    return doc
+  const stored = getStoredEntries(req).get(String(doc.id))
+  getStoredEntries(req).delete(String(doc.id))
+  const publicationId = getId(doc.publication)
+  const storedId = stored && isPublished(stored) && getId(stored.publication)
   if (storedId && String(storedId) !== String(publicationId)) {
     await markStaleAndQueue(storedId, req)
   }
@@ -131,12 +130,15 @@ export const markPublicationStale: CollectionAfterChangeHook<
   return doc
 }
 
-/** A deleted entry that was published leaves the ePub stale in the same way. */
-export const markPublicationStaleOnDelete: CollectionAfterDeleteHook<
+/**
+ * Marks the publication's ePub out of date and queues its generation after
+ * a published entry is deleted.
+ */
+export const queueEpubOnEntryDelete: CollectionAfterDeleteHook<
   PublicationEntry
 > = async ({ doc, req }) => {
-  if (sideEffectsDisabled(req.context, 'publicationSkip')) return doc
-  const publicationId = idOf(doc.publication)
+  if (hasSideEffectsDisabled(req.context, 'publicationSkip')) return doc
+  const publicationId = getId(doc.publication)
   if (publicationId && doc._status === 'published') {
     await markStaleAndQueue(publicationId, req)
   }

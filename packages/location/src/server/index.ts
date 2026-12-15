@@ -2,48 +2,50 @@ import { unstable_cache } from 'next/cache'
 
 import type { CollectionSlug, Payload, TypedLocale, Where } from 'payload'
 
-import { listableOf } from '@pravahaone/payload-content/registries'
-import { listingItemsOf } from '@pravahaone/payload-content/server/listing'
+import { getListableRegistrations } from '@pravahaone/payload-content/registries'
+import { getCollectionListingItems } from '@pravahaone/payload-content/server/listing'
 
 import { LOCATIONS_TAG } from '../lib/locations-tag'
 import { LOCATION_SEGMENT } from '../lib/routes'
-import { buildVCard, vCardFilename } from '../lib/vcard'
-import { locationOptions, locationPagesMode } from '../options'
+import { buildVCard, buildVCardFilename } from '../lib/vcard'
+import { getLocationOptions, getLocationPagesMode } from '../options'
 import { LOCATIONS_SLUG } from '../slugs'
 import type { Location, RelatedDocuments } from '../types'
 
 export type LocationLink = {
-  city?: string
   /**
-   * Whether the location has a page at `/locations/<slug>`: always in
-   * `module` mode; in `tree` mode once an editor has published one there. Without one it is named and not linked.
+   * Whether the location has a page at `/locations/<slug>`: always when
+   * `pages` is `'module'`, and with `'tree'` once an editor has published
+   * one there. Without one, the location is named and not linked.
    */
   hasPage: boolean
+  locality?: string
   name: string
+  region?: string
   slug: string
-  state?: string
 }
 
 /**
  * How long the footer's list may outlive a write made with no server
  * running (the seed, a direct database edit), which has nothing to
- * revalidate through. Every write from the admin busts the tag at once.
+ * revalidate through. Every write from the admin panel clears the tag at
+ * once.
  */
 const CACHE_TTL_SECONDS = 60 * 60
 
-/** Whether a field is the module's `location` relationship. */
+/** Returns whether a location has both a slug and a name. */
 const isSlugged = <T extends { name?: null | string; slug?: null | string }>(
   doc: T,
 ): doc is T & { name: string; slug: string } =>
   Boolean(doc.slug) && Boolean(doc.name)
 
 /**
- * The module's server-side data access, bound once to the site's
- * Payload instance. Every reader sees active locations only: an inactive
- * location has no page, no footer link and no card, rather than a page
- * that says it is inactive.
+ * Returns the plugin's server-side readers, bound to the app's Payload
+ * instance. Every reader sees active locations only: an inactive location
+ * has no page, no footer link and no vCard, rather than a page that says it
+ * is closed.
  */
-export const locationServer = (getPayload: () => Promise<Payload>) => {
+export const createLocationServer = (getPayload: () => Promise<Payload>) => {
   const getLocations = async (locale: string): Promise<LocationLink[]> => {
     const payload = await getPayload()
     const result = await payload.find({
@@ -58,9 +60,9 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
       where: { active: { equals: true } },
       overrideAccess: true,
     })
-    // The Local API answers with the site's type for the collection: the
-    // module's where the site generated types, a plain object where it
-    // did not; the fallback says what is read.
+    // The Local API answers with the app's type for the collection, or a
+    // plain object where the app generated no types; the fallback type says
+    // what is read.
     const slugged = (
       result.docs as Pick<Location, 'address' | 'name' | 'slug'>[]
     ).filter(isSlugged)
@@ -71,28 +73,28 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
     )
     return slugged.map(({ address, name, slug }) => {
       return {
-        city: address?.city || undefined,
         hasPage: withPage.has(slug),
+        locality: address?.locality || undefined,
         name,
+        region: address?.region || undefined,
         slug,
-        state: address?.state || undefined,
       }
     })
   }
 
   /**
-   * Which of these locations have a landing page: every one in `module`
-   * mode; in `tree` mode, those with a published page at
-   * `locations/<slug>` (the slug is held to the location's), read as a
-   * visitor reads, with the app's fallback language.
+   * Returns which of these locations have a landing page: every one when
+   * `pages` is `'module'`; with `'tree'`, those with a published page at
+   * `locations/<slug>`, read with a visitor's access and the app's fallback
+   * language.
    */
   const landingPages = async (
     payload: Payload,
     slugs: string[],
     locale: string,
   ): Promise<Set<string>> => {
-    if (locationPagesMode(payload) !== 'tree') return new Set(slugs)
-    const PAGES = locationOptions(payload).slugs.pages as CollectionSlug
+    if (getLocationPagesMode(payload) !== 'tree') return new Set(slugs)
+    const PAGES = getLocationOptions(payload).slugMap.pages as CollectionSlug
     if (!payload.collections[PAGES] || slugs.length === 0) return new Set()
     const paths = slugs.map((slug) => `${LOCATION_SEGMENT}/${slug}`)
     const pages = await payload.find({
@@ -113,7 +115,7 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
     )
   }
 
-  /** The slugs of every active location, for static generation. */
+  /** Returns the slugs of every active location, for static generation. */
   const getActiveLocationSlugs = async (): Promise<string[]> => {
     const payload = await getPayload()
     const result = await payload.find({
@@ -130,7 +132,10 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
       .filter((slug): slug is string => Boolean(slug))
   }
 
-  /** One active location by slug, with its hero image resolved, or nothing. */
+  /**
+   * Returns the active location with this slug, its hero image populated, or
+   * null.
+   */
   const getLocationBySlug = async ({
     locale,
     slug,
@@ -152,21 +157,19 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
   }
 
   /**
-   * The published documents that name the location, one group per
-   * listable collection an editor may narrow by location, in registration order: the registration is where an
-   * item's title and site path come from, and a collection nobody
-   * registered (a room, say) has no page to link to. Each group carries
-   * the registration's label, a message key the page translates; empty
-   * groups are left out. A group lists at most 50 items; its `totalDocs`
-   * counts every document the visitor may read that names the location,
-   * so above 50 there are more than the group lists.
+   * Returns the published documents that name the location, one group per
+   * collection registered for listings with a location filter, in
+   * registration order, each with its registration's label (a message key).
+   * Empty groups are left out. A group lists at most 50 items; its
+   * `totalDocs` counts every document the visitor may read that names the
+   * location.
    */
   const getRelatedDocuments = async (
     location: Pick<Location, 'id'>,
     locale: string,
   ): Promise<RelatedDocuments[]> => {
     const payload = await getPayload()
-    const related = listableOf(payload).flatMap((entry) => {
+    const related = getListableRegistrations(payload).flatMap((entry) => {
       const filter = entry.filters?.find(
         (candidate) =>
           candidate.type === 'relationship' &&
@@ -178,7 +181,11 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
       related.map(async ({ entry, field }) => {
         const where: Where = { [field]: { equals: location.id } }
         const [items, { totalDocs }] = await Promise.all([
-          listingItemsOf(payload, entry, { limit: 50, locale, where }),
+          getCollectionListingItems(payload, entry, {
+            limit: 50,
+            locale,
+            where,
+          }),
           payload.count({
             collection: entry.collection as CollectionSlug,
             locale: locale as TypedLocale,
@@ -218,7 +225,7 @@ export const locationServer = (getPayload: () => Promise<Payload>) => {
 
     return new Response(buildVCard({ ...location, url: pageUrl }), {
       headers: {
-        'Content-Disposition': `attachment; filename="${vCardFilename(location.name)}"`,
+        'Content-Disposition': `attachment; filename="${buildVCardFilename(location.name)}"`,
         'Content-Type': 'text/vcard;charset=utf-8',
       },
     })

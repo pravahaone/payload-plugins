@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 
 import { POST_KINDS } from './collections/posts/kinds'
-import { contentOptions } from './options'
+import { getContentOptions } from './options'
 
 /**
  * The paths the plugin's routes occupy; the app mounts a page at each. Each
@@ -38,11 +38,11 @@ const ownPathOwner = (path: string): string | undefined => {
  * may not take: `reservedPathOwner`'s answer, or the plugin's own paths
  * where the app passed none.
  */
-export const reservedPathOwnerOf = (
+export const getPathOwner = (
   payload: Payload,
   path: string,
 ): string | undefined => {
-  const { reservedPathOwner } = contentOptions(payload)
+  const { reservedPathOwner } = getContentOptions(payload)
   return reservedPathOwner
     ? reservedPathOwner(payload.config, path)
     : ownPathOwner(path)

@@ -1,7 +1,7 @@
 import type { BasePayload } from 'payload'
 
 import type { User } from '../types'
-import { unverifiedClaims } from './token-claims'
+import { decodeUnverifiedClaims } from './token-claims'
 
 /** An `accounts` row as Better Auth's hooks pass it. */
 type CreatedAccount = {
@@ -23,7 +23,7 @@ export const enrichProfileOnAccountLink = async (
   if (account.providerId !== 'google') return
   if (!account.userId || !account.idToken) return
 
-  const claims = unverifiedClaims(account.idToken)
+  const claims = decodeUnverifiedClaims(account.idToken)
   if (!claims) return
   const text = (value: unknown) =>
     typeof value === 'string' && value ? value : undefined

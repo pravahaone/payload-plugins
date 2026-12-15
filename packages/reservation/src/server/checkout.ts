@@ -10,41 +10,45 @@ import {
 
 import {
   formatMessage,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import {
   applyRefundsAndDisputes,
   recordIncomingPayments,
 } from '@pravahaone/payload-payment'
 import {
-  adoptStripeCustomer,
+  linkStripeCustomer,
   ensureStripeCustomer,
-  stripeConfigured,
-  stripeOf,
-  stripePaidWith,
-  stripeSiteMark,
+  isStripeConfigured,
+  getStripeClient,
+  getStripePaidWith,
+  getStripeSiteMark,
   type StripeWebhookHandlers,
 } from '@pravahaone/payload-payment/stripe'
-import { idOf } from '@pravahaone/shared'
-import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import {
+  lockRow,
+  createRefusalError,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import { sendRegistrationEmail } from '../email/registration'
 import { sendStayEmail } from '../email/stay'
 import {
   RESERVATIONS_PATH,
   REGISTRATIONS_PATH,
-  ticketLinkPath,
+  buildTicketLinkPath,
 } from '../lib/routes'
-import { reservationMessages, type ReservationMessages } from '../messages'
-import { currencyOf } from '../options'
+import { getReservationMessages, type ReservationMessages } from '../messages'
+import { getCurrency } from '../options'
 import { EVENTS_SLUG, RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Reservation, Registration, User } from '../types'
-import { bookingRevenueMetadata } from './booking-location'
-import { withPaymentEntry } from './ledger'
-import { skippingHooksOf } from './skip-hooks'
-import { computeTicketCode, ticketLinkKey } from './ticket-code'
+import { buildBookingRevenueMetadata } from './build-booking-revenue-metadata'
+import { addPaymentEntry } from './ledger'
+import { buildSkipHooksContext } from './skip-hooks'
+import { computeTicketCode, computeTicketLinkKey } from './ticket-code'
 
-/** A collection whose rows are bookings: a stay's or a registration's. */
+/** A collection of bookings: the stays or the registrations. */
 export type BookingCollection =
   | typeof RESERVATIONS_SLUG
   | typeof REGISTRATIONS_SLUG
@@ -55,61 +59,78 @@ type Booking = Reservation | Registration
 const isBookingCollection = (value: unknown): value is BookingCollection =>
   value === RESERVATIONS_SLUG || value === REGISTRATIONS_SLUG
 
-/** A booking's account page, where Checkout returns the guest. */
-const accountPath = (
+/**
+ * Returns the path of a booking's account page, where Checkout returns the
+ * guest.
+ */
+const buildAccountPath = (
   payload: Payload,
   collection: BookingCollection,
   locale: string,
 ) =>
   `${payload.config.serverURL}/${locale}${collection === REGISTRATIONS_SLUG ? REGISTRATIONS_PATH : RESERVATIONS_PATH}`
 
-/** A URL with one more query pair, whether or not it has a query already. */
+/**
+ * Returns a URL with one more query pair, whether or not it already has a
+ * query.
+ */
 const withQuery = (url: string, pair: string) =>
   `${url}${url.includes('?') ? '&' : '?'}${pair}`
 
-/** A visitor's registration's ticket, with the key its mail carries. */
+/**
+ * Returns the URL of a visitor's registration ticket, with the key its email
+ * carries.
+ */
 const visitorTicketUrl = (
   payload: Payload,
   id: number | string,
   locale: string,
 ) => {
   const code = computeTicketCode(payload.secret, id)
-  return `${payload.config.serverURL}${ticketLinkPath(locale, code, ticketLinkKey(payload.secret, code))}`
+  return `${payload.config.serverURL}${buildTicketLinkPath(locale, code, computeTicketLinkKey(payload.secret, code))}`
 }
 
-/** A visitor's address on their booking; a stay is paid by its account. */
-const visitorAddressOf = (
+/**
+ * Returns a visitor's email address on their booking; a stay is paid from its
+ * account.
+ */
+const getVisitorAddress = (
   booking: { guest?: null | { email?: null | string } },
   collection: BookingCollection,
 ): string => {
   const address = booking.guest?.email
   if (collection !== REGISTRATIONS_SLUG || !address) {
-    // server-string: no page opens a payment for a booking with no account and no address
+    // server-string: no page opens a payment for a booking no one can pay
     throw new APIError('This booking has no one to pay it.', 400)
   }
   return address
 }
 
-/** How long a registration's seat is held for payment before the session expires. */
+/**
+ * How long a registration's seat is held for payment before the Checkout
+ * session expires, in minutes.
+ */
 const REGISTRATION_CHECKOUT_MINUTES = 30
 
 /**
- * A Stripe-hosted Checkout session for what a booking owes: the guest's instrument meets only Stripe's page
- * and the webhook records the result. What a guest may pay with is the
- * site's Stripe Dashboard settings, offered by Stripe for the
- * session's currency and amount, and the guest may keep it for next
- * time. The session is on the account's Stripe customer, or a visitor's
- * address as Stripe's guest, and names the booking in its metadata, which is how the webhook finds it; its id is
- * stored on the booking so a second call returns to the same session
- * while it is open and asks what is owed now. A stored session the guest
- * has paid, whose payment the booking does not hold yet, refuses a new one
+ * Creates a Stripe-hosted Checkout session for what a booking owes and returns
+ * its URL: the guest's card or bank details reach only Stripe, and the webhook
+ * records the result. The payment methods are the app's Stripe Dashboard
+ * settings, offered by Stripe for the session's currency and amount. The
+ * session is on the account's Stripe customer, or a visitor's address as a
+ * Stripe guest, and names the booking in its metadata, which is how the webhook
+ * finds it.
+ *
+ * Its id is stored on the booking, so a second call returns the same session
+ * while it is open and asks what is owed now. A stored session the guest has
+ * paid, whose payment the booking does not hold yet, refuses a new one
  * (`paidAndUnrecorded`). A registration's session expires after
  * `REGISTRATION_CHECKOUT_MINUTES`, and the expiry frees the seat.
  */
 export const createBookingCheckout = async ({
   booking,
   collection,
-  giftForValue,
+  givenWithValue,
   locale,
   req,
   title,
@@ -122,10 +143,10 @@ export const createBookingCheckout = async ({
   }
   collection: BookingCollection
   /**
-   * What the booking is estimated to be worth, for the receipt of a gift
+   * What the booking is estimated to be worth, for the receipt of a donation
    * paid with it (a stay's, from its stay type's value of a night).
    */
-  giftForValue?: null | number
+  givenWithValue?: null | number
   locale: string
   req: PayloadRequest
   title: string
@@ -135,8 +156,8 @@ export const createBookingCheckout = async ({
    */
   user: null | User
 }): Promise<string> => {
-  if (!stripeConfigured(req.payload)) {
-    throw refuse(
+  if (!isStripeConfigured(req.payload)) {
+    throw createRefusalError(
       503,
       'reservation.refusals.notSetUp',
       'Online payment is not configured.',
@@ -147,37 +168,37 @@ export const createBookingCheckout = async ({
   // paid pays the difference.
   const amount = (payment?.amountAgreed ?? 0) - (payment?.amountPaid ?? 0)
   if (payment?.status === 'processing') {
-    throw refuse(
+    throw createRefusalError(
       409,
       'reservation.refusals.paymentProcessing',
       'A payment for this booking is still being processed.',
     )
   }
   if (amount <= 0 || payment?.status !== 'due') {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.nothingToPay',
       'There is nothing to pay for this booking.',
     )
   }
   if (payment.settlement !== 'now') {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.notPaidOnline',
       'This booking is not paid online.',
     )
   }
 
-  const stripe = stripeOf(req.payload)
-  // A gift beside the price (`payment.gift`) rides on the first payment
-  // made here, as its own line.
-  const gift =
-    !payment.giftGiven && (payment.gift ?? 0) > 0 ? (payment.gift ?? 0) : 0
-  // An open page asking what is owed now is returned to; one priced before
-  // the booking changed is closed once its replacement is stored, so its
-  // expiry is never read as this booking's.
-  // Two clicks on "Pay" at once take turns here, so the second finds the
-  // page the first opened rather than opening another.
+  const stripe = getStripeClient(req.payload)
+  // A donation (`payment.donation`) is charged with the first payment made
+  // here, as its own line.
+  const donation =
+    !payment.donationPaid && (payment.donation ?? 0) > 0
+      ? (payment.donation ?? 0)
+      : 0
+  // An open session for what is owed now is reused; one priced before the
+  // booking changed is expired once its replacement is stored. Two clicks
+  // on "Pay" at once take turns here, so the second reuses the first's.
   const opened = await withTransaction(req, async () => {
     await lockRow(req, { collection, id: booking.id })
     const { payment: stored } = (await req.payload.findByID({
@@ -192,26 +213,26 @@ export const createBookingCheckout = async ({
     let stale: null | string = null
     if (checkoutId) {
       const open = await retrievePage(stripe, checkoutId)
-      // Paid there, and not yet on the ledger the amount above was read
-      // from: what is owed is not known until Stripe's event records it.
-      if (paidAndUnrecorded(open, payment, currencyOf(payment, req.payload))) {
-        throw refuse(
+      // Paid there, but not yet in the payment entries the amount above was
+      // read from: what is owed is not known until Stripe's event records it.
+      if (paidAndUnrecorded(open, payment, getCurrency(payment, req.payload))) {
+        throw createRefusalError(
           409,
           'reservation.refusals.paymentProcessing',
           'A payment for this booking is still being processed.',
         )
       }
       if (open?.status === 'open' && open.url) {
-        if (open.amount_total === amount + gift) {
+        if (open.amount_total === amount + donation) {
           return { stale: null, url: open.url }
         }
         stale = open.id
       }
     }
 
-    // A member pays as the account's one Stripe customer and may keep the
-    // method for next time; a visitor is Stripe's guest, at the booking's
-    // address, and comes back to the ticket its link opens.
+    // A member pays as the account's Stripe customer and may save the method
+    // for next time; a visitor pays as a Stripe guest at the booking's
+    // address and returns to the ticket its link opens.
     const payer = user
       ? {
           client_reference_id: user.publicId ?? undefined,
@@ -224,38 +245,38 @@ export const createBookingCheckout = async ({
             payment_method_save: 'enabled' as const,
           },
         }
-      : { customer_email: visitorAddressOf(booking, collection) }
+      : { customer_email: getVisitorAddress(booking, collection) }
     const returnTo = user
-      ? accountPath(req.payload, collection, locale)
+      ? buildAccountPath(req.payload, collection, locale)
       : visitorTicketUrl(req.payload, booking.id, locale)
-    // Whose revenue this is, for the back office's split: on the
-    // session, and on the payment itself, which is what the processor's
-    // balance and payout reports show. The gift's metadata says how much of
-    // the charge it is and what it came with, which is what the donation
-    // module reads to record it, and what the ledger below leaves out. The
-    // site's mark tells its pages from those of a site sharing the account.
+    // The revenue's kind and location go on the session and on the payment,
+    // which the processor's balance and payout reports show. The donation's
+    // metadata, which the donation plugin reads, says how much of the charge
+    // it is; the payment entries leave it out. The app's marker tells its
+    // sessions from those of another app sharing the Stripe account.
     const bookingMetadata = {
       bookingCollection: collection,
       bookingId: String(booking.id),
-      ...(await bookingRevenueMetadata({
+      ...(await buildBookingRevenueMetadata({
         booking,
         collection,
         payload: req.payload,
         req,
       })),
-      ...(gift > 0 ? { giftAmount: String(gift), giftFor: title } : {}),
-      ...(gift > 0 && giftForValue
-        ? { giftForValue: String(giftForValue) }
+      ...(donation > 0
+        ? { donationAmount: String(donation), givenWith: title }
         : {}),
-      ...stripeSiteMark(req.payload).metadata,
+      ...(donation > 0 && givenWithValue
+        ? { givenWithValue: String(givenWithValue) }
+        : {}),
+      ...getStripeSiteMark(req.payload).metadata,
     }
-    // The page's line in the guest's language: the event's title as it reads
-    // in theirs, Payload's fallback giving the words of the language theirs
-    // falls back to where it has none, or the word for a stay. Read apart
-    // from the caller's read, which is the default language's because an
-    // event's publication is kept per language.
+    // The checkout's line in the guest's language: the event's title in
+    // their language, with Payload's locale fallback, or the word for a stay.
+    // Read apart from the caller's read, which is in the default language
+    // because an event's publication is kept per language.
     const eventId =
-      collection === REGISTRATIONS_SLUG ? idOf(booking.event) : undefined
+      collection === REGISTRATIONS_SLUG ? getId(booking.event) : undefined
     const read =
       eventId === undefined
         ? null
@@ -273,7 +294,7 @@ export const createBookingCheckout = async ({
       typeof read?.title === 'string' && read.title
         ? read.title
         : eventId === undefined
-          ? ((await reservationMessages(locale)) as ReservationMessages)
+          ? ((await getReservationMessages(locale)) as ReservationMessages)
               .reservation.ticket.stay
           : title
     const session = await stripe.checkout.sessions.create({
@@ -281,8 +302,8 @@ export const createBookingCheckout = async ({
       ...payer,
       ...(collection === REGISTRATIONS_SLUG
         ? {
-            // Stripe's least is thirty minutes after it creates the session,
-            // by its own clock; the margin covers the request's way there.
+            // Stripe's minimum is thirty minutes after it creates the session,
+            // by its own clock; the margin covers the request's time.
             expires_at:
               Math.floor(Date.now() / 1000) +
               REGISTRATION_CHECKOUT_MINUTES * 60 +
@@ -292,21 +313,21 @@ export const createBookingCheckout = async ({
       line_items: [
         {
           price_data: {
-            currency: currencyOf(payment, req.payload),
+            currency: getCurrency(payment, req.payload),
             product_data: { name: line },
             unit_amount: amount,
           },
           quantity: 1,
         },
-        ...(gift > 0
+        ...(donation > 0
           ? [
               {
                 price_data: {
-                  currency: currencyOf(payment, req.payload),
+                  currency: getCurrency(payment, req.payload),
                   product_data: {
-                    name: await giftLine(req.payload, locale),
+                    name: await donationLine(req.payload, locale),
                   },
-                  unit_amount: gift,
+                  unit_amount: donation,
                 },
                 quantity: 1,
               },
@@ -319,7 +340,7 @@ export const createBookingCheckout = async ({
       success_url: withQuery(returnTo, 'checkout=paid'),
     })
     if (!session.url) {
-      throw refuse(
+      throw createRefusalError(
         502,
         'reservation.refusals.paymentPageFailed',
         'Stripe did not return a payment page.',
@@ -329,7 +350,7 @@ export const createBookingCheckout = async ({
     await req.payload.update({
       collection,
       id: booking.id,
-      context: { skipLinkedStay: true, ...skippingHooksOf(collection) },
+      context: { skipLinkedStay: true, ...buildSkipHooksContext(collection) },
       data: { payment: { checkoutId: session.id, processor: 'stripe' } },
       depth: 0,
       overrideAccess: true,
@@ -345,46 +366,56 @@ export const createBookingCheckout = async ({
   return opened.url
 }
 
-/** The gift's line on the Stripe page, in the guest's language. */
-const giftLine = async (payload: Payload, locale: string): Promise<string> => {
-  const { site } = await siteEmailContext(payload, locale)
-  const strings = ((await reservationMessages(locale)) as ReservationMessages)
-    .reservation.money.gift
+/**
+ * Returns the donation's line on the Stripe checkout, in the guest's language.
+ */
+const donationLine = async (
+  payload: Payload,
+  locale: string,
+): Promise<string> => {
+  const { site } = await buildSiteEmailContext(payload, locale)
+  const strings = (
+    (await getReservationMessages(locale)) as ReservationMessages
+  ).reservation.money.donation
   return formatMessage(locale, strings.line, { site: site.name })
 }
 
 /**
- * Of a paid session's total, the gift the checkout put beside the price:
- * a whole amount below the total, or nothing.
+ * Returns the donation part of a paid session's total: a whole amount below the
+ * total, or 0.
  */
-const giftOf = (session: Stripe.Checkout.Session): number => {
-  const gift = Number(session.metadata?.giftAmount)
-  return Number.isInteger(gift) &&
-    gift > 0 &&
-    gift < (session.amount_total ?? 0)
-    ? gift
+const getDonationAmount = (session: Stripe.Checkout.Session): number => {
+  const donation = Number(session.metadata?.donationAmount)
+  return Number.isInteger(donation) &&
+    donation > 0 &&
+    donation < (session.amount_total ?? 0)
+    ? donation
     : 0
 }
 
 /**
- * The booking a Checkout session names, when it names one of ours: never
- * one another site sharing the Stripe account made, whose booking of the
- * same id is not this site's.
+ * Returns the booking a Checkout session names, when it names one of this
+ * app's: never one another app sharing the Stripe account made, whose booking
+ * of the same id is not this app's.
  */
-const bookingOf = (session: Stripe.Checkout.Session, req: PayloadRequest) => {
-  if (stripeSiteMark(req.payload).madeElsewhere(session.metadata)) return null
+const getBooking = (session: Stripe.Checkout.Session, req: PayloadRequest) => {
+  if (getStripeSiteMark(req.payload).madeElsewhere(session.metadata))
+    return null
   const collection = session.metadata?.bookingCollection
   const id = session.metadata?.bookingId
   return isBookingCollection(collection) && id ? { collection, id } : null
 }
 
-/** The intent a Checkout session paid, or is paying, with. */
-const intentOf = (session: Stripe.Checkout.Session): null | string =>
+/**
+ * Returns the id of the payment intent a Checkout session paid, or is paying,
+ * with.
+ */
+const getPaymentIntentId = (session: Stripe.Checkout.Session): null | string =>
   typeof session.payment_intent === 'string'
     ? session.payment_intent
     : (session.payment_intent?.id ?? null)
 
-/** A booking's payment as stored, the parts the webhooks read. */
+/** A booking's stored payment: the parts the webhooks read. */
 type StoredPayment = {
   entries?: { reference?: null | string }[] | null
   status?: null | string
@@ -393,12 +424,11 @@ type StoredPayment = {
 }
 
 /**
- * Write a booking's payment group from what it holds now: read under its
- * row lock, inside a transaction. The ledger is written back whole, so a
- * desk or the inbox recording money on the same booking at that moment
- * waits, rather than one entry being lost. A booking deleted since its
- * page opened is `null`. A throw rolls back, and Stripe delivers the event
- * again.
+ * Writes a booking's payment group from what it holds now, read under its lock
+ * in a transaction. The payment entries are written back whole, so a desk or
+ * the inbox recording money on the same booking at that moment waits instead of
+ * losing an entry. A booking deleted since its checkout opened is `null`. A
+ * throw rolls back, and Stripe delivers the event again.
  */
 const onLockedBooking = (
   req: PayloadRequest,
@@ -426,7 +456,7 @@ const onLockedBooking = (
     )
   })
 
-/** Whether the booking's ledger already holds the intent. */
+/** Returns whether the booking's payment entries already hold the intent. */
 const recorded = (
   payment: null | StoredPayment | undefined,
   paymentIntentId: string,
@@ -436,7 +466,10 @@ const recorded = (
     payment?.entries?.some((entry) => entry.reference === paymentIntentId),
   )
 
-/** A stored Checkout session with its intent, or `null` when Stripe cannot say. */
+/**
+ * Retrieves a stored Checkout session with its intent, or `null` when Stripe
+ * cannot say.
+ */
 const retrievePage = (
   stripe: Stripe,
   id: string,
@@ -446,19 +479,19 @@ const retrievePage = (
     .catch(() => null)
 
 /**
- * Whether a Checkout session took a payment that the booking's ledger, as
- * read, does not hold: complete, and paid or with a debit still clearing,
- * because Stripe's event has not arrived or has not been recorded. A debit
- * that came back counts as nothing taken. So does a session with no intent,
- * or one paid in another currency than the booking's, since the webhook
- * records neither on the booking.
+ * Returns whether a Checkout session took a payment the booking's payment
+ * entries, as read, do not hold: complete, and paid or with a debit still
+ * clearing, because Stripe's event has not arrived or has not been recorded. A
+ * returned debit counts as nothing taken, as does a session with no intent or
+ * one paid in another currency than the booking's, since the webhook records
+ * neither on the booking.
  */
 const paidAndUnrecorded = (
   page: null | Stripe.Checkout.Session,
   payment: null | StoredPayment | undefined,
   currency: string,
 ): boolean => {
-  const intentId = page?.status === 'complete' ? intentOf(page) : null
+  const intentId = page?.status === 'complete' ? getPaymentIntentId(page) : null
   if (!page || !intentId || recorded(payment, intentId)) return false
   if (page.currency && page.currency.toLowerCase() !== currency.toLowerCase()) {
     return false
@@ -473,11 +506,12 @@ const paidAndUnrecorded = (
 }
 
 /**
- * Whether the booking's stored Checkout session took a payment its
- * ledger, as read, does not hold yet. Nothing when Stripe is not set up or
- * cannot be reached, as a page that cannot be read is no proof of payment.
+ * Returns whether the booking's stored Checkout session took a payment its
+ * payment entries, as read, do not hold yet. `false` when Stripe is not set up
+ * or cannot be reached, since a session that cannot be read is no proof of
+ * payment.
  */
-export const storedPagePaidAndUnrecorded = async (
+export const isCheckoutPaidButUnrecorded = async (
   req: PayloadRequest,
   payment:
     | null
@@ -488,25 +522,51 @@ export const storedPagePaidAndUnrecorded = async (
       }),
 ): Promise<boolean> => {
   const checkoutId = payment?.checkoutId
-  if (!checkoutId || !stripeConfigured(req.payload)) return false
+  if (!checkoutId || !isStripeConfigured(req.payload)) return false
   return paidAndUnrecorded(
-    await retrievePage(stripeOf(req.payload), checkoutId),
+    await retrievePage(getStripeClient(req.payload), checkoutId),
     payment,
-    currencyOf(payment, req.payload),
+    getCurrency(payment, req.payload),
   )
 }
 
 /**
- * A paid session's payment, on the booking's ledger: what Stripe took
- * toward the booking, up to what it still owes (the gift beside it is the
- * donation module's to record, and anything over is raised in the
- * payments inbox), what it was paid with, read from the charge, and the
- * intent as the reference. Idempotent by the reference: Stripe may deliver the
- * event twice, and a method that settles later reports the same session
- * on `checkout.session.completed` and again when it clears. Recording
- * clears the mark of a payment in flight, since this is it. A refund or
- * dispute Stripe reported before the payment was recorded is applied in
- * the same write, on every delivery (`applyRefundsAndDisputes`).
+ * Returns what became of a Stripe payment a booking did not take whole, as
+ * the clause of the payments inbox memo that says it.
+ */
+const getUnappliedOutcome = ({
+  cancelled,
+  deleted,
+  foreign,
+  owedIn,
+  paidIn,
+}: {
+  cancelled: boolean
+  deleted: boolean
+  foreign: boolean
+  owedIn: string
+  paidIn: string
+}): string => {
+  if (deleted) return 'which was deleted: nothing was recorded on it'
+  if (cancelled) return 'already cancelled: nothing was recorded on it'
+  if (foreign) {
+    const paidCurrency = paidIn.toUpperCase()
+    const owedCurrency = owedIn.toUpperCase()
+    return `in ${paidCurrency}, though it is owed in ${owedCurrency}: nothing was recorded on it`
+  }
+  return 'more than it owed: what it owed is recorded on it, and this is the rest'
+}
+
+/**
+ * Records a paid session's payment as a payment entry: what Stripe took toward
+ * the booking, up to what it still owes (the donation plugin records the
+ * donation, and anything over is raised in the payments inbox), the method,
+ * read from the charge, and the intent as the reference. Idempotent by the
+ * reference, since Stripe may deliver the event twice and a method that settles
+ * later reports the same session on `checkout.session.completed` and again when
+ * it clears. Recording clears the `processing` marker. A refund or dispute
+ * Stripe reported before the payment was recorded is applied in the same write
+ * (`applyRefundsAndDisputes`).
  */
 const recordPaidSession = async (
   session: Stripe.Checkout.Session,
@@ -515,7 +575,7 @@ const recordPaidSession = async (
   stripe: Stripe,
 ): Promise<void> => {
   if (session.payment_status !== 'paid') return
-  const paymentIntentId = intentOf(session)
+  const paymentIntentId = getPaymentIntentId(session)
   if (!paymentIntentId) return
   const seen = (await req.payload.findByID({
     collection: booking.collection,
@@ -528,25 +588,25 @@ const recordPaidSession = async (
   // Asked of Stripe before the lock is taken, so no booking waits on it.
   const paid = recorded(seen?.payment as StoredPayment, paymentIntentId)
     ? null
-    : await stripePaidWith(stripe, paymentIntentId)
-  const gift = giftOf(session)
+    : await getStripePaidWith(stripe, paymentIntentId)
+  const donation = getDonationAmount(session)
   const recordOn = async (
     doc: Booking | null,
-    paid: Awaited<ReturnType<typeof stripePaidWith>>,
+    paid: Awaited<ReturnType<typeof getStripePaidWith>>,
   ): Promise<void> => {
-    // The booking takes what it owes now, not what the page asked: a page
-    // left open past the cancellation or the booking's deletion, a
-    // discount, or money that came another way leaves the rest for staff
-    // to refund or record.
+    // The booking takes what it owes now, not what the checkout asked: a
+    // checkout left open past a cancellation or deletion, a discount, or
+    // money that came another way leaves the rest for staff to refund or
+    // record.
     const deleted = !doc
     const cancelled = doc?.status === 'cancelled'
     // Money in another currency than the booking's is not its amount:
     // nothing is recorded on it, as for a cancelled one.
     const paidIn = (session.currency ?? '').toLowerCase()
-    const owedIn = currencyOf(doc?.payment, req.payload).toLowerCase()
+    const owedIn = getCurrency(doc?.payment, req.payload).toLowerCase()
     // Stripe names the currency of every session it completes.
     const foreign = paidIn !== '' && paidIn !== owedIn
-    const toward = (session.amount_total ?? 0) - gift
+    const toward = (session.amount_total ?? 0) - donation
     const owing =
       !doc || cancelled || foreign
         ? 0
@@ -556,6 +616,21 @@ const recordPaidSession = async (
           )
     const applied = Math.min(toward, owing)
     if (toward > applied) {
+      const bookingName = `${booking.collection} ${booking.id}`
+      const paidFor = `Paid through Stripe for ${bookingName}`
+      const outcome = getUnappliedOutcome({
+        cancelled,
+        deleted,
+        foreign,
+        owedIn,
+        paidIn,
+      })
+      const whatToDo =
+        'Refund it in Stripe, or record it by hand, and set this aside saying which.'
+      const donationNote =
+        donation > 0
+          ? ' The donation paid with it is recorded as a donation, so refund this amount only, not the whole payment.'
+          : ''
       await recordIncomingPayments({
         payload: req.payload,
         req,
@@ -564,7 +639,7 @@ const recordPaidSession = async (
             amount: toward - applied,
             currency: session.currency ?? '',
             key: `${paymentIntentId}:${deleted ? 'deleted' : cancelled ? 'cancelled' : foreign ? 'currency' : 'over'}`,
-            memo: `Paid through Stripe for ${booking.collection} ${booking.id}, ${deleted ? 'which was deleted: nothing was recorded on it' : cancelled ? 'already cancelled: nothing was recorded on it' : foreign ? `in ${paidIn.toUpperCase()}, though it is owed in ${owedIn.toUpperCase()}: nothing was recorded on it` : 'more than it owed: what it owed is recorded on it, and this is the rest'}. Refund it in Stripe, or record it by hand, and set this aside saying which.${gift > 0 ? ' The gift paid with it is recorded as a donation, so refund this amount only, not the whole payment.' : ''}`,
+            memo: `${paidFor}, ${outcome}. ${whatToDo}${donationNote}`,
             method: 'other',
             raw: {
               bookingCollection: booking.collection,
@@ -583,14 +658,14 @@ const recordPaidSession = async (
       id: booking.id,
       context: {
         skipLinkedStay: true,
-        ...skippingHooksOf(booking.collection),
+        ...buildSkipHooksContext(booking.collection),
       },
       data: {
         payment: {
-          ...(gift > 0 ? { giftGiven: true } : {}),
+          ...(donation > 0 ? { donationPaid: true } : {}),
           ...(applied > 0
             ? {
-                entries: withPaymentEntry(doc.payment as never, {
+                entries: addPaymentEntry(doc.payment as never, {
                   amount: applied,
                   method: paid.method,
                   processorMethod: paid.processorMethod,
@@ -639,7 +714,7 @@ const markProcessing = async (
   booking: { collection: BookingCollection; id: string },
   req: PayloadRequest,
 ): Promise<void> => {
-  const paymentIntentId = intentOf(session)
+  const paymentIntentId = getPaymentIntentId(session)
   if (!paymentIntentId) return
   await onLockedBooking(req, booking, async (doc) => {
     const payment = doc?.payment as StoredPayment
@@ -656,7 +731,7 @@ const markProcessing = async (
       id: booking.id,
       context: {
         skipLinkedStay: true,
-        ...skippingHooksOf(booking.collection),
+        ...buildSkipHooksContext(booking.collection),
       },
       data: {
         payment: {
@@ -682,7 +757,7 @@ const clearProcessing = async (
   booking: { collection: BookingCollection; id: string },
   req: PayloadRequest,
 ): Promise<void> => {
-  const paymentIntentId = intentOf(session)
+  const paymentIntentId = getPaymentIntentId(session)
   await onLockedBooking(req, booking, async (doc) => {
     const payment = doc?.payment as StoredPayment
     if (
@@ -696,7 +771,7 @@ const clearProcessing = async (
       id: booking.id,
       context: {
         skipLinkedStay: true,
-        ...skippingHooksOf(booking.collection),
+        ...buildSkipHooksContext(booking.collection),
       },
       data: { payment: { processingPaymentId: null } },
       depth: 0,
@@ -720,7 +795,7 @@ const handleCompleted: StripeWebhookHandlers[string] = async ({
   stripe,
 }) => {
   const session = event.data.object as Stripe.Checkout.Session
-  const booking = bookingOf(session, req)
+  const booking = getBooking(session, req)
   if (!booking || session.mode !== 'payment') return
 
   const doc = (await req.payload.findByID({
@@ -739,34 +814,32 @@ const handleCompleted: StripeWebhookHandlers[string] = async ({
 
   const customerId =
     typeof session.customer === 'string' ? session.customer : null
-  const userId = idOf(doc?.customer)
+  const userId = getId(doc?.customer)
   if (customerId && userId) {
-    await adoptStripeCustomer({ customerId, payload: req.payload, req, userId })
+    await linkStripeCustomer({ customerId, payload: req.payload, req, userId })
   }
 }
 
 /**
- * `checkout.session.expired`: the guest did not pay, or save a card, in
- * time. A registration still due gives its seat back (cancelled, which
- * promotes the waitlist and cancels a linked stay), so an abandoned
- * checkout does not hold a place. One that has paid something already
- * (it grew, and the difference went unpaid) keeps its seat with the
- * difference owing, for the desk. A stay stays as it was: its bed was
- * the coordinator's decision, and the guest may pay again from the
- * account page.
+ * Handles `checkout.session.expired`: the guest did not pay, or save a card, in
+ * time. A registration still owing everything is cancelled, which frees its
+ * seat, promotes the waitlist and cancels a linked stay. One that has paid
+ * something (it grew, and the difference went unpaid) keeps its seat with the
+ * difference owed, for the desk. A stay stays as it was, since its bed was the
+ * coordinator's decision; the guest may pay again from the account page.
  */
 const handleExpired: StripeWebhookHandlers[string] = async ({ event, req }) => {
   const session = event.data.object as Stripe.Checkout.Session
-  const booking = bookingOf(session, req)
+  const booking = getBooking(session, req)
   if (booking?.collection !== REGISTRATIONS_SLUG) return
   await releaseUnpaidSeat(session, booking.id, req)
 }
 
 /**
- * A registration that never paid gives its seat back (cancelled, which
- * promotes the waitlist and tells the guest), when the session was its
- * last and it still owes everything; one that paid something, or was
- * cancelled already, is left. Says whether the seat was released.
+ * Cancels a registration that never paid, which frees its seat, promotes the
+ * waitlist and tells the guest, when the session was its last and it still owes
+ * everything; one that paid something, or is already cancelled, is left.
+ * Returns whether the seat was freed.
  */
 const releaseUnpaidSeat = async (
   session: Stripe.Checkout.Session,
@@ -793,7 +866,7 @@ const releaseUnpaidSeat = async (
   await req.payload.update({
     collection: REGISTRATIONS_SLUG,
     id,
-    // Its page is closed already: nothing for the expire job to do.
+    // Its checkout is already expired, so the expire job has nothing to do.
     context: { checkoutClosed: true, skipRegistrationHooks: true },
     data: { status: 'cancelled' },
     depth: 0,
@@ -804,9 +877,9 @@ const releaseUnpaidSeat = async (
 }
 
 /**
- * `checkout.session.async_payment_succeeded`: a method that settles
- * later cleared, and the payment the session completed unpaid is recorded
- * now, as a paid session's is.
+ * Handles `checkout.session.async_payment_succeeded`: a method that settles
+ * later cleared, and the payment the session completed unpaid is recorded now,
+ * as a paid session's is.
  */
 const handleAsyncPaymentSucceeded: StripeWebhookHandlers[string] = async ({
   event,
@@ -814,27 +887,25 @@ const handleAsyncPaymentSucceeded: StripeWebhookHandlers[string] = async ({
   stripe,
 }) => {
   const session = event.data.object as Stripe.Checkout.Session
-  const booking = bookingOf(session, req)
+  const booking = getBooking(session, req)
   if (!booking || session.mode !== 'payment') return
   await recordPaidSession(session, booking, req, stripe)
 }
 
 /**
- * `checkout.session.async_payment_failed`: the debit a guest paid with was
- * returned. Nothing was recorded, so nothing is rolled back: the mark of
- * the payment in flight comes off, and the booking owes again. A
- * registration with nothing paid gives its seat back, as an expired
- * session does, and is told it is cancelled; a stay keeps its bed, and a
- * registration that paid something its seat, and each is told the
- * payment did not go through and to pay again. The failure is logged
- * too, so it does not vanish.
+ * Handles `checkout.session.async_payment_failed`: the guest's debit was
+ * returned. Nothing was recorded, so nothing is rolled back: the `processing`
+ * marker is cleared, and the booking owes again. A registration with nothing
+ * paid is cancelled, as for an expired session; a stay keeps its bed and a
+ * registration that paid something its seat, and each guest is told the payment
+ * did not go through and to pay again. The failure is also logged.
  */
 const handleAsyncPaymentFailed: StripeWebhookHandlers[string] = async ({
   event,
   req,
 }) => {
   const session = event.data.object as Stripe.Checkout.Session
-  const booking = bookingOf(session, req)
+  const booking = getBooking(session, req)
   if (!booking || session.mode !== 'payment') return
   req.payload.logger.warn({
     bookingCollection: booking.collection,

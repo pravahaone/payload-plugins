@@ -1,40 +1,43 @@
 import Stripe from 'stripe'
 
-import { metadataPairOf, type MetadataPair } from './metadata-pair'
+import { requireValidMetadataPair, type MetadataPair } from './metadata-pair'
 
 /**
  * The Stripe API version every call goes out on: the installed SDK's pin,
- * which its types describe. A site's webhook endpoint is created on it.
+ * which its types describe. An app's webhook endpoint is created on it.
  */
 export const STRIPE_API_VERSION: string = Stripe.API_VERSION
 
 /**
- * `plugin-ecommerce`'s adapter shape, less the orders methods; `client()`
- * builds a client per call, so nothing reaches Stripe before a charge does.
+ * The Stripe adapter, shaped as Payload's ecommerce plugin's without orders.
+ * `client()` builds a client per call: nothing reaches Stripe before a charge.
  */
 export type StripeAdapter = {
   name: 'stripe'
   apiVersion: string
-  /** A client on the secret key, identified to Stripe as this site. */
+  /** Returns a client on the secret key, identified to Stripe by `appInfo`. */
   client: () => Stripe
-  /** The key a page mounts Stripe.js with; none where no page collects a card. */
+  /** The key a page mounts Stripe.js with; none where no page takes a card. */
   publishableKey?: string
   siteMark?: MetadataPair
-  /** What the webhook route verifies signatures with; without it the route answers 500 and runs nothing. */
+  /** The webhook signing secret; without it the webhook route answers 500. */
   webhookSecret?: string
 }
 
 export type StripeAdapterArgs = {
-  /** How the integration names itself to Stripe; default this plugin at its repository's URL. */
+  /**
+   * How the integration names itself to Stripe: the plugin, not the app.
+   * @default the plugin's package name and repository URL
+   */
   appInfo?: Stripe.StripeConfig['appInfo']
   publishableKey?: string
   secretKey: string
-  /** The metadata pair marking what this site makes at Stripe, for an account other sites share (`stripeSiteMark`). */
+  /** The pair marking what this app makes at Stripe (`getStripeSiteMark`). */
   siteMark?: MetadataPair
   webhookSecret?: string
 }
 
-/** The adapter a site builds from its keys. */
+/** Returns the Stripe adapter for the `processors` option, built from keys. */
 export const stripeAdapter = ({
   appInfo,
   publishableKey,
@@ -47,7 +50,6 @@ export const stripeAdapter = ({
   client: () =>
     new Stripe(secretKey, {
       apiVersion: Stripe.API_VERSION,
-      // The integration names itself to Stripe, not the site it runs.
       appInfo: appInfo ?? {
         name: '@pravahaone/payload-payment',
         url: 'https://github.com/pravahaone/payload-plugins',
@@ -56,6 +58,8 @@ export const stripeAdapter = ({
       timeout: 20_000,
     }),
   ...(publishableKey ? { publishableKey } : {}),
-  ...(siteMark ? { siteMark: metadataPairOf('siteMark', siteMark) } : {}),
+  ...(siteMark
+    ? { siteMark: requireValidMetadataPair('siteMark', siteMark) }
+    : {}),
   ...(webhookSecret ? { webhookSecret } : {}),
 })

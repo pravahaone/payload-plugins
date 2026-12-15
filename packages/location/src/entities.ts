@@ -1,17 +1,20 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { addressLines } from '@pravahaone/payload-fields/address'
-import { bytesOf } from '@pravahaone/payload-fields/data-url'
+import { formatPostalAddressLines } from '@pravahaone/payload-fields/address'
+import { decodeDataURL } from '@pravahaone/payload-fields/data-url'
 import { isEncrypted } from '@pravahaone/payload-fields/encrypted'
 import { formatMessage } from '@pravahaone/payload-messaging/server'
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { locationMessages, type LocationMessages } from './messages'
+import { getLocationMessages, type LocationMessages } from './messages'
 import { LEGAL_ENTITIES_SLUG, LOCATIONS_SLUG } from './slugs'
 import type { LegalEntity, Location } from './types'
 
-/** The main location, or `null` on a site with no location yet. */
-export const mainLocationOf = async (
+/**
+ * Returns the main location, or null when there is no location yet. Reads
+ * with `overrideAccess`, so the main location is found even when inactive.
+ */
+export const getMainLocation = async (
   payload: Payload,
   req?: PayloadRequest,
 ): Promise<Location | null> => {
@@ -25,12 +28,13 @@ export const mainLocationOf = async (
 }
 
 /**
- * The legal entity a location belongs to: its own, or, when it names none,
- * the main location's. `null` when neither names one; a caller that prints
- * a legal identity decides what that means (the letter endpoint refuses).
- * `location` is an id or a document; `depth: 1` brings the signature's media.
+ * Returns the legal entity a location belongs to: its own, or, when it names
+ * none, the main location's; null when neither names one. `location` is an
+ * id, a document or null. Reads with `overrideAccess`, inactive locations
+ * included. The signature is left out; read it with
+ * {@link getSignatureImage}.
  */
-export const legalEntityOf = async (
+export const getLegalEntity = async (
   payload: Payload,
   location: unknown,
   {
@@ -39,7 +43,7 @@ export const legalEntityOf = async (
     req,
   }: { depth?: number; locale?: string; req?: PayloadRequest } = {},
 ): Promise<LegalEntity | null> => {
-  const locationId = idOf(location)
+  const locationId = getId(location)
   const own = locationId
     ? await payload
         .findByID({
@@ -52,8 +56,8 @@ export const legalEntityOf = async (
         .catch(() => null)
     : null
   const entityId =
-    idOf((own as Location | null)?.legalEntity) ??
-    idOf((await mainLocationOf(payload, req))?.legalEntity)
+    getId((own as Location | null)?.legalEntity) ??
+    getId((await getMainLocation(payload, req))?.legalEntity)
   if (!entityId) return null
   return (await payload
     .findByID({
@@ -72,12 +76,13 @@ export const legalEntityOf = async (
 }
 
 /**
- * Every location's legal entity at once, by the same rule as
- * `legalEntityOf`: for a caller that sorts many records (a year of donations)
- * by the entity that received them. `entityIdOf(null)` is the main
- * location's.
+ * Returns every location, and a function that gives a location's legal
+ * entity id by the rule of {@link getLegalEntity}, for a caller that sorts
+ * many records by the entity that received them. Reads with
+ * `overrideAccess`, inactive locations included. `entityIdOf(null)` is the
+ * main location's.
  */
-export const legalEntitiesByLocation = async (
+export const getLegalEntitiesByLocation = async (
   payload: Payload,
   req?: PayloadRequest,
 ): Promise<{
@@ -94,16 +99,16 @@ export const legalEntitiesByLocation = async (
   })
   const locations = docs as Location[]
   const main = locations.find((location) => location.main)
-  const fallback = idOf(main?.legalEntity)
+  const fallback = getId(main?.legalEntity)
   const byLocation = new Map(
     locations.map((location) => [
       String(location.id),
-      idOf(location.legalEntity) ?? fallback,
+      getId(location.legalEntity) ?? fallback,
     ]),
   )
   return {
     entityIdOf: (location) => {
-      const id = idOf(location)
+      const id = getId(location)
       const entity =
         id === undefined ? fallback : (byLocation.get(String(id)) ?? fallback)
       return entity === null || entity === undefined ? null : String(entity)
@@ -119,7 +124,7 @@ export const legalEntitiesByLocation = async (
  * throws, when it cannot be told, so that a missing label never stops a
  * payment.
  */
-export const revenueLocationSlug = async (
+export const getRevenueLocationSlug = async (
   payload: Payload,
   location?: unknown,
   req?: PayloadRequest,
@@ -128,7 +133,7 @@ export const revenueLocationSlug = async (
     if (location && typeof location === 'object' && 'slug' in location) {
       return (location as Location).slug ?? undefined
     }
-    const id = idOf(location)
+    const id = getId(location)
     const place = id
       ? ((await payload.findByID({
           collection: LOCATIONS_SLUG,
@@ -137,7 +142,7 @@ export const revenueLocationSlug = async (
           overrideAccess: true,
           ...(req ? { req } : {}),
         })) as Location)
-      : await mainLocationOf(payload, req)
+      : await getMainLocation(payload, req)
     return place?.slug ?? undefined
   } catch {
     return undefined
@@ -145,19 +150,19 @@ export const revenueLocationSlug = async (
 }
 
 /**
- * Who the organization is, for the plugins' own sentences: the main
- * location's legal entity, its legal name and its mailing address as lines.
- * Nothing where no entity is on file, and the sentence is then not said.
+ * Returns the main location's legal entity's legal name and its mailing
+ * address as lines, for a plugin's sentence about who the organization is;
+ * null where no legal entity is on file.
  */
-export const organizationIdentity = async (
+export const getOrganizationIdentity = async (
   payload: Payload,
   req?: PayloadRequest,
 ): Promise<null | { addressLines?: string[]; name?: string }> => {
-  const entity = await legalEntityOf(payload, null, { req })
+  const entity = await getLegalEntity(payload, null, { req })
   if (!entity) return null
   return {
     addressLines: entity.mailingAddress
-      ? addressLines(entity.mailingAddress)
+      ? formatPostalAddressLines(entity.mailingAddress)
       : [],
     name: entity.legalName,
   }
@@ -166,14 +171,15 @@ export const organizationIdentity = async (
 const taxWords = async (
   locale: string,
 ): Promise<LocationMessages['location']['taxStatus']> =>
-  ((await locationMessages(locale)) as LocationMessages).location.taxStatus
+  ((await getLocationMessages(locale)) as LocationMessages).location.taxStatus
 
 /**
- * What a legal entity says of its tax status to a reader: its own sentence where it wrote one, else the plugin's wording of a
- * status it knows, in the reader's language, else nothing. The entity is
- * read in the reader's locale for its own sentence to be theirs.
+ * Returns what a legal entity says of its tax status: its own sentence where
+ * it wrote one, else the plugin's wording of a status it knows in `locale`,
+ * else null. Read the entity in the reader's locale, so that its own
+ * sentence is in their language.
  */
-export const taxStatementOf = async (
+export const getTaxStatement = async (
   entity: LegalEntity | null | undefined,
   locale: string,
 ): Promise<null | string> => {
@@ -192,18 +198,21 @@ export const taxStatementOf = async (
   )
 }
 
-/** The 501(c)(3) acknowledgment a receipt prints where the entity wrote none. */
+/**
+ * The 501(c)(3) acknowledgment a receipt prints where the entity wrote
+ * none.
+ */
 export const US_501C3_ACKNOWLEDGMENT =
   'No goods or services were provided in exchange for these contributions.'
 export const US_501C3_RELIGIOUS_ACKNOWLEDGMENT =
   'No goods or services were provided in exchange for these contributions, except for intangible religious benefits, if any.'
 
 /**
- * What a receipt and an annual letter say of goods or services given in
- * return: the entity's own sentence, else the 501(c)(3) one where that is
- * its status, else nothing. English, like the letter.
+ * Returns what a receipt says of goods or services given in return: the
+ * entity's own sentence, else the 501(c)(3) one where that is its status,
+ * else null. Not localized: the 501(c)(3) sentences are in English.
  */
-export const acknowledgmentOf = (
+export const getAcknowledgment = (
   entity: LegalEntity | null | undefined,
 ): null | string => {
   const own = entity?.acknowledgment?.trim()
@@ -215,13 +224,13 @@ export const acknowledgmentOf = (
 }
 
 /**
- * A legal entity's signature image, for a document composed on the server
- * (a letter's stamp), read alone, by `select`, with access overridden.
- * Empty where the entity has none; an entity that is gone, or a signature
- * stored but opened by no key (a copy of the data without its keys),
- * throws for the caller to log.
+ * Returns a legal entity's signature image, for a document composed on the
+ * server, read alone by `select` with `overrideAccess`. Returns an empty
+ * buffer where the entity has none. Throws where the entity is gone, or
+ * where no key decrypts the stored signature (a copy of the data without
+ * its keys).
  */
-export const signatureImage = async (
+export const getSignatureImage = async (
   payload: Payload,
   entity: LegalEntity | null,
 ): Promise<Buffer> => {
@@ -234,7 +243,7 @@ export const signatureImage = async (
     overrideAccess: true,
     select: { signature: true },
   })
-  const file = bytesOf(signature)
+  const file = decodeDataURL(signature)
   if (file) return file.bytes
   const stored = await payload.db.findOne<LegalEntity>({
     collection: LEGAL_ENTITIES_SLUG,

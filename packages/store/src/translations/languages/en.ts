@@ -143,7 +143,6 @@ export const enTranslations = {
       'The version of the terms of use the buyer accepted with this order. Empty where no terms were published. Set automatically.',
     'orders.termsAcceptedVersionIdDescription':
       'The id of the published version of the terms text that was accepted. Set automatically.',
-    'orders.shippingAddress': 'Shipping address',
     'lines.description':
       'What was charged, line by line, as priced at confirmation.',
     'lines.couponDescription': 'The coupon a coupon line redeemed.',

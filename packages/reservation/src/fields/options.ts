@@ -9,21 +9,21 @@ import {
   type PricingUnit,
   type Settlement,
 } from '../lib/pricing'
-import { STAY_PURPOSES, type StayPurpose } from '../lib/purposes'
 import {
   REGISTRATION_STATUSES,
   type RegistrationStatus,
 } from '../lib/registration-status'
+import { STAY_PURPOSES, type StayPurpose } from '../lib/stay-purposes'
 import { tr } from '../translations/labels'
 
 // The admin panel's select options over the value lists in `lib/`, labelled
 // by the translation keys below, so a select and a page agree on each value.
 
 const MODE_KEYS = {
-  donation: 'reservation:pricing.modes.donation',
   fixed: 'reservation:pricing.modes.fixed',
   free: 'reservation:pricing.modes.free',
   sliding: 'reservation:pricing.modes.sliding',
+  suggested: 'reservation:pricing.modes.suggested',
 } as const satisfies Record<PricingMode, string>
 
 const UNIT_KEYS = {
@@ -56,30 +56,33 @@ const STATUS_KEYS = {
   waitlisted: 'reservation:statuses.waitlisted',
 } as const satisfies Record<RegistrationStatus, string>
 
-/** How a price is set: free, fixed, a sliding scale or a donation. */
-export const pricingModeOptions = (): Option[] =>
+/**
+ * Returns how a price may be set: free, fixed, a sliding scale or a suggested
+ * amount.
+ */
+export const getPricingModeOptions = (): Option[] =>
   PRICING_MODES.map(({ value }) => ({ label: tr(MODE_KEYS[value]), value }))
 
 /**
  * Returns what a price may be multiplied by: a stay's by nights, an event's by
  * sessions.
  */
-export const pricingUnitOptions = (nights: boolean): Option[] =>
+export const getPricingUnitOptions = (nights: boolean): Option[] =>
   (nights ? STAY_PRICING_UNITS : EVENT_PRICING_UNITS).map(({ value }) => ({
     label: tr(UNIT_KEYS[value]),
     value,
   }))
 
 /** Returns when the money may be paid. */
-export const settlementOptions = (): Option[] =>
+export const getSettlementOptions = (): Option[] =>
   SETTLEMENTS.map(({ value }) => ({ label: tr(SETTLEMENT_KEYS[value]), value }))
 
 /** Returns the reasons a guest may be staying. */
-export const stayPurposeOptions = (): Option[] =>
+export const getStayPurposeOptions = (): Option[] =>
   STAY_PURPOSES.map(({ value }) => ({ label: tr(PURPOSE_KEYS[value]), value }))
 
 /** Returns the statuses of a registration. */
-export const registrationStatusOptions = (): Option[] =>
+export const getRegistrationStatusOptions = (): Option[] =>
   REGISTRATION_STATUSES.map((value) => ({
     label: tr(STATUS_KEYS[value]),
     value,

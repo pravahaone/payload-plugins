@@ -1,4 +1,4 @@
-import { shippedFor } from '@pravahaone/shared'
+import { getForLocale } from '@pravahaone/shared'
 
 /**
  * The plugin's page strings, under the `profile` namespace, for the app to
@@ -20,8 +20,8 @@ export type ProfileMessages = typeof import('../messages/en.json')
  * the account screens' strings the plugin words differently from their
  * library, so the library's own translation shows instead.
  */
-export const profileMessages = async (locale: string): Promise<object> => {
-  const shipped = shippedFor(MESSAGES, locale)
+export const getProfileMessages = async (locale: string): Promise<object> => {
+  const shipped = getForLocale(MESSAGES, locale)
   const { default: messages } = (await shipped()) as {
     default: ProfileMessages
   }

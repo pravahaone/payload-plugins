@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { publicationMessages as messagesIn } from '../src/messages'
+import { getPublicationMessages as messagesIn } from '../src/messages'
 
 describe("the module's words for a site whose language names its region", () => {
   it('are its Spanish for es-MX, not its English', async () => {

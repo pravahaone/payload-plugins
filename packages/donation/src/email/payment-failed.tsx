@@ -2,7 +2,7 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
@@ -10,23 +10,23 @@ import {
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { INCOMING_PAYMENTS_SLUG } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { donationPath } from '../lib/routes'
+import { buildDonationPath } from '../lib/routes'
 import { RECURRING_DONATIONS_SLUG } from '../slugs'
 import {
-  donationEmailMessages,
-  richMessage,
+  getDonationEmailMessages,
+  formatRichMessage,
   type DonationEmailMessages,
 } from './messages'
 
@@ -43,7 +43,7 @@ const DonationPaymentFailed = ({
   donateUrl: string
   words: DonationEmailMessages
 }) => {
-  const { Heading, Layout, Link, Paragraph } = emailKit(context)
+  const { Heading, Layout, Link, Paragraph } = createEmailKit(context)
   const locale = context.site.locale
   const copy = words.paymentFailed
   return (
@@ -55,7 +55,7 @@ const DonationPaymentFailed = ({
         {formatMessage(locale, words.greeting, { name: donorName })}
       </Paragraph>
       <Paragraph>
-        {richMessage(
+        {formatRichMessage(
           locale,
           copy.body,
           {},
@@ -63,7 +63,7 @@ const DonationPaymentFailed = ({
         )}
       </Paragraph>
       <Paragraph>
-        {richMessage(
+        {formatRichMessage(
           locale,
           copy.again,
           {},
@@ -80,7 +80,7 @@ const DonationPaymentFailed = ({
 }
 
 /**
- * Tells a donor that the payment for a gift they were told was on its way
+ * Tells a donor that the payment for a donation they were told was on its way
  * did not clear, and that nothing was recorded or receipted. In the donor's
  * language, its amount too, signed with the app's name.
  */
@@ -93,7 +93,7 @@ export const sendDonationPaymentFailedEmail = async ({
   payload,
   req,
 }: {
-  /** What the gift was for, in the currency's smallest unit. */
+  /** What the donation was for, in the currency's smallest unit. */
   amount: number
   currency: string
   donorEmail: string
@@ -108,20 +108,20 @@ export const sendDonationPaymentFailedEmail = async ({
 }): Promise<void> => {
   const locale = isSiteLocale(payload, donorMailLocale)
     ? donorMailLocale
-    : defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
-  const words = donationEmailMessages(locale, context.messages)
+    : getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
+  const words = getDonationEmailMessages(locale, context.messages)
 
   const { html, text } = await renderEmail(
     <DonationPaymentFailed
       amountLabel={formatAmount(
         amount,
         currency,
-        formattingLocale(locale, siteCountryOf(payload)),
+        getFormattingLocale(locale, getSiteCountry(payload)),
       )}
       context={context}
       donorName={donorName}
-      donateUrl={`${payload.config.serverURL}${donationPath(locale, 'donate')}`}
+      donateUrl={`${payload.config.serverURL}${buildDonationPath(locale, 'donate')}`}
       words={words}
     />,
   )
@@ -140,9 +140,9 @@ export const sendDonationPaymentFailedEmail = async ({
   )
 }
 
-/** A one-time gift's failed payment, as the notice to staff tells it. */
+/** A one-time donation's failed payment, as the notice to staff tells it. */
 type OneTimeFailure = {
-  /** When the donor began the gift, at checkout. */
+  /** When the donor began the donation, at checkout. */
   begunAt: string
   /** Whether the donor was mailed that it did not go through. */
   donorTold: boolean
@@ -160,21 +160,24 @@ type RecurringFailure = {
   nextAttemptAt: null | string
 }
 
-/** A gift's dispute by the donor's bank, as the notice to staff tells it. */
-type GiftDispute = {
+/** A dispute by the donor's bank, as the notice to staff tells it. */
+type DonationDispute = {
   /** What of the payment the bank disputes. */
   amountLabel: string
   /** When Stripe wants the response by, where it gives a day. */
   dueAt: null | string
-  /** When the gift was given. */
+  /** When the donation was made. */
   givenAt: string
-  /** What its payment paid for beside it, a booking's name; none for a gift paid alone. */
+  /**
+   * What its payment paid for beside it, such as a booking's name; none for a
+   * donation paid alone.
+   */
   givenWith?: null | string
   /** The line raised for it in the payments inbox. */
   inboxId: number | string
   /** Why, in Stripe's word for it. */
   reason: string
-  /** Whether the donor had been sent a receipt for the gift. */
+  /** Whether the donor had been sent a receipt for the donation. */
   receiptSent: boolean
   /** Opened, or settled either way. */
   step: 'created' | 'lost' | 'won'
@@ -182,27 +185,27 @@ type GiftDispute = {
 
 /**
  * What a dispute's notice says at each step: what became of the money, and
- * what the site did to the gift.
+ * what the plugin did to the donation.
  */
 const DISPUTE_STEPS = {
   created: {
     marked:
-      "The site marked the gift disputed: while the dispute is open it is off the donor's annual letter and the year's total, and its receipt neither downloads nor verifies.",
+      "The site marked the donation disputed: while the dispute is open it is off the donor's annual letter and the year's total, and its receipt neither downloads nor verifies.",
     money:
       "Stripe has taken the money back, and holds it until the dispute is settled. A response, where the bank allows one, is given in Stripe's Dashboard.",
-    title: 'A gift is disputed',
+    title: 'A donation is disputed',
   },
   lost: {
     marked:
-      "The gift stays marked disputed on the site: off the donor's annual letter and the year's total, with a receipt that neither downloads nor verifies.",
+      "The donation stays marked disputed on the site: off the donor's annual letter and the year's total, with a receipt that neither downloads nor verifies.",
     money: "The money stays with the donor's bank.",
-    title: "A gift's dispute was lost",
+    title: "A donation's dispute was lost",
   },
   won: {
     marked:
-      'The gift is not marked disputed on the site: it stands as it did before the dispute, on the annual letter of the year it was given and on its receipt.',
+      'The donation is not marked disputed on the site: it stands as it did before the dispute, on the annual letter of the year it was donated and on its receipt.',
     money: 'The money is back with the organization.',
-    title: "A gift's dispute was won",
+    title: "A donation's dispute was won",
   },
 }
 
@@ -218,13 +221,14 @@ const Notice = ({
   actionUrl: string
   amountLabel: string
   context: EmailContext
-  dispute?: GiftDispute
+  dispute?: DonationDispute
   facts: Fact[]
   /** A recurring donation's: when its charge is next tried, where known. */
   nextAttempt?: string
   oneTime?: OneTimeFailure
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   if (dispute) {
     const told = DISPUTE_STEPS[dispute.step]
     return (
@@ -236,7 +240,7 @@ const Notice = ({
           {dispute.step === 'created'
             ? "The donor's bank disputed"
             : 'The dispute of'}{' '}
-          <strong>{dispute.amountLabel}</strong> of a gift of{' '}
+          <strong>{dispute.amountLabel}</strong> of a donation of{' '}
           <strong>{amountLabel}</strong> through Stripe
           {dispute.step === 'created' ? '' : ` was ${dispute.step}`}.{' '}
           {told.money}
@@ -244,16 +248,16 @@ const Notice = ({
         <Paragraph>{told.marked}</Paragraph>
         {dispute.givenWith ? (
           <Paragraph>
-            The gift was given with {dispute.givenWith}, on the one payment. The
-            site changed nothing there: what stands of it is your decision.
+            The donation was given with {dispute.givenWith}, on the one payment.
+            The site changed nothing there: what stands of it is your decision.
           </Paragraph>
         ) : null}
         <Facts items={facts} />
         <Paragraph>
           The site has not written to the donor about the dispute, and does not:
-          whether to write is your decision. The address on the gift may not be
-          the cardholder&apos;s, and a dispute can mean a card was used without
-          its owner&apos;s knowledge.
+          whether to write is your decision. The address on the donation may not
+          be the cardholder&apos;s, and a dispute can mean a card was used
+          without its owner&apos;s knowledge.
         </Paragraph>
         <Paragraph>
           It has a line in the payments inbox. Set the line aside once dealt
@@ -300,12 +304,12 @@ const Notice = ({
     )
   }
   return (
-    <Layout preview={`A gift of ${amountLabel} failed to clear`}>
-      <Heading>A gift failed to clear</Heading>
+    <Layout preview={`A donation of ${amountLabel} failed to clear`}>
+      <Heading>A donation failed to clear</Heading>
       <Paragraph>
-        A bank debit for a gift of <strong>{amountLabel}</strong> through Stripe
-        was returned: the money did not arrive, and no donation was recorded and
-        no receipt sent.{' '}
+        A bank debit for a donation of <strong>{amountLabel}</strong> through
+        Stripe was returned: the money did not arrive, and no donation was
+        recorded and no receipt sent.{' '}
         {oneTime.donorTold
           ? 'The donor was mailed that it did not go through.'
           : 'The session has no email the ledger takes, so the donor was not told.'}
@@ -326,20 +330,12 @@ const Notice = ({
 }
 
 /**
- * Tells the staff the app's `notify.failedPayments` names that a payment
- * did not go through, or that the donor's bank disputed one. The notice is
- * in English, its dates and amounts too, whatever the app's locales; only
- * the site name and the footer the messaging plugin adds follow the app's
- * default locale. A one-time gift's: what a person needs to match it by
- * hand (who donated, how much, when it was begun, the processor's reference)
- * and a link to its line in the payments inbox. A
- * recurring donation's charge: whose, how much, when it failed and is next
- * tried, and a link to the recurring donation. A dispute, opened or
- * settled: whose gift, how much of it and why, when a response is due,
- * whether a receipt is out, what the site did to the gift, a link to its
- * line in the payments inbox, and that writing to the donor is theirs to
- * decide. A failure to reach one address is logged and the others still get
- * theirs.
+ * Tells the staff that `notify.failedPayments` names that a payment did not
+ * go through, or that the donor's bank disputed one, with what they need to
+ * act and a link to its payments inbox line or to the recurring donation. The
+ * notice is in English, dates and amounts included; only the app's name and
+ * the messaging plugin's footer follow the app's default locale. A failure to
+ * reach one address is logged and the others still get theirs.
  */
 export const sendDonationPaymentFailedNotice = async ({
   amountLabel,
@@ -359,19 +355,22 @@ export const sendDonationPaymentFailedNotice = async ({
   reference: string
   req?: PayloadRequest
 } & (
-  | { dispute: GiftDispute; oneTime?: undefined; recurring?: undefined }
+  | { dispute: DonationDispute; oneTime?: undefined; recurring?: undefined }
   | { dispute?: undefined; oneTime: OneTimeFailure; recurring?: undefined }
   | { dispute?: undefined; oneTime?: undefined; recurring: RecurringFailure }
 )): Promise<void> => {
   if (recipients.length === 0) return
   const { dispute, oneTime, recurring } = failure
-  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
-  // Staff read the organization's days, on the site's clock.
+  const context = await buildSiteEmailContext(
+    payload,
+    getDefaultLocale(payload),
+  )
+  // Staff read dates in the app's time zone.
   const dated = (iso: string) =>
     formatDateTime(
       iso,
-      formattingLocale('en', siteCountryOf(payload)),
-      readerZoneOf(payload, null),
+      getFormattingLocale('en', getSiteCountry(payload)),
+      getReaderTimezone(payload, null),
     )
   const nextAttempt = recurring?.nextAttemptAt
     ? dated(recurring.nextAttemptAt)
@@ -394,7 +393,7 @@ export const sendDonationPaymentFailedNotice = async ({
         { label: 'Donor', value: donor.name || '-' },
         { label: 'Email', value: donor.email || '-' },
         {
-          label: dispute ? 'Gift' : 'Amount',
+          label: dispute ? 'Donation' : 'Amount',
           value: `${amountLabel} (${currency.toUpperCase()})`,
         },
         ...(dispute
@@ -426,7 +425,7 @@ export const sendDonationPaymentFailedNotice = async ({
   const subject = dispute
     ? `${DISPUTE_STEPS[dispute.step].title}: ${dispute.amountLabel} of ${amountLabel} (${reference})`
     : oneTime
-      ? `A gift of ${amountLabel} failed to clear (${reference})`
+      ? `A donation of ${amountLabel} failed to clear (${reference})`
       : `A recurring donation's charge of ${amountLabel} failed (${reference})`
   for (const to of recipients) {
     try {

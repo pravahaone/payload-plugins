@@ -6,13 +6,13 @@ import AccountNotice from '../emails/account-notice'
 import { EDITORIAL_THEME } from '../emails/editorial-theme'
 import { SAMPLE_ISSUE } from '../emails/sample-issue'
 import {
-  emailKit,
-  emailTheme,
+  createEmailKit,
+  resolveEmailTheme,
   renderEmail,
   renderEmailTemplate,
   type EmailContext,
 } from '../src/email'
-import { TEXT_OPTIONS } from '../src/email/render'
+import { TEXT_OPTIONS } from '../src/email/render-email'
 
 // The real renderer, wrapped so each test can count the React renders.
 vi.mock('react-email', async (importOriginal) => {
@@ -26,14 +26,15 @@ const context: EmailContext = {
     name: 'Example Organization',
     url: 'https://example.org',
   },
-  theme: emailTheme(EDITORIAL_THEME),
+  theme: resolveEmailTheme(EDITORIAL_THEME),
 }
 
 type Reader = { email: string; unsubscribeUrl: string }
 
 /** An issue whose footer names its reader and carries their own links. */
 const Issue = ({ email, unsubscribeUrl }: Reader) => {
-  const { Heading, Layout, NewsletterFooter, RichText } = emailKit(context)
+  const { Heading, Layout, NewsletterFooter, RichText } =
+    createEmailKit(context)
   return (
     <Layout
       footer={
@@ -123,7 +124,7 @@ describe('rendering a message', () => {
   })
 
   it('refuses a template that changes a slot on its way to the text part', async () => {
-    const { Heading, Layout } = emailKit(context)
+    const { Heading, Layout } = createEmailKit(context)
     await expect(
       renderEmailTemplate(['email'], ({ email }) => (
         <Layout>

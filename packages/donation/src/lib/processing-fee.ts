@@ -1,13 +1,6 @@
-/**
- * What a donor may add so the whole gift arrives after the card processor's
- * fee: a percentage of the charge and a fixed amount, plus Billing's
- * percentage on a monthly gift. Each percentage is rounded up to the cent,
- * and the total is the least that arrives whole at the rates given. A card
- * that costs more, such as one issued abroad, leaves the difference with
- * the organization.
- */
+/** The processor's rates a donor may cover, as `processingFee` gives them. */
 export type ProcessingFeeRates = {
-  /** Cents added to every charge, in the currency's minor units. */
+  /** The amount added to every charge, in the smallest unit of the currency. */
   fixed: number
   /** Percent of the whole charge, 2.9 for 2.9%. */
   percent: number
@@ -15,7 +8,7 @@ export type ProcessingFeeRates = {
   recurringPercent: number
 }
 
-/** Stripe's standard card rate and Billing's percentage: the option's default. */
+/** Stripe's standard rates, the default of `processingFee`. */
 export const DEFAULT_PROCESSING_FEE_RATES: ProcessingFeeRates = {
   fixed: 30,
   percent: 2.9,
@@ -24,8 +17,8 @@ export const DEFAULT_PROCESSING_FEE_RATES: ProcessingFeeRates = {
 
 type Frequency = 'monthly' | 'one-time'
 
-/** What arrives of a charge once the processor has taken its fees. */
-export const arrivesOf = (
+/** Returns what arrives of a charge once the processor has taken its fees. */
+export const getArrivingAmount = (
   charge: number,
   rates: ProcessingFeeRates,
   frequency: Frequency,
@@ -37,19 +30,24 @@ export const arrivesOf = (
     ? Math.ceil((charge * rates.recurringPercent) / 100)
     : 0)
 
-/** The fee a donor adds to `gift` (minor units) so all of it arrives. */
-export const coveredFeeOf = (
-  gift: number,
+/**
+ * Returns the fee a donor adds to `donation`, in the smallest unit of the
+ * currency, so that all of it arrives: the least total that arrives whole at
+ * the rates given.
+ */
+export const getCoveredFee = (
+  donation: number,
   rates: ProcessingFeeRates,
   frequency: Frequency,
 ): number => {
   const percent =
     (rates.percent + (frequency === 'monthly' ? rates.recurringPercent : 0)) /
     100
-  if (!(gift > 0) || percent < 0 || percent >= 1 || rates.fixed < 0) return 0
+  if (!(donation > 0) || percent < 0 || percent >= 1 || rates.fixed < 0)
+    return 0
   // The exact bound, then up for the rounding, then down to the least charge.
-  let total = Math.ceil((gift + rates.fixed) / (1 - percent))
-  while (arrivesOf(total, rates, frequency) < gift) total += 1
-  while (arrivesOf(total - 1, rates, frequency) >= gift) total -= 1
-  return total - gift
+  let total = Math.ceil((donation + rates.fixed) / (1 - percent))
+  while (getArrivingAmount(total, rates, frequency) < donation) total += 1
+  while (getArrivingAmount(total - 1, rates, frequency) >= donation) total -= 1
+  return total - donation
 }

@@ -31,8 +31,8 @@ describe('the address fields', () => {
       'streetAddress',
       'extendedAddress',
       'dependentLocality',
-      'city',
-      'state',
+      'locality',
+      'region',
       'postalCode',
       'country',
     ])
@@ -48,7 +48,7 @@ describe('the address fields', () => {
 
   it('clean and limit the dependent locality as the city, and show it only where the country has one', async () => {
     const field = named('dependentLocality') as TextField
-    const city = named('city') as TextField
+    const city = named('locality') as TextField
     expect(field.maxLength).toBe(city.maxLength)
     expect(field.hooks?.beforeValidate).toEqual(city.hooks?.beforeValidate)
     const shown = (country?: string) =>
@@ -120,7 +120,7 @@ describe('the address fields', () => {
       recipient: true,
     })
     const city = fields.find(
-      (one) => fieldAffectsData(one) && one.name === 'city',
+      (one) => fieldAffectsData(one) && one.name === 'locality',
     ) as TextField
     expect(
       (city.validate as TextFieldSingleValidation)('', {
@@ -152,27 +152,27 @@ describe('the address fields', () => {
         row[name] ?? '',
         { req, siblingData: row } as never,
       )
-    expect(check('city', { country: 'US' })).toBe(true)
-    expect(check('city', { country: 'US', streetAddress: '1 Main St' })).toBe(
-      'validation:required',
-    )
-    expect(check('state', { country: 'US', state: 'Atlantis' })).toBe(
+    expect(check('locality', { country: 'US' })).toBe(true)
+    expect(
+      check('locality', { country: 'US', streetAddress: '1 Main St' }),
+    ).toBe('validation:required')
+    expect(check('region', { country: 'US', region: 'Atlantis' })).toBe(
       en['payload-fields'].addressStateUnknown,
     )
-    expect(check('state', { country: 'US', state: 'IL' })).toBe(true)
+    expect(check('region', { country: 'US', region: 'IL' })).toBe(true)
   })
 
   it('store a state as its code, and a postal code in capitals', async () => {
     const hook = (name: string) =>
       (named(name) as TextField).hooks!.beforeChange!.at(-1)!
     expect(
-      await hook('state')({
+      await hook('region')({
         siblingData: { country: 'US' },
         value: 'Illinois',
       } as never),
     ).toBe('IL')
     expect(
-      await hook('state')({
+      await hook('region')({
         siblingData: { country: 'GB' },
         value: 'Kent',
       } as never),

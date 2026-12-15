@@ -18,7 +18,7 @@ const getSession = vi.fn()
 const verifyPassword = vi.fn()
 
 vi.mock('../src/auth/instance', () => ({
-  authOf: () => ({
+  getAuth: () => ({
     $context: Promise.resolve({
       internalAdapter: { findCredentialAccount },
       sessionConfig: { freshAge: 600 },
@@ -109,10 +109,10 @@ describe('how recent a sign-in the rule asks for', () => {
   // The whole configuration is imported, every plugin with it, which is slow
   // the first time.
   it('is ten minutes, set as the library’s own freshness', async () => {
-    const { betterAuthSchemaOptions } =
+    const { buildBetterAuthSchemaOptions } =
       await import('../src/auth/better-auth.config')
 
-    expect(betterAuthSchemaOptions().session.freshAge).toBe(600)
+    expect(buildBetterAuthSchemaOptions().session.freshAge).toBe(600)
   }, 60_000)
 })
 

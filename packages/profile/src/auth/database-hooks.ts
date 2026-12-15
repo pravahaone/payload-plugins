@@ -5,20 +5,20 @@ import type { BasePayload } from 'payload'
 import { releaseExpiredAddressClaim } from '../account/address-claim'
 import type { ResolvedProfileOptions } from '../options'
 import { blockMemorializedSignIn } from './block-memorialized-sign-in'
-import { defaultTimezoneForSignup } from './default-timezone'
+import {
+  setTermsAcceptance,
+  type TermsVersionSource,
+} from './build-terms-acceptance'
+import { getSignupDefaultTimezone } from './default-timezone'
 import { enrichProfileOnAccountLink } from './enrich-profile-on-account-link'
 import { reconcileLocaleOnSignIn } from './reconcile-locale-on-sign-in'
-import { signUpNameFallback } from './sign-up-name'
+import { getSignUpNameFallback } from './sign-up-name'
 import {
   tagLinkedEmailProvider,
   untagLinkedEmailProvider,
 } from './tag-linked-email-provider'
-import {
-  stampTermsAcceptance,
-  type TermsVersionSource,
-} from './terms-acceptance'
 import { cancelResetOnSignIn } from './two-factor-reset'
-import { refuseSingleFactorSignIn } from './two-factor-sign-in'
+import { assertNoSingleFactorSignIn } from './two-factor-sign-in'
 
 /** What the Better Auth options need at run time. */
 export type AuthDeps = {
@@ -79,11 +79,11 @@ export const authDatabaseHooks = ({
       create: {
         before: async (
           session: unknown,
-          route: Parameters<typeof refuseSingleFactorSignIn>[1],
+          route: Parameters<typeof assertNoSingleFactorSignIn>[1],
         ) => {
           if ((await blockMemorializedSignIn(session, getPayload())) === false)
             return false
-          await refuseSingleFactorSignIn(session, route, {
+          await assertNoSingleFactorSignIn(session, route, {
             getPayload,
             options,
           })
@@ -113,13 +113,13 @@ export const authDatabaseHooks = ({
             // The insert reports the conflict itself.
           }
 
-          // The email sign-up and a link sent with the tick are refused
-          // without it (`refuseMagicLinkForUnknownAddress`); an account a
-          // provider made accepts nothing, and the terms prompt asks it.
+          // The email sign-up and a link sent with the terms checkbox are
+          // refused without it (`assertTermsAccepted`); an account a provider
+          // made accepts nothing, and the terms prompt asks it.
           const terms =
             route?.path === '/sign-up/email' ||
             route?.path === '/magic-link/verify'
-              ? await stampTermsAcceptance(
+              ? await setTermsAcceptance(
                   getPayload(),
                   currentTermsVersion,
                   route.headers,
@@ -127,8 +127,8 @@ export const authDatabaseHooks = ({
               : undefined
           const timezone = data.timezone
             ? undefined
-            : defaultTimezoneForSignup(options)
-          const name = signUpNameFallback(user)
+            : getSignupDefaultTimezone(options)
+          const name = getSignUpNameFallback(user)
 
           return {
             data: {

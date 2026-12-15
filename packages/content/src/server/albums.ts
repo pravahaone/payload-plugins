@@ -1,11 +1,14 @@
 import type { FlattenedJoinField, Payload, TypedLocale, Where } from 'payload'
 
-import { publishedWhere, defaultLocaleOf } from '@pravahaone/shared/payload'
+import {
+  buildPublishedWhere,
+  getDefaultLocale,
+} from '@pravahaone/shared/payload'
 
 import {
-  albumPhotosSlugOf,
-  albumsSlugOf,
-  manageAlbumsOrAddPhotos,
+  getAlbumPhotosSlug,
+  getAlbumsSlug,
+  canManageAlbumsOrAddPhotos,
 } from '../collections/albums/access'
 import type { Album, AlbumPhoto } from '../types'
 
@@ -29,19 +32,19 @@ const asReader = ({ locale, user }: AlbumReader) => ({
 })
 
 /**
- * Published, whoever reads. Whoever works on the albums may read drafts,
- * and the site shows none.
+ * Returns the constraint to published albums, whoever reads: whoever works
+ * on the albums may read drafts, and a page shows none.
  */
 const publishedAlbums = ({ locale, payload }: AlbumReader): Where =>
-  publishedWhere(payload, albumsSlugOf({ payload }), locale)
+  buildPublishedWhere(payload, getAlbumsSlug({ payload }), locale)
 
 /**
- * Approved, whoever reads. Anyone outside the panel is held to it by the
- * photos' read rule; whoever works on the albums reads every photo, and
- * the site shows them what it shows everyone.
+ * Returns the constraint to approved photos for whoever works on the
+ * albums, who reads every photo; anyone else is held to it by the photos'
+ * read access already.
  */
 const approvedFor = (reader: AlbumReader): Where[] =>
-  manageAlbumsOrAddPhotos({
+  canManageAlbumsOrAddPhotos({
     payload: reader.payload,
     user: reader.user ?? null,
   })
@@ -51,7 +54,7 @@ const approvedFor = (reader: AlbumReader): Where[] =>
 /** Returns the order an editor dragged an album's photos into: the join's. */
 const photoOrder = (payload: Payload): string | undefined => {
   const join = payload.collections[
-    albumsSlugOf({ payload })
+    getAlbumsSlug({ payload })
   ]?.config.flattenedFields.find((field) => field.name === 'photos') as
     | FlattenedJoinField
     | undefined
@@ -59,12 +62,12 @@ const photoOrder = (payload: Payload): string | undefined => {
 }
 
 /** Returns the published albums the reader may see, newest first. */
-export const readAlbums = async (
+export const getAlbums = async (
   reader: AlbumReader,
   { limit = 60, where }: { limit?: number; where?: Where } = {},
 ): Promise<Album[]> => {
   const { docs } = await reader.payload.find({
-    collection: albumsSlugOf(reader),
+    collection: getAlbumsSlug(reader),
     ...asReader(reader),
     depth: 1,
     joins: false,
@@ -97,14 +100,14 @@ export type AlbumView = {
  * Returns an album by its slug, with its first `limit` photos in order;
  * null where the reader may not see it.
  */
-export const readAlbum = async (
+export const getAlbum = async (
   reader: AlbumReader,
   slug: string,
   { limit = ALBUM_PAGE_SIZE }: { limit?: number } = {},
 ): Promise<AlbumView | null> => {
   const { payload, user } = reader
   const album = (await payload.findOne({
-    collection: albumsSlugOf({ payload }),
+    collection: getAlbumsSlug({ payload }),
     ...asReader(reader),
     depth: 1,
     joins: false,
@@ -113,7 +116,7 @@ export const readAlbum = async (
   if (!album) return null
 
   const { docs: photos, totalDocs: totalPhotos } = await payload.find({
-    collection: albumPhotosSlugOf({ payload }),
+    collection: getAlbumPhotosSlug({ payload }),
     ...asReader(reader),
     depth: 0,
     limit,
@@ -125,7 +128,7 @@ export const readAlbum = async (
   if (!user) {
     // Audiences are left out: signing in alone does not show their photos.
     const { totalDocs } = await payload.count({
-      collection: albumPhotosSlugOf({ payload }),
+      collection: getAlbumPhotosSlug({ payload }),
       overrideAccess: true,
       where: {
         and: [
@@ -150,20 +153,20 @@ export const readAlbum = async (
  * in, so a signed-out reader of an album behind sign-in is asked to sign in
  * rather than shown nothing. Its title is not read.
  */
-export const albumAwaitsSignIn = async (
+export const isAlbumBehindSignIn = async (
   payload: Payload,
   slug: string,
 ): Promise<boolean> => {
   const { totalDocs } = await payload.count({
-    collection: albumsSlugOf({ payload }),
+    collection: getAlbumsSlug({ payload }),
     overrideAccess: true,
     where: {
       and: [
         { slug: { equals: slug } },
-        publishedWhere(
+        buildPublishedWhere(
           payload,
-          albumsSlugOf({ payload }),
-          defaultLocaleOf(payload),
+          getAlbumsSlug({ payload }),
+          getDefaultLocale(payload),
         ),
       ],
     },

@@ -4,7 +4,7 @@ import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
 import { CONTENT_PATHS } from '../../src'
-import { listingItems } from '../../src/server/listing'
+import { getListingItems } from '../../src/server/listing'
 
 /**
  * On the content module's own config: a post has a kind, its
@@ -126,7 +126,7 @@ describe('a post’s kind', () => {
 
   it('is what a listing links a post by', async () => {
     const listed = await post('Listed', { kind: 'report' })
-    const items = await listingItems(
+    const items = await getListingItems(
       payload,
       { collection: 'posts', source: 'collection', sort: 'newest', limit: 50 },
       { locale: 'en' },

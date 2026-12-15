@@ -12,7 +12,7 @@ export type Auth = ReturnType<typeof createAuth>
  * Returns the instance the adapter plugin built in `onInit`, rather than a
  * fresh one per request: one set of hooks, one cache, one place to look.
  */
-export const authOf = (payload: BasePayload): Auth => {
+export const getAuth = (payload: BasePayload): Auth => {
   const auth = (payload as BasePayload & { betterAuth?: Auth }).betterAuth
   if (!auth) {
     throw new Error(

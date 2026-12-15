@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { authDatabaseHooks } from '../src/auth/database-hooks'
 import {
-  refuseSingleFactorSignIn,
+  assertNoSingleFactorSignIn,
   TWO_FACTOR_SIGN_IN_CODE,
 } from '../src/auth/two-factor-sign-in'
 import { resolveProfileOptions } from '../src/options'
@@ -66,7 +66,7 @@ const refusal = (
   method: 'GET' | 'POST',
   given = deps(),
 ) =>
-  refuseSingleFactorSignIn({ userId }, route(path, method), given).then(
+  assertNoSingleFactorSignIn({ userId }, route(path, method), given).then(
     () => undefined,
     (thrown: { body?: { code?: string; message?: string } }) => thrown,
   )

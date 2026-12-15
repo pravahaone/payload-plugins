@@ -15,7 +15,7 @@ documents:
 
 ## Read with the cached readers
 
-`contentServer(getPayload)` from `./server` binds the readers to your
+`createContentServer(getPayload)` from `./server` binds the readers to your
 Payload instance. Each read is a cache entry under its own tag. The
 collections' hooks clear the tag on a change, and an entry expires after an
 hour for writes made with no server running.
@@ -27,7 +27,7 @@ hour for writes made with no server running.
 | `getCachedRedirects`, `Redirects`                                                | The redirect rules, and the component that applies them               |
 | `generateMeta`                                                                   | A page's metadata and canonical address                               |
 | `sitemap`                                                                        | Every published document of every searchable collection, per language |
-| `siteNameOf(locale)`                                                             | The site's name for titles and feeds                           |
+| `getSiteName(locale)`                                                             | The site's name for titles and feeds                                  |
 | `resolveFeed`, `feedResponse`                                                    | RSS 2.0 for `/feeds/...`                                              |
 
 ## Titles, descriptions and share images
@@ -50,9 +50,9 @@ read as a visitor would read it. The feeds are:
 
 ## Structured data
 
-`./lib` builds schema.org data with `organizationJsonLd`,
-`breadcrumbJsonLd`, `articleJsonLd`, `imageGalleryJsonLd` and
-`personJsonLd`. `organizationJsonLd` takes your organization's schema.org
+`./lib` builds schema.org data with `buildOrganizationJsonLd`,
+`buildBreadcrumbJsonLd`, `buildArticleJsonLd`, `buildImageGalleryJsonLd` and
+`buildPersonJsonLd`. `buildOrganizationJsonLd` takes your organization's schema.org
 `type`, `Organization` by default.
 
 `TRAINING_CRAWLERS` names the crawlers that collect training data, for a
@@ -69,11 +69,11 @@ locale, and each tag. Without it, nothing is refreshed.
 `./client/react` has providers and hooks, with no markup:
 
 - `SiteProvider` and `useSite`. If you renamed the collections, pass the
-  same `slugs` to `SiteProvider`. Its context also carries the site's
+  same `slugMap` to `SiteProvider`. Its context also carries the site's
   country, so a page writes dates and amounts for it.
 - The edit target: `EditTargetProvider`, `useAnnounceEditTarget` and
   `useEditTarget`
 - `useQuickSearch` and `usePageSuggestions`
 
 `./api` holds the plain requests under them: `submitForm`, `exitPreview`,
-`quickSearch` and `pageSuggestions`.
+`fetchPaletteResults` and `fetchPageSuggestions`.

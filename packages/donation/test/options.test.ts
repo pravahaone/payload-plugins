@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { withOverride } from '@pravahaone/shared/payload'
+import { applyCollectionOverride } from '@pravahaone/shared/payload'
 
 import { resolveDonationOptions } from '../src/options'
 
@@ -179,7 +179,7 @@ describe('an override', () => {
   const donations = { fields: [], slug: 'donations' }
 
   it("returns the collection as the app's function would have it", async () => {
-    const changed = await withOverride(
+    const changed = await applyCollectionOverride(
       'donation',
       donations,
       ({ defaultCollection }) => ({
@@ -191,15 +191,21 @@ describe('an override', () => {
   })
 
   it('leaves the collection as built where the app gave none', async () => {
-    expect(await withOverride('donation', donations, undefined)).toBe(donations)
+    expect(
+      await applyCollectionOverride('donation', donations, undefined),
+    ).toBe(donations)
   })
 
   it('refuses one that renames the collection', async () => {
     await expect(
-      withOverride('donation', donations, ({ defaultCollection }) => ({
-        ...defaultCollection,
-        slug: 'gifts',
-      })),
+      applyCollectionOverride(
+        'donation',
+        donations,
+        ({ defaultCollection }) => ({
+          ...defaultCollection,
+          slug: 'renamed-donations',
+        }),
+      ),
     ).rejects.toThrow('name it by its slug')
   })
 })

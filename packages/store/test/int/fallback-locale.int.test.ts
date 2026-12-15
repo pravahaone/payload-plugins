@@ -10,7 +10,7 @@ import { paymentPlugin } from '@pravahaone/payload-payment'
 import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import { storePlugin } from '../../src'
-import { storeServer } from '../../src/server'
+import { createStoreServer } from '../../src/server'
 
 /**
  * The catalog's reads follow the app's own fallback rules: a language
@@ -150,7 +150,7 @@ describe('a language that falls back to another', () => {
       getProductCategories,
       getProductCollections,
       getPublishedProducts,
-    } = storeServer(async () => payload)
+    } = createStoreServer(async () => payload)
     const titles = (docs: { title?: null | string }[]) =>
       docs.map(({ title }) => title).filter((title) => title?.endsWith(stamp))
 

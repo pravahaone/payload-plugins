@@ -1,20 +1,20 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import {
-  addressFormat,
+  getAddressFormat,
   loadAddressFormat,
-  subdivisionKey,
-} from '../src/react/address/format'
+  getSubdivisionKey,
+} from '../src/react/address/address-format'
 
-describe('addressFormat', () => {
+describe('getAddressFormat', () => {
   it('names the parts as the country does once its data is loaded', async () => {
     const file = await loadAddressFormat('IN')
-    const india = addressFormat('IN', 'hi', file)
+    const india = getAddressFormat('IN', 'hi', file)
     expect(india.labels).toEqual({
-      city: 'city',
+      locality: 'city',
       dependentLocality: 'suburb',
       postalCode: 'pin',
-      state: 'state',
+      region: 'state',
     })
     expect(india.postalExample).toBe('110034')
     expect(india.subdivisions.find(({ key }) => key === 'WB')?.name).toBe(
@@ -24,8 +24,8 @@ describe('addressFormat', () => {
 
   it('names subdivisions in Latin script where the reader’s language is not there', async () => {
     const file = await loadAddressFormat('JP')
-    const japan = addressFormat('JP', 'en', file)
-    expect(japan.labels.state).toBe('prefecture')
+    const japan = getAddressFormat('JP', 'en', file)
+    expect(japan.labels.region).toBe('prefecture')
     expect(japan.subdivisions.find(({ key }) => key === '13')?.name).toBe(
       'Tokyo',
     )
@@ -46,7 +46,7 @@ describe('addressFormat', () => {
 
     it('is named as the country does', () => {
       const named = (country: string) =>
-        addressFormat(country, 'en', files.get(country)).labels
+        getAddressFormat(country, 'en', files.get(country)).labels
           .dependentLocality
       expect(named('BR')).toBe('neighborhood')
       expect(named('KR')).toBe('district')
@@ -58,22 +58,22 @@ describe('addressFormat', () => {
   })
 
   it('falls back to Google’s defaults before the data arrives', () => {
-    expect(addressFormat('FR', 'en', undefined).labels).toEqual({
-      city: 'city',
+    expect(getAddressFormat('FR', 'en', undefined).labels).toEqual({
+      locality: 'city',
       dependentLocality: 'suburb',
       postalCode: 'postal',
-      state: 'province',
+      region: 'province',
     })
   })
 })
 
-describe('subdivisionKey', () => {
+describe('getSubdivisionKey', () => {
   it('finds a subdivision by its code or any of its names', async () => {
     await loadAddressFormat('JP')
-    expect(subdivisionKey('US', 'il')).toBe('IL')
-    expect(subdivisionKey('US', 'Illinois')).toBe('IL')
-    expect(subdivisionKey('JP', 'Tokyo')).toBe('13')
-    expect(subdivisionKey('JP', '東京都')).toBe('13')
-    expect(subdivisionKey('US', 'Atlantis')).toBeUndefined()
+    expect(getSubdivisionKey('US', 'il')).toBe('IL')
+    expect(getSubdivisionKey('US', 'Illinois')).toBe('IL')
+    expect(getSubdivisionKey('JP', 'Tokyo')).toBe('13')
+    expect(getSubdivisionKey('JP', '東京都')).toBe('13')
+    expect(getSubdivisionKey('US', 'Atlantis')).toBeUndefined()
   })
 })

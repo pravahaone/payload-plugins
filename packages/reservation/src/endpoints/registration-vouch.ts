@@ -4,9 +4,9 @@ import type { Endpoint } from 'payload'
 import { readJsonBody } from '@pravahaone/shared/payload'
 
 import {
-  manageBookings,
-  coordinateEventsAnywhere,
-  overridesAt,
+  canManageBookings,
+  canCoordinateEventsAnywhere,
+  canOverrideCapacityAt,
 } from '../access/predicates'
 import { confirmWaitingRegistration } from '../server/vouch'
 import { REGISTRATIONS_SLUG } from '../slugs'
@@ -33,7 +33,7 @@ export const vouchRegistrationEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/vouch',
   handler: async (req) => {
-    if (!manageBookings(req) && !coordinateEventsAnywhere(req)) {
+    if (!canManageBookings(req) && !canCoordinateEventsAnywhere(req)) {
       throw new APIError(NOT_YOURS, 403)
     }
     const id = req.routeParams?.id as string | undefined
@@ -49,7 +49,7 @@ export const vouchRegistrationEndpoint: Endpoint = {
       })
       .catch(() => null)
     if (!found) throw new APIError('Registration not found.', 404)
-    if (!(await overridesAt(req, found.event))) {
+    if (!(await canOverrideCapacityAt(req, found.event))) {
       throw new APIError(NOT_YOURS, 403)
     }
     const body = await readJsonBody<{

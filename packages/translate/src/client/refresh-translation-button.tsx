@@ -12,7 +12,7 @@ import {
 import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL } from 'payload/shared'
 
-import { keepsDrafts } from '../drafts'
+import { hasDrafts } from '../has-drafts'
 import type {
   TranslateTranslationKeys,
   TranslateTranslations,
@@ -44,7 +44,7 @@ export function RefreshTranslationButton({
 
   const localization = config.localization || undefined
   const defaultLocale = localization?.defaultLocale
-  const labelOf = (code: string | undefined) => {
+  const getLocaleLabel = (code: string | undefined) => {
     const label = localization?.locales.find(
       (candidate) => candidate.code === code,
     )?.label
@@ -55,7 +55,7 @@ export function RefreshTranslationButton({
         (collection) => collection.slug === collectionSlug,
       )
     : config.globals.find((global) => global.slug === globalSlug)
-  const drafts = keepsDrafts(entity)
+  const drafts = hasDrafts(entity)
 
   if (
     !field?.admin?.custom?.available ||
@@ -98,8 +98,8 @@ export function RefreshTranslationButton({
   }
 
   const values = {
-    locale: labelOf(locale.code),
-    source: labelOf(defaultLocale),
+    locale: getLocaleLabel(locale.code),
+    source: getLocaleLabel(defaultLocale),
   }
   return (
     <div style={{ marginBottom: '1rem' }}>

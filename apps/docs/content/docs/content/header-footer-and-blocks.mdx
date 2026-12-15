@@ -71,13 +71,13 @@ offered in, and a blocks field reads a set:
 | `panel`  | a header panel's widget     | `navPromo`, `listing`                                                                                                |
 
 ```ts
-import { blockSet, registerBlocks } from '@pravahaone/payload-content/registries'
+import { getBlockSet, registerBlocks } from '@pravahaone/payload-content/registries'
 
 // In your own plugin, in any order:
 registerBlocks(config, 'my-plugin', [{ block: AddressBlock, sets: ['footer'] }])
 
 // A blocks field of your own reads a set:
-const layout = { name: 'layout', type: 'blocks', blocks: blockSet(config, 'page') }
+const layout = { name: 'layout', type: 'blocks', blocks: getBlockSet(config, 'page') }
 ```
 
 The block goes into Payload's `config.blocks`, so it is defined once
@@ -142,7 +142,7 @@ The `map` view uses OpenFreeMap's Positron and its dark style, unless the
 comes only with the default style. `darkStyle: null` uses one style in both
 color schemes.
 
-`listingItems` from `./server`, or `listingItemsOf` for one registration
+`getListingItems` from `./server`, or `getCollectionListingItems` for one registration
 with a `where` of your own, reads the items as a visitor would: in the
 page's language with the site's fallback, selecting only the mapped
 fields. `./server/listing` has the same read on its own.

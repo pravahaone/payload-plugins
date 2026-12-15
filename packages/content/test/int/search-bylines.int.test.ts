@@ -3,8 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { indexSearch } from '../../src/search/index-search'
-import { SYNC_NAMING_TASK, syncNaming } from '../../src/search/sync'
+import { getSearchResults } from '../../src/search/get-search-results'
+import {
+  SYNC_INDEXED_NAMES_TASK,
+  syncIndexedNames,
+} from '../../src/search/sync'
 
 /**
  * A post's index row copies its byline's names and its tags' titles. The
@@ -66,7 +69,7 @@ const post = (data: { byline?: unknown[]; tags?: unknown[] }) =>
   })
 
 /** The post's index row, read in English with no fallback. */
-const rowOf = async (id: number | string) => {
+const getRow = async (id: number | string) => {
   const { docs } = await payload.find({
     collection: 'search' as never,
     depth: 0,
@@ -102,7 +105,7 @@ const pending = async (): Promise<SyncJob[]> =>
       pagination: false,
       where: {
         and: [
-          { taskSlug: { equals: SYNC_NAMING_TASK } },
+          { taskSlug: { equals: SYNC_INDEXED_NAMES_TASK } },
           { completedAt: { exists: false } },
         ],
       },
@@ -130,7 +133,7 @@ const runSyncs = async () => {
 
 /** What an anonymous reader's search for a name finds. */
 const found = async (name: string) =>
-  (await indexSearch({ locale: 'en', payload, query: name })).length
+  (await getSearchResults({ locale: 'en', payload, query: name })).length
 
 describe('a post’s index row and its byline’s biographies', () => {
   it('renaming a biography renames it in the row', async () => {
@@ -138,7 +141,7 @@ describe('a post’s index row and its byline’s biographies', () => {
     const after = unique('Bea')
     const person = await biography(before, 'published')
     const { id } = await post({ byline: [person.id] })
-    expect((await rowOf(id)).authorNames).toBe(before)
+    expect((await getRow(id)).authorNames).toBe(before)
 
     await payload.update({
       collection: 'biographies',
@@ -147,11 +150,11 @@ describe('a post’s index row and its byline’s biographies', () => {
       overrideAccess: true,
     })
     // The save leaves the row to the job.
-    expect((await rowOf(id)).authorNames).toBe(before)
+    expect((await getRow(id)).authorNames).toBe(before)
     expect(await queuedFor(person.id)).toHaveLength(1)
     await runSyncs()
 
-    expect((await rowOf(id)).authorNames).toBe(after)
+    expect((await getRow(id)).authorNames).toBe(after)
     expect(await found(before)).toBe(0)
     expect(await found(after)).toBe(1)
   })
@@ -168,11 +171,11 @@ describe('a post’s index row and its byline’s biographies', () => {
       overrideAccess: true,
     })
     // The delete leaves the row to the job.
-    expect((await rowOf(id)).authorNames).toBe(name)
+    expect((await getRow(id)).authorNames).toBe(name)
     expect(await queuedFor(id)).toHaveLength(1)
     await runSyncs()
 
-    expect((await rowOf(id)).authorNames ?? '').toBe('')
+    expect((await getRow(id)).authorNames ?? '').toBe('')
     expect(await found(name)).toBe(0)
   })
 
@@ -181,7 +184,7 @@ describe('a post’s index row and its byline’s biographies', () => {
     const person = await biography(name, 'draft')
     const { id } = await post({ byline: [person.id] })
 
-    expect((await rowOf(id)).authorNames ?? '').toBe('')
+    expect((await getRow(id)).authorNames ?? '').toBe('')
     expect(await found(name)).toBe(0)
   })
 
@@ -199,7 +202,7 @@ describe('a post’s index row and its byline’s biographies', () => {
     })
     await runSyncs()
 
-    expect((await rowOf(id)).authorNames ?? '').toBe('')
+    expect((await getRow(id)).authorNames ?? '').toBe('')
     expect(await found(name)).toBe(0)
   })
 
@@ -224,7 +227,7 @@ describe('a post’s index row and its byline’s biographies', () => {
     expect(await queuedFor(person.id)).toHaveLength(1)
     await runSyncs()
 
-    expect((await rowOf(id)).authorNames ?? '').toBe('')
+    expect((await getRow(id)).authorNames ?? '').toBe('')
     expect(await found(name)).toBe(0)
   })
 
@@ -249,7 +252,7 @@ describe('a post’s index row and its byline’s biographies', () => {
     })
     await runSyncs()
 
-    expect((await rowOf(id)).authorNames).toBe(after)
+    expect((await getRow(id)).authorNames).toBe(after)
   })
 
   it('a biography published again with the same name queues no sync', async () => {
@@ -265,7 +268,7 @@ describe('a post’s index row and its byline’s biographies', () => {
     })
 
     expect(await queuedFor(person.id)).toEqual([])
-    expect((await rowOf(id)).authorNames).toBe(name)
+    expect((await getRow(id)).authorNames).toBe(name)
   })
 
   it('a draft saved over a published biography leaves the row as it was', async () => {
@@ -282,7 +285,7 @@ describe('a post’s index row and its byline’s biographies', () => {
     })
 
     expect(await queuedFor(person.id)).toEqual([])
-    expect((await rowOf(id)).authorNames).toBe(name)
+    expect((await getRow(id)).authorNames).toBe(name)
   })
 })
 
@@ -294,7 +297,7 @@ describe('a post’s index row and its tags', () => {
       overrideAccess: true,
     })
     const { id } = await post({ tags: [tag.id] })
-    const before = (await rowOf(id)).tags?.map((each) => each.title)
+    const before = (await getRow(id)).tags?.map((each) => each.title)
     const after = unique('Orchard')
 
     await payload.update({
@@ -304,11 +307,11 @@ describe('a post’s index row and its tags', () => {
       overrideAccess: true,
     })
     // The save leaves the row to the job.
-    expect((await rowOf(id)).tags?.map((each) => each.title)).toEqual(before)
+    expect((await getRow(id)).tags?.map((each) => each.title)).toEqual(before)
     expect(await queuedFor(tag.id)).toHaveLength(1)
     await runSyncs()
 
-    expect((await rowOf(id)).tags?.map((each) => each.title)).toEqual([after])
+    expect((await getRow(id)).tags?.map((each) => each.title)).toEqual([after])
   })
 
   it('deleting a tag takes it out of the row', async () => {
@@ -326,11 +329,11 @@ describe('a post’s index row and its tags', () => {
       overrideAccess: true,
     })
     // The delete leaves the row to the job.
-    expect((await rowOf(id)).tags?.map((each) => each.title)).toEqual([title])
+    expect((await getRow(id)).tags?.map((each) => each.title)).toEqual([title])
     expect(await queuedFor(id)).toHaveLength(1)
     await runSyncs()
 
-    expect((await rowOf(id)).tags ?? []).toEqual([])
+    expect((await getRow(id)).tags ?? []).toEqual([])
   })
 
   it('a tag saved with the same title queues no sync', async () => {
@@ -341,7 +344,7 @@ describe('a post’s index row and its tags', () => {
       overrideAccess: true,
     })
     const { id } = await post({ tags: [tag.id] })
-    const { updatedAt } = await rowOf(id)
+    const { updatedAt } = await getRow(id)
 
     await payload.update({
       collection: 'tags',
@@ -351,7 +354,7 @@ describe('a post’s index row and its tags', () => {
     })
 
     expect(await queuedFor(tag.id)).toEqual([])
-    expect((await rowOf(id)).updatedAt).toBe(updatedAt)
+    expect((await getRow(id)).updatedAt).toBe(updatedAt)
   })
 })
 
@@ -380,14 +383,18 @@ describe('the sync job', () => {
     }
 
     const req = await createPayloadRequest({ payload })
-    expect(await syncNaming({ collection: 'tags', id: tag.id }, req, 0)).toBe(1)
+    expect(
+      await syncIndexedNames({ collection: 'tags', id: tag.id }, req, 0),
+    ).toBe(1)
     const [rest, ...more] = await pending()
     expect(more).toEqual([])
     expect(rest?.input.documents).toHaveLength(1)
     await runSyncs()
 
     for (const { id } of [first, second]) {
-      expect((await rowOf(id)).tags?.map((each) => each.title)).toEqual([after])
+      expect((await getRow(id)).tags?.map((each) => each.title)).toEqual([
+        after,
+      ])
     }
   })
 })

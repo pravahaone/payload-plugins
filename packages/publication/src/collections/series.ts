@@ -1,24 +1,22 @@
 import type { CollectionConfig } from 'payload'
 
-import { anyone, canPublications } from '../access'
+import { anyone, canManagePublications } from '../access'
 import { SERIES_SLUG } from '../slugs'
 import { groupLabel, tr } from '../translations/labels'
 
 /**
- * A recurring feature that crosses issues: the third axis beside the
- * publication and its entries. An entry names its series and its part
- * number; `readSeriesParts` reads the parts in order across every
- * publication they appear in, for the app's series page at
- * `<basePath>/series/<slug>`. The series itself is public: what it lists
- * is walled by each entry's own access.
+ * The `series` collection: a feature that runs across publications. An
+ * entry names its series and its part number; `getSeriesParts` reads the
+ * parts in order, for the app's series page at `<basePath>/series/<slug>`.
+ * A series is public; each of its entries keeps its own read access.
  */
 export const series: CollectionConfig = {
   slug: SERIES_SLUG,
   access: {
-    create: canPublications,
-    delete: canPublications,
+    create: canManagePublications,
+    delete: canManagePublications,
     read: anyone,
-    update: canPublications,
+    update: canManagePublications,
   },
   admin: {
     defaultColumns: ['title', 'slug', 'updatedAt'],

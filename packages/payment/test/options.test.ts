@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { withOverride } from '@pravahaone/shared/payload'
+import { applyCollectionOverride } from '@pravahaone/shared/payload'
 
 import { EXAMPLE_BANK } from '../dev/bank'
-import { incomingPayments } from '../src/inbox/incoming-payments'
+import { createIncomingPaymentsCollection } from '../src/inbox/create-incoming-payments-collection'
 import { resolvePaymentOptions } from '../src/options'
 
 const access = {
@@ -30,16 +30,18 @@ describe("the bank's exports", () => {
   it('are none unless the app passes a profile, and the inbox then offers no import', () => {
     const none = resolvePaymentOptions({ access })
     expect(none.bank.profiles.size).toBe(0)
-    expect(incomingPayments(none).admin?.components).toBeUndefined()
+    expect(
+      createIncomingPaymentsCollection(none).admin?.components,
+    ).toBeUndefined()
 
     const one = resolvePaymentOptions({
       access,
       bank: { profiles: [EXAMPLE_BANK] },
     })
     expect([...one.bank.profiles.keys()]).toEqual(['example-bank'])
-    expect(incomingPayments(one).admin?.components?.listMenuItems).toHaveLength(
-      1,
-    )
+    expect(
+      createIncomingPaymentsCollection(one).admin?.components?.listMenuItems,
+    ).toHaveLength(1)
   })
 })
 
@@ -94,7 +96,7 @@ describe('an override', () => {
   const reports = { fields: [], slug: 'payment-reports' }
 
   it("returns the collection as the app's function would have it", async () => {
-    const changed = await withOverride(
+    const changed = await applyCollectionOverride(
       'payment',
       reports,
       ({ defaultCollection }) => ({
@@ -107,7 +109,7 @@ describe('an override', () => {
 
   it('refuses one that renames the collection', async () => {
     await expect(
-      withOverride('payment', reports, ({ defaultCollection }) => ({
+      applyCollectionOverride('payment', reports, ({ defaultCollection }) => ({
         ...defaultCollection,
         slug: 'reports',
       })),

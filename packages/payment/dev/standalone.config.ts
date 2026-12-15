@@ -41,7 +41,7 @@ export default buildConfig({
         reconcilePayments: signedIn,
       },
       bank: { profiles: [EXAMPLE_BANK] },
-      slugs: { users: 'accounts' as never },
+      slugMap: { users: 'accounts' as never },
       processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
     }),
   ],

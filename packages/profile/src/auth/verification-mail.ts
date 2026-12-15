@@ -2,12 +2,12 @@ import { verifyJWT } from 'better-auth/crypto'
 
 import type { BasePayload } from 'payload'
 
-import { requesterOf } from '../account/email-add-link'
-import { emailLocaleFor } from '../email/context'
+import { getMaskedRequester } from '../account/email-add-link'
+import { resolveEmailLocale } from '../email/email-locale'
 import type { User } from '../types'
 import { sendAuthMessage } from './auth-mail'
-import { authOf } from './instance'
-import { unverifiedClaims } from './token-claims'
+import { getAuth } from './instance'
+import { decodeUnverifiedClaims } from './token-claims'
 
 /** The page a verification mail opens, after the reader's locale. */
 const PAGE = 'auth/verify-email'
@@ -35,9 +35,9 @@ export const sendVerificationMail = async (
     user: { email: string; preferredLocale?: unknown }
   },
 ): Promise<void> => {
-  const claims = unverifiedClaims(token)
+  const claims = decodeUnverifiedClaims(token)
   const changes = typeof claims?.updateTo === 'string'
-  const locale = emailLocaleFor(payload, {
+  const locale = resolveEmailLocale(payload, {
     preferred: user.preferredLocale,
     url,
   })
@@ -50,7 +50,7 @@ export const sendVerificationMail = async (
     values: {
       email: user.email,
       ...(changes
-        ? { requester: requesterOf({ email: String(claims?.email) }) }
+        ? { requester: getMaskedRequester({ email: String(claims?.email) }) }
         : {}),
     },
   })
@@ -69,7 +69,7 @@ export const describeEmailVerification = async (
 ): Promise<
   undefined | { action: string; email: string; requester?: string }
 > => {
-  const { secret } = await authOf(payload).$context
+  const { secret } = await getAuth(payload).$context
   const claims = await verifyJWT<{ email?: unknown; updateTo?: unknown }>(
     token,
     secret,
@@ -94,5 +94,9 @@ export const describeEmailVerification = async (
 
   if (!account) return undefined
 
-  return { action, email: claims.updateTo, requester: requesterOf(account) }
+  return {
+    action,
+    email: claims.updateTo,
+    requester: getMaskedRequester(account),
+  }
 }

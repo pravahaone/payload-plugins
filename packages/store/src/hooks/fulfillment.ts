@@ -4,33 +4,33 @@ import type {
   CollectionBeforeChangeHook,
 } from 'payload'
 
-import { reportEndsWhenPaid } from '@pravahaone/payload-payment'
+import { closeReportWhenPaid } from '@pravahaone/payload-payment'
 import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
-import { loggedError } from '@pravahaone/payload-payment/stripe'
-import { refuse } from '@pravahaone/shared/payload'
+import { sanitizeError } from '@pravahaone/payload-payment/stripe'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
 import { sendOrderShippedEmail } from '../email/order-shipped'
-import { pickupLocationName } from '../lib/delivery'
-import { handedOver } from '../lib/fulfillment'
-import { holdsMoney, needsCapture } from '../lib/hold'
-import { orderNumberOf, totalOf } from '../lib/orders'
-import { orderCurrencyOf } from '../options'
-import { captureHold, stateOf, tellCustomer } from '../payments/hold'
-import { mailItemsOf } from '../payments/lines'
+import { getPickupLocationName } from '../lib/delivery'
+import { isHandedOver } from '../lib/fulfillment'
+import { isMoneyHeld, needsCapture } from '../lib/hold'
+import { formatOrderNumber, getTotal } from '../lib/orders'
+import { getOrderCurrency } from '../options'
+import { captureHold, getState, sendOrderUpdate } from '../payments/hold'
+import { buildMailItems } from '../payments/lines'
 import { resolveBuyer } from '../server/buyer'
 import { TRANSACTIONS_SLUG } from '../slugs'
 import type { Order } from '../types'
 
 /** Sets the date the order is shipped or collected, once. */
-export const stampFulfilledAt: CollectionBeforeChangeHook<Order> = ({
+export const setFulfilledAt: CollectionBeforeChangeHook<Order> = ({
   data,
   originalDoc,
 }) => {
   const status = data.fulfillment?.status
   const was = originalDoc?.fulfillment?.status ?? 'pending'
   if (
-    handedOver(status) &&
-    (!handedOver(was) || !data.fulfillment?.fulfilledAt)
+    isHandedOver(status) &&
+    (!isHandedOver(was) || !data.fulfillment?.fulfilledAt)
   ) {
     return {
       ...data,
@@ -50,14 +50,14 @@ export const stampFulfilledAt: CollectionBeforeChangeHook<Order> = ({
  * nobody sets it by hand. A save that does not carry the entries keeps the
  * ones the order has.
  */
-export const settleAtPickup: CollectionBeforeChangeHook<Order> = ({
+export const setPickupPaymentStatus: CollectionBeforeChangeHook<Order> = ({
   data,
   originalDoc,
 }) => {
   const status = data.payment?.status ?? originalDoc?.payment?.status
   if (status !== 'due') return data
   const entries = data.payment?.entries ?? originalDoc?.payment?.entries ?? []
-  const total = totalOf({ ...originalDoc, ...data })
+  const total = getTotal({ ...originalDoc, ...data })
   if (total <= 0 || sumPaymentEntries(entries) < total) return data
   return {
     ...data,
@@ -72,21 +72,21 @@ export const settleAtPickup: CollectionBeforeChangeHook<Order> = ({
 }
 
 /**
- * The goods leave only against money held on the card or taken
- * (`holdsMoney`): an order still `due` cannot be marked collected, nor one
- * whose hold declined, or whose money went back, marked shipped or
- * collected. At a counter the payment recorded on the ledger is the
- * approval, and may be entered in the same save. An order cancelled,
+ * Refuses to mark an order shipped or collected unless its money is held on
+ * the card or taken (`isMoneyHeld`): an order still `due` cannot be marked
+ * collected, nor one whose hold declined, or whose money went back, marked
+ * shipped or collected. At a counter, the payment recorded on the order is
+ * the approval and may be entered in the same save. An order cancelled,
  * refunded or completed is not marked shipped or collected at all.
  */
-export const paidBeforeCollected: CollectionBeforeChangeHook<Order> = ({
+export const assertCanFulfillOrder: CollectionBeforeChangeHook<Order> = ({
   data,
   originalDoc,
   req,
 }) => {
   const status = data.fulfillment?.status
   const was = originalDoc?.fulfillment?.status ?? 'pending'
-  if (!originalDoc || !handedOver(status) || handedOver(was)) return data
+  if (!originalDoc || !isHandedOver(status) || isHandedOver(was)) return data
   if ((data.status ?? originalDoc.status) !== 'processing') {
     // server-string: said to staff, who mark an order fulfilled from the admin panel
     throw new APIError(
@@ -95,7 +95,7 @@ export const paidBeforeCollected: CollectionBeforeChangeHook<Order> = ({
     )
   }
   const payment = data.payment?.status ?? originalDoc.payment?.status
-  if (holdsMoney(payment)) return data
+  if (isMoneyHeld(payment)) return data
   if (payment === 'failed') {
     // server-string: said to staff, who mark an order fulfilled from the admin panel
     throw new APIError(
@@ -130,14 +130,14 @@ export const captureOnFulfillment: CollectionBeforeChangeHook<Order> = async ({
   if (operation === 'validate') return data
   const status = data.fulfillment?.status
   const was = originalDoc?.fulfillment?.status ?? 'pending'
-  if (!originalDoc || !handedOver(status) || handedOver(was)) return data
-  if (!needsCapture(stateOf(originalDoc))) return data
+  if (!originalDoc || !isHandedOver(status) || isHandedOver(was)) return data
+  if (!needsCapture(getState(originalDoc))) return data
   const result = await captureHold({
     order: originalDoc,
     payload: req.payload,
   }).catch((error: unknown) => {
     req.payload.logger.error({
-      ...loggedError(error),
+      ...sanitizeError(error),
       msg: 'store: capture failed',
     })
     // server-string: said to staff, who mark an order fulfilled from the admin panel
@@ -166,11 +166,9 @@ export const captureOnFulfillment: CollectionBeforeChangeHook<Order> = async ({
  * recorded payments make it paid, and opens it again when a payment taken
  * back makes it owe again.
  */
-export const closeWhenPaidAtPickup: CollectionAfterChangeHook<Order> = async ({
-  doc,
-  previousDoc,
-  req,
-}) => {
+export const closeTransactionOnPickupPayment: CollectionAfterChangeHook<
+  Order
+> = async ({ doc, previousDoc, req }) => {
   const was = previousDoc?.payment?.status
   const is = doc.payment?.status
   const status =
@@ -199,12 +197,12 @@ export const closeWhenPaidAtPickup: CollectionAfterChangeHook<Order> = async ({
 }
 
 /**
- * Ready for pickup is a step of an order collected at a location, from
- * pending, while it is processing and its money is held, taken or due at
- * the counter: not when its card declined or its money went back. It
- * charges nothing: the hold is charged when the order is collected.
+ * Refuses to mark an order ready for pickup unless it is collected at a
+ * location, pending and processing, with its money held, taken or due at the
+ * counter: not when its card declined or its money went back. Marking it
+ * ready charges nothing; the hold is charged when the order is collected.
  */
-export const readyOnlyForPickup: CollectionBeforeChangeHook<Order> = ({
+export const assertCanMarkOrderReady: CollectionBeforeChangeHook<Order> = ({
   data,
   originalDoc,
 }) => {
@@ -216,7 +214,7 @@ export const readyOnlyForPickup: CollectionBeforeChangeHook<Order> = ({
     was !== 'pending' ||
     order.fulfillmentMethod !== 'pickup' ||
     order.status !== 'processing' ||
-    !(order.payment?.status === 'due' || holdsMoney(order.payment?.status))
+    !(order.payment?.status === 'due' || isMoneyHeld(order.payment?.status))
   ) {
     // server-string: said to staff, who mark an order ready from the admin panel
     throw new APIError(
@@ -227,12 +225,12 @@ export const readyOnlyForPickup: CollectionBeforeChangeHook<Order> = ({
   return data
 }
 
-/** A shipment needs a phone to reach the customer about; a pickup does not. */
-export const requirePhoneForShipping: CollectionBeforeChangeHook<Order> = ({
+/** Refuses a shipped order without a contact phone; a pickup needs none. */
+export const assertPhoneForShipping: CollectionBeforeChangeHook<Order> = ({
   data,
 }) => {
   if (data.fulfillmentMethod === 'ship' && !data.contactPhone?.trim()) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'store.refusals.phoneNeeded',
       'A shipped order needs a contact phone.',
@@ -242,10 +240,10 @@ export const requirePhoneForShipping: CollectionBeforeChangeHook<Order> = ({
 }
 
 /**
- * The customer hears when their order is ready to collect, where: the
- * transition to `ready` mails them once.
+ * Emails the customer once when their order becomes `ready`, naming where to
+ * collect it.
  */
-export const mailOnReady: CollectionAfterChangeHook<Order> = async ({
+export const sendReadyEmailOnChange: CollectionAfterChangeHook<Order> = async ({
   doc,
   previousDoc,
   req,
@@ -253,12 +251,12 @@ export const mailOnReady: CollectionAfterChangeHook<Order> = async ({
   const now = doc.fulfillment?.status
   const before = previousDoc?.fulfillment?.status
   if (now !== 'ready' || before === 'ready') return doc
-  await tellCustomer(
+  await sendOrderUpdate(
     req.payload,
     doc,
     {
       kind: 'ready',
-      location: await pickupLocationName(
+      location: await getPickupLocationName(
         req.payload,
         { ...doc, fulfillmentMethod: 'pickup' },
         req,
@@ -270,32 +268,26 @@ export const mailOnReady: CollectionAfterChangeHook<Order> = async ({
 }
 
 /**
- * The customer hears when their order is handed over: the transition to
- * `collected` mails them once.
+ * Emails the customer once when their order becomes `collected`.
  */
-export const mailOnCollected: CollectionAfterChangeHook<Order> = async ({
-  doc,
-  previousDoc,
-  req,
-}) => {
+export const sendCollectedEmailOnChange: CollectionAfterChangeHook<
+  Order
+> = async ({ doc, previousDoc, req }) => {
   const now = doc.fulfillment?.status
   const before = previousDoc?.fulfillment?.status
   if (now !== 'collected' || before === 'collected') return doc
-  await tellCustomer(req.payload, doc, { kind: 'collected' }, req)
+  await sendOrderUpdate(req.payload, doc, { kind: 'collected' }, req)
   return doc
 }
 
 /**
- * The customer hears when their order is posted: the transition to
- * `shipped` mails them once, with the carrier's reference when staff
- * entered one. A status set back and forward mails again, since the
- * parcel was posted again.
+ * Emails the customer when their order becomes `shipped`, with the carrier's
+ * reference when staff entered one. A status set back and forward emails
+ * again, since the parcel was posted again.
  */
-export const mailOnShipped: CollectionAfterChangeHook<Order> = async ({
-  doc,
-  previousDoc,
-  req,
-}) => {
+export const sendShippedEmailOnChange: CollectionAfterChangeHook<
+  Order
+> = async ({ doc, previousDoc, req }) => {
   const now = doc.fulfillment?.status
   const before = previousDoc?.fulfillment?.status
   if (now !== 'shipped' || before === 'shipped') return doc
@@ -303,26 +295,26 @@ export const mailOnShipped: CollectionAfterChangeHook<Order> = async ({
   const buyer = await resolveBuyer(req.payload, doc, req)
   if (!buyer) return doc
   await sendOrderShippedEmail({
-    currency: orderCurrencyOf(doc, req.payload),
+    currency: getOrderCurrency(doc, req.payload),
     customerEmail: buyer.email,
     customerLocale: buyer.locale,
     customerName: buyer.name,
     // The saved document carries product ids; the mail names the products.
-    items: await mailItemsOf(req.payload, doc.items, req),
-    orderNumber: orderNumberOf(doc.id),
+    items: await buildMailItems(req.payload, doc.items, req),
+    orderNumber: formatOrderNumber(doc.id),
     payload: req.payload,
     req,
-    total: totalOf(doc),
+    total: getTotal(doc),
     trackingReference: doc.fulfillment?.trackingReference,
   })
   return doc
 }
 
 /**
- * An order paid while a payment its customer reported is still open (at
- * the counter, typed in by staff) needs nothing more from the report.
+ * Closes the payment report still open on an order once the order is paid
+ * (at the counter, entered by staff): it needs nothing more from the report.
  */
-export const settleReportWhenPaid = reportEndsWhenPaid({
+export const settleReportWhenPaid = closeReportWhenPaid({
   isPaid: (doc) =>
     (doc.payment as { status?: null | string } | null)?.status === 'paid',
   reportOf: (doc) => (doc.payment as { report?: unknown } | null)?.report,

@@ -199,12 +199,12 @@
       "missed": "Did not come",
       "missedConfirm": "Tap again: the guest did not come",
       "markedMissed": "Marked as not come. The stay is closed.",
-      "contribution": "Stay contribution",
+      "price": "To help cover costs",
       "noMoreThanOwing": "Only {amount} is owing on this stay. Record no more than that.",
       "recorded": "Recorded {amount}.",
-      "recordedWithGift": "Recorded {amount} toward the stay and a gift of {gift}.",
-      "giftNote": "Anything beyond what is owing is recorded as a gift: a donation from the guest, with its own receipt.",
-      "noGiftNote": "Record no more than what is owing; a gift from this guest is recorded in the panel."
+      "recordedWithDonation": "Recorded {amount} toward the stay and a donation of {donation}.",
+      "donationNote": "Anything beyond what is owing is recorded as a donation, with its own receipt.",
+      "noDonationNote": "Record no more than what is owing; a donation from this guest is recorded in the panel."
     },
     "search": {
       "group": "Events"
@@ -250,19 +250,19 @@
       "guests": "{count, plural, one {# guest} other {# guests}}"
     },
     "money": {
-      "price": "{subject, select, stay {Stay contribution toward costs} other {Price}}",
+      "price": "{subject, select, stay {To help cover costs} other {Price}}",
       "free": "{subject, select, registration {Registration is free.} stay {The stay is free.} other {This booking is free.}}",
       "freeShort": "free",
       "fromAmount": "from {amount} {unit, select, party {per party} partyNight {per party per night} personNight {per person per night} partySession {per party per session} personSession {per person per session} other {per person}}",
       "fixed": "{unit, select, party {{amount} per party} partyNight {{amount} per party per night} personNight {{amount} per person per night} partySession {{amount} per party per session} personSession {{amount} per person per session} other {{amount} per person}}",
       "sliding": "Choose an amount {unit, select, party {per party} partyNight {per party per night} personNight {per person per night} partySession {per party per session} personSession {per person per session} other {per person}}, {maximum, select, none {at least {minimum}} other {between {minimum} and {maximum}}}{suggested, select, none {} other { (suggested {suggested})}}",
-      "donation": "Your contribution {unit, select, party {per party} partyNight {per party per night} personNight {per person per night} partySession {per party per session} personSession {per person per session} other {per person}}{minimum, select, none {} other {, at least {minimum}}}{suggested, select, none {} other { (suggested {suggested})}}",
+      "chosenAmount": "Your amount {unit, select, party {per party} partyNight {per party per night} personNight {per person per night} partySession {per party per session} personSession {per person per session} other {per person}}{minimum, select, none {} other {, at least {minimum}}}{suggested, select, none {} other { (suggested {suggested})}}",
       "total": "Total: {amount}. {settlement, select, now {Paid now, on a secure Stripe page.} other {Settled on arrival.}}",
-      "withGift": "With your gift: {amount}.",
-      "stayGift": "A gift beyond it is welcome, at the desk or with your payment; it is a donation, with its own receipt.",
-      "gift": {
-        "label": "Add a gift (optional)",
-        "line": "Gift to {site}",
+      "totalWithDonation": "With your donation: {amount}.",
+      "stayDonation": "A donation beyond it is welcome, at the desk or with your payment, with its own receipt.",
+      "donation": {
+        "label": "Add a donation (optional)",
+        "line": "Donation to {site}",
         "note": "Donated beside the price, with its own receipt."
       },
       "unpriced": "Unpriced.",
@@ -490,8 +490,8 @@
       "price": {
         "fixed": "{unit, select, party {{amount} per party} person {{amount} per person} partySession {{amount} per party per session} personSession {{amount} per person per session} other {{amount}}}",
         "sliding": "{unit, select, party {{maximum, select, none {{minimum} or more} other {{minimum} to {maximum}}} per party, your choice} person {{maximum, select, none {{minimum} or more} other {{minimum} to {maximum}}} per person, your choice} partySession {{maximum, select, none {{minimum} or more} other {{minimum} to {maximum}}} per party per session, your choice} personSession {{maximum, select, none {{minimum} or more} other {{minimum} to {maximum}}} per person per session, your choice} other {{maximum, select, none {{minimum} or more} other {{minimum} to {maximum}}}, your choice}}",
-        "donationSuggested": "{unit, select, party {By donation, {amount} per party suggested} person {By donation, {amount} per person suggested} partySession {By donation, {amount} per party per session suggested} personSession {By donation, {amount} per person per session suggested} other {By donation, {amount} suggested}}",
-        "donation": "By donation"
+        "suggested": "{unit, select, party {Suggested: {amount} per party} person {Suggested: {amount} per person} partySession {Suggested: {amount} per party per session} personSession {Suggested: {amount} per person per session} other {Suggested: {amount}}}",
+        "chosen": "You choose the amount"
       },
       "bedOptional": "A bed at {venue} can be requested with your registration.",
       "stayRequired": "The event includes a stay at {venue}.",
@@ -599,7 +599,7 @@
         "noMoneyHere": "No payment can be recorded for a stay that was cancelled or missed.",
         "nothingOwing": "Nothing is owing on this stay.",
         "moreThanOwing": "That is more than is owing on this stay. Record no more than what is owing.",
-        "giftNeedsAccount": "This guest has no account, so a gift cannot be recorded with their stay. Record what is owing here, and the gift as a donation in the panel."
+        "donationNeedsAccount": "This guest has no account, so a donation cannot be recorded with their stay. Record what is owing here, and the donation in the panel."
       },
       "namesNeeded": "Add your first and last names to your account before you book.",
       "captcha": "Verification failed. Please complete the challenge and try again.",

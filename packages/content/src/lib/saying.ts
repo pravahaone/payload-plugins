@@ -2,7 +2,7 @@ import type {
   Media as MediaDocument,
   QuoteBlock as QuoteBlockProps,
 } from '../types'
-import { pagePath } from './page-path'
+import { buildPagePath } from './build-page-path'
 
 /**
  * A saying as a block draws it, whether a checked quote from the records or
@@ -37,7 +37,7 @@ const text = (value: unknown): string | undefined =>
  * Returns who said it, from their biography as far as it was read: the
  * name, its link where the record has one, and the portrait.
  */
-const speakerOf = (person: unknown): Saying['speaker'] => {
+const getSpeaker = (person: unknown): Saying['speaker'] => {
   if (!person || typeof person !== 'object') return undefined
   const { link, name, portrait } = person as {
     link?: { page?: unknown; type?: unknown; url?: unknown } | null
@@ -50,7 +50,7 @@ const speakerOf = (person: unknown): Saying['speaker'] => {
     link?.type === 'url'
       ? text(link.url)
       : link?.type === 'page' && link.page && typeof link.page === 'object'
-        ? pagePath(link.page) || '/'
+        ? buildPagePath(link.page) || '/'
         : undefined
   return {
     ...(href ? { href } : {}),
@@ -65,7 +65,7 @@ const speakerOf = (person: unknown): Saying['speaker'] => {
  * Returns a saying from a quote record, as far as it was read: with its
  * speaker where the record was read one level deeper, else without.
  */
-export const sayingOfRecord = (record: unknown): Saying | undefined => {
+export const getSayingFromRecord = (record: unknown): Saying | undefined => {
   if (!record || typeof record !== 'object') return undefined
   const quote = record as Record<string, unknown>
   const words = text(quote.text)
@@ -76,7 +76,9 @@ export const sayingOfRecord = (record: unknown): Saying | undefined => {
     ...(text(quote.cite) ? { cite: text(quote.cite) } : {}),
     ...(original && lang ? { original: { lang, text: original } } : {}),
     ...(text(quote.reference) ? { reference: text(quote.reference) } : {}),
-    ...(speakerOf(quote.speaker) ? { speaker: speakerOf(quote.speaker) } : {}),
+    ...(getSpeaker(quote.speaker)
+      ? { speaker: getSpeaker(quote.speaker) }
+      : {}),
     text: words,
     ...(text(quote.translator) ? { translator: text(quote.translator) } : {}),
     ...(text(quote.transliteration)
@@ -91,13 +93,13 @@ export const sayingOfRecord = (record: unknown): Saying | undefined => {
  * was read, else the words typed in it. Undefined for a picked record not
  * read past its id, or for a block with no words.
  */
-export const sayingOf = (
+export const getSaying = (
   block: Pick<
     QuoteBlockProps,
     'attribution' | 'cite' | 'quote' | 'source' | 'text'
   >,
 ): Saying | undefined => {
-  if (block.quote) return sayingOfRecord(block.quote)
+  if (block.quote) return getSayingFromRecord(block.quote)
   const words = text(block.text)
   if (!words) return undefined
   return {
@@ -105,7 +107,7 @@ export const sayingOf = (
       ? { attribution: text(block.attribution) }
       : {}),
     ...(text(block.cite) ? { cite: text(block.cite) } : {}),
-    ...(speakerOf(block.source) ? { speaker: speakerOf(block.source) } : {}),
+    ...(getSpeaker(block.source) ? { speaker: getSpeaker(block.source) } : {}),
     text: words,
   }
 }

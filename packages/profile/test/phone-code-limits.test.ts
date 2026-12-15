@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requestPhoneVerificationEndpoint } from '../src/users/endpoints/request-phone-verification'
-import { answerOf } from './answer'
+import { getAnswer } from './answer'
 
 // The endpoint's own limits, per account: the rows, the gateway and Better
 // Auth are fakes, `payload.kv` a map, and the clock is set by hand.
@@ -20,7 +20,7 @@ const DAY = 24 * 60 * MINUTE
 const DAILY_CAP = 10
 
 vi.mock('@pravahaone/payload-messaging/server', () => ({
-  smsConfigured: () => true,
+  isSmsConfigured: () => true,
 }))
 
 // No database: the lock and its transaction run the work as it stands.
@@ -31,11 +31,11 @@ vi.mock('@pravahaone/shared/payload', async (original) => ({
 }))
 
 vi.mock('../src/auth/instance', () => ({
-  authOf: () => ({ api: { sendPhoneNumberOTP } }),
+  getAuth: () => ({ api: { sendPhoneNumberOTP } }),
 }))
 
 vi.mock('../src/account/phones', () => ({
-  findPhoneOwner: () => Promise.resolve(undefined),
+  getPhoneOwner: () => Promise.resolve(undefined),
   listPhoneRows: () =>
     Promise.resolve([
       { number: FIRST, verified: false },
@@ -43,7 +43,7 @@ vi.mock('../src/account/phones', () => ({
     ]),
   normalizePhoneNumber: (value: string) => value,
   // The site texts the United States and Canada alone.
-  textsReach: (value: string) => value.startsWith('+1'),
+  canTextNumber: (value: string) => value.startsWith('+1'),
   updatePhoneRows: () => Promise.resolve([]),
 }))
 
@@ -61,7 +61,7 @@ const payload = {
 
 /** The answer's status, and a refusal's key and countdown from its data. */
 const ask = async (data: Record<string, unknown>) => {
-  const response = await answerOf(
+  const response = await getAnswer(
     requestPhoneVerificationEndpoint.handler({
       data,
       payload,

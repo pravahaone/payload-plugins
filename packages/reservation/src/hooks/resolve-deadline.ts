@@ -1,8 +1,8 @@
 import type { PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { reservationOptions } from '../options'
+import { getReservationOptions } from '../options'
 import {
   EVENTS_SLUG,
   LOCATIONS_SLUG,
@@ -41,7 +41,7 @@ const locationDeadlineHours = async (
   req: PayloadRequest,
   locationValue: unknown,
 ): Promise<number | undefined> => {
-  const locationId = idOf(locationValue)
+  const locationId = getId(locationValue)
   if (!locationId) return undefined
 
   const location = await req.payload.findByID({
@@ -69,7 +69,7 @@ export const resolveStayDeadlineHours: DeadlineResolver = async ({
   originalDoc,
   req,
 }) => {
-  const registrationId = idOf(data?.registration ?? originalDoc?.registration)
+  const registrationId = getId(data?.registration ?? originalDoc?.registration)
   if (registrationId) {
     const registration = await req.payload.findByID({
       collection: REGISTRATIONS_SLUG,
@@ -87,8 +87,8 @@ export const resolveStayDeadlineHours: DeadlineResolver = async ({
     }
   }
 
-  const fallback = reservationOptions(req.payload).deadlines.selfServiceHours
-  const resourceId = idOf(data?.resource ?? originalDoc?.resource)
+  const fallback = getReservationOptions(req.payload).deadlines.selfServiceHours
+  const resourceId = getId(data?.resource ?? originalDoc?.resource)
   if (!resourceId) return fallback
 
   const room = await req.payload.findByID({
@@ -116,8 +116,8 @@ export const resolveRegistrationDeadlineHours: DeadlineResolver = async ({
   originalDoc,
   req,
 }) => {
-  const fallback = reservationOptions(req.payload).deadlines.selfServiceHours
-  const eventId = idOf(data?.event ?? originalDoc?.event)
+  const fallback = getReservationOptions(req.payload).deadlines.selfServiceHours
+  const eventId = getId(data?.event ?? originalDoc?.event)
   if (!eventId) return fallback
 
   const event = await req.payload.findByID({

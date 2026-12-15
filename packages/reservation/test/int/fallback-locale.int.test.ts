@@ -21,12 +21,12 @@ import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import { reservationPlugin } from '../../src'
 import { sendLinkedGuestEmail } from '../../src/email/linked-guest'
-import { checkInAnswer } from '../../src/server/check-in-answer'
-import { checkInOf } from '../../src/server/event-check-in'
-import { eventServer } from '../../src/server/events'
+import { getCheckIn } from '../../src/server/event-check-in'
+import { createEventServer } from '../../src/server/events'
+import { getCheckInAnswer } from '../../src/server/get-check-in-answer'
 import { placeRegistration } from '../../src/server/registration-placement'
 import { computeTicketCode } from '../../src/server/ticket-code'
-import { ticketPass } from '../../src/server/wallet/content'
+import { buildTicketPass } from '../../src/server/wallet/ticket-pass'
 import type { Event, Registration } from '../../src/types'
 
 /**
@@ -233,7 +233,7 @@ afterAll(async () => {
 })
 
 describe('a language that falls back to another', () => {
-  const events = eventServer(async () => payload)
+  const events = createEventServer(async () => payload)
 
   it('lists the upcoming events in the language they fall back to', async () => {
     const upcoming = async (locale: string) =>
@@ -262,7 +262,7 @@ describe('a language that falls back to another', () => {
 
   it('names the event in the language it falls back to on a wallet pass', async () => {
     // The request is the caller's, read in English: the pass is the guest's.
-    const pass = await ticketPass({
+    const pass = await buildTicketPass({
       payload,
       req: await requestIn('en'),
       registration,
@@ -323,7 +323,7 @@ describe('a language that falls back to another', () => {
       waiverAccepted: true,
     })
     expect(await mailTo(guest.email)).toHaveLength(1)
-    const pass = await ticketPass({
+    const pass = await buildTicketPass({
       payload,
       registration: (await payload.findByID({
         collection: 'registrations',
@@ -340,7 +340,10 @@ describe('a language that falls back to another', () => {
 
     it('names the event on the ticket', async () => {
       const code = computeTicketCode(payload.secret, registration.id)
-      const ticket = await checkInOf(await asMember(), { code, view: 'ticket' })
+      const ticket = await getCheckIn(await asMember(), {
+        code,
+        view: 'ticket',
+      })
       expect(
         ticket.kind === 'ticket' && ticket.registration.event,
       ).toMatchObject({
@@ -349,12 +352,14 @@ describe('a language that falls back to another', () => {
     })
 
     it('names the event on its list', async () => {
-      const desk = await checkInOf(await asMember(), { code: String(event.id) })
+      const desk = await getCheckIn(await asMember(), {
+        code: String(event.id),
+      })
       expect(desk.kind === 'event' && desk.event.title).toBe(SPANISH)
     })
 
     it('names the event in its answer', async () => {
-      const answer = await checkInAnswer(await asMember(), registration.id)
+      const answer = await getCheckInAnswer(await asMember(), registration.id)
       expect(answer.event.title).toBe(SPANISH)
     })
   })
@@ -438,7 +443,7 @@ describe('a language that falls back to another', () => {
     })
 
     it('names it on the ticket', async () => {
-      const ticket = await checkInOf(await requestIn(MEXICAN, guest), {
+      const ticket = await getCheckIn(await requestIn(MEXICAN, guest), {
         code: computeTicketCode(payload.secret, placed.id),
         view: 'ticket',
       })
@@ -446,7 +451,7 @@ describe('a language that falls back to another', () => {
     })
 
     it('names it in the desk’s answer', async () => {
-      const answer = await checkInAnswer(
+      const answer = await getCheckInAnswer(
         await requestIn(MEXICAN, guest),
         placed.id,
       )

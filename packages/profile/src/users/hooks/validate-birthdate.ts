@@ -1,11 +1,11 @@
 import type { CollectionBeforeValidateHook, PayloadRequest } from 'payload'
 
-import { refuse } from '@pravahaone/shared/payload'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
-import { updateUsers } from '../../access'
-import { memberPolicy } from '../../account/member-policy'
+import { canUpdateOtherUsers } from '../../access'
+import { getMemberPolicy } from '../../account/get-member-policy'
 import {
-  ageStatus,
+  getAgeStatus,
   formatBirthdate,
   parseBirthdate,
   validateBirthdateParts,
@@ -34,12 +34,12 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
     return { ...data, birthdate: null }
   }
 
-  const policy = memberPolicy(req.payload)
+  const policy = getMemberPolicy(req.payload)
 
   // The API holds the switch, not only the page; staff may still correct
   // or clear what is stored.
   if (!policy.collectBirthdate && !corrects(req)) {
-    throw refuse(
+    throw createRefusalError(
       403,
       'profile.refusals.birthdateNotCollected',
       'This site does not collect birthdates.',
@@ -54,7 +54,7 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
     parts.birthMonth === undefined &&
     parts.birthDay === undefined
   ) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'profile.refusals.birthdateInvalid',
       'A birthday must look like 1985-03-15, --03-15 for a day and month with no year, or 1985 for a year alone.',
@@ -64,7 +64,8 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
   const problem = validateBirthdateParts(parts)
 
   // Refused, never truncated to the parts that are valid.
-  if (problem) throw refuse(400, 'profile.refusals.birthdateInvalid', problem)
+  if (problem)
+    throw createRefusalError(400, 'profile.refusals.birthdateInvalid', problem)
 
   // A member gives the full date; the birthdate helpers still read stored
   // partial dates, and staff may save one without inventing a year.
@@ -74,7 +75,7 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
     const hasYear = parts.birthYear !== null && parts.birthYear !== undefined
 
     if ((hasDay || hasMonth || hasYear) && !(hasDay && hasMonth && hasYear)) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.birthdateFullNeeded',
         'A birthday must include the day, month and year. Enter the full date.',
@@ -95,7 +96,7 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
       if (was === null || was === undefined) continue
 
       if (now === null || now === undefined) {
-        throw refuse(
+        throw createRefusalError(
           403,
           'profile.refusals.birthdateNotRemovable',
           'A birthday can be added to but not removed. Ask us to change it.',
@@ -103,7 +104,7 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
       }
 
       if (Number(was) !== Number(now)) {
-        throw refuse(
+        throw createRefusalError(
           403,
           'profile.refusals.birthdateNotChangeable',
           'A birthday can be added to but not changed once given. Ask us to correct it.',
@@ -115,7 +116,7 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
   // Under the youngest age the app accepts, nothing is stored, whoever
   // writes it, and staff are told in the journal. The entry is written
   // outside the save's transaction, which the refusal rolls back.
-  if (ageStatus(parts, policy.minimumAge) === 'minor') {
+  if (getAgeStatus(parts, policy.minimumAge) === 'minor') {
     if (originalDoc?.id !== undefined) {
       await req.payload.create({
         collection: 'user-journal',
@@ -130,7 +131,7 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
         overrideAccess: true,
       })
     }
-    throw refuse(
+    throw createRefusalError(
       403,
       'profile.refusals.birthdateUnderMinimumAge',
       `This site accepts members aged ${policy.minimumAge} or older.`,
@@ -147,4 +148,4 @@ export const validateBirthdate: CollectionBeforeValidateHook<User> = async ({
  * (`profile.updateUsers`), and so is not held to a member's rules: someone
  * has to be able to correct a typo.
  */
-const corrects = (req: PayloadRequest): boolean => updateUsers(req)
+const corrects = (req: PayloadRequest): boolean => canUpdateOtherUsers(req)

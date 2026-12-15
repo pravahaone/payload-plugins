@@ -17,7 +17,7 @@ import {
 
 import { profilePlugin, type ProfileOptions } from '../src'
 import { sendAuthMessage } from '../src/auth/auth-mail'
-import { mirrorRelationshipInverse } from '../src/users/hooks/mirror-relationship-inverse'
+import { syncInverseRelationships } from '../src/users/hooks/sync-inverse-relationships'
 import { payloadWith, testPermissions } from './options'
 
 // Each test builds whole configs, which takes longer than vitest's five
@@ -102,7 +102,7 @@ const fieldLines = (fields: readonly Field[], at: string): string[] =>
   })
 
 /** Every collection's and global's data fields, which the tables follow. */
-const schemaOf = (config: SanitizedConfig): string[] => [
+const getSchema = (config: SanitizedConfig): string[] => [
   ...config.collections.flatMap(({ fields, slug }) =>
     fieldLines(fields, `collection:${slug}`),
   ),
@@ -112,14 +112,14 @@ const schemaOf = (config: SanitizedConfig): string[] => [
 ]
 
 /** Every `ui` field's admin settings, by name, through rows and arrays. */
-const panelsOf = (fields: readonly Field[]): [string, unknown][] =>
+const getPanels = (fields: readonly Field[]): [string, unknown][] =>
   fields.flatMap((field): [string, unknown][] => [
     ...(field.type === 'ui'
       ? [[field.name, field.admin] as [string, unknown]]
       : []),
-    ...(fieldHasSubFields(field) ? panelsOf(field.fields) : []),
+    ...(fieldHasSubFields(field) ? getPanels(field.fields) : []),
     ...(field.type === 'tabs'
-      ? field.tabs.flatMap((tab) => panelsOf(tab.fields))
+      ? field.tabs.flatMap((tab) => getPanels(tab.fields))
       : []),
   ])
 
@@ -130,10 +130,10 @@ describe('profilePlugin({ disabled: true })', () => {
   it('keeps the schema: the same collections, globals, fields and tasks', async () => {
     const on = await sanitized()
     const off = await sanitized(true)
-    expect(schemaOf(on)).toContain('collection:users.email email')
-    expect(schemaOf(off)).toEqual(schemaOf(on))
+    expect(getSchema(on)).toContain('collection:users.email email')
+    expect(getSchema(off)).toEqual(getSchema(on))
     // The jobs' task column, an enum of every task slug, is compared too.
-    expect(schemaOf(on)).toContainEqual(
+    expect(getSchema(on)).toContainEqual(
       expect.stringMatching(
         /^collection:payload-jobs\.taskSlug select .*profileClaimNewRecords/,
       ),
@@ -175,7 +175,7 @@ describe('profilePlugin({ disabled: true })', () => {
   it('turns off the panels that work through its endpoints', async () => {
     const off = await build(true)
     for (const { fields, slug } of off.collections ?? []) {
-      for (const [name, admin] of panelsOf(fields)) {
+      for (const [name, admin] of getPanels(fields)) {
         expect([
           slug,
           name,
@@ -183,7 +183,7 @@ describe('profilePlugin({ disabled: true })', () => {
         ]).toEqual([slug, name, true])
       }
     }
-    expect(panelsOf(collection(off, 'users').fields).length).toBeGreaterThan(0)
+    expect(getPanels(collection(off, 'users').fields).length).toBeGreaterThan(0)
   })
 
   it("keeps the data hooks on users, erasure's too, and drops what mails or queues", async () => {
@@ -217,10 +217,10 @@ describe('profilePlugin({ disabled: true })', () => {
     })
     // Erasure empties `relationships`; this hook removes the mirrors.
     expect(names(off, 'users').afterChange).toContain(
-      'mirrorRelationshipInverse',
+      'syncInverseRelationships',
     )
     expect(names(off, 'users').beforeDelete).toEqual([
-      'keepDocuments',
+      'assertNoUserDocuments',
       'deleteAuthRecords',
     ])
     expect(names(on, 'accounts').afterChange?.length).toBeGreaterThan(0)
@@ -240,7 +240,7 @@ describe('profilePlugin({ disabled: true })', () => {
       findByID: vi.fn().mockResolvedValue({ email: 'b@example.com', id: 'b' }),
       update,
     }
-    await mirrorRelationshipInverse({
+    await syncInverseRelationships({
       context: {},
       data: { relationships: [SIBLING] },
       doc: { email: 'a@example.com', id: 'a', relationships: [SIBLING] },

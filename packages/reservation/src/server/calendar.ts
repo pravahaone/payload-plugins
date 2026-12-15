@@ -2,13 +2,13 @@ import type { Payload } from 'payload'
 
 import {
   formatMessage,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 
-import { icsCalendar, type CalendarEntry } from '../lib/ics'
-import { eventPath } from '../lib/routes'
-import { reservationMessages, type ReservationMessages } from '../messages'
-import { eventServer } from './events'
+import { buildIcsCalendar, type CalendarEntry } from '../lib/ics'
+import { buildEventPath } from '../lib/routes'
+import { getReservationMessages, type ReservationMessages } from '../messages'
+import { createEventServer } from './events'
 
 /** A calendar file as a route answers with it: the text and its name. */
 export type Calendar = {
@@ -26,7 +26,7 @@ export type Calendar = {
  * the one event. An unpublished event has no entries, which its route answers
  * as not found.
  */
-export const readCalendar = async (
+export const getCalendar = async (
   payload: Payload,
   {
     event,
@@ -40,17 +40,19 @@ export const readCalendar = async (
     location?: string
   },
 ): Promise<Calendar> => {
-  const entries = await eventServer(() =>
+  const entries = await createEventServer(() =>
     Promise.resolve(payload),
   ).getCalendarEntries({
     event,
     locale,
     location,
-    pageUrl: (slug) => `${payload.config.serverURL}${eventPath(locale, slug)}`,
+    pageUrl: (slug) =>
+      `${payload.config.serverURL}${buildEventPath(locale, slug)}`,
   })
-  const { site } = await siteEmailContext(payload, locale)
-  const strings = ((await reservationMessages(locale)) as ReservationMessages)
-    .reservation.calendar
+  const { site } = await buildSiteEmailContext(payload, locale)
+  const strings = (
+    (await getReservationMessages(locale)) as ReservationMessages
+  ).reservation.calendar
   const name = event
     ? (entries[0]?.summary ?? site.name)
     : location
@@ -59,5 +61,5 @@ export const readCalendar = async (
           site: site.name,
         })
       : formatMessage(locale, strings.name, { site: site.name })
-  return { entries, ics: icsCalendar({ entries, name }), name }
+  return { entries, ics: buildIcsCalendar({ entries, name }), name }
 }

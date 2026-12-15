@@ -6,17 +6,17 @@ import type {
 } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
 import {
   formatDateTime,
-  formattingLocale,
-  idOf,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getId,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
 
-import { emailLocaleFor } from '../email/context'
-import { profileEmailMessages } from '../email/messages'
+import { resolveEmailLocale } from '../email/email-locale'
+import { getProfileEmailMessages } from '../email/get-profile-email-messages'
 import { sendAuthMessage, type AuthMessage } from './auth-mail'
 
 /**
@@ -79,17 +79,19 @@ export const sendSignInAddedNotice = async (
       return
     }
 
-    const locale = emailLocaleFor(payload, { preferred: user.preferredLocale })
+    const locale = resolveEmailLocale(payload, {
+      preferred: user.preferredLocale,
+    })
     const when = formatDateTime(
       new Date().toISOString(),
-      formattingLocale(locale, siteCountryOf(payload)),
-      readerZoneOf(payload, user),
+      getFormattingLocale(locale, getSiteCountry(payload)),
+      getReaderTimezone(payload, user),
     )
     // An added address signs in only once it is made the sign-in address,
     // so its mail does not call it a way in.
-    const names = profileEmailMessages(
+    const names = getProfileEmailMessages(
       locale,
-      messagingOptions(payload).messages,
+      getMessagingOptions(payload).messages,
     ).signInMethod
     const message: Pick<AuthMessage, 'kind' | 'url' | 'values'> =
       added.kind === 'address'
@@ -133,12 +135,9 @@ export const sendSignInAddedNotice = async (
  * Security tab, a provider linked at sign-in, a reset that sets a first
  * password).
  */
-export const noticeSignInAdded: CollectionAfterChangeHook<AuthRow> = async ({
-  collection,
-  doc,
-  operation,
-  req,
-}) => {
+export const sendSignInAddedNoticeOnCreate: CollectionAfterChangeHook<
+  AuthRow
+> = async ({ collection, doc, operation, req }) => {
   if (operation !== 'create' || !doc.user) return doc
   const added: SignInAdded =
     collection.slug === 'passkeys'
@@ -148,7 +147,7 @@ export const noticeSignInAdded: CollectionAfterChangeHook<AuthRow> = async ({
         : { kind: 'provider', provider: doc.providerId ?? '' }
   await sendSignInAddedNotice(
     req.payload,
-    { added, userId: idOf(doc.user) },
+    { added, userId: getId(doc.user) },
     req,
   )
   return doc

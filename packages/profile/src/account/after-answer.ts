@@ -1,10 +1,10 @@
 import { isolateObjectProperty, type PayloadRequest } from 'payload'
 
-import { afterAnswer } from '@pravahaone/payload-messaging/server'
+import { runTaskAfterResponse } from '@pravahaone/payload-messaging/server'
 
 /**
  * Runs `task` once the route has answered, through the messaging plugin's
- * `afterAnswer`, with a request of its own: the answered request's
+ * `runTaskAfterResponse`, with a request of its own: the answered request's
  * transaction is over, and its context is empty, since mail the answered
  * request queued is being sent already and mail queued with it would wait
  * for the scheduled run. A failure is logged with `msg` and never thrown.
@@ -13,7 +13,7 @@ import { afterAnswer } from '@pravahaone/payload-messaging/server'
  * all the work that differs by address, so the answer's timing tells
  * nothing about who holds it.
  */
-export const afterAnswerWith = async (
+export const runTaskAfterResponseWithRequest = async (
   req: PayloadRequest,
   task: (later: PayloadRequest) => Promise<void>,
   msg: string,
@@ -21,5 +21,5 @@ export const afterAnswerWith = async (
   const later = isolateObjectProperty(req, ['context', 'transactionID'])
   later.context = {}
   delete later.transactionID
-  await afterAnswer(req.payload, () => task(later), msg)
+  await runTaskAfterResponse(req.payload, () => task(later), msg)
 }

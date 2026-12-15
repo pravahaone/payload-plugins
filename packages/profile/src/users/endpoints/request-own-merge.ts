@@ -1,13 +1,17 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  createRefusalError,
+  requireUser,
+} from '@pravahaone/shared/payload'
 
-import { afterAnswerWith } from '../../account/after-answer'
+import { runTaskAfterResponseWithRequest } from '../../account/after-answer'
 import { startMerge } from '../../account/merge-flow'
-import { withData } from '../../account/refusals'
+import { attachRefusalData } from '../../account/refusals'
 import { stepUp } from '../../account/step-up'
 import { takeTurn } from '../../account/take-turn'
-import { findEmailOwner, normalizeEmail } from '../../account/user-emails'
+import { getEmailOwner, normalizeEmail } from '../../account/user-emails'
 import type { User } from '../../types'
 
 /** How soon an account may ask again, as a link to add an address. */
@@ -37,7 +41,7 @@ export const requestOwnMergeEndpoint: Endpoint = {
     const address =
       typeof body.email === 'string' ? normalizeEmail(body.email) : ''
     if (!address.includes('@')) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.fields.invalidEmail',
         'That does not look like an email address.',
@@ -46,13 +50,13 @@ export const requestOwnMergeEndpoint: Endpoint = {
 
     await stepUp(req)
 
-    const owner = (await findEmailOwner({ address, payload, req }))?.owner
+    const owner = (await getEmailOwner({ address, payload, req }))?.owner
     const waitLeft = await takeTurn(req, {
       account: user.id,
       // A fact about the member's own account, so saying it reveals nothing.
       check: () => {
         if (owner && String(owner.id) === String(user.id)) {
-          throw refuse(
+          throw createRefusalError(
             400,
             'profile.refusals.emailAlreadyYours',
             'That address is already on your account.',
@@ -63,8 +67,8 @@ export const requestOwnMergeEndpoint: Endpoint = {
       key: `profile:own-merge:${user.id}`,
     })
     if (waitLeft > 0) {
-      throw withData(
-        refuse(
+      throw attachRefusalData(
+        createRefusalError(
           429,
           'profile.refusals.linkSentRecently',
           'A link was sent a moment ago. Wait a minute before asking for another.',
@@ -74,7 +78,7 @@ export const requestOwnMergeEndpoint: Endpoint = {
     }
 
     // Everything that depends on the address happens after the answer.
-    await afterAnswerWith(
+    await runTaskAfterResponseWithRequest(
       req,
       async (later) => {
         const loser =

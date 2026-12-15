@@ -1,12 +1,12 @@
 import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest, TypedLocale } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
 import { SEND_ISSUE_TASK } from '../jobs/send-issue'
 import {
-  subscriptionOptions,
+  getSubscriptionOptions,
   type IssueKind,
   type ResolvedSubscriptionOptions,
 } from '../options'
@@ -18,7 +18,7 @@ import type { Issue } from '../types'
  * frequency each mails at. A tag may be an id or a populated document,
  * depending on the depth the document was read at.
  */
-export const subscribableTagsOf = async ({
+export const getIssueTags = async ({
   options,
   payload,
   req,
@@ -30,13 +30,13 @@ export const subscribableTagsOf = async ({
   tags: unknown
 }): Promise<{ frequency: string; id: number | string }[]> => {
   const ids = (Array.isArray(tags) ? tags : [])
-    .map((tag: unknown) => idOf(tag))
+    .map((tag: unknown) => getId(tag))
     .filter((id) => id !== undefined && id !== null)
 
   if (ids.length === 0) return []
 
   const found = await payload.find({
-    collection: options.tags,
+    collection: options.slugMap.tags,
     where: {
       and: [
         { id: { in: ids } },
@@ -63,7 +63,7 @@ export const subscribableTagsOf = async ({
  * Read inside the caller's write, after its row lock, so a second request
  * for the same document sees the first one's issue.
  */
-export const issuedFor = async ({
+export const hasIssue = async ({
   kind,
   payload,
   req,
@@ -167,7 +167,7 @@ export const createIssue = async ({
  * Returns a document's title in the app's default language, for the issue's
  * title; its id where it has none.
  */
-export const titleOf = async ({
+export const getDocumentTitle = async ({
   collection,
   id,
   payload,
@@ -182,7 +182,7 @@ export const titleOf = async ({
     collection: collection as never,
     id,
     depth: 0,
-    locale: defaultLocaleOf(payload) as TypedLocale,
+    locale: getDefaultLocale(payload) as TypedLocale,
     overrideAccess: true,
     req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
   })) as { title?: unknown } | null
@@ -221,7 +221,7 @@ export const scheduleIssue = async ({
   req?: PayloadRequest
   sendAt?: Date
 }): Promise<Issue | null> => {
-  const options = subscriptionOptions(payload)
+  const options = getSubscriptionOptions(payload)
   if (options.disabled) return null
   const listed = options.collections.find((entry) => entry.slug === collection)
   if (!listed) {
@@ -237,11 +237,11 @@ export const scheduleIssue = async ({
   if (doc._status !== 'published') return null
   if (
     kind === 'reminder' &&
-    (await issuedFor({ kind, payload, req, source: { collection, id } }))
+    (await hasIssue({ kind, payload, req, source: { collection, id } }))
   ) {
     return null
   }
-  const tags = await subscribableTagsOf({
+  const tags = await getIssueTags({
     options,
     payload,
     req,
@@ -257,7 +257,7 @@ export const scheduleIssue = async ({
     req,
     sendAt,
     source: { collection, id },
-    title: await titleOf({ collection, id, payload, req }),
+    title: await getDocumentTitle({ collection, id, payload, req }),
     tagIds: tags.map((tag) => tag.id),
   })
 }

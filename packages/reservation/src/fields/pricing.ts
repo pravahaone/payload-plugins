@@ -1,28 +1,30 @@
 import type { Description, Field, SelectFieldValidation } from 'payload'
 
-import { chargeableAmount, currencyOptions } from '@pravahaone/payload-payment'
-import { stripeConfigured } from '@pravahaone/payload-payment/stripe'
+import {
+  chargeableAmount,
+  getCurrencyOptions,
+} from '@pravahaone/payload-payment'
+import { isStripeConfigured } from '@pravahaone/payload-payment/stripe'
 
 import { tr } from '../translations/labels'
 import {
-  pricingModeOptions,
-  pricingUnitOptions,
-  settlementOptions,
+  getPricingModeOptions,
+  getPricingUnitOptions,
+  getSettlementOptions,
 } from './options'
 
 /**
- * The `pricing` group a bookable thing carries: a
- * mode, the amounts the mode needs, the unit the amount is multiplied by,
- * and how it is settled. `nights: true` offers the per-night units and no
- * `donation` mode, for a stay; `inheritable: true` adds an "inherit" mode for a price that
- * overrides another's only when set, as an event's lodging price
- * overrides the stay type's; `vouch: true` offers a staff confirmation for
- * a registration, which nothing else reviews.
+ * The `pricing` group of a thing people book: a mode, the amounts the mode
+ * needs, the unit the amount is multiplied by, and how it is paid. `nights`
+ * offers the per-night units and no `suggested` mode, for a stay; `inheritable`
+ * adds an `inherit` mode for a price that overrides another's only when set, as
+ * an event's lodging price does the stay type's; `vouch` offers staff
+ * confirmation of a registration.
  */
 export const pricingField = ({
   currency,
   description,
-  gifts = false,
+  donationsWithBookings = false,
   inheritable = false,
   name = 'pricing',
   nights = false,
@@ -31,8 +33,11 @@ export const pricingField = ({
   /** The plugin's currency, a new price's default. */
   currency: string
   description: Description
-  /** Whether the price may invite a gift beside it (the plugin's `gifts`). */
-  gifts?: boolean
+  /**
+   * Whether the price may invite a donation on top of it (the plugin's
+   * `donationsWithBookings`).
+   */
+  donationsWithBookings?: boolean
   inheritable?: boolean
   name?: string
   nights?: boolean
@@ -45,12 +50,10 @@ export const pricingField = ({
     siblingData?.mode !== undefined &&
     siblingData?.mode !== 'free' &&
     siblingData?.mode !== 'inherit'
-  // A stay's price is a contribution toward its costs, and what a guest
-  // gives beyond it a gift beside it, never one amount called a donation.
-  const offered = pricingModeOptions().filter(
+  const offered = getPricingModeOptions().filter(
     (option) =>
       !nights ||
-      (typeof option === 'string' ? option : option.value) !== 'donation',
+      (typeof option === 'string' ? option : option.value) !== 'suggested',
   )
   const modes = inheritable
     ? [
@@ -78,7 +81,7 @@ export const pricingField = ({
             name: 'currency',
             type: 'select',
             defaultValue: currency,
-            options: currencyOptions(),
+            options: getCurrencyOptions(),
             admin: {
               description: tr('reservation:pricing.currencyDescription'),
               width: '25%',
@@ -88,7 +91,7 @@ export const pricingField = ({
             name: 'unit',
             type: 'select',
             defaultValue: 'per-person',
-            options: pricingUnitOptions(nights),
+            options: getPricingUnitOptions(nights),
             admin: { width: '75%' },
           },
         ],
@@ -115,7 +118,7 @@ export const pricingField = ({
             admin: {
               condition: (_data, siblingData) =>
                 siblingData?.mode === 'sliding' ||
-                siblingData?.mode === 'donation',
+                siblingData?.mode === 'suggested',
               description: tr('reservation:pricing.minimumDescription'),
             },
           },
@@ -136,7 +139,7 @@ export const pricingField = ({
         name: 'settlement',
         type: 'select',
         defaultValue: 'on-arrival',
-        options: settlementOptions(),
+        options: getSettlementOptions(),
         admin: {
           condition: priced,
           description: tr('reservation:pricing.settlementDescription'),
@@ -144,7 +147,7 @@ export const pricingField = ({
         // Paying now needs Stripe, so it is refused where Stripe is not
         // configured and a booking never waits on a checkout that cannot open.
         validate: ((value, { req }) =>
-          value === 'now' && !stripeConfigured(req.payload)
+          value === 'now' && !isStripeConfigured(req.payload)
             ? req.t('reservation:pricing.onlineNotConfigured' as never)
             : true) satisfies SelectFieldValidation,
       },
@@ -161,20 +164,22 @@ export const pricingField = ({
           step: 1,
         },
       },
-      ...(gifts
+      ...(donationsWithBookings
         ? [
             {
-              name: 'invitesGift',
+              name: 'invitesDonation',
               type: 'checkbox',
               defaultValue: false,
               admin: {
-                // A gift is charged on the booking's own Stripe page, so
-                // only a price paid now offers one.
+                // A donation is charged on the booking's own Stripe checkout,
+                // so only a price paid now offers one.
                 condition: (data: unknown, siblingData: unknown) =>
                   priced(data, siblingData as { mode?: string }) &&
                   (siblingData as { settlement?: string })?.settlement ===
                     'now',
-                description: tr('reservation:pricing.invitesGiftDescription'),
+                description: tr(
+                  'reservation:pricing.invitesDonationDescription',
+                ),
               },
             } satisfies Field,
           ]

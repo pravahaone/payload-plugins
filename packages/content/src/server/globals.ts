@@ -2,8 +2,8 @@ import { unstable_cache } from 'next/cache'
 
 import type { DataFromGlobalSlug, GlobalSlug, Payload } from 'payload'
 
-import { readGlobal } from '../globals/read-global'
-import { globalTag } from '../lib/global-tag'
+import { getGlobalAsVisitor } from '../globals/get-global-as-visitor'
+import { getGlobalTag } from '../lib/get-global-tag'
 import { CACHE_TTL_SECONDS } from './cache'
 
 /**
@@ -19,11 +19,11 @@ export const createGlobals = (getPayload: () => Promise<Payload>) => {
     depth = 0,
   ): (() => Promise<DataFromGlobalSlug<T>>) =>
     unstable_cache(
-      async () => readGlobal(await getPayload(), slug, locale, depth),
+      async () => getGlobalAsVisitor(await getPayload(), slug, locale, depth),
       [slug, locale, String(depth)],
       {
         revalidate: CACHE_TTL_SECONDS,
-        tags: [globalTag(slug)],
+        tags: [getGlobalTag(slug)],
       },
     )
 

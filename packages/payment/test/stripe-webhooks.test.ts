@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Config, PayloadRequest } from 'payload'
 
 import { registerStripeWebhooks, stripeAdapter } from '../src/stripe'
-import { stripeWebhookEndpoint } from '../src/stripe/webhooks'
+import { createStripeWebhookEndpoint } from '../src/stripe/webhooks'
 
 const SECRET = 'whsec_test'
 
@@ -35,7 +35,7 @@ const event = JSON.stringify({
 })
 
 /** The route on an adapter that verifies with `SECRET`. */
-const route = stripeWebhookEndpoint(
+const route = createStripeWebhookEndpoint(
   stripeAdapter({ secretKey: 'sk_test_x', webhookSecret: SECRET }),
 )
 
@@ -140,7 +140,7 @@ describe('the Stripe webhook route', () => {
   })
 
   it('answers 500 and runs nothing without a webhook secret', async () => {
-    const unverified = stripeWebhookEndpoint(
+    const unverified = createStripeWebhookEndpoint(
       stripeAdapter({ secretKey: 'sk_test_x' }),
     )
     const handler = vi.fn()

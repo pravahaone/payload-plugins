@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { withOverride } from '@pravahaone/shared/payload'
+import { applyCollectionOverride } from '@pravahaone/shared/payload'
 
 import {
-  reservationOptions,
+  getReservationOptions,
   resolveReservationOptions,
   STAYS_ONLY_PERMISSIONS,
 } from '../src/options'
@@ -32,7 +32,7 @@ describe('the two hours', () => {
 
   it('are the defaults where the plugin has not run', () => {
     expect(
-      reservationOptions({ custom: {} } as never).deadlines.selfServiceHours,
+      getReservationOptions({ custom: {} } as never).deadlines.selfServiceHours,
     ).toBe(48)
   })
 })
@@ -81,7 +81,7 @@ describe('an app’s override', () => {
   const rooms = { slug: 'stay-rooms', fields: [] }
 
   it('hands back the collection as the app has it, slug kept', async () => {
-    const overridden = await withOverride(
+    const overridden = await applyCollectionOverride(
       'reservation',
       rooms,
       ({ defaultCollection }) => ({
@@ -91,17 +91,21 @@ describe('an app’s override', () => {
     )
     expect(overridden.slug).toBe('stay-rooms')
     expect(overridden.fields).toHaveLength(1)
-    await expect(withOverride('reservation', rooms, undefined)).resolves.toBe(
-      rooms,
-    )
+    await expect(
+      applyCollectionOverride('reservation', rooms, undefined),
+    ).resolves.toBe(rooms)
   })
 
   it('refuses one that renames the collection, naming both slugs', async () => {
     await expect(
-      withOverride('reservation', rooms, ({ defaultCollection }) => ({
-        ...defaultCollection,
-        slug: 'rooms',
-      })),
+      applyCollectionOverride(
+        'reservation',
+        rooms,
+        ({ defaultCollection }) => ({
+          ...defaultCollection,
+          slug: 'rooms',
+        }),
+      ),
     ).rejects.toThrow(/"stay-rooms" renames it "rooms"/)
   })
 })

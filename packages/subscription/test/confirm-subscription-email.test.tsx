@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  emailTheme,
+  resolveEmailTheme,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
@@ -15,7 +15,7 @@ const context = (locale: string): EmailContext => ({
     name: 'Example Organization',
     url: 'https://site.example',
   },
-  theme: emailTheme(),
+  theme: resolveEmailTheme(),
 })
 const url = 'https://site.example/en/newsletter/confirm?token=abc.def'
 const email = 'reader@example.org'

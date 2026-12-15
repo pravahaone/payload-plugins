@@ -1,24 +1,23 @@
 /**
- * A person a booking form offers to add as a guest: a name, with the age
- * group and gender last given for it, and the account where the site's
- * `relatedPeople` named the person. Importable from client components.
+ * A person a booking form offers as a guest: a name, the age group and gender
+ * last given, and the account where `relatedPeople` returned the person.
  */
 export type GuestSuggestion = {
-  /** The person's account, where the site named them as related; a row picked with it links to that account. */
+  /** The person's account, which a party member picked with it links to. */
   account?: number | string
   ageGroup?: 'adult' | 'minor'
   gender?: string
   name: string
 }
 
-/** A name as two suggestions are compared: trimmed, single-spaced and lowercased. */
-const keyOf = (name: string): string =>
+/** Returns a name trimmed, single-spaced and lowercased, for comparison. */
+const normalizeNameKey = (name: string): string =>
   name.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 
 /**
- * The related people first, then the names from earlier bookings, newest
- * first, each name once. A related person who was also a guest before
- * keeps the account and takes the age group and gender last given.
+ * Merges the related people, first, with the names from earlier bookings,
+ * newest first, each once; a related person who was a guest before keeps the
+ * account and takes the age group and gender last given.
  */
 export const mergeGuestSuggestions = (
   related: readonly { id: number | string; name: string }[],
@@ -26,13 +25,13 @@ export const mergeGuestSuggestions = (
 ): GuestSuggestion[] => {
   const byName = new Map<string, GuestSuggestion>()
   for (const person of related) {
-    const key = keyOf(person.name)
+    const key = normalizeNameKey(person.name)
     if (key && !byName.has(key)) {
       byName.set(key, { account: person.id, name: person.name.trim() })
     }
   }
   for (const row of earlier) {
-    const key = keyOf(row.name)
+    const key = normalizeNameKey(row.name)
     if (!key) continue
     const known = byName.get(key)
     if (!known) {

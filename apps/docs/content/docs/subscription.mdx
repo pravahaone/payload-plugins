@@ -30,8 +30,9 @@ pnpm add @pravahaone/payload-subscription
 ## Basic usage
 
 The plugin adds fields to three collections your config must have, and
-refuses to start without them: the auth collection (`slugs.users`,
-`users`), a tags collection (`tags`) and each collection in `collections`.
+refuses to start without them: the auth collection (`slugMap.users`,
+`users`), a tags collection (`slugMap.tags`, `tags`) and each collection in
+`collections`.
 [Content](/docs/content) has tags and posts, and any collections of the
 same shape work. [Messaging](/docs/messaging) renders and sends the
 emails: give it a bulk mailer and a sender. Each plugin sets its own place
@@ -196,7 +197,7 @@ Payload's website template keeps its taxonomy in `categories`:
 subscriptionPlugin({
   access,
   collections: [{ slug: 'posts', tagsField: 'categories' }],
-  tags: 'categories',
+  slugMap: { tags: 'categories' },
 })
 ```
 
@@ -437,15 +438,15 @@ Each import is under `@pravahaone/payload-subscription`.
 
 | Import                                                     | Runs in | Holds                                                                                                                                                                                                                                |
 | ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `.`                                                        | server  | `subscriptionPlugin`, `subscriptionOptions`, `scheduleIssue`, `SUBSCRIPTION_PATHS`, `RESEND_WEBHOOK_PATH`, the slugs and the value lists (`ISSUE_KINDS`, `ISSUE_STATUSES`, `SUPPRESSION_REASONS`, `TAG_FREQUENCIES`, `VISIBILITIES`) |
+| `.`                                                        | server  | `subscriptionPlugin`, `getSubscriptionOptions`, `scheduleIssue`, `SUBSCRIPTION_PATHS`, `RESEND_WEBHOOK_PATH`, the slugs and the value lists (`ISSUE_KINDS`, `ISSUE_STATUSES`, `SUPPRESSION_REASONS`, `TAG_FREQUENCIES`, `VISIBILITIES`) |
 | `/rsc`                                                     | admin   | `NewsletterStatusField` and `ResumeIssueField`                                                                                                                                                                                       |
-| `/server`                                                  | server  | `subscribableTags(payload)`                                                                                                                                                                                                          |
-| `/api`                                                     | browser | `subscribe`, `confirmSubscription`, `unsubscribe`, `subscribableTags`, `heldSubscriptions`, `savePreferences`                                                                                                                        |
+| `/server`                                                  | server  | `getSubscribableTags(payload)`                                                                                                                                                                                                          |
+| `/api`                                                     | browser | `subscribe`, `confirmSubscription`, `unsubscribe`, `fetchSubscribableTags`, `fetchHeldSubscriptions`, `savePreferences`                                                                                                                        |
 | `/client/react`                                            | browser | `useSubscribableTags` and `useHeldSubscriptions`                                                                                                                                                                                     |
-| `/lib`                                                     | server  | `createToken` and `confirmationExpiry`                                                                                                                                                                                               |
+| `/lib`                                                     | server  | `createToken` and `getConfirmationExpiry`                                                                                                                                                                                               |
 | `/types`                                                   | either  | `Issue`, `Subscriber`, `Suppression`, `Tag`, `User`, `Subscription`                                                                                                                                                                  |
-| `/messages`                                                | either  | `subscriptionMessages(locale)`, the page strings for next-intl                                                                                                                                                                       |
-| `/options`                                                 | server  | `subscriptionOptions` and `SCHEDULE_ISSUE_TASK`, without the rest of the plugin                                                                                                                                                      |
+| `/messages`                                                | either  | `getSubscriptionMessages(locale)`, the page strings for next-intl                                                                                                                                                                       |
+| `/options`                                                 | server  | `getSubscriptionOptions` and `SCHEDULE_ISSUE_TASK`, without the rest of the plugin                                                                                                                                                      |
 | `/roles`                                                   | server  | `SUBSCRIPTION_PERMISSIONS`, a capability name for each permission                                                                                                                                                                    |
 | `/translations/languages/all`, `/translations/languages/*` | either  | The admin panel strings by language                                                                                                                                                                                                  |
 

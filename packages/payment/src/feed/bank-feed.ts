@@ -2,7 +2,7 @@ import type { Payload, PayloadRequest, TaskConfig } from 'payload'
 
 import { recordIncomingPayments, voidIncomingPayment } from '../inbox/inbox'
 import { matchBankDescription } from '../lib/bank-csv'
-import { paymentOptions } from '../options'
+import { getPaymentOptions } from '../options'
 import type { StripeWebhookHandler } from '../stripe/webhooks'
 import type { BankFeed } from './types'
 
@@ -35,7 +35,7 @@ export type BankFeedReading = {
  * bank export does. A pending credit the bank voids is taken back out: set
  * aside, or raised for a person once it paid for something.
  */
-export const readBankFeed = async ({
+export const importBankFeed = async ({
   feed,
   now = new Date(),
   payload,
@@ -102,8 +102,8 @@ export const readBankFeed = async ({
   return { ...recorded, raised, setAside, unrecognized }
 }
 
-/** The job that reads the site's bank feed. */
-export const READ_BANK_FEED_TASK = 'paymentImportBankFeed'
+/** The slug of the task that reads the app's bank feed. */
+export const IMPORT_BANK_FEED_TASK = 'paymentImportBankFeed'
 
 type ReadOutput = Omit<BankFeedReading, 'applied' | 'created'> & {
   applied: number
@@ -111,21 +111,22 @@ type ReadOutput = Omit<BankFeedReading, 'applied' | 'created'> & {
 }
 
 /**
- * Read the feed on its schedule (`bank.schedule.read`, hourly by
- * default), and whenever the processor says it has new rows: the aggregator refreshes about once a day, and reading an
- * unchanged feed records nothing. One read at a time; a read queued while
- * another waits replaces it.
+ * Returns the job that reads the feed on its schedule (`bank.schedule.read`,
+ * hourly by default) and whenever the processor says it has new
+ * transactions: the aggregator refreshes about once a day, and reading an
+ * unchanged feed records nothing. One read runs at a time; a read queued
+ * while another waits replaces it.
  */
-export const readBankFeedTask = (
+export const importBankFeedTask = (
   cron: string,
 ): TaskConfig<{
   input: Record<string, never>
   output: ReadOutput
 }> => ({
-  slug: READ_BANK_FEED_TASK,
+  slug: IMPORT_BANK_FEED_TASK,
   concurrency: {
     exclusive: true,
-    key: () => READ_BANK_FEED_TASK,
+    key: () => IMPORT_BANK_FEED_TASK,
     supersedes: true,
   },
   inputSchema: [],
@@ -140,9 +141,9 @@ export const readBankFeedTask = (
   retries: 2,
   schedule: [{ cron, queue: 'default' }],
   handler: async ({ req }) => {
-    const feed = paymentOptions(req.payload).bank.feed
+    const feed = getPaymentOptions(req.payload).bank.feed
     const reading = feed
-      ? await readBankFeed({ feed, payload: req.payload, req })
+      ? await importBankFeed({ feed, payload: req.payload, req })
       : null
     return {
       output: {
@@ -163,6 +164,6 @@ export const queueBankFeedRead: StripeWebhookHandler = async ({ req }) => {
     input: {},
     overrideAccess: true,
     req,
-    task: READ_BANK_FEED_TASK,
+    task: IMPORT_BANK_FEED_TASK,
   } as never)
 }

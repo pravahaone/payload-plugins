@@ -1,4 +1,10 @@
-import { answered, api, docsOf, read, send } from '@pravahaone/shared'
+import {
+  requireFetchResult,
+  getApiRoute,
+  fetchDocuments,
+  fetchJson,
+  postJson,
+} from '@pravahaone/shared'
 
 import { DEFAULT_TAGS_SLUG, SUBSCRIBERS_SLUG } from '../slugs'
 
@@ -39,7 +45,7 @@ export const subscribe = async ({
   tags: readonly string[]
 }): Promise<{ ok: boolean; status: number }> => {
   const response = await fetch(
-    `${api()}/${SUBSCRIBERS_SLUG}/subscribe`,
+    `${getApiRoute()}/${SUBSCRIBERS_SLUG}/subscribe`,
     json(
       { email, locale, name: name || undefined, source, tags },
       captchaToken ? { 'x-captcha-response': captchaToken } : {},
@@ -60,15 +66,15 @@ export const confirmSubscription = async ({
   token: string
 }): Promise<boolean> => {
   const response = await fetch(
-    `${api()}/${SUBSCRIBERS_SLUG}/confirm-subscription`,
+    `${getApiRoute()}/${SUBSCRIBERS_SLUG}/confirm-subscription`,
     json({ locale, token }),
   )
   return response.ok
 }
 
 /**
- * Unsubscribe from one tag, or from everything, by the link's token. The
- * endpoint answers 200 for everything by design, so nothing is reported.
+ * Unsubscribes from one tag, or from every tag, by the link's token. The
+ * endpoint always answers `200`, so nothing is reported.
  */
 export const unsubscribe = async ({
   token,
@@ -78,26 +84,26 @@ export const unsubscribe = async ({
   tag?: null | string
 }): Promise<void> => {
   await fetch(
-    `${api()}/${SUBSCRIBERS_SLUG}/unsubscribe`,
+    `${getApiRoute()}/${SUBSCRIBERS_SLUG}/unsubscribe`,
     json({ token, tag: tag ?? undefined }),
   )
 }
 
 /**
- * The tags offered on the preference center: subscribable, by title, in
- * the page's language. `tags` is the collection subscriptions point at,
- * where the site renamed it (the module's `tags` option). Throws where
- * the server did not answer well, so a query keeps what it shows.
+ * Fetches the tags offered on the preference center: subscribable, by title,
+ * in the page's language. `tags` is the collection subscriptions point at,
+ * where the app renamed it (the plugin's `slugMap.tags` option). Throws where
+ * the server answers with an error, so a query keeps what it shows.
  */
-export const subscribableTags = ({
+export const fetchSubscribableTags = ({
   locale,
   tags = DEFAULT_TAGS_SLUG,
 }: {
   locale: string
   tags?: string
 }): Promise<SubscriptionTag[]> =>
-  answered(
-    docsOf<SubscriptionTag>(
+  requireFetchResult(
+    fetchDocuments<SubscriptionTag>(
       `/${tags}?${new URLSearchParams({
         depth: '0',
         limit: '0',
@@ -108,30 +114,31 @@ export const subscribableTags = ({
     ),
   )
 
-/** One tag of a signed-in member's consent record. */
+/** One tag of a signed-in member's subscriptions. */
 export type HeldSubscription = {
   status: 'pending' | 'subscribed' | 'unsubscribed'
   tag: number | string
 }
 
 /**
- * The signed-in member's consent record, each tag's id and status.
- * Throws where the server did not answer well, so a query keeps what it
+ * Fetches the signed-in member's subscriptions, each tag's id and status.
+ * Throws where the server answers with an error, so a query keeps what it
  * shows.
  */
-export const heldSubscriptions = async (): Promise<HeldSubscription[]> =>
+export const fetchHeldSubscriptions = async (): Promise<HeldSubscription[]> =>
   (
-    await answered(
-      read<{ subscriptions: HeldSubscription[] }>(
+    await requireFetchResult(
+      fetchJson<{ subscriptions: HeldSubscription[] }>(
         `/${SUBSCRIBERS_SLUG}/preferences`,
       ),
     )
   ).subscriptions
 
 /**
- * Save a signed-in member's selection: the tags to hold, by slug. A
- * tag newly chosen starts double opt-in like the public form; one the
- * do-not-mail list blocks comes back in `blockedTags`.
+ * Saves a signed-in member's choice: the tags to hold, by slug. A newly
+ * chosen tag starts a double opt-in like the public form; one that may not be
+ * added comes back in `blockedTags`, and one asked for again within the hour
+ * in `skippedTags`.
  */
 export const savePreferences = async ({
   locale,
@@ -141,11 +148,10 @@ export const savePreferences = async ({
   locale?: string
   tags: readonly string[]
 }): Promise<{ blockedTags: string[]; ok: boolean; skippedTags: string[] }> => {
-  const saved = await send<{ blockedTags?: string[]; skippedTags?: string[] }>(
-    `/${SUBSCRIBERS_SLUG}/preferences`,
-    'POST',
-    { locale, tags },
-  )
+  const saved = await postJson<{
+    blockedTags?: string[]
+    skippedTags?: string[]
+  }>(`/${SUBSCRIBERS_SLUG}/preferences`, 'POST', { locale, tags })
   return saved.ok
     ? {
         blockedTags: saved.result?.blockedTags ?? [],

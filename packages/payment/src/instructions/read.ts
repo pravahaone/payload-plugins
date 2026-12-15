@@ -6,9 +6,9 @@ import {
   type PaymentMethod,
   type PaymentPurpose,
 } from '../lib/payment-methods'
-import { paymentOptions } from '../options'
-import { textIn } from './text-in'
-import { offeredFor, wordPaymentInstruction } from './wording'
+import { getPaymentOptions } from '../options'
+import { getLocalizedText } from './get-localized-text'
+import { isOfferedFor, formatPaymentInstruction } from './wording'
 
 const isPurpose = (value: unknown): value is PaymentPurpose =>
   PAYMENT_PURPOSES.some((purpose) => purpose === value)
@@ -21,28 +21,28 @@ const isPurpose = (value: unknown): value is PaymentPurpose =>
  * language, are in the language the app falls back to. Empty when the app
  * lists none, which is how a page knows to say nothing.
  */
-export const paymentInstructionsFor = async (
+export const getPaymentInstructions = async (
   payload: Payload,
   locale: string,
   req?: PayloadRequest,
   purpose?: PaymentPurpose,
 ): Promise<PaymentInstruction[]> => {
-  const rows = paymentOptions(payload).waysToPay.filter((row) =>
-    offeredFor(row, purpose),
+  const rows = getPaymentOptions(payload).waysToPay.filter((row) =>
+    isOfferedFor(row, purpose),
   )
   if (rows.length === 0) return []
-  // A payee the site cannot read words the rows as they are.
+  // Where the `payee` function fails, the rows are worded as they are.
   const identity =
-    (await paymentOptions(payload)
+    (await getPaymentOptions(payload)
       .payee?.(payload, req)
       .catch(() => null)) ?? {}
   return rows.flatMap((row) => {
-    const worded = wordPaymentInstruction(
+    const worded = formatPaymentInstruction(
       {
         ...row,
-        name: textIn(row.name, locale, payload),
-        note: textIn(row.note, locale, payload),
-        where: textIn(row.where, locale, payload),
+        name: getLocalizedText(row.name, locale, payload),
+        note: getLocalizedText(row.note, locale, payload),
+        where: getLocalizedText(row.where, locale, payload),
       },
       locale,
       identity,
@@ -52,28 +52,29 @@ export const paymentInstructionsFor = async (
 }
 
 /**
- * The methods the organization takes for `purpose`, from the rows it
- * lists: what a member may say they paid by, whatever language they read.
+ * Returns the methods the organization takes for `purpose`, from the rows
+ * it lists: what a member may say they paid by, whatever language they read.
  * `req` is the caller's, kept for the callers that pass it.
  */
-export const methodsOfferedFor = (
+export const getOfferedMethods = (
   payload: Payload,
   purpose: PaymentPurpose,
   _req?: PayloadRequest,
 ): Promise<PaymentMethod[]> =>
   Promise.resolve([
     ...new Set(
-      paymentOptions(payload).waysToPay.flatMap((row) =>
-        row.method && offeredFor(row, purpose) ? [row.method] : [],
+      getPaymentOptions(payload).waysToPay.flatMap((row) =>
+        row.method && isOfferedFor(row, purpose) ? [row.method] : [],
       ),
     ),
   ])
 
 /**
- * `GET /api/payment-instructions?locale=&for=`: public: everything it
- * answers is what the organization publishes so that people can pay it.
- * The sentences are the plugin's and are made on the server; a bank
- * account's details are in them only while the site publishes them.
+ * The `GET /api/payment-instructions?locale=&for=` endpoint, which anyone
+ * may call: everything it answers is what the organization publishes so
+ * that people can pay it. The sentences are the plugin's and are made on the
+ * server; a bank account's details are in them only while `bankDetails` is
+ * `'published'`.
  */
 export const paymentInstructionsEndpoint: Endpoint = {
   handler: async (req) => {
@@ -91,7 +92,7 @@ export const paymentInstructionsEndpoint: Endpoint = {
     // answer: the published ways to pay, worded for the reader
     return Response.json(
       {
-        instructions: await paymentInstructionsFor(
+        instructions: await getPaymentInstructions(
           req.payload,
           locale,
           req,

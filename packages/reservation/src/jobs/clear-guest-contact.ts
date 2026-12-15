@@ -1,6 +1,6 @@
 import type { TaskConfig } from 'payload'
 
-import { reservationOptions } from '../options'
+import { getReservationOptions } from '../options'
 import { clearHostedGuestContact } from '../server/hosted-guests'
 
 /**
@@ -24,7 +24,7 @@ export const clearGuestContactTask: TaskConfig<{
   retries: 0,
   schedule: [{ cron: '0 10 4 * * *', queue: 'default' }],
   handler: async ({ req: { payload } }) => {
-    const days = reservationOptions(payload).retention.hostedGuestContactDays
+    const days = getReservationOptions(payload).retention.hostedGuestContactDays
     if (days === false) return { output: { cleared: 0 } }
     const endedBefore = new Date(Date.now() - days * 86_400_000)
     return {

@@ -1,9 +1,13 @@
 import { APIError, type Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
-import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  createRefusalError,
+  requireUser,
+} from '@pravahaone/shared/payload'
 
-import { passStepUp, stepUp } from '../../account/step-up'
+import { clearStepUpFailures, stepUp } from '../../account/step-up'
 import { listEmailRows } from '../../account/user-emails'
 
 /**
@@ -17,9 +21,9 @@ import { listEmailRows } from '../../account/user-emails'
  * It changes the sign-in identity, so it takes the step-up
  * `requestEmailChangeEndpoint` takes (`stepUp`): the password where the
  * account has one, else a recent sign-in. The outgoing primary gets its
- * revert link from `mirrorPrimaryEmail`, as an email change's does.
+ * revert link from `syncPrimaryEmail`, as an email change's does.
  *
- * One write of `users.email`, from which `mirrorPrimaryEmail` moves the
+ * One write of `users.email`, from which `syncPrimaryEmail` moves the
  * `isPrimary` flags in the same update, so the pair can never disagree.
  * Idempotent (the early return below), so a retry is harmless.
  */
@@ -44,7 +48,7 @@ export const promoteEmailEndpoint: Endpoint = {
     }
 
     await stepUp(req, { password })
-    await passStepUp(payload, user.id)
+    await clearStepUpFailures(payload, user.id)
 
     const rows = await listEmailRows({ payload, req, userId: user.id })
     const row = rows.find((candidate) => candidate.address === address)
@@ -53,7 +57,7 @@ export const promoteEmailEndpoint: Endpoint = {
       // Either not on file at all, or on file for someone else. Both look
       // identical from here, and this endpoint must not confirm which to a
       // caller probing addresses that are not theirs.
-      throw refuse(
+      throw createRefusalError(
         404,
         'profile.refusals.notYourEmail',
         'That address is not on your account.',
@@ -66,7 +70,7 @@ export const promoteEmailEndpoint: Endpoint = {
       return Response.json({ ok: true, alreadyPrimary: true })
     }
 
-    // The rows are left to `mirrorPrimaryEmail`: it sees the old primary
+    // The rows are left to `syncPrimaryEmail`: it sees the old primary
     // demoted only when this write does not move the flags itself.
     await payload.update({
       collection: 'users',

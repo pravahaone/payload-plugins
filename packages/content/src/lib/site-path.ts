@@ -9,5 +9,5 @@ const FILE_ROUTE =
  * site itself (and refusing a private address). A bucket's or a CDN's URL
  * is left whole.
  */
-export const sitePathOf = (url: string): string =>
+export const getSitePath = (url: string): string =>
   FILE_ROUTE.exec(url)?.[1] ?? url

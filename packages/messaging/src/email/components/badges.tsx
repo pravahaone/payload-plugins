@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import { Img, Link, Section } from 'react-email'
 
-import { ALT_IN_TEXT } from '../render'
+import { ALT_IN_TEXT } from '../render-email'
 
 /**
  * A row of linked badges set side by side and centered (a store's or a

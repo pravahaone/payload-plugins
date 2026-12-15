@@ -4,51 +4,51 @@
  *
  * @packageDocumentation
  */
-export { STAY_PURPOSES } from './purposes'
-export { partyFits } from './capacity'
-export { namesOnFile } from './names'
+export { STAY_PURPOSES } from './stay-purposes'
+export { canSeatParty } from './capacity'
+export { hasNamesOnFile } from './names'
 export type { GuestSuggestion } from './guest-suggestions'
 export {
-  calendarPath,
+  buildCalendarPath,
   CHECK_IN_SEGMENT,
-  checkInPath,
-  eventCalendarPath,
-  eventCheckInPath,
-  eventPath,
+  buildCheckInPath,
+  buildEventCalendarPath,
+  buildEventCheckInPath,
+  buildEventPath,
   EVENTS_SEGMENT,
   STAY_CHECK_IN_SEGMENT,
-  houseDayPath,
-  stayCheckInPath,
-  houseStayPath,
+  buildHouseDayPath,
+  buildStayCheckInPath,
+  buildHouseStayPath,
   RESERVATION_PATHS,
   RESERVATIONS_PATH,
   REGISTRATIONS_PATH,
-  scanPath,
+  buildScanPath,
   STAYS_SEGMENT,
   TICKET_CANCEL_PARAM,
   TICKET_LINK_PARAM,
-  ticketLinkPath,
-  ticketPath,
-  walletBadgePath,
+  buildTicketLinkPath,
+  buildTicketPath,
+  buildWalletBadgePath,
   type Wallet,
 } from './routes'
-export { ticketCodeFromScan } from './ticket'
+export { parseScannedTicketCode } from './ticket'
 export { APPLE_WWDR_G4 } from '../server/wallet/wwdr'
 export {
   CANCELLABLE_STATUSES,
   SEAT_HOLDING_STATUSES,
   type RegistrationStatus,
 } from './registration-status'
-export { withinSelfServiceWindow } from './window'
+export { isWithinSelfServiceWindow } from './is-within-self-service-window'
 export {
-  awaitsVouch,
-  nightsBetween,
+  isAwaitingVouch,
+  countNights,
   PricingError,
-  quote,
+  quoteBooking,
   type Pricing,
   type PricingProblem,
 } from './pricing'
-export { icsCalendar, icsEvent } from './ics'
+export { buildIcsCalendar, buildIcsEvent } from './ics'
 export type {
   CheckInContact,
   CheckInEvent,
@@ -57,7 +57,7 @@ export type {
   CheckInSession,
 } from './check-in'
 export type { HouseDay, HouseStay, HouseStayRow } from './stay-check-in'
-export { eventNights } from './event-nights'
-export { eventPlace } from './event-place'
-export { eventJsonLd } from './json-ld'
-export { paymentTimingOf } from './payment-timing'
+export { getEventNights } from './get-event-nights'
+export { getEventVenue } from './get-event-venue'
+export { buildEventJsonLd } from './json-ld'
+export { getPaymentTiming } from './payment-timing'

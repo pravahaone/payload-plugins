@@ -2,19 +2,23 @@ import type { PayloadRequest } from 'payload'
 
 import { withTransaction } from '@pravahaone/shared/payload'
 
-import { hardSuppressionOf } from '../lib/suppress'
+import { getHardSuppression } from '../lib/suppress'
 import {
-  confirmationExpiry,
+  getConfirmationExpiry,
   createToken,
   hashToken,
-  withinResubscribeCooldown,
+  isInResubscribeCooldown,
 } from '../lib/tokens'
-import { subscriptionOptions } from '../options'
+import { getSubscriptionOptions } from '../options'
 import { SUBSCRIBERS_SLUG } from '../slugs'
 import type { Subscriber } from '../types'
-import { findAccounts, mailLocale, stopsMail } from './accounts'
+import {
+  getSubscriberAccounts,
+  resolveMailLocale,
+  isMailStopped,
+} from './accounts'
 import { flattenTag, sendConfirmationRequest } from './confirmation-request'
-import { subscribableTags } from './fields'
+import { getSubscribableTags } from './consent-fields'
 
 /** What the subscribe form asked, as the endpoint cleaned it. */
 export type SubscribeRequest = {
@@ -39,14 +43,14 @@ export const subscribeAddress = async (
 ): Promise<void> => {
   const { payload } = req
   await withTransaction(req, async () => {
-    const tags = await subscribableTags({ payload, req, slugs: tagSlugs })
+    const tags = await getSubscribableTags({ payload, req, slugs: tagSlugs })
 
     if (tags.length === 0) return
 
     // A hard suppression is not overridden by a form submission. A plain
     // `unsubscribed` is: someone opting in again has changed their mind
     // and is entitled to.
-    if (await hardSuppressionOf({ email, payload, req })) return
+    if (await getHardSuppression({ email, payload, req })) return
 
     const existing = await payload.findOne({
       collection: SUBSCRIBERS_SLUG,
@@ -59,25 +63,30 @@ export const subscribeAddress = async (
     const now = new Date().toISOString()
     // The plugin's type, so an app with no generated types gets its fallback.
     const subscriber = existing as null | Subscriber
-    const accounts = await findAccounts(payload, [subscriber ?? { email }], req)
+    const accounts = await getSubscriberAccounts(
+      payload,
+      [subscriber ?? { email }],
+      req,
+    )
     const confirmationToken = createToken()
 
     // An address whose account is restricted or memorialized is not
     // subscribed by a form; lifting either is a staff act. Same 200, or
     // the answer would tell who is a child.
-    if (accounts.some(stopsMail)) return
+    if (accounts.some(isMailStopped)) return
 
     // Within the cooldown of the latest request: same 200, no write, no
     // mail. Read from the existing rows, so a first request always passes.
-    if (withinResubscribeCooldown(subscriber?.subscriptions)) return
+    if (isInResubscribeCooldown(subscriber?.subscriptions)) return
 
     // What the person was shown: the privacy notice's version and the
     // page's language, kept with each row this request opens.
     const shown = {
       locale,
       noticeVersion:
-        (await subscriptionOptions(payload).currentNoticeVersion?.(payload)) ??
-        null,
+        (await getSubscriptionOptions(payload).currentNoticeVersion?.(
+          payload,
+        )) ?? null,
     }
 
     // Merge, never replace: someone subscribing to a second tag must
@@ -112,7 +121,7 @@ export const subscribeAddress = async (
     }
 
     const tokens = {
-      confirmationExpiresAt: confirmationExpiry(),
+      confirmationExpiresAt: getConfirmationExpiry(),
       confirmationTokenHash: hashToken(confirmationToken),
     }
     if (subscriber) {
@@ -150,7 +159,7 @@ export const subscribeAddress = async (
       email,
       // An account's own language, as its other mail: a link in another
       // loses its token when the page moves to theirs. Else the page's.
-      locale: mailLocale(
+      locale: resolveMailLocale(
         payload,
         ...accounts.map((account) => account.preferredLocale),
         locale,

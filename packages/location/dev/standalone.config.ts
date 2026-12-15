@@ -54,7 +54,7 @@ export default buildConfig({
         encryptionKeys: ['pravaha-dev-only-field-encryption-key-0001'],
       },
       access: {
-        updateTimeZones: signedIn,
+        updateTimezones: signedIn,
         manageActivities: signedIn,
         manageLegalEntities: signedIn,
         manageLocations: signedIn,
@@ -70,7 +70,7 @@ export default buildConfig({
           ],
         }),
       },
-      slugs: { media: 'pictures' },
+      slugMap: { media: 'pictures' },
     }),
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-location-standalone',

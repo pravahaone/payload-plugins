@@ -5,10 +5,10 @@ import {
   sendReservationApproverEmails,
 } from '../email/notifications'
 import { sendStayEmail } from '../email/stay'
-import { reservationOptions } from '../options'
+import { getReservationOptions } from '../options'
 import { LOCATIONS_SLUG, RESERVATIONS_SLUG } from '../slugs'
 import type { Location, Reservation } from '../types'
-import { placeZone } from './time-zone'
+import { getLocationTimezone } from './time-zone'
 
 /**
  * Returns who answers for stays at a location: whom the app's `notify.stays`
@@ -22,7 +22,7 @@ const stayApprovers = async (
 ): Promise<{
   approvers: { email: string }[]
   locationName: string
-  timeZone: string
+  timezone: string
 }> => {
   const location = (await payload
     .findByID({
@@ -32,7 +32,7 @@ const stayApprovers = async (
       overrideAccess: true,
     })
     .catch(() => null)) as Location | null
-  const emails = await reservationOptions(payload).notify.stays({
+  const emails = await getReservationOptions(payload).notify.stays({
     location: locationId,
     payload,
   })
@@ -41,18 +41,17 @@ const stayApprovers = async (
       email,
     })),
     locationName: location?.name ?? 'the requested location',
-    timeZone: placeZone(payload, location),
+    timezone: getLocationTimezone(payload, location),
   }
 }
 
 /**
- * What every new stay request sends, whether asked for on its own or
- * booked with an event: its guest acknowledged in their language, and
- * every coordinator of the location and whoever may confirm a stay
- * anywhere asked to review, each with a link to the admin. A mail failure
- * is logged and never undoes the request, which already exists.
+ * Sends the emails of every new stay request, whether made on its own or booked
+ * with an event: an acknowledgment to its guest in their language, and a review
+ * request with a link to the admin panel to whom `notify.stays` returns for the
+ * location. A failed email is logged and never undoes the request.
  */
-export const notifyStayRequested = async ({
+export const sendStayRequestedEmails = async ({
   guest,
   locationId,
   payload,
@@ -67,20 +66,20 @@ export const notifyStayRequested = async ({
   locationId: number | string
   payload: Payload
   /**
-   * The request the stay was made in. A stay booked with a registration
-   * is not committed yet when it is announced, and is read in that
-   * request's transaction or not at all; the messages wait for its commit.
+   * The request the stay was made in. A stay booked with a registration is
+   * not committed yet when it is announced, so it is read in that request's
+   * transaction; the emails wait for its commit.
    */
   req?: PayloadRequest
   reservation: Pick<Reservation, 'endTime' | 'id' | 'startTime'>
 }): Promise<void> => {
   try {
-    const { approvers, locationName, timeZone } = await stayApprovers(
+    const { approvers, locationName, timezone } = await stayApprovers(
       payload,
       locationId,
     )
     const guestName = guest.name || guest.email || 'a member'
-    // The plugin derives a missing end from the stay type's duration.
+    // `payload-reserve` sets a missing end from the stay type's duration.
     const endTime = reservation.endTime ?? reservation.startTime
 
     const stay = (await payload
@@ -106,7 +105,7 @@ export const notifyStayRequested = async ({
         id: reservation.id,
         startTime: reservation.startTime,
       },
-      timeZone,
+      timezone,
     })
   } catch (error) {
     payload.logger.error({
@@ -123,7 +122,7 @@ export const notifyStayRequested = async ({
  * stands without one, and they find the bed. A failed email is logged and
  * changes nothing.
  */
-export const notifyBedNeeded = async ({
+export const sendBedNeededNotice = async ({
   eventTitle,
   guestName,
   locationId,

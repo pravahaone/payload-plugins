@@ -4,7 +4,7 @@ import type { UIFieldServerProps } from 'payload'
 import { hasAnyPermission } from '../access'
 import { NewsletterStatus } from '../client/newsletter-status'
 import { ResumeIssue } from '../client/resume-issue'
-import { postalAddressLines } from '../lib/postal-address'
+import { getPostalAddressLines } from '../lib/postal-address'
 
 /**
  * The newsletter panel on a listed document: its issues, and how many a
@@ -30,7 +30,7 @@ export const ResumeIssueField = ({ req }: UIFieldServerProps) =>
  * A warning above an issue when the mail it sends carries no postal address.
  */
 export const PostalAddressWarning = async ({ req }: UIFieldServerProps) =>
-  (await postalAddressLines(req.payload, req)).length > 0 ? null : (
+  (await getPostalAddressLines(req.payload, req)).length > 0 ? null : (
     <Banner type="warning">
       {req.t('subscription:issues.noPostalAddress' as never)}
     </Banner>

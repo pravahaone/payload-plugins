@@ -10,7 +10,7 @@ import {
   type UploadDocument,
 } from '@pravahaone/payload-messaging/email'
 
-import { sayingOf } from '../lib/saying'
+import { getSaying } from '../lib/saying'
 
 /** The banner's edge color, by the meaning the editor chose. */
 const BANNER_EDGE: Record<string, string> = {
@@ -102,7 +102,7 @@ const smallPrint = ({ theme }: BlockContext) => ({
 const quote: BlockRenderer = (fields, context) => {
   const record = fields.quote as { _status?: unknown } | null | undefined
   if (typeof record === 'object' && record?._status === 'draft') return null
-  const saying = sayingOf(fields as Parameters<typeof sayingOf>[0])
+  const saying = getSaying(fields as Parameters<typeof getSaying>[0])
   if (!saying) return null
   const { theme } = context
   const credit = [

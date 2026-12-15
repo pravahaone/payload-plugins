@@ -9,7 +9,7 @@ import {
 } from 'vitest'
 
 import {
-  confirmationExpiry,
+  getConfirmationExpiry,
   createToken,
   hashToken,
 } from '@pravahaone/shared/payload'
@@ -19,7 +19,7 @@ import { MergeAbortedError, mergeUsers } from '../src/account/merge-users'
 import { confirmMergeRequestEndpoint } from '../src/collections/user-merge-requests/confirm-endpoint'
 import { executeMergeEndpoint } from '../src/collections/user-merge-requests/execute-endpoint'
 import { requestMergeEndpoint } from '../src/users/endpoints/request-merge'
-import { answerOf } from './answer'
+import { getAnswer } from './answer'
 import { payloadWith, testPermissions, type TestUser } from './options'
 
 /** Payload as the plugin leaves it, the site's permissions read off the person asked about. */
@@ -54,14 +54,14 @@ vi.mock('../src/account/merge-users', () => {
 // here is the endpoint's own behavior inside it.
 vi.mock('@pravahaone/shared/payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pravahaone/shared/payload')>()),
-  confirmationExpiry: vi.fn(),
+  getConfirmationExpiry: vi.fn(),
   createToken: vi.fn(),
   lockRow: async () => undefined,
   withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
 }))
 
 const mockedIssueMergeToken = createToken as unknown as Mock
-const mockedMergeTokenExpiry = confirmationExpiry as unknown as Mock
+const mockedMergeTokenExpiry = getConfirmationExpiry as unknown as Mock
 const mockedSendMergeConfirmationEmail =
   sendMergeConfirmationEmail as unknown as Mock
 const mockedMergeUsers = mergeUsers as unknown as Mock
@@ -145,7 +145,7 @@ const makeRequestReq = ({
 }
 
 const callRequest = (req: unknown) =>
-  answerOf(requestMergeEndpoint.handler(req as never))
+  getAnswer(requestMergeEndpoint.handler(req as never))
 
 describe('requestMergeEndpoint: refusals', () => {
   it('refuses a non-staff caller, and touches nothing', async () => {
@@ -397,7 +397,7 @@ const makeConfirmReq = ({
 }
 
 const callConfirm = (req: unknown) =>
-  answerOf(confirmMergeRequestEndpoint.handler(req as never))
+  getAnswer(confirmMergeRequestEndpoint.handler(req as never))
 
 describe('confirmMergeRequestEndpoint: refusals', () => {
   it('rejects when there is no id in the route', async () => {
@@ -600,7 +600,7 @@ const makeExecuteReq = ({
 }
 
 const callExecute = (req: unknown) =>
-  answerOf(executeMergeEndpoint.handler(req as never))
+  getAnswer(executeMergeEndpoint.handler(req as never))
 
 const validExecuteBody = {
   confirmLoserEmail: 'loser@example.com',

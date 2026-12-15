@@ -1,6 +1,10 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  createRefusalError,
+  requireUser,
+} from '@pravahaone/shared/payload'
 
 import {
   listPhoneRows,
@@ -10,11 +14,11 @@ import {
 import { stepUp } from '../../account/step-up'
 
 /**
- * `POST /api/users/promote-phone` `{ number }`: makes one of the caller's
- * own verified numbers the primary, and `mirrorPrimaryPhone` moves
- * `users.phoneNumber` in the same write. Only a verified number can be
- * primary; this refuses any other by name before validation
- * would, and gives the account page one verb with a journal entry.
+ * The `POST /api/users/promote-phone` endpoint, which makes one of the caller's
+ * own verified numbers (`{ number }`) the primary, and `syncPrimaryPhone` moves
+ * `users.phoneNumber` in the same write. Only a verified number can be primary;
+ * this refuses any other by name before validation would, and gives the account
+ * page one verb with a journal entry.
  */
 export const promotePhoneEndpoint: Endpoint = {
   method: 'post',
@@ -31,7 +35,7 @@ export const promotePhoneEndpoint: Endpoint = {
         : undefined
 
     if (!number) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.invalidPhone',
         'That is not a valid phone number.',
@@ -42,7 +46,7 @@ export const promotePhoneEndpoint: Endpoint = {
     const row = rows.find((candidate) => candidate.number === number)
 
     if (!row) {
-      throw refuse(
+      throw createRefusalError(
         404,
         'profile.refusals.notYourNumber',
         'That number is not on your account.',
@@ -50,7 +54,7 @@ export const promotePhoneEndpoint: Endpoint = {
     }
 
     if (!row.verified) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.verifyBeforePrimary',
         'Verify that number before making it primary.',

@@ -1,24 +1,28 @@
 import type { Payload, TaskConfig } from 'payload'
 
-import { bylineNames, formatByline } from '@pravahaone/payload-content/lib'
-import { idOf } from '@pravahaone/shared'
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { getBylineNames, formatByline } from '@pravahaone/payload-content/lib'
+import { getId } from '@pravahaone/shared'
+import { buildPublishedWhere } from '@pravahaone/shared/payload'
 
 import {
   buildEpub,
-  chapterFile,
+  getChapterFileName,
   type EpubChapter,
   type EpubImage,
-} from '../epub/build'
-import { richTextToXhtml, type EmbeddedImage } from '../epub/html'
+} from '../epub/build-epub'
+import { richTextToXhtml, type EmbeddedImage } from '../epub/rich-text-to-xhtml'
 import { extractHeadings } from '../lib/headings'
 import {
-  entryNumbers,
-  entryTree,
+  getEntryNumbers,
+  buildEntryTree,
   flattenTree,
   type EntryNode,
 } from '../lib/tree'
-import { epubLocalesOf, numberedKind, publicationOptions } from '../options'
+import {
+  getEpubLocales,
+  isKindNumbered,
+  getPublicationOptions,
+} from '../options'
 import { ENTRIES_SLUG, FILES_SLUG, PUBLICATIONS_SLUG } from '../slugs'
 import type { Publication, PublicationEntry, PublicationFile } from '../types'
 
@@ -119,7 +123,7 @@ const stripMissingImages = (body: string, present: Set<string>): string =>
     (match, href: string) => (present.has(href) ? match : ''),
   )
 
-const chaptersOf = (
+const buildChapters = (
   nodes: readonly EntryNode[],
   depth: number,
   images: Images,
@@ -143,7 +147,7 @@ const chaptersOf = (
         .filter(Boolean)
         .join(' '),
     },
-    ...chaptersOf(node.children, depth + 1, images, locale, href, numbers),
+    ...buildChapters(node.children, depth + 1, images, locale, href, numbers),
   ])
 
 /**
@@ -198,7 +202,7 @@ export const generateEpubTask: TaskConfig<{
     // Nothing for a draft, a digitized publication, or a kind and locale the
     // `epub` option leaves out: the option may have changed since the job
     // was queued.
-    if (!epubLocalesOf(payload, publication).includes(locale)) {
+    if (!getEpubLocales(payload, publication).includes(locale)) {
       return {
         output: { fileId: null, reason: 'not generated for this publication' },
       }
@@ -215,7 +219,7 @@ export const generateEpubTask: TaskConfig<{
             { publication: { equals: publicationId } },
             // In this language or in the default one: an entry nobody has
             // translated yet is in the book in the default language.
-            publishedWhere(payload, ENTRIES_SLUG, locale),
+            buildPublishedWhere(payload, ENTRIES_SLUG, locale),
           ],
         },
         depth: 1,
@@ -245,24 +249,26 @@ export const generateEpubTask: TaskConfig<{
     const images = new Images(payload)
     const cover = isMedia(publication.cover) ? publication.cover : undefined
     const coverBytes = cover ? await fetchImage(payload, cover) : undefined
-    const tree = entryTree(entries)
+    const tree = buildEntryTree(entries)
     // A link to an entry of the book goes to its chapter's file.
     const chapterFiles = new Map(
       flattenTree(tree).map(({ entry }, index) => [
         String(entry.id),
-        chapterFile(index),
+        getChapterFileName(index),
       ]),
     )
-    const chapters = chaptersOf(
+    const chapters = buildChapters(
       tree,
       0,
       images,
       locale,
       (doc) =>
         doc.relationTo === ENTRIES_SLUG
-          ? chapterFiles.get(String(idOf(doc.value as never)))
+          ? chapterFiles.get(String(getId(doc.value as never)))
           : undefined,
-      numberedKind(payload, publication.kind) ? entryNumbers(tree) : new Map(),
+      isKindNumbered(payload, publication.kind)
+        ? getEntryNumbers(tree)
+        : new Map(),
     )
     const present = await images.settle()
     for (const chapter of chapters)
@@ -270,7 +276,7 @@ export const generateEpubTask: TaskConfig<{
 
     const bytes = buildEpub({
       // The creators are the publication's byline, never its editors' accounts.
-      authors: bylineNames(publication),
+      authors: getBylineNames(publication),
       chapters,
       cover:
         cover && coverBytes
@@ -283,7 +289,7 @@ export const generateEpubTask: TaskConfig<{
       description: publication.meta?.description ?? undefined,
       // Built from the app's URL and the publication's id, so a change of
       // slug keeps it.
-      identifier: `${new URL(publicationOptions(payload).basePath, payload.config.serverURL || 'http://localhost').toString()}/${String(publication.id)}/${locale}`,
+      identifier: `${new URL(getPublicationOptions(payload).basePath, payload.config.serverURL || 'http://localhost').toString()}/${String(publication.id)}/${locale}`,
       images: images.files,
       language: locale,
       modified: new Date(),

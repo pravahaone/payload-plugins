@@ -1,20 +1,24 @@
 import type { Endpoint } from 'payload'
 
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
+import {
+  readJsonBody,
+  createRefusalError,
+  requireUser,
+} from '@pravahaone/shared/payload'
 
 import {
   clearAccountDeletionRequest,
   issueAccountDeletionToken,
   sendAccountDeletionConfirmationEmail,
 } from '../../account/account-deletion'
-import { undoLinkLive } from '../../account/email-change-revert'
-import { shown } from '../../account/refusals'
+import { isRevertLinkLive } from '../../account/email-change-revert'
+import { makeErrorPublic } from '../../account/refusals'
 import {
   checkSecondStepCode,
-  passStepUp,
+  clearStepUpFailures,
   stepUp,
-  tooManyTries,
+  createTooManyTriesError,
 } from '../../account/step-up'
 import { listEmailRows } from '../../account/user-emails'
 
@@ -40,8 +44,10 @@ export const requestAccountDeletionEndpoint: Endpoint = {
     const password = typeof body.password === 'string' ? body.password : ''
 
     // Closing would end the undo link the old address holds.
-    if (undoLinkLive(await listEmailRows({ payload, req, userId: user.id }))) {
-      throw refuse(
+    if (
+      isRevertLinkLive(await listEmailRows({ payload, req, userId: user.id }))
+    ) {
+      throw createRefusalError(
         409,
         'profile.refusals.undoLinkHoldsClosing',
         'A link to undo a recent email address change is still live. The account can be closed once it expires.',
@@ -62,26 +68,26 @@ export const requestAccountDeletionEndpoint: Endpoint = {
         headers: req.headers,
       })
       if (codeRefused === 'codeNeeded') {
-        throw refuse(
+        throw createRefusalError(
           400,
           'profile.refusals.secondFactorNeeded',
           'Enter a code from your second-factor method to confirm this.',
         )
       }
-      if (codeRefused === 'locked') throw tooManyTries()
+      if (codeRefused === 'locked') throw createTooManyTriesError()
       if (codeRefused) {
-        throw refuse(
+        throw createRefusalError(
           400,
           'profile.refusals.codeRejected',
           'That code was not accepted.',
         )
       }
     }
-    await passStepUp(payload, user.id)
+    await clearStepUpFailures(payload, user.id)
 
     if (typeof user.email !== 'string' || !user.email) {
-      throw shown(
-        refuse(
+      throw makeErrorPublic(
+        createRefusalError(
           500,
           'profile.refusals.confirmationNotSent',
           'Could not send a confirmation email.',
@@ -112,7 +118,7 @@ export const requestAccountDeletionEndpoint: Endpoint = {
       // with it, the sink wrote the email to disk first, so a developer can
       // still use the link. Best-effort: if the clear fails, the caller sees
       // the real error below, and a later request sets a new token.
-      if (!messagingOptions(payload).mail.sink) {
+      if (!getMessagingOptions(payload).mail.sink) {
         try {
           await clearAccountDeletionRequest({ payload, req, userId: user.id })
         } catch (clearError) {
@@ -123,8 +129,8 @@ export const requestAccountDeletionEndpoint: Endpoint = {
         }
       }
 
-      throw shown(
-        refuse(
+      throw makeErrorPublic(
+        createRefusalError(
           500,
           'profile.refusals.confirmationNotSent',
           'Could not send a confirmation email. Try again.',

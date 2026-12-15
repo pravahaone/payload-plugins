@@ -1,13 +1,13 @@
 import type { CollectionSlug, Field } from 'payload'
 
-import { readsBookingInternals } from '../access/predicates'
+import { canReadBookingInternals } from '../access/predicates'
 import { tr } from '../translations/labels'
 
 /**
- * When a stay's guest came and left, and who said so: stamped by the house
- * desk, and on departure by whichever door closes
- * the stay (`stampCheckOut`). Read-only everywhere: a stamp is the desk's
- * record, never typed in. Who stamped is staff's to read.
+ * The `checkedInAt`, `checkedInBy`, `checkedOutAt` and `checkedOutBy` fields:
+ * when a stay's guest arrived and left, and who recorded it. Set by the house's
+ * check-in desk, and on departure by whatever completes the stay
+ * (`setCheckOut`); read-only everywhere. Only staff read who recorded it.
  */
 export const stayCheckInStampFields = (users: CollectionSlug): Field[] =>
   (['checkedIn', 'checkedOut'] as const).flatMap((stamp): Field[] => [
@@ -29,7 +29,7 @@ export const stayCheckInStampFields = (users: CollectionSlug): Field[] =>
       relationTo: users,
       access: {
         create: () => false,
-        read: readsBookingInternals,
+        read: canReadBookingInternals,
         update: () => false,
       },
       admin: {

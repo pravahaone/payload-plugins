@@ -5,7 +5,7 @@ import {
   parseBirthdate,
   validateBirthdateParts,
 } from '../src/lib'
-import { ageStatus } from '../src/lib/birthdate'
+import { getAgeStatus } from '../src/lib/birthdate'
 
 // Birthdate arithmetic is the kind of code that is obviously right and wrong at
 // every boundary. Everything here takes an injected `now`/`today` precisely so
@@ -100,25 +100,27 @@ describe('validateBirthdateParts: the combination, not the parts', () => {
   })
 })
 
-describe('ageStatus: three-state, never a boolean', () => {
+describe('getAgeStatus: three-state, never a boolean', () => {
   const now = utc('2026-08-27')
 
   it('answers `unknown` with no year, however much else is known', () => {
     // Where a boolean goes wrong either way: `false` locks out adults who
     // declined a year; `true` admits children.
-    expect(ageStatus({ birthDay: 15, birthMonth: 3 }, 18, now)).toBe('unknown')
-    expect(ageStatus({}, 18, now)).toBe('unknown')
+    expect(getAgeStatus({ birthDay: 15, birthMonth: 3 }, 18, now)).toBe(
+      'unknown',
+    )
+    expect(getAgeStatus({}, 18, now)).toBe('unknown')
   })
 
   it('counts the threshold birthday itself as reaching it', () => {
     // You are 18 on your eighteenth birthday, not the day after.
     expect(
-      ageStatus({ birthDay: 27, birthMonth: 8, birthYear: 2008 }, 18, now),
+      getAgeStatus({ birthDay: 27, birthMonth: 8, birthYear: 2008 }, 18, now),
     ).toBe('adult')
 
     // One day later: still a minor.
     expect(
-      ageStatus({ birthDay: 28, birthMonth: 8, birthYear: 2008 }, 18, now),
+      getAgeStatus({ birthDay: 28, birthMonth: 8, birthYear: 2008 }, 18, now),
     ).toBe('minor')
   })
 
@@ -126,9 +128,9 @@ describe('ageStatus: three-state, never a boolean', () => {
     // 6 PM on 26 August in Chicago is already the 27th in UTC.
     const eveningBefore = new Date('2026-08-27T00:00:00.000Z')
     const born = { birthDay: 27, birthMonth: 8, birthYear: 2008 }
-    expect(ageStatus(born, 18, eveningBefore)).toBe('minor')
+    expect(getAgeStatus(born, 18, eveningBefore)).toBe('minor')
     // Noon UTC is the 27th in every zone from UTC-12 to UTC+11.
-    expect(ageStatus(born, 18, new Date('2026-08-27T12:00:00.000Z'))).toBe(
+    expect(getAgeStatus(born, 18, new Date('2026-08-27T12:00:00.000Z'))).toBe(
       'adult',
     )
   })
@@ -137,8 +139,8 @@ describe('ageStatus: three-state, never a boolean', () => {
     // Treated as born on 31 December, so someone whose threshold birthday
     // falls later this year reads as `minor` until the year carries them over.
     // Rounding the other way would admit children for up to twelve months.
-    expect(ageStatus({ birthYear: 2008 }, 18, now)).toBe('minor')
-    expect(ageStatus({ birthYear: 2007 }, 18, now)).toBe('adult')
+    expect(getAgeStatus({ birthYear: 2008 }, 18, now)).toBe('minor')
+    expect(getAgeStatus({ birthYear: 2007 }, 18, now)).toBe('adult')
   })
 
   it('survives a numeric-string year instead of concatenating it', () => {
@@ -150,12 +152,12 @@ describe('ageStatus: three-state, never a boolean', () => {
       birthDay: '27',
       birthMonth: '8',
       birthYear: '2008',
-    } as unknown as Parameters<typeof ageStatus>[0]
+    } as unknown as Parameters<typeof getAgeStatus>[0]
 
-    expect(ageStatus(stringy, 18, now)).toBe('adult')
+    expect(getAgeStatus(stringy, 18, now)).toBe('adult')
     expect(
-      ageStatus(
-        { birthYear: '2008' } as unknown as Parameters<typeof ageStatus>[0],
+      getAgeStatus(
+        { birthYear: '2008' } as unknown as Parameters<typeof getAgeStatus>[0],
         18,
         now,
       ),
@@ -165,9 +167,9 @@ describe('ageStatus: three-state, never a boolean', () => {
   it('treats an unparseable year as unknown, never as minor', () => {
     // The safe direction: garbage in must not withdraw somebody's consent.
     expect(
-      ageStatus(
+      getAgeStatus(
         { birthYear: 'not a year' } as unknown as Parameters<
-          typeof ageStatus
+          typeof getAgeStatus
         >[0],
         18,
         now,
@@ -180,48 +182,52 @@ describe('ageStatus: three-state, never a boolean', () => {
     // is treated as born 31 March, not 31 December, nine months sooner.
     const marchBorn = { birthMonth: 3, birthYear: 2008 }
 
-    expect(ageStatus(marchBorn, 18, utc('2026-03-15'))).toBe('minor')
-    expect(ageStatus(marchBorn, 18, utc('2026-04-01'))).toBe('adult')
+    expect(getAgeStatus(marchBorn, 18, utc('2026-03-15'))).toBe('minor')
+    expect(getAgeStatus(marchBorn, 18, utc('2026-04-01'))).toBe('adult')
 
     // Year alone keeps the 31 December assumption.
-    expect(ageStatus({ birthYear: 2008 }, 18, utc('2026-04-01'))).toBe('minor')
-    expect(ageStatus({ birthYear: 2008 }, 18, utc('2027-01-01'))).toBe('adult')
+    expect(getAgeStatus({ birthYear: 2008 }, 18, utc('2026-04-01'))).toBe(
+      'minor',
+    )
+    expect(getAgeStatus({ birthYear: 2008 }, 18, utc('2027-01-01'))).toBe(
+      'adult',
+    )
   })
 
   it('gets February right, where a flat 31 would not', () => {
     // A flat "day 31" puts a February birthday on a date that does not exist,
     // and `Date.UTC` rolls it into March, delaying adulthood by days.
     expect(
-      ageStatus({ birthMonth: 2, birthYear: 2008 }, 18, utc('2026-02-28')),
+      getAgeStatus({ birthMonth: 2, birthYear: 2008 }, 18, utc('2026-02-28')),
     ).toBe('minor')
     expect(
-      ageStatus({ birthMonth: 2, birthYear: 2008 }, 18, utc('2026-03-01')),
+      getAgeStatus({ birthMonth: 2, birthYear: 2008 }, 18, utc('2026-03-01')),
     ).toBe('adult')
 
     // 2009 is a common year, so the 28th is the last day and the threshold
     // birthday falls on it.
     expect(
-      ageStatus({ birthMonth: 2, birthYear: 2009 }, 18, utc('2027-02-28')),
+      getAgeStatus({ birthMonth: 2, birthYear: 2009 }, 18, utc('2027-02-28')),
     ).toBe('adult')
   })
 
   it('honors a threshold other than 18', () => {
-    expect(ageStatus({ birthYear: 2011 }, 13, now)).toBe('adult')
-    expect(ageStatus({ birthYear: 2014 }, 13, now)).toBe('minor')
+    expect(getAgeStatus({ birthYear: 2011 }, 13, now)).toBe('adult')
+    expect(getAgeStatus({ birthYear: 2014 }, 13, now)).toBe('minor')
   })
 
   it('treats a threshold of 0 as "nobody is a minor"', () => {
     // Without the short-circuit, the 31 December assumption puts a year-only
     // birthdate's threshold later this year and answers `minor`, "not yet zero
     // years old", restricting every account where restrictions are off.
-    expect(ageStatus({ birthYear: 2026 }, 0, now)).toBe('adult')
+    expect(getAgeStatus({ birthYear: 2026 }, 0, now)).toBe('adult')
     expect(
-      ageStatus({ birthDay: 1, birthMonth: 1, birthYear: 2026 }, 0, now),
+      getAgeStatus({ birthDay: 1, birthMonth: 1, birthYear: 2026 }, 0, now),
     ).toBe('adult')
 
     // `unknown` still wins over the short-circuit: no year is no answer, whatever
     // the threshold.
-    expect(ageStatus({}, 0, now)).toBe('unknown')
+    expect(getAgeStatus({}, 0, now)).toBe('unknown')
   })
 })
 

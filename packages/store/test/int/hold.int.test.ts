@@ -6,39 +6,42 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
-import { mainLocationOf } from '@pravahaone/payload-location'
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import { paymentOptions } from '@pravahaone/payload-payment'
+import { getMainLocation } from '@pravahaone/payload-location'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
+import { getPaymentOptions } from '@pravahaone/payload-payment'
 import { REFUND_STRIPE_WEBHOOKS } from '@pravahaone/payload-payment/stripe'
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 import config from '../../dev/payload.config'
 import {
   cancelOrderEndpoint,
   viewOrderEndpoint,
 } from '../../src/endpoints/orders'
-import { storeOptions } from '../../src/options'
+import { getStoreOptions } from '../../src/options'
 import { isPaymentMismatch, recordOrder } from '../../src/payments/confirm'
 import {
   cancelOrder,
   CAPTURE_HOLD_TASK,
-  captureByJob,
-  LAPSE_ORDER_TASK,
-  lapseOrder,
-  refundedOnStripe,
+  captureHoldFromJob,
+  CANCEL_LAPSED_ORDER_TASK,
+  cancelLapsedOrder,
+  handleStripeRefund,
   REMIND_STAFF_TASK,
   remindStaff,
   storeStripe,
 } from '../../src/payments/hold'
-import { orderNumberOf } from '../../src/payments/lines'
-import { confirmPayAgain, openPayAgain } from '../../src/payments/pay-again'
+import { formatOrderNumber } from '../../src/payments/lines'
+import {
+  confirmPayAgain,
+  createPayAgainSession,
+} from '../../src/payments/pay-again'
 import { pickupAdapter } from '../../src/payments/pickup'
 import { refundOrderEndpoint } from '../../src/payments/refund'
 import { storeStripeAdapter } from '../../src/payments/stripe'
 import { STORE_STRIPE_WEBHOOKS } from '../../src/payments/webhooks'
 import { resolveBuyer } from '../../src/server/buyer'
-import { findOpenCart } from '../../src/server/cart'
-import { orderLinkKey } from '../../src/server/order-link'
+import { getOpenCartId } from '../../src/server/cart'
+import { computeOrderLinkKey } from '../../src/server/order-link'
 import type { Order, Transaction } from '../../src/types'
 
 /**
@@ -206,10 +209,10 @@ beforeAll(async () => {
   payload = await getPayload({ config })
   // The payment plugin's own calls (a refund found, a customer made) go to
   // the same fake.
-  paymentOptions(payload).processors[0]!.client = () => fakeStripe
+  getPaymentOptions(payload).processors[0]!.client = () => fakeStripe
   // The suite reads the mail the flows send: the sink is named on the
   // options the plugin holds on the config.
-  messagingOptions(payload).mail.sink = sinkDir
+  getMessagingOptions(payload).mail.sink = sinkDir
   admin = await createUser(['admin'])
   product = await payload.create({
     collection: 'products',
@@ -275,7 +278,7 @@ const readTransaction = (id: number | string) =>
   }) as Promise<Transaction>
 
 /** The session a Stripe Checkout page is for, from its address. */
-const sessionIdOf = (url: string) => url.split('/').at(-1)!
+const getSessionId = (url: string) => url.split('/').at(-1)!
 
 /** The customer pays on Stripe's page: the session completes with an intent in `status`. */
 const paySession = (id: string, status: string) => {
@@ -349,12 +352,13 @@ const placeHold = async (customer: User, discounts: object[] = []) => {
         shipping: { label: 'Domestic', amount: 400, weight: 300 },
       },
       paymentMethod: 'stripe',
-      shippingAddress: {
-        addressLine1: '1 State St',
-        city: 'Springfield',
+      billingAddress: {
         country: 'US',
-        firstName: 'Ada',
-        lastName: 'Customer',
+        locality: 'Springfield',
+        postalCode: '62701',
+        recipient: 'Ada Customer',
+        region: 'IL',
+        streetAddress: '1 State St',
       },
       status: 'pending',
       stripe: { customerID: 'cus_test', paymentIntentID: intentId },
@@ -479,7 +483,7 @@ describe('the capture', () => {
     expect((await readTransaction(transaction.id)).status).toBe('succeeded')
 
     // The sixth-day job then finds nothing to do.
-    expect(await captureByJob(payload, String(order.id))).toBe('skipped')
+    expect(await captureHoldFromJob(payload, String(order.id))).toBe('skipped')
     expect(calls).toHaveLength(1)
     expect(await remindStaff(payload, String(order.id), 5)).toBe('skipped')
   })
@@ -507,7 +511,7 @@ describe('the capture', () => {
     await runMail()
     const before = mails().length
 
-    expect(await captureByJob(payload, String(order.id))).toBe('captured')
+    expect(await captureHoldFromJob(payload, String(order.id))).toBe('captured')
     expect(calls).toEqual([`capture:${intentId}`])
     const charged = await readOrder(order.id)
     expect(charged.payment?.status).toBe('paid')
@@ -539,7 +543,7 @@ describe('the capture', () => {
     const before = mails().length
 
     await Promise.all([
-      captureByJob(payload, String(order.id)),
+      captureHoldFromJob(payload, String(order.id)),
       STORE_STRIPE_WEBHOOKS['payment_intent.succeeded']!({
         event: {
           data: { object: { id: intentId, status: 'succeeded' } },
@@ -592,7 +596,7 @@ describe('the capture', () => {
     expect((await readOrder(order.id)).fulfillment?.status).toBe('pending')
     expect(
       (await jobsFor(order.id)).some(
-        (job) => job.taskSlug === LAPSE_ORDER_TASK,
+        (job) => job.taskSlug === CANCEL_LAPSED_ORDER_TASK,
       ),
     ).toBe(true)
     await runMail()
@@ -607,12 +611,16 @@ describe('the capture', () => {
     // Paying again: a Checkout page, charged at once, on a second
     // transaction, coming back to the member's orders.
     const req = await createPayloadRequest({ user: customer as never, payload })
-    const opened = await openPayAgain({ locale: 'en', order: declined, req })
-    const sessionId = sessionIdOf(opened.url)
+    const opened = await createPayAgainSession({
+      locale: 'en',
+      order: declined,
+      req,
+    })
+    const sessionId = getSessionId(opened.url)
     const session = fakeSessions.get(sessionId)!
     // The payment says what it is and whose revenue, for the back office's
     // split: a shipped order is the main location's.
-    const main = await mainLocationOf(payload)
+    const main = await getMainLocation(payload)
     expect(session.metadata).toEqual({
       customer: expect.any(String),
       fulfillment: 'ship',
@@ -630,14 +638,14 @@ describe('the capture', () => {
     expect(
       (session.line_items as { price_data: { product_data: object } }[])[0]!
         .price_data.product_data,
-    ).toEqual({ name: `Order ${orderNumberOf(order.id)}` })
+    ).toEqual({ name: `Order ${formatOrderNumber(order.id)}` })
     expect(session.success_url).toBe(
       `${payload.config.serverURL}/en/account/orders?pay-again=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
     )
     // Opened again before it is paid, the same page is shown.
     expect(
       (
-        await openPayAgain({
+        await createPayAgainSession({
           locale: 'en',
           order: await readOrder(order.id),
           req,
@@ -684,7 +692,7 @@ describe('the capture', () => {
     await runMail()
     expect(mailsTo(customer.email, at)).toHaveLength(1)
     expect(mailsTo(admin.email, at)).toHaveLength(1)
-    expect(await lapseOrder(payload, String(order.id))).toBe('skipped')
+    expect(await cancelLapsedOrder(payload, String(order.id))).toBe('skipped')
 
     // Shipping now captures nothing: the order is paid.
     calls.length = 0
@@ -705,9 +713,9 @@ describe('the capture', () => {
     const before = mails().length
     captureUnanswered = true
     try {
-      await expect(captureByJob(payload, String(order.id))).rejects.toThrow(
-        /timed out/,
-      )
+      await expect(
+        captureHoldFromJob(payload, String(order.id)),
+      ).rejects.toThrow(/timed out/)
       await expect(
         payload.update({
           collection: 'orders',
@@ -759,7 +767,9 @@ describe('the capture', () => {
     const warn = vi.spyOn(payload.logger, 'warn')
     let logged: string
     try {
-      expect(await captureByJob(payload, String(order.id))).toBe('declined')
+      expect(await captureHoldFromJob(payload, String(order.id))).toBe(
+        'declined',
+      )
       logged = loggedAs(warn, 'store: the hold declined at capture')
     } finally {
       captureRefused = null
@@ -807,20 +817,22 @@ describe('the capture', () => {
     const { order } = await placeHold(customer)
     declineCapture = true
     try {
-      expect(await captureByJob(payload, String(order.id))).toBe('declined')
+      expect(await captureHoldFromJob(payload, String(order.id))).toBe(
+        'declined',
+      )
     } finally {
       declineCapture = false
     }
     // A payment opened to pay it again, and made: the order waits for its webhook.
     const req = await createPayloadRequest({ user: customer as never, payload })
-    const opened = await openPayAgain({
+    const opened = await createPayAgainSession({
       locale: 'en',
       order: await readOrder(order.id),
       req,
     })
-    const sessionId = sessionIdOf(opened.url)
+    const sessionId = getSessionId(opened.url)
     const intent = paySession(sessionId, 'succeeded')
-    expect(await lapseOrder(payload, String(order.id))).toBe('skipped')
+    expect(await cancelLapsedOrder(payload, String(order.id))).toBe('skipped')
     expect((await readOrder(order.id)).status).not.toBe('cancelled')
 
     // Not made: its page is closed before the order lapses.
@@ -831,7 +843,7 @@ describe('the capture', () => {
     calls.length = 0
     await runMail()
     const before = mails().length
-    expect(await lapseOrder(payload, String(order.id))).toBe('lapsed')
+    expect(await cancelLapsedOrder(payload, String(order.id))).toBe('lapsed')
     expect(calls).toEqual([`expire:${sessionId}`])
     const transactionId = (await readOrder(order.id)).transactions!.at(-1)!
     expect((await readTransaction(transactionId as never)).status).toBe(
@@ -840,7 +852,7 @@ describe('the capture', () => {
     expect((await readOrder(order.id)).status).toBe('cancelled')
     await runMail()
     expect(mailsTo(customer.email, before)[0]?.subject).toMatch(/lapsed/)
-    expect(await lapseOrder(payload, String(order.id))).toBe('skipped')
+    expect(await cancelLapsedOrder(payload, String(order.id))).toBe('skipped')
 
     // Money Stripe reports for it anyway is raised for staff, once.
     for (let delivery = 0; delivery < 2; delivery++) {
@@ -926,12 +938,12 @@ describe("staff's change of an order's status in the panel", () => {
     const released = await placeHold(customer)
     await cancelOrder({ order: released.order, payload })
     const charged = await placeHold(customer)
-    await captureByJob(payload, String(charged.order.id))
+    await captureHoldFromJob(payload, String(charged.order.id))
     await cancelOrder({ order: await readOrder(charged.order.id), payload })
     // Refunded whole at Stripe.
     const refunded = await placeHold(customer)
-    await captureByJob(payload, String(refunded.order.id))
-    await refundedOnStripe(
+    await captureHoldFromJob(payload, String(refunded.order.id))
+    await handleStripeRefund(
       await createPayloadRequest({ payload }),
       refunded.intentId,
     )
@@ -958,7 +970,7 @@ describe("staff's change of an order's status in the panel", () => {
   it('refuses marking refunded an order whose payment was not refunded', async () => {
     const customer = await createUser(['member'])
     const paid = await placeHold(customer)
-    await captureByJob(payload, String(paid.order.id))
+    await captureHoldFromJob(payload, String(paid.order.id))
     calls.length = 0
     await expect(setStatus(paid.order.id, 'refunded')).rejects.toMatchObject({
       status: 409,
@@ -985,7 +997,7 @@ describe("staff's change of an order's status in the panel", () => {
     const declined = await placeHold(customer)
     declineCapture = true
     try {
-      await captureByJob(payload, String(declined.order.id))
+      await captureHoldFromJob(payload, String(declined.order.id))
     } finally {
       declineCapture = false
     }
@@ -1054,7 +1066,7 @@ describe('an order whose money went back, read as processing again', () => {
     const released = await placeHold(customer)
     await cancelOrder({ order: released.order, payload })
     const charged = await placeHold(customer)
-    await captureByJob(payload, String(charged.order.id))
+    await captureHoldFromJob(payload, String(charged.order.id))
     await cancelOrder({ order: await readOrder(charged.order.id), payload })
     await payload.jobs.run({ limit: 100, overrideAccess: true, queue: 'mail' })
     await runMail()
@@ -1211,7 +1223,7 @@ describe("the customer's cancel", () => {
     expect(mailsTo(admin.email, before)).toHaveLength(1)
 
     const charged = await placeHold(customer)
-    await captureByJob(payload, String(charged.order.id))
+    await captureHoldFromJob(payload, String(charged.order.id))
     calls.length = 0
     expect(
       await cancelOrder({ order: await readOrder(charged.order.id), payload }),
@@ -1322,7 +1334,7 @@ describe("Stripe's word", () => {
     expect(mailsTo(customer.email, before)[0]?.subject).toMatch(/cancelled/)
 
     const charged = await placeHold(customer)
-    await captureByJob(payload, String(charged.order.id))
+    await captureHoldFromJob(payload, String(charged.order.id))
     await runMail()
     const at = mails().length
     // Refunds are the payment module's to read, for every module: the
@@ -1358,7 +1370,7 @@ describe("Stripe's word", () => {
   it('records the part of a charge refunded on its order, tells the customer, and raises the part in the payments inbox', async () => {
     const customer = await createUser(['member'])
     const charged = await placeHold(customer)
-    await captureByJob(payload, String(charged.order.id))
+    await captureHoldFromJob(payload, String(charged.order.id))
     const before = await readOrder(charged.order.id)
     await runMail()
     const at = mails().length
@@ -1402,7 +1414,7 @@ describe("Stripe's word", () => {
   it('tells staff once when the bank disputes a paid order, and again as it settles, never the customer', async () => {
     const customer = await createUser(['member'])
     const charged = await placeHold(customer)
-    await captureByJob(payload, String(charged.order.id))
+    await captureHoldFromJob(payload, String(charged.order.id))
     await runMail()
     const at = mails().length
     /** Delivers a dispute's event, Stripe holding it with `status`. */
@@ -1436,7 +1448,7 @@ describe("Stripe's word", () => {
       })
       return mailsTo(admin.email, at).map((mail) => mail.subject)
     }
-    const number = orderNumberOf(charged.order.id)
+    const number = formatOrderNumber(charged.order.id)
 
     await dispute('created', 'needs_response')
     // The notice waits on the mail queue until it runs.
@@ -1471,7 +1483,7 @@ describe('a refund from the admin panel', () => {
   /** A captured hold, with the charge Stripe keeps for it. */
   const paidOrder = async (customer: User) => {
     const charged = await placeHold(customer)
-    await captureByJob(payload, String(charged.order.id))
+    await captureHoldFromJob(payload, String(charged.order.id))
     const charge = {
       amount: 2400,
       amount_captured: 2400,
@@ -1793,7 +1805,7 @@ describe("the browser's confirm", () => {
     expect(unasked.termsAcceptedVersion ?? null).toBeNull()
     expect(unasked.termsAcceptedAt ?? null).toBeNull()
 
-    const options = storeOptions(payload)
+    const options = getStoreOptions(payload)
     options.currentTermsVersion = () =>
       Promise.resolve({ version: '2026-03', versionId: 41 })
     try {
@@ -1819,7 +1831,7 @@ describe("the browser's confirm", () => {
         before - 1000,
       )
       expect(
-        await readTransaction(idOf(order.transactions?.[0])!),
+        await readTransaction(getId(order.transactions?.[0])!),
       ).toMatchObject({
         termsAcceptedVersion: '2026-03',
         termsAcceptedVersionId: '41',
@@ -1908,7 +1920,7 @@ describe("the browser's confirm", () => {
     expect(order.customer ?? null).toBeNull()
     // A guest's mail reads its times on the clock of the browser the order
     // was placed from, where the site's is another.
-    expect((await resolveBuyer(payload, order))?.timeZone).toBe('Asia/Kolkata')
+    expect((await resolveBuyer(payload, order))?.timezone).toBe('Asia/Kolkata')
 
     // The order's page and its routes open by the link's key, and by
     // nothing else.
@@ -1982,7 +1994,7 @@ describe("a member's second order", () => {
   it('starts from a new cart: the ordered one leaves the account, and a second payment of it records no order', async () => {
     const customer = await createUser(['member'])
     const { transaction } = await placeHold(customer)
-    const ordered = idOf(transaction.cart)!
+    const ordered = getId(transaction.cart)!
 
     const account = (await payload.findByID({
       collection: 'users',
@@ -2000,7 +2012,7 @@ describe("a member's second order", () => {
       overrideAccess: true,
     })
     expect(
-      await findOpenCart(
+      await getOpenCartId(
         await createPayloadRequest({ payload, user: customer as never }),
         {},
       ),
@@ -2129,7 +2141,7 @@ describe("a guest's order page", () => {
       payload,
       req: {
         method: 'GET',
-        query: { key: orderLinkKey(payload.secret, order.id) },
+        query: { key: computeOrderLinkKey(payload.secret, order.id) },
       },
     })
     req.routeParams = { id: String(order.id) }
@@ -2177,7 +2189,7 @@ describe("a guest's order page", () => {
         (error: { status: number }) => error.status,
       )
     }
-    const mailed = orderLinkKey('the-secret-before', order.id)
+    const mailed = computeOrderLinkKey('the-secret-before', order.id)
     expect(await view(mailed)).toBe(404)
     const keyring = payload.encryptionKeyring
     payload.encryptionKeyring = {
@@ -2226,7 +2238,7 @@ const pastPayAgain = async (order: Order) =>
   })) as Order
 
 /** The pages Stripe still has open for an order. */
-const openPagesOf = (order: Order) =>
+const getOpenPages = (order: Order) =>
   [...fakeSessions.values()].filter(
     (session) =>
       (session.metadata as { orderID?: string } | undefined)?.orderID ===
@@ -2240,7 +2252,7 @@ describe('paying again once the time for it is over', () => {
     const order = await pastPayAgain(declined)
     calls.length = 0
     await expect(
-      openPayAgain({
+      createPayAgainSession({
         locale: 'en',
         order,
         req: await createPayloadRequest({ user: customer as never, payload }),
@@ -2266,23 +2278,23 @@ describe('paying again once the time for it is over', () => {
     whileSessionMade = () =>
       new Promise<void>((resolve) => {
         jobHasRead = resolve
-        lapsing = lapseOrder(payload, String(order.id))
+        lapsing = cancelLapsedOrder(payload, String(order.id))
       })
     try {
-      await openPayAgain({
+      await createPayAgainSession({
         locale: 'en',
         order,
         req: await createPayloadRequest({ user: customer as never, payload }),
       }).catch(() => null)
-      expect(await (lapsing ?? lapseOrder(payload, String(order.id)))).toBe(
-        'lapsed',
-      )
+      expect(
+        await (lapsing ?? cancelLapsedOrder(payload, String(order.id))),
+      ).toBe('lapsed')
     } finally {
       storeStripe.client = client
       whileSessionMade = undefined
     }
     expect((await readOrder(order.id)).status).toBe('cancelled')
-    expect(openPagesOf(order)).toEqual([])
+    expect(getOpenPages(order)).toEqual([])
   })
 })
 
@@ -2292,7 +2304,7 @@ describe('paying again, opened twice at once', () => {
     const { order } = await declineHold(customer)
     expect(order.payment?.status).toBe('failed')
     const open = async () =>
-      openPayAgain({
+      createPayAgainSession({
         locale: 'en',
         order,
         req: await createPayloadRequest({ user: customer as never, payload }),
@@ -2367,7 +2379,7 @@ describe('a cancelled order', () => {
 })
 
 describe('a coupon redeemed by an order that ends unpaid', () => {
-  const usesOf = async (id: number | string) =>
+  const getUses = async (id: number | string) =>
     (
       (await payload.findByID({
         collection: 'coupons',
@@ -2394,12 +2406,12 @@ describe('a coupon redeemed by an order that ends unpaid', () => {
     const customer = await createUser(['member'])
 
     const cancelled = await placeHold(customer, discounts)
-    expect(await usesOf(coupon.id)).toBe(1)
+    expect(await getUses(coupon.id)).toBe(1)
     await cancelOrder({ order: cancelled.order, payload })
-    expect(await usesOf(coupon.id)).toBe(0)
+    expect(await getUses(coupon.id)).toBe(0)
     // A second cancel finds the order cancelled and gives nothing back twice.
     await cancelOrder({ order: cancelled.order, payload }).catch(() => null)
-    expect(await usesOf(coupon.id)).toBe(0)
+    expect(await getUses(coupon.id)).toBe(0)
 
     const released = await placeHold(customer, discounts)
     await STORE_STRIPE_WEBHOOKS['payment_intent.canceled']!({
@@ -2407,17 +2419,19 @@ describe('a coupon redeemed by an order that ends unpaid', () => {
       req: await createPayloadRequest({ payload }),
       stripe: fakeStripe,
     })
-    expect(await usesOf(coupon.id)).toBe(0)
+    expect(await getUses(coupon.id)).toBe(0)
 
     const declined = await placeHold(customer, discounts)
     declineCapture = true
     try {
-      await captureByJob(payload, String(declined.order.id))
+      await captureHoldFromJob(payload, String(declined.order.id))
     } finally {
       declineCapture = false
     }
-    expect(await lapseOrder(payload, String(declined.order.id))).toBe('lapsed')
-    expect(await usesOf(coupon.id)).toBe(0)
+    expect(await cancelLapsedOrder(payload, String(declined.order.id))).toBe(
+      'lapsed',
+    )
+    expect(await getUses(coupon.id)).toBe(0)
   })
 })
 
@@ -2442,8 +2456,8 @@ describe('a refund that reached Stripe before the payment was recorded', () => {
     const customer = await createUser(['member'])
     const { order } = await declineHold(customer)
     const req = await createPayloadRequest({ user: customer as never, payload })
-    const opened = await openPayAgain({ locale: 'en', order, req })
-    const sessionId = sessionIdOf(opened.url)
+    const opened = await createPayAgainSession({ locale: 'en', order, req })
+    const sessionId = getSessionId(opened.url)
     const intent = paySession(sessionId, 'succeeded')
     Object.assign(intent, {
       latest_charge: refundedWhole(intent.id, intent.amount),
@@ -2507,8 +2521,8 @@ describe('a hold that declines for two callers at once', () => {
     declineCapture = true
     try {
       await Promise.all([
-        captureByJob(payload, String(order.id)),
-        captureByJob(payload, String(order.id)),
+        captureHoldFromJob(payload, String(order.id)),
+        captureHoldFromJob(payload, String(order.id)),
       ])
     } finally {
       declineCapture = false
@@ -2522,7 +2536,7 @@ describe('a hold that declines for two callers at once', () => {
     ).toHaveLength(1)
     expect(
       (await jobsFor(order.id)).filter(
-        (job) => job.taskSlug === LAPSE_ORDER_TASK,
+        (job) => job.taskSlug === CANCEL_LAPSED_ORDER_TASK,
       ),
     ).toHaveLength(1)
   })
@@ -2581,7 +2595,7 @@ describe('mail about an order waits on the mail queue with its write', () => {
   /** The order's mails to staff since a count, by subject. */
   const staffSubjects = (orderId: number | string, since: number) =>
     subjectsTo(admin.email, since).filter((subject) =>
-      subject.includes(orderNumberOf(orderId)),
+      subject.includes(formatOrderNumber(orderId)),
     )
 
   it('reaches the customer whose card declined once the mail provider answers again', async () => {
@@ -2612,7 +2626,9 @@ describe('mail about an order waits on the mail queue with its write', () => {
     }) as never
     try {
       declineCapture = true
-      expect(await captureByJob(payload, String(order.id))).toBe('declined')
+      expect(await captureHoldFromJob(payload, String(order.id))).toBe(
+        'declined',
+      )
       declineCapture = false
       await runMail()
       down = false
@@ -2654,13 +2670,15 @@ describe('mail about an order waits on the mail queue with its write', () => {
     }) as never
     declineCapture = true
     try {
-      await expect(captureByJob(payload, String(order.id))).rejects.toThrow(
-        'the mail queue is down',
-      )
+      await expect(
+        captureHoldFromJob(payload, String(order.id)),
+      ).rejects.toThrow('the mail queue is down')
       // The write is undone with its mail: the job tries it again.
       expect((await readOrder(order.id)).payment?.status).toBe('authorized')
       payload.jobs.queue = queue
-      expect(await captureByJob(payload, String(order.id))).toBe('declined')
+      expect(await captureHoldFromJob(payload, String(order.id))).toBe(
+        'declined',
+      )
     } finally {
       payload.jobs.queue = queue
       declineCapture = false
@@ -2682,13 +2700,13 @@ describe('mail about an order waits on the mail queue with its write', () => {
 
     declineCapture = true
     try {
-      expect(await captureByJob(payload, String(declined.order.id))).toBe(
+      expect(await captureHoldFromJob(payload, String(declined.order.id))).toBe(
         'declined',
       )
     } finally {
       declineCapture = false
     }
-    expect(await captureByJob(payload, String(charged.order.id))).toBe(
+    expect(await captureHoldFromJob(payload, String(charged.order.id))).toBe(
       'captured',
     )
     expect(await remindStaff(payload, String(pending.order.id), 3)).toBe(
@@ -2723,13 +2741,15 @@ describe('mail about an order waits on the mail queue with its write', () => {
     const lapsing = await placeHold(customer)
     declineCapture = true
     try {
-      await captureByJob(payload, String(lapsing.order.id))
+      await captureHoldFromJob(payload, String(lapsing.order.id))
     } finally {
       declineCapture = false
     }
     await runMail()
     const before = mails().length
-    expect(await lapseOrder(payload, String(lapsing.order.id))).toBe('lapsed')
+    expect(await cancelLapsedOrder(payload, String(lapsing.order.id))).toBe(
+      'lapsed',
+    )
     expect(subjectsTo(customer.email, before)).toEqual([])
     expect(staffSubjects(lapsing.order.id, before)).toEqual([])
     await runMail()
@@ -2765,7 +2785,7 @@ describe('mail about an order waits on the mail queue with its write', () => {
     const paid = await placeHold(customer)
     const released = await placeHold(customer)
     const refunded = await placeHold(customer)
-    await captureByJob(payload, String(refunded.order.id))
+    await captureHoldFromJob(payload, String(refunded.order.id))
     await runMail()
     const at = mails().length
     const event = async (type: string, intentId: string, status: string) => {
@@ -2778,7 +2798,7 @@ describe('mail about an order waits on the mail queue with its write', () => {
     await event('payment_intent.succeeded', paid.intentId, 'succeeded')
     await event('payment_intent.canceled', released.intentId, 'canceled')
     expect(
-      await refundedOnStripe(
+      await handleStripeRefund(
         await createPayloadRequest({ payload }),
         refunded.intentId,
       ),
@@ -2797,17 +2817,17 @@ describe('mail about an order waits on the mail queue with its write', () => {
     const { order } = await placeHold(customer)
     declineCapture = true
     try {
-      await captureByJob(payload, String(order.id))
+      await captureHoldFromJob(payload, String(order.id))
     } finally {
       declineCapture = false
     }
     const req = await createPayloadRequest({ payload, user: customer as never })
-    const opened = await openPayAgain({
+    const opened = await createPayAgainSession({
       locale: 'en',
       order: await readOrder(order.id),
       req,
     })
-    const sessionId = sessionIdOf(opened.url)
+    const sessionId = getSessionId(opened.url)
     paySession(sessionId, 'succeeded')
     await runMail()
     const at = mails().length
@@ -2891,7 +2911,7 @@ describe('mail about an order waits on the mail queue with its write', () => {
 describe('a Stripe account another site shares', () => {
   /** Runs `work` with this site's adapter carrying its mark. */
   const marked = async (work: () => Promise<void>) => {
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     Object.assign(adapter, { siteMark: { key: 'site', value: 'store' } })
     try {
       await work()
@@ -2920,12 +2940,13 @@ describe('a Stripe account another site shares', () => {
         items: [{ product: product.id, quantity: 1 }],
         lines: { subtotal: 2000, total: 2400 },
         paymentMethod: 'stripe',
-        shippingAddress: {
-          addressLine1: '1 State St',
-          city: 'Springfield',
+        billingAddress: {
           country: 'US',
-          firstName: 'Gus',
-          lastName: 'Guest',
+          locality: 'Springfield',
+          postalCode: '62701',
+          recipient: 'Gus Guest',
+          region: 'IL',
+          streetAddress: '1 State St',
         },
         status: 'pending',
       } as never,
@@ -2982,12 +3003,12 @@ describe('a Stripe account another site shares', () => {
 
       const customer = await createUser(['member'])
       const { order } = await declineHold(customer)
-      const opened = await openPayAgain({
+      const opened = await createPayAgainSession({
         locale: 'en',
         order,
         req: await createPayloadRequest({ user: customer as never, payload }),
       })
-      const again = fakeSessions.get(sessionIdOf(opened.url))!
+      const again = fakeSessions.get(getSessionId(opened.url))!
       expect(again.metadata).toMatchObject({ site: 'store' })
       expect(
         (again.payment_intent_data as { metadata: object }).metadata,

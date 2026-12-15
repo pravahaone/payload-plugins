@@ -19,12 +19,12 @@ import { deleteUnconfirmedTask } from '../src/jobs/delete-unconfirmed'
 import { sendIssueTask } from '../src/jobs/send-issue'
 import {
   resolveSubscriptionOptions,
-  subscriptionOptions,
+  getSubscriptionOptions,
   type SubscriptionAccess,
 } from '../src/options'
-import { subscribableTags } from '../src/subscribers/fields'
-import { suppressOnLifecycle } from '../src/users/suppress-on-lifecycle'
-import { resendWebhookEndpoint } from '../src/webhook/resend'
+import { getSubscribableTags } from '../src/subscribers/consent-fields'
+import { suppressMailOnAccountChange } from '../src/users/suppress-mail-on-account-change'
+import { resendWebhookEndpoint } from '../src/webhook/resend-webhook'
 
 // Each test builds whole configs, which takes longer than vitest's five
 // seconds while the workspace's suites run side by side.
@@ -44,7 +44,7 @@ const ACCESS: SubscriptionAccess = {
  * The app's own collections, new each time: its accounts, the tags people
  * subscribe to, and drafted posts that mail on first publish.
  */
-const collectionsOf = (): CollectionConfig[] => [
+const getCollections = (): CollectionConfig[] => [
   { slug: 'users', auth: true, fields: [{ name: 'name', type: 'text' }] },
   {
     slug: 'tags',
@@ -66,7 +66,7 @@ const collectionsOf = (): CollectionConfig[] => [
   },
 ]
 
-const pluginOf = (disabled?: boolean) =>
+const getPlugin = (disabled?: boolean) =>
   subscriptionPlugin({
     access: ACCESS,
     collections: ['posts'],
@@ -75,8 +75,8 @@ const pluginOf = (disabled?: boolean) =>
 
 /** The app's config after the plugin, and what it held before. */
 const build = async (disabled?: boolean) => {
-  const plugin = pluginOf(disabled)
-  const base = { collections: collectionsOf(), plugins: [plugin] } as Config
+  const plugin = getPlugin(disabled)
+  const base = { collections: getCollections(), plugins: [plugin] } as Config
   const before = {
     access: Object.fromEntries(
       (base.collections ?? []).map(({ access, slug }) => [slug, access?.read]),
@@ -99,11 +99,11 @@ const build = async (disabled?: boolean) => {
  */
 const sanitized = async (disabled?: boolean) =>
   (await buildConfig({
-    collections: collectionsOf(),
+    collections: getCollections(),
     db: postgresAdapter({
       pool: { connectionString: 'postgresql://localhost:5432/unused' },
     }),
-    plugins: [pluginOf(disabled)],
+    plugins: [getPlugin(disabled)],
     secret: 'unused',
   })) as unknown as Config
 
@@ -111,7 +111,7 @@ const sanitized = async (disabled?: boolean) =>
  * Every named field with its type, or a select's values, by its path through
  * groups, arrays, rows and tabs.
  */
-const namesOf = (fields: readonly Field[], prefix = ''): string[] =>
+const getNames = (fields: readonly Field[], prefix = ''): string[] =>
   fields.flatMap((field): string[] => {
     const name =
       fieldAffectsData(field) || field.type === 'ui'
@@ -129,33 +129,33 @@ const namesOf = (fields: readonly Field[], prefix = ''): string[] =>
         : `${name}: ${field.type}`
     if (field.type === 'tabs') {
       return field.tabs.flatMap((tab) =>
-        namesOf(tab.fields, tabHasName(tab) ? `${inner}${tab.name}.` : inner),
+        getNames(tab.fields, tabHasName(tab) ? `${inner}${tab.name}.` : inner),
       )
     }
     if (fieldHasSubFields(field)) {
-      return [...(own ? [own] : []), ...namesOf(field.fields, inner)]
+      return [...(own ? [own] : []), ...getNames(field.fields, inner)]
     }
     return own ? [own] : []
   })
 
 /** The schema a config gives the database: slugs and their fields. */
-const schemaOf = (config: Config) => ({
+const getSchema = (config: Config) => ({
   collections: (config.collections ?? []).map(
-    ({ fields, slug }): [string, string[]] => [slug, namesOf(fields)],
+    ({ fields, slug }): [string, string[]] => [slug, getNames(fields)],
   ),
   globals: (config.globals ?? []).map(
-    ({ fields, slug }): [string, string[]] => [slug, namesOf(fields)],
+    ({ fields, slug }): [string, string[]] => [slug, getNames(fields)],
   ),
 })
 
-const collectionOf = (config: Config, slug: string) =>
+const findCollection = (config: Config, slug: string) =>
   config.collections?.find((collection) => collection.slug === slug)
 
 /** Every `ui` field of a collection, at any depth. */
-const uiFieldsOf = (fields: readonly Field[]): UIField[] =>
+const getUiFields = (fields: readonly Field[]): UIField[] =>
   fields.flatMap((field) => [
     ...(field.type === 'ui' ? [field] : []),
-    ...(fieldHasSubFields(field) ? uiFieldsOf(field.fields) : []),
+    ...(fieldHasSubFields(field) ? getUiFields(field.fields) : []),
   ])
 
 const TASKS = [
@@ -165,7 +165,7 @@ const TASKS = [
   'subscriptionDeleteUnconfirmed',
 ]
 
-const taskOf = (config: Config, slug: string) =>
+const findTask = (config: Config, slug: string) =>
   config.jobs?.tasks?.find((task) => task.slug === slug) as
     | TaskConfig
     | undefined
@@ -174,20 +174,20 @@ describe('subscriptionPlugin({ disabled: true })', () => {
   it('adds the same collections, fields and translations as when enabled', async () => {
     const on = await build()
     const off = await build(true)
-    expect(schemaOf(off.config)).toEqual(schemaOf(on.config))
+    expect(getSchema(off.config)).toEqual(getSchema(on.config))
     expect(off.config.i18n).toEqual(on.config.i18n)
-    const posts = schemaOf(off.config).collections.find(
+    const posts = getSchema(off.config).collections.find(
       ([slug]) => slug === 'posts',
     )
     expect(posts?.[1]).toContain('newsletter.firstPublishedAt: date')
-    expect(schemaOf(off.config).collections.map(([slug]) => slug)).toEqual(
+    expect(getSchema(off.config).collections.map(([slug]) => slug)).toEqual(
       expect.arrayContaining(['issues', 'subscribers', 'suppressions']),
     )
   })
 
   it("leaves Payload's own tables as they are, the jobs' task column too", async () => {
-    const on = schemaOf(await sanitized())
-    const off = schemaOf(await sanitized(true))
+    const on = getSchema(await sanitized())
+    const off = getSchema(await sanitized(true))
     expect(off).toEqual(on)
     // The tasks are the values of the jobs collection's task column.
     const jobs = on.collections.find(([slug]) => slug === 'payload-jobs')
@@ -210,12 +210,12 @@ describe('subscriptionPlugin({ disabled: true })', () => {
       ],
     ])
     const { config: enabled } = await build()
-    expect(taskOf(enabled, 'subscriptionCollectDigests')?.schedule).toEqual([
+    expect(findTask(enabled, 'subscriptionCollectDigests')?.schedule).toEqual([
       { cron: '0 0 * * * *', queue: 'default' },
     ])
-    expect(taskOf(enabled, 'subscriptionDeleteUnconfirmed')?.schedule).toEqual([
-      { cron: '0 40 4 * * *', queue: 'default' },
-    ])
+    expect(
+      findTask(enabled, 'subscriptionDeleteUnconfirmed')?.schedule,
+    ).toEqual([{ cron: '0 40 4 * * *', queue: 'default' }])
   })
 
   it('adds no endpoint but the consent ones, no start-up step, panel action or publish hook', async () => {
@@ -227,7 +227,7 @@ describe('subscriptionPlugin({ disabled: true })', () => {
       resendWebhookEndpoint,
     ])
     const routes = (slug: string) => {
-      const endpoints = collectionOf(config, slug)?.endpoints
+      const endpoints = findCollection(config, slug)?.endpoints
       return (Array.isArray(endpoints) ? endpoints : []).map(
         ({ method, path }) => `${method.toUpperCase()} ${path}`,
       )
@@ -238,14 +238,14 @@ describe('subscriptionPlugin({ disabled: true })', () => {
       'GET /unsubscribe',
     ])
     for (const slug of ['issues', 'subscribers', 'suppressions']) {
-      const own = collectionOf(config, slug)
+      const own = findCollection(config, slug)
       if (slug !== 'subscribers')
         expect([slug, routes(slug)]).toEqual([slug, []])
-      for (const field of uiFieldsOf(own?.fields ?? [])) {
+      for (const field of getUiFields(own?.fields ?? [])) {
         expect([field.name, field.admin?.disabled]).toEqual([field.name, true])
       }
     }
-    const posts = collectionOf(config, 'posts')
+    const posts = findCollection(config, 'posts')
     // Publishing stamps nothing and records no issue.
     expect(posts?.hooks?.beforeChange ?? []).toEqual(
       before.hooks.posts?.beforeChange ?? [],
@@ -253,7 +253,7 @@ describe('subscriptionPlugin({ disabled: true })', () => {
     expect(posts?.hooks?.afterChange).toHaveLength(
       (before.hooks.posts?.afterChange?.length ?? 0) + 1,
     )
-    const status = uiFieldsOf(posts?.fields ?? [])
+    const status = getUiFields(posts?.fields ?? [])
     expect(status.map(({ name }) => name)).toEqual(['status'])
     expect(status[0]?.admin?.disabled).toBe(true)
     // Only the options stay on `custom`, which the collections' access reads.
@@ -261,18 +261,18 @@ describe('subscriptionPlugin({ disabled: true })', () => {
       ...Object.keys(before.custom),
       'pravaha.subscription',
     ])
-    expect(subscriptionOptions(config).disabled).toBe(true)
+    expect(getSubscriptionOptions(config).disabled).toBe(true)
   })
 
   it('keeps what guards its own rows and what an email-only post means', async () => {
     const { before, config } = await build(true)
     // A tag with subscribers is not deleted; an erased account's rows go.
-    expect(collectionOf(config, 'tags')?.hooks?.beforeDelete).toHaveLength(1)
-    expect(collectionOf(config, 'users')?.hooks?.beforeChange).toEqual([
-      suppressOnLifecycle,
+    expect(findCollection(config, 'tags')?.hooks?.beforeDelete).toHaveLength(1)
+    expect(findCollection(config, 'users')?.hooks?.beforeChange).toEqual([
+      suppressMailOnAccountChange,
     ])
     // An email-only post stays off the site, and out of the search.
-    expect(collectionOf(config, 'posts')?.access?.read).not.toBe(
+    expect(findCollection(config, 'posts')?.access?.read).not.toBe(
       before.access.posts,
     )
   })
@@ -285,17 +285,17 @@ describe('subscriptionPlugin({ disabled: true })', () => {
         before.endpoints?.length ?? 0,
       )
       for (const slug of ['issues', 'subscribers']) {
-        expect(collectionOf(config, slug)?.endpoints).not.toEqual([])
+        expect(findCollection(config, slug)?.endpoints).not.toEqual([])
       }
-      const posts = collectionOf(config, 'posts')
+      const posts = findCollection(config, 'posts')
       expect(posts?.hooks?.beforeChange).toHaveLength(1)
       expect(posts?.hooks?.afterChange).toHaveLength(2)
-      for (const field of uiFieldsOf(posts?.fields ?? [])) {
+      for (const field of getUiFields(posts?.fields ?? [])) {
         // Payload's sanitizing, run above on the same field, may have set
         // `{ bulkEdit: true }`; only `true` hides the field everywhere.
         expect(field.admin?.disabled).not.toBe(true)
       }
-      expect(subscriptionOptions(config).disabled).toBe(false)
+      expect(getSubscriptionOptions(config).disabled).toBe(false)
     }
   })
 })
@@ -347,7 +347,7 @@ describe('the tasks of a disabled plugin', () => {
       tags: ['1'],
     }))
     const payload = payloadWith(true, { findOne, update })
-    const options = subscriptionOptions(payload)
+    const options = getSubscriptionOptions(payload)
     const { output } = await run(
       sendIssueTask(options) as TaskConfig,
       payload,
@@ -370,7 +370,7 @@ describe('the tasks of a disabled plugin', () => {
 
   it('make no digest, no issue and list no tag', async () => {
     const payload = payloadWith(true)
-    const options = subscriptionOptions(payload)
+    const options = getSubscriptionOptions(payload)
     expect(
       (await run(collectDigestsTask(options) as TaskConfig, payload)).output,
     ).toEqual({ issued: 0 })
@@ -378,7 +378,7 @@ describe('the tasks of a disabled plugin', () => {
       scheduleIssue({ collection: 'posts', id: '1', payload }),
     ).resolves.toBeNull()
     // So a page that lists them shows no signup form.
-    await expect(subscribableTags({ payload })).resolves.toEqual([])
+    await expect(getSubscribableTags({ payload })).resolves.toEqual([])
   })
 
   it('still delete the addresses nobody confirmed', async () => {

@@ -9,7 +9,7 @@ import {
 } from 'payload'
 
 import {
-  paymentInstructionsFor,
+  getPaymentInstructions,
   paymentPlugin,
   type PaymentOptions,
 } from '../../src'
@@ -109,10 +109,10 @@ describe('a language that falls back to another', () => {
       `Traiga el importe exacto ${stamp}`,
       `Pago de facturas ${stamp}`,
     ]
-    expect(ownWords(await paymentInstructionsFor(payload, 'es'))).toEqual(
+    expect(ownWords(await getPaymentInstructions(payload, 'es'))).toEqual(
       spanish,
     )
-    expect(ownWords(await paymentInstructionsFor(payload, MEXICAN))).toEqual(
+    expect(ownWords(await getPaymentInstructions(payload, MEXICAN))).toEqual(
       spanish,
     )
   })

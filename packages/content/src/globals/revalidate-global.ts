@@ -1,9 +1,9 @@
 import type { GlobalAfterChangeHook } from 'payload'
 
-import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+import { hasSideEffectsDisabled } from '@pravahaone/shared/payload'
 
-import { globalTag } from '../lib/global-tag'
-import { contentOptions } from '../options'
+import { getGlobalTag } from '../lib/get-global-tag'
+import { getContentOptions } from '../options'
 
 /**
  * Purges a global's cached copy in every locale after a save, through the
@@ -15,10 +15,10 @@ export const revalidateGlobal: GlobalAfterChangeHook = ({
   global,
   req: { context, payload },
 }) => {
-  const { revalidate } = contentOptions(payload)
-  if (!sideEffectsDisabled(context, 'disableRevalidate') && revalidate) {
+  const { revalidate } = getContentOptions(payload)
+  if (!hasSideEffectsDisabled(context, 'disableRevalidate') && revalidate) {
     payload.logger.info(`Revalidating ${global.slug}`)
-    revalidate.tag(globalTag(global.slug))
+    revalidate.tag(getGlobalTag(global.slug))
   }
   return doc
 }

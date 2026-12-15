@@ -2,19 +2,19 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getFormattingLocale, getSiteCountry } from '@pravahaone/shared'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
-import { currencyOf } from '../options'
+import { getCurrency } from '../options'
 import { REGISTRATIONS_SLUG } from '../slugs'
 
 const VouchNeeded = ({
@@ -32,7 +32,8 @@ const VouchNeeded = ({
   method: null | string
   owing: string
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   return (
     <Layout preview={`${guestName} registered for ${eventTitle} and waits`}>
       <Heading>A registration waits for confirmation</Heading>
@@ -99,8 +100,8 @@ export const sendVouchNeededEmails = async ({
     })
     return
   }
-  const locale = defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
+  const locale = getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
   const { html, text } = await renderEmail(
     <VouchNeeded
       actionUrl={formatAdminURL({
@@ -116,8 +117,8 @@ export const sendVouchNeededEmails = async ({
       owing={formatAmount(
         (registration.payment?.amountAgreed ?? 0) -
           (registration.payment?.amountPaid ?? 0),
-        currencyOf(registration.payment, payload),
-        formattingLocale(locale, siteCountryOf(payload)),
+        getCurrency(registration.payment, payload),
+        getFormattingLocale(locale, getSiteCountry(payload)),
       )}
     />,
   )

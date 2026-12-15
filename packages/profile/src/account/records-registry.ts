@@ -10,7 +10,7 @@ import type {
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
-import { profileOptions } from '../options'
+import { getProfileOptions } from '../options'
 
 /**
  * Returns whether a field is a relationship to `users` that is a record about
@@ -140,7 +140,7 @@ export type RecordField = {
  * Authorship stamps are not among them: who wrote a page is not something the
  * person holds.
  */
-export const userRecordFields = (payload: Payload): RecordField[] =>
+export const getUserRecordFields = (payload: Payload): RecordField[] =>
   payload.config.collections
     .filter((collection) => !isPayloadInternalCollection(collection.slug))
     .flatMap((collection) =>
@@ -175,10 +175,10 @@ export const userRecordFields = (payload: Payload): RecordField[] =>
  * document, marked `custom: { includeInRecordsRegistry: true }` where they are
  * defined: a form submission a signed-in member sent. A stamp may point at any
  * auth collection, so its path names the id inside it. Left out of
- * `userRecordFields`, whose repointing writes a plain id; a merge leaves
+ * `getUserRecordFields`, whose repointing writes a plain id; a merge leaves
  * them, and erasure deletes them.
  */
-export const sentRecordFields = (payload: Payload): RecordField[] =>
+export const getAuthorshipRecordFields = (payload: Payload): RecordField[] =>
   payload.config.collections.flatMap((collection) =>
     collection.flattenedFields
       .filter(
@@ -195,26 +195,26 @@ export const sentRecordFields = (payload: Payload): RecordField[] =>
   )
 
 /**
- * The pairs a person holds: `userRecordFields` less the incidental ones
- * (`incidentalRecords`), such as the journal every closure writes to.
+ * Returns the pairs a person holds: `getUserRecordFields` less the incidental
+ * ones (`incidentalRecords`), such as the journal every closure writes to.
  */
-export const heldRecordFields = (payload: Payload): RecordField[] => {
-  const incidental = new Set(profileOptions(payload).incidentalRecords)
-  return userRecordFields(payload).filter(
+export const getHeldRecordFields = (payload: Payload): RecordField[] => {
+  const incidental = new Set(getProfileOptions(payload).incidentalRecords)
+  return getUserRecordFields(payload).filter(
     ({ collection, field }) => !incidental.has(`${collection}.${field}`),
   )
 }
 
 /**
- * True the moment any held field, on any collection, points at this
- * profile: the gate for "automatic reclaim only when there is nothing to
- * lose".
+ * Returns whether any held field, on any collection, points at this profile.
+ * A closed profile's added address (`users.emails`) is released
+ * automatically only when this is false, so nothing is lost.
  */
 export const hasAnyProfileRecords = async (
   payload: Payload,
   userId: number | string,
 ): Promise<boolean> => {
-  for (const { collection, field } of heldRecordFields(payload)) {
+  for (const { collection, field } of getHeldRecordFields(payload)) {
     const { totalDocs } = await payload.count({
       collection: collection as CollectionSlug,
       where: { [field]: { equals: userId } },
@@ -240,14 +240,14 @@ type ProfileRecordCount = {
  * scanned and zero counts left out. `label` is the plural message key the app
  * gave (`recordLabels`); an unlabeled collection has none.
  */
-export const profileRecordCounts = async (
+export const countProfileRecords = async (
   payload: Payload,
   userId: number | string,
 ): Promise<ProfileRecordCount[]> => {
   const counts: ProfileRecordCount[] = []
-  const labels = profileOptions(payload).recordLabels
+  const labels = getProfileOptions(payload).recordLabels
 
-  for (const { collection, field } of heldRecordFields(payload)) {
+  for (const { collection, field } of getHeldRecordFields(payload)) {
     const { totalDocs } = await payload.count({
       collection: collection as CollectionSlug,
       where: { [field]: { equals: userId } },
@@ -315,7 +315,7 @@ const repointed = (
  * names a top-level field whole and would put `to` in place of everyone else
  * beside `from`.
  */
-export const repointRecords = async (
+export const reassignRecords = async (
   payload: Payload,
   { collection, field, hasMany }: RecordField,
   from: number | string,

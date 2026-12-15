@@ -24,9 +24,9 @@ import { EXAMPLE_BANK } from '../../dev/bank'
 import config, { BOOKS_DOMAIN, STAFF_DOMAIN } from '../../dev/payload.config'
 import {
   allocateIncomingPayment,
-  allocationTargetsOf,
+  getAllocationTargets,
   importBankCsv,
-  paymentOptions,
+  getPaymentOptions,
   registerAllocationTargets,
   suggestAllocations,
   voidIncomingPayment,
@@ -618,7 +618,7 @@ describe('who may', () => {
         },
       ],
     }
-    const targets = allocationTargetsOf(payload) as AllocationTarget[]
+    const targets = getAllocationTargets(payload) as AllocationTarget[]
     targets.push(kept)
     try {
       const { created } = await importRows(
@@ -790,7 +790,7 @@ const memberWithCustomer = async (name: string) => {
 const withStripeStub = async (run: () => Promise<unknown>) => {
   const del = vi.fn(async () => ({ deleted: true }))
   const client = vi
-    .spyOn(paymentOptions(payload).processors[0]!, 'client')
+    .spyOn(getPaymentOptions(payload).processors[0]!, 'client')
     .mockReturnValue({ customers: { del } } as never)
   try {
     await run()
@@ -802,7 +802,8 @@ const withStripeStub = async (run: () => Promise<unknown>) => {
 
 /**
  * Adds a hook to the accounts after the plugin's own for `run`, as a plugin
- * listed later adds its guard: donation's refusal while a monthly gift runs.
+ * listed later adds its guard: donation's refusal while a monthly donation
+ * runs.
  */
 const withLaterHook = async (
   kind: 'beforeChange' | 'beforeDelete',
@@ -819,7 +820,7 @@ const withLaterHook = async (
 }
 
 /** What is left of the member: their customer id, or undefined once the account is gone, and their pairings. */
-const leftOf = async (member: { id: string }) => {
+const getLeft = async (member: { id: string }) => {
   const account = (await payload.findByID({
     collection: 'users',
     depth: 0,
@@ -857,7 +858,7 @@ describe('a member whose delete a later check refuses', () => {
       }),
     )
     expect(del).not.toHaveBeenCalled()
-    expect(await leftOf(kept)).toEqual({
+    expect(await getLeft(kept)).toEqual({
       customer: 'cus_refused-delete',
       pairings: 1,
     })
@@ -876,7 +877,7 @@ describe('a member whose delete a later check refuses', () => {
       }),
     )
     expect(del).not.toHaveBeenCalled()
-    expect((await leftOf(kept)).customer).toBe('cus_refused-bulk')
+    expect((await getLeft(kept)).customer).toBe('cus_refused-bulk')
   })
 })
 
@@ -892,7 +893,7 @@ describe('a deleted member, answered with only some fields', () => {
       }),
     )
     expect(del).toHaveBeenCalledWith('cus_deleted-select')
-    expect(await leftOf(gone)).toEqual({ customer: undefined, pairings: 0 })
+    expect(await getLeft(gone)).toEqual({ customer: undefined, pairings: 0 })
   })
 })
 
@@ -916,7 +917,7 @@ describe('a member whose erasure a later check refuses', () => {
       }),
     )
     expect(del).not.toHaveBeenCalled()
-    expect(await leftOf(kept)).toEqual({
+    expect(await getLeft(kept)).toEqual({
       customer: 'cus_refused-erasure',
       pairings: 1,
     })
@@ -947,7 +948,7 @@ describe('an erased member', () => {
     })
     const del = vi.fn(async () => ({ deleted: true }))
     const client = vi
-      .spyOn(paymentOptions(payload).processors[0]!, 'client')
+      .spyOn(getPaymentOptions(payload).processors[0]!, 'client')
       .mockReturnValue({ customers: { del } } as never)
     try {
       await payload.update({
@@ -1003,7 +1004,7 @@ describe('a deleted member', () => {
     })
     const del = vi.fn(async () => ({ deleted: true }))
     const client = vi
-      .spyOn(paymentOptions(payload).processors[0]!, 'client')
+      .spyOn(getPaymentOptions(payload).processors[0]!, 'client')
       .mockReturnValue({ customers: { del } } as never)
     try {
       await payload.delete({

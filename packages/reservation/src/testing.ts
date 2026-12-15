@@ -10,7 +10,7 @@ import type { AppleWalletOptions, GoogleWalletOptions } from './options'
  * for Google's link. Neither wallet trusts any of it; a pass signed with it
  * verifies against its own `wwdr`.
  */
-export const testWalletOptions = (): {
+export const createTestWalletOptions = (): {
   apple: AppleWalletOptions & { wwdr: string }
   google: GoogleWalletOptions
 } => {

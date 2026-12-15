@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   type ReservationMessages,
-  reservationMessages as messagesIn,
+  getReservationMessages as messagesIn,
 } from '../src/messages'
 
 describe("the module's English words for an event's registration", () => {

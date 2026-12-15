@@ -5,39 +5,39 @@ import {
 } from 'payload'
 
 import {
-  afterAnswer,
+  runTaskAfterResponse,
   deliverQueuedMail,
-  messagingOptions,
+  getMessagingOptions,
 } from '@pravahaone/payload-messaging/server'
 import { isPaymentMethod } from '@pravahaone/payload-payment/lib'
-import { stripeConfigured } from '@pravahaone/payload-payment/stripe'
-import { idOf } from '@pravahaone/shared'
+import { isStripeConfigured } from '@pravahaone/payload-payment/stripe'
+import { getId } from '@pravahaone/shared'
 import {
   readJsonBody,
-  refuse,
-  defaultLocaleOf,
+  createRefusalError,
+  getDefaultLocale,
   isSiteLocale,
-  publishedWhere,
+  buildPublishedWhere,
 } from '@pravahaone/shared/payload'
 
 import { createBookingCheckout } from '../server/checkout'
-import { mailHeldRegistration } from '../server/held-registration'
+import { sendHeldRegistrationEmail } from '../server/held-registration'
 import {
   hasBookableBed,
-  lodgingPricing,
+  getLodgingPricing,
   type LodgingRequest,
 } from '../server/lodging'
-import { requireNamesOnFile } from '../server/names'
-import { genderOf, validateParty } from '../server/party'
+import { assertNamesOnFile } from '../server/names'
+import { getGender, validateParty } from '../server/party'
 import {
-  AlreadyRegistered,
+  AlreadyRegisteredError,
   placeRegistration,
-  registrationOpen,
+  isRegistrationOpen,
   requireRegistrationTerms,
   type RegistrationTerms,
 } from '../server/registration-placement'
 import { resolveStayType } from '../server/stay-placement'
-import { visitingGuest } from '../server/visitor'
+import { resolveVisitorGuest } from '../server/visitor'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration, User } from '../types'
 
@@ -106,10 +106,10 @@ const createVisitorCheckout = async (
 }
 
 /**
- * Places a visitor's registration after the answer, from terms checked
- * before it: an address that holds a registration is sent that one again
- * (`mailHeldRegistration`); a new one is placed, its mail sent, and its
- * Stripe page made when it is paid now.
+ * Places a visitor's registration after the response, from terms checked before
+ * it. An address that holds a registration is sent that one again
+ * (`sendHeldRegistrationEmail`); a new one is placed, its email sent, and its
+ * Stripe checkout created when it is paid now.
  */
 const placeVisitorRegistration = async (
   request: Parameters<typeof placeRegistration>[0] & {
@@ -125,13 +125,13 @@ const placeVisitorRegistration = async (
       req: detachRequest(req),
     })
   } catch (error) {
-    if (!(error instanceof AlreadyRegistered)) throw error
-    await mailHeldRegistration(detachRequest(req), error.id)
+    if (!(error instanceof AlreadyRegisteredError)) throw error
+    await sendHeldRegistrationEmail(detachRequest(req), error.id)
     return
   }
-  // The placement's mail was queued in its transaction, and the send it
-  // asked for after the answer starts at once, before that commit.
-  if (messagingOptions(req.payload).mail.afterResponse) {
+  // The send scheduled for after the response started before the placement
+  // committed the email it queued, so that email is delivered here.
+  if (getMessagingOptions(req.payload).mail.afterResponse) {
     await deliverQueuedMail(req.payload)
   }
   if (isDueNow(registration))
@@ -139,44 +139,46 @@ const placeVisitorRegistration = async (
 }
 
 /**
- * `POST /api/registrations/request`: a member, or a visitor with no account, registers
- * for an event, naming the sessions, the party, the bed when the event offers one,
- * optionally how they mean to pay a registration settled on arrival
- * (`declaredMethod`), and `waiverAccepted`, without which the request is
- * refused. A visitor also gives `guest` (name, email, optional phone) and
- * answers the challenge (`visitingGuest`); their registration is the
- * guest's, one per address per event, and their bed is refused where it
- * is paid online, as their stay request is.
- * Answers a member 201 with the registration as the member may read it,
- * whose status says whether it is confirmed or waitlisted, and whose
- * `reservation` is the linked stay when one was booked; a confirmed
- * registration paid now also carries `checkoutUrl`, the Stripe page to pay
- * on. A visitor is answered 201 `{ sent: true }` whatever the address: the
- * registration, its ticket and the way to pay go by mail, and an address
- * that holds a registration already is sent that one again, so the answer
- * says nothing of who is registered.
+ * The `POST /api/registrations/request` endpoint, where a member, or a visitor
+ * with no account, registers for an event: the sessions, the party, the bed
+ * when the event offers one, optionally how they will pay a registration paid
+ * on arrival (`declaredMethod`), and `waiverAccepted`, without which the
+ * request is refused.
  *
- * Where the event can book no bed (`hasBookableBed`), a visitor's
- * registration is placed after the answer, through the messaging plugin's
- * `mail.afterResponse` (before it, without one). Where it can, it is
- * placed before the answer, and a bed asked for is checked before the
- * address is looked up, so "no room" answers every address alike. A
- * visitor's Stripe page is made after the answer and is paid from the
- * ticket. When Stripe fails, the failure is logged and the seat released.
+ * A visitor also gives `guest` (name, email, optional phone) and passes the
+ * captcha (`resolveVisitorGuest`); their registration is the guest's, one per
+ * address per event, and a bed paid online is refused them, as their stay
+ * request is.
+ *
+ * A member is answered 201 with the registration as they may read it: its
+ * status, its linked stay in `reservation` when one was booked, and
+ * `checkoutUrl` when a confirmed registration is paid now. A visitor is
+ * answered 201 `{ sent: true }` whatever the address; the registration, its
+ * ticket and how to pay go by email, and an address that already holds a
+ * registration is sent that one again, so the answer reveals nothing of who is
+ * registered.
+ *
+ * Where the event can book no bed (`hasBookableBed`), a visitor's registration
+ * is placed after the response, through the messaging plugin's
+ * `mail.afterResponse` (before it, without one). Where it can, it is placed
+ * before the response, and a requested bed is checked before the address is
+ * looked up, so "no room" answers every address alike. A visitor's Stripe
+ * checkout is created after the response and paid from the ticket; when Stripe
+ * fails, the failure is logged and the seat freed.
  */
 export const requestRegistrationEndpoint: Endpoint = {
   method: 'post',
   path: '/request',
   handler: async (req) => {
     const user = req.user as null | User
-    if (user) requireNamesOnFile(req)
+    if (user) assertNamesOnFile(req)
 
     const body = await readJsonBody<{
       chosenAmount?: unknown
       declaredMethod?: unknown
       eventId?: number | string
       gender?: unknown
-      gift?: unknown
+      donation?: unknown
       guest?: unknown
       locale?: unknown
       lodging?: Partial<LodgingRequest>
@@ -187,11 +189,13 @@ export const requestRegistrationEndpoint: Endpoint = {
     const { chosenAmount, eventId, lodging, party, sessionIds } = body ?? {}
     const locale = isSiteLocale(req.payload, body?.locale)
       ? body.locale
-      : defaultLocaleOf(req.payload)
-    const guest = user ? null : await visitingGuest(req, body?.guest, locale)
+      : getDefaultLocale(req.payload)
+    const guest = user
+      ? null
+      : await resolveVisitorGuest(req, body?.guest, locale)
 
     if (!eventId || !Array.isArray(sessionIds)) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.sessionNeeded',
         'An event and its sessions must be selected.',
@@ -208,35 +212,35 @@ export const requestRegistrationEndpoint: Endpoint = {
         where: {
           and: [
             { id: { equals: eventId } },
-            publishedWhere(req.payload, EVENTS_SLUG, locale),
+            buildPublishedWhere(req.payload, EVENTS_SLUG, locale),
           ],
         },
       })
       .catch(() => null)) as Event | null
-    if (!event || !registrationOpen(event)) {
-      throw refuse(
+    if (!event || !isRegistrationOpen(event)) {
+      throw createRefusalError(
         400,
         'reservation.refusals.eventNotOpen',
         'This event is not open for registration.',
       )
     }
 
-    // A visitor's bed paid online would be paid from an account page they
-    // do not have, as a stay they ask for on its own would be.
+    // A bed paid online is paid from an account page, which a visitor does
+    // not have, as for a stay requested on its own.
     if (
       guest &&
       lodging?.requested &&
       (event.lodging?.offer ?? 'none') !== 'none'
     ) {
-      const bed = lodgingPricing(
+      const bed = getLodgingPricing(
         event,
         await resolveStayType(
           req,
-          (event.lodging?.stayTypes ?? []).map((type) => idOf(type)),
+          (event.lodging?.stayTypes ?? []).map((type) => getId(type)),
         ),
       )
       if (bed && bed.mode !== 'free' && bed.settlement === 'now') {
-        throw refuse(
+        throw createRefusalError(
           400,
           'reservation.refusals.signInToPayOnline',
           'A stay paid online is booked from an account. Sign in to request it.',
@@ -244,15 +248,15 @@ export const requestRegistrationEndpoint: Endpoint = {
       }
     }
 
-    // A visitor's page is made after the answer, so a site that has lost
-    // Stripe since the event was priced is refused here, for every address.
+    // A visitor's checkout is created after the response, so an app that lost
+    // Stripe after the event was priced is refused here, for every address.
     if (
       guest &&
       event.pricing?.settlement === 'now' &&
       (event.pricing.mode ?? 'free') !== 'free' &&
-      !stripeConfigured(req.payload)
+      !isStripeConfigured(req.payload)
     ) {
-      throw refuse(
+      throw createRefusalError(
         503,
         'reservation.refusals.notSetUp',
         'Online payment is not configured.',
@@ -268,8 +272,8 @@ export const requestRegistrationEndpoint: Endpoint = {
         ? body.declaredMethod
         : null,
       event,
-      gender: genderOf(req.payload, body?.gender),
-      gift: body?.gift,
+      gender: getGender(req.payload, body?.gender),
+      donation: body?.donation,
       guest,
       lodging: {
         checkIn:
@@ -289,12 +293,12 @@ export const requestRegistrationEndpoint: Endpoint = {
       waiverAccepted: body?.waiverAccepted === true,
     }
 
-    // With no bed to book, what refuses a visitor is in the terms, checked
-    // here; the registration is placed after the answer, so its time
-    // tells nothing of the address.
+    // With no bed to book, every refusal is in the terms, checked here; the
+    // registration is placed after the response, so its timing reveals
+    // nothing of the address.
     if (guest && !hasBookableBed(req.payload, event)) {
       const terms = await requireRegistrationTerms(request)
-      await afterAnswer(
+      await runTaskAfterResponse(
         req.payload,
         () => placeVisitorRegistration({ ...request, terms }, locale),
         'reservation: a visitor registration was not placed',
@@ -306,13 +310,13 @@ export const requestRegistrationEndpoint: Endpoint = {
     try {
       registration = await placeRegistration(request)
     } catch (error) {
-      if (!(error instanceof AlreadyRegistered)) throw error
-      // After the answer, so that neither its time nor a failure tells a
-      // registered address from a new one: the registration's lock it
-      // waits for is held while Stripe makes a page.
-      await afterAnswer(
+      if (!(error instanceof AlreadyRegisteredError)) throw error
+      // After the response, so neither its timing nor a failure tells a
+      // registered address from a new one: the lock it waits for is held
+      // while Stripe creates a checkout.
+      await runTaskAfterResponse(
         req.payload,
-        () => mailHeldRegistration(detachRequest(req), error.id),
+        () => sendHeldRegistrationEmail(detachRequest(req), error.id),
         'reservation: a registration was not mailed again',
       )
       return sent()
@@ -324,7 +328,7 @@ export const requestRegistrationEndpoint: Endpoint = {
       // one, so the checkout is created after the response; the visitor pays
       // from the ticket in the email.
       if (payNow) {
-        await afterAnswer(
+        await runTaskAfterResponse(
           req.payload,
           () => createVisitorCheckout(req, registration, event, locale),
           'reservation: a task after the answer failed',

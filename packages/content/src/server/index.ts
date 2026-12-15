@@ -7,21 +7,21 @@ import { createHeaderWidgets } from './header-widgets'
 import { createLegalDocuments } from './legal-documents'
 import { createRedirectRules } from './redirect-rules'
 import { createRedirects } from './redirects'
-import { createSiteName } from './site-name'
+import { createSiteIdentityReaders } from './site-name'
 import { createSitemap } from './sitemap'
 
 export {
   ALBUM_PAGE_SIZE,
-  albumAwaitsSignIn,
-  readAlbum,
-  readAlbums,
+  isAlbumBehindSignIn,
+  getAlbum,
+  getAlbums,
 } from './albums'
-export { addressOfReference } from './redirects'
+export { resolveReferencePath } from './redirects'
 export { getImageURL } from './generate-meta'
 export { mergeOpenGraph } from './merge-open-graph'
-export { postKindsOf } from '../collections/posts/kinds'
-export { feedPath } from './feeds'
-export { listingItems, listingItemsOf } from './listing'
+export { getPostKinds } from '../collections/posts/kinds'
+export { buildFeedPath } from './feeds'
+export { getListingItems, getCollectionListingItems } from './listing'
 
 /**
  * Returns the plugin's server-side data access, bound once to the app's
@@ -29,13 +29,13 @@ export { listingItems, listingItemsOf } from './listing'
  * the site's name, page metadata, the sitemap and the `Redirects`
  * component. Create it in one place and import it from there.
  */
-export const contentServer = (getPayload: () => Promise<Payload>) => ({
+export const createContentServer = (getPayload: () => Promise<Payload>) => ({
   ...createFeeds(getPayload),
   ...createGlobals(getPayload),
   ...createHeaderWidgets(getPayload),
   ...createLegalDocuments(getPayload),
   ...createRedirectRules(getPayload),
-  ...createSiteName(getPayload),
+  ...createSiteIdentityReaders(getPayload),
   generateMeta: createGenerateMeta(getPayload),
   Redirects: createRedirects(getPayload),
   sitemap: createSitemap(getPayload),

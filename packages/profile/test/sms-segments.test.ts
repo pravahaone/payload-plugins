@@ -1,9 +1,9 @@
 import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { smsSegments } from '@pravahaone/payload-messaging/server'
+import { countSmsSegments } from '@pravahaone/payload-messaging/server'
 
-import { smsBody, type SmsKind } from '../src/sms/messages'
+import { buildSmsBody, type SmsKind } from '../src/sms/build-sms-body'
 
 /**
  * Every code message fits one billed segment in every language, with the
@@ -26,9 +26,9 @@ describe('code messages', () => {
   for (const locale of LOCALES) {
     for (const kind of KINDS) {
       it(`${locale} ${kind} is one segment`, () => {
-        const body = smsBody(locale, kind, { code: '123456' })
+        const body = buildSmsBody(locale, kind, { code: '123456' })
         expect(body).toContain('123456')
-        expect(smsSegments(body), body).toMatchObject({ segments: 1 })
+        expect(countSmsSegments(body), body).toMatchObject({ segments: 1 })
       })
     }
   }
@@ -39,11 +39,11 @@ describe("an app's own code messages", () => {
     const app = {
       sms: { de: { profile: { verifyPhone: 'Ihr Code lautet {code}.' } } },
     }
-    expect(smsBody('de', 'verifyPhone', { code: '123456' }, app)).toBe(
+    expect(buildSmsBody('de', 'verifyPhone', { code: '123456' }, app)).toBe(
       'Ihr Code lautet 123456.',
     )
-    expect(smsBody('de', 'secondFactorCode', { code: '123456' }, app)).toBe(
-      smsBody('en', 'secondFactorCode', { code: '123456' }),
-    )
+    expect(
+      buildSmsBody('de', 'secondFactorCode', { code: '123456' }, app),
+    ).toBe(buildSmsBody('en', 'secondFactorCode', { code: '123456' }))
   })
 })

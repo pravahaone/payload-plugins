@@ -4,30 +4,20 @@ import type { Plugin } from 'payload'
 
 import {
   PLUGIN_ORDER,
-  defaultLocaleOf,
+  getDefaultLocale,
   isSiteLocale,
-  siteLocaleCodesOf,
+  getSiteLocaleCodes,
 } from '@pravahaone/shared/payload'
 
-import { contentOptions } from '../options'
-import { searchableEntry } from '../search/config'
+import { getContentOptions } from '../options'
+import { findSearchableEntry } from '../search/searchable-entries'
 import type { Page, Post } from '../types'
 
-const generateTitle: GenerateTitle<Post | Page> = async ({
-  doc,
-  locale,
-  req,
-}) => {
-  const resolvedLocale = isSiteLocale(req.payload, locale)
-    ? locale
-    : defaultLocaleOf(req.payload)
-  const identity = await contentOptions(req.payload)
-    .site.identity?.(req.payload, resolvedLocale)
-    .catch(() => null)
-  // The title is stored on the document: without a site name, the title
-  // alone, never a placeholder in its place.
-  return [doc?.title, identity?.name].filter(Boolean).join(' | ')
-}
+/**
+ * Returns the document's own title for its SEO title. `generateMeta` adds
+ * the site's name when the page is served, so the stored title holds none.
+ */
+const generateTitle: GenerateTitle<Post | Page> = ({ doc }) => doc?.title ?? ''
 
 /**
  * Returns the search preview's URL: the document's own, in the locale
@@ -43,7 +33,7 @@ const generateURL: GenerateURL<Post | Page> = ({
 }) => {
   const url = req.payload.config.serverURL
   const entry = collectionSlug
-    ? searchableEntry(req.payload, collectionSlug)
+    ? findSearchableEntry(req.payload, collectionSlug)
     : undefined
   const record = (doc ?? {}) as unknown as Record<string, unknown>
   const stored = entry?.addressField ? record[entry.addressField] : undefined
@@ -56,11 +46,11 @@ const generateURL: GenerateURL<Post | Page> = ({
   const path =
     entry && address
       ? entry.href(
-          siteLocaleCodesOf(req.payload),
+          getSiteLocaleCodes(req.payload),
           address,
           isSiteLocale(req.payload, locale)
             ? locale
-            : defaultLocaleOf(req.payload),
+            : getDefaultLocale(req.payload),
         )
       : undefined
   return path ? `${url}${path}` : url
@@ -80,7 +70,7 @@ const generation = seoPlugin({
  */
 export const seo: Plugin = async (config) => {
   const installed = await generation(config)
-  return contentOptions(config).disabled
+  return getContentOptions(config).disabled
     ? { ...installed, endpoints: config.endpoints }
     : installed
 }

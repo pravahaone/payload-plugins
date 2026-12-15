@@ -1,6 +1,6 @@
 import type { TaskConfig } from 'payload'
 
-import { stripeOf } from '@pravahaone/payload-payment/stripe'
+import { getStripeClient } from '@pravahaone/payload-payment/stripe'
 
 /** The slug of the task that expires a cancelled booking's Stripe checkout. */
 export const EXPIRE_CHECKOUT_TASK = 'reservationExpireCheckout'
@@ -19,7 +19,7 @@ export const expireCheckoutTask: TaskConfig<{
   inputSchema: [{ name: 'session', type: 'text', required: true }],
   retries: 3,
   handler: async ({ input, req }) => {
-    await stripeOf(req.payload)
+    await getStripeClient(req.payload)
       .checkout.sessions.expire(input.session)
       .catch((error: unknown) => {
         if ((error as { type?: string })?.type !== 'StripeInvalidRequestError')

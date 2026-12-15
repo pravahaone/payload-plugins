@@ -9,36 +9,36 @@ import type {
 import { text } from 'payload/shared'
 
 import { OPEN_STREET_MAP_ID } from './address-maps'
-import {
-  addressRules,
-  isPostalCodeValid,
-  subdivisionKey,
-  type AddressPart,
-} from './address-rules'
 import { cleanText } from './clean-text'
-import { COUNTRY_CODES, countryLabel } from './countries'
-import type { GoogleAddressOptions } from './react/address/validate'
-import { everyLanguage, tr } from './translations/labels'
+import { COUNTRY_CODES, getCountryLabel } from './countries'
+import {
+  getAddressRules,
+  isPostalCodeValid,
+  getSubdivisionKey,
+  type AddressPart,
+} from './get-address-rules'
+import type { GoogleAddressOptions } from './react/address/validate-address'
+import { buildStaticLabel, translateLabel } from './translations/labels'
 
 export {
-  addressLines,
-  appleMapsUrl,
+  formatPostalAddressLines,
+  buildAppleMapsUrl,
   formatAddressLine,
-  googleMapsUrl,
-  openStreetMapUrl,
+  buildGoogleMapsUrl,
+  buildOpenStreetMapUrl,
   type PostalAddressRow,
 } from './address-maps'
 export {
-  addressRules,
+  getAddressRules,
   isPostalCodeValid,
-  subdivisionKey,
+  getSubdivisionKey,
   type AddressPart,
-} from './address-rules'
-export type { GoogleAddressOptions } from './react/address/validate'
+} from './get-address-rules'
+export type { GoogleAddressOptions } from './react/address/validate-address'
 export {
   COUNTRY_CODES,
-  countryLabel,
-  countryOptions,
+  getCountryLabel,
+  getCountryOptions,
   type CountryCode,
 } from './countries'
 
@@ -62,8 +62,8 @@ const FILLED_PARTS = [
   'streetAddress',
   'extendedAddress',
   'dependentLocality',
-  'city',
-  'state',
+  'locality',
+  'region',
   'postalCode',
 ] as const
 
@@ -76,23 +76,23 @@ const recipientFields = (): Field[] => [
     type: 'text',
     maxLength: 200,
     hooks: { beforeValidate: [cleanText] },
-    label: tr('payload-fields:addressRecipient'),
+    label: translateLabel('payload-fields:addressRecipient'),
   },
   {
     name: 'organization',
     type: 'text',
     maxLength: 200,
     hooks: { beforeValidate: [cleanText] },
-    label: tr('payload-fields:addressOrganization'),
+    label: translateLabel('payload-fields:addressOrganization'),
   },
 ]
 
 /**
  * Returns a validator that runs Payload's own check of a part, then its
  * country's rules, refusing: a part the
- * country requires, left empty in a row with any part filled; a state that
- * is not one of those the country lists; a postal code not written the way
- * the country writes them.
+ * country requires, left empty in a row with any part filled; a region
+ * that is not one of those the country lists; a postal code not written
+ * the way the country writes them.
  */
 const partCheck =
   (
@@ -104,7 +104,7 @@ const partCheck =
     if (own !== true) return own
     const row = (options.siblingData ?? {}) as AddressRow
     const country = row.country || defaultCountry()
-    const rules = addressRules(country)
+    const rules = getAddressRules(country)
     const given = value?.trim() ?? ''
     if (!given) {
       const filled = FILLED_PARTS.some((name) => row[name]?.trim())
@@ -115,9 +115,9 @@ const partCheck =
     // A name is taken as its code: a save turns it into the code before
     // this runs, and the admin panel checks what was typed.
     if (
-      part === 'state' &&
+      part === 'region' &&
       rules.subdivisions.length > 0 &&
-      !subdivisionKey(country, given)
+      !getSubdivisionKey(country, given)
     ) {
       return options.req.t('payload-fields:addressStateUnknown' as never)
     }
@@ -128,18 +128,16 @@ const partCheck =
   }
 
 /**
- * Returns a postal address as flat sibling fields, one shape for every
- * country. `streetAddress`, `extendedAddress` and `postalCode` are
- * schema.org/PostalAddress's names; `city`, `state` and `country` are the
- * names Stripe's address and Payload's ecommerce address use, written as
- * schema.org's `addressLocality`, `addressRegion` and `addressCountry` where
- * structured data is written. `dependentLocality` is Google's name for a
- * neighborhood or district below the city; the panel shows it only for a
- * country whose address has one.
+ * Returns a postal address as flat sibling fields, one shape for every country.
+ * The parts are named after schema.org/PostalAddress's without its `address`
+ * prefix (`streetAddress`, `locality`, `region`, `postalCode`, `country`), with
+ * `extendedAddress`, the second line, and `dependentLocality`, Google's name
+ * for a neighborhood or district below the locality, beside them; the admin
+ * panel shows `dependentLocality` only for a country whose address has one.
  *
  * Every write is held to the country's rules, the row's own or
  * `defaultCountry()`'s where it names none: a row with any part filled has
- * every part the country requires, a state is stored as the code of one the
+ * every part the country requires, a region is stored as the code of one the
  * country lists (a name is turned into its code), and a postal code is written
  * the country's way, in capitals. An empty row saves. The country defaults to
  * `defaultCountry()` per document. Spread into an array's row or a named group.
@@ -170,9 +168,9 @@ export const addressFields = ({
     maxLength: 200,
     hooks: { beforeValidate: [cleanText] },
     validate: partCheck('streetAddress', defaultCountry),
-    label: tr('payload-fields:addressStreet'),
+    label: translateLabel('payload-fields:addressStreet'),
     admin: {
-      placeholder: everyLanguage(
+      placeholder: buildStaticLabel(
         (file) => file['payload-fields'].addressStreetPlaceholder,
       ),
     },
@@ -184,9 +182,9 @@ export const addressFields = ({
     type: 'text',
     maxLength: 200,
     hooks: { beforeValidate: [cleanText] },
-    label: tr('payload-fields:addressExtended'),
+    label: translateLabel('payload-fields:addressExtended'),
     admin: {
-      placeholder: everyLanguage(
+      placeholder: buildStaticLabel(
         (file) => file['payload-fields'].addressExtendedPlaceholder,
       ),
     },
@@ -199,27 +197,27 @@ export const addressFields = ({
     maxLength: 100,
     hooks: { beforeValidate: [cleanText] },
     validate: partCheck('dependentLocality', defaultCountry),
-    label: tr('payload-fields:addressDependentLocality'),
+    label: translateLabel('payload-fields:addressDependentLocality'),
     admin: {
       // Shown only for a country whose address has the line.
       condition: (_, siblingData: AddressRow) =>
-        addressRules(siblingData?.country || defaultCountry()).parts.includes(
-          'dependentLocality',
-        ),
+        getAddressRules(
+          siblingData?.country || defaultCountry(),
+        ).parts.includes('dependentLocality'),
       width: '15%',
     },
   },
   {
-    name: 'city',
+    name: 'locality',
     type: 'text',
     maxLength: 100,
     hooks: { beforeValidate: [cleanText] },
-    validate: partCheck('city', defaultCountry),
-    label: tr('payload-fields:addressCity'),
+    validate: partCheck('locality', defaultCountry),
+    label: translateLabel('payload-fields:addressCity'),
     admin: { width: '15%' },
   },
   {
-    name: 'state',
+    name: 'region',
     type: 'text',
     maxLength: 100,
     hooks: {
@@ -227,15 +225,15 @@ export const addressFields = ({
       beforeChange: [
         ({ siblingData, value }) =>
           typeof value === 'string' && value
-            ? (subdivisionKey(
+            ? (getSubdivisionKey(
                 (siblingData as AddressRow).country || defaultCountry(),
                 value,
               ) ?? value)
             : value,
       ],
     },
-    validate: partCheck('state', defaultCountry),
-    label: tr('payload-fields:addressState'),
+    validate: partCheck('region', defaultCountry),
+    label: translateLabel('payload-fields:addressState'),
     admin: { width: '10%' },
   },
   {
@@ -250,18 +248,18 @@ export const addressFields = ({
       ],
     },
     validate: partCheck('postalCode', defaultCountry),
-    label: tr('payload-fields:addressPostalCode'),
+    label: translateLabel('payload-fields:addressPostalCode'),
     admin: { width: '15%' },
   },
   {
     name: 'country',
     type: 'select',
-    label: tr('payload-fields:addressCountry'),
+    label: translateLabel('payload-fields:addressCountry'),
     // A function, so Payload reads the default per document.
     defaultValue: () => defaultCountry(),
     // The stored enum's order, fixed; named in the admin panel's language.
     options: COUNTRY_CODES.map((value) => ({
-      label: ({ i18n }) => countryLabel(value, i18n.language),
+      label: ({ i18n }) => getCountryLabel(value, i18n.language),
       value,
     })),
     admin: { width: '15%' },
@@ -279,12 +277,12 @@ export const placeIdFields = (): Field[] => [
   {
     name: 'appleMapsAuid',
     type: 'text',
-    label: tr('payload-fields:addressAppleMapsAuid'),
+    label: translateLabel('payload-fields:addressAppleMapsAuid'),
   },
   {
     name: 'googleMapsPlaceId',
     type: 'text',
-    label: tr('payload-fields:addressGoogleMapsPlaceId'),
+    label: translateLabel('payload-fields:addressGoogleMapsPlaceId'),
   },
   {
     name: 'openStreetMapId',
@@ -298,9 +296,11 @@ export const placeIdFields = (): Field[] => [
         options.req.t('payload-fields:addressOpenStreetMapIdInvalid' as never)
       )
     }) satisfies TextFieldSingleValidation,
-    label: tr('payload-fields:addressOpenStreetMapId'),
+    label: translateLabel('payload-fields:addressOpenStreetMapId'),
     admin: {
-      description: tr('payload-fields:addressOpenStreetMapIdDescription'),
+      description: translateLabel(
+        'payload-fields:addressOpenStreetMapIdDescription',
+      ),
     },
   },
 ]
@@ -337,7 +337,7 @@ const CLIENT = '@pravahaone/payload-fields/address/client'
  * verdict is staff's, from the action in the admin panel. A record of
  * another collection is never the user's own, whatever its id.
  */
-const notOwnRecord: FieldAccess = ({ collection, id, req }) =>
+const canWriteAddressVerdict: FieldAccess = ({ collection, id, req }) =>
   Boolean(req.user) &&
   !(
     collection?.slug === req.user!.collection &&
@@ -377,14 +377,14 @@ const verdictColumns = (): Field[] => [
   {
     name: 'addressValidationStatus',
     type: 'text',
-    access: { create: notOwnRecord, update: notOwnRecord },
+    access: { create: canWriteAddressVerdict, update: canWriteAddressVerdict },
     hooks: { beforeChange: [dropStaleVerdict] },
     admin: { hidden: true },
   },
   {
     name: 'addressValidationCheckedAt',
     type: 'date',
-    access: { create: notOwnRecord, update: notOwnRecord },
+    access: { create: canWriteAddressVerdict, update: canWriteAddressVerdict },
     hooks: { beforeChange: [dropStaleVerdict] },
     admin: { hidden: true },
   },

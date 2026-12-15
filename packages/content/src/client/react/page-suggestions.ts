@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useDebouncedValue } from '@tanstack/react-pacer'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
-import { pageSuggestions } from '../../api/search'
+import { fetchPageSuggestions } from '../../api/search'
 import type { QuickSearchHit } from '../../lib/search'
 
 /** How long a visitor pauses before what they wrote is looked up. */
@@ -32,7 +32,8 @@ export const usePageSuggestions = ({
   const { data } = useQuery({
     enabled: enabled && paused.trim().length >= SHORTEST,
     placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => pageSuggestions({ locale, signal, text: paused }),
+    queryFn: ({ signal }) =>
+      fetchPageSuggestions({ locale, signal, text: paused }),
     queryKey: ['/form-suggestions', locale, paused],
     retry: false,
   })

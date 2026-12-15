@@ -83,7 +83,7 @@ const payloadWith = (adapter: EmailAdapter): BasePayload => {
 }
 
 /** One attachment's bytes, out of a raw MIME message. */
-const partOf = (raw: string, filename: string): Buffer => {
+const getPart = (raw: string, filename: string): Buffer => {
   const start =
     raw.indexOf(`filename=${filename}`) === -1
       ? raw.indexOf(`filename="${filename}"`)
@@ -136,8 +136,8 @@ describe('an attachment through the Nodemailer adapter', () => {
       const before = double.received.length
       await sendEmailNow(payload, message(attachments))
       const raw = double.received[before]!.data
-      expect(partOf(raw, 'event.ics').toString()).toBe(ICS)
-      expect(partOf(raw, 'ticket.png').equals(PNG)).toBe(true)
+      expect(getPart(raw, 'event.ics').toString()).toBe(ICS)
+      expect(getPart(raw, 'ticket.png').equals(PNG)).toBe(true)
     })
   }
 })

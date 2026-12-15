@@ -13,7 +13,7 @@ import {
 export const RECENT_SIGN_IN_SECONDS = 10 * 60
 
 /** Returns whether a session is fresh, as `freshSessionMiddleware` decides. */
-export const signedInRecently = (
+export const isSessionFresh = (
   session: { createdAt: Date | string },
   freshAge: number,
 ): boolean =>
@@ -62,10 +62,7 @@ export const recentSignInPlugin = (): BetterAuthPlugin => ({
           }
 
           if (
-            !signedInRecently(
-              session.session,
-              ctx.context.sessionConfig.freshAge,
-            )
+            !isSessionFresh(session.session, ctx.context.sessionConfig.freshAge)
           ) {
             const { code, message } = BASE_ERROR_CODES.SESSION_NOT_FRESH
             throw new APIError('FORBIDDEN', { code, message })

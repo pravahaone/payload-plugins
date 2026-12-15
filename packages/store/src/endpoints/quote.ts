@@ -1,9 +1,9 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import { readJsonBody, createRefusalError } from '@pravahaone/shared/payload'
 
 import { PICKUP_PAYMENT_METHOD } from '../lib/hold'
-import { findOpenCart } from '../server/cart'
+import { getOpenCartId } from '../server/cart'
 import {
   isFulfillmentRequest,
   resolveFulfillment,
@@ -32,24 +32,28 @@ type QuoteRequest = {
  * checkout shows this before the card is asked for, and the payment step
  * prices the cart the same way again.
  */
-export const quoteEndpoint = (currencyCode: string): Endpoint => ({
+export const createQuoteEndpoint = (currencyCode: string): Endpoint => ({
   method: 'post',
   path: '/quote',
   handler: async (req) => {
     const body = await readJsonBody<Partial<QuoteRequest>>(req)
     if (!isFulfillmentRequest(body?.fulfillment)) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'store.refusals.fulfillmentNeeded',
         'A fulfillment (pickup, or ship to an address or a country) is required.',
       )
     }
-    const cartId = await findOpenCart(req, {
+    const cartId = await getOpenCartId(req, {
       cartId: body.cartID,
       secret: body.secret,
     })
     if (!cartId) {
-      throw refuse(404, 'store.refusals.noCart', 'You have no cart to price.')
+      throw createRefusalError(
+        404,
+        'store.refusals.noCart',
+        'You have no cart to price.',
+      )
     }
     const customerId = req.user ? String(req.user.id) : null
     const { fulfillment } = await resolveFulfillment({

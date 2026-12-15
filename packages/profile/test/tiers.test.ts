@@ -5,15 +5,15 @@ import { fieldAffectsData } from 'payload/shared'
 
 import { GENDER_OPTIONS } from '@pravahaone/payload-fields/gender'
 
-import { journalTiers, tiersField } from '../src/fields/tiers'
+import { recordTierChanges, tiersField } from '../src/fields/tiers'
 import {
-  checkedTiers,
-  mostSpecificTiers,
-  tierLabelIn,
-  withAncestors,
+  requireValidTiers,
+  getMostSpecificTiers,
+  getTierLabel,
+  addAncestorTiers,
 } from '../src/lib/tiers'
 import { resolveProfileOptions } from '../src/options'
-import { usersExtension } from '../src/users/extend'
+import { usersExtension } from '../src/users/users-extension'
 import { payloadWith, testPermissions } from './options'
 
 const TIERS = [
@@ -29,20 +29,20 @@ describe('the tiers an app declares', () => {
   })
 
   it('refuse a code that is not one, one declared twice, and an empty label', () => {
-    expect(() => checkedTiers([{ label: 'X', value: 'Core' }])).toThrow(
+    expect(() => requireValidTiers([{ label: 'X', value: 'Core' }])).toThrow(
       /"Core"/,
     )
     expect(() =>
-      checkedTiers([
+      requireValidTiers([
         { label: 'A', value: 'member' },
         { label: 'B', value: 'member' },
       ]),
     ).toThrow(/declared twice/)
-    expect(() => checkedTiers([{ label: ' ', value: 'member' }])).toThrow(
+    expect(() => requireValidTiers([{ label: ' ', value: 'member' }])).toThrow(
       /label/,
     )
     expect(() =>
-      checkedTiers([{ label: { en: '' }, value: 'member' }]),
+      requireValidTiers([{ label: { en: '' }, value: 'member' }]),
     ).toThrow(/label/)
   })
 
@@ -53,42 +53,42 @@ describe('the tiers an app declares', () => {
       }),
     ).toThrow(/"volunteer", is not a declared tier/)
     expect(() =>
-      checkedTiers([
+      requireValidTiers([
         { label: 'A', parent: 'b', value: 'a' },
         { label: 'B', parent: 'a', value: 'b' },
       ]),
     ).toThrow(/come back/)
     expect(() =>
-      checkedTiers([{ label: 'A', parent: 'a', value: 'a' }]),
+      requireValidTiers([{ label: 'A', parent: 'a', value: 'a' }]),
     ).toThrow(/come back/)
   })
 
   it('close a held list upward, in declared order', () => {
-    expect(withAncestors(['lead'], TIERS)).toEqual([
+    expect(addAncestorTiers(['lead'], TIERS)).toEqual([
       'volunteer',
       'coordinator',
       'lead',
     ])
-    expect(withAncestors(['member', 'coordinator'], TIERS)).toEqual([
+    expect(addAncestorTiers(['member', 'coordinator'], TIERS)).toEqual([
       'member',
       'volunteer',
       'coordinator',
     ])
-    expect(withAncestors([], TIERS)).toEqual([])
+    expect(addAncestorTiers([], TIERS)).toEqual([])
   })
 
   it('show a person the most specific of what they hold', () => {
     expect(
-      mostSpecificTiers(['volunteer', 'coordinator', 'member'], TIERS),
+      getMostSpecificTiers(['volunteer', 'coordinator', 'member'], TIERS),
     ).toEqual(['Member', 'Coordinator'])
-    expect(mostSpecificTiers(['volunteer'], TIERS)).toEqual(['Volunteer'])
-    expect(mostSpecificTiers(['retired'], TIERS)).toEqual(['retired'])
+    expect(getMostSpecificTiers(['volunteer'], TIERS)).toEqual(['Volunteer'])
+    expect(getMostSpecificTiers(['retired'], TIERS)).toEqual(['retired'])
   })
 
   it('read a label in the page’s language, falling back to English', () => {
-    expect(tierLabelIn('Member', 'fr')).toBe('Member')
-    expect(tierLabelIn({ en: 'Member', fr: 'Membre' }, 'fr')).toBe('Membre')
-    expect(tierLabelIn({ en: 'Member', fr: 'Membre' }, 'hi')).toBe('Member')
+    expect(getTierLabel('Member', 'fr')).toBe('Member')
+    expect(getTierLabel({ en: 'Member', fr: 'Membre' }, 'fr')).toBe('Membre')
+    expect(getTierLabel({ en: 'Member', fr: 'Membre' }, 'hi')).toBe('Member')
   })
 })
 
@@ -103,7 +103,7 @@ const extend = (tiers: typeof TIERS | [] = []) =>
     collections: [{ auth: true, fields: [], slug: 'users' }],
   } as unknown as Config) as Config
 
-const tiersOf = (config: Config) =>
+const findTiersField = (config: Config) =>
   (config.collections![0] as CollectionConfig).fields.find(
     (field) => fieldAffectsData(field) && field.name === 'tiers',
   )
@@ -111,15 +111,15 @@ const tiersOf = (config: Config) =>
 describe('the users collection’s tiers', () => {
   it('are no field at all where the app lists none', async () => {
     const config = await extend()
-    expect(tiersOf(config)).toBeUndefined()
+    expect(findTiersField(config)).toBeUndefined()
     expect(
       (config.collections![0] as CollectionConfig).hooks?.afterChange,
-    ).not.toContain(journalTiers)
+    ).not.toContain(recordTierChanges)
   })
 
   it('are a select of several, written by whoever edits people and never by the person', async () => {
     const config = await extend(TIERS)
-    const field = tiersOf(config) as Extract<Field, { type: 'select' }>
+    const field = findTiersField(config) as Extract<Field, { type: 'select' }>
     expect(field).toMatchObject({ hasMany: true, type: 'select' })
     expect(field.options).toEqual(
       TIERS.map(({ label, value }) => ({ label, value })),
@@ -135,7 +135,7 @@ describe('the users collection’s tiers', () => {
     expect(field.access?.update?.(asking(['readUsers']) as never)).toBe(false)
     expect(
       (config.collections![0] as CollectionConfig).hooks?.afterChange,
-    ).toContain(journalTiers)
+    ).toContain(recordTierChanges)
   })
 
   it('are stored with every tier each one implies', () => {
@@ -151,7 +151,7 @@ describe('the users collection’s tiers', () => {
   })
 })
 
-describe('journalTiers', () => {
+describe('recordTierChanges', () => {
   const run = (args: {
     data?: Record<string, unknown>
     doc: Record<string, unknown>
@@ -163,7 +163,7 @@ describe('journalTiers', () => {
     return {
       create,
       findByID,
-      done: journalTiers({
+      done: recordTierChanges({
         data: args.data ?? {},
         doc: { id: 'u1', ...args.doc },
         previousDoc: args.previousDoc ?? {},

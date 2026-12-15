@@ -7,12 +7,12 @@ import { buildConfig, type PayloadRequest } from 'payload'
 
 import {
   locationPlugin,
-  organizationIdentity,
+  getOrganizationIdentity,
 } from '@pravahaone/payload-location'
 import { messagingPlugin } from '@pravahaone/payload-messaging'
 import { paymentPlugin } from '@pravahaone/payload-payment'
 import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
-import { createStampPublicIdHook } from '@pravahaone/shared/payload'
+import { createSetPublicIdHook } from '@pravahaone/shared/payload'
 
 import { donationPlugin, type DonationAccess } from '../src'
 
@@ -72,7 +72,7 @@ export default buildConfig({
         },
       ],
       hooks: {
-        afterChange: [createStampPublicIdHook({ collection: 'users' })],
+        afterChange: [createSetPublicIdHook({ collection: 'users' })],
       },
     },
     {
@@ -113,7 +113,7 @@ export default buildConfig({
         managePaymentInstructions: holds(),
         reconcilePayments: holds(),
       },
-      payee: organizationIdentity,
+      payee: getOrganizationIdentity,
       processors: [
         stripeAdapter({
           secretKey: 'sk_test_fake',
@@ -136,7 +136,7 @@ export default buildConfig({
         encryptionKeys: ['pravaha-dev-only-field-encryption-key-0001'],
       },
       access: {
-        updateTimeZones: holds(),
+        updateTimezones: holds(),
         manageActivities: holds(),
         manageLegalEntities: holds(ADMINISTRATOR),
         manageLocations: holds(),

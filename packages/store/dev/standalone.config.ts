@@ -95,7 +95,7 @@ export default buildConfig({
     seo,
     locationPlugin({
       access: {
-        updateTimeZones: signedIn,
+        updateTimezones: signedIn,
         manageActivities: signedIn,
         manageLegalEntities: signedIn,
         manageLocations: signedIn,

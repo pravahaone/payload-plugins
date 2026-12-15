@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 export {
-  useDonationPlaces,
+  useDonationLocations,
   useDonations,
   useLatestDonation,
   useLetterIdentities,

@@ -10,7 +10,7 @@ import {
   type MessagingOptions,
 } from './options'
 
-/** The plugin's slug, as `config.plugins` names it and other plugins find it by. */
+/** The plugin's slug, under which other plugins find it in `plugins`. */
 export const MESSAGING_PLUGIN_SLUG = '@pravahaone/payload-messaging'
 
 declare module 'payload' {
@@ -20,14 +20,17 @@ declare module 'payload' {
 }
 
 /**
- * Delivery for every module's messages. Email is Payload's own: the site
- * sets `config.email` and this plugin wraps whatever adapter it finds there
- * so the sender falls back to the site's own name and address. Text
- * messages are `@elghaied/payload-plugin-sms`'s `payload.sendSMS`, which
- * the site installs with its gateway; `sendSms` refuses where it did
- * not, and `smsConfigured` says so first. A message written inside a
- * write waits on the `mail` queue for the write to commit
- * (`messagingDeliverEmail`). It tells a platform nothing of itself.
+ * Adds message delivery to a Payload app, for every plugin's mail and text
+ * messages. Email goes through Payload's `config.email`, whose adapter the
+ * plugin wraps so that the sender falls back to the app's name and address.
+ * Text messages go through `@elghaied/payload-plugin-sms`'s
+ * `payload.sendSMS`; `sendSms` refuses without it. Mail written inside a
+ * write waits on the `mail` queue until the write commits.
+ *
+ * @example
+ * ```ts
+ * plugins: [messagingPlugin({ site: { name: 'Example' } })]
+ * ```
  */
 export const messagingPlugin = definePlugin<MessagingOptions | undefined>({
   slug: MESSAGING_PLUGIN_SLUG,
@@ -57,9 +60,8 @@ export const messagingPlugin = definePlugin<MessagingOptions | undefined>({
 })
 
 /**
- * Every link in mail is built on Payload's `serverURL`, as Payload's own
- * links are; without it a link has no address, said once at init as
- * Payload says it has no email adapter.
+ * Warns at start-up where Payload's `serverURL` is not set: every link in
+ * mail is built on it, as Payload's own links are.
  */
 const warnOfNoServerUrl = (payloadConfig: Config): void => {
   const previous = payloadConfig.onInit
@@ -72,7 +74,7 @@ const warnOfNoServerUrl = (payloadConfig: Config): void => {
   }
 }
 
-/** The site's adapter, wrapped; an adapter may arrive as a promise (Nodemailer's does). */
+/** Wraps the app's adapter, or the promise of one, with {@link withSender}. */
 const installEmail = (payloadConfig: Config): void => {
   const given = payloadConfig.email
   if (!given) return

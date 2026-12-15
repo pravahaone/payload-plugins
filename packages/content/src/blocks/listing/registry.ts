@@ -7,7 +7,7 @@ import type {
   Where,
 } from 'payload'
 
-import { contentRegistry } from '../../registry'
+import { getContentRegistry } from '../../registry'
 
 /** A label the panel shows: a string, or a translation of the panel's own. */
 export type PanelLabel = Labels['singular']
@@ -38,32 +38,29 @@ export const LISTING_VIEWS = {
 /** One of the listing block's views. */
 export type ListingView = keyof typeof LISTING_VIEWS
 
-/** Where an item's parts are read from, as field paths; a part left out is one the collection lacks. */
+/** The field paths an item's parts are read from; a part left out is absent. */
 type ListableFields = {
   title: string
   summary?: string
-  /** An upload relationship, populated one level; `'.'` where the documents are themselves the pictures. */
+  /** An upload relationship, populated one level; `'.'` for the document. */
   image?: string
   date?: string
-  /** A date with its precision, as `dateWithPrecisionField` makes it; `date` names its `date`. */
+  /** A `dateWithPrecisionField`; `date` then names its `date`. */
   dated?: string
   schedule?: { end?: string; start: string }
   /** A group with `latitude` and `longitude`. */
   coordinates?: string
-  /** The item's kind as a stored value, which a map pins with its icon from `kinds`. */
+  /** The item's kind, which a map pins with its icon from `kinds`. */
   kind?: string
   /**
    * Where the item is: a path to a related document's name, read at depth
    * one (`location.name`), or several, the first that names something.
    */
   location?: string | readonly string[]
-  /** Where a reader goes from a collection without an address, as `readerLinkField` makes it. */
+  /** A link for a collection without paths, as `readerLinkField` makes it. */
   readerLink?: string
-  /**
-   * A path to the IANA zone the item's times are written in, read at depth one
-   * (`location.timeZone`); without one, or where it is empty, the site's.
-   */
-  timeZone?: string
+  /** The item's IANA time zone, read at depth one; else the app's. */
+  timezone?: string
 }
 
 /** One time a recurring document falls on, as `occurrences` answers it. */
@@ -151,7 +148,7 @@ export const registerListable = (
   config: Config,
   entries: readonly ListableEntry[],
 ): Config => {
-  const { listable } = contentRegistry(config)
+  const { listable } = getContentRegistry(config)
   for (const entry of entries) listable.set(entry.collection, entry)
   return config
 }
@@ -166,7 +163,7 @@ export const addListableFilters = (
   collection: string,
   filters: readonly ListableFilter[],
 ): Config => {
-  const { listable } = contentRegistry(config)
+  const { listable } = getContentRegistry(config)
   const entry = listable.get(collection)
   if (entry) {
     listable.set(collection, {
@@ -178,27 +175,27 @@ export const addListableFilters = (
 }
 
 /** Returns every registered collection, in registration order. */
-export const listableOf = (
+export const getListableRegistrations = (
   source: Config | Payload | SanitizedConfig,
-): readonly ListableEntry[] => [...contentRegistry(source).listable.values()]
+): readonly ListableEntry[] => [...getContentRegistry(source).listable.values()]
 
-/** The registration for one collection, or undefined when it is not listable. */
-export const listableEntry = (
+/** Returns the registration for one collection, or undefined. */
+export const getListableEntry = (
   source: Config | Payload | SanitizedConfig,
   collection: string,
-): ListableEntry | undefined => contentRegistry(source).listable.get(collection)
+): ListableEntry | undefined =>
+  getContentRegistry(source).listable.get(collection)
 
 /**
- * Register the looks of a view by name, for the block's schema; the component
- * that draws one sits beside the block renderers. A name registered again
- * replaces the earlier.
+ * Registers the variants of a view by name, for the block's schema. A name
+ * registered again replaces the earlier.
  */
 export const registerListingVariants = (
   config: Config,
   view: ListingView,
   variants: readonly ListingVariant[],
 ): Config => {
-  const { listingVariants } = contentRegistry(config)
+  const { listingVariants } = getContentRegistry(config)
   const known = listingVariants.get(view) ?? []
   for (const variant of variants) {
     const at = known.findIndex(({ name }) => name === variant.name)
@@ -209,14 +206,14 @@ export const registerListingVariants = (
   return config
 }
 
-/** The variants of a view, in registration order; none where it has none. */
-export const listingVariantsOf = (
+/** Returns the variants of a view, in registration order. */
+export const getListingVariants = (
   source: Config | Payload | SanitizedConfig,
   view: string,
 ): readonly ListingVariant[] =>
-  contentRegistry(source).listingVariants.get(view) ?? []
+  getContentRegistry(source).listingVariants.get(view) ?? []
 
-/** Whether the collection's items carry a part; a recurring collection's carry a schedule. */
+/** Returns whether a collection's items carry `part`. */
 const hasPart = (
   entry: Pick<ListableEntry, 'fields' | 'occurrences'>,
   part: ItemPart,
@@ -224,13 +221,16 @@ const hasPart = (
   entry.fields[part] !== undefined ||
   (part === 'schedule' && entry.occurrences !== undefined)
 
-/** The views a collection is offered: those whose parts its items carry and that have a variant registered. */
-export const viewsFor = (
+/**
+ * Returns the views a collection is offered: those whose parts its items
+ * carry and that have a variant registered.
+ */
+export const getOfferedViews = (
   source: Config | Payload | SanitizedConfig,
   entry: Pick<ListableEntry, 'fields' | 'occurrences'>,
 ): ListingView[] =>
   (Object.keys(LISTING_VIEWS) as ListingView[]).filter(
     (view) =>
-      listingVariantsOf(source, view).length > 0 &&
+      getListingVariants(source, view).length > 0 &&
       LISTING_VIEWS[view].every((part) => hasPart(entry, part)),
   )

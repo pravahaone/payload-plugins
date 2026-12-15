@@ -25,7 +25,7 @@ export const GENDER_OPTIONS: readonly GenderOption[] = [
  * start-up on an empty list, a code that is not a lowercase code or is given
  * twice, and an empty label.
  */
-export const checkedGenders = (
+export const requireValidGenders = (
   genders: readonly GenderOption[] = GENDER_OPTIONS,
 ): readonly GenderOption[] => {
   if (genders.length === 0) {
@@ -52,7 +52,10 @@ export const checkedGenders = (
 }
 
 /** Returns an option's label in `language`, else in English, else its first. */
-export const genderLabel = (option: GenderOption, language: string): string =>
+export const getGenderLabel = (
+  option: GenderOption,
+  language: string,
+): string =>
   typeof option.label === 'string'
     ? option.label
     : (option.label[language] ??
@@ -79,11 +82,11 @@ export const genderField = (
  * Returns the genders as a form offers them in `language`: each code and its
  * label.
  */
-export const gendersIn = (
+export const getGenderOptions = (
   genders: readonly GenderOption[],
   language: string,
 ): { label: string; value: string }[] =>
   genders.map((option) => ({
-    label: genderLabel(option, language),
+    label: getGenderLabel(option, language),
     value: option.value,
   }))

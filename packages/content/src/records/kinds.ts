@@ -24,7 +24,7 @@ export const FACILITY_KINDS: readonly RecordKind[] = [
 ] satisfies readonly OwnKind[]
 
 /** Returns a stored kind's icon; null for a value no longer offered. */
-export const iconOfKind = (
+export const findKindIcon = (
   kinds: readonly RecordKind[],
   value: null | string | undefined,
 ): null | string => kinds.find((kind) => kind.value === value)?.icon ?? null

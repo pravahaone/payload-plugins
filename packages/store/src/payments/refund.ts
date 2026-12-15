@@ -5,10 +5,10 @@ import type { Endpoint, PayloadRequest } from 'payload'
 import { applyRefundsAndDisputes } from '@pravahaone/payload-payment'
 import { readJsonBody } from '@pravahaone/shared/payload'
 
-import { manageOrders } from '../access/predicates'
-import { totalOf } from '../lib/orders'
+import { canManageOrders } from '../access/predicates'
+import { getTotal } from '../lib/orders'
 import type { Order } from '../types'
-import { storeStripe, transactionOf, turnOrder } from './hold'
+import { storeStripe, getTransaction, transitionOrder } from './hold'
 
 /**
  * Refunds `amount` of an order paid by card, as staff ask from the admin
@@ -28,41 +28,46 @@ const refundOrder = async ({
   orderId: number | string
   req: PayloadRequest
 }): Promise<void> => {
-  await turnOrder(req.payload, orderId, req, async (order: Order, req) => {
-    const status = order.payment?.status
-    if (status !== 'paid' && status !== 'partiallyRefunded') {
-      throw new APIError(
-        status === 'authorized'
-          ? 'The card is only held, not charged: cancel the order to release the hold.'
-          : 'Only an order paid by card can be refunded here.',
-        409,
+  await transitionOrder(
+    req.payload,
+    orderId,
+    req,
+    async (order: Order, req) => {
+      const status = order.payment?.status
+      if (status !== 'paid' && status !== 'partiallyRefunded') {
+        throw new APIError(
+          status === 'authorized'
+            ? 'The card is only held, not charged: cancel the order to release the hold.'
+            : 'Only an order paid by card can be refunded here.',
+          409,
+        )
+      }
+      const left = getTotal(order) - (order.payment?.refundedAmount ?? 0)
+      if (!Number.isInteger(amount) || amount < 1 || amount > left) {
+        throw new APIError(
+          `The amount must be a whole number from 1 to ${left}, in the smallest unit of the currency.`,
+          400,
+        )
+      }
+      const intentId = (await getTransaction(req.payload, order))?.stripe
+        ?.paymentIntentID
+      if (!intentId) {
+        throw new APIError('This order was not paid through Stripe.', 409)
+      }
+      await storeStripe.client(req.payload).refunds.create(
+        { amount, payment_intent: intentId },
+        {
+          idempotencyKey: `refund-order-${order.id}-${order.payment?.refundedAmount ?? 0}-${amount}`,
+        },
       )
-    }
-    const left = totalOf(order) - (order.payment?.refundedAmount ?? 0)
-    if (!Number.isInteger(amount) || amount < 1 || amount > left) {
-      throw new APIError(
-        `The amount must be a whole number from 1 to ${left}, in the smallest unit of the currency.`,
-        400,
-      )
-    }
-    const intentId = (await transactionOf(req.payload, order))?.stripe
-      ?.paymentIntentID
-    if (!intentId) {
-      throw new APIError('This order was not paid through Stripe.', 409)
-    }
-    await storeStripe.client(req.payload).refunds.create(
-      { amount, payment_intent: intentId },
-      {
-        idempotencyKey: `refund-order-${order.id}-${order.payment?.refundedAmount ?? 0}-${amount}`,
-      },
-    )
-    await applyRefundsAndDisputes({
-      paymentId: intentId,
-      processor: 'stripe',
-      req,
-    })
-    return null
-  })
+      await applyRefundsAndDisputes({
+        paymentId: intentId,
+        processor: 'stripe',
+        req,
+      })
+      return null
+    },
+  )
 }
 
 /**
@@ -74,7 +79,7 @@ export const refundOrderEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/refund',
   handler: async (req) => {
-    if (!req.user || !manageOrders(req)) {
+    if (!req.user || !canManageOrders({ req })) {
       throw new APIError('Only staff who manage orders may refund one.', 403)
     }
     const id = req.routeParams?.id

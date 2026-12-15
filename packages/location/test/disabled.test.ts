@@ -21,7 +21,7 @@ const access: LocationOptions['access'] = {
   manageActivities: () => true,
   manageLegalEntities: () => true,
   manageLocations: () => true,
-  updateTimeZones: () => true,
+  updateTimezones: () => true,
 }
 
 const allowEverything = Object.fromEntries(
@@ -122,7 +122,7 @@ const fieldLines = (fields: readonly Field[], at: string): string[] =>
   })
 
 /** Every collection's, global's and block's fields, which the tables follow. */
-const schemaOf = (config: SanitizedConfig): string[] => [
+const getSchema = (config: SanitizedConfig): string[] => [
   ...config.collections.flatMap(({ fields, slug }) =>
     fieldLines(fields, `collection:${slug}`),
   ),
@@ -138,14 +138,14 @@ const collection = (config: SanitizedConfig, slug: string) =>
   config.collections.find((each) => each.slug === slug)!
 
 /** Every endpoint, the app's and each collection's, by method and path. */
-const routesOf = (config: SanitizedConfig): string[] =>
+const getRoutes = (config: SanitizedConfig): string[] =>
   [
     ...(config.endpoints || []),
     ...config.collections.flatMap(({ endpoints }) => endpoints || []),
   ].map(({ method, path }) => `${method} ${path}`)
 
 /** The slugs of the job queue's tasks and workflows. */
-const tasksOf = (config: SanitizedConfig): string[] => [
+const getTasks = (config: SanitizedConfig): string[] => [
   ...(config.jobs.tasks ?? []).map(({ slug }) => slug),
   ...(config.jobs.workflows ?? []).map(({ slug }) => slug),
 ]
@@ -164,10 +164,10 @@ describe.each(['module', 'tree'] as const)(
     it('keeps the schema the plugin adds', async () => {
       const on = await build({ pages })
       const off = await build({ disabled: true, pages })
-      expect(schemaOf(on)).toContain('collection:locations.name text')
-      expect(schemaOf(off)).toEqual(schemaOf(on))
+      expect(getSchema(on)).toContain('collection:locations.name text')
+      expect(getSchema(off)).toEqual(getSchema(on))
       // The jobs' task column, an enum of every task slug, is compared too.
-      expect(schemaOf(on)).toContainEqual(
+      expect(getSchema(on)).toContainEqual(
         expect.stringMatching(/^collection:payload-jobs\.taskSlug select /),
       )
     })
@@ -175,18 +175,22 @@ describe.each(['module', 'tree'] as const)(
     it('adds no endpoint, job, start-up work, preview or hook on pages', async () => {
       const on = await build({ pages })
       const off = await build({ disabled: true, pages })
-      expect(hookNames(off, 'pages')).not.toContain('landingSlugIsTheLocations')
+      expect(hookNames(off, 'pages')).not.toContain(
+        'assertLandingSlugMatchesLocation',
+      )
       expect(collection(off, 'locations').admin.livePreview).toBeUndefined()
       expect(collection(off, 'locations').admin.preview).toBeUndefined()
-      expect(routesOf(off)).toEqual(routesOf(on))
-      expect(tasksOf(off)).toEqual(tasksOf(on))
+      expect(getRoutes(off)).toEqual(getRoutes(on))
+      expect(getTasks(off)).toEqual(getTasks(on))
       // In `tree` mode the enabled plugin adds one rule to its locations,
       // that a location keeps the slug of its landing page.
       expect(beforeChange(off)).toBe(
         beforeChange(on) - (pages === 'tree' ? 1 : 0),
       )
       if (pages === 'tree') {
-        expect(hookNames(on, 'pages')).toContain('landingSlugIsTheLocations')
+        expect(hookNames(on, 'pages')).toContain(
+          'assertLandingSlugMatchesLocation',
+        )
       } else {
         expect(collection(on, 'locations').admin.livePreview).toBeDefined()
       }

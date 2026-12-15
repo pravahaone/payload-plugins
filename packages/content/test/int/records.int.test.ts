@@ -5,7 +5,7 @@ import { getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import config from '../../dev/payload.config'
-import { readSaying } from '../../src/server/saying'
+import { getStoredSaying } from '../../src/server/saying'
 
 /**
  * The editorial records on the content module's own config: the
@@ -387,7 +387,7 @@ describe('the editorial records', () => {
       } as never,
       overrideAccess: true,
     })
-    const saying = await readSaying(payload, { quote: quote.id }, 'en')
+    const saying = await getStoredSaying(payload, { quote: quote.id }, 'en')
     expect(saying?.speaker).toMatchObject({
       name: `Elin Hart ${stamp}`,
       portrait: { alt: `A portrait ${stamp}`, id: portrait.id },

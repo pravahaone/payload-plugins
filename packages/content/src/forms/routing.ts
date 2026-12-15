@@ -8,13 +8,13 @@ import {
   type TaskConfig,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { throwOnBulkErrors, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { formsFieldLevel } from '../access'
+import { canManageFormsField } from '../access'
 import { sendSubmissionNotice } from '../email/submission-notice'
-import { contentSlugsOf } from '../options'
-import { slugOf } from '../slugs'
+import { getContentSlugMap } from '../options'
+import { getSlug } from '../slugs'
 import { tr } from '../translations/labels'
 import type { Submission } from '../types'
 
@@ -50,7 +50,7 @@ export const formRoutingFields: Field[] = [
   {
     name: 'routes',
     type: 'array',
-    access: { read: formsFieldLevel },
+    access: { read: canManageFormsField },
     admin: {
       description: tr('content:formRoutes.routesDescription'),
     },
@@ -87,7 +87,7 @@ export const formRoutingFields: Field[] = [
     name: 'doNotRecordSender',
     type: 'checkbox',
     defaultValue: false,
-    access: { read: formsFieldLevel },
+    access: { read: canManageFormsField },
     label: tr('content:formRoutes.doNotRecordSender'),
     admin: {
       description: tr('content:formRoutes.doNotRecordSenderDescription'),
@@ -100,7 +100,7 @@ export const formRoutingFields: Field[] = [
     // Not `required`: a form written without it (a seed, another plugin's)
     // keeps its submissions the default 180 days, as the job reads it.
     defaultValue: '180',
-    access: { read: formsFieldLevel },
+    access: { read: canManageFormsField },
     admin: {
       description: tr('content:formRoutes.keepForDescription'),
       position: 'sidebar',
@@ -120,17 +120,12 @@ export const formRoutingFields: Field[] = [
  * Clears the sender's account where the submission's form says not to
  * record who sent it.
  */
-const unlessFormHidesSender: FieldHook = async ({
-  data,
-  operation,
-  req,
-  value,
-}) => {
+const setSender: FieldHook = async ({ data, operation, req, value }) => {
   if (operation !== 'create' || !value || !data?.form) return value
   const form = (await req.payload.findByID({
-    collection: slugOf(contentSlugsOf(req.payload), 'forms'),
+    collection: getSlug(getContentSlugMap(req.payload), 'forms'),
     depth: 0,
-    id: idOf(data.form),
+    id: getId(data.form),
     overrideAccess: true,
     req,
     select: { doNotRecordSender: true },
@@ -146,7 +141,7 @@ const unlessFormHidesSender: FieldHook = async ({
 export const submissionSenderField: Field = createCreatedByField({
   overrides: {
     custom: { includeInRecordsRegistry: true },
-    hooks: { beforeChange: [unlessFormHidesSender] },
+    hooks: { beforeChange: [setSender] },
     label: tr('content:formRoutes.signedInAs'),
     admin: {
       description: tr('content:formRoutes.signedInAsDescription'),
@@ -169,12 +164,11 @@ export const submissionLocaleField: Field = {
 }
 
 /**
- * A submission records the language of the page it was sent from: the
- * request's locale (the form block posts with `?locale=`), which is also
- * the language the plugin reads the form's acknowledgment in. Field
- * access keeps a request from writing it; this hook runs after that pass.
+ * Sets a submission's locale to the request's (the form block posts with
+ * `?locale=`), which is also the locale the form's acknowledgment is read
+ * in. Field access keeps a request from writing it; this hook runs after.
  */
-export const stampSubmissionLocale: CollectionBeforeChangeHook<Submission> = ({
+export const setSubmissionLocale: CollectionBeforeChangeHook<Submission> = ({
   data,
   operation,
   req,
@@ -186,19 +180,22 @@ export const stampSubmissionLocale: CollectionBeforeChangeHook<Submission> = ({
   }
 }
 
-/** An answer as text: a string as given, anything else as JSON. */
-const textOf = (value: unknown): string | undefined =>
+/** Returns an answer as text: a string as given, anything else as JSON. */
+const getAnswerText = (value: unknown): string | undefined =>
   value === undefined || value === null
     ? undefined
     : typeof value === 'string'
       ? value
       : JSON.stringify(value)
 
-const answerOf = (answers: Answer[], field: string): string | undefined =>
-  textOf(answers.find((answer) => answer.field === field)?.value)
+const findAnswer = (answers: Answer[], field: string): string | undefined =>
+  getAnswerText(answers.find((answer) => answer.field === field)?.value)
 
-/** The addresses a route writes to: its own, and a place's where a module added one. */
-const addressesOf = (route: Route): string[] =>
+/**
+ * Returns the addresses a route writes to: its own, and its place's where
+ * a plugin added one.
+ */
+const getAddresses = (route: Route): string[] =>
   (route.to ?? []).flatMap((row) => {
     const place =
       row.location && typeof row.location === 'object'
@@ -210,25 +207,22 @@ const addressesOf = (route: Route): string[] =>
   })
 
 /**
- * Staff are written to by what the visitor chose (a form's `routes`):
- * every route whose field's answer equals its value, or that names no
- * field, adds its addresses, each written to once, with every answer, a
- * reply going to the visitor's address where the form asks for one. Runs
- * after the plugin's own hook has sent the form's `emails`; a refused
- * submission never gets here. The notices are queued with the submission
- * and sent once it is kept; a failed send is logged and never fails the
- * submission, as the plugin's are.
+ * Sends a submission to staff by what the visitor chose (a form's
+ * `routes`): every route whose field's answer equals its value, or that
+ * names no field, adds its addresses, each written to once, with every
+ * answer and replies going to the visitor's address where the form asks for
+ * one. Runs after the form builder has handled the form's `emails`. The
+ * notices are queued with the submission and sent once it is committed; a
+ * failed send is logged and never fails the submission.
  */
-export const routeSubmission: CollectionAfterChangeHook<Submission> = async ({
-  doc,
-  operation,
-  req,
-}) => {
+export const sendRoutedSubmissionEmails: CollectionAfterChangeHook<
+  Submission
+> = async ({ doc, operation, req }) => {
   if (operation !== 'create') return doc
   try {
-    const formId = idOf(doc.form)
+    const formId = getId(doc.form)
     const form = (await req.payload.findByID({
-      collection: slugOf(contentSlugsOf(req.payload), 'forms'),
+      collection: getSlug(getContentSlugMap(req.payload), 'forms'),
       id: formId,
       depth: 2,
       overrideAccess: true,
@@ -238,9 +232,9 @@ export const routeSubmission: CollectionAfterChangeHook<Submission> = async ({
     const recipients = new Set<string>()
     for (const route of form.routes ?? []) {
       const field = route.field?.trim()
-      if (field && answerOf(answers, field) !== (route.equals ?? '').trim())
+      if (field && findAnswer(answers, field) !== (route.equals ?? '').trim())
         continue
-      for (const address of addressesOf(route)) recipients.add(address)
+      for (const address of getAddresses(route)) recipients.add(address)
     }
     if (recipients.size === 0) return doc
 
@@ -251,14 +245,14 @@ export const routeSubmission: CollectionAfterChangeHook<Submission> = async ({
         label:
           fields.find((field) => field.name === answer.field)?.label ||
           answer.field,
-        value: textOf(answer.value) ?? '',
+        value: getAnswerText(answer.value) ?? '',
       })),
       formTitle: form.title ?? '',
       locale: doc.locale ?? null,
       payload: req.payload,
       recipients: [...recipients],
       replyTo: emailField?.name
-        ? answerOf(answers, emailField.name)
+        ? findAnswer(answers, emailField.name)
         : undefined,
       req,
       submissionId: doc.id,
@@ -305,9 +299,9 @@ export const deleteExpiredSubmissions = async (
   req: PayloadRequest,
   now: Date = new Date(),
 ): Promise<number> => {
-  const slugs = contentSlugsOf(req.payload)
+  const slugs = getContentSlugMap(req.payload)
   const forms = await req.payload.find({
-    collection: slugOf(slugs, 'forms'),
+    collection: getSlug(slugs, 'forms'),
     depth: 0,
     limit: 0,
     overrideAccess: true,
@@ -325,7 +319,7 @@ export const deleteExpiredSubmissions = async (
     const before = new Date(now.getTime() - Number(keepFor) * 86_400_000)
     const result = throwOnBulkErrors(
       await req.payload.delete({
-        collection: slugOf(slugs, 'formSubmissions'),
+        collection: getSlug(slugs, 'formSubmissions'),
         overrideAccess: true,
         req,
         where: {

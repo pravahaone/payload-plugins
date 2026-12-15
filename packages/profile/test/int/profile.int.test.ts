@@ -29,16 +29,16 @@ import { validateUserInfo } from '../../src/account/email-claim'
 import { mergeUsers } from '../../src/account/merge-users'
 import { updatePhoneRows } from '../../src/account/phones'
 import { updateEmailRows } from '../../src/account/user-emails'
-import { authOf, type Auth } from '../../src/auth'
+import { getAuth, type Auth } from '../../src/auth'
 import { createAuth } from '../../src/auth/better-auth.config'
-import { preferredLocaleOf } from '../../src/email/context'
+import { getPreferredLocaleByEmail } from '../../src/email/email-locale'
 import {
-  profileOptions,
+  getProfileOptions,
   resolveProfileOptions,
   type ProfileOptions,
 } from '../../src/options'
 import { profilePlugin } from '../../src/plugin'
-import { answerOf } from '../answer'
+import { getAnswer } from '../answer'
 import { testPermissions } from '../options'
 
 /**
@@ -126,7 +126,7 @@ describe('users', () => {
   })
 
   it('keeps the name a person sets through /update-user, and builds it from the parts until then', async () => {
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
     const email = `shown-${Date.now().toString(36)}@example.test`
     const password = 'int-test-password-1'
     // The sign-up form sends no name, only the parts.
@@ -482,7 +482,7 @@ describe('the bearer tokens on an account', () => {
   const redeem = async (path: string, token: string) => {
     const req = await createPayloadRequest({ payload })
     Object.assign(req, { data: { token } })
-    return await answerOf(endpoint(path).handler(req))
+    return await getAnswer(endpoint(path).handler(req))
   }
   const read = (id: number | string, showHiddenFields = false) =>
     payload.findByID({
@@ -518,8 +518,8 @@ describe('the bearer tokens on an account', () => {
         req,
       })
       // The revert notice is mailed from this write's hook, before commit.
-      expect(await preferredLocaleOf(payload, after, req)).toBe('es')
-      expect(await preferredLocaleOf(payload, after)).toBeUndefined()
+      expect(await getPreferredLocaleByEmail(payload, after, req)).toBe('es')
+      expect(await getPreferredLocaleByEmail(payload, after)).toBeUndefined()
     } finally {
       await killTransaction(req)
     }
@@ -618,7 +618,7 @@ describe('the bearer tokens on an account', () => {
 
 describe('a password', () => {
   it('is refused when short or common on sign-up, and an older hash is replaced at sign-in', async () => {
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
     const email = `password-${Date.now().toString(36)}@example.test`
     const refusal = (password: string) =>
       auth.api
@@ -705,7 +705,7 @@ describe('a password', () => {
   describe('when the breached-password service cannot be reached', () => {
     /** A Better Auth instance for a site that sets `auth.breachedPasswords`. */
     const authWith = (breachedPasswords: boolean | 'bestEffort') => {
-      const options = profileOptions(payload)
+      const options = getProfileOptions(payload)
       const custom = {
         ...payload.config.custom,
         'pravaha.profile': {
@@ -839,8 +839,8 @@ describe('the daily purge', () => {
       overrideAccess: true,
     })
 
-    const { purgeExpired } = await import('../../src/account/purge-expired')
-    await purgeExpired(payload)
+    const { deleteExpired } = await import('../../src/account/delete-expired')
+    await deleteExpired(payload)
 
     const left = async (collection: 'pending-email-links' | 'verifications') =>
       (
@@ -868,7 +868,7 @@ describe('the daily purge', () => {
 
 describe('a step-up', () => {
   it('locks for 15 minutes after five wrong passwords, and starts again once the lock runs out', async () => {
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
     const email = `step-up-${Date.now().toString(36)}@example.test`
     const password = 'int-test-password-1'
     await auth.api.signUpEmail({ body: { email, name: 'Step Up', password } })
@@ -904,7 +904,7 @@ describe('a step-up', () => {
         headers: new Headers({ cookie }),
         user: { ...person, collection: 'users' },
       })
-      return await answerOf(endpoint.handler(req))
+      return await getAnswer(endpoint.handler(req))
     }
     const attempts = async () =>
       (
@@ -936,7 +936,7 @@ describe('a step-up', () => {
 
 describe('promoting an address', () => {
   it('takes the password, and mails the address it replaces an undo link', async () => {
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
     const stamp = Date.now().toString(36)
     const email = `promotes-${stamp}@example.test`
     const second = `promoted-${stamp}@example.test`
@@ -979,7 +979,7 @@ describe('promoting an address', () => {
         headers: new Headers({ cookie }),
         user: { ...person, collection: 'users' },
       })
-      return await answerOf(endpoint.handler(req))
+      return await getAnswer(endpoint.handler(req))
     }
     const stored = () =>
       payload.findByID({
@@ -1049,7 +1049,7 @@ describe('a linked provider’s address', () => {
 
 describe('adding an address', () => {
   it('sends one link a minute per account, and waits alike for an address another account holds', async () => {
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
     const stamp = Date.now().toString(36)
     const email = `adds-${stamp}@example.test`
     const password = 'int-test-password-1'
@@ -1096,7 +1096,7 @@ describe('adding an address', () => {
         headers: new Headers({ cookie }),
         user: { ...person!, collection: 'users' },
       })
-      return await answerOf(endpoint.handler(req))
+      return await getAnswer(endpoint.handler(req))
     }
     const lapse = () =>
       payload.kv.set(`profile:add-email:${person!.id}`, {
@@ -1118,7 +1118,7 @@ describe('adding an address', () => {
 
 describe('a sign-in refused', () => {
   const signIn = (headers: Record<string, string>) =>
-    authOf(payload).handler(
+    getAuth(payload).handler(
       new Request('http://localhost:3000/api/auth/sign-in/email', {
         body: JSON.stringify({
           email: 'nobody-in-spanish@example.test',
@@ -1146,7 +1146,7 @@ describe('a sign-in refused', () => {
 
 describe('the sign-in limit', () => {
   it('counts in the database, where every instance reads the same count', async () => {
-    const response = await authOf(payload).handler(
+    const response = await getAuth(payload).handler(
       new Request('http://localhost:3000/api/auth/sign-in/email', {
         body: JSON.stringify({
           email: 'nobody-signs-in@example.test',
@@ -1188,7 +1188,7 @@ describe('the visitor’s address the limits count by', () => {
   const authWith = (
     ipAddress: NonNullable<ProfileOptions['auth']>['ipAddress'],
   ) => {
-    const options = profileOptions(payload)
+    const options = getProfileOptions(payload)
     const custom = {
       ...payload.config.custom,
       'pravaha.profile': {
@@ -1211,7 +1211,7 @@ describe('the visitor’s address the limits count by', () => {
   })
 
   it('counts every visitor behind two proxies as one when nothing is set', async () => {
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
     await spendLimit(auth, { 'x-forwarded-for': '203.0.113.7, 10.0.0.2' })
     expect(
       await send(auth, { 'x-forwarded-for': '198.51.100.9, 10.0.0.2' }),
@@ -1262,7 +1262,7 @@ describe('a merge', () => {
       })
     const survivor = await person('survivor')
     const loser = await person('loser')
-    const emailsOf = async (id: number | string) =>
+    const getEmails = async (id: number | string) =>
       (
         (await payload.findByID({
           collection: 'users',
@@ -1279,7 +1279,7 @@ describe('a merge', () => {
       payload,
       userId: loser.id,
     })
-    const loserEmails = await emailsOf(loser.id)
+    const loserEmails = await getEmails(loser.id)
     expect(loserEmails).toContain(`loser-second-${stamp}@example.test`)
 
     // The generic repoint comes after the addresses are folded in; it fails.
@@ -1303,8 +1303,8 @@ describe('a merge', () => {
       spy.mockRestore()
     }
 
-    expect(await emailsOf(loser.id)).toEqual(loserEmails)
-    expect(await emailsOf(survivor.id)).not.toContain(
+    expect(await getEmails(loser.id)).toEqual(loserEmails)
+    expect(await getEmails(survivor.id)).not.toContain(
       `loser-second-${stamp}@example.test`,
     )
   })
@@ -1397,7 +1397,7 @@ describe('an erasure', () => {
         user: { ...eraser, collection: 'users' } as never,
       })
       req.routeParams = { id: String(member!.id) }
-      const response = await answerOf(eraseEndpoint.handler(req))
+      const response = await getAnswer(eraseEndpoint.handler(req))
       expect(response.status).toBe(500)
       expect((await response.json()).errors[0].data.failed).toContain(
         'clearing pending addresses',
@@ -1513,7 +1513,7 @@ describe('an erasure', () => {
       user: { ...eraser, collection: 'users' } as never,
     })
     req.routeParams = { id: String(member.id) }
-    const response = await answerOf(eraseEndpoint.handler(req))
+    const response = await getAnswer(eraseEndpoint.handler(req))
     expect(response.status).toBe(200)
 
     const erased = (await payload.findByID({
@@ -1558,7 +1558,7 @@ describe('an erasure', () => {
     )
 
     // Asked again, the clean-up runs again and the answer says so.
-    const again = await answerOf(eraseEndpoint.handler(req))
+    const again = await getAnswer(eraseEndpoint.handler(req))
     expect(await again.json()).toEqual({ alreadyErased: true, ok: true })
     // And the line that says what the erasure did survives the rerun, once.
     const record = await payload.find({
@@ -1700,7 +1700,7 @@ describe('a closed account after its recovery window', () => {
     return member.id
   }
 
-  const stateOf = async (id: number | string) => {
+  const getState = async (id: number | string) => {
     const user = (await payload.findByID({
       collection: 'users',
       depth: 0,
@@ -1729,17 +1729,17 @@ describe('a closed account after its recovery window', () => {
     const req = await createPayloadRequest({ payload })
 
     await eraseClosedAccounts(req)
-    expect(await stateOf(recent)).toEqual({ erased: false, warned: 0 })
-    expect(await stateOf(nearing)).toEqual({ erased: false, warned: 1 })
+    expect(await getState(recent)).toEqual({ erased: false, warned: 0 })
+    expect(await getState(nearing)).toEqual({ erased: false, warned: 1 })
 
     // A run on the same day warns nobody twice.
     await eraseClosedAccounts(req)
-    expect(await stateOf(nearing)).toEqual({ erased: false, warned: 1 })
+    expect(await getState(nearing)).toEqual({ erased: false, warned: 1 })
 
     // Past the window and the warning's days, it is erased.
     await eraseClosedAccounts(req, Date.now() + 8 * DAY)
-    expect(await stateOf(nearing)).toEqual({ erased: true, warned: 1 })
-    expect(await stateOf(recent)).toEqual({ erased: false, warned: 0 })
+    expect(await getState(nearing)).toEqual({ erased: true, warned: 1 })
+    expect(await getState(recent)).toEqual({ erased: false, warned: 0 })
   })
 })
 
@@ -1796,7 +1796,7 @@ describe('a member’s data export', () => {
     })
 
     const visitor = await createPayloadRequest({ payload })
-    expect((await answerOf(exportDataEndpoint.handler(visitor))).status).toBe(
+    expect((await getAnswer(exportDataEndpoint.handler(visitor))).status).toBe(
       401,
     )
 
@@ -1804,7 +1804,7 @@ describe('a member’s data export', () => {
       payload,
       user: { ...member, collection: 'users' } as never,
     })
-    const response = await answerOf(exportDataEndpoint.handler(req))
+    const response = await getAnswer(exportDataEndpoint.handler(req))
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Disposition')).toMatch(/attachment/)
     const body = (await response.json()) as {
@@ -1871,7 +1871,7 @@ describe('a terms acceptance', () => {
     termsAcceptedVersion: version,
     termsAcceptedVersionId: versionId,
   })
-  const entriesOf = async (user: number | string) =>
+  const getEntries = async (user: number | string) =>
     (
       await payload.find({
         collection: 'user-journal',
@@ -1900,7 +1900,7 @@ describe('a terms acceptance', () => {
 
   it('is journaled once each time, at sign-up and again for a newer version, never by another save', async () => {
     const member = await person('accepting', accepted('1.0', '41'))
-    expect((await entriesOf(member.id)).map(({ detail }) => detail)).toEqual([
+    expect((await getEntries(member.id)).map(({ detail }) => detail)).toEqual([
       'Accepted the terms of use, version 1.0 (published text 41), on a page in es, stating an age of at least 16.',
     ])
     // A save that leaves the acceptance as it was journals nothing.
@@ -1916,7 +1916,7 @@ describe('a terms acceptance', () => {
       id: member.id,
       overrideAccess: true,
     })
-    const entries = await entriesOf(member.id)
+    const entries = await getEntries(member.id)
     expect(entries).toHaveLength(2)
     expect(entries[0]!.detail).toContain('version 1.0')
     expect(entries[1]!.detail).toContain('version 2.0')
@@ -1940,7 +1940,7 @@ describe('a terms acceptance', () => {
         where: { email: { equals: email } },
       })
     ).docs[0]!
-    expect((await entriesOf(person.id)).map(({ detail }) => detail)).toEqual([
+    expect((await getEntries(person.id)).map(({ detail }) => detail)).toEqual([
       expect.stringContaining('version 3.0 (published text 9)'),
     ])
   })
@@ -1954,7 +1954,7 @@ describe('a terms acceptance', () => {
       req: await createPayloadRequest({ payload }),
       survivorId: String(survivor.id),
     })
-    const entries = await entriesOf(survivor.id)
+    const entries = await getEntries(survivor.id)
     expect(
       entries.map(({ detail }) => detail?.match(/version \S+/)?.[0]),
     ).toEqual(expect.arrayContaining(['version 2.0', 'version 1.0']))
@@ -1980,9 +1980,9 @@ describe('a terms acceptance', () => {
       } as never,
     })
     req.routeParams = { id: String(member.id) }
-    const response = await answerOf(eraseEndpoint.handler(req))
+    const response = await getAnswer(eraseEndpoint.handler(req))
     expect(response.status).toBe(200)
-    const entries = await entriesOf(member.id)
+    const entries = await getEntries(member.id)
     expect(entries).toHaveLength(1)
     expect(entries[0]!.detail ?? null).toBeNull()
     expect(entries[0]!.detailErased).toBe(true)
@@ -2151,7 +2151,7 @@ describe('reassigning records between profiles', () => {
     const endpoint = (payload.collections.users!.config.endpoints || []).find(
       (candidate) => candidate.path === '/:id/reassign-records',
     )!
-    return await answerOf(endpoint.handler(req))
+    return await getAnswer(endpoint.handler(req))
   }
   const count = (collection: 'twoFactors' | 'user-journal', user: unknown) =>
     payload
@@ -2300,7 +2300,7 @@ describe('a merge confirmed from both links at the same moment', () => {
       ).find((candidate) => candidate.path === '/:id/confirm')!
       const req = await createPayloadRequest({ payload })
       Object.assign(req, { data: { token }, routeParams: { id }, user: null })
-      return await answerOf(endpoint.handler(req))
+      return await getAnswer(endpoint.handler(req))
     }
     const later = new Date(Date.now() + 60 * 60 * 1000).toISOString()
     for (const round of [1, 2, 3]) {
@@ -2516,8 +2516,8 @@ describe('a merge request a side did not confirm in time', () => {
     const dead = await request(users[0]!, users[1]!, past)
     const open = await request(users[2]!, users[3]!, future)
 
-    const { purgeExpired } = await import('../../src/account/purge-expired')
-    await purgeExpired(payload)
+    const { deleteExpired } = await import('../../src/account/delete-expired')
+    await deleteExpired(payload)
 
     const status = async (id: number | string) =>
       (
@@ -2535,8 +2535,8 @@ describe('a merge request a side did not confirm in time', () => {
 
 describe("a minor's restriction", () => {
   it('is lifted by the daily purge once the account is of age, and kept until then', async () => {
-    const { profileOptions } = await import('../../src/options')
-    const options = profileOptions(payload)
+    const { getProfileOptions } = await import('../../src/options')
+    const options = getProfileOptions(payload)
     const keys = options.crypto.encryptionKeys as string[]
     keys.push('k'.repeat(32))
     options.memberPolicy.collectBirthdate = true
@@ -2585,8 +2585,8 @@ describe("a minor's restriction", () => {
         ).minorRestrictedAt ?? null
       expect(await restrictedAt(young.id)).toBeTruthy()
 
-      const { purgeExpired } = await import('../../src/account/purge-expired')
-      await purgeExpired(payload)
+      const { deleteExpired } = await import('../../src/account/delete-expired')
+      await deleteExpired(payload)
 
       expect(await restrictedAt(grown.id)).toBeNull()
       expect(await restrictedAt(young.id)).toBeTruthy()
@@ -2659,7 +2659,7 @@ describe('the sign-in records in a data export', () => {
     )!
     const req = await createPayloadRequest({ payload })
     Object.assign(req, { user: { ...member, collection: 'users' } })
-    const text = await (await answerOf(endpoint.handler(req))).text()
+    const text = await (await getAnswer(endpoint.handler(req))).text()
     const file = JSON.parse(text) as {
       records: Record<string, Record<string, unknown>[]>
     }
@@ -2756,7 +2756,7 @@ describe('the write that erases or memorializes an account', () => {
         routeParams: { id: remembered.id },
         user: { ...steward, collection: 'users' },
       })
-      expect((await answerOf(endpoint.handler(req))).status).toBe(200)
+      expect((await getAnswer(endpoint.handler(req))).status).toBe(200)
 
       for (const [user, name] of [
         [erased, 'erased'],
@@ -2802,10 +2802,10 @@ describe('a name part or an address part', () => {
       save({
         addresses: [
           {
-            city: 'Eastfield',
+            locality: 'Eastfield',
             country: 'US',
             postalCode: '43004',
-            state: 'OH',
+            region: 'OH',
             streetAddress: 'a'.repeat(201),
           },
         ],
@@ -2843,15 +2843,15 @@ describe('an address written outside the member’s page', () => {
         overrideAccess: true,
       })
     const saved = await save({
-      city: 'Springfield',
+      locality: 'Springfield',
       country: 'US',
       postalCode: '62701',
-      state: 'Illinois',
+      region: 'Illinois',
       streetAddress: '1 State St',
     })
-    expect(saved.addresses?.[0]).toMatchObject({ state: 'IL' })
+    expect(saved.addresses?.[0]).toMatchObject({ region: 'IL' })
     const british = await save({
-      city: 'Eastfield',
+      locality: 'Eastfield',
       country: 'GB',
       postalCode: ' ab1 2xy',
       streetAddress: '12 Station Road',
@@ -2862,10 +2862,10 @@ describe('an address written outside the member’s page', () => {
     ).rejects.toThrow()
     await expect(
       save({
-        city: 'Springfield',
+        locality: 'Springfield',
         country: 'US',
         postalCode: '62701',
-        state: 'Atlantis',
+        region: 'Atlantis',
         streetAddress: '1 State St',
       }),
     ).rejects.toThrow()
@@ -2884,10 +2884,10 @@ describe("an address's verdict", () => {
       overrideAccess: true,
     })
     const home = {
-      city: 'Springfield',
+      locality: 'Springfield',
       country: 'US',
       postalCode: '62701',
-      state: 'IL',
+      region: 'IL',
       streetAddress: '1 State St',
     }
     const stamped = await payload.update({

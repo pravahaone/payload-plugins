@@ -33,7 +33,7 @@ export interface Location {
   main?: boolean | null
   name: string
   slug?: string | null
-  timeZone?: string | null
+  timezone?: string | null
 }
 
 /** A legal entity of the location module, as far as a receipt and a letter read one. */
@@ -42,11 +42,11 @@ export interface LegalEntity {
   acknowledgment?: string | null
   legalName: string
   mailingAddress?: {
-    city?: string | null
     country?: string | null
     extendedAddress?: string | null
+    locality?: string | null
     postalCode?: string | null
-    state?: string | null
+    region?: string | null
     streetAddress?: string | null
   }
   religiousBenefitsOnly?: boolean | null

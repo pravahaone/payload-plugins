@@ -29,7 +29,7 @@ export type ProfileBadge = {
 const LONG_TIME_MEMBER_YEARS = 5
 
 /** Returns the whole years between two dates, by the UTC calendar. */
-export const yearsBetween = (from: Date, to: Date): number => {
+export const countYearsBetween = (from: Date, to: Date): number => {
   const years = to.getUTCFullYear() - from.getUTCFullYear()
   const before =
     to.getUTCMonth() < from.getUTCMonth() ||
@@ -38,10 +38,7 @@ export const yearsBetween = (from: Date, to: Date): number => {
   return before ? years - 1 : years
 }
 
-/**
- * Profile's own badges; a site adds its own, a role's or a gift's, through
- * `AccountNudgesProvider`.
- */
+/** The plugin's own badges; an app adds its own beside them. */
 export const PROFILE_BADGES: ProfileBadge[] = [
   {
     id: 'long-time-member',
@@ -50,7 +47,8 @@ export const PROFILE_BADGES: ProfileBadge[] = [
     description: 'profile.badges.longTime.description',
     isEarned: ({ now, user }) =>
       Boolean(user.createdAt) &&
-      yearsBetween(new Date(user.createdAt), now) >= LONG_TIME_MEMBER_YEARS,
+      countYearsBetween(new Date(user.createdAt), now) >=
+        LONG_TIME_MEMBER_YEARS,
     values: ({ user }) => ({
       year: String(new Date(user.createdAt).getUTCFullYear()),
     }),
@@ -66,7 +64,7 @@ export const PROFILE_BADGES: ProfileBadge[] = [
   },
 ]
 
-/** The badges this member has earned, in the order they are registered. */
+/** Returns the badges this member has earned, in the order given. */
 export const getEarnedProfileBadges = (
   ctx: ProfileBadgeContext,
   badges: readonly ProfileBadge[] = PROFILE_BADGES,

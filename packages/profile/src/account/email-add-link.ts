@@ -4,11 +4,11 @@ import type {
   PayloadRequest,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { hashToken } from '@pravahaone/shared/payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
-import { emailLocaleFor } from '../email/context'
+import { resolveEmailLocale } from '../email/email-locale'
 import type { User } from '../types'
 
 /**
@@ -31,11 +31,11 @@ export const sendAddEmailLink = async ({
    * to theirs.
    */
   preferred?: unknown
-  /** Who asked, as `requesterOf` words it: the reader may be a stranger. */
+  /** The asker, masked (`getMaskedRequester`): the reader may be a stranger. */
   requester: string
   token: string
 }): Promise<void> => {
-  const locale = emailLocaleFor(payload, { preferred })
+  const locale = resolveEmailLocale(payload, { preferred })
   const url = `${payload.config.serverURL}/${locale}/account/add-email?token=${encodeURIComponent(token)}`
 
   await sendAuthMessage(payload, {
@@ -48,23 +48,25 @@ export const sendAddEmailLink = async ({
 }
 
 /**
- * The account that asked, for a reader who may not be its owner: its primary
- * address with only the first letter and the domain showing. Never its name,
- * which is text the asker chose, sent in the site's name to an address the
- * asker chose.
+ * Returns the asking account's primary address with only the first letter
+ * and the domain showing, for a reader who may not be its owner. Never its
+ * name, which is text the asker chose, sent in the app's name to an address
+ * the asker chose.
  */
-export const requesterOf = (account: { email?: null | string }): string => {
+export const getMaskedRequester = (account: {
+  email?: null | string
+}): string => {
   const [mailbox = '', domain = ''] = (account.email ?? '').split('@')
   return `${mailbox.slice(0, 1)}•••@${domain}`
 }
 
 /**
- * The pending link a token redeems and the account that asked for it, while
- * the link is live; undefined for an unknown or expired token, and for an
- * account that is closed, memorialized or erased, which nobody is in a
- * position to have asked for.
+ * Returns the pending link a token redeems and the account that asked for it,
+ * while the link is live; undefined for an unknown or expired token, and for an
+ * account that is closed, memorialized or erased, which nobody is in a position
+ * to have asked for.
  */
-export const findLiveAddEmailLink = async (
+export const getLiveAddEmailLink = async (
   req: PayloadRequest,
   token: string,
 ): Promise<
@@ -94,7 +96,7 @@ export const findLiveAddEmailLink = async (
   // `trash: true`, to find a closed account and refuse it.
   const owner = (await payload.findByID({
     collection: 'users',
-    id: idOf(pending.owner),
+    id: getId(pending.owner),
     depth: 0,
     trash: true,
     overrideAccess: true,

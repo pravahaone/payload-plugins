@@ -8,35 +8,32 @@ import {
 import type { FieldSchema, TranslationSchema } from './schema'
 
 /**
- * Which leaves of a document the job translates, read from the sanitized
- * field config rather than declared by hand (Payload's own copy-to-locale and its v4 guidance decide localization the
- * same way): a `text`, `textarea` or `richText` field is a leaf where it
- * says `localized: true` itself, wherever it sits: beneath a localized
- * container or inside a block a localized rich text embeds, Payload stores
- * the whole value once per locale and the flag on a leaf there is the
- * author's word that the text differs by locale rather than being an
- * identifier or a code (v4 keeps the flag on nested fields for exactly this
- * reading). A rich-text leaf is translated whole, its embedded blocks'
- * fields read from the Lexical adapter's own `getSubFields`. Groups, arrays
- * and blocks carry the leaves beneath them; rows, collapsibles and unnamed
- * tabs are flattened, since they hold no data of their own. A container
- * that `fieldShouldBeLocalized` says is stored per locale is marked and
- * filled whole where the target locale has none. A field a site does
- * not want translated is one it did not localize, or, for the rare
- * localized field a machine must not fill (a proper noun an editor renders
- * by hand), one marked `custom: { translate: false }`, Payload's extension
- * point on a field.
+ * Returns which fields of a collection or global the job translates, read
+ * from the sanitized field config as Payload's copy-to-locale reads it. A
+ * `text`, `textarea` or `richText` field is translated where it says
+ * `localized: true` itself, wherever it sits: inside a localized container
+ * the flag marks text that differs by locale, as opposed to a code.
+ *
+ * Rich text is translated whole, its blocks' fields read from the Lexical
+ * adapter's `getSubFields`. Groups, arrays, blocks and named tabs keep the
+ * fields beneath them; rows, collapsibles and unnamed tabs are flattened. A
+ * container `fieldShouldBeLocalized` says is stored per locale is marked
+ * and filled whole where the target locale has none. A localized field
+ * marked `custom: { translate: false }` is left out.
  */
-export const deriveSchema = (
+export const buildTranslationSchema = (
   fields: Field[],
   config: SanitizedConfig,
   parentIsLocalized = false,
 ): TranslationSchema => {
   const schema: TranslationSchema = {}
-  /** Whether a leaf is translated: it says `localized: true` itself, wherever it sits, and is not marked off. */
+  /**
+   * Returns whether a leaf is translated: it says `localized: true` itself
+   * and is not marked `custom: { translate: false }`.
+   */
   const perLocale = (field: Field | Tab): boolean =>
     'localized' in field && Boolean(field.localized) && !markedOff(field)
-  /** Whether this container is the one stored per locale, and so filled whole. */
+  /** Returns whether a container is stored per locale, and so filled whole. */
   const storedPerLocale = (field: Field | Tab): boolean =>
     !parentIsLocalized && fieldShouldBeLocalized({ field, parentIsLocalized })
   for (const field of fields) {
@@ -46,7 +43,7 @@ export const deriveSchema = (
       case 'collapsible':
         Object.assign(
           schema,
-          deriveSchema(field.fields, config, parentIsLocalized),
+          buildTranslationSchema(field.fields, config, parentIsLocalized),
         )
         break
       case 'tabs':
@@ -58,11 +55,15 @@ export const deriveSchema = (
         if (!fieldAffectsData(field) || !field.name) {
           Object.assign(
             schema,
-            deriveSchema(field.fields, config, parentIsLocalized),
+            buildTranslationSchema(field.fields, config, parentIsLocalized),
           )
           break
         }
-        const inner = deriveSchema(field.fields, config, perLocale(field))
+        const inner = buildTranslationSchema(
+          field.fields,
+          config,
+          perLocale(field),
+        )
         if (Object.keys(inner).length) {
           schema[field.name] = {
             kind: 'group',
@@ -73,7 +74,11 @@ export const deriveSchema = (
         break
       }
       case 'array': {
-        const inner = deriveSchema(field.fields, config, perLocale(field))
+        const inner = buildTranslationSchema(
+          field.fields,
+          config,
+          perLocale(field),
+        )
         if (Object.keys(inner).length) {
           schema[field.name] = {
             kind: 'array',
@@ -116,22 +121,29 @@ export const deriveSchema = (
   return schema
 }
 
-/** A field or tab told to stay out of the job: `custom: { translate: false }`. */
+/** Returns whether a field or tab is marked `custom: { translate: false }`. */
 const markedOff = (field: Field | Tab): boolean =>
   'custom' in field &&
   (field.custom as { translate?: unknown } | undefined)?.translate === false
 
-/** A named tab holds data under its name, like a group; an unnamed one is flattened. */
+/**
+ * Returns a tab's translatable fields: under its name, like a group's, for
+ * a named tab, and flattened for an unnamed one.
+ */
 const deriveTab = (
   tab: Tab,
   config: SanitizedConfig,
   parentIsLocalized: boolean,
 ): TranslationSchema => {
   if (!tabHasName(tab)) {
-    return deriveSchema(tab.fields, config, parentIsLocalized)
+    return buildTranslationSchema(tab.fields, config, parentIsLocalized)
   }
   const own = fieldShouldBeLocalized({ field: tab, parentIsLocalized })
-  const inner = deriveSchema(tab.fields, config, parentIsLocalized || own)
+  const inner = buildTranslationSchema(
+    tab.fields,
+    config,
+    parentIsLocalized || own,
+  )
   return Object.keys(inner).length
     ? {
         [tab.name]: {
@@ -143,7 +155,10 @@ const deriveTab = (
     : {}
 }
 
-/** Each block's own leaves, a block referenced by slug read from the config's block set. */
+/**
+ * Returns each block's translatable fields by its slug; a block given by
+ * slug is read from the config's `blocks`.
+ */
 const deriveBlocks = (
   blocks: (Block | string)[],
   config: SanitizedConfig,
@@ -156,7 +171,11 @@ const deriveBlocks = (
         ? config.blocks?.find((candidate) => candidate.slug === entry)
         : entry
     if (!block) continue
-    const inner = deriveSchema(block.fields, config, parentIsLocalized)
+    const inner = buildTranslationSchema(
+      block.fields,
+      config,
+      parentIsLocalized,
+    )
     if (Object.keys(inner).length) out[block.slug] = inner
   }
   return out

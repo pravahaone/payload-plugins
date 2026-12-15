@@ -10,7 +10,7 @@ export type PaymentTiming = 'bank-transfer' | 'card' | 'paypal'
  * entry names the method. Money staff recorded, and a method with no text of
  * its own, return `null`.
  */
-export const paymentTimingOf = (
+export const getPaymentTiming = (
   payment:
     | null
     | undefined

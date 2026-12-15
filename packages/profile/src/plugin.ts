@@ -1,26 +1,27 @@
 import { definePlugin } from 'payload'
 
 import { payloadFields } from '@pravahaone/payload-fields'
+import { getSiteCountry } from '@pravahaone/shared'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
-  requirePermissions,
+  assertPermissionsGiven,
   warnWithoutTransactions,
-  withOverride,
+  applyCollectionOverride,
 } from '@pravahaone/shared/payload'
 
 import { claimNewRecordsTask, claimRecordsTask } from './account/claim-records'
+import { deleteExpiredTask } from './account/delete-expired'
 import { eraseClosedAccountsTask } from './account/erase-closed'
-import { purgeExpiredTask } from './account/purge-expired'
-import { authCollections, betterAuth } from './auth/plugin'
-import type { TermsVersionSource } from './auth/terms-acceptance'
-import { bootWarningsOf } from './boot-warnings'
+import type { TermsVersionSource } from './auth/build-terms-acceptance'
+import { authCollections, betterAuthPlugin } from './auth/plugin'
+import { getBootWarnings } from './boot-warnings'
 import { PendingEmailLinks } from './collections/pending-email-links'
-import { userDocuments } from './collections/user-documents/collection'
+import { createUserDocumentsCollection } from './collections/user-documents/create-user-documents-collection'
 import { UserJournal } from './collections/user-journal'
-import { UserMergeRequests } from './collections/user-merge-requests/collection'
-import { UserNotes } from './collections/user-notes/collection'
-import { idleTask, withoutPanels } from './lib/disabled'
+import { UserMergeRequests } from './collections/user-merge-requests/user-merge-requests'
+import { UserNotes } from './collections/user-notes/user-notes'
+import { disableTask, disableUiFields } from './lib/disabled'
 import {
   profileOptionsStore,
   resolveProfileOptions,
@@ -28,27 +29,28 @@ import {
 } from './options'
 import { PROFILE_PERMISSIONS } from './roles'
 import { translations } from './translations'
-import { USERS_SLUG, usersBase } from './users/base'
-import { usersExtension } from './users/extend'
+import { USERS_SLUG, createUsersCollection } from './users/base'
+import { usersExtension } from './users/users-extension'
 
 /** The slug the plugin registers under; a plugin finds it in `plugins`. */
 const PROFILE_PLUGIN_SLUG = '@pravahaone/payload-profile'
 
 /**
- * What the plugin takes: the settings a site holds,
- * each with a default, plus what the site the account screens live in
- * needs of it. Nothing here is read from the environment by the plugin.
+ * The options `profilePlugin` takes: the settings, plus the terms version
+ * and the languages the account screens need. The plugin reads none of them
+ * from the environment.
  */
 export type ProfileOptions = ProfileSettings & {
   /**
-   * What version of the terms a member must have accepted, read at sign-in;
-   * none where the site keeps no terms.
+   * The version of the terms a member must have accepted, read at sign-in
+   * and sign-up. Without it, a sign-up records no version and logs a
+   * warning.
    */
   currentTermsVersion?: TermsVersionSource
   /**
-   * The languages a member may choose for the site's mail and screens, as
-   * the `users.locale` select offers them: the site's `localization` by
-   * default, English where it has none.
+   * The languages a member may choose for the app's emails and screens, as
+   * the `users.locale` select offers them.
+   * @default the app's `localization` locales, else `['en']`
    */
   locales?: readonly string[]
 }
@@ -60,10 +62,22 @@ declare module 'payload' {
 }
 
 /**
- * The account model as a Payload plugin: the `users` extension
- * with Better Auth behind it, the account's own collections and its
- * endpoints. It installs the same in any site and tells a platform nothing
- * of itself.
+ * The account model as a Payload plugin: the `users` collection extended
+ * with Better Auth, the plugin's own collections and its endpoints. It
+ * throws when the database adapter makes numeric ids.
+ *
+ * @example
+ * ```ts
+ * plugins: [
+ *   profilePlugin({
+ *     access: {
+ *       readUsers: ({ req }) => req.user?.role === 'admin',
+ *       // ...each of the nine permissions
+ *     },
+ *     auth: { baseUrl: 'https://example.com' },
+ *   }),
+ * ]
+ * ```
  */
 export const profilePlugin = definePlugin<ProfileOptions>({
   slug: PROFILE_PLUGIN_SLUG,
@@ -71,7 +85,7 @@ export const profilePlugin = definePlugin<ProfileOptions>({
   plugin: async ({ config: payloadConfig, options }) => {
     const { currentTermsVersion: terms, locales, ...settings } = options
     const currentTermsVersion = terms ?? (() => Promise.resolve(null))
-    requirePermissions('profile', PROFILE_PERMISSIONS, options.access)
+    assertPermissionsGiven('profile', PROFILE_PERMISSIONS, options.access)
     // Better Auth is told the database makes every id, and reads each as
     // text: with numeric ids a sign-up fails when its account is linked.
     if (payloadConfig.db?.defaultIDType === 'number') {
@@ -79,24 +93,27 @@ export const profilePlugin = definePlugin<ProfileOptions>({
         "profile: the database adapter needs text ids for accounts; set its `idType` to 'uuidv7' or 'uuid'.",
       )
     }
-    const resolved = resolveProfileOptions(settings)
+    const resolved = resolveProfileOptions(
+      settings,
+      getSiteCountry({ config: payloadConfig }),
+    )
     const { disabled } = resolved
     profileOptionsStore.remember(payloadConfig, resolved)
-    // The claim by address runs on the site's job runner, where the site
-    // named records to claim: on a verification, and a sweep for rows
-    // written at an address already held. Disabled, it does nothing.
+    // The claim by address runs on the app's job queue, where the app names
+    // records to claim: on a verification, and a pass over rows written at
+    // an address already held. With `disabled`, the tasks do nothing.
     const claims = [claimRecordsTask, claimNewRecordsTask].map((task) =>
-      disabled ? idleTask(task) : task,
+      disabled ? disableTask(task) : task,
     )
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
       tasks: [
         ...(payloadConfig.jobs?.tasks ?? []),
-        // A closed account is erased once its window ends (the task reads
-        // `recovery.eraseAfterWindow`), and expired sessions, links and
-        // codes go, once a day: the data stays, so both run when disabled.
+        // Once a day, closed accounts past their window are erased (the
+        // task reads `recovery.eraseAfterWindow`) and expired sessions,
+        // links and codes deleted. The data stays when disabled, so both run.
         eraseClosedAccountsTask as never,
-        purgeExpiredTask as never,
+        deleteExpiredTask as never,
         ...(resolved.records.length > 0 ? (claims as never[]) : []),
       ],
     }
@@ -113,39 +130,42 @@ export const profilePlugin = definePlugin<ProfileOptions>({
       (collection) => collection.slug === USERS_SLUG,
     )
 
-    // The panel's strings for what the plugin installs, in the site's
-    // languages, under the site's own values, the name's
-    // among them.
+    // The admin panel's strings for what the plugin adds, in the app's
+    // languages; the app's own values win.
     mergeTranslations(payloadConfig, translations)
     payloadFields({ disabled })(payloadConfig)
 
     const overrides = resolved.overrides
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      ...(hasUsers ? [] : [usersBase(siteLocales)]),
-      await withOverride(
+      ...(hasUsers ? [] : [createUsersCollection(siteLocales)]),
+      await applyCollectionOverride(
         'profile',
         PendingEmailLinks,
         overrides.pendingEmailLinks,
       ),
-      await withOverride(
+      await applyCollectionOverride(
         'profile',
-        userDocuments(options.documents?.staticDir),
+        createUserDocumentsCollection(options.documents?.staticDir),
         overrides.userDocuments,
       ),
-      await withOverride('profile', UserJournal, overrides.userJournal),
-      await withOverride(
+      await applyCollectionOverride(
+        'profile',
+        UserJournal,
+        overrides.userJournal,
+      ),
+      await applyCollectionOverride(
         'profile',
         disabled
           ? {
               ...UserMergeRequests,
               endpoints: [],
-              fields: withoutPanels(UserMergeRequests.fields),
+              fields: disableUiFields(UserMergeRequests.fields),
             }
           : UserMergeRequests,
         overrides.userMergeRequests,
       ),
-      await withOverride('profile', UserNotes, overrides.userNotes),
+      await applyCollectionOverride('profile', UserNotes, overrides.userNotes),
     ]
 
     let result = await usersExtension({
@@ -180,10 +200,10 @@ export const profilePlugin = definePlugin<ProfileOptions>({
       // Phone codes and numbers, address claims, relationships, invitations
       // and merges lock rows.
       await warnWithoutTransactions(payload, 'profile')
-      for (const warning of bootWarningsOf(resolved)) {
+      for (const warning of getBootWarnings(resolved)) {
         payload.logger.warn(warning)
       }
     }
-    return betterAuth(currentTermsVersion, resolved)(result)
+    return betterAuthPlugin(currentTermsVersion, resolved)(result)
   },
 })

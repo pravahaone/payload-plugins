@@ -4,45 +4,48 @@ import { EVENTS_SLUG } from '../slugs'
 export const RESERVATIONS_PATH = '/account/reservations'
 export const REGISTRATIONS_PATH = '/account/registrations'
 
-/** The site segment the events pages live under. */
+/** The path segment the event pages are under. */
 export const EVENTS_SEGMENT = 'events'
 
-/** The locale-prefixed path of an event's page. */
-export const eventPath = (locale: string, slug: string): string =>
+/** Returns the locale-prefixed path of an event's page. */
+export const buildEventPath = (locale: string, slug: string): string =>
   `/${locale}/${EVENTS_SEGMENT}/${slug}`
 
-/** The file name a calendar subscription and an event's "Add to calendar" answer at. */
+/** The file name of a calendar subscription and of "Add to calendar". */
 const CALENDAR_FILE = 'calendar.ics'
 
-/** The site's or one location's calendar: an API path, since a calendar client reads it with no page. */
-export const calendarPath = (locale: string, location?: string): string =>
+/** Returns the API path of the app's or one location's calendar. */
+export const buildCalendarPath = (locale: string, location?: string): string =>
   `/api/${EVENTS_SLUG}/${CALENDAR_FILE}?locale=${encodeURIComponent(locale)}${location ? `&location=${encodeURIComponent(location)}` : ''}`
 
-/** One event's calendar file, the plugin's endpoint on the events collection. */
-export const eventCalendarPath = (locale: string, slug: string): string =>
+/** Returns the API path of one event's calendar file. */
+export const buildEventCalendarPath = (locale: string, slug: string): string =>
   `/api/${EVENTS_SLUG}/${encodeURIComponent(slug)}/${CALENDAR_FILE}?locale=${encodeURIComponent(locale)}`
 
-/** The path segment under `/events` the ticket and the desk live at. */
+/** The path segment under `/events` of the ticket and the check-in desk. */
 export const CHECK_IN_SEGMENT = 'check-in'
 
-/** The locale-prefixed path a ticket code opens: the guest's ticket, or the desk for staff. */
-export const ticketPath = (locale: string, code: string): string =>
+/** Returns the path a ticket code opens: the ticket, or the desk for staff. */
+export const buildTicketPath = (locale: string, code: string): string =>
   `/${locale}/${EVENTS_SEGMENT}/${CHECK_IN_SEGMENT}/${code}`
 
-/** A ticket link's key (`ticketLinkKey`), opening that ticket without a session; never on the QR, which a camera roll keeps. */
+/**
+ * The query parameter of the key that opens a ticket without a session
+ * (`computeTicketLinkKey`); never in the QR code, which photos keep.
+ */
 export const TICKET_LINK_PARAM = 'k'
 
-/** A ticket's cancel key (`ticketCancelKey`), which only the guest's own mails carry; the view key never cancels. */
+/** The query parameter of the cancel key, only in the guest's own emails. */
 export const TICKET_CANCEL_PARAM = 'c'
 
-/** The ticket's path with the key a link sent to its guest carries, and, in the guest's own mail, the cancel key. */
-export const ticketLinkPath = (
+/** Returns a ticket's path with its link key and, if given, its cancel key. */
+export const buildTicketLinkPath = (
   locale: string,
   code: string,
   key: string,
   cancelKey?: string,
 ): string =>
-  `${ticketPath(locale, code)}?${new URLSearchParams({
+  `${buildTicketPath(locale, code)}?${new URLSearchParams({
     [TICKET_LINK_PARAM]: key,
     ...(cancelKey ? { [TICKET_CANCEL_PARAM]: cancelKey } : {}),
   })}`
@@ -51,16 +54,16 @@ export const ticketLinkPath = (
 export const WALLETS = ['apple', 'google'] as const
 export type Wallet = (typeof WALLETS)[number]
 
-/** Where a ticket is added to a wallet: Apple's `.pkpass` or Google's save page; with the key, no session. */
-export const walletPath = (
+/** Returns the path that adds a ticket to a wallet; with `key`, no session. */
+export const buildWalletPath = (
   code: string,
   wallet: Wallet,
   key?: string,
 ): string =>
   `/api/registrations/ticket/${code}/wallet/${wallet}${key ? `?${new URLSearchParams({ [TICKET_LINK_PARAM]: key })}` : ''}`
 
-/** A wallet's badge in a language: SVG for a page, PNG for a message, since mail clients drop SVG. */
-export const walletBadgePath = (
+/** Returns a wallet badge's path: SVG for a page, PNG for an email. */
+export const buildWalletBadgePath = (
   wallet: Wallet,
   locale: string,
   format: 'png' | 'svg',
@@ -68,59 +71,57 @@ export const walletBadgePath = (
   `/api/registrations/wallet/badge/${wallet}?${new URLSearchParams({ format, locale })}`
 
 /**
- * The path a ticket's QR encodes, with no locale: the scanning phone opens it
- * in its own language, so a volunteer works the desk in theirs.
+ * Returns the path a ticket's QR code holds, with no locale: the scanning phone
+ * opens it in its own language, so a volunteer works the desk in theirs.
  */
-export const scanPath = (code: string): string =>
+export const buildScanPath = (code: string): string =>
   `/${EVENTS_SEGMENT}/${CHECK_IN_SEGMENT}/${code}`
 
-/** The locale-prefixed path of the desk: the events with registrations, for staff. */
-export const checkInPath = (locale: string): string =>
+/** Returns the path of the check-in desk's list of events, for staff. */
+export const buildCheckInPath = (locale: string): string =>
   `/${locale}/${EVENTS_SEGMENT}/${CHECK_IN_SEGMENT}`
 
-/** The locale-prefixed path of one event's desk list. The same segment as a ticket code; the page tells the two apart. */
-export const eventCheckInPath = (
+/** Returns the path of one event's check-in list, beside the ticket codes. */
+export const buildEventCheckInPath = (
   locale: string,
   eventId: number | string,
 ): string => `/${locale}/${EVENTS_SEGMENT}/${CHECK_IN_SEGMENT}/${eventId}`
 
-/** The segment the house desk lives under, and its own. */
+/** The path segment of the house check-in desk and of a visitor's stay. */
 export const STAYS_SEGMENT = 'stays'
 export const STAY_CHECK_IN_SEGMENT = 'check-in'
 
-/** A visitor's stay, opened by the key its mails carry. */
-export const visitorStayPath = (
+/** Returns the path of a visitor's stay, with the key its emails carry. */
+export const buildVisitorStayPath = (
   locale: string,
   stay: number | string,
   key: string,
 ): string =>
   `/${locale}/${STAYS_SEGMENT}/${encodeURIComponent(String(stay))}?${new URLSearchParams({ key })}`
 
-/** The house desk's front page: the houses whose desk the reader works. */
-export const stayCheckInPath = (locale: string): string =>
+/** Returns the path of the house check-in desk's list of houses. */
+export const buildStayCheckInPath = (locale: string): string =>
   `/${locale}/${STAYS_SEGMENT}/${STAY_CHECK_IN_SEGMENT}`
 
-/** One house's day at its desk; today on its clock without a day. */
-export const houseDayPath = (
+/** Returns the path of one house's day at its desk; today without `day`. */
+export const buildHouseDayPath = (
   locale: string,
   house: number | string,
   day?: string,
 ): string =>
-  `${stayCheckInPath(locale)}/${encodeURIComponent(String(house))}${day ? `?${new URLSearchParams({ day })}` : ''}`
+  `${buildStayCheckInPath(locale)}/${encodeURIComponent(String(house))}${day ? `?${new URLSearchParams({ day })}` : ''}`
 
-/** One stay's sheet at its house's desk. */
-export const houseStayPath = (
+/** Returns the path of one stay's page at its house's check-in desk. */
+export const buildHouseStayPath = (
   locale: string,
   house: number | string,
   stay: number | string,
 ): string =>
-  `${stayCheckInPath(locale)}/${encodeURIComponent(String(house))}/${encodeURIComponent(String(stay))}`
+  `${buildStayCheckInPath(locale)}/${encodeURIComponent(String(house))}/${encodeURIComponent(String(stay))}`
 
 /**
- * The site paths the module's pages occupy; the app mounts a page at each.
- * Everything beneath `/events` and `/stays` is the module's (the house
- * desk and a visitor's stay are under `/stays`), and each segment itself is
- * editorial, as with locations.
+ * The page paths the plugin's pages use; the app mounts a page at each. The
+ * `/events` and `/stays` pages themselves are the app's own content.
  */
 export const RESERVATION_PATHS = [
   RESERVATIONS_PATH,

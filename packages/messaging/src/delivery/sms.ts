@@ -1,43 +1,45 @@
 import type { BasePayload } from 'payload'
 
-import { smsSegments } from '../sms/segments'
+import { countSmsSegments } from '../sms/segments'
 
-/** A text message as `payload.sendSMS` takes one: `to` in E.164, the gateway's sender where `from` names none. */
+/** A text message as `payload.sendSMS` takes one, `to` in E.164. */
 type TextMessage = { body: string; from?: string; to: string }
 
 type SendSms = (message: TextMessage) => Promise<unknown>
 
-// `payload.sendSMS` is `@elghaied/payload-plugin-sms`'s, which a site
-// installs with its gateway; messaging names none of its types.
-const sendSmsOf = (payload: BasePayload): SendSms | undefined => {
+// `payload.sendSMS` is `@elghaied/payload-plugin-sms`'s, which an app
+// installs with its gateway; this plugin names none of its types.
+const getSmsSender = (payload: BasePayload): SendSms | undefined => {
   const send = 'sendSMS' in payload ? payload.sendSMS : undefined
   return typeof send === 'function' ? (send as SendSms) : undefined
 }
 
 /**
- * Whether a text message has anywhere to go: the site installed the
- * SMS plugin, which it does only with a gateway (installed without one,
- * every send throws). A screen that offers the channel asks here first and
- * says the channel is not set up instead.
+ * Returns whether the app installed the SMS plugin, which it does only with
+ * a gateway, so that a text message has somewhere to go. Ask before offering
+ * text messages.
  */
-export const smsConfigured = (payload: BasePayload): boolean =>
-  sendSmsOf(payload) !== undefined
+export const isSmsConfigured = (payload: BasePayload): boolean =>
+  getSmsSender(payload) !== undefined
 
-/** The wordings, digits zeroed, already warned of as more than one segment: each is said once. */
+/** The wordings, digits as zeros, already warned of as several segments. */
 const warnedWordings = new Set<string>()
 
-/** A text message through `payload.sendSMS`, refused where the site installed no SMS plugin; a wording billed as more than one segment is warned of once. */
+/**
+ * Sends a text message through `payload.sendSMS`, throwing where the app
+ * installed no SMS plugin; a wording of several segments is warned of once.
+ */
 export const sendSms = async (
   payload: BasePayload,
   message: TextMessage,
 ): Promise<void> => {
-  const send = sendSmsOf(payload)
+  const send = getSmsSender(payload)
   if (!send) {
     throw new Error(
       'messaging: no SMS gateway; the app installs @elghaied/payload-plugin-sms with one.',
     )
   }
-  const { encoding, length, segments } = smsSegments(message.body)
+  const { encoding, length, segments } = countSmsSegments(message.body)
   const wording = message.body.replace(/\d/g, '0')
   if (segments > 1 && !warnedWordings.has(wording)) {
     warnedWordings.add(wording)

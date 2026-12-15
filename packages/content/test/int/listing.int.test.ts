@@ -10,10 +10,10 @@ import {
 import { fieldAffectsData, generateKeyBetween } from 'payload/shared'
 
 import config from '../../dev/payload.config'
-import { fieldOf } from '../../src/blocks/listing/config'
-import { listableOf } from '../../src/blocks/listing/registry'
-import { contentRegistry } from '../../src/registry'
-import { listingItems } from '../../src/server/listing'
+import { findField } from '../../src/blocks/listing/config'
+import { getListableRegistrations } from '../../src/blocks/listing/registry'
+import { getContentRegistry } from '../../src/registry'
+import { getListingItems } from '../../src/server/listing'
 
 /**
  * On the content module's own config: the
@@ -56,12 +56,12 @@ afterAll(async () => {
 
 describe('the listing block', () => {
   it('is in the page set, completed from the registry', () => {
-    const { blocks } = contentRegistry(payload)
+    const { blocks } = getContentRegistry(payload)
     expect(blocks.sets.get('page')).toContain('listing')
     expect(blocks.sets.get('page')).not.toContain('archive')
     const block = payload.config.blocks?.find(({ slug }) => slug === 'listing')
     expect(block).toBeDefined()
-    const registered = listableOf(payload.config).map(
+    const registered = getListableRegistrations(payload.config).map(
       (entry) => entry.collection,
     )
     expect(registered).toEqual([
@@ -75,9 +75,9 @@ describe('the listing block', () => {
       'albums',
       'album-photos',
     ])
-    const selection = fieldOf<RelationshipField>(block!.fields, 'selection')!
+    const selection = findField<RelationshipField>(block!.fields, 'selection')!
     expect(selection.relationTo).toEqual(registered)
-    const filters = fieldOf<GroupField>(block!.fields, 'filters')!
+    const filters = findField<GroupField>(block!.fields, 'filters')!
     expect(
       filters.fields.map((field) =>
         fieldAffectsData(field) ? field.name : field.type,
@@ -92,7 +92,7 @@ describe('the listing block', () => {
       'albums',
       'albumPhotos',
     ])
-    const view = fieldOf<TextField>(block!.fields, 'view')!
+    const view = findField<TextField>(block!.fields, 'view')!
     const options = (
       view.admin!.components!.Field as {
         clientProps: { options: Record<string, { value: string }[]> }
@@ -166,7 +166,7 @@ describe('the listing block', () => {
       publishedAt: '2026-08-01T00:00:00.000Z',
       tags: [tag.id],
     })
-    const items = await listingItems(
+    const items = await getListingItems(
       payload,
       {
         collection: 'posts',
@@ -184,7 +184,7 @@ describe('the listing block', () => {
       href: `/en/articles/newer-${stamp}`,
       title: `Newer ${stamp}`,
     })
-    const windowed = await listingItems(
+    const windowed = await getListingItems(
       payload,
       {
         collection: 'posts',
@@ -218,7 +218,7 @@ describe('the listing block', () => {
       } as never,
       overrideAccess: true,
     })
-    const items = await listingItems(
+    const items = await getListingItems(
       payload,
       {
         selection: [
@@ -259,7 +259,7 @@ describe('the listing block', () => {
     const past = await post('Cal past', day(-2))
     const soon = await post('Cal soon', day(1))
     const later = await post('Cal later', day(5))
-    const items = await listingItems(
+    const items = await getListingItems(
       payload,
       { collection: 'posts', source: 'collection', view: 'calendar' },
       { locale: 'en' },
@@ -296,7 +296,7 @@ describe('the listing block', () => {
         overrideAccess: true,
       })
     }
-    const items = await listingItems(
+    const items = await getListingItems(
       payload,
       { source: 'children', sort: 'title' },
       {
@@ -353,7 +353,7 @@ describe('the listing block', () => {
     const order = ['Abbott', 'Bennett', 'Okafor']
     expect(
       titles(
-        await listingItems(
+        await getListingItems(
           payload,
           { source: 'children' },
           {
@@ -365,7 +365,7 @@ describe('the listing block', () => {
     ).toEqual(order)
     expect(
       titles(
-        await listingItems(
+        await getListingItems(
           payload,
           {
             collection: 'pages',
@@ -381,7 +381,7 @@ describe('the listing block', () => {
   it('names where each item is, read through a relationship, for a look to show', async () => {
     // A registration whose `location` reads a related document's name, as
     // an event's reads its venue's: here a page's parent, by title.
-    const { listable } = contentRegistry(payload)
+    const { listable } = getContentRegistry(payload)
     const pages = listable.get('pages')!
     listable.set('pages', {
       ...pages,
@@ -411,7 +411,7 @@ describe('the listing block', () => {
         } as never,
         overrideAccess: true,
       })
-      const [item] = await listingItems(
+      const [item] = await getListingItems(
         payload,
         { source: 'children' },
         {
@@ -474,7 +474,7 @@ describe('the listing block', () => {
         ),
       )
     const timeline = ours(
-      await listingItems(
+      await getListingItems(
         payload,
         { collection: 'timeline-entries', limit: 100, source: 'collection' },
         { locale: 'en' },
@@ -490,7 +490,7 @@ describe('the listing block', () => {
     })
     expect(timeline[2]?.dated).toEqual({ circa: true, precision: 'month' })
 
-    const his = await listingItems(
+    const his = await getListingItems(
       payload,
       {
         collection: 'timeline-entries',
@@ -502,7 +502,7 @@ describe('the listing block', () => {
     expect(his.map((item) => item.id)).toEqual([String(firstMeeting.id)])
 
     const thisMonth = ours(
-      await listingItems(
+      await getListingItems(
         payload,
         {
           collection: 'timeline-entries',
@@ -543,8 +543,8 @@ describe('the listing block', () => {
 
 describe('a listing on a cached page', () => {
   it('is purged when a listable document is published, withdrawn or deleted, and not by a draft', async () => {
-    const { contentOptions } = await import('../../src/options')
-    const options = contentOptions(payload) as {
+    const { getContentOptions } = await import('../../src/options')
+    const options = getContentOptions(payload) as {
       revalidate?: { path: (path: string) => void; tag: (tag: string) => void }
     }
     const before = options.revalidate

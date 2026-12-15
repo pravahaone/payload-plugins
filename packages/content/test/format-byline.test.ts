@@ -4,16 +4,16 @@ import { fieldAffectsData } from 'payload/shared'
 
 import { bylineFields } from '../src/fields/byline'
 import {
-  bylineMode,
-  bylineNames,
+  resolveBylineMode,
+  getBylineNames,
   formatByline,
   type BylineMode,
 } from '../src/lib/format-byline'
 
-describe('bylineNames', () => {
+describe('getBylineNames', () => {
   it('lists the linked biographies, then the printed names', () => {
     expect(
-      bylineNames({
+      getBylineNames({
         byline: [{ name: 'Ana Ortiz' }, 7, { name: null }],
         printedByline: [{ name: 'Guest Writer' }],
       }),
@@ -21,9 +21,9 @@ describe('bylineNames', () => {
   })
 
   it('reads a document that keeps printed names only', () => {
-    expect(bylineNames({ printedByline: [{ name: 'Guest Writer' }] })).toEqual([
-      'Guest Writer',
-    ])
+    expect(
+      getBylineNames({ printedByline: [{ name: 'Guest Writer' }] }),
+    ).toEqual(['Guest Writer'])
   })
 })
 
@@ -45,7 +45,7 @@ describe('formatByline', () => {
 
 describe('bylineFields', () => {
   const text = () => ''
-  const fieldsOf = (mode: BylineMode) =>
+  const buildBylineFields = (mode: BylineMode) =>
     bylineFields({
       descriptions: { byline: text, printedByline: text },
       labels: { name: text, printedByline: text },
@@ -54,13 +54,13 @@ describe('bylineFields', () => {
     }).map((field) => (fieldAffectsData(field) ? field.name : undefined))
 
   it('offers the biographies, the printed names, or both', () => {
-    expect(fieldsOf('linked')).toEqual(['byline'])
-    expect(fieldsOf('printed')).toEqual(['printedByline'])
-    expect(fieldsOf('mixed')).toEqual(['byline', 'printedByline'])
+    expect(buildBylineFields('linked')).toEqual(['byline'])
+    expect(buildBylineFields('printed')).toEqual(['printedByline'])
+    expect(buildBylineFields('mixed')).toEqual(['byline', 'printedByline'])
   })
 
   it('defaults to linked and refuses a mode it does not know', () => {
-    expect(bylineMode(undefined)).toBe('linked')
-    expect(() => bylineMode('both' as never)).toThrow(/not one of/)
+    expect(resolveBylineMode(undefined)).toBe('linked')
+    expect(() => resolveBylineMode('both' as never)).toThrow(/not one of/)
   })
 })

@@ -19,7 +19,7 @@ export { normalizeEmail }
  * not, since a closed account's addresses stay held through its recovery
  * window, plus the matching row; undefined when nobody holds it.
  */
-export const findEmailOwner = async ({
+export const getEmailOwner = async ({
   address,
   payload,
   req,

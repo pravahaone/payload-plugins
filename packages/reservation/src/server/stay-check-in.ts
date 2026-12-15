@@ -1,28 +1,32 @@
 import { APIError, isolateObjectProperty, type PayloadRequest } from 'payload'
 
-import { giftRecorderOf } from '@pravahaone/payload-payment'
+import { getDonationRecorder } from '@pravahaone/payload-payment'
 import {
   formatAmount,
-  paymentReferenceRequired,
+  isPaymentReferenceRequired,
   type CounterPaymentMethod,
 } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
-import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
-import { dayInZone } from '@pravahaone/shared/zones'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
+import {
+  lockRow,
+  createRefusalError,
+  withTransaction,
+} from '@pravahaone/shared/payload'
+import { getDayInZone } from '@pravahaone/shared/zones'
 
 import {
-  manageBookings,
-  locationsWhere,
-  coordinateStaysAnywhere,
+  canManageBookings,
+  getPermissionScope,
+  canCoordinateStaysAnywhere,
 } from '../access/predicates'
 import {
-  houseSectionOf,
+  getHouseSection,
   type HouseDay,
   type HouseStamp,
   type HouseStay,
   type HouseStayRow,
 } from '../lib/stay-check-in'
-import { currencyOf, reservationOptions } from '../options'
+import { getCurrency, getReservationOptions } from '../options'
 import {
   EVENTS_SLUG,
   LOCATIONS_SLUG,
@@ -31,18 +35,18 @@ import {
   STAY_ROOMS_SLUG,
 } from '../slugs'
 import type { Reservation, User } from '../types'
-import { blockingStatusesOf } from './blocking-statuses'
-import { accountNameOf } from './check-in'
-import { withPaymentEntry } from './ledger'
+import { getBlockingStatuses } from './blocking-statuses'
+import { getAccountName } from './check-in'
+import { addPaymentEntry } from './ledger'
 import { valueOfStay } from './stay-value'
-import { placeZone } from './time-zone'
+import { getLocationTimezone } from './time-zone'
 
-/** A house: a location with rooms, and the clock it keeps. */
+/** A house: a location with rooms, and its time zone. */
 export type House = HouseDay['house']
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** A day as the desk is asked for it: `YYYY-MM-DD`, or nothing. */
+/** The pattern of a day as the desk is asked for it: `YYYY-MM-DD`. */
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const userName = (user: unknown): string =>
@@ -50,12 +54,15 @@ const userName = (user: unknown): string =>
     ? (user as User).name || (user as User).email || ''
     : ''
 
-const stampOf = (
+const buildHouseStamp = (
   at: null | string | undefined,
   by: unknown,
 ): HouseStamp | null => (at ? { at, by: userName(by) } : null)
 
-/** The stay's guest as the desk names them: the member, or the hosted guest. */
+/**
+ * Returns the stay's guest as the desk names them: the member, or the hosted
+ * guest.
+ */
 const guestName = (stay: Reservation): string => {
   const member = typeof stay.customer === 'object' ? stay.customer : null
   if (member) return member.name || member.email || ''
@@ -63,13 +70,16 @@ const guestName = (stay: Reservation): string => {
 }
 
 /**
- * Whoever works a house's desk: whoever looks after bookings, at every
- * house, and a stay coordinator, at the houses that name them. Anyone else
- * is refused before anything is read.
+ * Returns the user when they work a house's check-in desk: whoever manages
+ * bookings, at every house, and a stay coordinator, at the houses their grant
+ * names. Refuses anyone else before anything is read.
  */
 const requireHouseStaff = (req: PayloadRequest): User => {
-  if (!req.user || !(manageBookings(req) || coordinateStaysAnywhere(req))) {
-    throw refuse(
+  if (
+    !req.user ||
+    !(canManageBookings(req) || canCoordinateStaysAnywhere(req))
+  ) {
+    throw createRefusalError(
       403,
       'reservation.refusals.house.staffOnly',
       'Only a location’s coordinators may check guests in there.',
@@ -79,11 +89,11 @@ const requireHouseStaff = (req: PayloadRequest): User => {
 }
 
 /**
- * The houses the request's user works the desk of: the locations with a
- * room, all of them for whoever looks after bookings, and for a
- * coordinator those that name them. In name order.
+ * Returns the houses whose check-in desk the request's user works, in name
+ * order: the locations with a room, all of them for whoever manages bookings,
+ * and for a coordinator those their grant names.
  */
-export const housesOf = async (req: PayloadRequest): Promise<House[]> => {
+export const getHouses = async (req: PayloadRequest): Promise<House[]> => {
   requireHouseStaff(req)
   const rooms = await req.payload.find({
     collection: STAY_ROOMS_SLUG,
@@ -97,14 +107,14 @@ export const housesOf = async (req: PayloadRequest): Promise<House[]> => {
   const withRooms = [
     ...new Set(
       rooms.docs
-        .map((room) => idOf((room as { location?: unknown }).location))
+        .map((room) => getId((room as { location?: unknown }).location))
         .filter((id): id is number | string => id !== undefined)
         .map(String),
     ),
   ]
-  const where = manageBookings(req)
+  const where = canManageBookings(req)
     ? true
-    : locationsWhere(req, 'coordinateStaysAt')
+    : getPermissionScope(req, 'coordinateStaysAt')
   const named =
     where === true ? withRooms : withRooms.filter((id) => where.includes(id))
   if (named.length === 0) return []
@@ -115,7 +125,7 @@ export const housesOf = async (req: PayloadRequest): Promise<House[]> => {
     overrideAccess: true,
     pagination: false,
     req,
-    select: { name: true, timeZone: true },
+    select: { name: true, timezone: true },
     where: { id: { in: named } },
   })
   return docs
@@ -124,7 +134,7 @@ export const housesOf = async (req: PayloadRequest): Promise<House[]> => {
       return {
         id: String(location.id),
         name: typeof name === 'string' ? name : '',
-        timeZone: placeZone(req.payload, location),
+        timezone: getLocationTimezone(req.payload, location),
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -138,13 +148,13 @@ const requireHouse = async (
   req: PayloadRequest,
   houseId: unknown,
 ): Promise<House> => {
-  const house = (await housesOf(req)).find(
+  const house = (await getHouses(req)).find(
     (each) =>
       (typeof houseId === 'string' || typeof houseId === 'number') &&
       each.id === String(houseId),
   )
   if (!house) {
-    throw refuse(
+    throw createRefusalError(
       404,
       'reservation.refusals.house.notYourHouse',
       'That stay is not at a location where you may check guests in.',
@@ -154,13 +164,13 @@ const requireHouse = async (
 }
 
 const stayNotFound = () =>
-  refuse(
+  createRefusalError(
     404,
     'reservation.refusals.house.notYourHouse',
     'That stay is not at a location where you may check guests in.',
   )
 
-const readStay = async (
+const getStay = async (
   req: PayloadRequest,
   id: number | string,
 ): Promise<Reservation> => {
@@ -188,8 +198,8 @@ const houseRow = (stay: Reservation, currency: string): HouseStayRow => {
   const roomName = (room as null | { name?: unknown })?.name
   return {
     arrival: stay.startTime,
-    checkedIn: stampOf(stay.checkedInAt, stay.checkedInBy),
-    checkedOut: stampOf(stay.checkedOutAt, stay.checkedOutBy),
+    checkedIn: buildHouseStamp(stay.checkedInAt, stay.checkedInBy),
+    checkedOut: buildHouseStamp(stay.checkedOutAt, stay.checkedOutBy),
     currency: stay.payment?.currency ?? currency,
     departure: stay.endTime ?? stay.startTime,
     guestCount: stay.guestCount ?? 1,
@@ -206,13 +216,13 @@ const houseRow = (stay: Reservation, currency: string): HouseStayRow => {
 }
 
 /**
- * One house's day on its own clock (`day`, else today there): the stays
- * not yet in and due by then, a late one too; those in and leaving by
- * then, an overstay too; and those in and staying on. Pending stays are
- * among the arrivals, for the desk to see and send to the panel; a
- * cancelled, completed or missed one is on no list.
+ * Returns one house's day in its time zone (`day`, else today there): the stays
+ * not yet checked in and due by then, late ones included; those checked in and
+ * leaving by then, overstays included; and those checked in and staying on.
+ * Pending stays are among the arrivals, for the desk to see and confirm in the
+ * admin panel; a cancelled, completed or missed one is on no list.
  */
-export const houseDay = async ({
+export const getHouseDay = async ({
   day,
   houseId,
   now = new Date(),
@@ -224,10 +234,10 @@ export const houseDay = async ({
   req: PayloadRequest
 }): Promise<HouseDay> => {
   const house = await requireHouse(req, houseId)
-  const today = dayInZone(now, house.timeZone)
+  const today = getDayInZone(now, house.timezone)
   const asked = day && DAY.test(day) ? day : today
-  // The query's window is the day with two days' slack each side, which
-  // covers every zone; the lists are drawn on the house's own clock.
+  // The query's window is the day with two days' margin on each side, which
+  // covers every zone; the lists are built in the house's own zone.
   const midnight = Date.parse(`${asked}T00:00:00.000Z`)
   const from = new Date(midnight - 2 * DAY_MS).toISOString()
   const to = new Date(midnight + 3 * DAY_MS).toISOString()
@@ -252,7 +262,7 @@ export const houseDay = async ({
             },
             {
               and: [
-                { status: { in: blockingStatusesOf(req.payload) } },
+                { status: { in: getBlockingStatuses(req.payload) } },
                 { checkedInAt: { exists: false } },
                 { startTime: { less_than: to } },
                 { endTime: { greater_than: from } },
@@ -269,8 +279,8 @@ export const houseDay = async ({
     staying: [],
   }
   for (const stay of docs as Reservation[]) {
-    const row = houseRow(stay, reservationOptions(req.payload).currency)
-    const section = houseSectionOf(row, asked, house.timeZone)
+    const row = houseRow(stay, getReservationOptions(req.payload).currency)
+    const section = getHouseSection(row, asked, house.timezone)
     if (section) lists[section].push(row)
   }
   lists.arriving.sort((a, b) => a.arrival.localeCompare(b.arrival))
@@ -287,7 +297,7 @@ const stayEvent = async (
   req: PayloadRequest,
   stay: Reservation,
 ): Promise<null | { title: string }> => {
-  const registrationId = idOf(stay.registration)
+  const registrationId = getId(stay.registration)
   if (registrationId === undefined) return null
   const registration = (await req.payload
     .findByID({
@@ -299,7 +309,7 @@ const stayEvent = async (
       select: { event: true },
     })
     .catch(() => null)) as null | { event?: unknown }
-  const eventId = idOf(registration?.event)
+  const eventId = getId(registration?.event)
   if (eventId === undefined) return null
   const event = (await req.payload
     .findByID({
@@ -320,17 +330,17 @@ const stayEvent = async (
  * payment entries, the waiver as accepted and the event it came with. A stay at
  * another house answers 404, as an unknown one does.
  */
-export const houseStay = async (
+export const getHouseStay = async (
   req: PayloadRequest,
   id: number | string,
 ): Promise<HouseStay> => {
   requireHouseStaff(req)
-  const stay = await readStay(req, id)
-  const house = await requireHouse(req, idOf(stay.location))
+  const stay = await getStay(req, id)
+  const house = await requireHouse(req, getId(stay.location))
   const member = typeof stay.customer === 'object' ? stay.customer : null
   return {
-    ...houseRow(stay, reservationOptions(req.payload).currency),
-    accounts: (stay.party ?? []).map((row) => accountNameOf(row.account)),
+    ...houseRow(stay, getReservationOptions(req.payload).currency),
+    accounts: (stay.party ?? []).map((row) => getAccountName(row.account)),
     email: member ? (member.email ?? null) : (stay.guest?.email ?? null),
     event: await stayEvent(req, stay),
     freeStay: Boolean(stay.freeStay),
@@ -338,7 +348,7 @@ export const houseStay = async (
     house,
     payment: {
       agreed: stay.payment?.amountAgreed ?? 0,
-      currency: currencyOf(stay.payment, req.payload),
+      currency: getCurrency(stay.payment, req.payload),
       entries: [...(stay.payment?.entries ?? [])]
         .sort((a, b) => (a.receivedAt ?? '').localeCompare(b.receivedAt ?? ''))
         .map((entry, index) => ({
@@ -365,14 +375,14 @@ export const houseStay = async (
         }
       : null,
     waiverAsked:
-      idOf(stay.waiverSnapshot) !== undefined || Boolean(stay.waiverAccepted),
+      getId(stay.waiverSnapshot) !== undefined || Boolean(stay.waiverAccepted),
   }
 }
 
 /**
- * A house desk write on one stay: the caller's house checked first, then
- * the stay read again under its row lock, in a transaction of its own when
- * the request has none, so two phones at one house take turns.
+ * Runs a house check-in desk write on one stay: the caller's house is checked
+ * first, then the stay is read again under its lock, in its own transaction
+ * when the request has none, so two phones at one house take turns.
  */
 const onLockedStay = async <T>(
   req: PayloadRequest,
@@ -380,7 +390,7 @@ const onLockedStay = async <T>(
   write: (stay: Reservation, staff: User) => Promise<T>,
 ): Promise<T> => {
   const staff = requireHouseStaff(req)
-  await requireHouse(req, idOf((await readStay(req, id)).location))
+  await requireHouse(req, getId((await getStay(req, id)).location))
   return withTransaction(req, async () => {
     await lockRow(req, { collection: RESERVATIONS_SLUG, id }).catch(
       (error: unknown) => {
@@ -389,12 +399,15 @@ const onLockedStay = async <T>(
           : error
       },
     )
-    const result = await write(await readStay(req, id), staff)
+    const result = await write(await getStay(req, id), staff)
     return result
   })
 }
 
-/** The house desk's own write: after its gate, outside the rules that hold a guest. */
+/**
+ * Writes a stay for the house's check-in desk, after its access check and
+ * outside the rules that hold a guest.
+ */
 const writeStay = async (
   req: PayloadRequest,
   stay: Reservation,
@@ -410,9 +423,9 @@ const writeStay = async (
     req: isolateObjectProperty(req, 'context'),
   })) as Reservation
 
-const refuseUnlessOpen = (stay: Reservation) => {
+const assertStayOpen = (stay: Reservation) => {
   if (stay.checkedOutAt || stay.status === 'completed') {
-    throw refuse(
+    throw createRefusalError(
       409,
       'reservation.refusals.house.closed',
       'This stay is closed already. Reload the page.',
@@ -430,16 +443,16 @@ export const checkInStay = async (
   id: number | string,
 ): Promise<Reservation> =>
   onLockedStay(req, id, async (stay, staff) => {
-    refuseUnlessOpen(stay)
+    assertStayOpen(stay)
     if (stay.status !== 'confirmed') {
-      throw refuse(
+      throw createRefusalError(
         409,
         'reservation.refusals.house.notConfirmed',
         'Only a confirmed stay is checked in. Allocate a room and confirm it in the panel first.',
       )
     }
     if (stay.checkedInAt) {
-      throw refuse(
+      throw createRefusalError(
         409,
         'reservation.refusals.house.alreadyIn',
         'This guest is checked in already. Reload the page.',
@@ -457,9 +470,9 @@ export const undoStayCheckIn = async (
   id: number | string,
 ): Promise<Reservation> =>
   onLockedStay(req, id, async (stay) => {
-    refuseUnlessOpen(stay)
+    assertStayOpen(stay)
     if (!stay.checkedInAt) {
-      throw refuse(
+      throw createRefusalError(
         409,
         'reservation.refusals.house.notIn',
         'This guest is not checked in. Reload the page.',
@@ -469,18 +482,18 @@ export const undoStayCheckIn = async (
   })
 
 /**
- * The guest has left: the stay is `completed`, which closes it for good in
- * the stays plugin's machine, with the departure stamped. Only a guest
- * checked in is checked out; one who never came is marked as missed.
+ * Records the guest's departure and sets the stay to `completed`, a final
+ * status in `payload-reserve`. Only a guest checked in is checked out; one who
+ * never came is marked as a no-show.
  */
 export const checkOutStay = async (
   req: PayloadRequest,
   id: number | string,
 ): Promise<Reservation> =>
   onLockedStay(req, id, async (stay, staff) => {
-    refuseUnlessOpen(stay)
+    assertStayOpen(stay)
     if (stay.status !== 'confirmed' || !stay.checkedInAt) {
-      throw refuse(
+      throw createRefusalError(
         409,
         'reservation.refusals.house.notIn',
         'This guest is not checked in. Reload the page.',
@@ -494,29 +507,30 @@ export const checkOutStay = async (
   })
 
 /**
- * The guest never came: the stay is `no-show`, which closes it, from its
- * first day on the house's clock. Its money is left as it stands: nothing
- * is charged for not arriving.
+ * Sets a stay whose guest never came to `no-show`, which closes it, from its
+ * first day in the house's time zone. Its money is left as it is: nothing is
+ * charged for not arriving.
  */
-export const markStayMissed = async (
+export const recordStayNoShow = async (
   req: PayloadRequest,
   id: number | string,
   now: Date = new Date(),
 ): Promise<Reservation> =>
   onLockedStay(req, id, async (stay) => {
-    refuseUnlessOpen(stay)
+    assertStayOpen(stay)
     if (stay.status !== 'confirmed' || stay.checkedInAt) {
-      throw refuse(
+      throw createRefusalError(
         409,
         'reservation.refusals.house.notMissable',
         'Only a confirmed stay whose guest has not come can be marked as missed.',
       )
     }
-    const house = await requireHouse(req, idOf(stay.location))
+    const house = await requireHouse(req, getId(stay.location))
     if (
-      dayInZone(stay.startTime, house.timeZone) > dayInZone(now, house.timeZone)
+      getDayInZone(stay.startTime, house.timezone) >
+      getDayInZone(now, house.timezone)
     ) {
-      throw refuse(
+      throw createRefusalError(
         409,
         'reservation.refusals.house.notDueYet',
         'This stay has not begun, so its guest cannot have missed it.',
@@ -525,23 +539,25 @@ export const markStayMissed = async (
     return writeStay(req, stay, { status: 'no-show' })
   })
 
-/** What the desk recorded for one payment: the stay, and the gift beside it. */
+/**
+ * What the desk recorded for one payment: the stay, and the donation with it.
+ */
 export type RecordedStayPayment = {
-  /** The part given beyond what was owing, recorded as a donation; 0 for none. */
-  gift: number
+  /**
+   * The part given beyond what was owed, recorded as a donation; 0 for none.
+   */
+  donation: number
   stay: Reservation
 }
 
 /**
- * Money taken at the house, as the event desk takes
- * it: one entry in the stay's ledger with the method, the moment, the
- * staff member and a reference, which a check must have; the amount paid
- * and `payment.status` follow (`derivePaymentStatus`). What is handed over
- * beyond what is owing is a gift: a donation from
- * the guest's account, recorded by the module that keeps donations, in the
- * same transaction. Where no module records gifts, or the guest has no
- * account, nothing beyond what is owing is taken. Nothing at all on a stay
- * cancelled or missed.
+ * Records money taken at the house, as the event desk does: one payment entry
+ * with the method, the time, the staff member and a reference, which a check
+ * must have; the amount paid and `payment.status` follow (`setPaymentStatus`).
+ * Money beyond what is owed is a donation from the guest's account, recorded by
+ * the donation plugin in the same transaction; without that plugin, or without
+ * an account, nothing beyond what is owed is taken. Refused for a cancelled or
+ * no-show stay.
  */
 export const recordStayPayment = async ({
   amount,
@@ -559,21 +575,21 @@ export const recordStayPayment = async ({
 }): Promise<RecordedStayPayment> =>
   onLockedStay(req, id, async (stay, staff) => {
     if (stay.status === 'cancelled' || stay.status === 'no-show') {
-      throw refuse(
+      throw createRefusalError(
         409,
         'reservation.refusals.house.noMoneyHere',
         'No payment can be recorded for a stay that was cancelled or missed.',
       )
     }
     if (!Number.isInteger(amount) || amount <= 0) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.checkIn.amountInvalid',
         'The amount must be a whole number above zero.',
       )
     }
-    if (paymentReferenceRequired(method) && !reference?.trim()) {
-      throw refuse(
+    if (isPaymentReferenceRequired(method) && !reference?.trim()) {
+      throw createRefusalError(
         400,
         'reservation.refusals.checkIn.checkNumberNeeded',
         'A check needs its number.',
@@ -582,41 +598,41 @@ export const recordStayPayment = async ({
     // A bank debit in progress may still clear: taking the money at the
     // desk too would take it twice.
     if (stay.payment?.status === 'processing') {
-      throw refuse(
+      throw createRefusalError(
         409,
         'reservation.refusals.paymentProcessing',
         'A payment for this stay is still being processed.',
       )
     }
-    const currency = currencyOf(stay.payment, req.payload)
+    const currency = getCurrency(stay.payment, req.payload)
     const owing = Math.max(
       0,
       (stay.payment?.amountAgreed ?? 0) - (stay.payment?.amountPaid ?? 0),
     )
     const towardStay = Math.min(amount, owing)
-    const gift = amount - towardStay
-    const recordGift = giftRecorderOf(req.payload)
-    if (gift > 0 && !recordGift) {
+    const donation = amount - towardStay
+    const recordDonation = getDonationRecorder(req.payload)
+    if (donation > 0 && !recordDonation) {
       if (owing === 0) {
-        throw refuse(
+        throw createRefusalError(
           409,
           'reservation.refusals.house.nothingOwing',
           'Nothing is owing on this stay.',
         )
       }
       // The message names no amount; the desk's page shows it.
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.house.moreThanOwing',
-        `Only ${formatAmount(owing, currency, formattingLocale('en', siteCountryOf(req.payload)))} is owing on this stay; record no more than that.`,
+        `Only ${formatAmount(owing, currency, getFormattingLocale('en', getSiteCountry(req.payload)))} is owing on this stay; record no more than that.`,
       )
     }
-    const donor = idOf(stay.customer)
-    if (gift > 0 && donor === undefined) {
-      throw refuse(
+    const donor = getId(stay.customer)
+    if (donation > 0 && donor === undefined) {
+      throw createRefusalError(
         409,
-        'reservation.refusals.house.giftNeedsAccount',
-        'This guest has no account, so a gift cannot be recorded with their stay. Record what is owing here, and the gift as a donation in the panel.',
+        'reservation.refusals.house.donationNeedsAccount',
+        'This guest has no account, so a donation cannot be recorded with their stay. Record what is owing here, and the donation in the panel.',
       )
     }
     const receivedAt = new Date().toISOString()
@@ -624,7 +640,7 @@ export const recordStayPayment = async ({
       towardStay > 0
         ? await writeStay(req, stay, {
             payment: {
-              entries: withPaymentEntry(stay.payment as never, {
+              entries: addPaymentEntry(stay.payment as never, {
                 amount: towardStay,
                 enteredBy: staff.id,
                 method,
@@ -635,21 +651,21 @@ export const recordStayPayment = async ({
             },
           })
         : stay
-    if (gift > 0 && recordGift && donor !== undefined) {
-      const house = await requireHouse(req, idOf(stay.location))
-      await recordGift({
-        amount: gift,
+    if (donation > 0 && recordDonation && donor !== undefined) {
+      const house = await requireHouse(req, getId(stay.location))
+      await recordDonation({
+        amount: donation,
         currency,
         donor,
         givenWith: `A stay at ${house.name}`,
         givenWithValue: await valueOfStay(req, stay),
         key: `house-desk:${String(stay.id)}:${receivedAt}`,
-        location: idOf(stay.location) ?? null,
+        location: getId(stay.location) ?? null,
         method,
         receivedAt,
         reference: reference?.trim() || null,
         req,
       })
     }
-    return { gift, stay: written }
+    return { donation, stay: written }
   })

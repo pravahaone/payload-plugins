@@ -3,23 +3,23 @@ import { describe, expect, it } from 'vitest'
 import type { Access, Config, FieldHook, TextField, Where } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { requirePermissions } from '@pravahaone/shared/payload'
+import { assertPermissionsGiven } from '@pravahaone/shared/payload'
 
 import {
-  canPages,
-  canRecords,
-  ownPostsOrAll,
-  publishGated,
+  canManagePages,
+  canManageRecords,
+  canWritePosts,
+  createPublishingAccess,
 } from '../src/access'
-import { albums } from '../src/collections/albums/albums'
-import { legalDocuments } from '../src/collections/legal-documents/collection'
-import { pages } from '../src/collections/pages/collection'
+import { createAlbumsCollection } from '../src/collections/albums/create-albums-collection'
+import { createLegalDocumentsCollection } from '../src/collections/legal-documents/collection'
+import { createPagesCollection } from '../src/collections/pages/collection'
 import {
   contentOptionsStore,
   resolveContentOptions,
   type ContentAccess,
 } from '../src/options'
-import { CONTENT_PERMISSIONS } from '../src/roles'
+import { CONTENT_PERMISSIONS } from '../src/permissions'
 import { CONTENT_SLUGS } from '../src/slugs'
 
 // The rules of what `publishContent` gates, as Payload asks them: `create` with
@@ -83,21 +83,21 @@ const DRAFTS = { _status: { equals: 'draft' } }
  */
 const GATED: [
   string,
-  ReturnType<typeof publishGated>,
+  ReturnType<typeof createPublishingAccess>,
   [Permission, true | Where][],
 ][] = [
   [
     'a post',
-    publishGated(ownPostsOrAll),
+    createPublishingAccess(canWritePosts),
     [
       ['authorPosts', OWN],
       ['managePosts', true],
     ],
   ],
-  ['a page', publishGated(canPages), [['managePages', true]]],
+  ['a page', createPublishingAccess(canManagePages), [['managePages', true]]],
   [
     'an editorial record',
-    publishGated(canRecords),
+    createPublishingAccess(canManageRecords),
     [
       ['authorPosts', true],
       ['managePosts', true],
@@ -106,7 +106,9 @@ const GATED: [
   ],
   [
     'an album',
-    albums(CONTENT_SLUGS).access as ReturnType<typeof publishGated>,
+    createAlbumsCollection(CONTENT_SLUGS).access as ReturnType<
+      typeof createPublishingAccess
+    >,
     [['manageAlbums', true]],
   ],
 ]
@@ -221,7 +223,7 @@ describe('what the rule calls published, by how a status is kept', () => {
       return count(args)
     },
   })
-  const { delete: remove, update } = publishGated(canPages)
+  const { delete: remove, update } = createPublishingAccess(canManagePages)
   const keeper = person('managePages')
   const revised = { title: 'Revised' }
 
@@ -262,7 +264,7 @@ describe('what the rule calls published, by how a status is kept', () => {
     // One's own reach narrows beside it.
     expect(
       await asked(
-        publishGated(ownPostsOrAll).delete,
+        createPublishingAccess(canWritePosts).delete,
         person('authorPosts'),
         undefined,
         undefined,
@@ -278,7 +280,7 @@ describe('what the permission gates', () => {
   })
 
   it('leaves a page to whoever keeps pages, never a writer of posts', async () => {
-    const { create, update } = publishGated(canPages)
+    const { create, update } = createPublishingAccess(canManagePages)
     for (const holds of [['authorPosts'], ['managePosts', 'publishContent']]) {
       const user = person(...(holds as Permission[]))
       expect(await asked(create, user, { _status: 'draft' })).toBe(false)
@@ -294,7 +296,9 @@ describe('a legal document', () => {
     create,
     delete: remove,
     update,
-  } = legalDocuments(CONTENT_SLUGS).access as ReturnType<typeof publishGated>
+  } = createLegalDocumentsCollection(CONTENT_SLUGS).access as ReturnType<
+    typeof createPublishingAccess
+  >
   const setter = person('manageLegalDocuments')
   const keeper = person('updateLegalDocuments')
 
@@ -344,7 +348,7 @@ describe('renaming or moving a page', () => {
   // draft above a published page, a draft above a draft, and a draft above
   // a page with no slug, which a move does not carry.
   const [carries] = (
-    pages({ blocks: [], slugs: CONTENT_SLUGS }).fields.find(
+    createPagesCollection({ blocks: [], slugMap: CONTENT_SLUGS }).fields.find(
       (field) => fieldAffectsData(field) && field.name === 'path',
     ) as TextField
   ).hooks!.beforeChange as [FieldHook]
@@ -423,7 +427,7 @@ describe('an app that names nobody to publish', () => {
   it('is refused at boot, by the permission’s name', () => {
     const { publishContent: _, ...rest } = access
     expect(() =>
-      requirePermissions('content', CONTENT_PERMISSIONS, rest),
+      assertPermissionsGiven('content', CONTENT_PERMISSIONS, rest),
     ).toThrow(
       'content: `access` needs a permission, answered at once, for `publishContent`.',
     )

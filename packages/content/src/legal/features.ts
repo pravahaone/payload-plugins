@@ -6,51 +6,52 @@ import type {
   Payload,
 } from 'payload'
 
-import { contentSlugsOf } from '../options'
-import { policyOf } from './policy'
+import { getContentSlugMap } from '../options'
+import { getContentPolicy } from './policy'
 
-/** Where the legal documents' collection keeps the feature tag's options, filled from the site's policy once every plugin has run. */
+/** The `custom` key of the feature tag's options on the legal documents. */
 export const FEATURE_OPTIONS = 'pravahaLegalFeatures'
 
-/** The feature tag's options on the legal documents' collection, to fill in place; none where the collection has no tag. */
-const featureOptionsOf = (
+/** Returns the feature tag's options to fill in place, or undefined. */
+const getFeatureOptions = (
   collection: Pick<CollectionConfig, 'custom'> | undefined,
 ): OptionObject[] | undefined =>
   collection?.custom?.[FEATURE_OPTIONS] as OptionObject[] | undefined
 
 /**
- * Fill the feature tag's options with every feature the site's policy
- * declares by now. Content's closing plugin fills them; a site that
- * declares features later still fills them again once it has.
+ * Fills the feature tag's options with every feature `legal.policy`
+ * declares. Content's closing plugin calls it once every plugin has run;
+ * calling it again replaces the options.
  */
-export const fillLegalFeatures = (config: Config): void => {
+export const completeLegalFeatureOptions = (config: Config): void => {
   const legal = config.collections?.find(
-    ({ slug }) => slug === contentSlugsOf(config).legalDocuments,
+    ({ slug }) => slug === getContentSlugMap(config).legalDocuments,
   )
-  const options = featureOptionsOf(legal)
+  const options = getFeatureOptions(legal)
   options?.splice(
     0,
     options.length,
-    ...[...policyOf(config).features].map(([value, { label }]) => ({
+    ...[...getContentPolicy(config).features].map(([value, { label }]) => ({
       label,
       value,
     })),
   )
 }
 
-/** What a form keeps its submissions for where it says nothing, as the deleting job reads it. */
+/** The days a form keeps its submissions where it sets none. */
 const DEFAULT_KEEP_DAYS = '180'
 
 /**
- * What each form keeps its submissions for, in days or `forever`; a site
- * with no form yet keeps what a new one would. A policy reads it for what
- * the forms decide.
+ * Returns how long each form keeps its submissions, in days or `forever`;
+ * with no form yet, what a new one would. For a legal policy to read.
  */
-export const formRetention = async (payload: Payload): Promise<string[]> => {
+export const getFormRetentionDays = async (
+  payload: Payload,
+): Promise<string[]> => {
   const { docs } = await payload.find({
-    // Read untyped, so a site whose generated types lack the forms reads
+    // Read untyped, so an app whose generated types lack the forms reads
     // them too.
-    collection: contentSlugsOf(payload).forms as CollectionSlug,
+    collection: getContentSlugMap(payload).forms as CollectionSlug,
     depth: 0,
     overrideAccess: true,
     pagination: false,

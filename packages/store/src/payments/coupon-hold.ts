@@ -1,10 +1,14 @@
 import type { PayloadRequest } from 'payload'
 
-import { idOf, siteZoneOf } from '@pravahaone/shared'
-import { lockRow, refuse } from '@pravahaone/shared/payload'
+import { getId, getSiteTimezone } from '@pravahaone/shared'
+import { lockRow, createRefusalError } from '@pravahaone/shared/payload'
 
 import type { CouponRefusal } from '../lib/pricing'
-import { couponRefusal, heldUses, type CartQuote } from '../server/quote'
+import {
+  getCouponRefusal,
+  countHeldCouponUses,
+  type CartQuote,
+} from '../server/quote'
 import { COUPONS_SLUG } from '../slugs'
 import type { Coupon, Order } from '../types'
 
@@ -12,40 +16,40 @@ import type { Coupon, Order } from '../types'
  * Returns the refusal of a coupon code, keyed by the message the checkout
  * summary shows for each reason.
  */
-const refused = (reason: CouponRefusal) => {
+const createCouponError = (reason: CouponRefusal) => {
   switch (reason) {
     case 'expired':
-      return refuse(
+      return createRefusalError(
         409,
         'store.summary.refusals.expired',
         'That code has expired.',
       )
     case 'inactive':
-      return refuse(
+      return createRefusalError(
         409,
         'store.summary.refusals.inactive',
         'That code is no longer active.',
       )
     case 'not-yet-valid':
-      return refuse(
+      return createRefusalError(
         409,
         'store.summary.refusals.notYetValid',
         'That code is not valid yet.',
       )
     case 'someone-elses':
-      return refuse(
+      return createRefusalError(
         409,
         'store.summary.refusals.someoneElses',
         'That code belongs to another account.',
       )
     case 'unknown':
-      return refuse(
+      return createRefusalError(
         409,
         'store.summary.refusals.unknown',
         'We do not recognize that code.',
       )
     case 'used-up':
-      return refuse(
+      return createRefusalError(
         409,
         'store.summary.refusals.usedUp',
         'That code has been used as many times as it can be.',
@@ -61,12 +65,12 @@ const refused = (reason: CouponRefusal) => {
  * this cart's aside, so two checkouts cannot both take its last use; the
  * pending transaction the caller then writes holds the use.
  */
-export const holdCoupon = async (
+export const assertCouponApplies = async (
   req: PayloadRequest,
   { coupon, couponRefusal: reason }: CartQuote,
   { cartId, entered }: { cartId: string; entered: boolean },
 ): Promise<void> => {
-  if (entered && reason) throw refused(reason)
+  if (entered && reason) throw createCouponError(reason)
   if (!coupon || typeof coupon.maxRedemptions !== 'number') return
   await lockRow(req, { collection: COUPONS_SLUG, id: coupon.id })
   const current = (await req.payload.findByID({
@@ -76,20 +80,20 @@ export const holdCoupon = async (
     overrideAccess: true,
     req,
   })) as Coupon
-  const held = await heldUses({
+  const held = await countHeldCouponUses({
     couponId: coupon.id,
     exceptCart: cartId,
     payload: req.payload,
     req,
   })
-  const now = couponRefusal(
+  const now = getCouponRefusal(
     current,
     req.user ? String(req.user.id) : null,
     new Date(),
     held,
-    siteZoneOf(req.payload),
+    getSiteTimezone(req.payload),
   )
-  if (now) throw refused(now)
+  if (now) throw createCouponError(now)
 }
 
 /**
@@ -99,13 +103,13 @@ export const holdCoupon = async (
  * redeeming a coupon together both count; the field defaults to `0` and is
  * read-only in the admin panel, so the column is never null.
  */
-export const countRedemptions = async (
+export const recordCouponRedemptions = async (
   req: PayloadRequest,
   lines: Order['lines'],
   by: -1 | 1,
 ): Promise<void> => {
   for (const discount of lines?.discounts ?? []) {
-    const couponId = idOf(discount.coupon)
+    const couponId = getId(discount.coupon)
     if (!couponId) continue
     await req.payload.db.updateOne({
       collection: COUPONS_SLUG,

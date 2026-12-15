@@ -7,67 +7,81 @@ import type {
 } from 'payload'
 import { hasLocalizeStatusEnabled } from 'payload/shared'
 
-import { permissionChecks, publishedWhere } from '@pravahaone/shared/payload'
+import {
+  createPermissionChecks,
+  buildPublishedWhere,
+} from '@pravahaone/shared/payload'
 
-import { contentOptions, type ContentAccess } from './options'
+import {
+  getContentOptions,
+  type ContentAccess,
+  type Permission,
+} from './options'
 
-/** One of the permissions a site gives for the module. */
+/** The name of one of the plugin's permissions (`access`). */
 type PermissionName = keyof ContentAccess
 
-const checks = permissionChecks<PermissionName>(
+const checks = createPermissionChecks<PermissionName>(
   'content',
-  (payload) => contentOptions(payload).access,
+  (payload) => getContentOptions(payload).access,
 )
 
-/** Whether the request's person holds any of the permissions, and access by them. */
+/**
+ * The plugin's permission checks: `hasAnyPermission` answers whether the
+ * request's person holds any of the permissions, `can` and `canFieldLevel`
+ * build collection and field access from them.
+ */
 export const { can, canFieldLevel, hasAnyPermission } = checks
 
-/** Anyone, signed in or not. */
+/** Grants access to anyone, signed in or not. */
 export const anyone: Access = () => true
 
-/** `publishedWhere`, from inside a collection's read rule. */
+/** Returns `buildPublishedWhere`'s constraint, for a read access rule. */
 export const published = ({
   req,
   slug,
 }: Pick<AccessArgs, 'req' | 'slug'>): Where =>
-  publishedWhere(req.payload, slug, req.locale)
+  buildPublishedWhere(req.payload, slug, req.locale)
 
-/** Whoever works on pages or posts reads the ones not yet published. */
+/** The permissions whose holders read pages and posts not yet published. */
 const READS_DRAFTS: PermissionName[] = [
   'managePages',
   'managePosts',
   'authorPosts',
 ]
 
-/**
- * Who reaches the content module's records: each check names the
- * permission it needs and nothing more.
- */
-export const canPages = can('managePages')
-/** Whoever works on pages or posts also keeps the editorial records. */
-export const canRecords = can(...READS_DRAFTS)
-export const canForms = can('manageForms')
-export const canRedirects = can('manageRedirects')
+/** Answers whether the request's person manages pages (`managePages`). */
+export const canManagePages = can('managePages')
+/** Answers whether the request's person works on pages, posts and records. */
+export const canManageRecords = can(...READS_DRAFTS)
+export const canManageForms = can('manageForms')
+export const canManageRedirects = can('manageRedirects')
 export const canManageHeaderAndFooter = can('manageHeaderAndFooter')
-export const canUpdateLegalDocuments = can('updateLegalDocuments')
+/** Answers whether the request's person keeps the legal text. */
+export const canUpdateLegalDocuments: Permission = ({ req }) =>
+  hasAnyPermission(req, 'updateLegalDocuments')
 export const canManageLegalDocuments = can('manageLegalDocuments')
-export const canSearchIndex = can('reindexSearch')
-export const formsFieldLevel: FieldAccess = canFieldLevel('manageForms')
+export const canReindexSearch = can('reindexSearch')
+export const canManageFormsField: FieldAccess = canFieldLevel('manageForms')
 
-/** A tag is managed by `manageTags`, and added by whoever writes a post that needs one. */
-export const canTags = can('manageTags')
+/**
+ * Answers whether the request's person manages tags (`manageTags`);
+ * `canAddTags` also lets whoever writes posts add one.
+ */
+export const canManageTags = can('manageTags')
 export const canAddTags = can('manageTags', 'authorPosts')
 
-/** Everything for whoever works on pages or posts; the published ones for everyone else. */
-export const draftsOrPublished: Access = (args) =>
+/** Grants read access to pages and posts; drafts only to who works on them. */
+export const canReadContent: Access = (args) =>
   hasAnyPermission(args.req, ...READS_DRAFTS) ? true : published(args)
 
 /**
- * Every post for `managePosts`; for `authorPosts`, the posts one started,
- * by Payload's `createdBy` stamp, or is listed on. A `Where` and not a
- * boolean, so an author's list narrows to their own and does not refuse.
+ * Grants write access to posts: every post for `managePosts`; for
+ * `authorPosts`, the posts the person created (Payload's `createdBy`) or is
+ * listed on as an author. A `Where` and not a boolean, so an author's list
+ * narrows to their own posts instead of being refused.
  */
-export const ownPostsOrAll: Access = ({ req }): boolean | Where => {
+export const canWritePosts: Access = ({ req }): boolean | Where => {
   const { user } = req
   if (!user) return false
   if (hasAnyPermission(req, 'managePosts')) return true
@@ -80,8 +94,8 @@ export const ownPostsOrAll: Access = ({ req }): boolean | Where => {
   }
 }
 
-/** The languages a collection keeps a status in, where Payload keeps one for each. */
-const statusLanguages = ({
+/** Returns the locales a collection keeps a `_status` each in, or undefined. */
+const getStatusLanguages = ({
   req,
   slug,
 }: Pick<AccessArgs, 'req' | 'slug'>): string[] | undefined => {
@@ -94,9 +108,11 @@ const statusLanguages = ({
     : undefined
 }
 
-/** Published in any language, whatever language the request is in. */
-const publishedAnywhere = (args: Pick<AccessArgs, 'req' | 'slug'>): Where => {
-  const languages = statusLanguages(args)
+/** Returns a constraint that matches a document published in any locale. */
+const buildPublishedAnywhereWhere = (
+  args: Pick<AccessArgs, 'req' | 'slug'>,
+): Where => {
+  const languages = getStatusLanguages(args)
   return languages
     ? {
         or: languages.map((code) => ({
@@ -107,12 +123,12 @@ const publishedAnywhere = (args: Pick<AccessArgs, 'req' | 'slug'>): Where => {
 }
 
 /**
- * What whoever may not publish reaches: Payload's constraint on `_status`,
- * a draft, and published in no language where each has a status. A language
- * a document was never saved in has none, which `not_equals` passes.
+ * Returns the constraint on `_status` for whoever may not publish: a draft,
+ * or, where each locale has a status, published in no locale. A locale a
+ * document was never saved in has no status, which `not_equals` passes.
  */
-const draftsOnly = (args: Pick<AccessArgs, 'req' | 'slug'>): Where => {
-  const languages = statusLanguages(args)
+const buildDraftsWhere = (args: Pick<AccessArgs, 'req' | 'slug'>): Where => {
+  const languages = getStatusLanguages(args)
   return languages
     ? {
         and: languages.map((code) => ({
@@ -123,15 +139,15 @@ const draftsOnly = (args: Pick<AccessArgs, 'req' | 'slug'>): Where => {
 }
 
 /**
- * A collection's `create`, `update` and `delete` out of `reach`, its own
- * rule for who writes it, with publishing kept to `publishContent` as Payload
- * gates it: without it the change to published is refused, and a
- * constraint on `_status` leaves only drafts to change or remove.
+ * Builds a collection's `create`, `update` and `delete` access from `reach`,
+ * its own rule for who writes it, keeping publishing to `publishContent`:
+ * without it, a change to published is refused, and a constraint on
+ * `_status` leaves only drafts to change or remove.
  */
-export const publishGated = (
+export const createPublishingAccess = (
   reach: Access,
 ): Record<'create' | 'delete' | 'update', Access> => {
-  const change: Access = async (args) => {
+  const canChangeDocuments: Access = async (args) => {
     const { id, data, req, slug } = args
     const reached = await reach(args)
     if (!reached || hasAnyPermission(req, 'publishContent')) return reached
@@ -147,12 +163,15 @@ export const publishGated = (
         overrideAccess: true,
         req,
         where: {
-          and: [{ id: { equals: id } }, publishedAnywhere({ req, slug })],
+          and: [
+            { id: { equals: id } },
+            buildPublishedAnywhereWhere({ req, slug }),
+          ],
         },
       })
       if (totalDocs > 0) return false
     }
-    const drafts = draftsOnly({ req, slug })
+    const drafts = buildDraftsWhere({ req, slug })
     return reached === true ? drafts : { and: [reached, drafts] }
   }
   return {
@@ -165,8 +184,8 @@ export const publishGated = (
       (!args.data ||
         args.data._status === 'draft' ||
         hasAnyPermission(args.req, 'publishContent')),
-    delete: change,
-    update: change,
+    delete: canChangeDocuments,
+    update: canChangeDocuments,
   }
 }
 
@@ -174,7 +193,7 @@ export const publishGated = (
  * Grants read access to legal documents: every document to whoever keeps
  * their text or which documents exist, the published ones to everyone else.
  */
-export const legalOrPublished: Access = (args) =>
+export const canReadLegalDocuments: Access = (args) =>
   hasAnyPermission(args.req, 'updateLegalDocuments', 'manageLegalDocuments')
     ? true
     : published(args)

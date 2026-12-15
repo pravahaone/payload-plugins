@@ -347,7 +347,7 @@
       "confirm": {
         "checking": "Checking this link…",
         "prompt": "The account {requester} asked to add {email} as one of its addresses.",
-        "effect": "If you confirm, this address becomes a way to sign in to that account. Earlier gifts, registrations and orders made with this address will appear in that account.",
+        "effect": "If you confirm, this address becomes a way to sign in to that account. Earlier donations, registrations and orders made with this address will appear in that account.",
         "otherwise": "If that account is not yours, do nothing. You can close this page and nothing will change.",
         "action": "Yes, add this address",
         "working": "Confirming this address…",
@@ -627,7 +627,7 @@
     "verifyEmail": {
       "signupPrompt": "An account was just created with {email}.",
       "changePrompt": "The account {requester} asked to make {email} its sign-in address.",
-      "effect": "If you confirm, this address becomes the sign-in address of that account. Earlier gifts, registrations and orders made with it will appear in that account.",
+      "effect": "If you confirm, this address becomes the sign-in address of that account. Earlier donations, registrations and orders made with it will appear in that account.",
       "otherwise": "If you did not ask for this, do nothing. You can close this page and nothing will change.",
       "action": "Yes, confirm this address",
       "invalid": "That link is no longer valid. It may have expired. You can ask for a new one from the site.",

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { sideEffectsDisabled } from '../src/payload/side-effects'
+import { hasSideEffectsDisabled } from '../src/payload/side-effects'
 
-describe('sideEffectsDisabled', () => {
+describe('hasSideEffectsDisabled', () => {
   it('is the shared key, or the hook’s own older one', () => {
-    expect(sideEffectsDisabled({ disableSideEffects: true })).toBe(true)
+    expect(hasSideEffectsDisabled({ disableSideEffects: true })).toBe(true)
     expect(
-      sideEffectsDisabled({ newsletterSkip: true }, 'newsletterSkip'),
+      hasSideEffectsDisabled({ newsletterSkip: true }, 'newsletterSkip'),
     ).toBe(true)
-    expect(sideEffectsDisabled({ newsletterSkip: true })).toBe(false)
-    expect(sideEffectsDisabled({}, 'newsletterSkip')).toBe(false)
-    expect(sideEffectsDisabled(undefined)).toBe(false)
+    expect(hasSideEffectsDisabled({ newsletterSkip: true })).toBe(false)
+    expect(hasSideEffectsDisabled({}, 'newsletterSkip')).toBe(false)
+    expect(hasSideEffectsDisabled(undefined)).toBe(false)
   })
 })

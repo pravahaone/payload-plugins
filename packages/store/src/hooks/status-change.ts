@@ -7,8 +7,12 @@ import {
 import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
 
 import type { CancelledMoney } from '../api/orders'
-import { tookMoney } from '../lib/hold'
-import { settleCancellation, tellCustomer, tellStaff } from '../payments/hold'
+import { isMoneyTaken } from '../lib/hold'
+import {
+  settleCancellation,
+  sendOrderUpdate,
+  sendStaffUpdate,
+} from '../payments/hold'
 import type { Order } from '../types'
 
 /**
@@ -53,7 +57,8 @@ export const settleStatusChange: CollectionBeforeChangeHook<Order> = async ({
     const settled = await settleCancellation(req.payload, originalDoc, req)
     if (!settled) {
       const kept =
-        tookMoney(paying) || sumPaymentEntries(originalDoc.payment?.entries) > 0
+        isMoneyTaken(paying) ||
+        sumPaymentEntries(originalDoc.payment?.entries) > 0
       if (!kept) return data
       // server-string: staff saving an order in the panel, worded there by req.t
       throw new APIError(req.t('store:orders.refundBeforeCancel' as never), 409)
@@ -61,7 +66,7 @@ export const settleStatusChange: CollectionBeforeChangeHook<Order> = async ({
     req.context[CANCELLED_BY_STATUS] = settled.money
     return { ...data, payment: settled.payment }
   }
-  if (data.status === 'completed' && !tookMoney(paying)) {
+  if (data.status === 'completed' && !isMoneyTaken(paying)) {
     const key =
       paying === 'authorized' || paying === 'due'
         ? 'store:orders.paymentStillOpen'
@@ -81,14 +86,13 @@ export const settleStatusChange: CollectionBeforeChangeHook<Order> = async ({
  * in the save's database transaction: the emails wait on the mail queue for
  * its commit, and none is sent when the save rolls back.
  */
-export const tellStatusCancellation: CollectionAfterChangeHook<Order> = async ({
-  doc,
-  req,
-}) => {
+export const sendManualCancellationNotice: CollectionAfterChangeHook<
+  Order
+> = async ({ doc, req }) => {
   const money = req.context[CANCELLED_BY_STATUS] as CancelledMoney | undefined
   if (!money) return doc
   delete req.context[CANCELLED_BY_STATUS]
-  await tellCustomer(req.payload, doc, { kind: 'cancelled', money }, req)
-  await tellStaff(req.payload, doc, { kind: 'cancelled', money }, req)
+  await sendOrderUpdate(req.payload, doc, { kind: 'cancelled', money }, req)
+  await sendStaffUpdate(req.payload, doc, { kind: 'cancelled', money }, req)
   return doc
 }

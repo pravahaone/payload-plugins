@@ -65,17 +65,17 @@ export default buildConfig({
         managePaymentInstructions: signedIn,
         reconcilePayments: signedIn,
       },
-      slugs: { users: 'accounts' as never },
+      slugMap: { users: 'accounts' as never },
       processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
     }),
     locationPlugin({
       access: {
-        updateTimeZones: signedIn,
+        updateTimezones: signedIn,
         manageActivities: signedIn,
         manageLegalEntities: signedIn,
         manageLocations: signedIn,
       },
-      slugs: { media: 'pictures' as never },
+      slugMap: { media: 'pictures' as never },
     }),
     donationPlugin({
       access: {
@@ -95,7 +95,7 @@ export default buildConfig({
           ],
         }),
       },
-      slugs: { users: 'accounts' as never },
+      slugMap: { users: 'accounts' as never },
     }),
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-donation-standalone',

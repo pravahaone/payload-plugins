@@ -4,14 +4,14 @@ import type { PayloadRequest } from 'payload'
 
 import { donationLetterEndpoints } from '../src/endpoints/letter'
 
-type Gift = Record<string, unknown>
+type Donation = Record<string, unknown>
 
-/** A signed-in account asking for its 2026 letter, over the gifts given. */
-const requestOver = (gifts: Gift[]) =>
+/** A signed-in account asking for its 2026 letter, over the donations made. */
+const requestOver = (donations: Donation[]) =>
   ({
     payload: {
       config: { custom: {} },
-      find: async () => ({ docs: gifts }),
+      find: async () => ({ docs: donations }),
       findOne: async () => null,
       secret: 'a secret',
     },
@@ -19,43 +19,43 @@ const requestOver = (gifts: Gift[]) =>
     user: { id: 7 },
   }) as unknown as PayloadRequest
 
-const gift = (over: Gift = {}): Gift => ({
+const buildDonation = (over: Donation = {}): Donation => ({
   donatedAt: '2026-06-01T12:00:00.000Z',
   donor: 7,
   status: 'completed',
-  timeZone: 'America/New_York',
+  timezone: 'America/New_York',
   ...over,
 })
 
-const codeOf = async (gifts: Gift[]): Promise<Response> =>
+const getCode = async (donations: Donation[]): Promise<Response> =>
   donationLetterEndpoints
     .find(({ path }) => path === '/donation-letters/code')!
-    .handler(requestOver(gifts))
+    .handler(requestOver(donations))
 
 describe('an annual letter', () => {
-  const noGift = {
+  const noDonation = {
     message: 'No completed donation that year.',
     status: 404,
   }
 
   it('is refused to an account that donated nothing that year', async () => {
-    await expect(codeOf([])).rejects.toMatchObject(noGift)
+    await expect(getCode([])).rejects.toMatchObject(noDonation)
   })
 
-  it('is refused when the only gift is of another year where it was given', async () => {
+  it('is refused when the only donation is of another year where it was made', async () => {
     // 1 January in UTC, still 31 December 2025 in New York.
-    const eve = gift({ donatedAt: '2026-01-01T03:00:00.000Z' })
-    await expect(codeOf([eve])).rejects.toMatchObject(noGift)
+    const eve = buildDonation({ donatedAt: '2026-01-01T03:00:00.000Z' })
+    await expect(getCode([eve])).rejects.toMatchObject(noDonation)
   })
 
-  it('is refused when somebody else receipts the gift', async () => {
+  it('is refused when somebody else receipts the donation', async () => {
     await expect(
-      codeOf([gift({ receiptedBy: 'platform' })]),
-    ).rejects.toMatchObject(noGift)
+      getCode([buildDonation({ receiptedBy: 'platform' })]),
+    ).rejects.toMatchObject(noDonation)
   })
 
   it('gets its code when the account donated that year', async () => {
-    const answer = await codeOf([gift()])
+    const answer = await getCode([buildDonation()])
     expect(answer.status).toBe(200)
     expect(await answer.json()).toEqual({ code: expect.any(String) })
   })

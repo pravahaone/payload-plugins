@@ -6,8 +6,8 @@ import { XMLValidator } from 'fast-xml-parser'
 import { strFromU8, unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 
-import { buildEpub, type EpubBook } from '../src/epub/build'
-import { richTextToXhtml } from '../src/epub/html'
+import { buildEpub, type EpubBook } from '../src/epub/build-epub'
+import { richTextToXhtml } from '../src/epub/rich-text-to-xhtml'
 import { body, heading, SAMPLE_BODY } from './fixtures'
 
 const book = (): EpubBook => ({

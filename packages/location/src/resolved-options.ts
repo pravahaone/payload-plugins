@@ -1,6 +1,6 @@
 export {
-  locationOptions,
-  locationPagesMode,
+  getLocationOptions,
+  getLocationPagesMode,
   type CollectionOverride,
   type LocationAccess,
   type LocationOptions,

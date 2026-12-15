@@ -3,15 +3,9 @@ import type { BasePayload, PayloadRequest } from 'payload'
 import { hashToken } from '@pravahaone/shared/payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
-import { emailLocaleFor } from '../email/context'
+import { resolveEmailLocale } from '../email/email-locale'
 import type { MemberRelationshipType } from '../lib/relationship-types'
 import type { User } from '../types'
-
-/*
- * Invitations to record a relationship (`users.relationshipInvitations`):
- * the link is not tied to the address it was mailed to, so whoever opens it
- * signs in or signs up, then accepts or declines.
- */
 
 /** One waiting invitation, as stored on the inviter. */
 export type RelationshipInvitation = {
@@ -23,16 +17,19 @@ export type RelationshipInvitation = {
   type: MemberRelationshipType
 }
 
-/** The rows of an account's invitations, hash included where it was read. */
-export const invitationsOf = (account: unknown): RelationshipInvitation[] =>
+/**
+ * Returns the rows of an account's invitations, hash included where it was
+ * read.
+ */
+export const getInvitations = (account: unknown): RelationshipInvitation[] =>
   ((account as { relationshipInvitations?: RelationshipInvitation[] | null })
     .relationshipInvitations ?? []) as RelationshipInvitation[]
 
 /**
- * The live invitation a token opens and the account that sent it, or
+ * Returns the live invitation a token opens and the account that sent it, or
  * undefined for an unknown, used or expired token, or a closed inviter.
  */
-export const findInvitation = async (
+export const getInvitation = async (
   payload: BasePayload,
   token: string,
   req?: PayloadRequest,
@@ -50,7 +47,7 @@ export const findInvitation = async (
     where: { 'relationshipInvitations.tokenHash': { equals: tokenHash } },
   })) as null | User
   if (!inviter) return undefined
-  const invitation = invitationsOf(inviter).find(
+  const invitation = getInvitations(inviter).find(
     (row) => row.tokenHash === tokenHash,
   )
   if (!invitation || new Date(invitation.expiresAt).getTime() <= Date.now()) {
@@ -59,8 +56,8 @@ export const findInvitation = async (
   return { invitation, inviter }
 }
 
-/** The page an invitation's link opens, in `locale`. */
-export const invitationUrl = (
+/** Returns the page an invitation's link opens, in `locale`. */
+export const buildInvitationUrl = (
   payload: BasePayload,
   locale: string,
   token: string,
@@ -68,9 +65,11 @@ export const invitationUrl = (
   `${payload.config.serverURL}/${locale}/account/invitation?token=${encodeURIComponent(token)}`
 
 /**
- * Mails an invitation to the address the member gave. Where that address
- * already has an account, the mail asks its reader to sign in to accept,
- * not to create an account; the member is never told which went out.
+ * Emails an invitation to record a relationship to the address the member
+ * gave. Where that address already has an account, the email asks its reader
+ * to sign in to accept, not to create an account; the member is never told
+ * which went out. The link is not tied to the address: whoever opens it signs
+ * in or signs up, then accepts or declines.
  */
 export const sendInvitation = async ({
   hasAccount,
@@ -84,7 +83,10 @@ export const sendInvitation = async ({
   hasAccount: boolean
   locale: string
   payload: BasePayload
-  /** The inviter as `requesterOf` words it: the reader may be a stranger. */
+  /**
+   * The inviter, masked by `getMaskedRequester`: the reader may be a
+   * stranger.
+   */
   requester: string
   to: string
   token: string
@@ -94,12 +96,12 @@ export const sendInvitation = async ({
     email: to,
     kind: hasAccount ? 'relationshipInviteSignIn' : 'relationshipInvite',
     locale,
-    url: invitationUrl(payload, locale, token),
+    url: buildInvitationUrl(payload, locale, token),
     values: { requester, type },
   })
 
-/** The account page's section of related people, in `locale`. */
-export const relatedPeopleUrl = (payload: BasePayload, locale: string) =>
+/** Returns the account page's section of related people, in `locale`. */
+export const buildRelatedPeopleUrl = (payload: BasePayload, locale: string) =>
   `${payload.config.serverURL}/${locale}/account#related-people`
 
 /** Tells the inviter who accepted, so a wrong person can be removed at once. */
@@ -115,14 +117,14 @@ export const sendInvitationAccepted = async ({
   payload: BasePayload
   type: MemberRelationshipType
 }): Promise<void> => {
-  const locale = emailLocaleFor(payload, {
+  const locale = resolveEmailLocale(payload, {
     preferred: (inviter as { preferredLocale?: unknown }).preferredLocale,
   })
   await sendAuthMessage(payload, {
     email: inviter.email,
     kind: 'relationshipAccepted',
     locale,
-    url: relatedPeopleUrl(payload, locale),
+    url: buildRelatedPeopleUrl(payload, locale),
     values: { ...accepter, type },
   })
 }

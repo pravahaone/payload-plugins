@@ -99,8 +99,8 @@ export interface UserUntyped {
         streetAddress?: string | null
         extendedAddress?: string | null
         dependentLocality?: string | null
-        city?: string | null
-        state?: string | null
+        locality?: string | null
+        region?: string | null
         postalCode?: string | null
         country?: CountryCode | null
         isPrimary?: boolean | null

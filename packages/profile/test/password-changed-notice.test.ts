@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { markPasswordChange } from '../src/auth/password-changed-notice'
+import { setPasswordChangedFlag } from '../src/auth/password-changed-notice'
 
-type Args = Parameters<typeof markPasswordChange>[0]
+type Args = Parameters<typeof setPasswordChangedFlag>[0]
 
 const run = (args: Partial<Args>) => {
   const req = { context: {} as Record<string, unknown> }
-  markPasswordChange({
+  setPasswordChangedFlag({
     collection: {} as Args['collection'],
     context: req.context,
     data: {},
@@ -19,7 +19,7 @@ const run = (args: Partial<Args>) => {
 
 const passwordAccount = { id: 'a1', providerId: 'credential', user: 'u1' }
 
-describe('markPasswordChange', () => {
+describe('setPasswordChangedFlag', () => {
   it('marks a new password written to an existing password account', () => {
     expect(
       run({ data: { password: 'hash' }, originalDoc: passwordAccount }),

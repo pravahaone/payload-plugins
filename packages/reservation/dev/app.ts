@@ -18,13 +18,13 @@ import {
 } from '@pravahaone/payload-content'
 import {
   locationPlugin,
-  organizationIdentity,
+  getOrganizationIdentity,
 } from '@pravahaone/payload-location'
 import { messagingPlugin } from '@pravahaone/payload-messaging'
 import { paymentPlugin } from '@pravahaone/payload-payment'
 import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 import { profilePlugin, type ProfileAccess } from '@pravahaone/payload-profile'
-import { relatedPeople } from '@pravahaone/payload-profile/account'
+import { getRelatedPeople } from '@pravahaone/payload-profile/account'
 import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
 
 import { reservationPlugin, type ReservationAccess } from '../src'
@@ -33,7 +33,10 @@ const dirname = path.dirname(fileURLToPath(import.meta.url))
 
 type Permission = keyof ReservationAccess
 
-/** This site's roles for bookings, by the permissions each answers yes; the superuser answers every one. */
+/**
+ * The dev app's booking roles and the permissions each one grants; the
+ * superuser holds every permission.
+ */
 const ROLES: Readonly<Record<string, readonly Permission[]>> = {
   'reservation:administrator': [
     'manageBookings',
@@ -50,7 +53,7 @@ const ROLES: Readonly<Record<string, readonly Permission[]>> = {
   'reservation:free-stay': ['stayWithoutCharge'],
   'reservation:stay-coordinator': ['coordinateStaysAt'],
 }
-/** The roles this site grants per location, a grant naming where. */
+/** The roles granted per location: such a grant names its locations. */
 const PER_LOCATION = new Set([
   'reservation:check-in',
   'reservation:event-coordinator',
@@ -60,11 +63,11 @@ const SUPERUSER = 'superuser'
 
 type Grant = { locations?: unknown[] | null; role?: string }
 
-/** The account's grants. */
-const grantsOf = (user: unknown): Grant[] =>
+/** Returns the account's grants. */
+const getGrants = (user: unknown): Grant[] =>
   (user as { grants?: Grant[] } | null)?.grants ?? []
 
-const idsOf = (values: unknown[] | null | undefined): string[] =>
+const getIds = (values: unknown[] | null | undefined): string[] =>
   (values ?? []).map((value) =>
     String(
       typeof value === 'object' && value !== null
@@ -73,33 +76,39 @@ const idsOf = (values: unknown[] | null | undefined): string[] =>
     ),
   )
 
-/** Whether the request's account holds the superuser's role or one of `roles`. */
+/**
+ * Returns a permission that holds when the request's account has the
+ * superuser's role or one of `roles`.
+ */
 const holds =
   (...roles: string[]) =>
   ({ req }: { req: Pick<PayloadRequest, 'user'> }): boolean =>
-    grantsOf(req.user).some(
+    getGrants(req.user).some(
       ({ role }) => role === SUPERUSER || (role && roles.includes(role)),
     )
 
-/** Where `user` holds `permission`: `true` everywhere, else the locations their per-location grants name. */
+/**
+ * Returns where `user` holds `permission`: `true` everywhere, else the ids of
+ * the locations their per-location grants name.
+ */
 const whereHolds = (user: unknown, permission: Permission): string[] | true => {
   const at = new Set<string>()
-  for (const { locations, role } of grantsOf(user)) {
+  for (const { locations, role } of getGrants(user)) {
     if (role === SUPERUSER) return true
     if (!role || !ROLES[role]?.includes(permission)) continue
     if (!PER_LOCATION.has(role)) return true
-    for (const id of idsOf(locations)) at.add(id)
+    for (const id of getIds(locations)) at.add(id)
   }
   return [...at]
 }
 
-/** A booking permission, by the roles above. */
+/** Returns a booking permission answered from the roles above. */
 const decides =
   (permission: Permission) =>
   ({ req }: { req: Pick<PayloadRequest, 'user'> }): boolean =>
     whereHolds(req.user, permission) === true
 
-/** A booking permission answered by location, by the roles above. */
+/** Returns a booking permission answered by location from the roles above. */
 const decidesWhere =
   (permission: Permission) =>
   ({ req }: { req: Pick<PayloadRequest, 'user'> }): boolean | string[] => {
@@ -107,8 +116,11 @@ const decidesWhere =
     return where === true || (where.length > 0 && where)
   }
 
-/** Who is told of what the permissions cover: the addresses of the accounts that hold one, at the location where one is named. */
-const holdersOf =
+/**
+ * Returns a recipients function: the addresses of the accounts that hold one of
+ * `permissions`, at the booking's location when one is given.
+ */
+const getHolders =
   (...permissions: Permission[]) =>
   async ({
     location,
@@ -240,7 +252,7 @@ export const appPlugins = ({
         managePaymentInstructions: holds(),
         reconcilePayments: holds(),
       },
-      payee: organizationIdentity,
+      payee: getOrganizationIdentity,
       processors: [
         stripeAdapter({
           secretKey: 'sk_test_fake',
@@ -261,16 +273,15 @@ export const appPlugins = ({
   [
     locationPlugin({
       access: {
-        updateTimeZones: holds(),
+        updateTimezones: holds(),
         manageActivities: holds('location:administrator'),
         manageLegalEntities: holds('location:administrator'),
         manageLocations: holds('location:administrator'),
       },
     }),
   ],
-  // A price may invite a gift, as it does in a site with the
-  // donation module, which records it; the suites stand in for that
-  // module and read the gift off the checkout and the ledger.
+  // A price may invite a donation. No plugin records it here: the suites
+  // read the donation from the checkout and the booking's payment entries.
   [
     reservationPlugin({
       access: {
@@ -279,20 +290,19 @@ export const appPlugins = ({
         coordinateEventsAt: decidesWhere('coordinateEventsAt'),
         coordinateStaysAt: decidesWhere('coordinateStaysAt'),
         manageEvents: decides('manageEvents'),
-        // Whoever keeps the locations, as the location plugin is told.
+        // The same role the location plugin's `manageLocations` is given.
         manageLocations: holds('location:administrator'),
         manageStaySetup: decides('manageStaySetup'),
         stayWithoutCharge: decides('stayWithoutCharge'),
         checkInGuestsAt: decidesWhere('checkInGuestsAt'),
       },
       notify: {
-        bookings: holdersOf('manageBookings', 'coordinateEventsAt'),
-        stays: holdersOf('confirmStays', 'coordinateStaysAt'),
+        bookings: getHolders('manageBookings', 'coordinateEventsAt'),
+        stays: getHolders('confirmStays', 'coordinateStaysAt'),
       },
-      gifts: true,
-      // The people a member may add by their account: those the profile
-      // records as related to them.
-      relatedPeople,
+      donationsWithBookings: true,
+      // The people the profile plugin records as related to the member.
+      relatedPeople: getRelatedPeople,
       stays,
       ...(disabled === undefined ? {} : { disabled }),
     }),
@@ -301,21 +311,19 @@ export const appPlugins = ({
 ]
 
 /**
- * Delivery, the account model (a guest is a member), the payment plugin that
- * holds the processor and the inbox, the editorial content an event carries,
- * the locations rooms belong to, and this package, in a site that is not
- * Pravaha: what the package develops and generates its types against. The
- * site brings its uploads and the grants on its accounts, which name this
- * site's roles; the superuser keeps the content. The platform's part is
- * core's suite's. Schema comes from Payload's dev push into a
- * package-specific database, so a fresh one needs nothing but to exist.
- * `plugins` are `appPlugins()` in whatever order a caller lists them.
+ * Returns the dev app's config, which the plugin is developed and its types
+ * generated against: messaging, accounts (a guest is a member), payment,
+ * content, locations and this plugin, with its own uploads and the grants
+ * above. `plugins` are `appPlugins()` in whatever order the caller lists them.
+ *
+ * The schema comes from Payload's dev push into the package's own database, so
+ * a new database needs only to exist.
  */
 export const appConfig = (
   plugins: Plugin[],
   { typesFile = path.resolve(dirname, 'payload-types.ts') } = {},
 ): Config => ({
-  // The site keeps UTC, which Payload's own list of zones does not offer.
+  // The dev app's default zone is UTC, which Payload's list does not offer.
   admin: {
     timezones: {
       defaultTimezone: 'UTC',

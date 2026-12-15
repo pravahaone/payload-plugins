@@ -41,7 +41,7 @@ export const enTranslations = {
     'donations.processorReferenceDescription':
       'The processor’s id for the charge this donation records, set when the processor took it. One donation per charge, so an event the processor delivers twice records nothing twice.',
     'donations.givenWithDescription':
-      'What the gift was given beside, when it came in another payment: a registration or a stay, whose price is not part of it.',
+      'What the donation came with, when it was part of another payment: a registration or a stay, whose price is not part of it.',
     'donations.givenWithValueDescription':
       'What that is estimated to be worth, as the module it came with values it (a stay type’s value of a night), in the smallest unit of the currency. The receipt says so.',
     'donations.noteDescription': 'Staff only; never shown to the donor.',
@@ -61,7 +61,7 @@ export const enTranslations = {
     'donations.statusDisputed': 'Disputed',
     'donations.statusFailed': 'Failed',
     'donations.statusRefunded': 'Refunded',
-    'donations.timeZoneDescription':
+    'donations.timezoneDescription':
       'Where the donation was made, as a time zone (Europe/Madrid): the receipt and the annual letter date it by the day there. The donor’s own when they donated online; the location’s for one taken in person or entered here, when left empty.',
     'location.description':
       'The location this donation is for: its revenue is that location’s, and its receipt prints that location’s legal entity. Left empty, the main location.',
@@ -101,7 +101,7 @@ export const enTranslations = {
     'recurringDonations.statusUnpaid': 'Unpaid',
     'recurringDonations.processorReferenceDescription':
       'The processor’s own subscription id.',
-    'recurringDonations.timeZoneDescription':
+    'recurringDonations.timezoneDescription':
       'The time zone the donor donated from, which each charge’s receipt is dated in.',
   },
 }

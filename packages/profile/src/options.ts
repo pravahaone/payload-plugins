@@ -6,8 +6,8 @@ import type { PayloadRequest, Where } from 'payload'
 
 import type { AddressComponent } from '@pravahaone/payload-fields/address'
 import {
-  checkedGenders,
-  gendersIn,
+  requireValidGenders,
+  getGenderOptions,
   type GenderOption,
 } from '@pravahaone/payload-fields/gender'
 import {
@@ -21,24 +21,44 @@ import {
   type CollectionOverride,
 } from '@pravahaone/shared/payload'
 
-import { checkedTiers, type Tier } from './lib/tiers'
+import { requireValidTiers, type Tier } from './lib/tiers'
 
-/** A title: a lowercase code (`hon`), its English label, and `staffOnly` for staff to set. */
+/**
+ * A title a person may be addressed by: a lowercase code (`hon`), its English
+ * label, and `staffOnly` when only staff may set it.
+ */
 export type Honorific = { label: string; staffOnly?: boolean; value: string }
 
-/** How members' age is collected and acted on: legal thresholds, kept in the site's source. */
+/** The legal age thresholds for members, and whether a birthdate is asked. */
 export type MemberPolicy = {
-  /** The age of full legal capacity: below it an account is restricted (marketing consent cannot stand) and a guest counts as a child. */
+  /**
+   * The age of full legal capacity. Below it an account is flagged as a
+   * minor's (`restrictMinorAccounts`) and a guest counts as a child.
+   * @default 18
+   */
   ageOfMajority: number
-  /** Whether the profile asks for a birthdate at all. Requires field-encryption keys. */
+  /**
+   * Whether the profile asks for a birthdate. Needs `crypto.encryptionKeys`:
+   * without them, saving a birthdate throws.
+   * @default false
+   */
   collectBirthdate: boolean
-  /** The youngest age the site accepts a member at: stated at sign-up, and a birthdate under it is refused. 13 suits a site that serves only the United States. */
+  /**
+   * The youngest age the app accepts a member at: stated at sign-up, and a
+   * birthdate under it is refused. 13 suits an app that serves only the
+   * United States.
+   * @default 16
+   */
   minimumAge: number
-  /** Whether a birthdate under the threshold restricts the account, or is only stored. */
+  /**
+   * Whether a birthdate under `ageOfMajority` flags the account as a minor's
+   * (`minorRestrictedAt`), or is only stored.
+   * @default true
+   */
   restrictMinorAccounts: boolean
 }
 
-/** The member policy where the site says nothing. */
+/** The member policy where the app sets none. */
 export const memberPolicyDefaults: MemberPolicy = {
   ageOfMajority: 18,
   collectBirthdate: false,
@@ -46,34 +66,61 @@ export const memberPolicyDefaults: MemberPolicy = {
   restrictMinorAccounts: true,
 }
 
-/** A permission the site gives, answered at once from the request, so it also serves as a Payload `Access`. */
+/**
+ * A permission the app gives, answered synchronously from the request, so it
+ * also serves as a Payload `Access`.
+ */
 export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
-/** Who may read and change people's accounts: required; a member keeps their own record whatever it says. */
+/**
+ * Who may read and change other people's accounts. Required; a member's
+ * access to their own record does not depend on it.
+ */
 export type ProfileAccess = {
-  /** Changes what proves who a person is and how they sign in; reads sign-in records. */
+  /**
+   * Whether the request's person may change what proves who another person
+   * is and how they sign in, and read sign-in records.
+   */
   manageCredentials: Permission
-  /** Corrects another person's record: name, addresses, phones, not what proves who they are. */
+  /**
+   * Whether the request's person may correct another person's record (name,
+   * addresses, phones), but not what proves who they are.
+   */
   updateUsers: Permission
-  /** Erases a person's account for good. */
+  /** Whether the request's person may erase an account for good. */
   eraseUsers: Permission
-  /** Writes notes and documents about people, reads them, and resends a verification. */
+  /**
+   * Whether the request's person may write and read notes and documents
+   * about people, and resend a verification email.
+   */
   writeUserRecords: Permission
-  /** Deletes a note or a document, changes a colleague's note, clears out merge requests. */
+  /**
+   * Whether the request's person may delete a note or a document, change a
+   * colleague's note, and delete merge requests.
+   */
   manageUserRecords: Permission
-  /** Memorializes the account of someone who has died. */
+  /**
+   * Whether the request's person may memorialize the account of someone who
+   * has died.
+   */
   memorializeUsers: Permission
-  /** Starts, carries out and cancels a merge of two accounts that are one person. */
+  /**
+   * Whether the request's person may start, carry out and cancel a merge of
+   * two accounts that belong to one person.
+   */
   mergeUsers: Permission
-  /** Reads a person's whole record. */
+  /** Whether the request's person may read another person's whole record. */
   readUsers: Permission
-  /** Moves one person's records to another account. */
+  /**
+   * Whether the request's person may move one person's records to another
+   * account.
+   */
   reassignUserRecords: Permission
 }
 
-/** Nobody does the staff work: where the plugin has not run. */
+/** The access that grants nobody anything, where the plugin has not run. */
 const NOBODY: ProfileAccess = {
   manageCredentials: () => false,
   updateUsers: () => false,
@@ -87,8 +134,8 @@ const NOBODY: ProfileAccess = {
 }
 
 /**
- * What the plugin is told, once, by whoever installs it; it reads no
- * environment variable, and every default is inert.
+ * The plugin's options, set by the app; the plugin reads no environment
+ * variable.
  */
 export type ProfileOptions = {
   /** Who does the staff work on people's accounts. */
@@ -98,24 +145,44 @@ export type ProfileOptions = {
    * so the schema stays the same, and so does the erasure of closed
    * accounts and expired data. Nobody can sign in: Better Auth is not
    * mounted, and Payload's password sign-in stays off. No other endpoint,
-   * start-up step, panel view or mail on a write.
+   * start-up step, admin view or email on a write runs.
    * @default false
    */
   disabled?: boolean
-  /** Where a member's picture comes from beside a linked photo. */
+  /** Where a member's picture comes from when they have no linked photo. */
   avatars?: {
-    /** Show the member's Gravatar where they have no photo; it sends a hash of their address and the viewer's IP address to Gravatar. Where the site sets no `admin.avatar`, it also decides the panel's account picture. Off unless said. */
+    /**
+     * Whether a member with no photo shows their Gravatar, which sends a
+     * hash of their address and the viewer's IP address to Gravatar. Where
+     * the app sets no `admin.avatar`, it also sets the admin panel's
+     * account picture.
+     * @default false
+     */
     gravatar?: boolean
   }
-  /** Better Auth's public URL. */
+  /** Better Auth's settings: its URL, secret, origins, messages and checks. */
   auth?: {
-    /** Origin of auth links; absent, links are relative, never `site.url`. */
+    /**
+     * The origin of the links in auth emails. Without it the links are
+     * relative, and a warning is logged at start-up.
+     */
     baseUrl?: string
-    /** Better Auth's secret; absent, Better Auth reads `BETTER_AUTH_SECRET` itself. A placeholder stops a production run. */
+    /**
+     * Better Auth's secret. Without it, Better Auth reads `BETTER_AUTH_SECRET`
+     * itself, and refuses its placeholder secret in production.
+     */
     secret?: string
-    /** The site's other origins (a preview's branch address), accepted too. */
+    /**
+     * The app's other origins that Better Auth accepts, such as a preview
+     * deployment's address.
+     * @default []
+     */
     trustedOrigins?: readonly string[]
-    /** Better Auth's error messages by Payload language code (error code to message), merged over its own dictionaries. */
+    /**
+     * Better Auth's error messages by Payload language code (error code to
+     * message), merged over its own dictionaries.
+     * @default {}
+     */
     translations?: Readonly<Record<string, Record<string, string>>>
     /**
      * Whether a new password is also checked against Have I Been Pwned (the
@@ -126,150 +193,232 @@ export type ProfileOptions = {
      * @default false
      */
     breachedPasswords?: boolean | 'bestEffort'
-    /** Where Better Auth reads the visitor's address for its rate limits and sessions (its `advanced.ipAddress`): the headers, and the proxies whose addresses a forwarded header may end with. Absent or empty, Better Auth's default: one address in `x-forwarded-for`. */
+    /**
+     * Where Better Auth reads the visitor's IP address for its rate limits and
+     * sessions (its `advanced.ipAddress`). Without it, or with empty lists,
+     * Better Auth's default applies: one address in `x-forwarded-for`.
+     */
     ipAddress?: {
+      /** The request headers the address is read from. */
       ipAddressHeaders?: readonly string[]
+      /**
+       * The proxies, as IP addresses or CIDR ranges, that a forwarded
+       * header may end with.
+       */
       trustedProxies?: readonly string[]
     }
   }
   /**
-   * Overrides for the collections the plugin owns: any setting but the slug,
-   * the fields as a function of the plugin's. `users` is the site's own.
+   * Overrides for the collections the plugin adds: any setting but the slug,
+   * and the fields as a function of the plugin's. The `users` collection is
+   * changed in the app's own config.
    */
   overrides?: {
+    /** The override for the `pending-email-links` collection. */
     pendingEmailLinks?: CollectionOverride
+    /** The override for the `user-documents` collection. */
     userDocuments?: CollectionOverride
+    /** The override for the `user-journal` collection. */
     userJournal?: CollectionOverride
+    /** The override for the `user-merge-requests` collection. */
     userMergeRequests?: CollectionOverride
+    /** The override for the `user-notes` collection. */
     userNotes?: CollectionOverride
   }
-  /** Where local storage keeps documents staff upload for members (`user-documents` by default); a storage adapter takes over. */
-  documents?: { staticDir?: string }
+  /** The documents staff upload for members (`user-documents`). */
+  documents?: {
+    /**
+     * The folder Payload's local storage keeps them in; a storage adapter
+     * replaces it.
+     * @default 'user-documents'
+     */
+    staticDir?: string
+  }
   /**
-   * Better Auth's captcha, the provider the app's. `endpoints` defaults to
-   * sign-up alone, as the panel's login sends no token; `/which-address` is
-   * held whatever it lists. Absent, neither has a captcha.
+   * Better Auth's captcha plugin options, with the app's provider. `endpoints`
+   * defaults to sign-up alone, as the admin panel's login sends no token;
+   * `/which-address` is checked whatever it lists. Without it, neither has a
+   * captcha.
    */
   captcha?: CaptchaOptions
+  /** The encryption of a member's birthdate. */
+  crypto?: {
+    /**
+     * The keys for Payload's `encrypt`: the first encrypts, and every one
+     * decrypts. Without one, saving a birthdate throws.
+     * @default []
+     */
+    encryptionKeys?: readonly string[]
+  }
   /**
-   * Keys for Payload's `encrypt` on what members write about themselves, the
-   * first writing and every one reading; absent, nothing is encrypted.
-   */
-  crypto?: { encryptionKeys?: readonly string[] }
-  /**
-   * The genders a member may give on their profile, the built-in four
-   * (`GENDER_OPTIONS`) where not said. Pass the reservation plugin the same
-   * list, so a booking offers what the profile does.
+   * The genders a member may give on their profile. Pass the reservation
+   * plugin the same list, so a booking offers what the profile does.
+   * @default GENDER_OPTIONS
    */
   genders?: readonly GenderOption[]
   /**
    * The titles a person may be addressed by, in place of the built-in ones
    * (spread `HONORIFIC_PREFIX_OPTIONS` in to keep them). An empty list or a
-   * repeated code is refused at boot; a `staffOnly` one is set by staff.
+   * repeated code throws at start-up; a `staffOnly` one is set by staff.
    * @default HONORIFIC_PREFIX_OPTIONS
    */
   honorifics?: readonly Honorific[]
   /**
    * The suffixes a name may end with, in place of Jr, Sr and PhD; checked
-   * at boot as `honorifics` are.
+   * at start-up as `honorifics` are.
    * @default HONORIFIC_SUFFIX_OPTIONS
    */
   honorificSuffixes?: readonly HonorificOption[]
-  /** How members' age is collected and acted on; `memberPolicyDefaults` where not said. */
+  /**
+   * How members' age is collected and acted on; a property left out keeps
+   * its default.
+   * @default memberPolicyDefaults
+   */
   memberPolicy?: Partial<MemberPolicy>
   /**
-   * The site's records a person holds by their address, as seo names the
-   * collections it adds to: an address an account verifies links the rows
-   * at it that no account holds yet. None unless said.
+   * The app's collections whose rows a person holds by their email address.
+   * When an account verifies an address, the rows at that address that no
+   * account holds yet are linked to it.
+   * @default []
    */
   records?: readonly RecordsByAddress[]
   /**
    * The standings a person may hold (member, volunteer, coordinator), set by
    * staff who edit people, each with an optional `parent` it implies. With
    * none, the users collection has no tiers field.
+   * @default []
    */
   tiers?: readonly Tier[]
-  /** What a member is told each record is, by `collection.field`: a plural message key of the site's. Profile labels its own. */
+  /**
+   * The name a member is shown for each kind of record, by
+   * `collection.field`: a plural message key of the app's. The plugin names
+   * its own.
+   */
   recordLabels?: Readonly<Record<string, string>>
-  /** Rows kept about a person, not theirs to lose, by `collection.field`: moved on a merge, never counted as held. Profile's own are among them. */
+  /**
+   * The records kept about a person rather than held by them, by
+   * `collection.field`: moved on a merge, and never counted as held. The
+   * plugin adds its own.
+   */
   incidentalRecords?: readonly string[]
-  /** What happens to a closed account: how long it can be restored, and its erasure after that. */
+  /**
+   * What happens to a closed account: how long it can be restored, and its
+   * erasure after that.
+   */
   recovery?: {
-    /** Erase a closed account once its window ends, by a daily task; on unless said. */
+    /**
+     * Whether a daily task erases a closed account once its window ends.
+     * @default true
+     */
     eraseAfterWindow?: boolean
-    /** How many days before the erasure the account is mailed a warning; 7 unless said, 0 for none. */
+    /**
+     * How many days before the erasure the account is emailed a warning; 0
+     * sends none.
+     * @default 7
+     */
     warningDays?: number
-    /** How long a closed account, and the address it gave up, can be restored, in days; 30 unless said. */
+    /**
+     * How long, in days, a closed account and the address it gave up can be
+     * restored.
+     * @default 30
+     */
     windowDays?: number
   }
-  /** What sign-up asks for and where it lands. */
+  /** What sign-up asks for and where a member lands after it. */
   signup?: {
     /**
-     * Where a signed-in member with nowhere more specific to go lands, without
-     * a locale (`/account`); the locale home page unless said.
+     * Where a signed-in member with nowhere more specific to go lands,
+     * without a locale (`/account`); `''` is the locale's home page.
+     * @default ''
      */
     defaultPostLoginPath?: string
-    /** The zone a new account gets when none was captured; none unless said. */
+    /**
+     * The time zone a new account gets when none was captured; without it,
+     * none is set.
+     */
     defaultTimezone?: string
-    /** Whether sign-up demands a first name; off unless said. */
+    /**
+     * Whether sign-up demands a first name.
+     * @default false
+     */
     requireFirstName?: boolean
   }
   /**
    * Google's place search and Address Validation on a member's addresses,
-   * with the site's browser key; without a key, neither shows. `search` and
-   * `check` put the site's own admin component in place of Google's search
+   * with the app's browser key; without a key, neither shows. `search` and
+   * `check` put the app's own admin component in place of Google's search
    * above each address or its check below it, each on its own.
    */
   address?: {
-    /** The site's own check below each address, which records a verdict. */
+    /** The app's own check below each address, which records a verdict. */
     check?: AddressComponent
-    google?: { apiKey?: string; uspsCass?: boolean }
-    /** The site's own search above each address, which fills its parts. */
+    /** Google's place search and Address Validation. */
+    google?: {
+      /** The browser API key; without it, neither shows. */
+      apiKey?: string
+      /**
+       * Whether Address Validation also runs USPS CASS on a US or Puerto Rico
+       * address.
+       * @default false
+       */
+      uspsCass?: boolean
+    }
+    /** The app's own search above each address, which fills its parts. */
     search?: AddressComponent
   }
-  /** The site's own facts the account screens need. */
+  /** Facts about the app that the account screens need. */
   site?: {
-    /** The country a phone number is read in when it names none, as an ISO code; `US` unless said or where the phone library knows no such country. */
+    /**
+     * The country, as an ISO code, a phone number is read in when it names
+     * none, and that a new address starts in. A code the phone library does
+     * not know is read as `US`.
+     * @default the app's country (`admin.custom.country`), else `'US'`
+     */
     defaultCountry?: string
   }
   /** Two-step verification, the same for every account. */
   twoFactor?: {
     /**
-     * `voluntary`: a person turns two-step verification on if they wish.
-     * `mandatory`: every account has it on from the moment it is created
-     * (an existing one at its next password sign-in), with the emailed
-     * code where it has set up nothing better, and nobody can turn it off.
-     * `voluntary` unless said.
+     * The two-step verification policy. With `'voluntary'`, a person turns it
+     * on if they wish. With `'mandatory'`, every account has it on from the
+     * moment it is created (an existing one at its next password sign-in), with
+     * the emailed code where it has set up nothing better, and nobody can turn
+     * it off.
+     * @default 'voluntary'
      */
     mode?: 'mandatory' | 'voluntary'
     /**
      * Whether an account with a passkey or an authenticator app is still
      * offered an emailed or texted code, and opened by an emailed link. The
-     * mailbox alone then opens any account again. Off unless said.
+     * mailbox alone then opens any account again.
+     * @default false
      */
     emailAndTextFallback?: boolean
   }
   /** Text messages the plugin sends: phone verification and texted codes. */
   sms?: {
     /**
-     * The countries, as ISO codes, whose numbers the site texts; a number
-     * elsewhere is not texted. `[site.defaultCountry]` unless said. Set the
-     * same list at the SMS provider.
+     * The countries, as ISO codes, whose numbers the app texts; a number
+     * elsewhere is not texted. Set the same list at the SMS provider.
+     * @default [site.defaultCountry]
      */
     countries?: readonly string[]
   }
   /** Social sign-in providers; a provider with both values is offered. */
   social?: {
+    /** Sign in with Apple: the app's client id and secret. */
     apple?: { clientId: string; clientSecret: string }
+    /** Sign in with Google: the app's client id and secret. */
     google?: { clientId: string; clientSecret: string }
   }
 }
 
 /**
- * A collection of the site's whose rows a person holds by their address: the field the address is in, a dotted path where
- * it is in a group, and the relationship to the accounts that links a row
- * to one. `where` narrows the rows an address claims. A collection the
- * site does not have is passed over, so one list serves every site.
+ * A collection of the app's whose rows a person holds by their address: the
+ * field the address is in, a dotted path where it is in a group, and the
+ * relationship to the accounts that links a row to one. `where` narrows the
+ * rows an address claims. A collection the app does not have is skipped, so
+ * one list serves every app.
  */
 export type RecordsByAddress = {
   collection: string
@@ -351,7 +500,7 @@ const OWN_INCIDENTAL_RECORDS = [
  * Returns the app's titles or suffixes, and throws on an empty list, a bad
  * code or label, or a repeated code.
  */
-const checkedHonorifics = <Option extends HonorificOption>(
+const requireValidHonorifics = <Option extends HonorificOption>(
   option: 'honorifics' | 'honorificSuffixes',
   list: readonly Option[],
 ): readonly Option[] => {
@@ -398,7 +547,7 @@ const isAddressOrRange = (entry: string): boolean => {
  * Auth skips such a proxy, and every visitor would share one rate-limit
  * count. Empty lists are left out, so Better Auth's default applies.
  */
-const checkedIpAddress = ({
+const requireValidIpAddressOptions = ({
   ipAddressHeaders = [],
   trustedProxies = [],
 }: NonNullable<NonNullable<ProfileOptions['auth']>['ipAddress']> = {}) => {
@@ -430,7 +579,7 @@ const checkedIpAddress = ({
  * Returns the member policy, and throws on an age that is not a whole number
  * of years.
  */
-const checkedMemberPolicy = (policy: MemberPolicy): MemberPolicy => {
+const requireValidMemberPolicy = (policy: MemberPolicy): MemberPolicy => {
   for (const key of ['ageOfMajority', 'minimumAge'] as const) {
     if (!Number.isInteger(policy[key]) || policy[key] < 0) {
       throw new Error(
@@ -451,7 +600,7 @@ const supportedCountry = (code: string | undefined): CountryCode => {
  * Returns the countries texts go to, and throws on a code the phone library
  * does not know.
  */
-const checkedSmsCountries = (
+const requireValidSmsCountries = (
   countries: readonly string[] | undefined,
   fallback: CountryCode,
 ): readonly CountryCode[] =>
@@ -463,9 +612,13 @@ const checkedSmsCountries = (
     return upper
   })
 
-/** The options as the plugin uses them: each with its default. */
+/**
+ * Returns the options as the plugin uses them: each with its default, and
+ * the app's country (`siteCountry`) where `site.defaultCountry` is not given.
+ */
 export const resolveProfileOptions = (
   options: Omit<ProfileOptions, 'access'> & { access?: ProfileAccess } = {},
+  siteCountry?: string,
 ): ResolvedProfileOptions => ({
   // Only `DEFAULTS` is resolved without it; the app always passes `access`.
   access: options.access ?? NOBODY,
@@ -485,21 +638,21 @@ export const resolveProfileOptions = (
     translations: options.auth?.translations ?? {},
     trustedOrigins: options.auth?.trustedOrigins ?? [],
     breachedPasswords: options.auth?.breachedPasswords ?? false,
-    ipAddress: checkedIpAddress(options.auth?.ipAddress),
+    ipAddress: requireValidIpAddressOptions(options.auth?.ipAddress),
   },
   captcha: options.captcha,
   overrides: options.overrides ?? {},
   crypto: { encryptionKeys: options.crypto?.encryptionKeys ?? [] },
-  genders: checkedGenders(options.genders),
-  honorifics: checkedHonorifics<Honorific>(
+  genders: requireValidGenders(options.genders),
+  honorifics: requireValidHonorifics<Honorific>(
     'honorifics',
     options.honorifics ?? HONORIFIC_PREFIX_OPTIONS,
   ),
-  honorificSuffixes: checkedHonorifics<HonorificOption>(
+  honorificSuffixes: requireValidHonorifics<HonorificOption>(
     'honorificSuffixes',
     options.honorificSuffixes ?? HONORIFIC_SUFFIX_OPTIONS,
   ),
-  memberPolicy: checkedMemberPolicy({
+  memberPolicy: requireValidMemberPolicy({
     ...memberPolicyDefaults,
     ...options.memberPolicy,
   }),
@@ -526,19 +679,21 @@ export const resolveProfileOptions = (
     requireFirstName: options.signup?.requireFirstName ?? false,
   },
   site: {
-    defaultCountry: supportedCountry(options.site?.defaultCountry),
+    defaultCountry: supportedCountry(
+      options.site?.defaultCountry ?? siteCountry,
+    ),
   },
   sms: {
-    countries: checkedSmsCountries(
+    countries: requireValidSmsCountries(
       options.sms?.countries,
-      supportedCountry(options.site?.defaultCountry),
+      supportedCountry(options.site?.defaultCountry ?? siteCountry),
     ),
   },
   social: {
     ...(options.social?.google ? { google: options.social.google } : {}),
     ...(options.social?.apple ? { apple: options.social.apple } : {}),
   },
-  tiers: checkedTiers(options.tiers),
+  tiers: requireValidTiers(options.tiers),
   twoFactor: {
     emailAndTextFallback: options.twoFactor?.emailAndTextFallback ?? false,
     mode: options.twoFactor?.mode === 'mandatory' ? 'mandatory' : 'voluntary',
@@ -563,24 +718,24 @@ export const profileOptionsStore = defineOptionsStore<ResolvedProfileOptions>(
 )
 
 /** Returns the plugin's resolved options; the defaults where it has not run. */
-export const profileOptions = profileOptionsStore.read
+export const getProfileOptions = profileOptionsStore.read
 
 /** Returns the titles the app offers: its own, or the built-in ones. */
-export const honorificPrefixOptionsOf = (
+export const getHonorificPrefixOptions = (
   source: ProfileOptionsSource,
-): readonly HonorificOption[] => profileOptions(source).honorifics
+): readonly HonorificOption[] => getProfileOptions(source).honorifics
 
 /** Returns the suffixes the app offers: its own, or the built-in ones. */
-export const honorificSuffixOptionsOf = (
+export const getHonorificSuffixOptions = (
   source: ProfileOptionsSource,
-): readonly HonorificOption[] => profileOptions(source).honorificSuffixes
+): readonly HonorificOption[] => getProfileOptions(source).honorificSuffixes
 
 /**
  * Returns the genders a member may give, labeled in `locale`, for the account
  * page.
  */
-export const gendersOf = (
+export const getProfileGenderOptions = (
   source: ProfileOptionsSource,
   locale: string,
 ): { label: string; value: string }[] =>
-  gendersIn(profileOptions(source).genders, locale)
+  getGenderOptions(getProfileOptions(source).genders, locale)

@@ -6,14 +6,14 @@ import type {
   TypeWithID,
 } from 'payload'
 
-import { siteLocaleCodesOf } from './locales'
-import { sideEffectsDisabled } from './side-effects'
+import { getSiteLocaleCodes } from './locales'
+import { hasSideEffectsDisabled } from './side-effects'
 
 /**
- * How a site refreshes what it cached of its pages, by path and by tag:
+ * How an app refreshes what it cached of its pages, by path and by tag:
  * Next's `revalidatePath` and `revalidateTag`, or its framework's own. A
- * plugin works out what changed and calls these; a site that caches
- * nothing passes none, and nothing is purged.
+ * plugin works out what changed and calls these; an app that caches
+ * nothing passes none.
  */
 export type Revalidate = {
   path: (path: string) => void
@@ -21,9 +21,9 @@ export type Revalidate = {
 }
 
 /**
- * Purge a path under every site locale. Every route is locale-prefixed,
- * the default language's included, so `/legal/privacy` is one page per
- * language: the site's locales, or `en` where it has none.
+ * Revalidates a path under every locale of the app, or under `en` where it
+ * has none: every route starts with its locale, the default's included, so
+ * `/legal/privacy` is one page per locale.
  */
 export const revalidateEveryLocale = (
   revalidate: Revalidate | undefined,
@@ -31,15 +31,15 @@ export const revalidateEveryLocale = (
   path: string,
 ): void => {
   if (!revalidate) return
-  for (const locale of siteLocaleCodesOf(req.payload)) {
+  for (const locale of getSiteLocaleCodes(req.payload)) {
     revalidate.path(`/${locale}${path}`)
   }
 }
 
 /**
- * Whether a version shows on the site: published, or a collection without
- * drafts. A stored row of a localized collection holds a status per
- * language; it shows where any language is published.
+ * Returns whether a version shows on the site: published, or of a
+ * collection without drafts. A stored row of a localized collection holds
+ * a status per locale; it shows where any locale is published.
  */
 const shows = (doc: unknown): boolean => {
   const status = (doc as { _status?: unknown } | null | undefined)?._status
@@ -61,20 +61,19 @@ const storedRows = (req: PayloadRequest): Map<string, unknown> => {
 }
 
 /**
- * The hooks that keep a document's cached pages current. After a change
- * that shows on the site, the document's path in every locale and the
- * given tags are purged; so is the path it left, when it was shown at
- * another address before (unpublished, or its slug changed), which turns a
- * stale page into the 404 it should be. The address it was shown at is
- * read from the stored row in `beforeChange`, which a draft leaves alone:
- * Payload's previous document is the latest version, a draft perhaps. After a delete, the same for the
- * address it had. `pathOf` gives the path without the locale prefix, `''`
- * for the locale root, or `undefined` for a document with no address yet.
- * Nothing runs under `context.disableSideEffects` or
- * `context.disableRevalidate`, which a seed or a CLI write sets outside a
- * request, or where the site passed no `revalidate`.
- * A collection lists `beforeChange` and `afterChange`; both run on the
- * hook's own request and open no transaction.
+ * Returns the hooks that keep a document's cached pages current. After a
+ * change that shows on the site, the document's path in every locale and
+ * `tags` are revalidated, and so is the path it left when it was shown at
+ * another before (unpublished, or its slug changed), which turns a stale
+ * page into the 404 it should be. After a delete, the same for its path.
+ *
+ * The path it was shown at is read from the stored row in `beforeChange`,
+ * which a draft leaves alone: Payload's previous document is the latest
+ * version, perhaps a draft. `pathOf` gives the path without the locale
+ * prefix, `''` for the locale root, or `undefined` for none yet. Nothing
+ * runs under `context.disableSideEffects` or `context.disableRevalidate`,
+ * or where `revalidate` gives nothing. The hooks run on the request they
+ * are given and open no transaction.
  */
 export const revalidateAddressed = <T extends TypeWithID>({
   pathOf,
@@ -82,7 +81,7 @@ export const revalidateAddressed = <T extends TypeWithID>({
   tags = [],
 }: {
   pathOf: (doc: T) => string | undefined
-  /** The site's purge, read from the plugin's options on the request's config. */
+  /** The app's revalidation, read from the plugin's options on the request. */
   revalidate: (req: PayloadRequest) => Revalidate | undefined
   tags?: readonly string[]
 }): {
@@ -102,7 +101,7 @@ export const revalidateAddressed = <T extends TypeWithID>({
 
   return {
     afterChange: ({ collection, doc, previousDoc, req }) => {
-      if (sideEffectsDisabled(req.context, 'disableRevalidate')) return doc
+      if (hasSideEffectsDisabled(req.context, 'disableRevalidate')) return doc
       const stored = storedRows(req).get(`${collection.slug}:${doc.id}`) as
         | T
         | null
@@ -116,7 +115,7 @@ export const revalidateAddressed = <T extends TypeWithID>({
       return doc
     },
     afterDelete: ({ doc, req }) => {
-      if (sideEffectsDisabled(req.context, 'disableRevalidate')) return doc
+      if (hasSideEffectsDisabled(req.context, 'disableRevalidate')) return doc
       purge(req, [doc ? pathOf(doc) : undefined])
       return doc
     },
@@ -124,7 +123,7 @@ export const revalidateAddressed = <T extends TypeWithID>({
       if (
         operation !== 'update' ||
         originalDoc?.id === undefined ||
-        sideEffectsDisabled(req.context, 'disableRevalidate') ||
+        hasSideEffectsDisabled(req.context, 'disableRevalidate') ||
         !revalidate(req)
       ) {
         return data

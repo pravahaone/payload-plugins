@@ -63,7 +63,7 @@ export type AuthClientError =
  * code has none. `translate` and `has` are
  * `useTranslations('profile.authErrors')` and its `.has`.
  */
-export const authErrorMessage = (
+export const formatAuthErrorMessage = (
   error: AuthClientError,
   fallback: string,
   translate: (key: string) => string,

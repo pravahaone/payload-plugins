@@ -14,13 +14,13 @@ export const primitiveParts = {
 }
 
 /**
- * A presented secret is compared by `safeEqual`, the one caller of
+ * A presented secret is compared by `isSecretEqual`, the one caller of
  * `timingSafeEqual`: `paths` entries listed as `primitiveParts` is.
  */
 export const secretCompares = ['node:crypto', 'crypto'].map((name) => ({
   importNames: ['timingSafeEqual'],
   message:
-    'Compare a presented secret with safeEqual from @pravahaone/core/tokens or @pravahaone/shared/payload, the one caller of timingSafeEqual.',
+    'Compare a presented secret with isSecretEqual from @pravahaone/core/tokens or @pravahaone/shared/payload, the one caller of timingSafeEqual.',
   name,
 }))
 

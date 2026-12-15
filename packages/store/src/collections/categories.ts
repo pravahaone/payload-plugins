@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { anyone, canCatalog } from '../access/predicates'
+import { anyone, canManageProducts } from '../access/predicates'
 import { CATEGORIES_SLUG } from '../slugs'
 import { groupLabel } from '../translations/labels'
 
@@ -19,10 +19,10 @@ export const categories: CollectionConfig = {
     slugField: 'slug',
   },
   access: {
-    create: canCatalog,
-    delete: canCatalog,
+    create: canManageProducts,
+    delete: canManageProducts,
     read: anyone,
-    update: canCatalog,
+    update: canManageProducts,
   },
   admin: {
     group: groupLabel,

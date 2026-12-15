@@ -6,7 +6,7 @@ import {
   type TypeWithID,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 import { LOCATION_SEGMENT } from '../lib/routes'
 import { LOCATIONS_SLUG } from '../slugs'
@@ -19,14 +19,14 @@ import { LOCATIONS_SLUG } from '../slugs'
  * `/locations/<slug>/vcard`. A page further down, such as a history page
  * under a location's page, keeps a slug of its own.
  */
-export const landingSlugIsTheLocations: CollectionBeforeValidateHook<
+export const assertLandingSlugMatchesLocation: CollectionBeforeValidateHook<
   TypeWithID & { location?: unknown; parent?: unknown; slug?: null | string }
 > = async ({ collection, data, originalDoc, req }) => {
   if (!data) return data
   const location = data.location ?? originalDoc?.location
   const parent = data.parent ?? originalDoc?.parent
-  const locationId = idOf(location)
-  const parentId = idOf(parent)
+  const locationId = getId(location)
+  const parentId = getId(parent)
   if (!locationId || !parentId) return data
 
   const { payload } = req
@@ -66,7 +66,7 @@ export const landingSlugIsTheLocations: CollectionBeforeValidateHook<
  * the page would no longer match it and its next save would be refused.
  * Staff take the location off the page, change both slugs, and set it again.
  */
-export const slugKeepsTheLandingPage =
+export const assertCanChangeLocationSlug =
   (
     pages: string,
   ): CollectionBeforeChangeHook<TypeWithID & { slug?: null | string }> =>
@@ -110,7 +110,7 @@ export const slugKeepsTheLandingPage =
         candidates.push(version as { parent?: unknown })
     }
     for (const page of candidates) {
-      const parentId = idOf(page.parent)
+      const parentId = getId(page.parent)
       if (!parentId) continue
       const hub = (await payload.db.findOne({
         collection: pages as CollectionSlug,

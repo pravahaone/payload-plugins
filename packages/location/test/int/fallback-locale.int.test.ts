@@ -13,7 +13,7 @@ import {
 } from '@pravahaone/payload-content'
 
 import { locationPlugin } from '../../src'
-import { locationServer } from '../../src/server'
+import { createLocationServer } from '../../src/server'
 
 /**
  * The plugin's public reads follow the app's own fallback rules: a
@@ -47,7 +47,7 @@ const access: ContentAccess = {
 
 let payload: Payload
 const stamp = Date.now().toString(36)
-const server = locationServer(async () => payload)
+const server = createLocationServer(async () => payload)
 
 beforeAll(async () => {
   payload = await getPayload({
@@ -95,7 +95,7 @@ beforeAll(async () => {
             encryptionKeys: ['pravaha-dev-only-field-encryption-key-0001'],
           },
           access: {
-            updateTimeZones: nobody,
+            updateTimezones: nobody,
             manageActivities: nobody,
             manageLegalEntities: nobody,
             manageLocations: nobody,

@@ -63,7 +63,7 @@ const clearOtherMains = async (
  * `mainKey`'s unique index refuses the second of two first locations
  * created at once.
  */
-export const keepAMainLocation: CollectionBeforeChangeHook<Location> = async ({
+export const ensureMainLocation: CollectionBeforeChangeHook<Location> = async ({
   context,
   data,
   operation,
@@ -100,10 +100,10 @@ export const keepAMainLocation: CollectionBeforeChangeHook<Location> = async ({
  * Sets `mainKey` on the main location alone, so that its unique index allows
  * one main location.
  */
-export const mainKeyOf: FieldHook = ({ data, originalDoc }) =>
+export const setMainKey: FieldHook = ({ data, originalDoc }) =>
   (data?.main ?? originalDoc?.main) ? 'main' : null
 
-export const keepTheMainLocation: CollectionBeforeDeleteHook = async ({
+export const assertNotMainLocation: CollectionBeforeDeleteHook = async ({
   id,
   req,
 }) => {

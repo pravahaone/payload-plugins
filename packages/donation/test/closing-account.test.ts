@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { PayloadRequest } from 'payload'
 
-import { refusalOf } from '@pravahaone/shared'
+import { getRefusal } from '@pravahaone/shared'
 
 import {
-  refuseClosingWithRecurringDonation,
-  refuseDeletingWithRecurringDonation,
-} from '../src/collections/recurring-donations'
+  assertNoRecurringDonationOnClose,
+  assertNoRecurringDonationOnDelete,
+} from '../src/collections/create-recurring-donations-collection'
 
 const NOW = '2026-01-05T12:00:00.000Z'
 
@@ -21,7 +21,7 @@ const save = (
 ) => {
   const count = vi.fn(async (_: { where: unknown }) => ({ totalDocs: running }))
   const saving = (async () =>
-    refuseClosingWithRecurringDonation({
+    assertNoRecurringDonationOnClose({
       collection: {} as never,
       context: {},
       data,
@@ -37,7 +37,7 @@ describe('closing an account that makes a recurring donation', () => {
     const { count, saving } = save({ deletedAt: NOW }, { id: 7 })
     const refused = await saving.catch((error: unknown) => error)
     expect(refused).toMatchObject({ status: 409 })
-    expect(refusalOf({ errors: [refused] })).toEqual({
+    expect(getRefusal({ errors: [refused] })).toEqual({
       key: 'donation.refusals.closeWithRecurring',
     })
     expect(count.mock.calls[0]?.[0].where).toEqual({
@@ -78,7 +78,7 @@ describe('deleting an account outright that makes a recurring donation', () => {
       totalDocs: running,
     }))
     const deleting = (async () =>
-      refuseDeletingWithRecurringDonation({
+      assertNoRecurringDonationOnDelete({
         collection: {} as never,
         context: {},
         id: 7,
@@ -91,7 +91,7 @@ describe('deleting an account outright that makes a recurring donation', () => {
     const { count, deleting } = remove(1)
     const refused = await deleting.catch((error: unknown) => error)
     expect(refused).toMatchObject({ status: 409 })
-    expect(refusalOf({ errors: [refused] })).toEqual({
+    expect(getRefusal({ errors: [refused] })).toEqual({
       key: 'donation.refusals.closeWithRecurring',
     })
     expect(count.mock.calls[0]?.[0].where).toMatchObject({

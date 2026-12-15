@@ -4,9 +4,9 @@ import type {
   TypeWithID,
 } from 'payload'
 
-import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+import { hasSideEffectsDisabled } from '@pravahaone/shared/payload'
 
-import { contentOptions } from '../options'
+import { getContentOptions } from '../options'
 import { REDIRECTS_SLUG } from '../redirects/rules'
 
 /**
@@ -19,8 +19,8 @@ export const revalidateRedirects: CollectionAfterChangeHook<TypeWithID> &
   doc,
   req: { context, payload },
 }) => {
-  const { revalidate } = contentOptions(payload)
-  if (!sideEffectsDisabled(context, 'disableRevalidate') && revalidate) {
+  const { revalidate } = getContentOptions(payload)
+  if (!hasSideEffectsDisabled(context, 'disableRevalidate') && revalidate) {
     payload.logger.info('Revalidating redirects')
     revalidate.tag(REDIRECTS_SLUG)
   }

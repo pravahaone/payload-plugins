@@ -1,8 +1,11 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import { readJsonBody, createRefusalError } from '@pravahaone/shared/payload'
 
-import { findLiveAddEmailLink, requesterOf } from '../../account/email-add-link'
+import {
+  getLiveAddEmailLink,
+  getMaskedRequester,
+} from '../../account/email-add-link'
 
 /**
  * The `POST /api/users/preview-add-email` endpoint, which answers what the link
@@ -19,11 +22,11 @@ export const previewAddEmailEndpoint: Endpoint = {
 
     const link =
       typeof body.token === 'string' && body.token
-        ? await findLiveAddEmailLink(req, body.token)
+        ? await getLiveAddEmailLink(req, body.token)
         : undefined
 
     if (!link) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
@@ -33,7 +36,7 @@ export const previewAddEmailEndpoint: Endpoint = {
     return Response.json({
       email: link.pending.address,
       ok: true,
-      requester: requesterOf(link.owner),
+      requester: getMaskedRequester(link.owner),
     })
   },
 }

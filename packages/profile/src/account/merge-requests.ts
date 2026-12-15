@@ -1,7 +1,10 @@
 import type { BasePayload } from 'payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
-import { emailLocaleFor, preferredLocaleOf } from '../email/context'
+import {
+  resolveEmailLocale,
+  getPreferredLocaleByEmail,
+} from '../email/email-locale'
 
 /** The fields `isMergeRequestDead` reads, from a whole document or a subset. */
 type MergeRequestExpiryFields = {
@@ -64,8 +67,8 @@ export const sendMergeConfirmationEmail = async ({
   to: string
   token: string
 }): Promise<void> => {
-  const locale = emailLocaleFor(payload, {
-    preferred: await preferredLocaleOf(payload, to),
+  const locale = resolveEmailLocale(payload, {
+    preferred: await getPreferredLocaleByEmail(payload, to),
   })
   // `side` and `by` only choose the page's words; the token decides.
   const url = `${payload.config.serverURL}/${locale}/account/merge/confirm?${new URLSearchParams(

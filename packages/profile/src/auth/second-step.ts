@@ -9,9 +9,9 @@ import type { BasePayload } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 
-import { emailLocaleFor } from '../email/context'
-import { profileMessages, type ProfileMessages } from '../messages'
-import { profileOptions } from '../options'
+import { resolveEmailLocale } from '../email/email-locale'
+import { getProfileMessages, type ProfileMessages } from '../messages'
+import { getProfileOptions } from '../options'
 
 /** The refusal's code, which the sign-in error page words. */
 export const TWO_FACTOR_SIGN_IN_CODE = 'SIGN_IN_NEEDS_TWO_FACTORS'
@@ -21,7 +21,7 @@ export const TWO_FACTOR_SIGN_IN_CODE = 'SIGN_IN_NEEDS_TWO_FACTORS'
  * way in its mailbox alone cannot give. Such an account is never offered or
  * sent an emailed or texted code, and its emailed link and code are refused.
  */
-export const hasStrongSecondStep = async (
+export const getStrongSecondSteps = async (
   payload: BasePayload,
   userId: number | string,
 ): Promise<{ app: boolean; passkey: boolean }> => {
@@ -49,12 +49,12 @@ export const hasStrongSecondStep = async (
  * Returns whether the mailbox alone is refused to an account: it has a passkey
  * or an app, and `twoFactor.emailAndTextFallback` is off.
  */
-export const mailboxRefused = async (
+export const isMailboxRefused = async (
   payload: BasePayload,
   userId: number | string,
 ): Promise<boolean> => {
-  if (profileOptions(payload).twoFactor.emailAndTextFallback) return false
-  const { app, passkey } = await hasStrongSecondStep(payload, userId)
+  if (getProfileOptions(payload).twoFactor.emailAndTextFallback) return false
+  const { app, passkey } = await getStrongSecondSteps(payload, userId)
   return app || passkey
 }
 
@@ -74,12 +74,12 @@ const secondStepsOffered = (
 /**
  * Returns the refusal of a mailbox route to an account with a stronger way in.
  */
-export const strongerWayInRefusal = async (
+export const createStrongerMethodRefusal = async (
   payload: BasePayload,
   preferred: unknown,
 ): Promise<APIError> => {
-  const messages = (await profileMessages(
-    emailLocaleFor(payload, { preferred }),
+  const messages = (await getProfileMessages(
+    resolveEmailLocale(payload, { preferred }),
   )) as ProfileMessages
   return new APIError('FORBIDDEN', {
     code: TWO_FACTOR_SIGN_IN_CODE,
@@ -92,7 +92,7 @@ export const strongerWayInRefusal = async (
  * password given, its second step not yet, as Better Auth's signed `two_factor`
  * cookie says.
  */
-export const pendingSignInUser = async (
+export const getPendingSignInUser = async (
   ctx: GenericEndpointContext,
 ): Promise<string | undefined> => {
   const cookie = ctx.context.createAuthCookie('two_factor')
@@ -129,8 +129,8 @@ export const secondStepOnPlugin = (
           }
           const payload = getPayload()
           if (
-            profileOptions(payload).twoFactor.mode !== 'mandatory' &&
-            !(await mailboxRefused(payload, signedIn.user.id))
+            getProfileOptions(payload).twoFactor.mode !== 'mandatory' &&
+            !(await isMailboxRefused(payload, signedIn.user.id))
           ) {
             return
           }
@@ -151,13 +151,22 @@ export const secondStepOnPlugin = (
   },
 })
 
-/** Refused to turn two-step off where the site keeps it on for everyone. */
+/**
+ * The refusal's code for turning two-step off when `twoFactor.mode` is
+ * `'mandatory'`.
+ */
 const TWO_FACTOR_REQUIRED_CODE = 'TWO_FACTOR_REQUIRED'
 
-/** The refusal's code when a second-step code could not be sent, which the page words. */
+/**
+ * The refusal's code when a second-step code could not be sent, which the
+ * page words.
+ */
 const CODE_NOT_SENT = 'TWO_FACTOR_CODE_NOT_SENT'
 
-/** The requests whose second-step code no provider took, by their Better Auth context. */
+/**
+ * The requests whose second-step code no provider took, by their Better Auth
+ * context.
+ */
 const codesNotSent = new WeakSet<object>()
 
 /**
@@ -165,7 +174,7 @@ const codesNotSent = new WeakSet<object>()
  * context `sendOTP` is given, so its answer says so: Better Auth catches a
  * throw from `sendOTP` and answers that the code was sent.
  */
-export const markCodeNotSent = (ctx: undefined | { context: object }) => {
+export const setCodeNotSentFlag = (ctx: undefined | { context: object }) => {
   if (ctx) codesNotSent.add(ctx.context)
 }
 
@@ -176,7 +185,7 @@ const CODE_PATHS = new Set(['/two-factor/send-otp', '/two-factor/verify-otp'])
  * Holds the second step to the best the account has. A password sign-in
  * answers with that one method alone, and the routes that send or take an
  * emailed or texted code refuse an account with a passkey or an app,
- * whether it is signed in or midway through signing in. The site's
+ * whether it is signed in or midway through signing in.
  * `twoFactor.emailAndTextFallback` lifts both.
  */
 export const secondStepPlugin = (
@@ -202,7 +211,7 @@ export const secondStepPlugin = (
       {
         matcher: (ctx) => ctx.path === '/two-factor/disable',
         handler: createAuthMiddleware(() => {
-          if (profileOptions(getPayload()).twoFactor.mode !== 'mandatory') {
+          if (getProfileOptions(getPayload()).twoFactor.mode !== 'mandatory') {
             return Promise.resolve()
           }
           throw new APIError('FORBIDDEN', {
@@ -216,14 +225,14 @@ export const secondStepPlugin = (
         handler: createAuthMiddleware(async (ctx) => {
           const userId =
             (await getSessionFromCtx(ctx))?.user.id ??
-            (await pendingSignInUser(ctx))
+            (await getPendingSignInUser(ctx))
           // Nobody to check: the route refuses it itself.
           if (!userId) return
 
           const payload = getPayload()
-          if (!(await mailboxRefused(payload, userId))) return
+          if (!(await isMailboxRefused(payload, userId))) return
           const user = await ctx.context.internalAdapter.findUserById(userId)
-          throw await strongerWayInRefusal(
+          throw await createStrongerMethodRefusal(
             payload,
             (user as { preferredLocale?: unknown } | null)?.preferredLocale,
           )
@@ -257,8 +266,8 @@ export const secondStepPlugin = (
           if (!found) return
           const payload = getPayload()
           const methods = secondStepsOffered(
-            await hasStrongSecondStep(payload, found.user.id),
-            profileOptions(payload).twoFactor.emailAndTextFallback,
+            await getStrongSecondSteps(payload, found.user.id),
+            getProfileOptions(payload).twoFactor.emailAndTextFallback,
           )
           return ctx.json({ ...returned, twoFactorMethods: methods })
         }),

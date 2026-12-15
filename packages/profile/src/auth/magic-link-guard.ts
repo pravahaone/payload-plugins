@@ -4,7 +4,10 @@ import type { BasePayload } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 
-import { HELD_ADDRESS_DOORS, tellHeldAddress } from './closed-account-notice'
+import {
+  HELD_ADDRESS_ROUTES,
+  sendHeldAddressNotice,
+} from './closed-account-notice'
 
 const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
 
@@ -15,9 +18,7 @@ const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
  * too, answered `{ status: true }` with nothing sent unless it carries the
  * checkbox, so no answer says whether an address has an account.
  */
-export const refuseMagicLinkForUnknownAddress = (
-  getPayload: () => BasePayload,
-) =>
+export const assertTermsAccepted = (getPayload: () => BasePayload) =>
   createAuthMiddleware(async (ctx) => {
     const email =
       typeof ctx.body?.email === 'string' ? normalizeEmail(ctx.body.email) : ''
@@ -25,9 +26,9 @@ export const refuseMagicLinkForUnknownAddress = (
     // An address a closed or another account holds is emailed why, here,
     // before the refusal below. A failure is logged and the request answers
     // as it does for anyone, so it says nothing about who holds the address.
-    if (email && HELD_ADDRESS_DOORS.has(ctx.path ?? '')) {
+    if (email && HELD_ADDRESS_ROUTES.has(ctx.path ?? '')) {
       await ctx.context.runInBackgroundOrAwait(
-        tellHeldAddress(getPayload(), email).catch((error: unknown) => {
+        sendHeldAddressNotice(getPayload(), email).catch((error: unknown) => {
           getPayload().logger.error({
             err: error,
             msg: 'Failed to mail a held address',

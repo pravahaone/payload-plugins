@@ -1,16 +1,14 @@
 /**
- * A server names what it refused and the page words it: an
- * endpoint or hook answers with its English sentence, for the log and the
- * admin, as Payload's own endpoints do, and beside it the message key and
- * values the page words the refusal by. An endpoint with its
- * own JSON puts it at `refusal` (`refusalResponse`); an `APIError` carries it
- * in `data` (`refuse`), returned as `errors[0].data.refusal`. Both are at
- * `@pravahaone/shared/payload`; this is the half a page may import. A validator
- * returns only a sentence, so its sentences are constants the page imports,
- * mapped to messages by the module that owns the page (`sentences` below).
+ * What a server refused, as the message key and values the page words it
+ * by. An endpoint or hook answers with its English sentence, for the log
+ * and the admin panel, as Payload's own endpoints do, and beside it this
+ * refusal: at `refusal` in an endpoint's own JSON (`createRefusalResponse`),
+ * or in an `APIError`'s `data` (`createRefusalError`), read back as
+ * `errors[0].data.refusal`. A validator returns only a sentence, which the
+ * page maps to a message key (`formatRefusalMessage`'s `sentences`).
  */
 export type Refusal = {
-  /** The whole message key, namespace included: `profile.refusals.notYourNumber`. */
+  /** The whole message key, such as `profile.refusals.notYourNumber`. */
   key: string
   values?: Record<string, number | string>
 }
@@ -39,8 +37,8 @@ const isRefusal = (value: unknown): value is Refusal =>
   value !== null &&
   typeof (value as Refusal).key === 'string'
 
-/** The refusal a response body names, wherever it traveled, or null. */
-export const refusalOf = (body: unknown): null | Refusal => {
+/** Returns the refusal a response body names, wherever it is, or null. */
+export const getRefusal = (body: unknown): null | Refusal => {
   if (typeof body !== 'object' || body === null) return null
 
   const { errors, refusal } = body as Body
@@ -50,8 +48,8 @@ export const refusalOf = (body: unknown): null | Refusal => {
   return isRefusal(carried) ? carried : null
 }
 
-/** The sentence a field validator refused with, or null. */
-const fieldSentenceOf = (body: unknown): null | string => {
+/** Returns the sentence a field validator refused with, or null. */
+const getFieldSentence = (body: unknown): null | string => {
   if (typeof body !== 'object' || body === null) return null
 
   const sentence = (body as Body).errors?.[0]?.data?.errors?.[0]?.message
@@ -63,7 +61,7 @@ const fieldSentenceOf = (body: unknown): null | string => {
  * message `sentences` gives a validator's sentence, else `fallback`; never
  * the server's text.
  */
-export const refusalMessage = ({
+export const formatRefusalMessage = ({
   body,
   fallback,
   sentences = {},
@@ -75,12 +73,12 @@ export const refusalMessage = ({
   sentences?: Readonly<Record<string, string>>
   t: RefusalTranslator
 }): string => {
-  const refusal = refusalOf(body)
+  const refusal = getRefusal(body)
   if (refusal) {
     return t.has(refusal.key) ? t(refusal.key, refusal.values) : fallback
   }
 
-  const sentence = fieldSentenceOf(body)
+  const sentence = getFieldSentence(body)
   const key = sentence === null ? undefined : sentences[sentence]
 
   return key && t.has(key) ? t(key) : fallback

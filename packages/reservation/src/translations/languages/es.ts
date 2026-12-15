@@ -164,10 +164,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Pago a la llegada: cómo dijo el invitado que pagará, si lo dijo. Determina qué instrucciones de pago se le muestran e indica al personal qué esperar; no registra ningún pago.',
     'payment.discountReasonDescription':
       'Por qué el importe acordado difiere del precio: la constancia de un descuento del personal.',
-    'payment.giftDescription':
-      'Un donativo que el invitado añadió junto al precio, en la unidad más pequeña de la moneda: nunca forma parte del importe acordado. Se cobra con el primer pago en línea y se registra como donación, con su propio recibo.',
-    'payment.giftGivenDescription':
-      'Se establece cuando el donativo se pagó y se pasó al registro de donaciones; no se vuelve a cobrar.',
+    'payment.donationDescription':
+      'Una donación que el invitado añadió junto al precio, en la unidad más pequeña de la moneda: nunca forma parte del importe acordado. Se cobra con el primer pago en línea y se registra con su propio recibo.',
+    'payment.donationPaidDescription':
+      'Se establece cuando la donación se pagó y se pasó al registro de donaciones; no se vuelve a cobrar.',
     'payment.entriesDescription':
       'Una fila por pago: el procesador de pagos escribe las suyas, la recepción y la bandeja de entrada de pagos añaden las suyas, y el personal puede añadir una a mano. El importe pagado es su suma.',
     'payment.groupDescription':
@@ -189,22 +189,22 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'payment.processorLabel': 'Procesador',
     'payment.processorStripe': 'Stripe',
     'pricing.amountDescription':
-      'El importe fijo, o el sugerido para una escala variable o un donativo.',
+      'El importe fijo, o el sugerido cuando el invitado elige.',
     'pricing.currencyDescription':
       'ISO 4217, en minúsculas, como la escribe Stripe.',
     'pricing.maximumDescription':
       'Lo máximo que un invitado puede elegir en la escala.',
     'pricing.minimumDescription':
       'Lo mínimo que un invitado puede elegir; vacío permite cero.',
-    'pricing.modes.donation':
-      'Donativo: un importe sugerido, se permite cero salvo que se fije un mínimo',
     'pricing.modes.fixed': 'Importe fijo',
     'pricing.modes.free': 'Gratuito',
     'pricing.modes.inherit': 'Heredar el precio del tipo de estancia',
     'pricing.modes.sliding':
       'Escala variable: el invitado elige entre un mínimo y un máximo',
-    'pricing.invitesGiftDescription':
-      'Pago inmediato: el invitado puede añadir un donativo junto al precio, cobrado en la misma página de Stripe y registrado como donación a la sede, con su propio recibo. El precio en sí sigue siendo de la reserva.',
+    'pricing.modes.suggested':
+      'Importe sugerido: el invitado elige; se permite cero salvo que se fije un mínimo',
+    'pricing.invitesDonationDescription':
+      'Pago inmediato: el invitado puede añadir una donación junto al precio, cobrada en la misma página de Stripe y registrada para la sede, con su propio recibo. El precio en sí sigue siendo de la reserva.',
     'pricing.paymentReminderDaysDescription':
       'Pago a la llegada: cuántos días antes del inicio se recuerda una reserva con importe pendiente, indicando cómo pagar. Vacío no envía ningún recordatorio. Nunca se cancela nada por falta de pago.',
     'pricing.requiresStaffConfirmationDescription':
@@ -234,7 +234,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'registrations.changedSinceOpened':
       'Esta inscripción cambió desde que la abrió. Vuelva a cargarla e inténtelo de nuevo.',
     'registrations.chosenAmountDescription':
-      'El importe por unidad que elige el invitado para la cama con escala variable o donativo, en la unidad más pequeña; vacío para un precio fijo o gratuito.',
+      'El importe por unidad que elige el invitado para la cama con escala variable, en la unidad más pequeña; vacío para un precio fijo o gratuito.',
     'registrations.collectionDescription':
       'La inscripción de un miembro a un evento. Sus sesiones y su grupo cambian con la acción de cambio de abajo, que comprueba el aforo y el precio y registra un motivo cuando el personal lo supera; confirme una por encima del aforo con la acción de aprobar que está allí. Un estado puesto a mano en confirmado se rechaza cuando el grupo no cabe, y no registra nada; un grupo o unas sesiones editados a mano se rechazan, y también un cambio de evento. Cancele una inscripción en lugar de eliminarla: eliminarla no avisa a nadie ni deja pasar a nadie de la lista de espera.',
     'registrations.confirmOverCapacity':
@@ -315,9 +315,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'stays.staySchedules': 'Calendarios de estancias',
     'stays.stayType': 'Tipo de estancia',
     'stays.stayTypePricingDescription':
-      'La contribución a los gastos que pide una estancia de este tipo: nunca un donativo. Lo que un huésped dé por encima es un donativo, registrado como donación con su propio recibo. Los importes son números enteros en la unidad más pequeña de la moneda. Por noche multiplica por las noches reservadas; por persona cuenta al solicitante y a su grupo.',
+      'El importe que se pide para ayudar a cubrir los gastos de una estancia de este tipo. No es una donación; todo lo que un huésped pague además es una donación, con su propio recibo. Los importes son números enteros en la unidad más pequeña de la moneda. Por noche multiplica por las noches reservadas; por persona cuenta al solicitante y a su grupo.',
     'stays.nightValueDescription':
-      'La estimación de buena fe de lo que vale una noche de esta estancia, contada como el precio (por persona o por grupo), en la unidad más pequeña de la moneda del precio: 5000 es 50.00. Solo para el personal. Un donativo pagado con una estancia indica en su recibo lo que se estima que vale la estancia. Consulte a su asesor fiscal cómo fijarlo.',
+      'La estimación de buena fe de lo que vale una noche de esta estancia, contada como el precio (por persona o por grupo), en la unidad más pequeña de la moneda del precio: 5000 es 50.00. Solo para el personal. Una donación pagada con una estancia indica en su recibo lo que se estima que vale la estancia. Consulte a su asesor fiscal cómo fijarlo.',
     'stays.stayTypeWaiverDescription':
       'La exención que acepta un huésped para una estancia de este tipo, donde se pide una; vacía, la de su ubicación. Su texto queda fijado en cada estancia cuando se solicita.',
     'stays.stayTypeWaiverRuleDescription':

@@ -14,13 +14,13 @@ import { createAuthClient } from 'better-auth/react'
 // Lets the declarations name zod's types that Better Auth's carry (TS2883).
 import type {} from 'zod/v4/core'
 
-import { requestLanguage, writeStored } from '@pravahaone/shared'
+import { getConfiguredLanguage, writeStored } from '@pravahaone/shared'
 
 import { USER_ADDITIONAL_FIELDS } from '../lib/additional-fields'
 
 // The server words its errors in the page's language, `Content-Language`.
 const sendLanguage = (headers: Headers) => {
-  const language = requestLanguage()
+  const language = getConfiguredLanguage()
   if (!language) return
   headers.set('Accept-Language', language)
   headers.set('Content-Language', language)
@@ -67,7 +67,7 @@ let newAppCode: null | string = null
  * with the library's own request (`/two-factor/enable`), where the server
  * asks for it, when `twoFactor.mode` is `'mandatory'`; `null` clears it.
  */
-export const armNewAppSetup = (code: null | string): void => {
+export const assignNewAppCode = (code: null | string): void => {
   newAppCode = code
 }
 

@@ -1,9 +1,9 @@
 import { APIError, isolateObjectProperty } from 'payload'
 import type { Endpoint } from 'payload'
 
-import { refuse } from '@pravahaone/shared/payload'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
-import { BY_BOOKING_LINK } from '../hooks/enforce-cancellation-window'
+import { BY_BOOKING_LINK } from '../hooks/assert-within-self-service-window'
 import { verifyRegistrationCancelKey } from '../server/ticket-code'
 import { REGISTRATIONS_SLUG } from '../slugs'
 import type { Registration } from '../types'
@@ -43,7 +43,7 @@ export const cancelVisitorRegistrationEndpoint: Endpoint = {
       typeof key !== 'string' ||
       !verifyRegistrationCancelKey(req.payload, registration.id, key)
     ) {
-      throw refuse(
+      throw createRefusalError(
         404,
         'reservation.refusals.bookingNotFound',
         'Booking not found.',

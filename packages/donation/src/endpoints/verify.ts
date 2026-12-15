@@ -6,16 +6,16 @@ import {
   type PayloadRequest,
 } from 'payload'
 
-import { siteEmailContext } from '@pravahaone/payload-messaging/server'
+import { buildSiteEmailContext } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
-import { derivePublicId, defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
+import { generatePublicId, getDefaultLocale } from '@pravahaone/shared/payload'
 
-import { receiptingEntityOf } from '../collections/donation-receipt'
-import { standingAmountOf } from '../lib/standing-amount'
-import { donationOptions } from '../options'
-import { annualGiftsOf, annualWindowOf } from '../server/annual-gifts'
-import { readIssuersByLocation } from '../server/issuer'
+import { getReceiptingEntity } from '../collections/donation-receipt'
+import { getNetAmount } from '../lib/standing-amount'
+import { getDonationOptions } from '../options'
+import { getAnnualDonations, getAnnualWindow } from '../server/annual-donations'
+import { getIssuersByLocation } from '../server/issuer'
 import {
   parseVerificationCode,
   verifyAnnualLetterCode,
@@ -26,7 +26,7 @@ import type { LegalEntity } from '../types.fallback'
 
 // server-strings: unread — the verify page words every answer itself, and reads a refusal as not valid
 
-/** Whether the site's accounts keep the `publicId` an annual code spells. */
+/** Returns whether the app's accounts have the `publicId` field. */
 const keepsPublicIds = (payload: Payload, users: CollectionSlug): boolean =>
   Boolean(
     payload.collections[users]?.config.flattenedFields.some(
@@ -35,10 +35,10 @@ const keepsPublicIds = (payload: Payload, users: CollectionSlug): boolean =>
   )
 
 /**
- * Where the site's accounts keep no public id: the donors of the year's
- * gifts whose id derives the one the code spells.
+ * Returns, for an app whose accounts keep no public id, the donors of the
+ * year's donations whose id gives the `publicId` the code spells.
  */
-const yearsDonorsOf = async (
+const getDonorsOfYear = async (
   req: PayloadRequest,
   publicId: string,
   start: string,
@@ -61,23 +61,21 @@ const yearsDonorsOf = async (
     },
   })
   const donors = new Set(
-    docs.flatMap(({ donor }) => (donor ? [String(idOf(donor))] : [])),
+    docs.flatMap(({ donor }) => (donor ? [String(getId(donor))] : [])),
   )
-  return [...donors].filter((id) => derivePublicId(id) === publicId)
+  return [...donors].filter((id) => generatePublicId(id) === publicId)
 }
 
 /**
- * `GET /api/donation-letters/verify?code=…`, public: whether a code
- * printed on a receipt or an annual letter was issued by this server, and
- * when it was, the current record: a difference from what an
- * old letter printed is for a person to notice, not a cryptographic
- * failure. A receipt whose gift was since refunded or disputed answers
- * `withdrawn`: genuine, and standing for nothing, which the page tells
- * apart from a code nobody issued. Anyone who scans a code reaches this,
- * so it never becomes a way to browse donors by guessing: the code's
- * structure is parsed, every record matching its `publicId` is checked
- * against the tag, and the answer holds only what the letter itself
- * already shows: the name, the amounts, the date or the year.
+ * The public `GET /api/donation-letters/verify?code=…` endpoint, which says
+ * whether a code printed on a receipt or an annual letter was issued here
+ * and, if so, answers the current record. A receipt whose donation was since
+ * refunded or disputed answers `withdrawn`: genuine, but no longer standing.
+ *
+ * Anyone who scans a code reaches it, so it cannot list donors by guessing:
+ * every record matching the code's `publicId` is checked against its tag, and
+ * the answer holds only what the letter already shows (the name, the amounts,
+ * the date or the year).
  */
 export const donationVerifyEndpoint: Endpoint = {
   handler: async (req) => {
@@ -91,20 +89,18 @@ export const donationVerifyEndpoint: Endpoint = {
       throw new APIError('Not a recognized verification code.', 404)
     }
 
-    // The name a letter is verified under is its legal entity's;
-    // a site with no entity on file falls back to the name its mail is sent
-    // under, which the site gives the messaging plugin.
-    const { site } = await siteEmailContext(
+    // The name a letter is verified under is its legal entity's; an app with
+    // no legal entity on file falls back to the name its email is sent under.
+    const { site } = await buildSiteEmailContext(
       req.payload,
-      defaultLocaleOf(req.payload),
+      getDefaultLocale(req.payload),
     )
-    const nameOf = (entity: LegalEntity | null): string =>
+    const getEntityName = (entity: LegalEntity | null): string =>
       entity?.legalName || site.name
 
     if (parsed.type === 'donation') {
-      // publicId is not guaranteed unique (see `derivePublicId`'s own
-      // entropy warning): look up every candidate, then accept only the
-      // one whose REAL id's recomputed tag actually matches the code.
+      // `publicId` is not unique: read every match and keep the one whose
+      // real id gives the code's tag.
       const candidates = await req.payload.find({
         collection: 'donations',
         depth: 1,
@@ -115,8 +111,8 @@ export const donationVerifyEndpoint: Endpoint = {
         where: { publicId: { equals: parsed.publicId } },
       })
 
-      // Read as the module's type: a site with no generated types gets the
-      // fallback rather than Payload's untyped document.
+      // Read as the plugin's type: an app with no generated types gets the
+      // fallback type rather than Payload's untyped document.
       const donation = (candidates.docs as Donation[]).find((candidate) =>
         verifyDonationCode(req.payload, parsed.tag, String(candidate.id)),
       )
@@ -125,13 +121,13 @@ export const donationVerifyEndpoint: Endpoint = {
         throw new APIError('That donation no longer exists.', 404)
       }
 
-      // A receipt for a gift that was refunded or is under dispute was
+      // A receipt for a donation that was refunded or is under dispute was
       // issued here and no longer stands: the answer says so, and whose it
-      // was, with nothing of the gift.
+      // was, with nothing of the donation.
       if (donation.status === 'refunded' || donation.status === 'disputed') {
         return Response.json({
-          legalName: nameOf(
-            await receiptingEntityOf(req.payload, donation, { req }),
+          legalName: getEntityName(
+            await getReceiptingEntity(req.payload, donation, { req }),
           ),
           type: 'donation',
           valid: false,
@@ -139,35 +135,35 @@ export const donationVerifyEndpoint: Endpoint = {
         })
       }
 
-      // A gift that never completed has no receipt.
+      // A donation that never completed has no receipt.
       if (donation.status !== 'completed') {
         throw new APIError('That donation was not completed.', 404)
       }
 
       return Response.json({
         amount: formatAmount(
-          standingAmountOf(donation),
+          getNetAmount(donation),
           donation.currency,
-          formattingLocale(
-            req.i18n?.language ?? defaultLocaleOf(req.payload),
-            siteCountryOf(req.payload),
+          getFormattingLocale(
+            req.i18n?.language ?? getDefaultLocale(req.payload),
+            getSiteCountry(req.payload),
           ),
         ),
         date: donation.donatedAt,
         donorName: donation.name || 'a donor',
-        // Where it was made, which its day is read in; none, the reader's.
-        timeZone: donation.timeZone ?? null,
-        legalName: nameOf(
-          await receiptingEntityOf(req.payload, donation, { req }),
+        // The time zone its day is read in; `null` reads in the reader's.
+        timezone: donation.timezone ?? null,
+        legalName: getEntityName(
+          await getReceiptingEntity(req.payload, donation, { req }),
         ),
         type: 'donation',
         valid: true,
       })
     }
 
-    const { end, start } = annualWindowOf(parsed.year)
+    const { end, start } = getAnnualWindow(parsed.year)
 
-    const users = donationOptions(req.payload).slugs.users
+    const users = getDonationOptions(req.payload).slugMap.users
     const donorCandidates = await req.payload.find({
       collection: users,
       depth: 0,
@@ -177,13 +173,15 @@ export const donationVerifyEndpoint: Endpoint = {
       req,
       where: keepsPublicIds(req.payload, users)
         ? { publicId: { equals: parsed.publicId } }
-        : { id: { in: await yearsDonorsOf(req, parsed.publicId, start, end) } },
+        : {
+            id: { in: await getDonorsOfYear(req, parsed.publicId, start, end) },
+          },
     })
 
     // The tag proves (donor, year, legal entity); the code spells only the
-    // first two, so each of the few entities is tried, and "none" for a site
-    // that has no entity on file.
-    const issuers = await readIssuersByLocation(req.payload, req)
+    // first two, so each of the few entities is tried, and none for an app
+    // that has no legal entity on file.
+    const issuers = await getIssuersByLocation(req.payload, req)
     const entities: (LegalEntity | null)[] = [...issuers.entities, null]
     let donor: undefined | User
     let entity: LegalEntity | null = null
@@ -210,7 +208,7 @@ export const donationVerifyEndpoint: Endpoint = {
 
     // Counted again here, never trusted from the code: it proves the
     // donor, the year and the entity, not an amount.
-    const received = await annualGiftsOf(req, {
+    const received = await getAnnualDonations(req, {
       donorId: donor.id,
       entityId: entity ? String(entity.id) : null,
       entityIdOf: issuers.entityIdOf,
@@ -221,22 +219,21 @@ export const donationVerifyEndpoint: Endpoint = {
     for (const donation of received) {
       totalsByCurrency.set(
         donation.currency,
-        (totalsByCurrency.get(donation.currency) ?? 0) +
-          standingAmountOf(donation),
+        (totalsByCurrency.get(donation.currency) ?? 0) + getNetAmount(donation),
       )
     }
 
     return Response.json({
       donorName: donor.name || 'a donor',
       donationCount: received.length,
-      legalName: nameOf(entity),
+      legalName: getEntityName(entity),
       totals: [...totalsByCurrency.entries()].map(([currency, amount]) => ({
         amount: formatAmount(
           amount,
           currency,
-          formattingLocale(
-            req.i18n?.language ?? defaultLocaleOf(req.payload),
-            siteCountryOf(req.payload),
+          getFormattingLocale(
+            req.i18n?.language ?? getDefaultLocale(req.payload),
+            getSiteCountry(req.payload),
           ),
         ),
         currency,

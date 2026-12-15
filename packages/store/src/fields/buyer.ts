@@ -1,15 +1,16 @@
 import type { CollectionBeforeValidateHook, EmailField, Field } from 'payload'
 import { email, fieldAffectsData } from 'payload/shared'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { storeOptions } from '../options'
+import { getStoreOptions } from '../options'
 import { tr } from '../translations/labels'
 import type { Order } from '../types'
 
 /**
- * The panel asks for the address only with no account chosen: on the save,
- * `buyerFromCustomer` has filled it from the account first.
+ * Validates the order's email address. The admin form asks for it only while
+ * no account is chosen; on the save it is always required, since
+ * `setBuyerFromCustomer` has filled it from the account first.
  */
 const unlessLinked: EmailField['validate'] = (value, options) =>
   email(value, {
@@ -20,15 +21,15 @@ const unlessLinked: EmailField['validate'] = (value, options) =>
   })
 
 /**
- * Who an order is for, on its own row: the plugin's
- * `customerEmail`, where the order's mail goes, with the name it greets, the
- * language it was placed in and the zone of the browser it was placed from
- * beside it. `customer` is the account it is
- * linked to where there is one. Required on the order, where an account
- * chosen supplies it (`buyerFromCustomer`); the plugin's own on the
+ * Returns `fields` with the buyer's fields beside the ecommerce plugin's
+ * `customerEmail`, where the order's email goes: the name it greets, the
+ * language the order was placed in and the time zone of the browser it was
+ * placed from. `customer` is the linked account where there is one. The
+ * email is required on the order, where a chosen account supplies it
+ * (`setBuyerFromCustomer`), and left as the ecommerce plugin has it on the
  * transaction.
  */
-export const withBuyer = (
+export const addBuyerFields = (
   fields: Field[],
   { required }: { required: boolean },
 ): Field[] =>
@@ -82,21 +83,19 @@ export const withBuyer = (
  * others: staff choosing a customer in the admin panel, or correcting whose
  * an order is.
  */
-export const buyerFromCustomer: CollectionBeforeValidateHook<Order> = async ({
-  data,
-  originalDoc,
-  req,
-}) => {
-  const id = data?.customer ? idOf(data.customer) : null
+export const setBuyerFromCustomer: CollectionBeforeValidateHook<
+  Order
+> = async ({ data, originalDoc, req }) => {
+  const id = data?.customer ? getId(data.customer) : null
   if (!id) return data
   const relinked =
-    Boolean(originalDoc) && String(idOf(originalDoc?.customer)) !== String(id)
+    Boolean(originalDoc) && String(getId(originalDoc?.customer)) !== String(id)
   const kept = (field: 'customerEmail' | 'customerName') =>
     Boolean(data?.[field]) &&
     !(relinked && data?.[field] === originalDoc?.[field])
   if (kept('customerEmail') && kept('customerName')) return data
   const account = (await req.payload.findByID({
-    collection: storeOptions(req.payload).slugs.users,
+    collection: getStoreOptions(req.payload).slugMap.users,
     depth: 0,
     disableErrors: true,
     id,

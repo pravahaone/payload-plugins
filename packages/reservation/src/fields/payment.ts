@@ -1,19 +1,19 @@
 import type { CollectionSlug, Field } from 'payload'
 
 import {
-  currencyOptions,
-  wholeAmount,
+  getCurrencyOptions,
+  validateWholeAmount,
   paymentEntriesField,
   PAYMENT_REPORTS_SLUG,
 } from '@pravahaone/payload-payment'
 import { PAYMENT_METHOD_OPTIONS } from '@pravahaone/payload-payment/lib'
 
 import {
-  manageBookingsFieldLevel,
-  readsBookingInternals,
+  canManageBookingsField,
+  canReadBookingInternals,
 } from '../access/predicates'
 import { tr } from '../translations/labels'
-import { settlementOptions } from './options'
+import { getSettlementOptions } from './options'
 
 /** Where a booking's money stands. */
 const PAYMENT_STATUSES = [
@@ -68,8 +68,8 @@ export const paymentField = ({
         {
           name: 'settlement',
           type: 'select',
-          options: settlementOptions(),
-          access: { update: manageBookingsFieldLevel },
+          options: getSettlementOptions(),
+          access: { update: canManageBookingsField },
           admin: {
             description: tr('reservation:payment.settlementDescription'),
             readOnly: true,
@@ -79,8 +79,8 @@ export const paymentField = ({
           name: 'currency',
           type: 'select',
           defaultValue: currency,
-          options: currencyOptions(),
-          access: { update: manageBookingsFieldLevel },
+          options: getCurrencyOptions(),
+          access: { update: canManageBookingsField },
           admin: { readOnly: true },
         },
       ],
@@ -91,10 +91,10 @@ export const paymentField = ({
         {
           name: 'amountAgreed',
           type: 'number',
-          validate: wholeAmount,
+          validate: validateWholeAmount,
           min: 0,
           defaultValue: 0,
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           admin: {
             description: tr('reservation:payment.amountAgreedDescription'),
           },
@@ -102,10 +102,10 @@ export const paymentField = ({
         {
           name: 'amountPaid',
           type: 'number',
-          validate: wholeAmount,
+          validate: validateWholeAmount,
           min: 0,
           defaultValue: 0,
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           admin: {
             description: tr('reservation:payment.amountPaidDescription'),
             readOnly: true,
@@ -119,7 +119,7 @@ export const paymentField = ({
         {
           name: 'declaredMethod',
           type: 'select',
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           options: PAYMENT_METHOD_OPTIONS.filter(
             (option) => option.value !== 'card',
           ),
@@ -130,7 +130,7 @@ export const paymentField = ({
         {
           name: 'reminderSentAt',
           type: 'date',
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           admin: {
             description: tr('reservation:payment.reminderSentAtDescription'),
             readOnly: true,
@@ -144,37 +144,35 @@ export const paymentField = ({
       name: 'report',
       type: 'relationship',
       relationTo: PAYMENT_REPORTS_SLUG,
-      access: { update: manageBookingsFieldLevel },
+      access: { update: canManageBookingsField },
       admin: {
         description: tr('reservation:payment.reportDescription'),
         readOnly: true,
       },
     },
-    // A gift beside the price (the price's `invitesGift`): never part of
-    // what was agreed, so the owing, the desk and the status leave it out.
-    // It is charged with the booking's first online payment and recorded
-    // as a donation by the module that records gifts.
+    // Not part of the amount agreed, so what is owed and the status leave it
+    // out. Charged with the booking's first online payment.
     {
       type: 'row',
       fields: [
         {
-          name: 'gift',
+          name: 'donation',
           type: 'number',
-          validate: wholeAmount,
+          validate: validateWholeAmount,
           min: 0,
           defaultValue: 0,
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           admin: {
-            description: tr('reservation:payment.giftDescription'),
+            description: tr('reservation:payment.donationDescription'),
           },
         },
         {
-          name: 'giftGiven',
+          name: 'donationPaid',
           type: 'checkbox',
           defaultValue: false,
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           admin: {
-            description: tr('reservation:payment.giftGivenDescription'),
+            description: tr('reservation:payment.donationPaidDescription'),
             readOnly: true,
           },
         },
@@ -184,15 +182,15 @@ export const paymentField = ({
       name: 'discountReason',
       type: 'textarea',
       // Staff's own words, never shown to the guest.
-      access: { read: readsBookingInternals, update: manageBookingsFieldLevel },
+      access: { read: canReadBookingInternals, update: canManageBookingsField },
       admin: {
         description: tr('reservation:payment.discountReasonDescription'),
       },
     },
     paymentEntriesField({
       description: tr('reservation:payment.entriesDescription'),
-      internalRead: readsBookingInternals,
-      update: manageBookingsFieldLevel,
+      internalRead: canReadBookingInternals,
+      update: canManageBookingsField,
       users,
     }),
     {
@@ -202,7 +200,7 @@ export const paymentField = ({
       fields: [
         {
           name: 'processor',
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           type: 'select',
           options: [
             {
@@ -214,21 +212,21 @@ export const paymentField = ({
         },
         {
           name: 'checkoutId',
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           type: 'text',
           index: true,
           admin: { readOnly: true },
         },
         {
           name: 'paymentId',
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           type: 'text',
           index: true,
           admin: { readOnly: true },
         },
         {
           name: 'processingPaymentId',
-          access: { update: manageBookingsFieldLevel },
+          access: { update: canManageBookingsField },
           type: 'text',
           admin: {
             description: tr(

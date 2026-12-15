@@ -1,17 +1,31 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
-import { addDataAndFileToRequest, APIError } from 'payload'
+import {
+  addDataAndFileToRequest,
+  APIError,
+  formatErrors,
+  ValidationError,
+} from 'payload'
 import type { Config, Endpoint, PayloadRequest } from 'payload'
 
-import { refuse } from '@pravahaone/shared/payload'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
-import { storeOptions } from '../options'
-import { admitInitiate } from './initiate'
+import { getStoreOptions } from '../options'
+import { validateCheckoutRequest } from './initiate'
 
-const initiatePath = (name: string) => `/payments/${name}/initiate`
-const confirmPath = (name: string) => `/payments/${name}/confirm-order`
+const buildInitiatePath = (name: string) => `/payments/${name}/initiate`
+const buildConfirmOrderPath = (name: string) =>
+  `/payments/${name}/confirm-order`
 
-/** An `APIError` as this guard answers it: its sentence, and the refusal it carries. */
+/**
+ * Returns the response for an `APIError` as this guard answers it: its
+ * sentence and the refusal it carries; for a `ValidationError`, Payload's
+ * own error body, each part with its message. Any other error is thrown.
+ */
 const refusal = (error: unknown) => {
+  if (error instanceof ValidationError) {
+    // answer: Payload's own error body, `errors[0].data.errors` by path
+    return Response.json(formatErrors(error), { status: error.status })
+  }
   if (error instanceof APIError) {
     const carried = error.data as null | { refusal?: unknown }
 
@@ -28,17 +42,18 @@ const refusal = (error: unknown) => {
 const CHECKOUT_CAPTCHA_ACTION = 'checkout'
 
 /**
- * A guest opens a payment behind the page's challenge: a card tried and declined costs the site, and an order paid
- * at pickup writes rows and sends mail. The token rides in the header, or
- * in the body where the ecommerce plugin's client sends it; without the
- * site's check (`captcha.verify`) nothing is enforced. Checked here, once:
- * a token verifies once, and the adapter admits the same request again.
+ * Checks a guest's captcha before their payment opens: a card tried and
+ * declined costs the app, and an order paid at pickup writes documents and
+ * sends email. The token comes in the `x-captcha-response` header, or in the
+ * body where the ecommerce plugin's client sends it; without the app's
+ * `captcha.verify`, nothing is checked. Checked here, once: a token verifies
+ * once, and the adapter admits the same request again.
  */
 const admitGuest = async (req: PayloadRequest, body: unknown) => {
   const given =
     req.headers.get('x-captcha-response') ??
     (body as null | { captchaToken?: unknown })?.captchaToken
-  const captcha: { ok: boolean; reason?: string } = (await storeOptions(
+  const captcha: { ok: boolean; reason?: string } = (await getStoreOptions(
     req.payload,
   ).captcha.verify?.(
     typeof given === 'string' ? given : null,
@@ -49,7 +64,7 @@ const admitGuest = async (req: PayloadRequest, body: unknown) => {
       msg: 'store: a guest checkout refused by captcha',
       reason: captcha.reason,
     })
-    throw refuse(
+    throw createRefusalError(
       403,
       'store.refusals.captcha',
       'Verification failed. Please complete the challenge and try again.',
@@ -58,18 +73,17 @@ const admitGuest = async (req: PayloadRequest, body: unknown) => {
 }
 
 /**
- * A guard in front of the plugin's initiate endpoint. The plugin answers
- * every failure inside its handler with a generic 500 and a logged
- * stack, a refused checkout included; this reads the same body first,
- * from a clone so the plugin's own parse still runs, and answers a
+ * Puts a guard in front of the ecommerce plugin's initiate endpoint, which
+ * answers every failure inside its handler with a generic 500 and a logged
+ * stack, a refused checkout included. The guard reads the same body first,
+ * from a clone so the ecommerce plugin's own parse still runs, and answers a
  * refusal as the 400 it is, with the reason the customer reads, and a
- * guest's unanswered challenge as a 403. What passes goes to the plugin
- * untouched.
+ * guest's failed captcha as a 403. What passes goes on untouched.
  */
-const guardInitiateEndpoint = (config: Config, name: string): Config => {
+const wrapInitiateEndpoint = (config: Config, name: string): Config => {
   const endpoint = (config.endpoints ?? []).find(
     (candidate) =>
-      candidate.path === initiatePath(name) && candidate.method === 'post',
+      candidate.path === buildInitiatePath(name) && candidate.method === 'post',
   )
   if (!endpoint) return config
   const inner: Endpoint['handler'] = endpoint.handler
@@ -80,7 +94,7 @@ const guardInitiateEndpoint = (config: Config, name: string): Config => {
       .catch(() => null)
     try {
       if (!req.user) await admitGuest(req, body)
-      await admitInitiate({ body, req })
+      await validateCheckoutRequest({ body, req })
     } catch (error) {
       return refusal(error)
     }
@@ -90,17 +104,15 @@ const guardInitiateEndpoint = (config: Config, name: string): Config => {
 }
 
 /**
- * The plugin's confirm-order endpoint, with the module's own handler in
- * its place. The plugin's handler owns the settlement its adapters must
- * hand back to it (the transaction claimed and marked succeeded, the
- * order created from the adapter's data, stock decremented), which is
- * not the store's order: the hold leaves the transaction pending, the
- * order is written from the transaction's own lines with the coupons
- * counted and the jobs queued, and Stripe's webhook writes the same
- * order without any endpoint. So the
- * route keeps its path, which the plugin's client posts to, and
- * the adapter's own `confirmOrder` answers it directly, a refusal as
- * its status with the reason.
+ * Replaces the handler of the ecommerce plugin's confirm-order endpoint with
+ * the adapter's own `confirmOrder`. The ecommerce plugin's handler settles
+ * the payment itself (the transaction marked succeeded, the order created
+ * from the adapter's data, stock decremented), which is not how this plugin
+ * records an order: the hold leaves the transaction pending, the order is
+ * written from the transaction's own lines with the coupons counted and the
+ * jobs queued, and Stripe's webhook writes the same order without any
+ * endpoint. The route keeps its path, which the ecommerce plugin's client
+ * posts to, and answers a refusal as its status with the reason.
  */
 const replaceConfirmEndpoint = (
   config: Config,
@@ -108,7 +120,7 @@ const replaceConfirmEndpoint = (
 ): Config => {
   const endpoint = (config.endpoints ?? []).find(
     (candidate) =>
-      candidate.path === confirmPath(adapter.name) &&
+      candidate.path === buildConfirmOrderPath(adapter.name) &&
       candidate.method === 'post',
   )
   if (!endpoint) return config
@@ -132,13 +144,13 @@ const replaceConfirmEndpoint = (
  * Returns the config change that applies both of the plugin's changes to the
  * ecommerce plugin's payment endpoints, for every payment method.
  */
-export const guardPaymentEndpoints =
+export const overridePaymentEndpoints =
   (adapters: readonly Pick<PaymentAdapter, 'confirmOrder' | 'name'>[]) =>
   (config: Config): Config =>
     adapters.reduce(
       (guarded, adapter) =>
         replaceConfirmEndpoint(
-          guardInitiateEndpoint(guarded, adapter.name),
+          wrapInitiateEndpoint(guarded, adapter.name),
           adapter,
         ),
       config,

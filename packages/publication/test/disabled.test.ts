@@ -10,7 +10,7 @@ import {
 } from 'payload/shared'
 
 import type { ContentAccess } from '@pravahaone/payload-content'
-import { contentRegistry } from '@pravahaone/payload-content/registries'
+import { getContentRegistry } from '@pravahaone/payload-content/registries'
 
 import type { PublicationOptions } from '../src'
 
@@ -49,7 +49,7 @@ const build = async (disabled?: boolean) => {
   const { buildConfig } = await import('payload')
   const { content, searchIndex } = await import('@pravahaone/payload-content')
   const { publicationPlugin } = await import('../src')
-  const { queueEpubForPublication } = await import('../src/jobs/queue')
+  const { queueEpubForPublication } = await import('../src/jobs/queue-epub')
   const { generateEpubTask } = await import('../src/jobs/generate-epub')
   const options: PublicationOptions = {
     access: {
@@ -119,7 +119,7 @@ const fieldLines = (fields: readonly Field[], at: string): string[] =>
   })
 
 /** Every collection's, global's and block's fields, which the tables follow. */
-const schemaOf = (config: SanitizedConfig): string[] => [
+const getSchema = (config: SanitizedConfig): string[] => [
   ...config.collections.flatMap(({ fields, slug }) =>
     fieldLines(fields, `collection:${slug}`),
   ),
@@ -132,14 +132,14 @@ const schemaOf = (config: SanitizedConfig): string[] => [
 ]
 
 /** Every endpoint, the app's and each collection's, by method and path. */
-const routesOf = (config: SanitizedConfig): string[] =>
+const getRoutes = (config: SanitizedConfig): string[] =>
   [
     ...(config.endpoints || []),
     ...config.collections.flatMap(({ endpoints }) => endpoints || []),
   ].map(({ method, path }) => `${method} ${path}`)
 
 /** The slugs of the job queue's tasks and workflows. */
-const tasksOf = (config: SanitizedConfig): string[] => [
+const getTasks = (config: SanitizedConfig): string[] => [
   ...(config.jobs.tasks ?? []).map(({ slug }) => slug),
   ...(config.jobs.workflows ?? []).map(({ slug }) => slug),
 ]
@@ -156,10 +156,10 @@ describe('publicationPlugin({ disabled: true })', () => {
   it('keeps the schema the plugin adds, the ePub task included', async () => {
     const on = (await build()).config
     const off = (await build(true)).config
-    expect(schemaOf(on)).toContain('collection:publications.kind text')
-    expect(schemaOf(off)).toEqual(schemaOf(on))
+    expect(getSchema(on)).toContain('collection:publications.kind text')
+    expect(getSchema(off)).toEqual(getSchema(on))
     // The jobs' task column, an enum of every task slug, is compared too.
-    expect(schemaOf(on)).toContainEqual(
+    expect(getSchema(on)).toContainEqual(
       expect.stringMatching(
         /^collection:payload-jobs\.taskSlug select .*publicationGenerateEpub/,
       ),
@@ -169,21 +169,21 @@ describe('publicationPlugin({ disabled: true })', () => {
   it('adds no endpoint or start-up step, and keeps the read rules and links', async () => {
     const on = (await build()).config
     const off = (await build(true)).config
-    expect(routesOf(off)).toEqual(routesOf(on))
-    expect(tasksOf(off)).toEqual(tasksOf(on))
+    expect(getRoutes(off)).toEqual(getRoutes(on))
+    expect(getTasks(off)).toEqual(getTasks(on))
     expect(off.onInit).toBe(on.onInit)
     // The index still holds walled rows, and search and listings still link
     // under `basePath`, so the rule that reads the rows and the step that
     // points page links at the same addresses stay.
-    const registry = contentRegistry(off)
+    const registry = getContentRegistry(off)
     expect(registry.searchAccess).toHaveLength(
-      contentRegistry(on).searchAccess.length,
+      getContentRegistry(on).searchAccess.length,
     )
     expect(registry.readerLinks).toHaveLength(
-      contentRegistry(on).readerLinks.length,
+      getContentRegistry(on).readerLinks.length,
     )
     expect(registry.readerLinks.map(({ name }) => name)).toContain(
-      'addressBookLinks',
+      'resolvePublicationLinks',
     )
   })
 

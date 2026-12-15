@@ -5,10 +5,10 @@ import {
 } from './field-sentences'
 
 /**
- * The message that words each sentence a field validator on `users` can
- * refuse a member's own write with (`refusalMessage` in `@pravahaone/shared`
- * has the rule). The address and the phone list share "Label must be
- * unique", and share its message.
+ * The message that words each sentence a field validator on `users` can refuse
+ * a member's own write with (`formatRefusalMessage` in `@pravahaone/shared` has
+ * the rule). The address and the phone list share "Label must be unique", and
+ * share its message.
  */
 export const PROFILE_FIELD_REFUSALS: Readonly<Record<string, string>> = {
   [ADDRESS_FIELD_SENTENCES.invalidPostalCode]:

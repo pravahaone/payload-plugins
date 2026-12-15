@@ -9,28 +9,28 @@ import {
 } from 'payload'
 
 import {
-  entrySourceOf,
+  getEntrySource,
   type AllocationCandidate,
   type AllocationTarget,
   type ReportHooks,
 } from '@pravahaone/payload-payment'
 import {
-  attachWindow,
-  bareEntries,
+  getAttachWindow,
+  normalizePaymentEntries,
   formatAmount,
   type PaymentEntry,
 } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
 import { lockRow } from '@pravahaone/shared/payload'
 
-import { manageBookings } from '../access/predicates'
+import { canManageBookings } from '../access/predicates'
 import { sendRegistrationEmail } from '../email/registration'
 import { sendStayEmail } from '../email/stay'
-import { currencyOf } from '../options'
+import { getCurrency } from '../options'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Reservation, Registration } from '../types'
-import { withPaymentEntry } from './ledger'
-import { skippingHooksOf } from './skip-hooks'
+import { addPaymentEntry } from './ledger'
+import { buildSkipHooksContext } from './skip-hooks'
 import { confirmWaitingRegistration, lockRegistrationToSettle } from './vouch'
 
 type BookingCollection = typeof RESERVATIONS_SLUG | typeof REGISTRATIONS_SLUG
@@ -47,7 +47,10 @@ const owingOn = (booking: Booking): number =>
   (booking.payment?.amountAgreed ?? 0) - (booking.payment?.amountPaid ?? 0)
 
 /** Returns the label a person reads to tell one booking from the next. */
-const labelOf = (collection: BookingCollection, booking: Booking): string => {
+const getBookingLabel = (
+  collection: BookingCollection,
+  booking: Booking,
+): string => {
   if (collection === REGISTRATIONS_SLUG) {
     const registration = booking as Registration
     const title =
@@ -61,21 +64,21 @@ const labelOf = (collection: BookingCollection, booking: Booking): string => {
 }
 
 /** Returns whether a booking is in the currency a payment came in. */
-const inCurrencyOf = (
+const convertToCurrency = (
   booking: Booking,
   payment: { currency: string },
   payload: Payload,
 ): boolean =>
-  currencyOf(booking.payment, payload).toLowerCase() ===
+  getCurrency(booking.payment, payload).toLowerCase() ===
   payment.currency.toLowerCase()
 
 /**
- * Reads every booking a payment could be for, newest first, in its own
- * currency only: an amount in another is not this one, however the digits
- * read. Read whole, since the caller picks among them by what they still
- * owe, which a query cannot ask.
+ * Reads every booking a payment could be for, newest first, in the payment's
+ * currency only: an amount in another currency is not this one, whatever the
+ * digits. Reads them whole, since the caller picks among them by what they
+ * still owe, which a query cannot filter on.
  */
-const find = async (
+const getBookingsForPayment = async (
   payload: Payload,
   req: PayloadRequest,
   collection: BookingCollection,
@@ -95,26 +98,29 @@ const find = async (
         where: { and: [{ status: { not_equals: 'cancelled' } }, ...where] },
       })
     ).docs as Booking[]
-  ).filter((booking) => inCurrencyOf(booking, payment, payload))
+  ).filter((booking) => convertToCurrency(booking, payment, payload))
 
-/** What a booking still waits on its member for: owing, or a payment they reported. */
+/**
+ * The query for a booking still waiting on its member: money owed, or a payment
+ * they reported.
+ */
 const OPEN: Where = { 'payment.status': { in: ['due', 'reported'] } }
 
 /**
- * What a member may report paying toward: a booking of theirs settled on
- * arrival that holds or awaits its place (a registration confirmed or
- * waiting for a vouch, a confirmed stay), for what it still owes. The
- * booking reads `reported` while the report is open.
+ * Returns the payment report hooks of a collection: a member may report paying
+ * toward a booking of theirs paid on arrival that holds or awaits its place (a
+ * registration confirmed or waiting for a vouch, a confirmed stay), for what it
+ * still owes. The booking's status is `reported` while the report is open.
  */
 const bookingReports = (collection: BookingCollection): ReportHooks => ({
   mark: async ({ doc, payload, report, req }) => {
-    // The payment group is written back whole: taken under the row's lock
-    // so a desk recording money at the same moment waits.
+    // The payment group is written back whole, so it is written under the
+    // booking's lock, and a desk recording money at the same moment waits.
     await lockRow(req, { collection, id: doc })
     await payload.update({
       collection,
       id: doc,
-      context: { skipLinkedStay: true, ...skippingHooksOf(collection) },
+      context: { skipLinkedStay: true, ...buildSkipHooksContext(collection) },
       data: { payment: { report } } as never,
       depth: 0,
       overrideAccess: true,
@@ -139,13 +145,13 @@ const bookingReports = (collection: BookingCollection): ReportHooks => ({
       !booking ||
       !holds ||
       booking.payment?.settlement !== 'on-arrival' ||
-      String(idOf(booking.customer)) !== String(member)
+      String(getId(booking.customer)) !== String(member)
     ) {
       return null
     }
     return {
-      currency: currencyOf(booking.payment, payload),
-      label: labelOf(collection, booking),
+      currency: getCurrency(booking.payment, payload),
+      label: getBookingLabel(collection, booking),
       owing: booking.payment.status === 'processing' ? 0 : owingOn(booking),
     }
   },
@@ -173,14 +179,14 @@ const bookingTarget = ({
   key,
   label,
   // Whoever manages bookings may confirm a payment for one.
-  allowed: manageBookings,
+  allowed: canManageBookings,
   reports: bookingReports(collection),
 
   suggest: async ({ isAllocated, member, payload, payment, req }) => {
     const candidates: AllocationCandidate[] = []
 
     if (!member) {
-      const open = await find(
+      const open = await getBookingsForPayment(
         payload,
         req,
         collection,
@@ -198,8 +204,8 @@ const bookingTarget = ({
           amount: payment.amount,
           doc: String(booking.id),
           kind: 'settle',
-          label: labelOf(collection, booking),
-          member: idOf(customer),
+          label: getBookingLabel(collection, booking),
+          member: getId(customer),
           owing: payment.amount,
           target: key,
           why: 'amount',
@@ -208,14 +214,14 @@ const bookingTarget = ({
       return candidates
     }
 
-    const theirs = await find(
+    const theirs = await getBookingsForPayment(
       payload,
       req,
       collection,
       [{ customer: { equals: member } }],
       payment,
     )
-    const { from, until } = attachWindow(payment.receivedAt)
+    const { from, until } = getAttachWindow(payment.receivedAt)
     for (const booking of theirs) {
       for (const entry of booking.payment?.entries ?? []) {
         if (
@@ -235,7 +241,7 @@ const bookingTarget = ({
           doc: String(booking.id),
           entry: entry.id,
           kind: 'attach',
-          label: `${labelOf(collection, booking)}: ${formatAmount(entry.amount, booking.payment?.currency ?? payment.currency, formattingLocale('en', siteCountryOf(payload)))} entered ${day(entry.receivedAt)}`,
+          label: `${getBookingLabel(collection, booking)}: ${formatAmount(entry.amount, booking.payment?.currency ?? payment.currency, getFormattingLocale('en', getSiteCountry(payload)))} entered ${day(entry.receivedAt)}`,
           member,
           target: key,
           why: 'member',
@@ -250,7 +256,7 @@ const bookingTarget = ({
         amount: Math.min(owing, payment.amount),
         doc: String(booking.id),
         kind: 'settle',
-        label: labelOf(collection, booking),
+        label: getBookingLabel(collection, booking),
         member,
         owing,
         target: key,
@@ -279,9 +285,9 @@ const bookingTarget = ({
       overrideAccess: true,
       req,
     })) as Booking
-    if (!inCurrencyOf(booking, payment, payload)) {
+    if (!convertToCurrency(booking, payment, payload)) {
       throw new APIError(
-        `This payment is in ${payment.currency.toUpperCase()}; the booking is in ${currencyOf(booking.payment, payload).toUpperCase()}.`,
+        `This payment is in ${payment.currency.toUpperCase()}; the booking is in ${getCurrency(booking.payment, payload).toUpperCase()}.`,
         400,
       )
     }
@@ -300,11 +306,11 @@ const bookingTarget = ({
         await payload.update({
           collection,
           id: booking.id,
-          context: skippingHooksOf(collection),
+          context: buildSkipHooksContext(collection),
           data: {
             payment: {
               // An array field is replaced whole, so every entry goes back.
-              entries: bareEntries(entries).map((candidate) =>
+              entries: normalizePaymentEntries(entries).map((candidate) =>
                 candidate.id === entry.id
                   ? { ...candidate, reference: payment.reference }
                   : candidate,
@@ -336,7 +342,7 @@ const bookingTarget = ({
       throw new APIError(
         owing <= 0
           ? 'Nothing is owing on this booking.'
-          : `Only ${formatAmount(owing, booking.payment?.currency ?? payment.currency, formattingLocale('en', siteCountryOf(payload)))} is owing on this booking; put the rest elsewhere.`,
+          : `Only ${formatAmount(owing, booking.payment?.currency ?? payment.currency, getFormattingLocale('en', getSiteCountry(payload)))} is owing on this booking; put the rest elsewhere.`,
         400,
       )
     }
@@ -345,7 +351,7 @@ const bookingTarget = ({
       id: booking.id,
       data: {
         payment: {
-          entries: withPaymentEntry(booking.payment as never, {
+          entries: addPaymentEntry(booking.payment as never, {
             amount: part.amount,
             // Who confirmed it; the money came through the payment's source,
             // or to a person receiving what the member reported.
@@ -353,7 +359,7 @@ const bookingTarget = ({
             method: payment.method,
             receivedAt: payment.receivedAt,
             reference: payment.reference ?? null,
-            source: entrySourceOf(payment),
+            source: getEntrySource(payment),
           }),
         },
       } as never,
@@ -406,7 +412,7 @@ const bookingTarget = ({
       data: {
         payment: {
           // An array field is replaced whole, so every other entry goes back.
-          entries: bareEntries(entries).filter(
+          entries: normalizePaymentEntries(entries).filter(
             (entry) => entry.id !== part.entry,
           ),
         },

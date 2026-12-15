@@ -8,7 +8,7 @@ import {
 import type { FieldHook, TextField } from 'payload'
 import { text } from 'payload/shared'
 
-import { tr } from './translations/labels'
+import { translateLabel } from './translations/labels'
 
 /**
  * What the number field refuses a number with, in English: a page asks in
@@ -79,7 +79,7 @@ export const phoneNumberField = ({
 }: NumberOptions): TextField => ({
   name,
   type: 'text',
-  label: tr('payload-fields:phoneNumber'),
+  label: translateLabel('payload-fields:phoneNumber'),
   required,
   ...(unique ? { index: true, unique: true } : {}),
   // Payload's own check for an empty value, which a custom `validate` replaces.
@@ -106,7 +106,7 @@ export const phoneNumberField = ({
  * values, so each part parses the number on its own and an extension typed in
  * it is still there.
  */
-const fromNumber =
+const setPartFromNumber =
   (
     defaultCountry: () => string,
     part: (phone: PhoneNumber | undefined, value: unknown) => unknown,
@@ -137,27 +137,30 @@ export const phoneFields = ({
   {
     name: 'country',
     type: 'text',
-    label: tr('payload-fields:phoneCountry'),
+    label: translateLabel('payload-fields:phoneCountry'),
     admin: {
-      description: tr('payload-fields:phoneCountryDescription'),
+      description: translateLabel('payload-fields:phoneCountryDescription'),
       readOnly: true,
       width: '10%',
     },
     hooks: {
       beforeChange: [
-        fromNumber(options.defaultCountry, (phone) => phone?.country ?? null),
+        setPartFromNumber(
+          options.defaultCountry,
+          (phone) => phone?.country ?? null,
+        ),
       ],
     },
   },
   {
     name: 'ext',
     type: 'text',
-    label: tr('payload-fields:phoneExt'),
+    label: translateLabel('payload-fields:phoneExt'),
     maxLength: 10,
     admin: { width: '10%' },
     hooks: {
       beforeChange: [
-        fromNumber(
+        setPartFromNumber(
           options.defaultCountry,
           (phone, value) => phone?.ext ?? value,
         ),
@@ -170,7 +173,7 @@ export const phoneFields = ({
     admin: { hidden: true },
     hooks: {
       beforeChange: [
-        fromNumber(
+        setPartFromNumber(
           options.defaultCountry,
           (phone) => phone?.nationalNumber ?? null,
         ),

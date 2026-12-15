@@ -1,6 +1,6 @@
 import { definePlugin, type Config } from 'payload'
 
-import { contentSlugsFor } from '@pravahaone/payload-content/lib'
+import { requireContentSlugMap } from '@pravahaone/payload-content/lib'
 import { generatePreviewPath } from '@pravahaone/payload-content/preview'
 import {
   addListableFilters,
@@ -10,26 +10,27 @@ import {
 } from '@pravahaone/payload-content/registries'
 import { payloadFields } from '@pravahaone/payload-fields'
 import { SHORTEST_ENCRYPTION_KEY } from '@pravahaone/payload-fields/encrypted'
+import { getSiteCountry } from '@pravahaone/shared'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
-  requirePermissions,
-  staffOnlyAuthorship,
+  assertPermissionsGiven,
+  restrictAuthorshipToStaff,
   warnWithoutTransactions,
-  withOverride,
+  applyCollectionOverride,
 } from '@pravahaone/shared/payload'
 
 import { locationHeaderBlock } from './blocks/location-header'
-import { activities } from './collections/activities'
-import { locationFormRecipients } from './collections/form-routes'
+import { addLocationToFormRoutes } from './collections/add-location-to-form-routes'
+import { createActivitiesCollection } from './collections/create-activities-collection'
+import { createLegalEntitiesCollection } from './collections/create-legal-entities-collection'
+import { createLocationsCollection } from './collections/create-locations-collection'
 import {
-  landingSlugIsTheLocations,
-  slugKeepsTheLandingPage,
+  assertLandingSlugMatchesLocation,
+  assertCanChangeLocationSlug,
 } from './collections/landing-slug'
-import { legalEntities } from './collections/legal-entities'
-import { locations } from './collections/locations'
 import { LOCATION_FILTER, locationField } from './fields/location-field'
-import { locationSitePath } from './lib/routes'
+import { buildLocationSitePath } from './lib/routes'
 import {
   locationOptionsStore,
   resolveLocationOptions,
@@ -80,34 +81,35 @@ export const locationPlugin = definePlugin<LocationOptions>({
   slug: LOCATION_PLUGIN_SLUG,
   order: PLUGIN_ORDER.onContent,
   plugin: async ({ config: payloadConfig, options, plugins }) => {
-    requirePermissions('location', LOCATION_PERMISSIONS, options.access)
+    assertPermissionsGiven('location', LOCATION_PERMISSIONS, options.access)
     const resolved = resolveLocationOptions(
       options,
-      contentSlugsFor(payloadConfig, plugins, 'locationPlugin'),
+      requireContentSlugMap(payloadConfig, plugins, 'locationPlugin'),
+      getSiteCountry({ config: payloadConfig }),
     )
-    const { forms, pages } = resolved.slugs
+    const { forms, pages } = resolved.slugMap
     locationOptionsStore.remember(payloadConfig, resolved)
 
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      staffOnlyAuthorship(
-        await withOverride(
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'location',
-          locations(resolved, payloadConfig),
+          createLocationsCollection(resolved, payloadConfig),
           resolved.overrides.locations,
         ),
       ),
-      staffOnlyAuthorship(
-        await withOverride(
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'location',
-          legalEntities(resolved),
+          createLegalEntitiesCollection(resolved),
           resolved.overrides.legalEntities,
         ),
       ),
-      staffOnlyAuthorship(
-        await withOverride(
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'location',
-          activities(resolved, payloadConfig),
+          createActivitiesCollection(resolved, payloadConfig),
           resolved.overrides.activities,
         ),
       ),
@@ -132,7 +134,7 @@ export const locationPlugin = definePlugin<LocationOptions>({
         ? { ...collection, fields: [...collection.fields, locationField()] }
         : collection,
     )
-    locationFormRecipients(payloadConfig, forms)
+    addLocationToFormRoutes(payloadConfig, forms)
     registerWithContent(payloadConfig, resolved)
 
     // A disabled plugin still adds its collections and fields, so the
@@ -172,12 +174,13 @@ export const locationPlugin = definePlugin<LocationOptions>({
               ...collection.admin,
               livePreview: {
                 url: ({ data, locale, req }) =>
-                  previewOf({ data, locale: locale.code, req }),
+                  buildPreview({ data, locale: locale.code, req }),
                 ...collection.admin?.livePreview,
               },
               preview:
                 collection.admin?.preview ??
-                ((data, { locale, req }) => previewOf({ data, locale, req })),
+                ((data, { locale, req }) =>
+                  buildPreview({ data, locale, req })),
             },
           }
         : landing && collection.slug === pages
@@ -187,7 +190,7 @@ export const locationPlugin = definePlugin<LocationOptions>({
                 ...collection.hooks,
                 beforeValidate: [
                   ...(collection.hooks?.beforeValidate ?? []),
-                  landingSlugIsTheLocations,
+                  assertLandingSlugMatchesLocation,
                 ],
               },
             }
@@ -198,7 +201,7 @@ export const locationPlugin = definePlugin<LocationOptions>({
                   ...collection.hooks,
                   beforeChange: [
                     ...(collection.hooks?.beforeChange ?? []),
-                    slugKeepsTheLandingPage(pages),
+                    assertCanChangeLocationSlug(pages),
                   ],
                 },
               }
@@ -208,15 +211,17 @@ export const locationPlugin = definePlugin<LocationOptions>({
   },
 })
 
-/** What the plugin writes to the content module's registries, which content completes where it is installed. */
+/**
+ * Adds the plugin's entries to the content plugin's registries, which that
+ * plugin completes where it is installed.
+ */
 const registerWithContent = (
   payloadConfig: Config,
-  { collections, pages, slugs }: ResolvedLocationOptions,
+  { collections, pages, slugMap: slugs }: ResolvedLocationOptions,
 ) => {
-  // The header block goes into the page builder's set, which exists only
-  // where the content module is installed; a set nothing reads stops the
-  // boot, and a site without pages has no use
-  // for the block.
+  // The header block goes into the page builder's `page` set, which exists
+  // only where the content plugin is installed: a set nothing reads stops
+  // start-up, and an app without pages has no use for the block.
   if (payloadConfig.collections?.some(({ slug }) => slug === slugs.pages)) {
     registerBlocks(payloadConfig, 'location', [
       { block: locationHeaderBlock, sets: ['page'] },
@@ -230,13 +235,13 @@ const registerWithContent = (
   }
   // What recurs at each location, for a location's page to list.
   registerListable(payloadConfig, LOCATION_LISTABLE)
-  // The landing page is the module's in `module` mode, so the site's search,
-  // sitemap and cards cover it; in `tree` mode it is a page and found as one.
+  // When `pages` is `'module'` the plugin renders the landing page, so the
+  // app's search and sitemap cover it; otherwise it is a page.
   if (pages === 'module') registerSearchable(payloadConfig, LOCATION_SEARCHABLE)
 }
 
 /** Returns the preview URL of a location: its landing page, by its slug. */
-const previewOf = ({
+const buildPreview = ({
   data,
   locale,
   req,
@@ -248,6 +253,6 @@ const previewOf = ({
   generatePreviewPath({
     collection: LOCATIONS_SLUG,
     locale,
-    path: locationSitePath(typeof data.slug === 'string' ? data.slug : ''),
+    path: buildLocationSitePath(typeof data.slug === 'string' ? data.slug : ''),
     req,
   })

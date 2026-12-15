@@ -2,7 +2,7 @@ import type { Payload } from 'payload'
 
 import { NO_ADDRESS } from '../hooks/hosted-guest'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
-import { skippingHooksOf } from './skip-hooks'
+import { buildSkipHooksContext } from './skip-hooks'
 
 const HOSTED = [RESERVATIONS_SLUG, REGISTRATIONS_SLUG] as const
 
@@ -40,7 +40,7 @@ export const clearHostedGuestContact = async ({
               { 'guest.email': { exists: true } },
               { 'guest.phone': { exists: true } },
               { 'guest.address.streetAddress': { exists: true } },
-              { 'guest.address.city': { exists: true } },
+              { 'guest.address.locality': { exists: true } },
               { 'guest.address.postalCode': { exists: true } },
             ],
           },
@@ -52,7 +52,10 @@ export const clearHostedGuestContact = async ({
         await payload.update({
           collection,
           id: booking.id,
-          context: { skipLinkedStay: true, ...skippingHooksOf(collection) },
+          context: {
+            skipLinkedStay: true,
+            ...buildSkipHooksContext(collection),
+          },
           // A booking an account claimed drops its guest entirely.
           data: (booking as { customer?: unknown }).customer
             ? {}

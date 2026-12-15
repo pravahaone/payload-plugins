@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   chargeableAmount,
-  currencyOptions,
-  wholeAmount,
+  getCurrencyOptions,
+  validateWholeAmount,
 } from '../src/fields/money'
 
 const args = {
@@ -20,9 +20,9 @@ const beside = (currency: string) =>
 
 describe('an amount field', () => {
   it('takes a whole number of the smallest unit, and refuses a fraction', () => {
-    expect(wholeAmount(2500, args)).toBe(true)
-    expect(wholeAmount(null, args)).toBe(true)
-    expect(wholeAmount(25.5, args)).toBe('payment:wholeAmount')
+    expect(validateWholeAmount(2500, args)).toBe(true)
+    expect(validateWholeAmount(null, args)).toBe(true)
+    expect(validateWholeAmount(25.5, args)).toBe('payment:wholeAmount')
   })
 })
 
@@ -48,7 +48,7 @@ describe('an amount Stripe charges', () => {
 
 describe('a currency select', () => {
   it('offers lower-case ISO 4217 codes, labeled by the code', () => {
-    expect(currencyOptions()).toContainEqual({ label: 'USD', value: 'usd' })
-    expect(currencyOptions()).toContainEqual({ label: 'JPY', value: 'jpy' })
+    expect(getCurrencyOptions()).toContainEqual({ label: 'USD', value: 'usd' })
+    expect(getCurrencyOptions()).toContainEqual({ label: 'JPY', value: 'jpy' })
   })
 })

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { contentOptions, type SiteIdentity } from '../../src/options'
+import { getContentOptions, type SiteIdentity } from '../../src/options'
 import { createGenerateMeta } from '../../src/server/generate-meta'
 
 /**
@@ -17,18 +17,18 @@ vi.mock('next-intl/server', () => ({
 }))
 
 let payload: Payload
-let identity: ReturnType<typeof contentOptions>['site']['identity']
+let identity: ReturnType<typeof getContentOptions>['site']['identity']
 let siteImage: SiteIdentity['image']
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  const site = contentOptions(payload).site
+  const site = getContentOptions(payload).site
   identity = site.identity
   site.identity = async () => ({ image: siteImage, name: 'Example' })
 })
 
 afterAll(async () => {
-  contentOptions(payload).site.identity = identity
+  getContentOptions(payload).site.identity = identity
   await payload.db.destroy?.()
 })
 

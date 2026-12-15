@@ -1,16 +1,16 @@
 import { APIError, type Endpoint } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
   readJsonBody,
-  refuse,
+  createRefusalError,
   requireUser,
-  defaultLocaleOf,
+  getDefaultLocale,
   isSiteLocale,
 } from '@pravahaone/shared/payload'
 
-import { manageBookings } from '../access/predicates'
-import { reservationOptions } from '../options'
+import { canManageBookings } from '../access/predicates'
+import { getReservationOptions } from '../options'
 import { createBookingCheckout } from '../server/checkout'
 import { valueOfStay } from '../server/stay-value'
 import { verifyRegistrationLinkKey } from '../server/ticket-code'
@@ -38,7 +38,7 @@ const checkoutEndpoint = (
     }>(req)
     const locale = isSiteLocale(req.payload, body?.locale)
       ? body.locale
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
     // Signed out and with no ticket's key, nothing is read.
     if (typeof body?.key !== 'string') {
       requireUser(req, 'reservation.refusals.signInRequired')
@@ -53,12 +53,12 @@ const checkoutEndpoint = (
       })
       .catch(() => null)) as null | Reservation | Registration
     if (!booking)
-      throw refuse(
+      throw createRefusalError(
         404,
         'reservation.refusals.bookingNotFound',
         'Booking not found.',
       )
-    const ownerId = idOf(booking.customer)
+    const ownerId = getId(booking.customer)
     // The ticket's link key proves its email was received, so it opens a
     // visitor's registration for payment, also after an account claimed it.
     const ownedByCaller =
@@ -75,22 +75,26 @@ const checkoutEndpoint = (
       // server-string: a record staff must repair; the page shows its own text
       throw new APIError('This booking has no owner.', 400)
     }
-    if (user && String(ownerId) !== String(user.id) && !manageBookings(req)) {
-      throw refuse(
+    if (
+      user &&
+      String(ownerId) !== String(user.id) &&
+      !canManageBookings(req)
+    ) {
+      throw createRefusalError(
         403,
         'reservation.refusals.notYourBooking',
         'Not your booking.',
       )
     }
     if (collection === RESERVATIONS_SLUG && booking.status !== 'confirmed') {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.stayPaidOnceConfirmed',
         'A stay is paid once a coordinator has confirmed it.',
       )
     }
     if (collection === REGISTRATIONS_SLUG && booking.status !== 'confirmed') {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.registrationPaidOnceConfirmed',
         'A registration is paid once it is confirmed.',
@@ -104,7 +108,7 @@ const checkoutEndpoint = (
         : String(ownerId) === String(user?.id)
           ? user
           : await req.payload.findByID({
-              collection: reservationOptions(req.payload).slugs.users,
+              collection: getReservationOptions(req.payload).slugMap.users,
               id: ownerId,
               depth: 0,
               overrideAccess: true,
@@ -112,7 +116,7 @@ const checkoutEndpoint = (
     ) as null | User
     let title = 'Stay'
     if (collection === REGISTRATIONS_SLUG && 'event' in booking) {
-      const eventId = idOf(booking.event)
+      const eventId = getId(booking.event)
       const event = await req.payload
         .findByID({
           collection: EVENTS_SLUG,
@@ -127,7 +131,7 @@ const checkoutEndpoint = (
     const url = await createBookingCheckout({
       booking,
       collection,
-      giftForValue:
+      givenWithValue:
         collection === RESERVATIONS_SLUG
           ? await valueOfStay(req, booking as Reservation)
           : null,

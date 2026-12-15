@@ -7,13 +7,13 @@ export default {
   overrides: [
     ...(config.overrides ?? []),
     {
-      // `safeEqual`, the one caller of `timingSafeEqual`.
+      // `isSecretEqual`, the one caller of `timingSafeEqual`.
       files: ['src/payload/tokens.ts'],
       rules: { 'no-restricted-imports': 'off' },
     },
     {
-      // `browserZone`, the one reader of the browser's zone.
-      files: ['src/browser-zone.ts'],
+      // `getBrowserZone`, the one reader of the browser's zone.
+      files: ['src/get-browser-zone.ts'],
       rules: { 'pravaha/zone-reads': 'off' },
     },
   ],

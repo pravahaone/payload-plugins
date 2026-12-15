@@ -102,7 +102,7 @@ value until an editor types one. This is from the plugin's tests:
 }
 ```
 
-`deriveSchema(fields, config)` shows which fields the job would translate.
+`buildTranslationSchema(fields, config)` shows which fields the job would translate.
 
 ## Drafts
 

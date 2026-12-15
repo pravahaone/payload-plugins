@@ -21,7 +21,7 @@ type Asked = {
  * `updatedAt` a request is not checked. A `beforeOperation` hook, because
  * only it is told whether access is overridden.
  */
-export const refuseStaleSaves =
+export const assertNoStaleSave =
   (message: (req: PayloadRequest) => string): CollectionBeforeOperationHook =>
   async (asked) => {
     // Payload's type marks one operation of its union deprecated.

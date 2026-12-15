@@ -5,12 +5,12 @@ import { getPayload, type Payload } from 'payload'
 import { recorded } from '../../dev/adapters'
 import config from '../../dev/payload.config'
 import {
-  batchMaxOf,
+  getBatchMax,
   deliverBatch,
   sendSms,
-  smsConfigured,
+  isSmsConfigured,
 } from '../../src/delivery'
-import { messagingOptions } from '../../src/options'
+import { getMessagingOptions } from '../../src/options'
 
 /**
  * The plugin with every delivery it offers, in a site that is not Pravaha:
@@ -31,13 +31,13 @@ afterAll(async () => {
 
 describe('messagingPlugin() with a bulk mailer and a gateway', () => {
   it('holds the options it was given', () => {
-    const options = messagingOptions(payload)
+    const options = getMessagingOptions(payload)
     expect(options.mail.bulk?.name).toBe('recording')
   })
 
   it('routes a mailing through the bulk mailer, the reserved domains kept back and counted', async () => {
     recorded.batches.length = 0
-    expect(batchMaxOf(payload)).toBe(3)
+    expect(getBatchMax(payload)).toBe(3)
     const message = (to: string) => ({
       html: '<p>hi</p>',
       subject: 'Issue',
@@ -60,7 +60,7 @@ describe('messagingPlugin() with a bulk mailer and a gateway', () => {
   })
 
   it('sends a text message through the SMS plugin the app installed, which fills the sender', async () => {
-    expect(smsConfigured(payload)).toBe(true)
+    expect(isSmsConfigured(payload)).toBe(true)
     recorded.sms.length = 0
     await sendSms(payload, { body: 'Your code is 123456', to: '+15551234567' })
     expect(recorded.sms).toHaveLength(1)

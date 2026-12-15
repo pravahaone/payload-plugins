@@ -1,19 +1,21 @@
 import type { BasePayload, CollectionSlug } from 'payload'
 
-import { contentSlugsOf } from '../../options'
+import { getContentSlugMap } from '../../options'
 import type { ContentTranslationKeys } from '../../translations'
 
 /**
- * A kind of post: what sort of writing it is, which sets the
- * section of the site it is listed in and the segment its address carries.
- * One per post, asked first; the plugin ships three.
+ * A kind of post: what sort of writing it is, which sets the section of
+ * the website it is listed in and the segment of its path. One per post.
  */
 export type PostKind = {
   /** One line the panel shows an author: what it is and where it appears. */
   description: ContentTranslationKeys | (string & {})
-  /** The panel's label: a key in the `content` namespace, or a plain string for a site's own kind. */
+  /**
+   * The panel's label: a key in the `content` namespace, or a plain string
+   * for the app's own kind.
+   */
   label: ContentTranslationKeys | (string & {})
-  /** The site segment a post of this kind lives under: `articles` → `/articles/<slug>`. */
+  /** The path segment of its posts: `articles` → `/articles/<slug>`. */
   segment: string
   /** What is stored; letters, digits and hyphens. */
   value: string
@@ -44,17 +46,17 @@ export const POST_KINDS: readonly PostKind[] = [
   label: ContentTranslationKeys
 })[]
 
-/** The kind a stored value names, or undefined for one no longer offered. */
-export const postKindOf = (
+/** Returns the kind a stored value names, or undefined if no longer offered. */
+export const findPostKind = (
   kinds: readonly PostKind[],
   value: null | string | undefined,
 ): PostKind | undefined => kinds.find((kind) => kind.value === value)
 
-/** The address a post is stored at: its kind's segment and its slug, without a leading slash. */
-export const postStoredPath = (kind: PostKind, slug: string): string =>
+/** Returns a post's stored path, `<segment>/<slug>`, with no leading slash. */
+export const getPostStoredPath = (kind: PostKind, slug: string): string =>
   `${kind.segment}/${slug}`
 
-/** The kinds a running Payload's posts collection was built with; the plugin's where it says nothing. */
-export const postKindsOf = (payload: BasePayload): readonly PostKind[] =>
-  (payload.collections[contentSlugsOf(payload).posts as CollectionSlug]?.config
-    .custom?.kinds as readonly PostKind[] | undefined) ?? POST_KINDS
+/** Returns the posts collection's kinds; `POST_KINDS` where it has none. */
+export const getPostKinds = (payload: BasePayload): readonly PostKind[] =>
+  (payload.collections[getContentSlugMap(payload).posts as CollectionSlug]
+    ?.config.custom?.kinds as readonly PostKind[] | undefined) ?? POST_KINDS

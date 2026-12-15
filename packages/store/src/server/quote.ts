@@ -1,13 +1,13 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { chargeStepOf } from '@pravahaone/payload-payment/lib'
-import { idOf, labelIn, siteZoneOf } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
-import { dayInZone } from '@pravahaone/shared/zones'
+import { getChargeStep } from '@pravahaone/payload-payment/lib'
+import { getId, getLocalizedLabel, getSiteTimezone } from '@pravahaone/shared'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
+import { getDayInZone } from '@pravahaone/shared/zones'
 
-import { priceOf } from '../lib/price'
+import { getPrice } from '../lib/price'
 import {
-  quote,
+  priceCart,
   type Coupon,
   type CouponRefusal,
   type Fulfillment,
@@ -15,7 +15,7 @@ import {
   type QuoteItem,
   type StoreRules,
 } from '../lib/pricing'
-import { storeOptions, type ResolvedStoreOptions } from '../options'
+import { getStoreOptions, type ResolvedStoreOptions } from '../options'
 import { CARTS_SLUG, COUPONS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import type { Cart, Coupon as CouponDocument } from '../types'
 
@@ -24,7 +24,7 @@ import type { Cart, Coupon as CouponDocument } from '../types'
  * plugin's options, with a shipping rate's label in `locale`, else in the
  * app's default locale.
  */
-const storeRulesOf = (
+const resolveStoreRules = (
   options: Pick<
     ResolvedStoreOptions,
     'pricesIncludeTax' | 'shippingRates' | 'taxRates' | 'volumeTiers'
@@ -34,7 +34,7 @@ const storeRulesOf = (
 ): StoreRules => ({
   volumeTiers: options.volumeTiers.map((tier) => ({ ...tier })),
   shippingRates: options.shippingRates.map((rate) => ({
-    label: labelIn(rate.label, locale, defaultLocale),
+    label: getLocalizedLabel(rate.label, locale, defaultLocale),
     countries: rate.countries ?? [],
     bands: rate.bands.map((band) => ({ ...band })),
     freeAbove: rate.freeAbove,
@@ -44,33 +44,33 @@ const storeRulesOf = (
 })
 
 /**
- * The store's rules from the plugin's options, a shipping rate's label in
- * the language asked for, else the request's, else the site's default.
+ * Returns the store's rules from the plugin's options, with a shipping rate's
+ * label in the language asked for, else the request's, else the app's
+ * default.
  */
-export const readStoreRules = (
+export const getStoreRules = (
   payload: Payload,
   req?: PayloadRequest,
   locale?: null | string,
 ): StoreRules =>
-  storeRulesOf(
-    storeOptions(payload),
+  resolveStoreRules(
+    getStoreOptions(payload),
     locale ?? req?.locale,
-    defaultLocaleOf(payload),
+    getDefaultLocale(payload),
   )
 
 const published = (doc: null | { _status?: null | string }) =>
   doc?._status === 'published'
 
 /**
- * The items of a cart as the pricing reads them: each line's unit price
- * in the store's currency and its weight, a variant's own when it has
- * one. The cart is read at depth one, so a line's product and variant
- * are documents. A line the site does not sell now, a product or variant
- * not published, has no price, so it cannot be paid for; nor has a
- * variant of another product, or a product sold by variant named without
- * one.
+ * Returns the items of a cart as pricing reads them: each line's unit price
+ * in the store's currency and its weight, a variant's own when it has one.
+ * The cart is read at depth one, so a line's product and variant are
+ * documents. A product or variant not published has no price, so it cannot
+ * be paid for; nor has a variant of another product, or a product sold by
+ * variant named without one.
  */
-const quoteItemsOf = (cart: Cart, currencyCode: string): QuoteItem[] =>
+const buildQuoteItems = (cart: Cart, currencyCode: string): QuoteItem[] =>
   (cart.items ?? []).map((item) => {
     const product = typeof item.product === 'object' ? item.product : null
     const variant = typeof item.variant === 'object' ? item.variant : null
@@ -78,7 +78,7 @@ const quoteItemsOf = (cart: Cart, currencyCode: string): QuoteItem[] =>
       published(product) &&
       (variant
         ? published(variant) &&
-          String(idOf(variant.product)) === String(product?.id)
+          String(getId(variant.product)) === String(product?.id)
         : !product?.enableVariants)
     return {
       quantity: item.quantity,
@@ -87,22 +87,22 @@ const quoteItemsOf = (cart: Cart, currencyCode: string): QuoteItem[] =>
       unitPrice: !sold
         ? undefined
         : variant
-          ? priceOf(variant, currencyCode)
-          : priceOf(product, currencyCode),
+          ? getPrice(variant, currencyCode)
+          : getPrice(product, currencyCode),
       weight: variant?.weight ?? product?.weight ?? 0,
     }
   })
 
-/** How long a checkout holds a use of a coupon with a limit, from its last change. */
+/** How long a checkout holds a limited coupon's use after its last change. */
 export const COUPON_HOLD_MS = 60 * 60 * 1000
 
 /**
- * The uses of a limited coupon held by checkouts still open: a pending
- * transaction carrying it, with no order yet, changed within `COUPON_HOLD_MS`, besides
- * `exceptCart`'s own. A checkout left longer gives its use back; one paid
- * after still counts when its order is recorded.
+ * Returns the uses of a limited coupon held by checkouts still open: pending
+ * transactions carrying it, with no order yet, changed within
+ * `COUPON_HOLD_MS`, other than `exceptCart`'s. A checkout left longer gives
+ * its use back; one paid after still counts when its order is recorded.
  */
-export const heldUses = async ({
+export const countHeldCouponUses = async ({
   couponId,
   exceptCart,
   payload,
@@ -141,7 +141,7 @@ export const heldUses = async ({
  * days, from the start of the first to the end of the last in `timeZone`,
  * the app's: Payload keeps a picked day at 12:00 UTC.
  */
-export const couponRefusal = (
+export const getCouponRefusal = (
   coupon: CouponDocument,
   customerId: null | string,
   now = new Date(),
@@ -149,10 +149,10 @@ export const couponRefusal = (
   timeZone = 'UTC',
 ): CouponRefusal | undefined => {
   if (!coupon.active) return 'inactive'
-  const today = dayInZone(now, timeZone)
-  if (coupon.validFrom && dayInZone(coupon.validFrom, 'UTC') > today)
+  const today = getDayInZone(now, timeZone)
+  if (coupon.validFrom && getDayInZone(coupon.validFrom, 'UTC') > today)
     return 'not-yet-valid'
-  if (coupon.validUntil && dayInZone(coupon.validUntil, 'UTC') < today)
+  if (coupon.validUntil && getDayInZone(coupon.validUntil, 'UTC') < today)
     return 'expired'
   if (
     typeof coupon.maxRedemptions === 'number' &&
@@ -160,7 +160,7 @@ export const couponRefusal = (
   ) {
     return 'used-up'
   }
-  const owner = idOf(coupon.customer)
+  const owner = getId(coupon.customer)
   if (owner && String(owner) !== customerId) return 'someone-elses'
   return undefined
 }
@@ -206,12 +206,12 @@ export const resolveCoupon = async ({
       overrideAccess: true,
     })) as CouponDocument | null
     if (!coupon) return { refusal: 'unknown' }
-    const refusal = couponRefusal(
+    const refusal = getCouponRefusal(
       coupon,
       customerId,
       new Date(),
       await heldBesides(coupon, cartId, payload, req),
-      siteZoneOf(payload),
+      getSiteTimezone(payload),
     )
     return refusal ? { refusal } : { coupon }
   }
@@ -235,7 +235,13 @@ export const resolveCoupon = async ({
   for (const coupon of own.docs as CouponDocument[]) {
     const held = await heldBesides(coupon, cartId, payload, req)
     if (
-      !couponRefusal(coupon, customerId, new Date(), held, siteZoneOf(payload))
+      !getCouponRefusal(
+        coupon,
+        customerId,
+        new Date(),
+        held,
+        getSiteTimezone(payload),
+      )
     ) {
       return { coupon }
     }
@@ -251,7 +257,12 @@ const heldBesides = (
   req: PayloadRequest | undefined,
 ): Promise<number> =>
   typeof coupon.maxRedemptions === 'number'
-    ? heldUses({ couponId: coupon.id, exceptCart: cartId, payload, req })
+    ? countHeldCouponUses({
+        couponId: coupon.id,
+        exceptCart: cartId,
+        payload,
+        req,
+      })
     : Promise.resolve(0)
 
 export type CartQuote = {
@@ -298,7 +309,7 @@ export const quoteCart = async ({
     req,
     overrideAccess: true,
   })) as Cart
-  const rules = readStoreRules(payload, req, locale)
+  const rules = getStoreRules(payload, req, locale)
   const resolved = await resolveCoupon({
     cartId,
     code: couponCode,
@@ -306,11 +317,11 @@ export const quoteCart = async ({
     payload,
     req,
   })
-  const result = quote({
-    chargeStep: chargeStepOf(currencyCode),
+  const result = priceCart({
+    chargeStep: getChargeStep(currencyCode),
     coupon: resolved.coupon ? asCoupon(resolved.coupon) : null,
     fulfillment,
-    items: quoteItemsOf(cart, currencyCode),
+    items: buildQuoteItems(cart, currencyCode),
     rules,
   })
   return {

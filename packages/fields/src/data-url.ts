@@ -8,8 +8,8 @@ import { text } from 'payload/shared'
 
 import {
   DATA_URL_TYPES,
-  imageTypeOf,
-  typeNamesOf,
+  detectImageType,
+  formatTypeNames,
   type DataURLType,
 } from './data-url-bytes'
 
@@ -70,7 +70,7 @@ const check = (
     return { refusal: 'dataURLTooLarge' }
   const bytes = Buffer.from(base64, 'base64')
   if (bytes.toString('base64') !== base64) return { refusal: 'dataURLInvalid' }
-  const mimeType = imageTypeOf(bytes)
+  const mimeType = detectImageType(bytes)
   if (!mimeTypes.includes(declared) || mimeType !== declared)
     return { refusal: 'dataURLTypeRefused' }
   return { bytes, mimeType }
@@ -80,7 +80,7 @@ const check = (
  * Returns a stored data URL's file, for a server reading it; undefined for
  * anything that is not a data URL of a type the field recognizes.
  */
-export const bytesOf = (
+export const decodeDataURL = (
   value: unknown,
 ): undefined | { bytes: Buffer; mimeType: DataURLType } => {
   const checked = check(value, DATA_URL_TYPES, Number.POSITIVE_INFINITY)
@@ -119,9 +119,9 @@ export const dataURLField = ({
   const worded = (refusal: Refusal, req: Pick<PayloadRequest, 't'>) =>
     req.t(`payload-fields:${refusal}` as never, {
       size: Math.floor(maxBytes / 1024),
-      types: typeNamesOf(mimeTypes),
+      types: formatTypeNames(mimeTypes),
     })
-  const refusedWith = (
+  const createFieldError = (
     refusal: Refusal,
     { collection, path, req }: Parameters<FieldHook>[0],
   ) =>
@@ -130,18 +130,18 @@ export const dataURLField = ({
       errors: [{ message: worded(refusal, req), path: path.join('.') }],
       req,
     })
-  const store: FieldHook = async (args) => {
+  const normalizeDataURL: FieldHook = async (args) => {
     const { previousValue, value } = args
     if (value === null || value === undefined || value === '') return null
     // A file already stored was checked and normalized when it was saved.
     if (value === previousValue) return value
     const checked = check(value, mimeTypes, maxBytes)
-    if ('refusal' in checked) throw refusedWith(checked.refusal, args)
+    if ('refusal' in checked) throw createFieldError(checked.refusal, args)
     if (!normalize) return value
     const normalized = await normalize(checked.bytes, checked.mimeType)
     const result = encode(normalized.bytes, normalized.mimeType)
     const again = check(result, mimeTypes, maxBytes)
-    if ('refusal' in again) throw refusedWith(again.refusal, args)
+    if ('refusal' in again) throw createFieldError(again.refusal, args)
     return result
   }
   return {
@@ -165,6 +165,6 @@ export const dataURLField = ({
       const checked = check(value, mimeTypes, maxBytes)
       return 'refusal' in checked ? worded(checked.refusal, options.req) : true
     },
-    hooks: { beforeChange: [store] },
+    hooks: { beforeChange: [normalizeDataURL] },
   }
 }

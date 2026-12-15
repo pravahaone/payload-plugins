@@ -1,7 +1,7 @@
 export { profilePlugin, type ProfileOptions } from './plugin'
 export {
   memberPolicyDefaults,
-  profileOptions,
+  getProfileOptions,
   type Permission,
   type ProfileAccess,
   type ResolvedProfileOptions,
@@ -12,5 +12,5 @@ export type { RecordsByAddress } from './options'
 export type {
   PublishedTerms,
   TermsVersionSource,
-} from './auth/terms-acceptance'
+} from './auth/build-terms-acceptance'
 export type * from './types'

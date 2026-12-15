@@ -1,37 +1,37 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
   type SentMark,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import {
-  otherReceipterName,
-  receiptingEntityOf,
+  getOtherReceipterName,
+  getReceiptingEntity,
 } from '../collections/donation-receipt'
-import { giftZoneOf } from '../lib/gift-zone'
-import { isOrganizationsOwn } from '../lib/receipt'
-import { standingAmountOf } from '../lib/standing-amount'
-import { acknowledgmentOf, taxStatementOf } from '../server/places'
+import { getDonationTimezone } from '../lib/donation-zone'
+import { isReceiptedByOrganization } from '../lib/receipt'
+import { getNetAmount } from '../lib/standing-amount'
+import { getAcknowledgment, getTaxStatement } from '../server/locations'
 import { LOCATIONS_SLUG } from '../slugs'
 import type { Donation } from '../types'
-import { richMessage } from './messages'
+import { formatRichMessage } from './messages'
 import {
-  donationReceiptMessages,
+  getDonationReceiptMessages,
   type DonationReceiptMessages,
 } from './receipt-messages'
 
@@ -51,7 +51,7 @@ const DonationReceipt = ({
   taxStatement,
   words,
 }: {
-  /** Where the donor's account shows the gift; none for a guest's. */
+  /** Where the donor's account shows the donation; none for a guest's. */
   accountUrl?: string
   amountLabel: string
   /** The email context, with `site.locale` the receipt's language. */
@@ -61,7 +61,7 @@ const DonationReceipt = ({
   datedAtLabel: string
   donorName: string
   /**
-   * What the gift came with, when it was given beside another payment's
+   * What the donation came with, when it was made beside another payment's
    * price (a registration, a stay): that price is not part of it.
    */
   givenWith?: string
@@ -85,11 +85,11 @@ const DonationReceipt = ({
   /** The receipt's words, all in the language of `context.site.locale`. */
   words: DonationReceiptMessages
 }) => {
-  const { Facts, Heading, Layout, Link, Paragraph } = emailKit(context)
+  const { Facts, Heading, Layout, Link, Paragraph } = createEmailKit(context)
   const { locale } = context.site
   const facts = words.facts
   const record = (message: string) =>
-    richMessage(
+    formatRichMessage(
       locale,
       message,
       {},
@@ -104,7 +104,7 @@ const DonationReceipt = ({
         {formatMessage(locale, words.greeting, { name: donorName })}
       </Paragraph>
       <Paragraph>
-        {richMessage(
+        {formatRichMessage(
           locale,
           words.thanks,
           { date: datedAtLabel },
@@ -173,21 +173,18 @@ const DonationReceipt = ({
 }
 
 /**
- * Sends the thank-you for one donation, signed by the site: written whole
- * in the donor's language where the app gives a complete receipt in it,
- * else in English (`donationReceiptMessages`), its dates and amounts too,
- * as that language writes them in the site's country. The account link
- * follows the donor's language.
- * Sent when staff choose to, and at once for a gift whose money is proven
- * and whose donor asked for it (`sendReceiptNow`); never for a donation
- * staff enter, so a backfilled historical donation mails no one.
+ * Sends a donation's receipt email, signed with the app's name. It is written
+ * whole in the donor's language where the app gives a complete receipt in it,
+ * else in English (`getDonationReceiptMessages`), dates and amounts included.
+ * It is sent when staff choose to, and at once for a donation whose money is
+ * proven and whose donor asked for it (`sendReceiptNow`).
  */
 export const sendDonationReceiptEmail = async ({
   donation,
   donorEmail,
   donorMailLocale,
   donorName,
-  donorTimeZone,
+  donorTimezone,
   payload,
   req,
   sentMark,
@@ -206,52 +203,59 @@ export const sendDonationReceiptEmail = async ({
     | 'receiptedByName'
     | 'receiptingEntity'
     | 'refundedAmount'
-    | 'timeZone'
+    | 'timezone'
   >
   donorEmail: string
   donorMailLocale?: string | null
   donorName: string
-  /** The donor's zone as `readerZoneOf` reads it, a gift's date's where it names none; else the site's. */
-  donorTimeZone?: null | string
+  /**
+   * The donor's time zone, for a donation that names none; without it, the
+   * app's.
+   */
+  donorTimezone?: null | string
   payload: Payload
-  /** The write the receipt tells of: inside its transaction the receipt waits for its commit. */
+  /**
+   * The request of the write the receipt tells of: inside its transaction,
+   * the receipt waits for the commit.
+   */
   req?: PayloadRequest
   /** The checkbox set once the receipt is sent, not when it is queued. */
   sentMark?: SentMark
 }): Promise<void> => {
   const locale = isSiteLocale(payload, donorMailLocale)
     ? donorMailLocale
-    : defaultLocaleOf(payload)
-  const site = await siteEmailContext(payload, locale)
+    : getDefaultLocale(payload)
+  const site = await buildSiteEmailContext(payload, locale)
   // One language for every word, date and amount of it: the donor's where
   // the receipt is complete in it, else English.
-  const { locale: written, words } = donationReceiptMessages(
+  const { locale: written, words } = getDonationReceiptMessages(
     locale,
     site.messages,
   )
   const context = { ...site, site: { ...site.site, locale: written } }
-  // The entity's own sentences in that language, where the site has it.
+  // The entity's own sentences in that language, where the app has it.
   const readIn = isSiteLocale(payload, written) ? written : locale
-  const formatAs = formattingLocale(written, siteCountryOf(payload))
+  const formatAs = getFormattingLocale(written, getSiteCountry(payload))
   // What stands of it: a receipt sent again after a part was refunded.
   const amountLabel = formatAmount(
-    standingAmountOf(donation),
+    getNetAmount(donation),
     donation.currency,
     formatAs,
   )
   const coveredFeeLabel = donation.coveredFee
     ? formatAmount(donation.coveredFee, donation.currency, formatAs)
     : undefined
-  // The gift's day where it was given.
+  // The donation's day where it was made.
   const datedAtLabel = new Intl.DateTimeFormat(formatAs, {
     dateStyle: 'long',
-    timeZone: giftZoneOf(
+    timeZone: getDonationTimezone(
       donation,
-      readerZoneOf(payload, { timezone: donorTimeZone }),
+      getReaderTimezone(payload, { timezone: donorTimezone }),
     ),
   }).format(new Date(donation.donatedAt))
 
-  // The donation's location, and the legal entity that location belongs to: whose name and tax ID the donor's records should show.
+  // The donation's location, whose legal entity's name and tax ID the
+  // donor's records show.
   const locationId =
     donation.location && typeof donation.location === 'object'
       ? donation.location.id
@@ -268,14 +272,14 @@ export const sendDonationReceiptEmail = async ({
     : null
   // Who receipts it: the legal entity entered on the donation, else its
   // location's; or somebody else.
-  const ours = isOrganizationsOwn(donation)
+  const ours = isReceiptedByOrganization(donation)
   const entity = ours
-    ? await receiptingEntityOf(payload, donation, { locale: readIn })
+    ? await getReceiptingEntity(payload, donation, { locale: readIn })
     : null
   const taxStatement =
-    taxStatementOf(entity, written, words.taxStatus) ?? undefined
+    getTaxStatement(entity, written, words.taxStatus) ?? undefined
   const acknowledgment =
-    acknowledgmentOf(entity, words.acknowledgment) ?? undefined
+    getAcknowledgment(entity, words.acknowledgment) ?? undefined
   const receivedBy = entity
     ? entity.taxId
       ? formatMessage(written, words.facts.receivedByTaxId, {
@@ -306,7 +310,7 @@ export const sendDonationReceiptEmail = async ({
       }
       locationName={place?.name ?? undefined}
       receiptedElsewhereBy={
-        ours ? undefined : otherReceipterName(donation, words.receiptedBy)
+        ours ? undefined : getOtherReceipterName(donation, words.receiptedBy)
       }
       receivedBy={receivedBy}
       taxStatement={taxStatement}

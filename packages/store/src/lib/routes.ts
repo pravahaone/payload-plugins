@@ -1,44 +1,46 @@
 /**
- * The site segment every store page hangs beneath, the catalog its
- * landing page; alone, with no locale, it is what a link field stores, and
- * `storePath()` is the locale-prefixed path.
+ * The path segment every store page sits under; its own page is the catalog.
+ * A link field stores it with no locale; {@link buildStorePath} adds one.
  */
 export const STORE_SEGMENT = 'store'
 
-/** The locale-prefixed path of a store page: the catalog, or a subpath beneath it. */
-export const storePath = (locale: string, subpath?: string): string =>
+/** Returns the locale-prefixed path of the catalog or of a page beneath it. */
+export const buildStorePath = (locale: string, subpath?: string): string =>
   subpath
     ? `/${locale}/${STORE_SEGMENT}/${subpath}`
     : `/${locale}/${STORE_SEGMENT}`
 
-/** The locale-prefixed path of a product's page. */
-export const productPath = (locale: string, slug: string): string =>
-  storePath(locale, `products/${slug}`)
+/** Returns the locale-prefixed path of a product's page. */
+export const buildProductPath = (locale: string, slug: string): string =>
+  buildStorePath(locale, `products/${slug}`)
 
-/** The locale-prefixed path of the checkout. */
-export const checkoutPath = (locale: string): string =>
-  storePath(locale, 'checkout')
+/** Returns the locale-prefixed path of the checkout. */
+export const buildCheckoutPath = (locale: string): string =>
+  buildStorePath(locale, 'checkout')
 
-/** Whether a locale-prefixed pathname is inside the store: `/en/store`, `/en/store/checkout`, never `/en/storefront`. */
+/** Returns whether a locale-prefixed path is `/<locale>/store` or under it. */
 export const isStorePath = (pathname: string | null | undefined): boolean =>
   pathname?.split('/')[2] === STORE_SEGMENT
 
-/** The account section that lists the customer's orders; the app mounts a page at it. */
+/** The path of the account page that lists the customer's orders. */
 export const ORDERS_PATH = '/account/orders'
 
-/** The locale-prefixed path of the customer's orders, naming the order just placed when there is one. */
-export const ordersPath = (locale: string, placed?: number | string): string =>
+/** Returns the locale-prefixed orders path, naming the order just placed. */
+export const buildOrdersPath = (
+  locale: string,
+  placed?: number | string,
+): string =>
   placed
     ? `/${locale}${ORDERS_PATH}?placed=${encodeURIComponent(String(placed))}`
     : `/${locale}${ORDERS_PATH}`
 
-/** The locale-prefixed path of a guest's order, opened by its link's key. */
-export const guestOrderPath = (
+/** Returns the locale-prefixed path of a guest's order, with its link's key. */
+export const buildGuestOrderPath = (
   locale: string,
   orderId: number | string,
   key: string,
 ): string =>
-  `${storePath(locale, `orders/${encodeURIComponent(String(orderId))}`)}?key=${encodeURIComponent(key)}`
+  `${buildStorePath(locale, `orders/${encodeURIComponent(String(orderId))}`)}?key=${encodeURIComponent(key)}`
 
-/** The site paths the module's pages occupy, everything beneath each included; the app mounts a page at each. */
+/** The paths of the plugin's pages and all under them; the app mounts each. */
 export const STORE_PATHS = [`/${STORE_SEGMENT}`, ORDERS_PATH] as const

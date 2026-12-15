@@ -8,16 +8,16 @@ import {
   type Mock,
 } from 'vitest'
 
-import { heldRecordFields } from '../src/account/records-registry'
+import { getHeldRecordFields } from '../src/account/records-registry'
 import { reassignRecordsEndpoint } from '../src/users/endpoints/reassign-records'
-import { answerOf } from './answer'
+import { getAnswer } from './answer'
 import { payloadWith, testPermissions, type TestUser } from './options'
 
 /** Payload as the plugin leaves it, the site's permissions read off the person asked about. */
 const basePayload = payloadWith({ access: testPermissions })
 
 // The staff tool that moves every record a closed or regretted profile owns
-// onto a live one, one registry field at a time. `heldRecordFields` is
+// onto a live one, one registry field at a time. `getHeldRecordFields` is
 // mocked: it reads the Payload config, which is not this file's to exercise.
 // What is: who is refused, how each field moves, what is logged, and that a
 // failure partway stops the loop rather than continuing past it.
@@ -25,10 +25,10 @@ const basePayload = payloadWith({ access: testPermissions })
 // The scan is the test's; the repoint is the module's own.
 vi.mock('../src/account/records-registry', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/account/records-registry')>()),
-  heldRecordFields: vi.fn(),
+  getHeldRecordFields: vi.fn(),
 }))
 
-const mockedHeldRecordFields = heldRecordFields as unknown as Mock
+const mockedHeldRecordFields = getHeldRecordFields as unknown as Mock
 
 type MockUser = TestUser & { id: string }
 
@@ -85,9 +85,9 @@ const makeReq = ({
 }
 
 const call = (req: unknown) =>
-  answerOf(reassignRecordsEndpoint.handler(req as never))
+  getAnswer(reassignRecordsEndpoint.handler(req as never))
 
-const jsonOf = async (response: Response) =>
+const getResponseJson = async (response: Response) =>
   (await response.json()) as Record<string, unknown>
 
 beforeEach(() => {
@@ -196,7 +196,7 @@ describe('reassignRecordsEndpoint: a successful reassignment', () => {
       where: { customer: { equals: 'from-1' } },
     })
 
-    const body = await jsonOf(response)
+    const body = await getResponseJson(response)
     expect(body.ok).toBe(true)
   })
 
@@ -211,7 +211,7 @@ describe('reassignRecordsEndpoint: a successful reassignment', () => {
     })
 
     const response = await call(req)
-    const body = await jsonOf(response)
+    const body = await getResponseJson(response)
 
     expect(body.reassigned).toEqual([
       { collection: 'donations', count: 2, field: 'donor' },
@@ -279,7 +279,7 @@ describe('reassignRecordsEndpoint: a failure partway through', () => {
     const response = await call(req)
     expect(response.status).toBe(500)
 
-    const body = (await jsonOf(response)) as {
+    const body = (await getResponseJson(response)) as {
       errors: { data: { step: string }; message: string }[]
     }
     expect(

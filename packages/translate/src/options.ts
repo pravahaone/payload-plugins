@@ -96,4 +96,4 @@ export const translateOptionsStore =
  * Returns the plugin's resolved options from the config or Payload, or the
  * defaults where the plugin is not installed.
  */
-export const translateOptions = translateOptionsStore.read
+export const getTranslateOptions = translateOptionsStore.read

@@ -4,18 +4,22 @@ import {
   type PayloadRequest,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { refuse, withTransaction } from '@pravahaone/shared/payload'
-import { dayInZone, instantInZone } from '@pravahaone/shared/zones'
+import { getId } from '@pravahaone/shared'
+import { createRefusalError, withTransaction } from '@pravahaone/shared/payload'
+import { getDayInZone, getInstantInZone } from '@pravahaone/shared/zones'
 
-import { eventNights } from '../lib/event-nights'
+import { getEventNights } from '../lib/get-event-nights'
 import {
-  nightsBetween,
+  countNights,
   PricingError,
-  quote,
+  quoteBooking,
   type Pricing,
 } from '../lib/pricing'
-import { currencyOf, LONGEST_STAY_NIGHTS, reservationOptions } from '../options'
+import {
+  getCurrency,
+  LONGEST_STAY_NIGHTS,
+  getReservationOptions,
+} from '../options'
 import { EVENTS_SLUG, RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type {
   Event,
@@ -25,58 +29,65 @@ import type {
   StayType,
   User,
 } from '../types'
-import { pricingRefusal } from './pricing-refusal'
-import { refusalKeyOf } from './refusal-key'
-import { notifyBedNeeded, notifyStayRequested } from './stay-notifications'
+import { createPricingRefusal } from './create-pricing-refusal'
+import { getRefusalKey } from './refusal-key'
+import {
+  sendBedNeededNotice,
+  sendStayRequestedEmails,
+} from './stay-notifications'
 import {
   assertRoomFree,
-  holdStayInRoom,
+  assertStayFitsRoom,
   placeStay,
   resolveStayType,
 } from './stay-placement'
-import { eventTimeZone } from './time-zone'
+import { getEventTimezone } from './time-zone'
 import { ensureEventWaiverFrozen } from './waiver'
 
 /**
- * When a night booked with an event turns over, on the location's clock:
- * a bed is held from noon of the first night's day to noon of the day of
- * departure, so a guest leaving that morning and one arriving that evening
- * meet neither end.
+ * The time a night booked with an event changes over, in the location's time
+ * zone: a bed is held from noon of the first night's day to noon of the
+ * departure day, so a guest leaving that morning and one arriving that evening
+ * do not overlap.
  */
 const NIGHT_TURNS_AT = '12:00'
 
 /**
- * The calendar day an instant falls on in a zone (`YYYY-MM-DD`). A date the
- * guest typed (`YYYY-MM-DD`) is its own day.
+ * Returns the calendar day an instant falls on in a zone (`YYYY-MM-DD`). A date
+ * the guest typed (`YYYY-MM-DD`) is its own day.
  */
-const dayOf = (iso: string, timeZone?: null | string): string =>
-  dayInZone(iso, timeZone)
+const getDay = (iso: string, timeZone?: null | string): string =>
+  getDayInZone(iso, timeZone)
 
-/** What a registration asks for by way of a bed, as the request form sends it. */
+/**
+ * What a registration asks for by way of a bed, as the request form sends it.
+ */
 export type LodgingRequest = {
   /** Arrival, an ISO date, when the event lets the guest extend the nights. */
   checkIn?: string
-  /** Departure, an ISO date, when the event lets the guest extend the nights. */
+  /**
+   * Departure, an ISO date, when the event lets the guest extend the nights.
+   */
   checkOut?: string
-  /** The guest's amount per unit for the bed, on a sliding scale or a donation. */
+  /** The guest's amount per unit for the bed, on a sliding scale. */
   chosenAmount?: null | number
   requested: boolean
 }
 
 /**
- * Returns the nights an event's lodging covers for the sessions attended:
- * the days of {@link eventNights} on the clock of the event's location
- * (`timeZone`), held from noon to noon there (`NIGHT_TURNS_AT`). Under
- * `extendable` nights the guest's own dates stand when they enclose those;
- * under `fixed` they are ignored.
+ * Returns the nights an event's lodging covers for the sessions attended: the
+ * days of {@link getEventNights} in the time zone of the event's location
+ * (`timeZone`), held from noon to noon there (`NIGHT_TURNS_AT`). When `nights`
+ * is `'extendable'` the guest's own dates apply when they include those; when
+ * it is `'fixed'` they are ignored.
  */
-export const lodgingNights = (
+export const getLodgingNights = (
   event: Pick<Event, 'lodging'>,
   sessions: readonly Pick<EventSession, 'endTime' | 'startTime'>[],
   request: Pick<LodgingRequest, 'checkIn' | 'checkOut'> = {},
   timeZone?: null | string,
 ): { checkIn: string; checkOut: string } => {
-  const { checkIn: fixedIn, checkOut: fixedOut } = eventNights(
+  const { checkIn: fixedIn, checkOut: fixedOut } = getEventNights(
     sessions,
     timeZone,
   )
@@ -85,9 +96,9 @@ export const lodgingNights = (
   let checkOut = fixedOut
   if (event.lodging?.nights === 'extendable') {
     if (request.checkIn) {
-      const askedIn = dayOf(request.checkIn)
+      const askedIn = getDay(request.checkIn)
       if (askedIn > fixedIn) {
-        throw refuse(
+        throw createRefusalError(
           400,
           'reservation.refusals.checkInAfterFirstSession',
           'Check-in must be no later than the day of the first session attended.',
@@ -96,9 +107,9 @@ export const lodgingNights = (
       checkIn = askedIn
     }
     if (request.checkOut) {
-      const askedOut = dayOf(request.checkOut)
+      const askedOut = getDay(request.checkOut)
       if (askedOut < fixedOut) {
-        throw refuse(
+        throw createRefusalError(
           400,
           'reservation.refusals.checkOutBeforeLastSession',
           'Check-out must be no earlier than the day after the last session attended.',
@@ -108,8 +119,12 @@ export const lodgingNights = (
     }
   }
   return {
-    checkIn: instantInZone(checkIn, NIGHT_TURNS_AT, timeZone).toISOString(),
-    checkOut: instantInZone(checkOut, NIGHT_TURNS_AT, timeZone).toISOString(),
+    checkIn: getInstantInZone(checkIn, NIGHT_TURNS_AT, timeZone).toISOString(),
+    checkOut: getInstantInZone(
+      checkOut,
+      NIGHT_TURNS_AT,
+      timeZone,
+    ).toISOString(),
   }
 }
 
@@ -135,7 +150,7 @@ const guestDays = (
   if (event.lodging?.nights !== 'extendable') return {}
   for (const day of [request.checkIn, request.checkOut]) {
     if (day !== undefined && (typeof day !== 'string' || !isDay(day))) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.lodgingNeeded',
         'This event includes a stay; lodging is required.',
@@ -144,9 +159,9 @@ const guestDays = (
   }
   if (
     request.checkIn &&
-    request.checkIn < dayOf(new Date().toISOString(), timeZone)
+    request.checkIn < getDay(new Date().toISOString(), timeZone)
   ) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.checkInPast',
       'Check-in cannot be in the past.',
@@ -161,7 +176,7 @@ const guestDays = (
  * guest's choice when it is optional. The nights are counted in the time zone
  * of the event's location (`timeZone`).
  */
-export const lodgingFor = (
+export const resolveLodging = (
   event: Pick<Event, 'lodging'>,
   sessions: readonly Pick<EventSession, 'endTime' | 'startTime'>[],
   request: LodgingRequest | undefined,
@@ -170,27 +185,27 @@ export const lodgingFor = (
   const offer = event.lodging?.offer ?? 'none'
   if (offer === 'none') return { requested: false }
   if (offer === 'required' && !request?.requested) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.lodgingNeeded',
       'This event includes a stay; lodging is required.',
     )
   }
   if (!request?.requested) return { requested: false }
-  const nights = lodgingNights(
+  const nights = getLodgingNights(
     event,
     sessions,
     guestDays(event, request, timeZone),
     timeZone,
   )
   // At most as long as a stay booked on its own, or the event's own nights.
-  const own = lodgingNights(event, sessions, {}, timeZone)
+  const own = getLodgingNights(event, sessions, {}, timeZone)
   const longest = Math.max(
     LONGEST_STAY_NIGHTS,
-    nightsBetween(own.checkIn, own.checkOut),
+    countNights(own.checkIn, own.checkOut),
   )
-  if (nightsBetween(nights.checkIn, nights.checkOut) > longest) {
-    throw refuse(
+  if (countNights(nights.checkIn, nights.checkOut) > longest) {
+    throw createRefusalError(
       400,
       'reservation.refusals.stayTooLong',
       `A stay can be booked for up to ${longest} nights.`,
@@ -219,7 +234,7 @@ const stayingParty = (registration: Pick<Registration, 'party'>) =>
  * Returns the price of a bed booked with an event: the event's own lodging
  * price when set, else the stay type's.
  */
-export const lodgingPricing = (
+export const getLodgingPricing = (
   event: Pick<Event, 'lodging'>,
   stayType: Pick<StayType, 'pricing'>,
 ): null | Pricing | undefined =>
@@ -237,18 +252,15 @@ const quoteLinkedStay = (
   stayType: Pick<StayType, 'pricing'>,
   registration: Pick<Registration, 'lodging' | 'party'>,
 ): { amountAgreed: number; pricing: null | Pricing | undefined } => {
-  const pricing = lodgingPricing(event, stayType)
+  const pricing = getLodgingPricing(event, stayType)
   const nights =
     registration.lodging?.checkIn && registration.lodging.checkOut
-      ? nightsBetween(
-          registration.lodging.checkIn,
-          registration.lodging.checkOut,
-        )
+      ? countNights(registration.lodging.checkIn, registration.lodging.checkOut)
       : 1
   const guestCount = stayingParty(registration).length + 1
   try {
     return {
-      amountAgreed: quote(pricing, {
+      amountAgreed: quoteBooking(pricing, {
         chosen: registration.lodging?.chosenAmount,
         guestCount,
         nights,
@@ -256,7 +268,7 @@ const quoteLinkedStay = (
       pricing,
     }
   } catch (error) {
-    if (error instanceof PricingError) throw pricingRefusal(error)
+    if (error instanceof PricingError) throw createPricingRefusal(error)
     throw error
   }
 }
@@ -270,9 +282,9 @@ export const hasBookableBed = (
   payload: Payload,
   event: Pick<Event, 'location' | 'lodging'>,
 ): boolean =>
-  reservationOptions(payload).stays &&
+  getReservationOptions(payload).stays &&
   (event.lodging?.offer ?? 'none') !== 'none' &&
-  idOf(event.location) !== undefined
+  getId(event.location) !== undefined
 
 /**
  * Refuses, before the registration is placed, what booking its bed
@@ -295,13 +307,13 @@ export const assertBedFree = async ({
   if (!lodging.requested || !lodging.checkIn || !lodging.checkOut) return
   const stayType = await resolveStayType(
     req,
-    (event.lodging?.stayTypes ?? []).map((type) => idOf(type)),
+    (event.lodging?.stayTypes ?? []).map((type) => getId(type)),
   )
   quoteLinkedStay(event, stayType, { lodging, party })
   await assertRoomFree({
     endTime: lodging.checkOut,
     guestCount: stayingParty({ party }).length + 1,
-    locationId: idOf(event.location)!,
+    locationId: getId(event.location)!,
     req,
     startTime: lodging.checkIn,
     stayTypeId: stayType.id,
@@ -335,14 +347,14 @@ export const ensureLinkedStay = async ({
   if (!registration.lodging.checkIn || !registration.lodging.checkOut)
     return null
 
-  const customerId = idOf(registration.customer)
+  const customerId = getId(registration.customer)
   const hosted = !customerId
-  const locationId = idOf(event.location)
+  const locationId = getId(event.location)
   // A bed is a room at a location; an event held only at a venue has none.
   if (locationId === undefined) return null
   const stayType = await resolveStayType(
     req,
-    (event.lodging?.stayTypes ?? []).map((type) => idOf(type)),
+    (event.lodging?.stayTypes ?? []).map((type) => getId(type)),
   )
 
   const { amountAgreed, pricing } = quoteLinkedStay(
@@ -364,7 +376,7 @@ export const ensureLinkedStay = async ({
       // the member absent.
       ...(hosted
         ? {
-            bookedBy: idOf(registration.bookedBy),
+            bookedBy: getId(registration.bookedBy),
             guest: registration.guest,
           }
         : { customer: customerId }),
@@ -372,7 +384,7 @@ export const ensureLinkedStay = async ({
       party: stayingParty(registration),
       payment: {
         amountAgreed,
-        currency: currencyOf(pricing, req.payload),
+        currency: getCurrency(pricing, req.payload),
         // The bed is paid the way the registration said it would be.
         declaredMethod:
           amountAgreed > 0 &&
@@ -425,12 +437,12 @@ const announceLinkedStay = async ({
   registration: Registration
   stay: Reservation
 }): Promise<void> => {
-  const customerId = idOf(registration.customer)
+  const customerId = getId(registration.customer)
   const guest = customerId
     ? // Read as the plugin's type: an app with no generated types gets the
       // fallback rather than Payload's untyped document.
       ((await req.payload.findByID({
-        collection: reservationOptions(req.payload).slugs.users,
+        collection: getReservationOptions(req.payload).slugMap.users,
         id: customerId,
         depth: 0,
         overrideAccess: true,
@@ -441,24 +453,27 @@ const announceLinkedStay = async ({
         name: registration.guest?.name ?? null,
         preferredLocale: null,
       }
-  await notifyStayRequested({
+  await sendStayRequestedEmails({
     guest,
     // A stay was placed, so the event is at a location.
-    locationId: idOf(event.location)!,
+    locationId: getId(event.location)!,
     payload: req.payload,
     req,
     reservation: stay,
   })
 }
 
-/** The job that books the bed of a registration confirmed after its own request. */
-export const LINKED_STAY_TASK = 'reservationBookLinkedStay'
+/**
+ * The slug of the task that books the bed of a registration confirmed other
+ * than by its own request.
+ */
+export const BOOK_LINKED_STAY_TASK = 'reservationBookLinkedStay'
 
 /**
- * Queue the bed of a registration confirmed some other way than its own
- * request (a promotion, a vouch, an approval, a hand edit in the admin).
- * Queued with `req`, so the job commits with the write that confirmed it
- * and runs after; that write never fails on someone else's room.
+ * Queues the bed of a registration confirmed other than by its own request (a
+ * promotion, a vouch, an approval, an edit in the admin panel). Queued with
+ * `req`, so the job commits with the write that confirmed it and runs after;
+ * that write never fails on someone else's room.
  */
 export const queueLinkedStay = async ({
   req,
@@ -471,7 +486,7 @@ export const queueLinkedStay = async ({
     input: { registration: String(registration.id) },
     overrideAccess: true,
     req,
-    task: LINKED_STAY_TASK,
+    task: BOOK_LINKED_STAY_TASK,
   } as never)
 }
 
@@ -505,7 +520,7 @@ export const bookLinkedStay = async ({
   ) {
     return 'skipped'
   }
-  const eventId = idOf(registration.event)
+  const eventId = getId(registration.event)
   const event = (await req.payload.findByID({
     collection: EVENTS_SLUG,
     id: eventId,
@@ -520,7 +535,7 @@ export const bookLinkedStay = async ({
       ensureLinkedStay({ announce: false, event, req, registration }),
     )
   } catch (error) {
-    const key = refusalKeyOf(error)
+    const key = getRefusalKey(error)
     if (
       key !== 'reservation.refusals.noRoom' &&
       key !== 'reservation.refusals.notSetUp'
@@ -531,11 +546,11 @@ export const bookLinkedStay = async ({
       msg: 'reservation: a confirmed registration asked for a bed and none is free; it stands without one',
       registrationId: String(registration.id),
     })
-    await notifyBedNeeded({
+    await sendBedNeededNotice({
       eventTitle: event.title,
-      guestName: await guestNameOf(req, registration),
+      guestName: await getStoredGuestName(req, registration),
       // No room is free there, so the event is at a location.
-      locationId: idOf(event.location)!,
+      locationId: getId(event.location)!,
       payload: req.payload,
       req,
       registrationId: registration.id,
@@ -548,15 +563,15 @@ export const bookLinkedStay = async ({
 }
 
 /** Returns the registration's guest's name, as a staff notice gives it. */
-const guestNameOf = async (
+const getStoredGuestName = async (
   req: PayloadRequest,
   registration: Registration,
 ): Promise<string> => {
-  const customerId = idOf(registration.customer)
+  const customerId = getId(registration.customer)
   if (!customerId) return registration.guest?.name || 'a guest'
   const member = (await req.payload
     .findByID({
-      collection: reservationOptions(req.payload).slugs.users,
+      collection: getReservationOptions(req.payload).slugMap.users,
       id: customerId,
       depth: 0,
       overrideAccess: true,
@@ -605,8 +620,8 @@ export const cancelLinkedStay = async ({
 }
 
 /**
- * Keep the linked stay's party in step with the registration's; a party
- * that no longer fits the room's beds refuses the change (`holdStayInRoom`).
+ * Syncs the linked stay's party with the registration's; a party that no longer
+ * fits the room's beds refuses the change (`assertStayFitsRoom`).
  */
 export const syncLinkedStayParty = async ({
   req,
@@ -630,7 +645,7 @@ export const syncLinkedStayParty = async ({
   })) as Reservation
   // A party that grows is held to the room's beds, as a member's own is.
   if (party.length + 1 > (stay.guestCount ?? 1)) {
-    await holdStayInRoom({ guestCount: party.length + 1, req, stay })
+    await assertStayFitsRoom({ guestCount: party.length + 1, req, stay })
   }
   await req.payload.update({
     collection: RESERVATIONS_SLUG,
@@ -644,14 +659,13 @@ export const syncLinkedStayParty = async ({
 }
 
 /**
- * Move a registration's nights, and its linked stay's, to the sessions it
- * now attends: the nights are worked out again from them
- * (`lodgingNights`), a guest's own wider dates kept where they still
- * enclose them; the stay is held to its room's beds for the new nights,
- * and quoted again where nothing has been paid for it. Nothing is written
- * when the nights have not moved. Refuses with 409 when the room is not
- * free for them, for the caller to undo or to tell the coordinators.
- * Answers whether the nights moved.
+ * Syncs a registration's nights, and its linked stay's, with the sessions it
+ * now attends, and returns whether they moved. The nights are computed again
+ * (`getLodgingNights`), keeping a guest's own wider dates where they still
+ * include them; the stay is held to its room's beds for the new nights, and
+ * quoted again where nothing has been paid for it. Nothing is written when the
+ * nights have not moved. Throws 409 when the room is not free for them, for the
+ * caller to undo or to tell the coordinators.
  */
 export const syncLinkedStayNights = async ({
   event,
@@ -667,23 +681,23 @@ export const syncLinkedStayNights = async ({
 }): Promise<boolean> => {
   const lodging = registration.lodging
   if (!lodging?.requested || !lodging.checkIn || !lodging.checkOut) return false
-  const zone = await eventTimeZone(req.payload, event, req)
+  const zone = await getEventTimezone(req.payload, event, req)
   const sessions = registration.sessions ?? []
   if (sessions.length === 0) return false
   let nights: { checkIn: string; checkOut: string }
   try {
-    nights = lodgingNights(
+    nights = getLodgingNights(
       event,
       sessions,
       {
-        checkIn: dayOf(lodging.checkIn, zone),
-        checkOut: dayOf(lodging.checkOut, zone),
+        checkIn: getDay(lodging.checkIn, zone),
+        checkOut: getDay(lodging.checkOut, zone),
       },
       zone,
     )
   } catch {
     // The guest's own dates no longer include the sessions, so use theirs.
-    nights = lodgingNights(event, sessions, {}, zone)
+    nights = getLodgingNights(event, sessions, {}, zone)
   }
   if (
     Date.parse(nights.checkIn) === Date.parse(lodging.checkIn) &&
@@ -691,7 +705,7 @@ export const syncLinkedStayNights = async ({
   )
     return false
 
-  const stayId = idOf(registration.reservation)
+  const stayId = getId(registration.reservation)
   if (stayId !== undefined) {
     const stay = (await req.payload.findByID({
       collection: RESERVATIONS_SLUG,
@@ -705,7 +719,11 @@ export const syncLinkedStayNights = async ({
       endTime: nights.checkOut,
       startTime: nights.checkIn,
     }
-    await holdStayInRoom({ guestCount: stay.guestCount ?? 1, req, stay: moved })
+    await assertStayFitsRoom({
+      guestCount: stay.guestCount ?? 1,
+      req,
+      stay: moved,
+    })
     const paid =
       (stay.payment?.amountPaid ?? 0) > 0 ||
       Boolean(stay.payment?.processingPaymentId) ||
@@ -714,7 +732,7 @@ export const syncLinkedStayNights = async ({
     // keeps the amount agreed, for staff to revisit.
     let amountAgreed: null | number = null
     if (!paid) {
-      const stayType = await resolveStayType(req, [idOf(stay.service)!])
+      const stayType = await resolveStayType(req, [getId(stay.service)!])
       try {
         amountAgreed = quoteLinkedStay(event, stayType, {
           lodging: { ...lodging, ...nights },

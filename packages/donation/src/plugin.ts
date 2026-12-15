@@ -3,29 +3,29 @@ import { definePlugin, type CollectionConfig } from 'payload'
 import {
   PAYMENT_PLUGIN_SLUG,
   registerAllocationTargets,
-  registerGiftRecorder,
+  registerDonationRecorder,
   registerRefunds,
 } from '@pravahaone/payload-payment'
 import { registerStripeWebhooks } from '@pravahaone/payload-payment/stripe'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
-  requirePermissions,
-  requireRecipients,
-  staffOnlyAuthorship,
+  assertPermissionsGiven,
+  assertRecipientsGiven,
+  restrictAuthorshipToStaff,
   warnWithoutTransactions,
-  withOverride,
+  applyCollectionOverride,
 } from '@pravahaone/shared/payload'
 
-import { refuseWhileItReceiptsDonations } from './collections/donation-receipt'
-import { donations } from './collections/donations'
+import { createDonationsCollection } from './collections/create-donations-collection'
 import {
-  recurringDonations,
-  refuseClosingWithRecurringDonation,
-  refuseDeletingWithRecurringDonation,
-} from './collections/recurring-donations'
+  createRecurringDonationsCollection,
+  assertNoRecurringDonationOnClose,
+  assertNoRecurringDonationOnDelete,
+} from './collections/create-recurring-donations-collection'
+import { assertNoReceiptedDonations } from './collections/donation-receipt'
 import { donationLetterEndpoints } from './endpoints/letter'
-import { logoEndpoint } from './endpoints/logo'
+import { createLogoEndpoint } from './endpoints/logo'
 import { donationVerifyEndpoint } from './endpoints/verify'
 import { DONATION_SEGMENT } from './lib/routes'
 import {
@@ -35,15 +35,15 @@ import {
   type DonationOptions,
 } from './options'
 import { DONATION_PERMISSIONS } from './roles'
-import { recordCounterGift } from './server/counter-gift'
+import { recordCounterDonation } from './server/counter-donation'
 import { donationsTarget } from './server/inbox-target'
-import { readMainLocation } from './server/places'
+import { getMainLocation } from './server/locations'
 import { LEGAL_ENTITIES_SLUG, LOCATIONS_SLUG } from './slugs'
 import { donationRefunds } from './stripe/refunds'
 import { donationStripeWebhooks } from './stripe/webhooks'
 import { translations } from './translations'
 
-/** The slug the plugin registers under; a site finds it in `plugins`. */
+/** The slug the plugin registers under, by which the app finds it. */
 const DONATION_PLUGIN_SLUG = '@pravahaone/payload-donation'
 
 declare module 'payload' {
@@ -52,7 +52,10 @@ declare module 'payload' {
   }
 }
 
-/** The site paths the module's pages occupy with the default `accountPath`; the app mounts a page at each. */
+/**
+ * The paths of the plugin's pages with the default `accountPath`; the app
+ * mounts a page at each.
+ */
 export const DONATION_PATHS = [
   `/${DONATION_SEGMENT}/donate`,
   `/${DONATION_SEGMENT}/verify/*`,
@@ -60,23 +63,31 @@ export const DONATION_PATHS = [
 ] as const
 
 /**
- * Donations as a Payload plugin in the first-party shape. The
- * ledger is `donations`, one row per donation whatever the rail;
- * `recurring-donations` is the pointer to a recurring donation's processor
- * state. Card and recurring donations run through Stripe Checkout and
- * arrive by webhook; every other rail is a staff-entered row. Receipts go
- * out on the email kit; the receipt and annual-letter PDFs are rendered in
- * the donor's browser from signed data this plugin serves, and carry a
- * code the public verification page checks.
+ * Adds donations to a Payload app: the `donations` collection, one document
+ * per donation whatever the payment method, and `recurring-donations`, which
+ * follows a recurring donation's Stripe subscription. Card donations go through
+ * Stripe Checkout and are recorded by webhook; staff enter the others. The
+ * receipt and annual letter carry a code anyone can verify.
  *
- * The processor, the payments inbox and the ways to pay are the payment
- * plugin's: the Stripe adapter, the account's one Stripe customer, the one
- * webhook route every module's handlers share, the inbox a donation is
- * confirmed from and the ways to pay the donate page lists first, so the
- * plugin requires `paymentPlugin` among the plugins and says so at boot.
- * The other ways to donate are this plugin's own options. It runs after the location plugin
- * (`PLUGIN_ORDER.onPlaces`), an optional peer: where the site has it, a
- * donation is for a location, whose legal entity its receipt prints; where not, the receipt prints the site's `receipt.issuer`.
+ * Requires the payment plugin, which holds the Stripe adapter, the webhook
+ * route, the payments inbox and the ways to pay; throws at start-up without
+ * it. Runs after the location plugin, an optional one: with it, a donation is
+ * for a location and its receipt names that location's legal entity; without
+ * it, the receipt names `receipt.issuer`.
+ *
+ * @example
+ * ```ts
+ * plugins: [
+ *   paymentPlugin({ ... }),
+ *   donationPlugin({
+ *     access: {
+ *       manageDonations: ({ req }) => req.user?.role === 'admin',
+ *       readDonations: ({ req }) => req.user?.role === 'admin',
+ *     },
+ *     notify: { failedPayments: () => ['finance@example.org'] },
+ *   }),
+ * ]
+ * ```
  */
 export const donationPlugin = definePlugin<DonationOptions>({
   slug: DONATION_PLUGIN_SLUG,
@@ -87,8 +98,8 @@ export const donationPlugin = definePlugin<DonationOptions>({
         'donation: the plugin needs `paymentPlugin` among the plugins, which holds the card processor: its adapter, the account’s customer and the webhook route, the payments inbox and the ways to pay.',
       )
     }
-    requirePermissions('donation', DONATION_PERMISSIONS, options.access)
-    requireRecipients('donation', ['failedPayments'], options.notify)
+    assertPermissionsGiven('donation', DONATION_PERMISSIONS, options.access)
+    assertRecipientsGiven('donation', ['failedPayments'], options.notify)
     const places = Boolean(
       payloadConfig.collections?.some(({ slug }) => slug === LOCATIONS_SLUG),
     )
@@ -106,23 +117,23 @@ export const donationPlugin = definePlugin<DonationOptions>({
     donationOptionsStore.remember(payloadConfig, resolved)
     mergeTranslations(payloadConfig, translations)
 
-    // The endpoints take a card payment, open the billing portal and send a
-    // receipt; a disabled plugin's collections only hold their rows.
+    // A disabled plugin's collections keep their fields and lose their
+    // endpoints (checkout, billing portal, receipt).
     const inert = (collection: CollectionConfig): CollectionConfig =>
       options.disabled ? { ...collection, endpoints: [] } : collection
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      staffOnlyAuthorship(
-        await withOverride(
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'donation',
-          inert(donations(resolved)),
+          inert(createDonationsCollection(resolved)),
           resolved.overrides.donations,
         ),
       ),
-      staffOnlyAuthorship(
-        await withOverride(
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'donation',
-          inert(recurringDonations(resolved)),
+          inert(createRecurringDonationsCollection(resolved)),
           resolved.overrides.recurringDonations,
         ),
       ),
@@ -141,7 +152,8 @@ export const donationPlugin = definePlugin<DonationOptions>({
     // schema stays the same for migrations, and adds none of what follows.
     if (options.disabled) return payloadConfig
 
-    // A row lock refuses where no transaction opens; said at boot.
+    // The plugin locks rows, which needs transactions: warn at start-up where
+    // the database opens none.
     const { onInit: earlier } = payloadConfig
     payloadConfig.onInit = async (payload) => {
       await earlier?.(payload)
@@ -151,10 +163,9 @@ export const donationPlugin = definePlugin<DonationOptions>({
       ...(payloadConfig.endpoints ?? []),
       ...donationLetterEndpoints,
       donationVerifyEndpoint,
-      logoEndpoint(resolved.letter.logo),
+      createLogoEndpoint(resolved.letter.logo),
     ]
-    // A legal entity is the location module's; that a donation may name one
-    // as its receipter is this module's to guard.
+    // A legal entity that receipts a donation cannot be deleted.
     payloadConfig.collections = payloadConfig.collections.map((collection) =>
       collection.slug === LEGAL_ENTITIES_SLUG
         ? {
@@ -163,51 +174,50 @@ export const donationPlugin = definePlugin<DonationOptions>({
               ...collection.hooks,
               beforeDelete: [
                 ...(collection.hooks?.beforeDelete ?? []),
-                refuseWhileItReceiptsDonations,
+                assertNoReceiptedDonations,
               ],
             },
           }
         : collection,
     )
-    // An account is the site's; that it is not closed while its recurring
-    // donation runs is this module's to guard.
+    // An account cannot be closed or deleted while its recurring donation
+    // runs.
     payloadConfig.collections = payloadConfig.collections.map((collection) =>
-      collection.slug === resolved.slugs.users
+      collection.slug === resolved.slugMap.users
         ? {
             ...collection,
             hooks: {
               ...collection.hooks,
               beforeChange: [
                 ...(collection.hooks?.beforeChange ?? []),
-                refuseClosingWithRecurringDonation,
+                assertNoRecurringDonationOnClose,
               ],
               beforeDelete: [
                 ...(collection.hooks?.beforeDelete ?? []),
-                refuseDeletingWithRecurringDonation,
+                assertNoRecurringDonationOnDelete,
               ],
             },
           }
         : collection,
     )
-    // The payment plugin's, in any site: the processor's events on its
-    // route, refunds and disputes, a donation as a target of its inbox, and
-    // a gift given in person.
+    // Registered with the payment plugin: the Stripe event handlers, refunds
+    // and disputes, the payments inbox target, and the recorder of a donation
+    // made in person.
     registerStripeWebhooks(payloadConfig, 'donation', donationStripeWebhooks)
     registerRefunds(payloadConfig, donationRefunds)
     registerAllocationTargets(payloadConfig, [donationsTarget])
-    registerGiftRecorder(payloadConfig, recordCounterGift)
+    registerDonationRecorder(payloadConfig, recordCounterDonation)
 
-    // Where the site has locations, a donation needs one, and one with none
-    // assigned takes the main one: a site with no location cannot record a
-    // donation, the card processor's included. Said at boot, not at the
-    // first donation.
+    // With the location plugin, a donation needs a location and takes the
+    // main one by default, so an app with no location records no donation,
+    // not even a card donation. Warn at start-up, not at the first donation.
     if (!places) return payloadConfig
     const onInit = payloadConfig.onInit
     payloadConfig.onInit = async (payload) => {
       await onInit?.(payload)
       // A failed read never stops start-up: before the first migration there
       // is no table.
-      const main = await readMainLocation(payload).catch(() => undefined)
+      const main = await getMainLocation(payload).catch(() => undefined)
       if (main === null) {
         payload.logger.warn(
           'donation: there is no location yet, so no donation can be recorded. Create one; the first is the main location.',

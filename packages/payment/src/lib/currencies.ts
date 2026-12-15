@@ -175,7 +175,7 @@ export type CurrencyCode = (typeof CURRENCY_CODES)[number]
  * Returns a plugin's `currency` option as a lower-case ISO 4217 code, `usd`
  * when unset; throws at start-up on anything else, naming the plugin.
  */
-export const currencyCodeOf = (
+export const resolveCurrencyCode = (
   plugin: string,
   code: string | undefined,
 ): string => {

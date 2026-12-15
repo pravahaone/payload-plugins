@@ -8,10 +8,10 @@ import type {
   SanitizedConfig,
 } from 'payload'
 
-import { configOf } from '@pravahaone/shared/payload'
+import { getPayloadConfig } from '@pravahaone/shared/payload'
 
 import type { StripeAdapter } from './adapter'
-import { loggedError } from './client'
+import { sanitizeError } from './client'
 
 /** A function a plugin runs when Stripe reports an event it registered for. */
 export type StripeWebhookHandler = (args: {
@@ -28,45 +28,52 @@ export type StripeWebhookRegistration = {
   owner: string
 }
 
-/** The route Stripe posts to: `/api` + this path. One per site, the adapter's own. */
+/**
+ * The path Stripe posts events to, under the app's API route (`/api`): one
+ * route per app, which runs the handlers of every plugin.
+ */
 export const STRIPE_WEBHOOK_PATH = '/payment/webhooks/stripe'
 
 const KEY = 'pravaha.payment.stripeWebhooks'
 
 /**
- * Declare the Stripe events a module handles. The route reads the
- * registrations at request time, so a module registers from its own
- * plugin in any order; two modules may handle the same event, and each
- * handler runs. Kept on the config, never on a process global.
+ * Registers the Stripe events a plugin handles, under `owner`. The route
+ * reads the registrations at request time, so a plugin registers from its
+ * own plugin function in any order; two plugins may handle the same event,
+ * and each handler runs. Kept on the config, never on a process global.
  */
 export const registerStripeWebhooks = (
   config: Config,
   owner: string,
   handlers: StripeWebhookHandlers,
 ): Config => {
-  const registrations = [...stripeWebhooksOf(config), { handlers, owner }]
+  const registrations = [...getStripeWebhooks(config), { handlers, owner }]
   config.custom = { ...config.custom, [KEY]: registrations }
   return config
 }
 
-export const stripeWebhooksOf = (
+/** Returns every registration of Stripe event handlers, in order. */
+export const getStripeWebhooks = (
   source: Config | Payload | SanitizedConfig,
 ): readonly StripeWebhookRegistration[] =>
-  (configOf(source).custom?.[KEY] as
+  (getPayloadConfig(source).custom?.[KEY] as
     | readonly StripeWebhookRegistration[]
     | undefined) ?? []
 
 /**
- * The webhook route: verifies the signature with the adapter's secret,
- * then runs every registered handler for the event's type. A bad
- * signature is a 400 and nothing runs. A handler that throws is logged
- * with its owner, the others still run, and the route answers 500, so
- * Stripe retries the event rather than dropping it; the retry runs only
- * the handlers that have not yet succeeded for it. Without a webhook secret it answers 500, where
- * ecommerce's Stripe route answers 200: a missing secret is a site
+ * The `POST /api/payment/webhooks/stripe` endpoint, which verifies the
+ * signature with the adapter's secret, then runs every registered handler
+ * for the event's type. A bad signature is a 400 and nothing runs.
+ *
+ * A handler that throws is logged with its owner, the others still run, and
+ * the route answers 500, so Stripe retries the event rather than dropping
+ * it; the retry runs only the handlers that have not yet succeeded for it.
+ * Without a webhook secret it answers 500: a missing secret is the app's
  * fault, and Stripe's retries hold the events until it is fixed.
  */
-export const stripeWebhookEndpoint = (adapter: StripeAdapter): Endpoint => ({
+export const createStripeWebhookEndpoint = (
+  adapter: StripeAdapter,
+): Endpoint => ({
   method: 'post',
   path: STRIPE_WEBHOOK_PATH,
   handler: async (req) => {
@@ -102,7 +109,7 @@ export const stripeWebhookEndpoint = (adapter: StripeAdapter): Endpoint => ({
     const earlier = await req.payload.kv.get<string[]>(key)
     const done = new Set(earlier ?? [])
     let failed = false
-    for (const { handlers, owner } of stripeWebhooksOf(req.payload)) {
+    for (const { handlers, owner } of getStripeWebhooks(req.payload)) {
       const handler = handlers[event.type]
       if (!handler || done.has(owner)) continue
       try {
@@ -111,7 +118,7 @@ export const stripeWebhookEndpoint = (adapter: StripeAdapter): Endpoint => ({
       } catch (error) {
         failed = true
         req.payload.logger.error({
-          ...loggedError(error),
+          ...sanitizeError(error),
           eventId: event.id,
           eventType: event.type,
           msg: `Stripe webhook: ${owner} handler failed`,

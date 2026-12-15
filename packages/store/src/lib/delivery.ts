@@ -1,9 +1,12 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/email'
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { storeEmailMessages, type StoreEmailMessages } from '../email/messages'
+import {
+  getStoreEmailMessages,
+  type StoreEmailMessages,
+} from '../email/messages'
 import { LOCATIONS_SLUG } from '../slugs'
 import type { Order } from '../types'
 
@@ -12,7 +15,7 @@ import type { Order } from '../types'
  * shipped order or a location since removed. Read with access overridden:
  * the mails that name it run for the customer and for staff alike.
  */
-export const pickupLocationName = async (
+export const getPickupLocationName = async (
   payload: Payload,
   order: Pick<Order, 'fulfillmentMethod' | 'pickupLocation'>,
   req?: PayloadRequest,
@@ -21,7 +24,7 @@ export const pickupLocationName = async (
   if (order.pickupLocation && typeof order.pickupLocation === 'object') {
     return order.pickupLocation.name ?? null
   }
-  const id = idOf(order.pickupLocation)
+  const id = getId(order.pickupLocation)
   if (!id) return null
   const location = await payload
     .findByID({
@@ -43,13 +46,13 @@ export const pickupLocationName = async (
  * sentence always ends in a place. `words` are the mail's strings for the
  * locale, with the app's own over them.
  */
-export const deliveryPhrase = (
+export const formatDelivery = (
   order: Pick<Order, 'fulfillmentMethod' | 'shippingAddress'>,
   locationName: null | string,
   {
     locale = 'en',
     street = false,
-    words = storeEmailMessages(locale).delivery,
+    words = getStoreEmailMessages(locale).delivery,
   }: {
     locale?: string
     street?: boolean
@@ -62,7 +65,7 @@ export const deliveryPhrase = (
       : words.collectAtChosen
   }
   const to = order.shippingAddress
-  const place = [street ? to?.addressLine1 : null, to?.city, to?.country]
+  const place = [street ? to?.streetAddress : null, to?.locality, to?.country]
     .filter(Boolean)
     .join(', ')
   return place

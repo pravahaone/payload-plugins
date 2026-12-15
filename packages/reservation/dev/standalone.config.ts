@@ -114,14 +114,14 @@ export default buildConfig({
         reindexSearch: signedIn,
       },
       notify: { legal: () => [] },
-      slugs: contentSlugs,
+      slugMap: contentSlugs,
     }),
     editorialRecords({ access: { write: signedIn } }),
     formBuilder,
     seo,
     locationPlugin({
       access: {
-        updateTimeZones: signedIn,
+        updateTimezones: signedIn,
         manageActivities: signedIn,
         manageLegalEntities: signedIn,
         manageLocations: signedIn,
@@ -148,7 +148,7 @@ export default buildConfig({
       ageOfMajority: 16,
       // The content plugin's collections under this app's slugs, which the
       // app passes to each plugin that reads them.
-      slugs: {
+      slugMap: {
         albums: contentSlugs.albums as never,
         legalDocuments: contentSlugs.legalDocuments as never,
         posts: contentSlugs.posts as never,

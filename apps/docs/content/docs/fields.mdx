@@ -85,10 +85,10 @@ and `honorificSuffix`.
   a line break, becomes a space, a character that reverses the text
   direction is removed, and the text is stored in Unicode's composed form
   (NFC).
-- `composeName(parts, prefixes?, suffixes?)` writes the full name the parts
+- `formatFullName(parts, prefixes?, suffixes?)` writes the full name the parts
   make. A code not on its list is left out.
 - `HONORIFIC_PREFIX_OPTIONS`, `HONORIFIC_SUFFIX_OPTIONS` and
-  `honorificLabel` give the same lists to a form.
+  `getHonorificLabel` give the same lists to a form.
 
 `./name` imports nothing at run time, so a browser can load it.
 
@@ -100,9 +100,9 @@ string, or one per language.
 
 - `GENDER_OPTIONS` is a list to start from: female, male, other and prefer
   not to say, in English and Spanish.
-- `checkedGenders(genders?)` throws at start-up on an empty list, a code
+- `requireValidGenders(genders?)` throws at start-up on an empty list, a code
   that is not lowercase, a code given twice or an empty label.
-- `gendersIn(genders, language)` gives the options a form shows in one
+- `getGenderOptions(genders, language)` gives the options a form shows in one
   language.
 
 Pass the same list to every plugin that asks for a gender, so they offer
@@ -114,7 +114,7 @@ the same choices.
 `./phone` is a text field that stores the number as E.164
 (`+442079460958`).
 
-- A number without a `+` is read in the country `defaultCountry()` returns.
+- A number without a `+` is read in the country `getDefaultCountry()` returns.
   The function is called on each write.
 - A number that does not parse is refused. The refusal's English text is
   `INVALID_PHONE_NUMBER`, so your page can map it to its own words. The
@@ -136,19 +136,21 @@ typed with its `+`.
 
 `addressFields({ defaultCountry })` from `./address` adds a postal address
 as sibling fields: `streetAddress`, `extendedAddress`, `dependentLocality`,
-`city`, `state`, `postalCode` and `country`. Three are schema.org's
-PostalAddress names (`streetAddress`, `extendedAddress`, `postalCode`).
-`city`, `state` and `country` are the names Stripe's and Payload's
-ecommerce addresses use, written as `addressLocality`, `addressRegion` and
-`addressCountry` where structured data is written. `dependentLocality` is
-Google's name for a neighborhood or district below the city (a colonia in
-Mexico, a bairro in Brazil); the admin panel shows it only for a country
-whose address has that line. Use it in an array row or a named group.
+`locality`, `region`, `postalCode` and `country`. They are schema.org's
+PostalAddress parts without its `address` prefix (`streetAddress`,
+`locality`, `region`, `postalCode`, `country`; structured data writes
+`addressLocality`, `addressRegion` and `addressCountry`), with two beside
+them: `extendedAddress`, the second line, and `dependentLocality`, Google's
+name for a neighborhood or district below the locality (a colonia in
+Mexico, a bairro in Brazil). The admin panel shows `dependentLocality` only
+for a country whose address has that line. Each part keeps its label in
+the country's words ("City", "State", "Province"). Use it in an array row
+or a named group.
 
 For an address a parcel is sent to, `addressFields({ defaultCountry,
 recipient: true })` adds `recipient` and `organization` first, each up to
 200 characters. They are off unless asked for: neither counts as a filled
-part, and `addressLines` prints them where the country's format puts them
+part, and `formatPostalAddressLines` prints them where the country's format puts them
 (the organization above the person in Austria, below it in the United
 States). `formatAddressLine` and the map links leave them out.
 
@@ -158,14 +160,14 @@ through `lib-address`, whoever writes it:
 - A row with any part filled must have every part its country requires.
   The country does not count, since it always has a default, so an empty
   row saves.
-- Where the country lists its states or provinces, `state` is stored as
+- Where the country lists its states or provinces, `region` is stored as
   one of their codes. A name is turned into its code (`Illinois` becomes
   `IL`). The name is the one Google's data lists, which for some countries
   is in their own script (`東京都`, not `Tokyo`). Anything else is refused.
 - The postal code must match the country's pattern, and is stored in
   capitals. The refusal's English text is `INVALID_POSTAL_CODE`.
 - The street lines are at most 200 characters, the dependent locality, the
-  city and the state 100, and the postal code 20. A control character becomes a space, a character
+  locality and the region 100, and the postal code 20. A control character becomes a space, a character
   that reverses the text direction is removed, and the text is stored in
   Unicode's composed form (NFC).
 
@@ -177,20 +179,20 @@ The country select names each country in the admin panel's language.
 OpenStreetMap has no permanent place id: a mapper's edit can delete or
 replace the element, so check the link from time to time.
 
-The same path exports `addressRules`, `isPostalCodeValid`, `subdivisionKey`
+The same path exports `getAddressRules`, `isPostalCodeValid`, `getSubdivisionKey`
 (a state's code from its name), the country list
-(`COUNTRY_CODES`, `countryLabel`, `countryOptions`), and helpers that print
-an address and its map links (`addressLines`, `formatAddressLine`,
-`appleMapsUrl`, `googleMapsUrl`, `openStreetMapUrl`). `./countries` holds
+(`COUNTRY_CODES`, `getCountryLabel`, `getCountryOptions`), and helpers that print
+an address and its map links (`formatPostalAddressLines`, `formatAddressLine`,
+`buildAppleMapsUrl`, `buildGoogleMapsUrl`, `buildOpenStreetMapUrl`). `./countries` holds
 the country list alone, without `lib-address`.
 
-`openStreetMapUrl` links to the element when the row has `openStreetMapId`,
+`buildOpenStreetMapUrl` links to the element when the row has `openStreetMapId`,
 else marks the coordinates, else searches the formatted address. A place
 chosen in the admin panel's Google search clears `appleMapsAuid` and
 `openStreetMapId`, which named the place before, and sets Google's place
 id and the coordinates.
 
-`addressLines` prints each part where the country's format puts it, and
+`formatPostalAddressLines` prints each part where the country's format puts it, and
 leaves out a part the format does not have, such as a dependent locality
 in the United States. It writes a listed state by its name in the
 country's data (`West Bengal` for `WB`, `東京都` for `13`), except in
@@ -211,7 +213,7 @@ The browser API key is passed to the components as `clientProps`. Without a
 key, the components render nothing. Validation never blocks a save.
 
 For your own address form, `./address/react` has the country's format as a
-hook (`useAddressFormat`, `subdivisionKey` and others),
+hook (`useAddressFormat`, `getSubdivisionKey` and others),
 `loadGoogleMapsScript`, and `validateAddress(input, { apiKey, uspsCass })`.
 
 ### Use another address provider
@@ -233,21 +235,21 @@ Your component gets Payload's UI field props, `path` among them, and the
 `@payloadcms/ui`:
 
 - **A search** fills in the address's parts. For each part, it calls
-  `dispatchFields({ type: 'UPDATE', path: siblingPath(path, 'city'), value })`.
+  `dispatchFields({ type: 'UPDATE', path: buildSiblingPath(path, 'locality'), value })`.
   The parts are `streetAddress`, `extendedAddress`, `dependentLocality`,
-  `city`, `state`, `postalCode` and `country`, and also the place ids and
+  `locality`, `region`, `postalCode` and `country`, and also the place ids and
   coordinates where it has them. The save still holds the address to its
   country's rules, so a state must be one the country lists, by its code or
   its name.
 - **A check** reads the address with `getSiblingData(path)` and asks its
   service. It then records its verdict with
-  `recordAddressVerdict({ dispatchFields, path, status })`. `status` is
+  `setAddressVerdict({ dispatchFields, path, status })`. `status` is
   `'confirmed'` or `'needs-review'`. This writes the verdict and the time
   to the two columns, and the document's save stores them. An account
   cannot write them on its own record, and a later change to the address
   clears them.
 
-`siblingPath` and `recordAddressVerdict` come from `./address/client`. Two
+`buildSiblingPath` and `setAddressVerdict` come from `./address/client`. Two
 examples:
 
 - **A postal-code lookup, as addresses are entered in Japan.** The search
@@ -347,7 +349,7 @@ A value that a save leaves unchanged is not checked again, so a smaller
 
 `normalize(bytes, mimeType)` runs your own processing on a new file, such as
 removing metadata or resizing, and its result is checked again. The package
-has no image library of its own. `bytesOf(value)` returns
+has no image library of its own. `decodeDataURL(value)` returns
 `{ bytes, mimeType }` for code that reads the file. The admin panel shows
 `DataURLInput` from `./data-url/client`.
 
@@ -370,15 +372,15 @@ Spanish, and other languages get English.
 | Import                                                       | Holds                                                                                                                                                                                       |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@pravahaone/payload-fields`                                 | `payloadFields`                                                                                                                                                                             |
-| `./name`                                                     | `nameFields`, `composeName`, the title and suffix lists                                                                                                                                     |
-| `./gender`                                                   | `genderField`, `GENDER_OPTIONS`, `checkedGenders`, `gendersIn`, `genderLabel`                                                                                                               |
+| `./name`                                                     | `nameFields`, `formatFullName`, the title and suffix lists                                                                                                                                     |
+| `./gender`                                                   | `genderField`, `GENDER_OPTIONS`, `requireValidGenders`, `getGenderOptions`, `getGenderLabel`                                                                                                               |
 | `./phone`, `./phone/client`                                  | `phoneNumberField`, `phoneFields`, `normalizePhoneNumber`, `formatPhoneDisplay`; `PhoneRowLabel`                                                                                            |
-| `./address`, `./address/client`, `./address/react`           | `addressFields`, `addressValidation`, `googleAddressValidation` and helpers; the admin components, `recordAddressVerdict` and `siblingPath`; the hooks for your own form and `AddressCheck` |
-| `./countries`                                                | `COUNTRY_CODES`, `countryLabel`, `countryOptions`                                                                                                                                           |
+| `./address`, `./address/client`, `./address/react`           | `addressFields`, `addressValidation`, `googleAddressValidation` and helpers; the admin components, `setAddressVerdict` and `buildSiblingPath`; the hooks for your own form and `AddressCheck` |
+| `./countries`                                                | `COUNTRY_CODES`, `getCountryLabel`, `getCountryOptions`                                                                                                                                           |
 | `./hours`                                                    | `hoursField`, `DAYS`, `isClockTime`                                                                                                                                                         |
 | `./seo`                                                      | `metaTab`, `metaGroup`                                                                                                                                                                      |
 | `./encrypted`                                                | `encryptedField`, `encryptValue`, `decryptValue`, `isEncrypted`                                                                                                                             |
-| `./data-url`, `./data-url/client`                            | `dataURLField`, `bytesOf`; `DataURLInput`                                                                                                                                                   |
+| `./data-url`, `./data-url/client`                            | `dataURLField`, `decodeDataURL`; `DataURLInput`                                                                                                                                                   |
 | `./translations/languages/all`, `./translations/languages/*` | The admin panel strings                                                                                                                                                                     |
 
 Every export is listed in the [API reference](/docs/reference/api/fields).

@@ -2,7 +2,10 @@ import type { Field } from 'payload'
 
 import { LOCATIONS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
-import { fulfillmentMethodOptions, fulfillmentStatusOptions } from './options'
+import {
+  getFulfillmentMethodOptions,
+  getFulfillmentStatusOptions,
+} from './options'
 
 /**
  * The customer's choice at checkout: collected at a location that offers
@@ -21,7 +24,7 @@ export const fulfillmentChoiceFields = ({
     type: 'select',
     defaultValue: 'ship',
     required: true,
-    options: fulfillmentMethodOptions().filter(
+    options: getFulfillmentMethodOptions().filter(
       (option) => places || option.value !== 'pickup',
     ),
     admin: {
@@ -83,7 +86,7 @@ export const fulfillmentFields = ({ places }: { places: boolean }): Field[] => [
         type: 'select',
         defaultValue: 'pending',
         required: true,
-        options: fulfillmentStatusOptions(),
+        options: getFulfillmentStatusOptions(),
       },
       {
         name: 'trackingReference',

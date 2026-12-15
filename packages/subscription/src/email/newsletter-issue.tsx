@@ -2,8 +2,8 @@ import { Img, Text } from 'react-email'
 
 import {
   CONTENT_WIDTH,
-  emailKit,
-  emailMessages,
+  createEmailKit,
+  getEmailMessages,
   formatMessage,
   Heading,
   Link,
@@ -13,7 +13,7 @@ import {
   type RichTextProps,
 } from '@pravahaone/payload-messaging/email'
 
-import { newsletterEmailMessages } from './messages'
+import { getNewsletterEmailMessages } from './get-newsletter-email-messages'
 
 export type NewsletterIssueProps = {
   /** The issue's rich-text body. */
@@ -67,9 +67,9 @@ export const NewsletterIssue = ({
   topics,
   unsubscribeUrl,
 }: NewsletterIssueProps) => {
-  const { ActionButton, Layout } = emailKit(context)
+  const { ActionButton, Layout } = createEmailKit(context)
   const { messages, site, theme } = context
-  const strings = emailMessages(site.locale, messages).newsletter
+  const strings = getEmailMessages(site.locale, messages).newsletter
   const small = {
     color: theme.colors['ink-muted'],
     fontFamily: theme.fonts.body,
@@ -159,7 +159,7 @@ export const NewsletterIssue = ({
         <ActionButton href={browserUrl}>
           {formatMessage(
             site.locale,
-            newsletterEmailMessages(site.locale, messages).issue.readOn,
+            getNewsletterEmailMessages(site.locale, messages).issue.readOn,
             { site: site.name },
           )}
         </ActionButton>

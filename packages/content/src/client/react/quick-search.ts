@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useDebouncedValue } from '@tanstack/react-pacer'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
-import { quickSearch } from '../../api/search'
+import { fetchPaletteResults } from '../../api/search'
 import type { QuickSearchHit } from '../../lib/search'
 
 /** How long typing pauses before the query is sent. */
@@ -46,7 +46,7 @@ export const useQuickSearch = ({
     enabled: paused.length >= SHORTEST,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
-      quickSearch({ locale, path, query: paused, signal }),
+      fetchPaletteResults({ locale, path, query: paused, signal }),
     queryKey: ['/quick-search', path, locale, paused],
     retry: false,
   })

@@ -2,18 +2,21 @@ import type { Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 import {
-  confirmationExpiry,
+  getConfirmationExpiry,
   createToken,
   hashToken,
   readJsonBody,
-  refuse,
+  createRefusalError,
   requireUser,
 } from '@pravahaone/shared/payload'
 
-import { afterAnswerWith } from '../../account/after-answer'
-import { requesterOf, sendAddEmailLink } from '../../account/email-add-link'
-import { findClaimOwner } from '../../account/email-claim'
-import { withData } from '../../account/refusals'
+import { runTaskAfterResponseWithRequest } from '../../account/after-answer'
+import {
+  getMaskedRequester,
+  sendAddEmailLink,
+} from '../../account/email-add-link'
+import { getClaimOwner } from '../../account/email-claim'
+import { attachRefusalData } from '../../account/refusals'
 import { stepUp } from '../../account/step-up'
 import { takeTurn } from '../../account/take-turn'
 
@@ -54,7 +57,7 @@ export const requestAddEmailEndpoint: Endpoint = {
       typeof body.newEmail === 'string' ? normalizeEmail(body.newEmail) : ''
 
     if (!newEmail?.includes('@')) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.emailNeeded',
         'Enter the email address to add.',
@@ -63,9 +66,9 @@ export const requestAddEmailEndpoint: Endpoint = {
 
     await stepUp(req)
 
-    // The claim guard. `findClaimOwner` already accounts for a lapsed claim
+    // The claim guard. `getClaimOwner` already accounts for a lapsed claim
     // on a trashed or erased profile.
-    const ownerId = await findClaimOwner(newEmail, payload)
+    const ownerId = await getClaimOwner(newEmail, payload)
 
     // At most one link a minute per account, whatever the address. The wait
     // starts alike for a free address and another account's, so it says
@@ -78,7 +81,7 @@ export const requestAddEmailEndpoint: Endpoint = {
       // nothing.
       check: () => {
         if (ownerId !== undefined && String(ownerId) === String(user.id)) {
-          throw refuse(
+          throw createRefusalError(
             400,
             'profile.refusals.emailAlreadyYours',
             'That address is already on your account.',
@@ -90,8 +93,8 @@ export const requestAddEmailEndpoint: Endpoint = {
     })
 
     if (waitLeft > 0) {
-      throw withData(
-        refuse(
+      throw attachRefusalData(
+        createRefusalError(
           429,
           'profile.refusals.linkSentRecently',
           'A link was sent a moment ago. Wait a minute before asking for another.',
@@ -101,7 +104,7 @@ export const requestAddEmailEndpoint: Endpoint = {
     }
 
     // Everything that depends on the address happens after the answer.
-    await afterAnswerWith(
+    await runTaskAfterResponseWithRequest(
       req,
       async (later) => {
         const token = createToken()
@@ -126,7 +129,7 @@ export const requestAddEmailEndpoint: Endpoint = {
               collection: 'pending-email-links',
               id: pendingRow.id,
               data: {
-                tokenExpiresAt: confirmationExpiry(),
+                tokenExpiresAt: getConfirmationExpiry(),
                 tokenHash: hashToken(token),
               },
               depth: 0,
@@ -139,7 +142,7 @@ export const requestAddEmailEndpoint: Endpoint = {
               data: {
                 address: newEmail,
                 owner: user.id,
-                tokenExpiresAt: confirmationExpiry(),
+                tokenExpiresAt: getConfirmationExpiry(),
                 tokenHash: hashToken(token),
               },
               depth: 0,
@@ -156,7 +159,7 @@ export const requestAddEmailEndpoint: Endpoint = {
             address: newEmail,
             payload,
             preferred: (user as { preferredLocale?: unknown }).preferredLocale,
-            requester: requesterOf(user),
+            requester: getMaskedRequester(user),
             token,
           })
         } catch (error) {

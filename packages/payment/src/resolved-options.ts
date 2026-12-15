@@ -4,8 +4,8 @@
  * between reads. It imports none of the plugin's collections or hooks.
  * @packageDocumentation
  */
-export { minutesBetweenRuns } from './policy'
-export { paymentOptions, type ResolvedPaymentOptions } from './options'
+export { getMinutesBetweenRuns } from './get-minutes-between-runs'
+export { getPaymentOptions, type ResolvedPaymentOptions } from './options'
 export {
   INCOMING_PAYMENTS_SLUG,
   PAYER_PAIRINGS_SLUG,

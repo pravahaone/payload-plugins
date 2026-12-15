@@ -6,55 +6,54 @@ import type {
   Where,
 } from 'payload'
 
-import { permissionChecks } from '@pravahaone/shared/payload'
+import { createPermissionChecks } from '@pravahaone/shared/payload'
 
-import { donationOptions, type DonationAccess } from '../options'
+import { getDonationOptions, type DonationAccess } from '../options'
 
 type Req = Pick<PayloadRequest, 'payload' | 'user'>
 
-const checks = permissionChecks<keyof DonationAccess>(
+const checks = createPermissionChecks<keyof DonationAccess>(
   'donation',
-  (payload) => donationOptions(payload).access,
+  (payload) => getDonationOptions(payload).access,
 )
 
-/** Whether the request's person holds any of the permissions, and access by them. */
+/** Returns whether the request's person holds any of the named permissions. */
 const { hasAnyPermission } = checks
 
-/** True if the request's user reads donations that are not their own. Whoever manages donations reads them. */
-export const readDonations = (req: Req): boolean =>
+/** Returns whether the request's person may read every donation. */
+export const canReadDonations = (req: Req): boolean =>
   hasAnyPermission(req, 'readDonations', 'manageDonations')
 
-/** True if the request's user manages donations: enters, corrects, removes, sends receipts. */
-export const manageDonations = (req: Req): boolean =>
+/** Returns whether the request's person may manage donations. */
+export const canManageDonations = (req: Req): boolean =>
   hasAnyPermission(req, 'manageDonations')
 
 /**
- * The rule on donations and recurring donations: a donor reads their own
- * rows; whoever reads or manages donations reads every row, and only
- * whoever manages donations writes. The card processor's webhook
- * asks nobody.
+ * Returns the access of the donations and recurring donations collections: a
+ * donor reads their own, by `ownerField`; whoever reads or manages donations
+ * reads all of them, and only whoever manages donations writes.
  */
-export const donationsAccess = (
+export const createDonationsAccess = (
   ownerField: string,
 ): NonNullable<CollectionConfig['access']> => {
-  const read: Access = ({ req }) => {
-    if (readDonations(req)) return true
+  const canReadDonationsOrOwn: Access = ({ req }) => {
+    if (canReadDonations(req)) return true
     if (!req.user) return false
     const own: Where = { [ownerField]: { equals: req.user.id } }
     return own
   }
-  const manage: Access = ({ req }) => manageDonations(req)
-  // A row's history is staff's: an account a gift was moved away from
+  const canManage: Access = ({ req }) => canManageDonations(req)
+  // Only staff read versions: an account a donation was moved away from
   // would still match its earlier versions.
   return {
-    create: manage,
-    delete: manage,
-    read,
-    readVersions: ({ req }) => readDonations(req),
-    update: manage,
+    create: canManage,
+    delete: canManage,
+    read: canReadDonationsOrOwn,
+    readVersions: ({ req }) => canReadDonations(req),
+    update: canManage,
   }
 }
 
-/** A field beside a donation that its donor never reads: the internal note. */
-export const readDonationsFieldLevel: FieldAccess = ({ req }) =>
-  readDonations(req)
+/** The read access of a staff-only donation field, such as the note. */
+export const canReadDonationsField: FieldAccess = ({ req }) =>
+  canReadDonations(req)

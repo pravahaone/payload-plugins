@@ -1,7 +1,7 @@
 import type { HonorificOption } from '@pravahaone/payload-fields/name'
 
 import {
-  profileOptions,
+  getProfileOptions,
   type Honorific,
   type ProfileOptionsSource,
 } from '../options'
@@ -10,14 +10,14 @@ import {
  * Returns the titles the app offers, its own or the built-in ones, as the
  * plugin resolved them, for the app's name forms and checkout.
  */
-export const declaredHonorifics = (
+export const getDeclaredHonorifics = (
   source: ProfileOptionsSource,
-): readonly Honorific[] => profileOptions(source).honorifics
+): readonly Honorific[] => getProfileOptions(source).honorifics
 
 /**
  * Returns the suffixes the app offers, its own or the built-in ones, as
  * the plugin resolved them, for the app's name forms.
  */
-export const declaredHonorificSuffixes = (
+export const getDeclaredHonorificSuffixes = (
   source: ProfileOptionsSource,
-): readonly HonorificOption[] => profileOptions(source).honorificSuffixes
+): readonly HonorificOption[] => getProfileOptions(source).honorificSuffixes

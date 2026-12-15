@@ -1,4 +1,4 @@
-import { minorUnitsOf } from './format-amount'
+import { getMinorUnits } from './format-amount'
 
 /**
  * Stripe's least charge per currency, in major units
@@ -44,7 +44,7 @@ const STRIPE_MINIMUMS: Record<string, number> = {
  * which holds while the account settles in it; a charge converted to another
  * settlement currency must meet that one's, which this does not check.
  */
-export const stripeMinimumOf = (currency: string): number =>
+export const getStripeMinimum = (currency: string): number =>
   Math.round(
-    (STRIPE_MINIMUMS[currency.toLowerCase()] ?? 0) * minorUnitsOf(currency),
+    (STRIPE_MINIMUMS[currency.toLowerCase()] ?? 0) * getMinorUnits(currency),
   )

@@ -5,7 +5,7 @@ import { fieldAffectsData, fieldIsPresentationalOnly } from 'payload/shared'
 
 import type { fakeProvider } from '../../dev/provider'
 import config from '../../dev/standalone.config'
-import { translateOptions } from '../../src/options'
+import { getTranslateOptions } from '../../src/options'
 
 /**
  * The plugin in a site that is not Pravaha: it keeps
@@ -42,7 +42,7 @@ describe('translatePlugin() without pravaha()', () => {
     expect(
       (payload.config.custom as { pravaha?: unknown } | undefined)?.pravaha,
     ).toBeUndefined()
-    const options = translateOptions(payload)
+    const options = getTranslateOptions(payload)
     expect(Object.keys(options.collections)).toEqual(['articles', 'notices'])
     expect(Object.keys(options.globals)).toEqual(['banner'])
     expect(options.provider?.name).toBe('fake')
@@ -132,7 +132,7 @@ describe('translatePlugin() without pravaha()', () => {
     })) as { id: string; sourceUpdatedAt?: string }
     expect(created.sourceUpdatedAt).toBeTruthy()
 
-    const provider = translateOptions(payload).provider as ReturnType<
+    const provider = getTranslateOptions(payload).provider as ReturnType<
       typeof fakeProvider
     >
     const requestsBefore = provider.requests

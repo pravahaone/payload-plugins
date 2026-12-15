@@ -3,9 +3,16 @@ import type Stripe from 'stripe'
 import type { Payload } from 'payload'
 
 import type { BankProfile } from '../lib/bank-csv'
-import { loggedError, stripeOf, stripePublishableKeyOf } from '../stripe/client'
-import { metadataPairOf, type MetadataPair } from '../stripe/metadata-pair'
-import { stripeSiteMark } from '../stripe/site-mark'
+import {
+  sanitizeError,
+  getStripeClient,
+  getStripePublishableKey,
+} from '../stripe/client'
+import {
+  requireValidMetadataPair,
+  type MetadataPair,
+} from '../stripe/metadata-pair'
+import { getStripeSiteMark } from '../stripe/site-mark'
 import type {
   BankFeed,
   BankFeedAccount,
@@ -15,16 +22,20 @@ import type {
 /** The metadata pair that marks the app's own Stripe customer. */
 type OwnAccount = MetadataPair
 
-/** The event Stripe sends once an account's transactions have been refreshed. */
+/**
+ * The event Stripe sends once an account's transactions have been
+ * refreshed.
+ */
 const REFRESHED_TRANSACTIONS =
   'financial_connections.account.refreshed_transactions'
 
-/** The pair the own-account customer is found by, and the site's mark. */
-type Own = { pair: OwnAccount; site: ReturnType<typeof stripeSiteMark> }
+/** The pair the own-account customer is found by, and the app's mark. */
+type Own = { pair: OwnAccount; site: ReturnType<typeof getStripeSiteMark> }
 
 /**
- * The customers the site's own accounts are linked under: normally one.
- * One another site sharing the Stripe account made is that site's.
+ * Yields the customers the organization's own accounts are linked under,
+ * normally one, leaving out any that another app sharing the Stripe account
+ * made.
  */
 const ownCustomers = async function* (stripe: Stripe, { pair, site }: Own) {
   for await (const customer of stripe.customers.search({
@@ -47,7 +58,7 @@ const ownAccounts = async function* (stripe: Stripe, own: Own) {
 }
 
 /** Returns a linked account as the inbox shows it. */
-const accountOf = (
+const buildBankFeedAccount = (
   account: Stripe.FinancialConnections.Account,
 ): BankFeedAccount => {
   const refresh = account.transaction_refresh
@@ -103,7 +114,7 @@ type Cursor = { after: string; fullReadAt: string }
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Returns a Financial Connections transaction as the feed reads it. */
-export const feedTransactionOf = (
+export const buildFeedTransaction = (
   transaction: Pick<
     Stripe.FinancialConnections.Transaction,
     'amount' | 'currency' | 'description' | 'id' | 'status' | 'transacted_at'
@@ -173,10 +184,10 @@ export const stripeBankFeed = ({
    */
   profile: BankProfile
 }): BankFeed => {
-  const pair = metadataPairOf('ownAccount', ownAccount)
-  const own = (payload: Payload): Own => ({
+  const pair = requireValidMetadataPair('ownAccount', ownAccount)
+  const getOwnMarks = (payload: Payload): Own => ({
     pair,
-    site: stripeSiteMark(payload),
+    site: getStripeSiteMark(payload),
   })
   return {
     ...(days === undefined ? {} : { days }),
@@ -187,24 +198,24 @@ export const stripeBankFeed = ({
     accounts: async ({ payload }) => {
       const found: BankFeedAccount[] = []
       for await (const account of ownAccounts(
-        stripeOf(payload),
-        own(payload),
+        getStripeClient(payload),
+        getOwnMarks(payload),
       )) {
-        found.push(accountOf(account))
+        found.push(buildBankFeedAccount(account))
       }
       return found
     },
     link: async ({ payload }: { payload: Payload }) => {
-      const publishableKey = stripePublishableKeyOf(payload)
+      const publishableKey = getStripePublishableKey(payload)
       if (!publishableKey) {
         throw new Error(
           'payment: linking a bank account opens Stripe.js, which needs the adapter’s publishable key.',
         )
       }
-      const stripe = stripeOf(payload)
+      const stripe = getStripeClient(payload)
       const session = await stripe.financialConnections.sessions.create({
         account_holder: {
-          customer: await ownCustomer(stripe, own(payload)),
+          customer: await ownCustomer(stripe, getOwnMarks(payload)),
           type: 'customer',
         },
         filters: {
@@ -226,9 +237,9 @@ export const stripeBankFeed = ({
       }
     },
     transactions: async ({ payload, since }) => {
-      const stripe = stripeOf(payload)
+      const stripe = getStripeClient(payload)
       const found: BankFeedTransaction[] = []
-      for await (const account of ownAccounts(stripe, own(payload))) {
+      for await (const account of ownAccounts(stripe, getOwnMarks(payload))) {
         if (
           account.status !== 'active' ||
           !account.permissions?.includes('transactions')
@@ -247,7 +258,7 @@ export const stripeBankFeed = ({
             .catch((error: unknown) =>
               payload.logger.warn({
                 account: account.id,
-                ...loggedError(error),
+                ...sanitizeError(error),
                 msg: 'payment: the bank feed could not ask Stripe to fetch the account again; it reads what Stripe has',
               }),
             )
@@ -268,7 +279,7 @@ export const stripeBankFeed = ({
                 transaction_refresh: { after: cursor.after },
               },
         )) {
-          found.push(feedTransactionOf(transaction))
+          found.push(buildFeedTransaction(transaction))
         }
         // Only a finished refresh is read in full; one still running is read
         // again from the last cursor when its event arrives.

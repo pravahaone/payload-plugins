@@ -6,9 +6,9 @@ import {
   type Where,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-/** The `redirects` collection the plugin installs. */
+/** The `redirects` collection Payload's redirects plugin installs. */
 export const REDIRECTS_SLUG = 'redirects' as CollectionSlug
 
 /** Who made a rule: the plugin, for a moved page, or a person. */
@@ -30,18 +30,20 @@ type Rule = {
 
 const HOME = '/'
 
-/** Set on a request the plugin makes to its own rule, so `keepOrigin` leaves it automatic. */
+/**
+ * The context key set on the plugin's own writes to a rule, so
+ * `setRuleOrigin` leaves it automatic.
+ */
 export const AUTOMATIC_CONTEXT = 'pravaha.redirects.automatic'
 
 /**
- * A rule the plugin left becomes a person's the moment a person changes
- * it: an editor who is sure makes it permanent by hand, which also makes it
- * theirs. The plugin's own changes say so in
- * the request's context and keep it automatic; a change from the panel or
- * the API does not, and from then on the rule is never swept and stands on
- * its address like any hand-made one.
+ * Marks a rule the plugin left as a person's once a person changes it, for
+ * example making it permanent. The plugin's own changes set
+ * `AUTOMATIC_CONTEXT` and keep it automatic; after a change from the panel
+ * or the API, the rule is never removed by the plugin and holds its path
+ * like any hand-made one.
  */
-export const keepOrigin: CollectionBeforeChangeHook<Rule> = ({
+export const setRuleOrigin: CollectionBeforeChangeHook<Rule> = ({
   context,
   data,
   operation,
@@ -58,10 +60,10 @@ export const keepOrigin: CollectionBeforeChangeHook<Rule> = ({
 }
 
 /**
- * A `from` as it is stored and matched: one leading slash, no trailing
- * one, no query, and no locale prefix. A rule is
- * entered once and applies in every language; the request's own locale is
- * put back on the destination.
+ * Returns a `from` as it is stored and matched: one leading slash, no
+ * trailing one, no query, and no locale prefix. A rule is entered once and
+ * applies in every locale; the request's own locale is put back on the
+ * destination.
  */
 export const normalizeFrom = (
   value: string,
@@ -78,8 +80,8 @@ export const normalizeFrom = (
   return path || HOME
 }
 
-/** The path a request is for, without the locale it was served under. */
-export const unprefixed = (url: string, locale: string): string => {
+/** Returns the path a request is for, without its locale prefix. */
+export const removeLocalePrefix = (url: string, locale: string): string => {
   if (url === `/${locale}`) return HOME
   return url.startsWith(`/${locale}/`) ? url.slice(locale.length + 1) : url
 }
@@ -88,7 +90,7 @@ export const unprefixed = (url: string, locale: string): string => {
 const pointsAt = (rule: Rule, destination: Destination): boolean =>
   rule.to?.type !== 'custom' &&
   rule.to?.reference?.relationTo === destination.collection &&
-  String(idOf(rule.to.reference.value)) === String(destination.id)
+  String(getId(rule.to.reference.value)) === String(destination.id)
 
 const automaticRules = async (
   req: PayloadRequest,
@@ -118,13 +120,12 @@ const remove = async (req: PayloadRequest, rules: Rule[]): Promise<void> => {
 }
 
 /**
- * The address `from` now belongs to a living document: every automatic
- * rule from it is deleted. Moving a page back
- * clears the memory of its move; a new page at an old address wins over
- * the page that left it. A hand-made rule is not swept, since a person put
- * it there; that one refuses the publish, in `followMoves`.
+ * Deletes every automatic rule from `from`, a path a published document now
+ * holds: moving a page back clears the rule its move left, and a new page
+ * at an old path takes it over. A hand-made rule is not deleted; it
+ * refuses the publish instead, in `createMoveRedirectHooks`.
  */
-export const sweepFrom = async (
+export const deleteAutomaticRulesFrom = async (
   from: string,
   req: PayloadRequest,
 ): Promise<number> => {
@@ -134,13 +135,13 @@ export const sweepFrom = async (
 }
 
 /**
- * A rule from an address a published document has left, to the document: a temporary redirect, so a move undone does not
- * loop for whoever cached a permanent one. An automatic rule already at
- * `from` is turned to the new destination rather than doubled; a hand-made
- * one there stands, since it already sends the old address somewhere a
- * person chose.
+ * Makes sure a rule leads from a path a published document has left to the
+ * document: a temporary redirect, so an undone move does not loop for
+ * whoever cached a permanent one. An automatic rule already at `from` is
+ * pointed at the new destination rather than doubled; a hand-made one there
+ * stays, since a person chose where it sends the old path.
  */
-export const leaveRule = async (
+export const ensureRedirectFrom = async (
   from: string,
   destination: Destination,
   req: PayloadRequest,
@@ -191,10 +192,10 @@ export const leaveRule = async (
 }
 
 /**
- * Every automatic rule to a document goes with it: a rule to a
- * page that is gone, or no longer published, is a slower 404.
+ * Deletes every automatic rule to a document that is deleted or no longer
+ * published, since a rule to it would only be a slower 404.
  */
-export const dropRulesTo = async (
+export const deleteAutomaticRulesTo = async (
   destination: Destination,
   req: PayloadRequest,
 ): Promise<number> => {
@@ -210,10 +211,11 @@ export const dropRulesTo = async (
 }
 
 /**
- * The hand-made rule standing on `from`, if one is active: a person put it
- * there on purpose, so a page wanting the address is refused, by name, rather than the rule being swept.
+ * Returns the active hand-made rule on `from`, if any: a person put it
+ * there, so a page wanting the path is refused, naming the rule, rather
+ * than the rule being deleted.
  */
-export const editorRuleAt = async (
+export const getEditorRule = async (
   from: string,
   req: PayloadRequest,
 ): Promise<null | Rule> => {

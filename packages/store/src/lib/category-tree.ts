@@ -1,21 +1,14 @@
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 import type { Category } from '../types'
 
-/*
- * The category tree behind the catalog's filter, as pure functions so
- * the one rule the filter has to get right is unit-tested without React:
- * a selected category matches itself and every descendant, since a
- * parent ("Books") may carry no products of its own while its children
- * do. `Category` is the content module's native-hierarchy collection:
- * flat rows with a `parent` relationship, populated or a bare id
- * depending on the query's depth. Ids are compared as strings, since a
- * site chooses its id type.
- */
-
+/** A category with its child categories, for the catalog's filter. */
 export type CategoryNode = Category & { children: CategoryNode[] }
 
-/** Builds a parent → children tree from the flat `parent` relationship. */
+/**
+ * Builds the category tree from each category's `parent`, populated or a bare
+ * id. Ids are compared as strings, since an app chooses its id type.
+ */
 export const buildCategoryTree = (categories: Category[]): CategoryNode[] => {
   const byId = new Map<string, CategoryNode>()
   for (const category of categories) {
@@ -27,7 +20,7 @@ export const buildCategoryTree = (categories: Category[]): CategoryNode[] => {
     const node = byId.get(String(category.id))
     if (!node) continue
 
-    const parentId = idOf(category.parent)
+    const parentId = getId(category.parent)
     const parentNode =
       parentId === undefined ? undefined : byId.get(String(parentId))
 
@@ -40,7 +33,7 @@ export const buildCategoryTree = (categories: Category[]): CategoryNode[] => {
   return roots
 }
 
-/** Depth-first lookup of the node whose `slug` matches, or `null`. */
+/** Returns the node whose `slug` matches, searching depth-first, or `null`. */
 export const findNodeBySlug = (
   nodes: CategoryNode[],
   slug: string,
@@ -53,7 +46,10 @@ export const findNodeBySlug = (
   return null
 }
 
-/** A node's own id and every descendant's: what a category filter matches against. */
+/**
+ * Returns a node's own id and every descendant's, which a category filter
+ * matches: a parent ("Books") may have no products while its children do.
+ */
 export const collectCategoryIds = (node: CategoryNode): string[] => [
   String(node.id),
   ...node.children.flatMap(collectCategoryIds),

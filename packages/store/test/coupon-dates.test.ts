@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { couponRefusal } from '../src/server/quote'
+import { getCouponRefusal } from '../src/server/quote'
 
 const coupon = (dates: { validFrom?: string; validUntil?: string }) =>
   ({ active: true, code: 'NEWYEAR', ...dates }) as never
@@ -10,7 +10,7 @@ describe("a coupon's dates", () => {
     // 11 PM on 31 December in Chicago.
     const evening = new Date('2027-01-01T05:00:00.000Z')
     expect(
-      couponRefusal(
+      getCouponRefusal(
         coupon({ validUntil: '2026-12-31T12:00:00.000Z' }),
         null,
         evening,
@@ -19,7 +19,7 @@ describe("a coupon's dates", () => {
       ),
     ).toBeUndefined()
     expect(
-      couponRefusal(
+      getCouponRefusal(
         coupon({ validUntil: '2026-12-30T12:00:00.000Z' }),
         null,
         evening,
@@ -33,7 +33,7 @@ describe("a coupon's dates", () => {
     // 9 AM on 1 December in Sydney.
     const morning = new Date('2026-11-30T22:00:00.000Z')
     expect(
-      couponRefusal(
+      getCouponRefusal(
         coupon({ validFrom: '2026-12-01T12:00:00.000Z' }),
         null,
         morning,

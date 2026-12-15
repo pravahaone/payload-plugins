@@ -5,22 +5,31 @@
  *
  * @packageDocumentation
  */
-export { eventServer } from './events'
-export { fits, heldSeats, placeRegistration } from './registration-placement'
-export { lodgingNights } from './lodging'
-export { largestPartyAt } from './party'
-export { recordCheckInPayment, undoCheckIn } from './check-in'
-export { readCalendar } from './calendar'
-export { checkInAnswer } from './check-in-answer'
-export { houseDay, housesOf, houseStay, type House } from './stay-check-in'
-export { checkInOf, checkInEventsOf, type CheckIn } from './event-check-in'
+export { createEventServer } from './events'
 export {
-  checkInGuestsAnywhere,
-  checkInGuestsAt,
-  manageBookings,
+  canSeatPartyAtEvent,
+  getHeldSeats,
+  placeRegistration,
+} from './registration-placement'
+export { getLodgingNights } from './lodging'
+export { getLargestParty } from './party'
+export { recordCheckInPayment, undoCheckIn } from './check-in'
+export { getCalendar } from './calendar'
+export { getCheckInAnswer } from './get-check-in-answer'
+export {
+  getHouseDay,
+  getHouses,
+  getHouseStay,
+  type House,
+} from './stay-check-in'
+export { getCheckIn, getCheckInEvents, type CheckIn } from './event-check-in'
+export {
+  canCheckInGuestsAnywhere,
+  canCheckInGuestsAt,
+  canManageBookings,
 } from '../access/predicates'
 export { changeRegistration } from './registration-change'
-export { ticketLinkKey, verifyTicketLinkKey } from './ticket-code'
-export { walletLinks } from './wallet/links'
+export { computeTicketLinkKey, verifyTicketLinkKey } from './ticket-code'
+export { buildWalletLinks } from './wallet/links'
 export { placeStay } from './stay-placement'
 export { clearHostedGuestContact } from './hosted-guests'

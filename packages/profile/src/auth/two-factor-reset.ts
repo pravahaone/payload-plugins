@@ -6,21 +6,24 @@ import type { BasePayload } from 'payload'
 
 import {
   formatDateTime,
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
 import {
   createToken,
-  defaultLocaleOf,
+  getDefaultLocale,
   hashToken,
 } from '@pravahaone/shared/payload'
 
-import { emailLocaleFor } from '../email/context'
-import { profileOptions } from '../options'
+import { resolveEmailLocale } from '../email/email-locale'
+import { getProfileOptions } from '../options'
 import { sendAuthMessage } from './auth-mail'
-import { pendingSignInUser } from './second-step'
-import { forgetTrustedBrowsers, mailEveryAddress } from './two-factor-changes'
+import { getPendingSignInUser } from './second-step'
+import {
+  forgetTrustedBrowsers,
+  sendAuthEmailToEveryAddress,
+} from './two-factor-changes'
 
 /** How long a started reset waits before it removes the lost method. */
 const TWO_FACTOR_RESET_DAYS = 7
@@ -167,7 +170,7 @@ export const twoFactorResetPlugin = (
           throw ctx.redirect(
             pageLink(
               payload,
-              defaultLocaleOf(payload),
+              getDefaultLocale(payload),
               ctx.query?.token ?? '',
               Boolean(ctx.query?.cancel),
             ),
@@ -177,7 +180,7 @@ export const twoFactorResetPlugin = (
         const token = ctx.body?.token
 
         if (!token) {
-          const userId = await pendingSignInUser(ctx)
+          const userId = await getPendingSignInUser(ctx)
           const user = userId
             ? await ctx.context.internalAdapter.findUserById(userId)
             : null
@@ -193,7 +196,7 @@ export const twoFactorResetPlugin = (
             returning: false,
             where: { id: { equals: user.id } },
           })
-          const locale = emailLocaleFor(payload, {
+          const locale = resolveEmailLocale(payload, {
             preferred: (user as { preferredLocale?: null | string })
               .preferredLocale,
           })
@@ -232,19 +235,24 @@ export const twoFactorResetPlugin = (
             returning: false,
             where: { id: { equals: found.id } },
           })
-          await mailEveryAddress(payload, found.id, 'twoFactorResetStarted', {
-            path: `/${PAGE}?token=${encodeURIComponent(token)}&cancel=1`,
-            values: (locale, user) => ({
-              date: formatDateTime(
-                new Date(
-                  startedAt.getTime() + TWO_FACTOR_RESET_DAYS * DAY_MS,
-                ).toISOString(),
-                formattingLocale(locale, siteCountryOf(payload)),
-                readerZoneOf(payload, user),
-                { dateStyle: 'long' },
-              ),
-            }),
-          })
+          await sendAuthEmailToEveryAddress(
+            payload,
+            found.id,
+            'twoFactorResetStarted',
+            {
+              path: `/${PAGE}?token=${encodeURIComponent(token)}&cancel=1`,
+              values: (locale, user) => ({
+                date: formatDateTime(
+                  new Date(
+                    startedAt.getTime() + TWO_FACTOR_RESET_DAYS * DAY_MS,
+                  ).toISOString(),
+                  getFormattingLocale(locale, getSiteCountry(payload)),
+                  getReaderTimezone(payload, user),
+                  { dateStyle: 'long' },
+                ),
+              }),
+            },
+          )
           throw land(OUTCOMES.started)
         }
 
@@ -252,7 +260,7 @@ export const twoFactorResetPlugin = (
           new Date(found.twoFactorResetAt).getTime() +
           TWO_FACTOR_RESET_DAYS * DAY_MS
         if (Date.now() < endsAt) throw land(OUTCOMES.waiting)
-        if ((await pendingSignInUser(ctx)) !== String(found.id)) {
+        if ((await getPendingSignInUser(ctx)) !== String(found.id)) {
           throw land(OUTCOMES.signIn)
         }
 
@@ -264,7 +272,7 @@ export const twoFactorResetPlugin = (
           collection: 'users',
           data: {
             twoFactorEnabled:
-              profileOptions(payload).twoFactor.mode === 'mandatory',
+              getProfileOptions(payload).twoFactor.mode === 'mandatory',
             twoFactorResetAt: null,
             twoFactorResetTokenHash: null,
           },

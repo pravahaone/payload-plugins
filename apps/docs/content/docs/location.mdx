@@ -50,7 +50,7 @@ export default buildConfig({
   plugins: [
     locationPlugin({
       access: {
-        updateTimeZones: isAdmin,
+        updateTimezones: isAdmin,
         manageActivities: isEditor,
         manageLegalEntities: isAdmin,
         manageLocations: isEditor,
@@ -69,7 +69,7 @@ The plugin works alone. With [Content](/docs/content) installed, it takes
 content's slugs for `media`, `pages`, `forms` and `biographies`, adds its
 header block to the page builder, and registers what it lists and indexes.
 It sets its own order, so it runs after content wherever you list it.
-Without content, name your upload collection with `slugs.media` if it is
+Without content, name your upload collection with `slugMap.media` if it is
 not `media`.
 
 Then generate types and a migration:
@@ -158,21 +158,21 @@ The main entry exports these for other plugins and your own code:
 
 | Function                                 | Returns                                                                             |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| `mainLocationOf(payload)`                | The main location                                                                   |
-| `legalEntityOf(payload, location)`       | The legal entity a location belongs to                                              |
-| `legalEntitiesByLocation(payload)`       | Each location's legal entity                                                        |
-| `revenueLocationSlug(payload, location)` | The slug of the location a payment is counted for: the one given, else the main one |
-| `taxStatementOf(entity, locale)`         | The entity's tax statement in a language                                            |
-| `acknowledgmentOf(entity)`               | The entity's acknowledgment, or the default for a 501(c)(3), in English             |
-| `signatureImage(payload, entity)`        | The signature image, for a document built on the server                             |
-| `organizationIdentity(payload, req?)`    | The main location's legal entity's name and mailing address                         |
+| `getMainLocation(payload)`                | The main location                                                                   |
+| `getLegalEntity(payload, location)`       | The legal entity a location belongs to                                              |
+| `getLegalEntitiesByLocation(payload)`       | Each location's legal entity                                                        |
+| `getRevenueLocationSlug(payload, location)` | The slug of the location a payment is counted for: the one given, else the main one |
+| `getTaxStatement(entity, locale)`         | The entity's tax statement in a language                                            |
+| `getAcknowledgment(entity)`               | The entity's acknowledgment, or the default for a 501(c)(3), in English             |
+| `getSignatureImage(payload, entity)`        | The signature image, for a document built on the server                             |
+| `getOrganizationIdentity(payload, req?)`    | The main location's legal entity's name and mailing address                         |
 
-Pass `organizationIdentity` to the [payment](/docs/payment) plugin as its
+Pass `getOrganizationIdentity` to the [payment](/docs/payment) plugin as its
 `payee`.
 
 ## Keep each location's time zone
 
-A location's `timeZone` is the zone its events and hours are written in,
+A location's `timezone` is the zone its events and hours are written in,
 chosen from Payload's [`admin.timezones`](https://payloadcms.com/docs/admin/overview)
 list.
 
@@ -181,8 +181,8 @@ list.
 - A row stored without one reads as that default.
 
 So set a default zone, or name one on every create. Once a location is
-saved, only users allowed by `updateTimeZones` can change its zone, because
-that moves the time of everything held there. `timeZoneOf(location)` from
+saved, only users allowed by `updateTimezones` can change its zone, because
+that moves the time of everything held there. `getLocationTimezone(location)` from
 `./lib` reads it. It is undefined only when the location is an id, not a
 loaded document.
 
@@ -233,7 +233,7 @@ renders it.
   (`/locations/*/vcard`). If `pages` is in `collections`, a page directly
   under `/locations` that names a location must have the location's slug.
 
-`locationPagesMode(payload)` returns the mode in use.
+`getLocationPagesMode(payload)` returns the mode in use.
 
 The `locationHeader` block, in the content plugin's `page` set, shows what
 comes from the location: the address with directions, phones, hours, a
@@ -243,7 +243,7 @@ footer list.
 
 ## Read locations on a Next.js site
 
-`locationServer(getPayload)` from `@pravahaone/payload-location/server`
+`createLocationServer(getPayload)` from `@pravahaone/payload-location/server`
 binds these readers to your Payload instance. Each one returns active
 locations only.
 
@@ -257,7 +257,7 @@ locations only.
 
 The contact card is a vCard 3.0, which every phone's contacts app imports.
 It has one `TEL` per number (`PREF` on the primary), one work `ADR` and the
-page's URL. `buildVCard` and `placeJsonLd` in `./lib` build the card and the
+page's URL. `buildVCard` and `buildPlaceJsonLd` in `./lib` build the card and the
 structured data without Payload.
 
 An inactive location has no page, footer entry, contact card or search
@@ -281,7 +281,7 @@ locale, and each tag. Without it, nothing is refreshed.
 
 A location has a name, `active`, a hero image, a localized description, one
 address, up to five `phones`, an `email`, a slug, `alternateName`,
-`containedInPlace`, `hours`, `timeZone`, `main` and `legalEntity`. Another
+`containedInPlace`, `hours`, `timezone`, `main` and `legalEntity`. Another
 plugin that needs more of a place adds its own field to `locations`.
 
 Override any admin panel string in `config.i18n.translations`. To change a
@@ -299,12 +299,12 @@ collections still run.
 | Import                         | Runs in | Holds                                                    |
 | ------------------------------ | ------- | -------------------------------------------------------- |
 | `@pravahaone/payload-location` | server  | The plugin, the options, the readers, the field          |
-| `./lib`                        | either  | `addressOf`, JSON-LD, vCard, paths, `timeZoneOf`         |
-| `./messages`                   | either  | `locationMessages(locale)`, the page strings             |
-| `./options`                    | either  | `locationOptions`, the resolved options                  |
+| `./lib`                        | either  | `getAddress`, JSON-LD, vCard, paths, `getLocationTimezone`         |
+| `./messages`                   | either  | `getLocationMessages(locale)`, the page strings             |
+| `./options`                    | either  | `getLocationOptions`, the resolved options                  |
 | `./roles`                      | either  | `LOCATION_PERMISSIONS`, a capability name per permission |
 | `./types`                      | either  | `Location`, `LegalEntity`                                |
-| `./server`                     | server  | `locationServer(getPayload)` (needs `next`)              |
+| `./server`                     | server  | `createLocationServer(getPayload)` (needs `next`)              |
 | `./translations/languages/all` | either  | The admin panel strings, every language                  |
 | `./translations/languages/*`   | either  | One language's strings                                   |
 

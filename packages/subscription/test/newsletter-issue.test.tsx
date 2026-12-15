@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { IS_BOLD } from '@payloadcms/richtext-lexical/lexical'
 
 import {
-  emailMessages,
-  emailTheme,
+  getEmailMessages,
+  resolveEmailTheme,
   renderEmail,
 } from '@pravahaone/payload-messaging/email'
 
@@ -53,7 +53,7 @@ const SampleNewsletterIssue = ({
         name: 'Example Organization',
         url: 'https://example.org',
       },
-      theme: emailTheme(),
+      theme: resolveEmailTheme(),
     }}
     email={email}
     heading="The September issue"
@@ -129,7 +129,7 @@ describe('a newsletter issue', () => {
       const { html, text } = await renderEmail(
         <SampleNewsletterIssue email="reader@example.org" locale={locale} />,
       )
-      const strings = emailMessages(locale).newsletter
+      const strings = getEmailMessages(locale).newsletter
       expect(html).toMatch(new RegExp(`<html[^>]+lang="${locale}"`))
       expect(html).toContain(strings.unsubscribe)
       expect(html).toContain(strings.preferences)

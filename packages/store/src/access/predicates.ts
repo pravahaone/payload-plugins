@@ -4,64 +4,73 @@ import type {
   CollectionBeforeChangeHook,
   Field,
   FieldAccess,
-  PayloadRequest,
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { idOf } from '@pravahaone/shared'
-import { permissionChecks, publishedWhere } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import {
+  createPermissionChecks,
+  buildPublishedWhere,
+} from '@pravahaone/shared/payload'
 
-import { storeOptions, type StoreAccess } from '../options'
+import { getStoreOptions, type Permission, type StoreAccess } from '../options'
 import type { Product } from '../types'
-
-/** What a check needs of a request: whose it is, and the config whose permission answers. */
-type Req = Pick<PayloadRequest, 'payload' | 'user'>
 
 /** The name of one of the plugin's permissions. */
 type PermissionName = keyof StoreAccess
 
-const checks = permissionChecks<PermissionName>(
+const checks = createPermissionChecks<PermissionName>(
   'store',
-  (payload) => storeOptions(payload).access,
+  (payload) => getStoreOptions(payload).access,
 )
 
-/** Whether the request's person holds any of the permissions, and access by them. */
+/**
+ * The plugin's permission checks: `can` and `canFieldLevel` build access
+ * functions, and `hasAnyPermission` answers whether the request's person
+ * holds any of the named permissions.
+ */
 const { can, canFieldLevel, hasAnyPermission } = checks
 
 /** Anyone, signed in or not. */
 export const anyone: Access = () => true
 
 /**
- * Who reaches the store's records. Four acts, none tied to a
- * location: keeping what is sold, keeping the counts, working the orders,
- * and keeping the coupons and anyone's carts. A customer reads their own orders, carts
- * and addresses by the owner rule, with none of them.
+ * Returns whether the request's person may manage products. None of the
+ * plugin's permissions is tied to a location, and a customer reads their own
+ * orders and carts without any of them.
  */
-export const canCatalog = can('manageProducts')
-const canManageOrders = can('manageOrders')
-export const canManage = can('manageStoreSettings')
-/** A product is changed by whoever manages products or the stock counts; the fields say which. */
+export const canManageProducts = can('manageProducts')
+/**
+ * Returns whether the request's person may manage orders; the payments inbox
+ * target asks it.
+ */
+export const canManageOrders: Permission = ({ req }) =>
+  hasAnyPermission(req, 'manageOrders')
+export const canManageStoreSettings = can('manageStoreSettings')
+/**
+ * Returns whether the request's person may manage products or the stock
+ * counts; the field rules decide which fields each may change.
+ */
 const canChangeProducts = can('manageProducts', 'manageInventory')
 
-const catalogFieldLevel = canFieldLevel('manageProducts')
-const stockFieldLevel = canFieldLevel('manageInventory')
-export const ordersFieldLevel = canFieldLevel('manageOrders')
-
-/** Whether the request's person manages orders: the payments inbox's allocation target asks it. */
-export const manageOrders = (req: Req): boolean =>
-  hasAnyPermission(req, 'manageOrders')
+const canManageProductsField = canFieldLevel('manageProducts')
+const canManageInventoryField = canFieldLevel('manageInventory')
+export const canManageOrdersField = canFieldLevel('manageOrders')
 
 /**
- * A product or a variant not yet published is read by whoever manages
- * products or the stock counts; everyone else, the published ones.
+ * Lets whoever manages products or the stock counts read every product and
+ * variant, and everyone else only the published ones.
  */
-export const draftsOrPublished: Access = ({ req, slug }) =>
+export const canReadProducts: Access = ({ req, slug }) =>
   hasAnyPermission(req, 'manageProducts', 'manageInventory')
     ? true
-    : publishedWhere(req.payload, slug, req.locale)
+    : buildPublishedWhere(req.payload, slug, req.locale)
 
-/** Rows whose `customer` is the request's user, or everything for whoever the site says for one of the permissions. */
-const ownerOr =
+/**
+ * Returns access to the documents whose `customer` is the request's user, or
+ * to all of them for whoever holds one of `permissions`.
+ */
+const createOwnerAccess =
   (...permissions: PermissionName[]): Access =>
   ({ req }) => {
     if (!req.user) return false
@@ -69,17 +78,24 @@ const ownerOr =
     return { customer: { equals: req.user.id } }
   }
 
-/** An order is read by its customer and by whoever manages orders. */
-const ordersOrOwn: Access = ownerOr('manageOrders', 'manageStoreSettings')
+/**
+ * Read access to orders: an order's customer, and whoever manages orders or
+ * store settings.
+ */
+const canReadOrders: Access = createOwnerAccess(
+  'manageOrders',
+  'manageStoreSettings',
+)
 
 /**
- * A cart is its customer's, a guest's by the secret the ecommerce plugin
- * handed them when they opened it (`?secret=`, or the request's context as
- * the plugin's item routes set it), and whoever holds `manageStoreSettings`
- * reaches them all. An account that signs in holding a guest cart's secret
- * reaches that cart too, so the plugin's `onLogin` can move it to them.
+ * Access to carts: a customer reaches their own, a guest theirs by the secret
+ * the ecommerce plugin gave them when they opened it (`?secret=`, or the
+ * request's context as the ecommerce plugin's item routes set it), and
+ * whoever holds `manageStoreSettings` reaches all. An account that signs in
+ * holding a guest cart's secret reaches that cart too, so the ecommerce
+ * plugin's `onLogin` can move it to them.
  */
-const cartHolders: Access = ({ req }): AccessResult => {
+const canAccessCarts: Access = ({ req }): AccessResult => {
   if (req.user && hasAnyPermission(req, 'manageStoreSettings')) return true
   const secret = req.context?.cartSecret ?? req.query?.secret
   const held =
@@ -90,54 +106,54 @@ const cartHolders: Access = ({ req }): AccessResult => {
 }
 
 /**
- * Who a cart is for, as a request may write it: a visitor's has none, so
- * the plugin gives it a secret; a member names themselves, as the plugin's
- * client does on opening one and on moving a guest's cart to the account
- * that signs in. Another account is named by whoever holds
- * `manageStoreSettings` alone, and a value nobody may write is left as it was. Code that
- * overrides access writes what it likes.
+ * Field access to a cart's `customer`. A visitor's cart names nobody, so the
+ * ecommerce plugin gives it a secret; a member names themselves, as the
+ * ecommerce plugin's client does when it opens a cart and when it moves a
+ * guest's cart to the account that signs in. Only whoever holds
+ * `manageStoreSettings` names another account, and a value left as it was
+ * is allowed. Code that overrides access writes what it likes.
  */
-const cartCustomerFieldLevel: FieldAccess = ({ data, doc, req }) => {
+const canWriteCartCustomer: FieldAccess = ({ data, doc, req }) => {
   if (hasAnyPermission(req, 'manageStoreSettings')) return true
   const asked = (data as null | { customer?: unknown })?.customer
-  const id = asked ? String(idOf(asked as string)) : null
+  const id = asked ? String(getId(asked as string)) : null
   const had = (doc as null | { customer?: unknown })?.customer
   return (
     id === (req.user ? String(req.user.id) : null) ||
-    (had !== undefined && id === (had ? String(idOf(had as string)) : null))
+    (had !== undefined && id === (had ? String(getId(had as string)) : null))
   )
 }
 
-/** The fields whoever manages the inventory may change on a product or a variant. */
+/** The fields of a product or variant that whoever manages stock may change. */
 const STOCK_FIELDS: readonly string[] = ['inventoryByLocation', 'trackStock']
 
-const both =
+const combineFieldAccess =
   (own: FieldAccess, also: FieldAccess): FieldAccess =>
   async (args) =>
     Boolean(await own(args)) && Boolean(await also(args))
 
 /**
- * A product's fields, by who may change them: the stock counts
- * are `manageInventory`'s, every other field `manageProducts`'s, a field
- * added later included, so `manageInventory`'s reach stays a list. A rule a field
- * already had stays and only narrows. Walks rows, collapsibles, unnamed
- * groups (the plugin's prices) and tabs, as core's guard on `users` does.
+ * Returns a product's fields, each with the permission that may change it:
+ * the stock fields need `manageInventory`, and every other field, one added
+ * later included, needs `manageProducts`, so `manageInventory` reaches only
+ * the listed fields. A rule a field already had stays and only narrows. Walks
+ * rows, collapsibles, unnamed groups (the ecommerce plugin's prices) and tabs.
  */
-const guardProductFields = (fields: Field[]): Field[] =>
+const applyProductFieldAccess = (fields: Field[]): Field[] =>
   fields.map((field) => {
     if (
       field.type === 'row' ||
       field.type === 'collapsible' ||
       (field.type === 'group' && !fieldAffectsData(field))
     ) {
-      return { ...field, fields: guardProductFields(field.fields) }
+      return { ...field, fields: applyProductFieldAccess(field.fields) }
     }
     if (field.type === 'tabs') {
       return {
         ...field,
         tabs: field.tabs.map((tab) => ({
           ...tab,
-          fields: guardProductFields(tab.fields),
+          fields: applyProductFieldAccess(tab.fields),
         })),
       }
     }
@@ -145,21 +161,24 @@ const guardProductFields = (fields: Field[]): Field[] =>
     // A join holds nothing of its own to write.
     if (field.type === 'join') return field
     const rule = STOCK_FIELDS.includes(field.name)
-      ? stockFieldLevel
-      : catalogFieldLevel
+      ? canManageInventoryField
+      : canManageProductsField
     const own = field.access?.update
     return {
       ...field,
-      access: { ...field.access, update: own ? both(own, rule) : rule },
+      access: {
+        ...field.access,
+        update: own ? combineFieldAccess(own, rule) : rule,
+      },
     }
   })
 
 /**
- * Publishing is the catalog's. `_status` is Payload's, not a field a rule
- * can sit on, so a save by someone who manages only the inventory keeps the
- * status the product had.
+ * Keeps a product's publish status on a save by someone who manages only the
+ * stock: publishing needs `manageProducts`, and `_status` is Payload's, so no
+ * field rule can guard it.
  */
-const keepStatusForStockOnly: CollectionBeforeChangeHook<Product> = ({
+const setStatusForInventoryEdits: CollectionBeforeChangeHook<Product> = ({
   data,
   originalDoc,
   req,
@@ -174,10 +193,11 @@ type Override = (args: {
 }) => import('payload').CollectionConfig
 
 /**
- * A product's or a variant's access, put on after the module's own override
- * has added its fields, so the guard sees every one of them.
+ * Wraps a product or variant collection override with the plugin's access,
+ * applied after the override has added its fields so the field rules reach
+ * every one of them.
  */
-export const asProduct =
+export const applyProductAccess =
   (override: Override): Override =>
   (args) => {
     const collection = override(args)
@@ -185,26 +205,29 @@ export const asProduct =
       ...collection,
       access: {
         ...collection.access,
-        create: canCatalog,
-        delete: canCatalog,
-        read: draftsOrPublished,
+        create: canManageProducts,
+        delete: canManageProducts,
+        read: canReadProducts,
         // Old published versions keep prices and text since changed.
         readVersions: canChangeProducts,
         update: canChangeProducts,
       },
-      fields: guardProductFields(collection.fields),
+      fields: applyProductFieldAccess(collection.fields),
       hooks: {
         ...collection.hooks,
         beforeChange: [
           ...(collection.hooks?.beforeChange ?? []),
-          keepStatusForStockOnly,
+          setStatusForInventoryEdits,
         ],
       },
     }
   }
 
-/** What names a variant ("Size", "Large"): the catalog's to write, anyone's to read. */
-export const asCatalogList =
+/**
+ * Wraps a variant type or option override ("Size", "Large") with access:
+ * anyone reads, and whoever manages products writes.
+ */
+export const applyCatalogListAccess =
   (override: Override): Override =>
   (args) => {
     const collection = override(args)
@@ -212,10 +235,10 @@ export const asCatalogList =
       ...collection,
       access: {
         ...collection.access,
-        create: canCatalog,
-        delete: canCatalog,
+        create: canManageProducts,
+        delete: canManageProducts,
         read: anyone,
-        update: canCatalog,
+        update: canManageProducts,
       },
     }
   }
@@ -224,7 +247,7 @@ export const asCatalogList =
  * Wraps the carts override with access: anyone, a guest included, opens a
  * cart, and then only its holder reaches it.
  */
-export const asCart =
+export const applyCartAccess =
   (override: Override): Override =>
   (args) => {
     const collection = override(args)
@@ -233,9 +256,9 @@ export const asCart =
       access: {
         ...collection.access,
         create: anyone,
-        delete: cartHolders,
-        read: cartHolders,
-        update: cartHolders,
+        delete: canAccessCarts,
+        read: canAccessCarts,
+        update: canAccessCarts,
       },
       fields: collection.fields.map((field) =>
         field.type === 'relationship' && field.name === 'customer'
@@ -243,8 +266,8 @@ export const asCart =
               ...field,
               access: {
                 ...field.access,
-                create: cartCustomerFieldLevel,
-                update: cartCustomerFieldLevel,
+                create: canWriteCartCustomer,
+                update: canWriteCartCustomer,
               },
             }
           : field,
@@ -252,8 +275,12 @@ export const asCart =
     }
   }
 
-/** An order: handled by whoever manages orders, read by its customer too, removed by whoever holds `manageStoreSettings`. */
-export const asOrders =
+/**
+ * Wraps the orders override with access: whoever manages orders updates an
+ * order and its customer reads it; the ecommerce plugin's own rule leaves
+ * creating and deleting one to whoever holds `manageStoreSettings`.
+ */
+export const applyOrderAccess =
   (override: Override): Override =>
   (args) => {
     const collection = override(args)
@@ -261,14 +288,18 @@ export const asOrders =
       ...collection,
       access: {
         ...collection.access,
-        read: ordersOrOwn,
+        read: canReadOrders,
         update: canManageOrders,
       },
     }
   }
 
-/** What was paid: read by whoever manages orders; written by the store's own code and whoever holds `manageStoreSettings`. */
-export const asTransactions =
+/**
+ * Wraps the transactions override with access: whoever manages orders reads
+ * a transaction; the plugin's code and whoever holds `manageStoreSettings`
+ * write one.
+ */
+export const applyTransactionAccess =
   (override: Override): Override =>
   (args) => {
     const collection = override(args)

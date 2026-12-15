@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  emailTheme,
+  resolveEmailTheme,
   renderEmail,
   RichText,
-  unrenderedBlockTypes,
+  getUnrenderedBlockTypes,
 } from '@pravahaone/payload-messaging/email'
 
 import { contentEmailBlocks } from '../src/email/blocks'
 
 const site = { locale: 'en', name: 'Site', url: 'https://site.example' }
-const theme = emailTheme()
+const theme = resolveEmailTheme()
 
 const text = (value: string) => ({ format: 0, text: value, type: 'text' })
 const paragraph = (value: string) => ({
@@ -60,8 +60,12 @@ const body = {
 
 describe('the content module’s mail renderers', () => {
   it('cover every block a post body allows', () => {
-    expect(unrenderedBlockTypes(body, contentEmailBlocks)).toEqual([])
-    expect(unrenderedBlockTypes(body)).toEqual(['banner', 'code', 'mediaBlock'])
+    expect(getUnrenderedBlockTypes(body, contentEmailBlocks)).toEqual([])
+    expect(getUnrenderedBlockTypes(body)).toEqual([
+      'banner',
+      'code',
+      'mediaBlock',
+    ])
   })
 
   it('lay each block out inline, with the rich text inside a banner walked the same way', async () => {
@@ -141,7 +145,7 @@ describe('the mail renderers for a post’s other blocks', () => {
   }
 
   it('cover the quote, gallery, video and documents blocks', () => {
-    expect(unrenderedBlockTypes(others, contentEmailBlocks)).toEqual([])
+    expect(getUnrenderedBlockTypes(others, contentEmailBlocks)).toEqual([])
   })
 
   it('lay out each one with links and images a mail client can follow', async () => {

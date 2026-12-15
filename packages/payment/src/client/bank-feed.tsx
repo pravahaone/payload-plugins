@@ -23,13 +23,13 @@ import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
 import {
-  browserZone,
+  getBrowserZone,
   formatDateTime,
-  formError,
+  getFormErrorMessage,
   FormRefusal,
-  formattingLocale,
-  readerZone,
-  siteCountryOf,
+  getFormattingLocale,
+  resolveReaderZone,
+  getSiteCountry,
 } from '@pravahaone/shared'
 
 import type { BankFeedAccount, BankFeedLink } from '../feed/bank-feed'
@@ -47,7 +47,7 @@ const noSubscription = () => () => {}
  * hydrated, else the app's default (`site`). It needs no query client, which
  * an app need not have.
  */
-const useAdminZone = (site?: null | string): string => {
+const useAdminTimezone = (site?: null | string): string => {
   const { user } = useAuth<{ timezone?: null | string }>()
   // Hydrated: the browser's zone only after, so the server's render matches.
   const hydrated = useSyncExternalStore(
@@ -55,9 +55,9 @@ const useAdminZone = (site?: null | string): string => {
     () => true,
     () => false,
   )
-  return readerZone({
+  return resolveReaderZone({
     account: user?.timezone,
-    browser: hydrated ? browserZone() : null,
+    browser: hydrated ? getBrowserZone() : null,
     site,
   })
 }
@@ -152,7 +152,7 @@ export function BankFeedNotice() {
     PaymentTranslationKeys
   >()
   const { config } = useConfig()
-  const zone = useAdminZone(config.admin.timezones?.defaultTimezone)
+  const zone = useAdminTimezone(config.admin.timezones?.defaultTimezone)
   const nameOf = useAccountName()
   const { data } = useAccounts()
   if (!data) return null
@@ -169,7 +169,7 @@ export function BankFeedNotice() {
           account: nameOf(account),
           when: formatDateTime(
             account.refreshedAt,
-            formattingLocale(i18n.language, siteCountryOf({ config })),
+            getFormattingLocale(i18n.language, getSiteCountry({ config })),
             zone,
           ),
         }),
@@ -204,7 +204,7 @@ export function BankFeedMenu() {
   >()
   const router = useRouter()
   const { config } = useConfig()
-  const zone = useAdminZone(config.admin.timezones?.defaultTimezone)
+  const zone = useAdminTimezone(config.admin.timezones?.defaultTimezone)
   const nameOf = useAccountName()
   const slug = useDrawerSlug('bank-feed')
   const call = useFeedRequests()
@@ -216,8 +216,8 @@ export function BankFeedMenu() {
   const [reading, startReading] = useTransition()
   const [linking, startLinking] = useTransition()
   const failed = (failure: unknown) =>
-    toast.error(formError(failure, t('payment:bankFeed.loadFailed')))
-  const read = () => {
+    toast.error(getFormErrorMessage(failure, t('payment:bankFeed.loadFailed')))
+  const queueBankFeedImport = () => {
     startReading(async () => {
       try {
         await call<{ queued: boolean }>(
@@ -317,9 +317,9 @@ export function BankFeedMenu() {
                         {t('payment:bankFeed.fetchedAt', {
                           when: formatDateTime(
                             account.refreshedAt,
-                            formattingLocale(
+                            getFormattingLocale(
                               i18n.language,
-                              siteCountryOf({ config }),
+                              getSiteCountry({ config }),
                             ),
                             zone,
                           ),
@@ -338,7 +338,11 @@ export function BankFeedMenu() {
                     : t('payment:bankFeed.link')}
                 </Button>
               ) : null}
-              <Button buttonStyle="secondary" disabled={reading} onClick={read}>
+              <Button
+                buttonStyle="secondary"
+                disabled={reading}
+                onClick={queueBankFeedImport}
+              >
                 {reading
                   ? t('payment:bankFeed.reading')
                   : t('payment:bankFeed.read')}

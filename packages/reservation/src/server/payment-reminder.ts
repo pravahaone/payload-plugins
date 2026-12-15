@@ -2,7 +2,7 @@ import { createPayloadRequest, isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest } from 'payload'
 
 import { deliverQueuedMail } from '@pravahaone/payload-messaging/server'
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { withTransaction } from '@pravahaone/shared/payload'
 
 import {
@@ -13,29 +13,28 @@ import { sendStayEmail } from '../email/stay'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG, STAY_TYPES_SLUG } from '../slugs'
 import type { Event, Reservation, Registration, StayType } from '../types'
 import type { BookingCollection } from './checkout'
-import { lodgingPricing } from './lodging'
-import { skippingHooksOf } from './skip-hooks'
+import { getLodgingPricing } from './lodging'
+import { buildSkipHooksContext } from './skip-hooks'
 
-/** The task that reminds a booking of what it still owes. */
+/** The slug of the task that reminds a booking of what it still owes. */
 export const REMIND_PAYMENT_TASK = 'reservationRemindPayment'
 
 const DAY = 24 * 60 * 60 * 1000
 
 /**
- * The settlements a reminder covers: on arrival, told again how to pay;
- * and online, which owes only when its checkout expired or its debit came
- * back while the place stood, told to pay from the account page. A card
- * on file is charged by its own jobs.
+ * The settlements a reminder covers: on arrival, told again how to pay; and
+ * online, which owes only when its checkout expired or its debit was returned
+ * while the place stood, told to pay from the account page.
  */
 const REMINDED: readonly (null | string | undefined)[] = ['now', 'on-arrival']
 
 /**
- * When a booking's payment reminder goes: the price's days before its
- * start. Nothing when the price asks for none, or when that moment has
- * passed: a late booking has just been told how to pay by its
+ * Returns when a booking's payment reminder is sent: the price's set number of
+ * days before its start. `null` when the price asks for none, or when that time
+ * has passed, since a late booking has just been told how to pay by its
  * confirmation.
  */
-export const paymentReminderAt = (
+export const getPaymentReminderTime = (
   startTime: null | string | undefined,
   days: null | number | undefined,
   now = Date.now(),
@@ -46,12 +45,11 @@ export const paymentReminderAt = (
 }
 
 /**
- * The reminder days of the price a booking was made under: the event's
- * for a registration; for a stay, the event's lodging price when it was
- * booked with a registration and the event sets one, else its stay
- * type's.
+ * Returns the reminder days of the price a booking was made under: the event's
+ * for a registration; for a stay, the event's lodging price when it was booked
+ * with a registration and the event sets one, else its stay type's.
  */
-const reminderDaysOf = async ({
+const getReminderDays = async ({
   booking,
   collection,
   payload,
@@ -69,7 +67,7 @@ const reminderDaysOf = async ({
     const event = await payload.findByID({
       ...read,
       collection: EVENTS_SLUG,
-      id: idOf((booking as Pick<Registration, 'event'>).event),
+      id: getId((booking as Pick<Registration, 'event'>).event),
     })
     return event.pricing?.paymentReminderDays
   }
@@ -77,9 +75,9 @@ const reminderDaysOf = async ({
   const stayType = (await payload.findByID({
     ...read,
     collection: STAY_TYPES_SLUG,
-    id: idOf(stay.service),
+    id: getId(stay.service),
   })) as StayType
-  const registrationId = idOf(stay.registration)
+  const registrationId = getId(stay.registration)
   if (!registrationId) {
     return stayType.pricing?.paymentReminderDays
   }
@@ -91,9 +89,9 @@ const reminderDaysOf = async ({
   const event = (await payload.findByID({
     ...read,
     collection: EVENTS_SLUG,
-    id: idOf(registration.event)!,
+    id: getId(registration.event)!,
   })) as Event
-  return lodgingPricing(event, stayType)?.paymentReminderDays
+  return getLodgingPricing(event, stayType)?.paymentReminderDays
 }
 
 /**
@@ -123,9 +121,9 @@ export const queuePaymentReminder = async ({
   ) {
     return
   }
-  const at = paymentReminderAt(
+  const at = getPaymentReminderTime(
     booking.startTime,
-    await reminderDaysOf({ booking, collection, payload, req }),
+    await getReminderDays({ booking, collection, payload, req }),
   )
   if (!at) return
   await payload.jobs.queue({
@@ -186,7 +184,7 @@ export const remindPayment = async ({
       context: {
         skipLinkedStay: true,
         skipRegistrationMail: true,
-        ...skippingHooksOf(collection),
+        ...buildSkipHooksContext(collection),
       },
       data: { payment: { reminderSentAt: new Date().toISOString() } },
       depth: 0,

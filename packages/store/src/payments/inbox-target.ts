@@ -2,51 +2,51 @@
 import { APIError, type Payload, type Where } from 'payload'
 
 import {
-  entrySourceOf,
+  getEntrySource,
   type AllocationCandidate,
   type AllocationTarget,
   type ReportHooks,
 } from '@pravahaone/payload-payment'
 import {
-  attachWindow,
-  bareEntries,
+  getAttachWindow,
+  normalizePaymentEntries,
   formatAmount,
   sumPaymentEntries,
   type PaymentEntry,
 } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
 import { lockRow } from '@pravahaone/shared/payload'
 
-import { manageOrders } from '../access/predicates'
-import { totalOf } from '../lib/orders'
-import { orderCurrencyOf } from '../options'
+import { canManageOrders } from '../access/predicates'
+import { getTotal } from '../lib/orders'
+import { getOrderCurrency } from '../options'
 import { ORDERS_SLUG } from '../slugs'
 import type { Order } from '../types'
-import { orderNumberOf } from './lines'
+import { formatOrderNumber } from './lines'
 
-/** The payments inbox's name for an order paid when it is collected. */
-/** Whether an order is in the currency a payment came in. */
-const inCurrencyOf = (
+/** Returns whether an order is in the currency a payment came in. */
+const convertToCurrency = (
   order: Order,
   payment: { currency: string },
   payload: Payload,
 ): boolean =>
-  orderCurrencyOf(order, payload).toLowerCase() ===
+  getOrderCurrency(order, payload).toLowerCase() ===
   payment.currency.toLowerCase()
 
+/** The payments inbox's name for an order paid when it is collected. */
 export const STORE_ORDERS_TARGET = 'store.orders'
 
 const owingOn = (order: Order): number =>
-  totalOf(order) - sumPaymentEntries(order.payment?.entries)
+  getTotal(order) - sumPaymentEntries(order.payment?.entries)
 
-const labelOf = (order: Order, payload: Payload): string =>
-  `Order ${orderNumberOf(order.id)}, ${formatAmount(totalOf(order), orderCurrencyOf(order, payload), formattingLocale('en', siteCountryOf(payload)))}`
+const getOrderLabel = (order: Order, payload: Payload): string =>
+  `Order ${formatOrderNumber(order.id)}, ${formatAmount(getTotal(order), getOrderCurrency(order, payload), getFormattingLocale('en', getSiteCountry(payload)))}`
 
 /**
  * What a customer may report paying toward: an order of theirs to be paid
- * when it is collected, still in hand, for what it still owes. The order
- * stays `due` (it is paid when its ledger covers it), and shows the
- * report, and the counter sees it, while the report is open.
+ * when it is collected, still being processed, for what it still owes. The
+ * order stays `due` until its recorded payments cover it, and shows the
+ * report to staff while the report is open.
  */
 const orderReports: ReportHooks = {
   mark: async ({ doc, payload, report, req }) => {
@@ -73,13 +73,13 @@ const orderReports: ReportHooks = {
     if (
       order?.status !== 'processing' ||
       order.payment?.status !== 'due' ||
-      String(idOf(order.customer)) !== String(member)
+      String(getId(order.customer)) !== String(member)
     ) {
       return null
     }
     return {
-      currency: orderCurrencyOf(order, payload),
-      label: labelOf(order, payload),
+      currency: getOrderCurrency(order, payload),
+      label: getOrderLabel(order, payload),
       owing: owingOn(order),
     }
   },
@@ -98,13 +98,13 @@ const orderReports: ReportHooks = {
 export const storeOrdersTarget: AllocationTarget = {
   key: STORE_ORDERS_TARGET,
   label: 'Store orders',
-  allowed: manageOrders,
+  allowed: (req) => canManageOrders({ req }),
   reports: orderReports,
 
   suggest: async ({ isAllocated, member, payload, payment, req }) => {
     // Only an order in the payment's own currency: an amount in another
     // is not this one, however the digits read.
-    const find = async (where: Where[]) =>
+    const getOrdersForPayment = async (where: Where[]) =>
       (
         (
           await payload.find({
@@ -120,12 +120,12 @@ export const storeOrdersTarget: AllocationTarget = {
             where: { and: [{ status: { equals: 'processing' } }, ...where] },
           })
         ).docs as Order[]
-      ).filter((order) => inCurrencyOf(order, payment, payload))
+      ).filter((order) => convertToCurrency(order, payment, payload))
     const candidates: AllocationCandidate[] = []
 
     if (!member) {
       // An order owing the amount costs at least the amount.
-      const open = await find([
+      const open = await getOrdersForPayment([
         { 'payment.status': { equals: 'due' } },
         {
           or: [
@@ -146,8 +146,8 @@ export const storeOrdersTarget: AllocationTarget = {
           amount: payment.amount,
           doc: String(order.id),
           kind: 'settle',
-          label: labelOf(order, payload),
-          member: idOf(order.customer),
+          label: getOrderLabel(order, payload),
+          member: getId(order.customer),
           owing: payment.amount,
           target: STORE_ORDERS_TARGET,
           why: 'amount',
@@ -156,8 +156,8 @@ export const storeOrdersTarget: AllocationTarget = {
       return candidates
     }
 
-    const theirs = await find([{ customer: { equals: member } }])
-    const { from, until } = attachWindow(payment.receivedAt)
+    const theirs = await getOrdersForPayment([{ customer: { equals: member } }])
+    const { from, until } = getAttachWindow(payment.receivedAt)
     for (const order of theirs) {
       for (const entry of order.payment?.entries ?? []) {
         if (
@@ -177,7 +177,7 @@ export const storeOrdersTarget: AllocationTarget = {
           doc: String(order.id),
           entry: entry.id,
           kind: 'attach',
-          label: `${labelOf(order, payload)}: a payment entered ${entry.receivedAt.slice(0, 10)}`,
+          label: `${getOrderLabel(order, payload)}: a payment entered ${entry.receivedAt.slice(0, 10)}`,
           member,
           target: STORE_ORDERS_TARGET,
           why: 'member',
@@ -191,7 +191,7 @@ export const storeOrdersTarget: AllocationTarget = {
         amount: Math.min(owing, payment.amount),
         doc: String(order.id),
         kind: 'settle',
-        label: labelOf(order, payload),
+        label: getOrderLabel(order, payload),
         member,
         owing,
         target: STORE_ORDERS_TARGET,
@@ -212,9 +212,9 @@ export const storeOrdersTarget: AllocationTarget = {
       overrideAccess: true,
       req,
     })) as Order
-    if (!inCurrencyOf(order, payment, payload)) {
+    if (!convertToCurrency(order, payment, payload)) {
       throw new APIError(
-        `This payment is in ${payment.currency.toUpperCase()}; the order is in ${orderCurrencyOf(order, payload).toUpperCase()}.`,
+        `This payment is in ${payment.currency.toUpperCase()}; the order is in ${getOrderCurrency(order, payload).toUpperCase()}.`,
         400,
       )
     }
@@ -236,7 +236,7 @@ export const storeOrdersTarget: AllocationTarget = {
           data: {
             payment: {
               // An array field is replaced whole, so every entry goes back.
-              entries: bareEntries(entries).map((candidate) =>
+              entries: normalizePaymentEntries(entries).map((candidate) =>
                 candidate.id === entry.id
                   ? { ...candidate, reference: payment.reference }
                   : candidate,
@@ -267,7 +267,7 @@ export const storeOrdersTarget: AllocationTarget = {
     const owing = owingOn(order)
     if (part.amount > owing) {
       throw new APIError(
-        `Only ${formatAmount(owing, orderCurrencyOf(order, payload), formattingLocale('en', siteCountryOf(payload)))} is owing on this order; put the rest elsewhere.`,
+        `Only ${formatAmount(owing, getOrderCurrency(order, payload), getFormattingLocale('en', getSiteCountry(payload)))} is owing on this order; put the rest elsewhere.`,
         400,
       )
     }
@@ -277,7 +277,7 @@ export const storeOrdersTarget: AllocationTarget = {
       data: {
         payment: {
           entries: [
-            ...bareEntries(entries),
+            ...normalizePaymentEntries(entries),
             {
               amount: part.amount,
               // Who confirmed it; the money itself came through the source,
@@ -286,7 +286,7 @@ export const storeOrdersTarget: AllocationTarget = {
               method: payment.method,
               receivedAt: payment.receivedAt,
               reference: payment.reference ?? null,
-              source: entrySourceOf(payment),
+              source: getEntrySource(payment),
             },
           ],
         },
@@ -319,8 +319,10 @@ export const storeOrdersTarget: AllocationTarget = {
     if (!order || !entries.some((entry) => entry.id === part.entry)) {
       return false
     }
-    const kept = bareEntries(entries).filter((entry) => entry.id !== part.entry)
-    const covered = sumPaymentEntries(kept) >= totalOf(order)
+    const kept = normalizePaymentEntries(entries).filter(
+      (entry) => entry.id !== part.entry,
+    )
+    const covered = sumPaymentEntries(kept) >= getTotal(order)
     await payload.update({
       collection: ORDERS_SLUG,
       id: order.id,

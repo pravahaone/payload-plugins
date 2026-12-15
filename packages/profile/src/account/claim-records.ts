@@ -5,7 +5,7 @@ import type {
   TaskConfig,
 } from 'payload'
 
-import { profileOptions } from '../options'
+import { getProfileOptions } from '../options'
 import type { User } from '../types'
 import { normalizeEmail } from './user-emails'
 
@@ -70,7 +70,7 @@ const claimRecords = async (
     )
   }
   let linked = 0
-  for (const { collection, email, link, where } of profileOptions(payload)
+  for (const { collection, email, link, where } of getProfileOptions(payload)
     .records) {
     if (!payload.collections[collection as CollectionSlug]) continue
     for (const address of claimed) {
@@ -114,14 +114,12 @@ const claimRecords = async (
 }
 
 /**
- * Link the rows of the site's `records` written since the last whole
- * sweep (a day, the first time) that no account holds, at an address an
- * account already holds: a gift given signed out,
- * an order placed as a guest, a booking a visitor or the desk made. Each
- * address has one holder, by the unique index on `emails`, which claims it
- * as a verification does. A sweep where a claim failed leaves the mark
- * where it was, so the next reads those rows again. Says how many rows it
- * linked.
+ * Links the rows of the app's `records` that no account holds, written since
+ * the last whole sweep (a day before, the first time), at an address an
+ * account already holds: a donation made signed out, an order placed as a
+ * guest, a booking made by a visitor or by staff. Returns how many it linked.
+ * A sweep where a claim failed keeps the last start time, so the next one
+ * reads those rows again.
  */
 const claimNewRecords = async (payload: Payload): Promise<number> => {
   const startedAt = Date.now()
@@ -132,7 +130,7 @@ const claimNewRecords = async (payload: Payload): Promise<number> => {
   const keepMark = () =>
     payload.kv.set(SWEEP_SINCE_KEY, new Date(startedAt).toISOString())
   const addresses = new Set<string>()
-  for (const { collection, email, link, where } of profileOptions(payload)
+  for (const { collection, email, link, where } of getProfileOptions(payload)
     .records) {
     if (!payload.collections[collection as CollectionSlug]) continue
     const { docs } = await payload.find({
@@ -194,18 +192,18 @@ const claimNewRecords = async (payload: Payload): Promise<number> => {
 }
 
 /**
- * Queue the claim of every address a change to an account verified (a
- * row of `emails` it did not have before), beside the change, outside its
- * transaction, so no failure of the queue or of a claim undoes the
- * verification; the claim waits until the account holds the address.
- * Nothing where the site named no records.
+ * Queues the claim of every address a change to an account verified (a row of
+ * `emails` it did not have before), beside the change, outside its transaction,
+ * so no failure of the queue or of a claim undoes the verification; the claim
+ * waits until the account holds the address. Does nothing where the app names
+ * no `records`.
  */
 export const queueRecordClaims: CollectionAfterChangeHook<User> = async ({
   doc,
   previousDoc,
   req,
 }) => {
-  if (profileOptions(req.payload).records.length === 0) return doc
+  if (getProfileOptions(req.payload).records.length === 0) return doc
   const before = new Set((previousDoc?.emails ?? []).map((row) => row.address))
   const addresses = (doc.emails ?? [])
     .map((row) => row.address)
@@ -229,7 +227,7 @@ export const queueRecordClaims: CollectionAfterChangeHook<User> = async ({
   return doc
 }
 
-/** The claim as the site's job runner runs it. */
+/** The job task that links the records at an account's new addresses. */
 export const claimRecordsTask: TaskConfig<{
   input: { addresses: string[]; user: string }
   output: { linked: number }
@@ -250,10 +248,9 @@ export const claimRecordsTask: TaskConfig<{
 }
 
 /**
- * The sweep as the site's job runner runs it, every quarter hour:
- * what is written at an address an account already holds is linked within
- * the quarter, signed in or not, and after a runner that was down, at its
- * first run back.
+ * The scheduled job task that runs the sweep every 15 minutes, so a row
+ * written at an address an account already holds is linked within 15
+ * minutes, or at the first run after the job runner was down.
  */
 export const claimNewRecordsTask: TaskConfig<{
   input: Record<string, never>

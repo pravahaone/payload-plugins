@@ -1,10 +1,10 @@
 /**
- * A publication's address in `locale`, and an entry's beneath it: the
- * module's `basePath` (`publicationOptions(payload).basePath`), then each
- * segment. A segment a document lacks is left out, so an entry with no
- * path yet links to its publication.
+ * Builds the path of a publication in `locale`, or of an entry beneath it:
+ * the plugin's `basePath` (`getPublicationOptions(payload).basePath`), then
+ * each segment. A missing segment is left out, so an entry with no path yet
+ * links to its publication.
  */
-export const publicationPath = (
+export const buildPublicationPath = (
   basePath: string,
   locale: string,
   ...segments: (string | null | undefined)[]

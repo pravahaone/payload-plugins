@@ -12,7 +12,7 @@ import {
   type Payload,
 } from 'payload'
 
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
 
 import { EXAMPLE_BANK } from '../../dev/bank'
 import config, { STAFF_DOMAIN } from '../../dev/payload.config'
@@ -29,19 +29,19 @@ import {
   type IncomingPaymentRow,
   type ReportedPayment,
 } from '../../src'
-import { READ_BANK_FEED_TASK, readBankFeed } from '../../src/feed/bank-feed'
+import { IMPORT_BANK_FEED_TASK, importBankFeed } from '../../src/feed/bank-feed'
 import { setIncomingPaymentAside } from '../../src/inbox/inbox'
 import {
-  businessDaysAfter,
+  addBusinessDaysInZone,
   flagUnfoundReports,
 } from '../../src/reports/not-found'
 import { closeReport, REPORTED_SOURCE } from '../../src/reports/reports'
-import { stripeWebhooksOf } from '../../src/stripe'
+import { getStripeWebhooks } from '../../src/stripe'
 
 /**
  * Payments members report sending outside the processor, under Pravaha
  * alone, with stand-ins for a module's records (a bill that owes) and for
- * gifts: what a member may report and correct, what the statement settles
+ * donations: what a member may report and correct, what the statement settles
  * by itself and what it leaves for a person, and what a person does with a
  * report.
  */
@@ -113,9 +113,9 @@ const billsTarget: AllocationTarget = {
   suggest: async () => [],
 }
 
-const giftsTarget: AllocationTarget = {
-  key: 'test.gifts',
-  label: 'Gifts',
+const donationsTarget: AllocationTarget = {
+  key: 'test.donations',
+  label: 'Donations',
   allowed: ({ user }) => Boolean(user) && String(user?.id) === admin.id,
   allocate: async ({ part, payment, report }) => {
     written.push({
@@ -124,7 +124,7 @@ const giftsTarget: AllocationTarget = {
       report: report ? String(report.id) : undefined,
       source: payment.source,
     })
-    return { collection: 'gifts', doc: `gift-${written.length}` }
+    return { collection: 'donations', doc: `donation-${written.length}` }
   },
   reports: {
     open: async ({ details, doc }) =>
@@ -135,7 +135,7 @@ const giftsTarget: AllocationTarget = {
             details: {
               for: (details as { for?: string } | null)?.for ?? 'main',
             },
-            label: 'A gift',
+            label: 'A donation',
             owing: null,
           },
     purpose: 'donations',
@@ -144,12 +144,12 @@ const giftsTarget: AllocationTarget = {
   suggest: async () => [],
 }
 
-const userOf = (id: string) =>
+const getUser = (id: string) =>
   payload.findByID({ collection: 'users', id, overrideAccess: true })
 
 const reqAs = async (id: null | string) =>
   createPayloadRequest({
-    user: (id ? await userOf(id) : null) as never,
+    user: (id ? await getUser(id) : null) as never,
     payload,
   })
 
@@ -167,7 +167,7 @@ const importRows = async (...rows: string[]) =>
     req: await reqAs(admin.id),
   })
 
-const rowOf = async (id: number | string) =>
+const getRow = async (id: number | string) =>
   (await payload.findByID({
     collection: 'incoming-payments',
     depth: 0,
@@ -179,7 +179,7 @@ const rowOf = async (id: number | string) =>
     status: string
   }
 
-const reportOf = async (id: number | string) =>
+const getReport = async (id: number | string) =>
   (await payload.findByID({
     collection: 'payment-reports',
     depth: 0,
@@ -196,7 +196,7 @@ const zelle = async (
   doc: string,
   reference: string,
   amount = 5000,
-  restIsGift?: boolean,
+  restIsDonation?: boolean,
 ) =>
   reportPayment({
     input: {
@@ -204,13 +204,13 @@ const zelle = async (
       doc,
       method: 'zelle',
       reference,
-      restIsGift,
+      restIsDonation,
       target: 'test.bills',
     },
     req: await reqAs(who),
   })
 
-const refusalOf = async (work: Promise<unknown>) => {
+const getRefusal = async (work: Promise<unknown>) => {
   try {
     await work
   } catch (error) {
@@ -236,8 +236,11 @@ const mails = (): { subject: string; text: string; to: string }[] =>
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  messagingOptions(payload).mail.sink = sinkDir
-  registerAllocationTargets(payload.config as never, [billsTarget, giftsTarget])
+  getMessagingOptions(payload).mail.sink = sinkDir
+  registerAllocationTargets(payload.config as never, [
+    billsTarget,
+    donationsTarget,
+  ])
   await payload.delete({
     collection: 'users',
     where: { email: { like: 'reports-' } },
@@ -310,14 +313,14 @@ describe('a member reports a payment', () => {
   })
 
   it('refuses what cannot be a report, naming why', async () => {
-    expect(await refusalOf(zelle(other.id, 'b1', 'CTIabcdefghi'))).toBe(
+    expect(await getRefusal(zelle(other.id, 'b1', 'CTIabcdefghi'))).toBe(
       'payment.refusals.reportNotFound',
     )
-    expect(await refusalOf(zelle(member.id, 'b1', 'CTI#'))).toBe(
+    expect(await getRefusal(zelle(member.id, 'b1', 'CTI#'))).toBe(
       'payment.refusals.zelleNumber',
     )
     expect(
-      await refusalOf(
+      await getRefusal(
         reportPayment({
           input: {
             amount: 5000,
@@ -335,17 +338,17 @@ describe('a member reports a payment', () => {
         }),
       ),
     ).toBe('payment.refusals.check.routing')
-    // A gift by check is not taken: the check row is offered for bookings.
+    // A donation by check is not taken: the check row is offered for bookings.
     expect(
-      await refusalOf(
+      await getRefusal(
         reportPayment({
-          input: { amount: 5000, method: 'check', target: 'test.gifts' },
+          input: { amount: 5000, method: 'check', target: 'test.donations' },
           req: await reqAs(member.id),
         }),
       ),
     ).toBe('payment.refusals.methodNotTaken')
     expect(
-      await refusalOf(
+      await getRefusal(
         reportPayment({
           input: { amount: 5000, method: 'zelle', reference: 'CTIabcdefghi' },
           req: await reqAs(null),
@@ -381,7 +384,7 @@ describe('a member reports a payment', () => {
 
   it('lets one number stand for one payment', async () => {
     await zelle(member.id, 'b1', 'CTIabcdefghi')
-    expect(await refusalOf(zelle(other.id, 'b2', 'ctiABCDEFGHI'))).toBe(
+    expect(await getRefusal(zelle(other.id, 'b2', 'ctiABCDEFGHI'))).toBe(
       'payment.refusals.referenceTaken',
     )
   })
@@ -399,7 +402,7 @@ describe('a member reports a payment', () => {
       },
       req: first,
     })
-    const second = refusalOf(zelle(other.id, 'b2', 'CTIbothatonce'))
+    const second = getRefusal(zelle(other.id, 'b2', 'CTIbothatonce'))
     await new Promise((resolve) => setTimeout(resolve, 300))
     await commitTransaction(first)
     expect(await second).toBe('payment.refusals.referenceTaken')
@@ -419,7 +422,7 @@ describe('a member reports a payment', () => {
           collection: 'payment-reports',
           overrideAccess: false,
           req: await reqAs(id),
-          user: await userOf(id),
+          user: await getUser(id),
         })
       ).totalDocs
     expect(await read(member.id)).toBe(1)
@@ -436,7 +439,7 @@ describe('a member reports a payment', () => {
         id: report.id,
         overrideAccess: false,
         req: await reqAs(id),
-        user: await userOf(id),
+        user: await getUser(id),
       })) as unknown as Record<string, unknown>
     const own = await read(member.id)
     expect(own.id).toBe(report.id)
@@ -448,15 +451,15 @@ describe('a member reports a payment', () => {
   it('is taken back by its member alone, and the record owes again', async () => {
     const report = await zelle(member.id, 'b1', 'CTIabcdefghi')
     expect(
-      await refusalOf(
+      await getRefusal(
         withdrawReport({ id: report.id, req: await reqAs(other.id) }),
       ),
     ).toBe('payment.refusals.reportNotFound')
     await withdrawReport({ id: report.id, req: await reqAs(member.id) })
-    expect((await reportOf(report.id)).status).toBe('withdrawn')
+    expect((await getReport(report.id)).status).toBe('withdrawn')
     expect(bills.get('b1')!.report).toBeNull()
     expect(
-      await refusalOf(
+      await getRefusal(
         withdrawReport({ id: report.id, req: await reqAs(member.id) }),
       ),
     ).toBe('payment.refusals.reportNotOpen')
@@ -469,7 +472,7 @@ describe('a member reports a payment', () => {
       depth: 0,
       id: report.id,
       overrideAccess: false,
-      user: await userOf(admin.id),
+      user: await getUser(admin.id),
     })
     await withdrawReport({ id: report.id, req: await reqAs(member.id) })
     await expect(
@@ -478,10 +481,10 @@ describe('a member reports a payment', () => {
         data: form as never,
         id: report.id,
         overrideAccess: false,
-        user: await userOf(admin.id),
+        user: await getUser(admin.id),
       }),
     ).rejects.toMatchObject({ status: 403 })
-    expect((await reportOf(report.id)).status).toBe('withdrawn')
+    expect((await getReport(report.id)).status).toBe('withdrawn')
   })
 })
 
@@ -518,7 +521,7 @@ describe('the statement settles a report by itself', () => {
       zelleRow('10/06/2026', 'JANE Q PUBLIC', 'Ctiabcdefghi', '50.00'),
     )
     expect(applied).toEqual(created)
-    const row = await rowOf(created[0]!)
+    const row = await getRow(created[0]!)
     expect(row).toMatchObject({
       allocatedBy: null,
       allocatedRule: 'reported-reference',
@@ -533,7 +536,7 @@ describe('the statement settles a report by itself', () => {
         source: 'bank:example-bank',
       },
     ])
-    expect(await reportOf(report.id)).toMatchObject({
+    expect(await getReport(report.id)).toMatchObject({
       incomingPayment: row.id,
       resolvedBy: null,
       resolvedRule: 'reported-reference',
@@ -541,7 +544,7 @@ describe('the statement settles a report by itself', () => {
     })
     expect(bills.get('b1')).toMatchObject({ owing: 5000, report: null })
     // The number is spent: nobody may report it again.
-    expect(await refusalOf(zelle(member.id, 'b1', 'CTIabcdefghi'))).toBe(
+    expect(await getRefusal(zelle(member.id, 'b1', 'CTIabcdefghi'))).toBe(
       'payment.refusals.referenceTaken',
     )
   })
@@ -550,14 +553,14 @@ describe('the statement settles a report by itself', () => {
     const { created } = await importRows(
       zelleRow(exportDate(-1), 'JANE Q PUBLIC', 'Ctiabcdefghi', '50.00'),
     )
-    expect(await rowOf(created[0]!)).toMatchObject({ status: 'unmatched' })
+    expect(await getRow(created[0]!)).toMatchObject({ status: 'unmatched' })
     const report = await zelle(member.id, 'b1', 'CTIabcdefghi')
     expect(report).toMatchObject({
       incomingPayment: created[0],
       resolvedRule: 'reported-reference',
       status: 'settled',
     })
-    expect(await rowOf(created[0]!)).toMatchObject({
+    expect(await getRow(created[0]!)).toMatchObject({
       allocatedRule: 'reported-reference',
       status: 'allocated',
     })
@@ -589,8 +592,8 @@ describe('the statement settles a report by itself', () => {
     const { created } = await importRows(
       zelleRow(exportDate(-1), 'JANE Q PUBLIC', 'Ctiabcdefghi', '70.00'),
     )
-    expect(await rowOf(created[0]!)).toMatchObject({ status: 'suggested' })
-    expect((await reportOf(report.id)).status).toBe('open')
+    expect(await getRow(created[0]!)).toMatchObject({ status: 'suggested' })
+    expect((await getReport(report.id)).status).toBe('open')
     expect(written).toHaveLength(0)
   })
 
@@ -600,7 +603,7 @@ describe('the statement settles a report by itself', () => {
     )
     const report = await zelle(member.id, 'b1', '6290000123')
     expect(report.status).toBe('open')
-    expect(await rowOf(created[0]!)).toMatchObject({ status: 'suggested' })
+    expect(await getRow(created[0]!)).toMatchObject({ status: 'suggested' })
     expect(written).toHaveLength(0)
   })
 
@@ -609,30 +612,30 @@ describe('the statement settles a report by itself', () => {
     const { created } = await importRows(
       zelleRow('10/06/2026', 'JANE Q PUBLIC', 'Back4m2xq7tz', '50.00'),
     )
-    expect(await rowOf(created[0]!)).toMatchObject({
+    expect(await getRow(created[0]!)).toMatchObject({
       allocatedRule: 'reported-reference',
       status: 'allocated',
     })
-    expect(await reportOf(report.id)).toMatchObject({ status: 'settled' })
-    expect(await refusalOf(zelle(member.id, 'b1', 'BACk4m2xq7tz'))).toBe(
+    expect(await getReport(report.id)).toMatchObject({ status: 'settled' })
+    expect(await getRefusal(zelle(member.id, 'b1', 'BACk4m2xq7tz'))).toBe(
       'payment.refusals.referenceTaken',
     )
   })
 
   it('never when the row pays more than is owing: a person decides, offered the report first', async () => {
     // A member may say they sent more than is owing, and that the rest is a
-    // gift; what the rest is for is still staff's to decide.
+    // donation; what the rest is for is still staff's to decide.
     const report = await zelle(member.id, 'b1', 'CTIabcdefghi', 15000, true)
     expect(report).toMatchObject({
       amount: 15000,
-      restIsGift: true,
+      restIsDonation: true,
       status: 'open',
     })
     const { applied, created } = await importRows(
       zelleRow('10/06/2026', 'JANE Q PUBLIC', 'CTIabcdefghi', '150.00'),
     )
     expect(applied).toEqual([])
-    const row = await rowOf(created[0]!)
+    const row = await getRow(created[0]!)
     expect(row.status).toBe('suggested')
     const { candidates } = await suggestAllocations({
       payload,
@@ -645,7 +648,7 @@ describe('the statement settles a report by itself', () => {
       kind: 'settle',
       owing: 10000,
       report: String(report.id),
-      restIsGift: true,
+      restIsDonation: true,
       why: 'reference',
     })
     expect(written).toHaveLength(0)
@@ -658,26 +661,26 @@ describe('the statement settles a report by itself', () => {
       zelleRow('10/06/2026', 'JANE Q PUBLIC', 'CTIabcdefghi', '50.00'),
     )
     expect(applied).toEqual([])
-    expect((await rowOf(created[0]!)).status).toBe('unmatched')
+    expect((await getRow(created[0]!)).status).toBe('unmatched')
   })
 
-  it('for a gift, made when its money is', async () => {
+  it('for a donation, made when its money is', async () => {
     const report = await reportPayment({
       input: {
         amount: 2500,
         details: { for: 'north' },
         method: 'zelle',
         reference: '31000000017',
-        // A gift has no debt for the rest to be over.
-        restIsGift: true,
-        target: 'test.gifts',
+        // A donation has no debt for the rest to be over.
+        restIsDonation: true,
+        target: 'test.donations',
       },
       req: await reqAs(member.id),
     })
     expect(report).toMatchObject({
       details: { for: 'north' },
       doc: null,
-      restIsGift: false,
+      restIsDonation: false,
     })
     const { applied } = await importRows(
       zelleRow('10/06/2026', 'JANE Q PUBLIC', '31000000017', '25.00'),
@@ -691,8 +694,8 @@ describe('the statement settles a report by itself', () => {
         source: 'bank:example-bank',
       },
     ])
-    expect(await reportOf(report.id)).toMatchObject({
-      entry: 'gift-1',
+    expect(await getReport(report.id)).toMatchObject({
+      entry: 'donation-1',
       status: 'settled',
     })
   })
@@ -705,7 +708,7 @@ describe('a person and a report', () => {
       zelleRow(exportDate(-1), 'JANE Q PUBLIC', 'CTIzzzzzzzzz', '50.00'),
     )
     expect(applied).toEqual([])
-    const row = await rowOf(created[0]!)
+    const row = await getRow(created[0]!)
     const { candidates } = await suggestAllocations({
       payload,
       payment: row,
@@ -732,7 +735,7 @@ describe('a person and a report', () => {
       payload,
       req: await reqAs(admin.id),
     })
-    expect(await reportOf(report.id)).toMatchObject({
+    expect(await getReport(report.id)).toMatchObject({
       incomingPayment: row.id,
       resolvedBy: admin.id,
       status: 'settled',
@@ -762,7 +765,7 @@ describe('a person and a report', () => {
     try {
       const { candidates } = await suggestAllocations({
         payload,
-        payment: await rowOf(created[0]!),
+        payment: await getRow(created[0]!),
         req: await reqAs(admin.id),
       })
       expect(candidates[0]!.label).toBe(
@@ -811,7 +814,7 @@ describe('a person and a report', () => {
         source: REPORTED_SOURCE,
       },
     ])
-    expect(await reportOf(report.id)).toMatchObject({
+    expect(await getReport(report.id)).toMatchObject({
       incomingPayment: null,
       resolvedBy: admin.id,
       status: 'settled',
@@ -826,7 +829,7 @@ describe('a person and a report', () => {
       reason: 'Nothing arrived in three weeks',
       req: await reqAs(admin.id),
     })
-    expect(await reportOf(report.id)).toMatchObject({
+    expect(await getReport(report.id)).toMatchObject({
       closedReason: 'Nothing arrived in three weeks',
       status: 'closed',
     })
@@ -851,7 +854,7 @@ describe('the bank feed', () => {
     transactedAt: '2026-10-05T12:00:00.000Z',
   })
   const read = async (...transactions: BankFeedTransaction[]) =>
-    readBankFeed({
+    importBankFeed({
       feed: {
         ...noLink,
         key: 'feed:test',
@@ -862,9 +865,9 @@ describe('the bank feed', () => {
       req: await reqAs(admin.id),
     })
 
-  it('leaves out the statement’s row for money the feed recorded, never a payer’s next gift', async () => {
+  it('leaves out the statement’s row for money the feed recorded, never a payer’s next donation', async () => {
     // No number: the parse takes the surname for one.
-    const gift = (id: string, days: number): BankFeedTransaction => ({
+    const donation = (id: string, days: number): BankFeedTransaction => ({
       amount: 5000,
       currency: 'usd',
       description: 'Zelle payment from JOHN CHRISTIANSEN',
@@ -874,7 +877,9 @@ describe('the bank feed', () => {
         Date.now() + days * 24 * 60 * 60 * 1000,
       ).toISOString(),
     })
-    expect((await read(gift('fctxn_gift_1', -10))).created).toHaveLength(1)
+    expect(
+      (await read(donation('fctxn_donation_1', -10))).created,
+    ).toHaveLength(1)
     const { created, duplicates } = await importRows(
       `CREDIT,${exportDate(-10)},"Zelle payment from JOHN CHRISTIANSEN",50.00,P2P_FROM_OTHER_BANK,100.00,,`,
       `CREDIT,${exportDate(0)},"Zelle payment from JOHN CHRISTIANSEN",50.00,P2P_FROM_OTHER_BANK,100.00,,`,
@@ -886,9 +891,9 @@ describe('the bank feed', () => {
   it('is read every hour and after the processor refreshes it', () => {
     expect(
       (payload.config.jobs.tasks ?? []).map((task) => task.slug),
-    ).toContain(READ_BANK_FEED_TASK)
+    ).toContain(IMPORT_BANK_FEED_TASK)
     expect(
-      stripeWebhooksOf(payload).some(
+      getStripeWebhooks(payload).some(
         ({ handlers }) =>
           'financial_connections.account.refreshed_transactions' in handlers,
       ),
@@ -908,14 +913,14 @@ describe('the bank feed', () => {
     )
     expect(pending).toMatchObject({ duplicates: 0, unrecognized: 1 })
     expect(pending.applied).toEqual(pending.created)
-    expect(await rowOf(pending.created[0]!)).toMatchObject({
+    expect(await getRow(pending.created[0]!)).toMatchObject({
       allocatedRule: 'reported-reference',
       receivedAt: '2026-10-05T12:00:00.000Z',
       reference: 'CTIabcdefghi',
       source: 'feed:test',
       status: 'allocated',
     })
-    expect((await reportOf(report.id)).status).toBe('settled')
+    expect((await getReport(report.id)).status).toBe('settled')
 
     // The same money posting, and the statement's row for it, record nothing.
     const posted = await read(
@@ -941,7 +946,7 @@ describe('the bank feed', () => {
       credit('fctxn_4', 'void', 'Zelle payment from SAM LEE 25010213456'),
     )
     expect(voided).toMatchObject({ raised: 0, setAside: 1 })
-    expect(await rowOf(created[0]!)).toMatchObject({ status: 'ignored' })
+    expect(await getRow(created[0]!)).toMatchObject({ status: 'ignored' })
     expect(await read()).toMatchObject({ raised: 0, setAside: 0 })
   })
 
@@ -964,8 +969,8 @@ describe('the bank feed', () => {
     )
     expect(voided).toMatchObject({ raised: 1, setAside: 0 })
     expect(bills.get('b1')!.owing).toBe(10000)
-    expect(await rowOf(created[0]!)).toMatchObject({ status: 'ignored' })
-    expect(await reportOf(report.id)).toMatchObject({ status: 'closed' })
+    expect(await getRow(created[0]!)).toMatchObject({ status: 'ignored' })
+    expect(await getReport(report.id)).toMatchObject({ status: 'closed' })
     const { docs } = await payload.find({
       collection: 'incoming-payments',
       overrideAccess: true,
@@ -997,13 +1002,13 @@ describe('the bank feed', () => {
     expect(bills.get('b1')!.owing).toBe(10000)
   })
 
-  it('leaves a voided gift for a person, whose receipt may be out', async () => {
+  it('leaves a voided donation for a person, whose receipt may be out', async () => {
     await reportPayment({
       input: {
         amount: 2500,
         method: 'zelle',
         reference: '31000000018',
-        target: 'test.gifts',
+        target: 'test.donations',
       },
       req: await reqAs(member.id),
     })
@@ -1025,8 +1030,8 @@ describe('the bank feed', () => {
       ),
     )
     // The money is not counted as received, and later reads are quiet.
-    expect(await rowOf(created[0]!)).toMatchObject({
-      allocations: [expect.objectContaining({ doc: 'gift-1' })],
+    expect(await getRow(created[0]!)).toMatchObject({
+      allocations: [expect.objectContaining({ doc: 'donation-1' })],
       status: 'ignored',
     })
     const { docs } = await payload.find({
@@ -1035,7 +1040,7 @@ describe('the bank feed', () => {
       where: { kind: { equals: 'refund' } },
     })
     expect((docs[0] as { memo?: string }).memo).toContain(
-      'Not taken back: Gifts gift-1, receipt R-gift-1 sent to the donor ($25.00).',
+      'Not taken back: Donations donation-1, receipt R-donation-1 sent to the donor ($25.00).',
     )
     // Its money never arrived, so it is not taken back up.
     await expect(
@@ -1087,7 +1092,7 @@ describe('the bank feed', () => {
       hooks.beforeChange.splice(hooks.beforeChange.indexOf(refuseLine), 1)
     }
     expect(bills.get('b2')!.owing).toBe(10000)
-    expect(await rowOf(created[0]!)).toMatchObject({ status: 'ignored' })
+    expect(await getRow(created[0]!)).toMatchObject({ status: 'ignored' })
     expect(
       await read(
         credit(
@@ -1113,7 +1118,7 @@ describe('the bank feed', () => {
 describe('a reported Zelle the bank feed has not shown', () => {
   const DAY = 24 * 60 * 60 * 1000
   const feedShows = async (at: Date, ...transactions: BankFeedTransaction[]) =>
-    readBankFeed({
+    importBankFeed({
       feed: {
         ...noLink,
         key: 'feed:stripe',
@@ -1135,11 +1140,11 @@ describe('a reported Zelle the bank feed has not shown', () => {
 
   it('counts business days, Monday to Friday', () => {
     const friday = new Date('2026-10-02T15:00:00.000Z')
-    expect(businessDaysAfter(friday, 3).toISOString()).toBe(
+    expect(addBusinessDaysInZone(friday, 3).toISOString()).toBe(
       '2026-10-07T15:00:00.000Z',
     )
     const saturday = new Date('2026-10-03T15:00:00.000Z')
-    expect(businessDaysAfter(saturday, 3).toISOString()).toBe(
+    expect(addBusinessDaysInZone(saturday, 3).toISOString()).toBe(
       '2026-10-07T15:00:00.000Z',
     )
   })
@@ -1148,7 +1153,7 @@ describe('a reported Zelle the bank feed has not shown', () => {
     // Saturday 23:30 in Chicago, the night the clocks spring forward.
     const saturday = new Date('2026-03-08T05:30:00.000Z')
     expect(
-      businessDaysAfter(saturday, 3, 'America/Chicago').toISOString(),
+      addBusinessDaysInZone(saturday, 3, 'America/Chicago').toISOString(),
     ).toBe('2026-03-12T04:30:00.000Z')
   })
 
@@ -1167,7 +1172,7 @@ describe('a reported Zelle the bank feed has not shown', () => {
     expect(
       await flagUnfoundReports({ now, payload, req: await reqAs(null) }),
     ).toEqual([report.id])
-    expect(await reportOf(report.id)).toMatchObject({
+    expect(await getReport(report.id)).toMatchObject({
       notFoundAt: now.toISOString(),
       status: 'open',
     })
@@ -1226,11 +1231,11 @@ describe('a reported Zelle the bank feed has not shown', () => {
       },
       later('fctxn_later_4', now),
     )
-    expect(await rowOf(created[0]!)).toMatchObject({ status: 'suggested' })
+    expect(await getRow(created[0]!)).toMatchObject({ status: 'suggested' })
     expect(
       await flagUnfoundReports({ now, payload, req: await reqAs(null) }),
     ).toEqual([])
-    expect(await reportOf(report.id)).toMatchObject({
+    expect(await getReport(report.id)).toMatchObject({
       notFoundAt: null,
       status: 'open',
     })
@@ -1293,7 +1298,7 @@ describe('a reported Zelle the bank feed has not shown', () => {
       transactedAt: now.toISOString(),
     })
     expect(applied).toHaveLength(1)
-    expect((await reportOf(report.id)).status).toBe('settled')
+    expect((await getReport(report.id)).status).toBe('settled')
     expect(bills.get('b1')).toMatchObject({ owing: 5000 })
   })
 
@@ -1318,7 +1323,7 @@ describe('a reported Zelle the bank feed has not shown', () => {
     expect(
       await flagUnfoundReports({ now, payload, req: await reqAs(null) }),
     ).toEqual([])
-    expect((await reportOf(report.id)).notFoundAt ?? null).toBeNull()
+    expect((await getReport(report.id)).notFoundAt ?? null).toBeNull()
   })
 })
 
@@ -1327,7 +1332,7 @@ describe('the bank feed in the inbox', () => {
     (payload.collections['incoming-payments'].config.endpoints || []).find(
       (candidate) => candidate.method === method && candidate.path === path,
     )!
-  const statusOf = async (work: Promise<Response> | Response) => {
+  const getStatus = async (work: Promise<Response> | Response) => {
     try {
       const response = await work
       return response.status
@@ -1338,12 +1343,12 @@ describe('the bank feed in the inbox', () => {
 
   it('is shown to those who work the inbox, and linked only by whoever says where money goes', async () => {
     expect(
-      await statusOf(
+      await getStatus(
         endpoint('get', '/bank-feed').handler(await reqAs(member.id)),
       ),
     ).toBe(403)
     expect(
-      await statusOf(
+      await getStatus(
         endpoint('post', '/bank-feed/link').handler(await reqAs(null)),
       ),
     ).toBe(401)
@@ -1354,7 +1359,7 @@ describe('the bank feed in the inbox', () => {
     const { docs } = await payload.find({
       collection: 'payload-jobs',
       overrideAccess: true,
-      where: { taskSlug: { equals: READ_BANK_FEED_TASK } },
+      where: { taskSlug: { equals: IMPORT_BANK_FEED_TASK } },
     })
     expect(docs.length).toBeGreaterThan(0)
   })

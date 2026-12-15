@@ -2,7 +2,7 @@
 
 import { createContext, use, type ReactNode } from 'react'
 
-import { resolveContentSlugs, type ContentSlugs } from '../../slugs'
+import { resolveContentSlugs, type ContentSlugMap } from '../../slugs'
 
 /** A language the site is in: its code and its own name. */
 type SiteLocale = { code: string; label: string }
@@ -18,11 +18,10 @@ export type Site = {
   locales: readonly SiteLocale[]
   defaultLocale: string
   /**
-   * The slugs the site gave the module's collections, where they differ
-   * from its own (`contentPlugin({ slugs })`), for a client component that
-   * tells one collection's document from another's.
+   * The app's slugs, where not the defaults (`contentPlugin({ slugMap })`),
+   * for a client component that tells collections' documents apart.
    */
-  slugs?: Partial<ContentSlugs>
+  slugMap?: Partial<ContentSlugMap>
 }
 
 const SiteContext = createContext<Site>({
@@ -31,7 +30,7 @@ const SiteContext = createContext<Site>({
   defaultLocale: 'en',
 })
 
-/** Makes the site's locales, default country and slugs available to the module's client components; mount once in the root layout. */
+/** The site's provider for the plugin's client components; mount it once. */
 export const SiteProvider = ({
   children,
   site,
@@ -40,13 +39,13 @@ export const SiteProvider = ({
   site: Site
 }) => <SiteContext value={site}>{children}</SiteContext>
 
-/** The site as the provider set it, with its locale codes and every slug resolved. */
+/** Returns the site as the provider set it, with every slug resolved. */
 export const useSite = () => {
   const site = use(SiteContext)
   return {
     ...site,
     localeCodes: site.locales.map((locale) => locale.code),
-    slugs: resolveContentSlugs(site.slugs),
+    slugMap: resolveContentSlugs(site.slugMap),
     isLocale: (value: unknown): value is string =>
       typeof value === 'string' &&
       site.locales.some((locale) => locale.code === value),

@@ -15,10 +15,10 @@ import { productImagesField } from '../fields/product-images'
 import { scanCodeFields } from '../fields/scan-code'
 import { skuField } from '../fields/sku'
 import { weightField } from '../fields/weight'
-import { withWholePrices } from '../fields/whole-prices'
-import { keepSoldCounts } from '../hooks/stock'
+import { addWholePriceValidation } from '../fields/whole-prices'
+import { setStockFromStored } from '../hooks/stock'
 import { STORE_SEGMENT } from '../lib/routes'
-import { storeOptions, type ResolvedStoreOptions } from '../options'
+import { getStoreOptions, type ResolvedStoreOptions } from '../options'
 import {
   CATEGORIES_SLUG,
   PRODUCT_COLLECTIONS_SLUG,
@@ -27,10 +27,10 @@ import {
 import { tr } from '../translations/labels'
 
 /**
- * A published product's page in every language, purged after a change or
- * a delete, and its old page when it unpublishes or its slug changes: a
- * stale price or description on a commerce page is a correctness problem.
- * The catalog itself is time-based, as the posts archive is.
+ * The hooks that revalidate a published product's page in every language
+ * after a change or a delete, and its old page when it is unpublished or its
+ * slug changes, since a stale price or description is wrong, not just old.
+ * The catalog page is not revalidated here; it refreshes by time.
  */
 const revalidateProduct = revalidateAddressed<{
   _status?: null | string
@@ -38,39 +38,42 @@ const revalidateProduct = revalidateAddressed<{
   slug?: null | string
 }>({
   pathOf: (product) =>
-    product.slug ? productPagePath(product.slug) : undefined,
-  revalidate: (req) => storeOptions(req.payload).revalidate,
+    product.slug ? buildProductPagePath(product.slug) : undefined,
+  revalidate: (req) => getStoreOptions(req.payload).revalidate,
 })
 
-/** A product's page, without the locale prefix. */
-export const productPagePath = (slug: string): string =>
+/** Returns the path of a product's page, without the locale prefix. */
+export const buildProductPagePath = (slug: string): string =>
   `/${STORE_SEGMENT}/products/${slug}`
 
-/** A collection override in the ecommerce plugin's shape: the plugin's collection in, the module's out. */
+/**
+ * A collection override in the ecommerce plugin's shape, which takes its
+ * collection and returns this plugin's.
+ */
 export type EcommerceOverride = (args: {
   defaultCollection: CollectionConfig
 }) => CollectionConfig
 
 /**
- * The plugin's products collection carries only prices, the variants join
- * and a flat stock count; everything a customer sees is the module's. The
- * flat `inventory` is replaced by per-location stock, on a product only
- * while it does not use variants, the plugin's own condition for the
- * field it replaces; a site without locations keeps no count (`places`). Every product weighs something, which prices its
- * shipping. A product has a public page, so it carries the content
- * module's meta group, and its page is revalidated as a post's is.
+ * Returns the override of the ecommerce plugin's `products` collection, which
+ * holds only prices, the variants join and a flat stock count; every field a
+ * customer sees is this plugin's. The flat `inventory` is removed; with the
+ * location plugin, stock is counted per location instead, on a product
+ * without variants (the ecommerce plugin's own condition for that field).
+ * Every product has a weight, which prices its shipping, and carries a
+ * `meta` group where the app runs the SEO plugin.
  */
 export const productsOverride =
   ({
     places,
     seo,
-    slugs,
+    slugMap: slugs,
     weightUnit,
   }: ResolvedStoreOptions): EcommerceOverride =>
   ({ defaultCollection }) => ({
     ...defaultCollection,
     // Stated, not inherited: a collection says whether it keeps versions.
-    // The value is the plugin's own, so the schema does not move.
+    // The value is the ecommerce plugin's own, so the schema does not change.
     versions: { drafts: { autosave: true } },
     admin: {
       ...defaultCollection.admin,
@@ -173,7 +176,7 @@ export const productsOverride =
         : []),
       // The ecommerce plugin's own fields (the variants join and the prices)
       // follow this plugin's in the admin form.
-      ...withWholePrices(
+      ...addWholePriceValidation(
         defaultCollection.fields.filter(
           (field) => !(fieldAffectsData(field) && field.name === 'inventory'),
         ),
@@ -185,7 +188,7 @@ export const productsOverride =
       ...defaultCollection.hooks,
       beforeChange: [
         ...(defaultCollection.hooks?.beforeChange ?? []),
-        ...(places ? [keepSoldCounts] : []),
+        ...(places ? [setStockFromStored] : []),
         revalidateProduct.beforeChange,
       ],
       afterChange: [

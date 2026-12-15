@@ -3,24 +3,24 @@ import type { CollectionConfig, Endpoint, Plugin } from 'payload'
 
 import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
 
-import { canSearchIndex } from '../access'
-import { staffOnlyAuthorship } from '../authorship'
-import { contentOptions } from '../options'
-import { readsSearchIndex } from '../search/access'
+import { canReindexSearch } from '../access'
+import { restrictAuthorshipToStaff } from '../authorship'
+import { getContentOptions } from '../options'
+import { canReadSearchIndex } from '../search/access'
 import { searchFields } from '../search/field-overrides'
-import { searchableOf } from '../search/registry'
+import { getSearchableRegistrations } from '../search/registry'
 import { reindexEveryLanguage } from '../search/reindex'
 import {
-  rememberNamingBeforeDelete,
+  getNamingBeforeDelete,
   SEARCH_SLUG,
-  syncAfterChange,
-  syncNamingAfterChange,
-  syncNamingAfterDelete,
-  syncNamingTask,
+  syncSearchRows,
+  syncIndexedNamesAfterChange,
+  queueNamingSyncOnDelete,
+  syncIndexedNamesTask,
 } from '../search/sync'
 import { tr } from '../translations/labels'
 
-/** The index's Reindex, content's in place of the plugin's. */
+/** Returns the index collection with content's reindex instead of Payload's. */
 const withReindex = (collection: CollectionConfig): CollectionConfig => ({
   ...collection,
   endpoints: (collection.endpoints || []).map((endpoint): Endpoint =>
@@ -31,23 +31,23 @@ const withReindex = (collection: CollectionConfig): CollectionConfig => ({
 })
 
 /**
- * The search index `/search` and the command palette query, over every
- * collection a module registers as searchable. The plugin gives the index's
- * collection, its Reindex button and its delete hook; content writes the
- * rows, every language on each save and on a reindex (`syncEveryLanguage`),
- * since the plugin's sync writes only the language saved and its reindex
- * only what is published in the default one. A biography or tag whose
- * name or title changes, or that is deleted, queues a job that syncs the
- * rows copying it (`syncNamingTask`). A newly registered
- * collection is a schema change: a migration, then a reindex from the admin
- * button. With content's `disabled`, it adds the index's collection and
- * the job alone: no hook on the collections indexed, and no Reindex button
- * or endpoint.
+ * The search index plugin, which `/search` and the command palette query,
+ * over every collection a plugin registers as searchable. Payload's search
+ * plugin gives the index collection, its Reindex button and its delete
+ * hook; content writes the rows, in every locale on each save and reindex
+ * (`syncEveryLanguage`), since Payload's sync writes only the locale saved.
+ * A biography or tag whose name or title changes, or that is deleted,
+ * queues a job that syncs the rows copying it (`syncIndexedNamesTask`).
+ *
+ * A newly registered collection changes the schema: run a migration, then
+ * a reindex. With `disabled`, it adds only the index collection and the
+ * job: no hook on the indexed collections, and no Reindex button or
+ * endpoint.
  */
 export const searchIndex: Plugin = async (payloadConfig) => {
-  const entries = searchableOf(payloadConfig)
+  const entries = getSearchableRegistrations(payloadConfig)
   const indexed = new Set(entries.map((entry) => entry.collection))
-  const { disabled, slugs } = contentOptions(payloadConfig)
+  const { disabled, slugMap: slugs } = getContentOptions(payloadConfig)
   // The collections whose names and titles an index row holds, each with
   // the field it copies: a byline's biographies and a post's tags.
   const copied = new Map<string, string>([
@@ -64,15 +64,15 @@ export const searchIndex: Plugin = async (payloadConfig) => {
       // every default field with no type error.
       fields: ({ defaultFields }) => [...defaultFields, ...searchFields(slugs)],
 
-      // The sync hooks write with access overridden; the reindex endpoint
-      // checks `update`, `delete` and a named `create` for whoever presses
-      // it, so all three are `content.reindexSearch`, never `false`. `read` is
-      // the source's wall on the row, sound while no draft is synced.
+      // The sync hooks write with `overrideAccess`; the reindex endpoint
+      // checks `create`, `update` and `delete`, so all three are
+      // `reindexSearch`, never `false`. `read` is the source's `access` value
+      // on the row, which holds while no draft is synced.
       access: {
-        create: canSearchIndex,
-        delete: canSearchIndex,
-        read: readsSearchIndex,
-        update: canSearchIndex,
+        create: canReindexSearch,
+        delete: canReindexSearch,
+        read: canReadSearchIndex,
+        update: canReindexSearch,
       },
 
       admin: {
@@ -83,7 +83,10 @@ export const searchIndex: Plugin = async (payloadConfig) => {
     ...payloadConfig,
     jobs: {
       ...payloadConfig.jobs,
-      tasks: [...(payloadConfig.jobs?.tasks ?? []), syncNamingTask as never],
+      tasks: [
+        ...(payloadConfig.jobs?.tasks ?? []),
+        syncIndexedNamesTask as never,
+      ],
     },
   })
   if (disabled) {
@@ -92,7 +95,7 @@ export const searchIndex: Plugin = async (payloadConfig) => {
       ...config,
       collections: [
         ...(payloadConfig.collections ?? []),
-        staffOnlyAuthorship({
+        restrictAuthorshipToStaff({
           ...index,
           admin: { ...index.admin, components: {} },
           endpoints: [],
@@ -104,7 +107,7 @@ export const searchIndex: Plugin = async (payloadConfig) => {
     ...config,
     collections: (config.collections || []).map((collection) => {
       if (collection.slug === SEARCH_SLUG) {
-        return staffOnlyAuthorship(withReindex(collection))
+        return restrictAuthorshipToStaff(withReindex(collection))
       }
       const own = indexed.has(collection.slug)
       const names = copied.get(collection.slug)
@@ -116,18 +119,18 @@ export const searchIndex: Plugin = async (payloadConfig) => {
           ...hooks,
           afterChange: [
             ...(hooks?.afterChange || []),
-            ...(own ? [syncAfterChange] : []),
-            ...(names ? [syncNamingAfterChange(names)] : []),
+            ...(own ? [syncSearchRows] : []),
+            ...(names ? [syncIndexedNamesAfterChange(names)] : []),
           ],
           ...(names
             ? {
                 afterDelete: [
                   ...(hooks?.afterDelete || []),
-                  syncNamingAfterDelete,
+                  queueNamingSyncOnDelete,
                 ],
                 beforeDelete: [
                   ...(hooks?.beforeDelete || []),
-                  rememberNamingBeforeDelete,
+                  getNamingBeforeDelete,
                 ],
               }
             : {}),

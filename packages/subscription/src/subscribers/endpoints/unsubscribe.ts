@@ -3,8 +3,8 @@ import type { Endpoint } from 'payload'
 import { readJsonBody } from '@pravahaone/shared/payload'
 
 import { suppressAddress } from '../../lib/suppress'
-import { subscriberOfUnsubscribeToken } from '../../lib/tokens'
-import { subscriptionOptions } from '../../options'
+import { parseUnsubscribeToken } from '../../lib/tokens'
+import { getSubscriptionOptions } from '../../options'
 import { SUBSCRIBERS_SLUG } from '../../slugs'
 import type { Subscriber } from '../../types'
 import { flattenTag } from '../confirmation-request'
@@ -52,9 +52,7 @@ export const unsubscribeEndpoint: Endpoint = {
     if (!token) return ok()
 
     try {
-      // Read as the module's type: a site with no generated types gets the
-      // fallback rather than Payload's untyped document.
-      const id = subscriberOfUnsubscribeToken(payload, token)
+      const id = parseUnsubscribeToken(payload, token)
       // The page says done either way; the log is where a link that stopped
       // working, as after a change of the secret, is seen.
       if (!id) {
@@ -62,6 +60,8 @@ export const unsubscribeEndpoint: Endpoint = {
           msg: 'Newsletter unsubscribe link failed its signature check: signed under another secret, or not made by this site',
         })
       }
+      // Read as the plugin's type: an app with no generated types gets the
+      // fallback rather than Payload's untyped document.
       const subscriber = id
         ? ((await payload.findOne({
             collection: SUBSCRIBERS_SLUG,
@@ -81,10 +81,9 @@ export const unsubscribeEndpoint: Endpoint = {
       let tagId: number | string | null = null
 
       if (tagSlug) {
-        // A link names its tag by id, which never changes; one sent
-        // before that named it by slug.
+        // A tag is matched by its id, which never changes, or by its slug.
         const tag = await payload.findOne({
-          collection: subscriptionOptions(payload).tags,
+          collection: getSubscriptionOptions(payload).slugMap.tags,
           where: {
             or: [{ id: { equals: tagSlug } }, { slug: { equals: tagSlug } }],
           },

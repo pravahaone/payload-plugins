@@ -3,13 +3,10 @@ import { addDataAndFileToRequest, APIError, type PayloadRequest } from 'payload'
 import type { Refusal } from '../refusal'
 
 /**
- * The server's half of a refusal (`../refusal.ts` has the rule): the English
- * sentence for the log and the admin, and the message key the page words it by.
- *
- *     throw refuse(404, 'profile.refusals.notYourNumber',
- *       'That number is not on your account.')
+ * Returns an `APIError` that carries a {@link Refusal}: the English sentence
+ * for the log and the admin panel, and the key the page words it by.
  */
-export const refuse = (
+export const createRefusalError = (
   status: number,
   key: string,
   sentence: string,
@@ -21,10 +18,10 @@ export const refuse = (
   })
 
 /**
- * The same for an endpoint that answers with its own JSON: `field` is where its
- * callers read the sentence, `extra` the rest of the body (`retryAfterMs`).
+ * Returns the same refusal as a JSON `Response`: `field` is where callers
+ * read the sentence, `extra` the rest of the body (such as `retryAfterMs`).
  */
-export const refusalResponse = (
+export const createRefusalResponse = (
   status: number,
   key: string,
   sentence: string,
@@ -51,27 +48,27 @@ export const refusalResponse = (
 const SIGN_IN = 'You must be signed in.'
 
 /**
- * The request's user, or a thrown 401 worded by the module's message `key`
- * (`<module>.refusals.signInRequired`), answered as `errors[0].data.refusal`.
+ * Returns the request's user, or throws a 401 refusal with the plugin's
+ * message `key` (`<plugin>.refusals.signInRequired`).
  */
 export const requireUser = (
   req: Pick<PayloadRequest, 'user'>,
   key: string,
 ): NonNullable<PayloadRequest['user']> => {
-  if (!req.user) throw refuse(401, key, SIGN_IN)
+  if (!req.user) throw createRefusalError(401, key, SIGN_IN)
   return req.user
 }
 
-/** The same refusal, for an endpoint that answers with its own JSON (`refusalResponse`). */
-export const signInRequired = (
+/** Returns the sign-in refusal as a `Response` (`createRefusalResponse`). */
+export const createSignInRequiredResponse = (
   key: string,
-  options?: Parameters<typeof refusalResponse>[3],
-): Response => refusalResponse(401, key, SIGN_IN, options)
+  options?: Parameters<typeof createRefusalResponse>[3],
+): Response => createRefusalResponse(401, key, SIGN_IN, options)
 
 /**
- * An endpoint's JSON body as an object, read once by Payload's reader, only
- * under `Content-Type: application/json` (`send` sets it): bad JSON
- * is its 400, a file a 415, anything else (no header included) `{}`.
+ * Returns an endpoint's JSON body as an object, read once by Payload's
+ * reader, and only under `Content-Type: application/json` (`postJson` sets
+ * it): bad JSON is a 400, a file a 415, anything else (no header) `{}`.
  */
 export const readJsonBody = async <T extends object = Record<string, unknown>>(
   req: PayloadRequest,

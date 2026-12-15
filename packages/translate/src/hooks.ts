@@ -9,12 +9,12 @@ import type {
 } from 'payload'
 
 import {
-  defaultLocaleOf,
-  sideEffectsDisabled,
+  getDefaultLocale,
+  hasSideEffectsDisabled,
 } from '@pravahaone/shared/payload'
 
-import { deriveSchema } from './derive'
-import { resolveField } from './resolve'
+import { buildTranslationSchema } from './derive'
+import { resolveField } from './resolve-field'
 import type { FieldSchema } from './schema'
 
 /** A translatable document, as far as the sync stamps read it. */
@@ -54,8 +54,11 @@ export const queueTask = (
 /** Set by the job on a write that only fills empty fields. */
 export const FILLING_CONTEXT = 'pravahaTranslateFilling'
 
-/** Every text a value holds for the job, in order: what a change to the source is measured by. */
-const textsOf = async (
+/**
+ * Returns every text the job would translate in `keys` of a document, in
+ * order: what a change to the source is measured by.
+ */
+const getTexts = async (
   schema: Record<string, FieldSchema>,
   doc: Record<string, unknown>,
   keys: readonly string[],
@@ -73,32 +76,29 @@ const textsOf = async (
 }
 
 /**
- * Stamps `sourceUpdatedAt` on a default-locale save that changes a text
- * the job translates, and `localeSyncedAt` on a save in any other locale.
- * A save that changes no such text (a publish as it stands, a new date)
- * leaves the source's stamp, so no locale is flagged for nothing. A save to
- * another locale by a person, or the job's refresh, means that locale now
- * matches the source as of this moment, which is what clears a stale flag.
- * The job's fill of empty fields stamps only a locale that has never been
- * written: the rest of the locale is as old as it was. Drafts and autosaves
- * stamp too: a draft edit to the source is exactly what a reviewer wants
- * flagged.
+ * Stamps `sourceUpdatedAt` on a default-locale save that changes a text the
+ * job translates, and `localeSyncedAt` on a save in any other locale. A save
+ * that changes no such text (a publish as it stands, a new date) leaves the
+ * source's stamp, so no locale is flagged for nothing. A person's save in a
+ * locale, or a refresh, clears its stale flag; the job's fill of empty
+ * fields stamps only a locale never written before. Drafts and autosaves
+ * stamp too.
  */
-export const trackTranslationSync: CollectionBeforeChangeHook<Translatable> &
+export const setTranslationTimestamps: CollectionBeforeChangeHook<Translatable> &
   GlobalBeforeChangeHook = async (args) => {
   const { context, data, originalDoc, req } = args
-  if (req.locale && req.locale !== defaultLocaleOf(req.payload)) {
+  if (req.locale && req.locale !== getDefaultLocale(req.payload)) {
     if (context[FILLING_CONTEXT] && originalDoc?.localeSyncedAt) return data
     return { ...data, localeSyncedAt: new Date().toISOString() }
   }
 
   if (originalDoc) {
     const entity = 'global' in args ? args.global : args.collection
-    const schema = deriveSchema(entity.fields, req.payload.config)
+    const schema = buildTranslationSchema(entity.fields, req.payload.config)
     const keys = Object.keys(schema).filter((key) => key in data)
     const [before, after] = await Promise.all([
-      textsOf(schema, originalDoc as Record<string, unknown>, keys),
-      textsOf(schema, data as Record<string, unknown>, keys),
+      getTexts(schema, originalDoc as Record<string, unknown>, keys),
+      getTexts(schema, data as Record<string, unknown>, keys),
     ])
     if (JSON.stringify(before) === JSON.stringify(after)) return data
   }
@@ -122,8 +122,8 @@ export const queueAutoTranslate = ({
   return async ({ doc, req }) => {
     const { payload, context, locale } = req
     if (
-      sideEffectsDisabled(context, 'disableAutoTranslate') ||
-      locale !== defaultLocaleOf(req.payload)
+      hasSideEffectsDisabled(context, 'disableAutoTranslate') ||
+      locale !== getDefaultLocale(req.payload)
     ) {
       return doc
     }
@@ -155,8 +155,8 @@ export const queueAutoTranslateGlobal = ({
   return async ({ req }) => {
     const { payload, context, locale } = req
     if (
-      sideEffectsDisabled(context, 'disableAutoTranslate') ||
-      locale !== defaultLocaleOf(req.payload)
+      hasSideEffectsDisabled(context, 'disableAutoTranslate') ||
+      locale !== getDefaultLocale(req.payload)
     ) {
       return
     }

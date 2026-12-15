@@ -1,7 +1,7 @@
 import type Stripe from 'stripe'
 import { describe, expect, it } from 'vitest'
 
-import { paymentSummaryOf } from '../src/payments/confirm'
+import { getPaymentSummary } from '../src/payments/confirm'
 
 /** An intent whose charge Stripe paid with the given instrument. */
 const paidWith = (type: string, card?: { brand: string; last4: string }) =>
@@ -18,7 +18,7 @@ describe("an order's payment", () => {
   it("records the platform's method, with Stripe's name beside it", async () => {
     const stripe = {} as Stripe
     expect(
-      await paymentSummaryOf(
+      await getPaymentSummary(
         stripe,
         paidWith('card', { brand: 'visa', last4: '4242' }),
       ),
@@ -30,12 +30,12 @@ describe("an order's payment", () => {
       status: 'paid',
     })
     expect(
-      await paymentSummaryOf(stripe, paidWith('us_bank_account')),
+      await getPaymentSummary(stripe, paidWith('us_bank_account')),
     ).toMatchObject({
       method: 'bank-transfer',
       processorMethod: 'us_bank_account',
     })
-    expect(await paymentSummaryOf(stripe, paidWith('cashapp'))).toMatchObject({
+    expect(await getPaymentSummary(stripe, paidWith('cashapp'))).toMatchObject({
       method: 'other',
       processorMethod: 'cashapp',
     })

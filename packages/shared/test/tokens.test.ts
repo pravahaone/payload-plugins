@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { createToken, hashToken, safeEqual } from '../src/payload/tokens'
+import { createToken, hashToken, isSecretEqual } from '../src/payload/tokens'
 
-describe('safeEqual', () => {
+describe('isSecretEqual', () => {
   it('is true only for the same secret, whatever its length', () => {
-    expect(safeEqual('Bearer abc', 'Bearer abc')).toBe(true)
-    expect(safeEqual('Bearer abd', 'Bearer abc')).toBe(false)
-    expect(safeEqual('Bearer ab', 'Bearer abc')).toBe(false)
-    expect(safeEqual('', 'Bearer abc')).toBe(false)
+    expect(isSecretEqual('Bearer abc', 'Bearer abc')).toBe(true)
+    expect(isSecretEqual('Bearer abd', 'Bearer abc')).toBe(false)
+    expect(isSecretEqual('Bearer ab', 'Bearer abc')).toBe(false)
+    expect(isSecretEqual('', 'Bearer abc')).toBe(false)
   })
 })
 

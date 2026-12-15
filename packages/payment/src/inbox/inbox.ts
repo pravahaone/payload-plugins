@@ -8,25 +8,25 @@ import {
 } from 'payload'
 
 import {
-  formattingLocale,
-  idOf,
+  getFormattingLocale,
+  getId,
   normalizeEmail,
-  siteCountryOf,
-  siteZoneOf,
+  getSiteCountry,
+  getSiteTimezone,
 } from '@pravahaone/shared'
 import { lockRow, withTransaction } from '@pravahaone/shared/payload'
-import { dayInZone } from '@pravahaone/shared/zones'
+import { getDayInZone } from '@pravahaone/shared/zones'
 
-import { payerIdentity } from '../lib/bank-csv'
+import { buildPayerIdentity } from '../lib/bank-csv'
 import type { CurrencyCode } from '../lib/currencies'
 import { formatAmount } from '../lib/format-amount'
 import type { PaymentMethod } from '../lib/payment-methods'
-import { isReportMethod, referenceKeyOf } from '../lib/reported'
-import { paymentOptions } from '../options'
+import { isReportMethod, getReferenceKey } from '../lib/report-details'
+import { getPaymentOptions } from '../options'
 import {
   allocateForReport,
-  readReport,
-  reportTargetOf,
+  getReport,
+  findReportTarget,
   settleReport,
 } from '../reports/reports'
 import {
@@ -35,7 +35,7 @@ import {
   PAYMENT_REPORTS_SLUG,
 } from '../slugs'
 import {
-  allocationTargetsOf,
+  getAllocationTargets,
   type AllocationCandidate,
   type AllocationPart,
   type AllocationTarget,
@@ -131,7 +131,7 @@ const asRow = (doc: unknown): IncomingPaymentRow => doc as IncomingPaymentRow
  * person: the member a confirmed pairing names, else the member whose
  * verified email the source gave. An intermediary is nobody's.
  */
-const readPayer = async ({
+const getPayer = async ({
   payload,
   payment,
   req,
@@ -148,7 +148,7 @@ const readPayer = async ({
     if (pairing?.intermediary) {
       return { intermediary: true, member: null, via: null }
     }
-    const member = idOf(pairing?.member)
+    const member = getId(pairing?.member)
     if (member) return { intermediary: false, member, via: 'pairing' }
   }
 
@@ -157,7 +157,7 @@ const readPayer = async ({
     : undefined
   // Only an address its owner has proven, where the auth collection has an
   // `emailVerified` field.
-  const users = paymentOptions(payload).slugs.users
+  const users = getPaymentOptions(payload).slugMap.users
   const verifies = payload.collections[users]?.config.flattenedFields.some(
     (field) => field.name === 'emailVerified',
   )
@@ -223,7 +223,7 @@ const TWIN_DAYS = 7
  * days.
  */
 const siteDay = (payload: Payload, value: null | string | undefined): string =>
-  value ? dayInZone(value, siteZoneOf(payload)) : ''
+  value ? getDayInZone(value, getSiteTimezone(payload)) : ''
 
 /**
  * Returns the members' open reports a payment could be: the one whose
@@ -231,7 +231,7 @@ const siteDay = (payload: Payload, value: null | string | undefined): string =>
  * its method and amount made between three weeks before it reached the bank
  * and a month after (`reported`), for a number mistyped or a check, whose
  * number no export carries. Each is offered on the record it was made
- * toward, for what that still owes, or as the gift it was.
+ * toward, for what that still owes, or as the donation it was.
  */
 const reportCandidates = async ({
   forUser,
@@ -244,7 +244,7 @@ const reportCandidates = async ({
 }): Promise<AllocationCandidate[]> => {
   // Only a Zelle or a check is ever reported; the column holds nothing else.
   if (!isReportMethod(payment.method)) return []
-  const key = referenceKeyOf(payment.reference)
+  const key = getReferenceKey(payment.reference)
   const at = new Date(payment.receivedAt).getTime()
   const near: Where = {
     and: [
@@ -276,14 +276,14 @@ const reportCandidates = async ({
   })
   const candidates: AllocationCandidate[] = []
   for (const report of docs as unknown as ReportedPayment[]) {
-    const target = reportTargetOf(payload, report.target)
+    const target = findReportTarget(payload, report.target)
     if (
       !target ||
       (forUser !== undefined && !target.allowed({ payload, user: forUser }))
     ) {
       continue
     }
-    const member = idOf(report.member)
+    const member = getId(report.member)
     const record = await target.reports.open({
       details: report.details,
       doc: report.doc ?? null,
@@ -306,7 +306,7 @@ const reportCandidates = async ({
         member,
         owing,
         report: String(report.id),
-        ...(report.restIsGift ? { restIsGift: true } : {}),
+        ...(report.restIsDonation ? { restIsDonation: true } : {}),
         target: target.key,
         why,
       })
@@ -330,7 +330,7 @@ const reportCandidates = async ({
  * whose number a member reported first, then a typed entry it confirms, then
  * a report like it, then what it would settle or add.
  */
-const rankOf = (candidate: AllocationCandidate): number =>
+const getCandidateRank = (candidate: AllocationCandidate): number =>
   candidate.why === 'reference'
     ? 0
     : candidate.kind === 'attach'
@@ -365,7 +365,7 @@ export const suggestAllocations = async ({
   member?: null | number | string
   payment: IncomingPaymentRow
 }): Promise<InboxSuggestions> => {
-  const payer = await readPayer({ payload, payment, req })
+  const payer = await getPayer({ payload, payment, req })
   const candidatesFor = member === undefined ? payer.member : member
   // A refund is never allocated: there is nothing to offer for it.
   if (payment.kind === 'refund') {
@@ -378,7 +378,7 @@ export const suggestAllocations = async ({
     reported.map((candidate) => `${candidate.target}|${candidate.doc ?? ''}`),
   )
   const candidates: AllocationCandidate[] = [...reported]
-  for (const target of allocationTargetsOf(payload)) {
+  for (const target of getAllocationTargets(payload)) {
     if (forUser !== undefined && !target.allowed({ payload, user: forUser })) {
       continue
     }
@@ -399,7 +399,7 @@ export const suggestAllocations = async ({
       ),
     )
   }
-  candidates.sort((a, b) => rankOf(a) - rankOf(b))
+  candidates.sort((a, b) => getCandidateRank(a) - getCandidateRank(b))
   return { ...payer, candidates, candidatesFor }
 }
 
@@ -442,9 +442,9 @@ export const recordIncomingPayments = async ({
   // Another source's record of the same money: its number, amount and
   // method, within days of it. Only across sources, since a source's own
   // repeat is its key's to catch, and a payer's name parsed as a number
-  // would otherwise make their next gift of the same amount a twin.
+  // would otherwise make their next donation of the same amount a twin.
   const recordedElsewhere = async (row: IncomingPaymentInput) => {
-    const referenceKey = referenceKeyOf(row.reference)
+    const referenceKey = getReferenceKey(row.reference)
     if (!referenceKey) return false
     const at = new Date(row.receivedAt).getTime()
     const twin = (await payload.findOne({
@@ -510,14 +510,14 @@ export const recordIncomingPayments = async ({
           email: row.payer?.email
             ? normalizeEmail(row.payer.email) || null
             : null,
-          identity: payerIdentity(row.method, row.payer?.handle ?? name),
+          identity: buildPayerIdentity(row.method, row.payer?.handle ?? name),
           name,
         },
         payerLabel: name ?? row.payer?.email ?? row.reference ?? row.key,
         raw: row.raw ?? null,
         receivedAt: row.receivedAt,
         reference: row.reference ?? null,
-        referenceKey: referenceKeyOf(row.reference),
+        referenceKey: getReferenceKey(row.reference),
         source,
         sourceKey: row.key,
         status: 'unmatched',
@@ -580,7 +580,7 @@ const suggestAndSettle = async ({
   )
   const only = reported.length === 1 ? reported[0]! : null
   if (!settles || !only?.report) return false
-  const report = await readReport({ id: only.report, payload, req })
+  const report = await getReport({ id: only.report, payload, req })
   // The payment is the whole of what the member said they paid, and, for a
   // record, no more than it owes: anything else is a person's to place.
   const whole =
@@ -619,8 +619,8 @@ const suggestAndSettle = async ({
  * Returns the sources that are the bank's own record: its statement and its
  * feed.
  */
-const settlingSourcesOf = (payload: Payload): Set<string> => {
-  const { feed, profiles } = paymentOptions(payload).bank
+const getSettlingSources = (payload: Payload): Set<string> => {
+  const { feed, profiles } = getPaymentOptions(payload).bank
   return new Set([
     ...[...profiles.keys()].map((key) => `bank:${key}`),
     ...(feed ? [feed.key] : []),
@@ -636,7 +636,7 @@ const settlingSourcesOf = (payload: Payload): Set<string> => {
  * a member who reports after the money showed is settled at once. Returns
  * the payments it allocated.
  */
-export const meetReport = async ({
+export const matchReportToPayments = async ({
   payload,
   report,
   req,
@@ -683,7 +683,7 @@ export const meetReport = async ({
   const docs = [...(byNumber?.docs ?? []), ...byAmount.docs].filter(
     (doc) => !seen.has(doc.id) && Boolean(seen.add(doc.id)),
   )
-  const settling = settlingSourcesOf(payload)
+  const settling = getSettlingSources(payload)
   const applied: (number | string)[] = []
   for (const doc of docs as unknown as (IncomingPaymentRow & {
     status: string
@@ -759,17 +759,18 @@ export const recordRefund = async ({
 }
 
 /**
- * A payment its source took back before it settled: a bank feed's pending
- * row the bank voided. Not yet allocated, it is set aside saying so. Once
- * allocated, it is treated as a debit the bank returned: each part whose
- * target can take its entry back does (the record owes again and its
+ * Takes back a payment its source voided before it settled, such as a bank
+ * feed's pending transaction. Not yet allocated, it is set aside saying so.
+ * A payment never recorded, or already dealt with, changes nothing.
+ *
+ * Once allocated, it is treated as a debit the bank returned: each part
+ * whose target can take its entry back does (the record owes again and its
  * member is told the payment did not go through), the reports it settled
- * are closed saying the bank voided it, and the row is set aside. A part
- * no target takes back (a gift) is left for a person, with what it leaves
- * standing (its receipt). Either way a refund-kind row tells staff what
- * was undone and what is theirs to decide; written after the reversal, it
- * is raised on a later read if it could not be then. A row never
- * recorded, or already dealt with, changes nothing.
+ * are closed saying the bank voided it, and the payment is set aside. A part
+ * no target takes back (a donation) is left for a person, with what it
+ * leaves standing (its receipt). Either way a refund document tells staff
+ * what was undone and what is theirs to decide; written after the reversal,
+ * it is raised on a later read if it could not be then.
  */
 export const voidIncomingPayment = async ({
   key,
@@ -789,10 +790,10 @@ export const voidIncomingPayment = async ({
     },
   })) as (AllocatedRow & { status?: string }) | null
   if (!payment) return 'none'
-  const targets = allocationTargetsOf(payload)
-  const locale = formattingLocale('en', siteCountryOf(payload))
+  const targets = getAllocationTargets(payload)
+  const locale = getFormattingLocale('en', getSiteCountry(payload))
   const voided = formatAmount(payment.amount, payment.currency, locale)
-  const labelOf = (part: AllocatedPart) => partLabelOf(targets, part)
+  const getDocumentLabel = (part: AllocatedPart) => getPartLabel(targets, part)
   const listed = (parts: Reversal[]) =>
     parts
       .map(
@@ -866,7 +867,7 @@ export const voidIncomingPayment = async ({
         amount: part.amount,
         collection: part.collection,
         doc: part.doc,
-        label: labelOf(part),
+        label: getDocumentLabel(part),
       }
       const takenBack =
         target?.reverse && part.entry
@@ -946,7 +947,7 @@ export const voidIncomingPayment = async ({
       amount: part.amount,
       collection: part.collection,
       doc: part.doc,
-      label: labelOf(part),
+      label: getDocumentLabel(part),
     }))
     const raised = await raise(
       [
@@ -980,7 +981,7 @@ export const voidIncomingPayment = async ({
   return raised ? 'raised' : 'set-aside'
 }
 
-/** What a voided payment had paid for, as the refund-kind row names it. */
+/** What a voided payment had paid for, as the refund document names it. */
 type Reversal = {
   amount: number
   collection: string
@@ -988,7 +989,7 @@ type Reversal = {
   label: string
 }
 
-/** One part of an allocation, as the row keeps it. */
+/** One part of an allocation, as the payment's document keeps it. */
 type AllocatedPart = {
   amount: number
   collection: string
@@ -997,26 +998,26 @@ type AllocatedPart = {
   target: string
 }
 
-/** A row and what it was allocated to. */
+/** A payment and what it was allocated to. */
 type AllocatedRow = IncomingPaymentRow & {
   allocations?: AllocatedPart[] | null
 }
 
-/** A part as a person reads it: its target's name and the record. */
-const partLabelOf = (
+/** Returns a part as a person reads it: its target's name and the record. */
+const getPartLabel = (
   targets: readonly AllocationTarget[],
   part: AllocatedPart,
 ): string =>
   `${targets.find((candidate) => candidate.key === part.target)?.label ?? part.target} ${part.doc}`
 
 /**
- * What a source's payments, found by their reference, were allocated to
- * by a person: a payment no module could record is raised here, and the
- * record a person makes of it keeps no processor reference, so a refund or
- * dispute of it finds it only here. Each part is named with what it leaves
- * standing (a sent receipt), for the person who decides.
+ * Returns what a source's payments, found by their reference, were
+ * allocated to by a person: a payment no plugin could record is raised here,
+ * and the record a person makes of it keeps no processor reference, so a
+ * refund or dispute of it finds it only here. Each part is named with what
+ * it leaves standing (a sent receipt), for the person who decides.
  */
-export const allocatedByReference = async ({
+export const getAllocationsByReference = async ({
   payload,
   references,
   req,
@@ -1040,14 +1041,14 @@ export const allocatedByReference = async ({
       ],
     },
   })
-  const targets = allocationTargetsOf(payload)
+  const targets = getAllocationTargets(payload)
   const parts: Reversal[] = []
   for (const payment of docs as unknown as AllocatedRow[]) {
     for (const part of payment.allocations ?? []) {
       const standing = await targets
         .find((candidate) => candidate.key === part.target)
         ?.standing?.({ part, payload, payment, req })
-      const label = partLabelOf(targets, part)
+      const label = getPartLabel(targets, part)
       parts.push({
         amount: part.amount,
         collection: part.collection,
@@ -1065,9 +1066,9 @@ type AllocatedBy =
   | { rule?: undefined; user: NonNullable<PayloadRequest['user']> }
 
 /**
- * The allocation itself, by a person or a rule: the whole amount, split
+ * Allocates a payment, for a person or by a rule: the whole amount, split
  * across targets, each part written by its target, all or nothing. A part
- * that names a member's report settles it, with this row as its money.
+ * that names a member's report settles it, with this payment as its money.
  */
 const applyAllocation = async ({
   by,
@@ -1088,10 +1089,10 @@ const applyAllocation = async ({
   if (parts.length === 0) {
     throw new APIError('Say what the payment was for.', 400)
   }
-  const targets = allocationTargetsOf(payload)
+  const targets = getAllocationTargets(payload)
 
   return withTransaction(req, async () => {
-    // Two people cannot allocate one payment at once: the row is taken for
+    // Two people cannot allocate one payment at once: its row is locked for
     // the transaction before its status is read.
     await lockRow(req, { collection: INCOMING_PAYMENTS_SLUG, id })
     const payment = asRow(
@@ -1246,7 +1247,7 @@ const reportToSettle = async ({
   target: string
 }): Promise<ReportedPayment> => {
   await lockRow(req, { collection: PAYMENT_REPORTS_SLUG, id: part.report! })
-  const report = await readReport({ id: part.report!, payload, req })
+  const report = await getReport({ id: part.report!, payload, req })
   if (
     report?.status !== 'open' ||
     report.target !== target ||

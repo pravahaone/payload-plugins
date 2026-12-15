@@ -1,9 +1,9 @@
 import type { Payload, PayloadRequest, Where } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { subscriptionOptions } from '../options'
+import { getSubscriptionOptions } from '../options'
 import type { Subscriber, User } from '../types'
 
 /**
@@ -40,14 +40,14 @@ const keepsAddresses = (payload: Payload, users: string): boolean =>
  * keeps them, as one of its verified addresses, closed ones included. Reads
  * the profile plugin's dates and Payload's trash where the app has them.
  */
-export const findAccounts = async (
+export const getSubscriberAccounts = async (
   payload: Payload,
   rows: readonly Row[],
   req?: PayloadRequest,
 ): Promise<Account[]> => {
-  const users = subscriptionOptions(payload).slugs.users
+  const users = getSubscriptionOptions(payload).slugMap.users
   const everyAddress = keepsAddresses(payload, users)
-  const ids = rows.flatMap((row) => (row.account ? [idOf(row.account)] : []))
+  const ids = rows.flatMap((row) => (row.account ? [getId(row.account)] : []))
   const emails = rows.flatMap((row) =>
     row.email ? [row.email.toLowerCase()] : [],
   )
@@ -81,11 +81,11 @@ export const findAccounts = async (
 }
 
 /** Returns the accounts of one subscriber among a page's, the linked first. */
-export const accountsFor = (
+export const getRowAccounts = (
   accounts: readonly Account[],
   row: Row,
 ): Account[] => {
-  const linked = row.account ? String(idOf(row.account)) : null
+  const linked = row.account ? String(getId(row.account)) : null
   const address = row.email?.toLowerCase()
   return [
     ...accounts.filter((account) => String(account.id) === linked),
@@ -103,31 +103,34 @@ export const accountsFor = (
 }
 
 /**
- * Whether an account stops mail to its address: memorialized, restricted
- * as a minor's, or closed (in the trash, where a restore brings its mail
- * back). A form never subscribes such an address and a send skips it.
+ * Returns whether an account stops mail to its address: memorialized,
+ * restricted as a minor's, or closed (in the trash, where a restore brings
+ * its mail back). A form never subscribes such an address and a send skips it.
  */
-export const stopsMail = (account: Partial<Account>): boolean =>
+export const isMailStopped = (account: Partial<Account>): boolean =>
   Boolean(
     account.deletedAt || account.memorializedAt || account.minorRestrictedAt,
   )
 
 /**
- * Whether the signed-in account has proven it reads its address: the
- * accounts module's `emailVerified`, or Payload's own `_verified` where the
- * users collection has `auth.verify`. A site that verifies nothing proves
- * nothing, so its accounts never take a row by address.
+ * Returns whether the signed-in account has proven it reads its address: the
+ * profile plugin's `emailVerified`, or Payload's own `_verified` where the
+ * auth collection has `auth.verify`. In an app that verifies neither, an
+ * account is never linked to a subscriber by its address.
  */
-export const provesAddress = (user: {
+export const hasVerifiedAddress = (user: {
   _verified?: boolean | null
   emailVerified?: boolean | null
 }): boolean => user.emailVerified === true || user._verified === true
 
-/** The first of `candidates` that is one of the site's languages, else its default. */
-export const mailLocale = (
+/**
+ * Returns the first of `candidates` that is one of the app's languages, else
+ * the default language.
+ */
+export const resolveMailLocale = (
   payload: Payload,
   ...candidates: readonly unknown[]
 ): string =>
   candidates.find((locale): locale is string =>
     isSiteLocale(payload, locale),
-  ) ?? defaultLocaleOf(payload)
+  ) ?? getDefaultLocale(payload)

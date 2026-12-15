@@ -1,14 +1,17 @@
 import type { BasePayload } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
-import { siteEmailContext } from '@pravahaone/payload-messaging/server'
+import { buildSiteEmailContext } from '@pravahaone/payload-messaging/server'
 
-import { profileEmailMessages, type ProfileEmailMessages } from './messages'
+import {
+  getProfileEmailMessages,
+  type ProfileEmailMessages,
+} from './get-profile-email-messages'
 
 /** Every email the plugin sends about an account, named for its moment. */
 export type AuthEmailKind = keyof ProfileEmailMessages['messages']
@@ -77,8 +80,8 @@ export const AuthEmail = ({
     Layout,
     Link,
     Paragraph,
-  } = emailKit(context)
-  const strings = profileEmailMessages(context.site.locale, context.messages)
+  } = createEmailKit(context)
+  const strings = getProfileEmailMessages(context.site.locale, context.messages)
   const copy = strings.messages[kind]
   const all = { ...values, site: context.site.name }
   const text = (template: string) =>
@@ -143,11 +146,11 @@ export const renderAuthEmail = async (
   payload: BasePayload,
   { locale, ...props }: Omit<AuthEmailProps, 'context'> & { locale: string },
 ): Promise<{ html: string; subject: string; text: string }> => {
-  const context = await siteEmailContext(payload, locale)
+  const context = await buildSiteEmailContext(payload, locale)
   const { html, text } = await renderEmail(
     <AuthEmail context={context} {...props} />,
   )
-  const copy = profileEmailMessages(locale, context.messages).messages[
+  const copy = getProfileEmailMessages(locale, context.messages).messages[
     props.kind
   ]
   return {

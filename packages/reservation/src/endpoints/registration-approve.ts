@@ -1,37 +1,39 @@
 import { APIError, isolateObjectProperty, type Endpoint } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { readJsonBody, withTransaction } from '@pravahaone/shared/payload'
 
 import {
-  manageBookings,
-  coordinateEventsAnywhere,
-  overridesAt,
+  canManageBookings,
+  canCoordinateEventsAnywhere,
+  canOverrideCapacityAt,
 } from '../access/predicates'
 import { lockEvent } from '../server/registration-placement'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Registration } from '../types'
 
-// server-strings: staff — whoever looks after bookings, or the event's coordinator, approves a registration from the admin panel
+// server-strings: staff — whoever manages bookings, or the event's
+// coordinator, approves a registration from the admin panel
 
-/**
- * `POST /api/registrations/:id/approve`: whoever looks after bookings, or an
- * event coordinator at the event's location, confirms a waitlisted or
- * pending registration regardless of capacity, with a reason that is
- * recorded on it. The admin panel's way to confirm one over capacity: a
- * status set to confirmed by hand is refused where the party does not fit
- * (`holdConfirmToCapacity`). Answers with the registration as the caller
- * may read it.
- */
 const NOT_YOURS =
   'Only whoever looks after bookings, or a coordinator of the event’s location, may approve a registration.'
 
+/**
+ * The `POST /api/registrations/:id/approve` endpoint, where whoever manages
+ * bookings, or an event coordinator at the event's location, confirms a
+ * waitlisted or pending registration regardless of capacity, with a reason
+ * recorded on it. Answers with the registration as the caller may read it.
+ *
+ * It is the only way to confirm over capacity: a status set to confirmed by
+ * hand is refused where the party does not fit
+ * (`assertCanConfirmRegistration`).
+ */
 export const approveRegistrationEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/approve',
   handler: async (req) => {
-    // Anyone outside the staff who might is refused before anything is read.
-    if (!manageBookings(req) && !coordinateEventsAnywhere(req)) {
+    // Anyone who could never approve is refused before anything is read.
+    if (!canManageBookings(req) && !canCoordinateEventsAnywhere(req)) {
       throw new APIError(NOT_YOURS, 403)
     }
     const id = req.routeParams?.id as string | undefined
@@ -59,13 +61,13 @@ export const approveRegistrationEndpoint: Endpoint = {
         })
         .catch(() => null)
       if (!found) throw new APIError('Registration not found.', 404)
-      if (!(await overridesAt(req, found.event))) {
+      if (!(await canOverrideCapacityAt(req, found.event))) {
         throw new APIError(NOT_YOURS, 403)
       }
       const event = await req.payload
         .findByID({
           collection: EVENTS_SLUG,
-          id: idOf(found.event),
+          id: getId(found.event),
           depth: 0,
           overrideAccess: true,
           req,

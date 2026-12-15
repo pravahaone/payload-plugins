@@ -43,7 +43,7 @@ The plugin needs [payment](/docs/payment), listed before it. Payment holds
 the Stripe adapter, each account's Stripe customer, the webhook route and
 the payments inbox. The plugin refuses to start without it. Your auth
 collection (`users`) and upload collection (`media`) must be in the config
-too, or be named in `slugs`. The auth collection becomes the ecommerce
+too, or be named in `slugMap`. The auth collection becomes the ecommerce
 plugin's customers.
 
 These plugins are optional:
@@ -212,19 +212,19 @@ pnpm add @payloadcms/plugin-import-export
 
 ```ts
 import { importExportPlugin } from '@payloadcms/plugin-import-export'
-import { storeImportExport } from '@pravahaone/payload-store/import-export'
+import { createStoreImportExportOptions } from '@pravahaone/payload-store/import-export'
 
 plugins: [
   // ...
   storePlugin({ /* ... */ }),
   // After the store, which makes the collections.
-  Object.assign(importExportPlugin(storeImportExport()), { order: 100 }),
+  Object.assign(importExportPlugin(createStoreImportExportOptions()), { order: 100 }),
 ]
 ```
 
 It covers `products`, `variants`, `categories`, `product-collections`,
 `variantTypes` and `variantOptions`, and exports `orders`. Pass
-`storeImportExport({ collections: [...] })` to add your own collections.
+`createStoreImportExportOptions({ collections: [...] })` to add your own collections.
 Each list view in the admin panel then gains **Export** and **Import**. A
 file is CSV or JSON. An export runs as a job on your job runner. An import
 runs in the request that uploads it, so it never fetches the file back
@@ -392,7 +392,7 @@ taxed as its product is. With `pricesIncludeTax` on, the order's
 shipping is not charged.
 
 `priceCart` in `/lib` is the arithmetic. In `/server`, `quoteCart` prices a
-real cart, `readStoreRules` reads the rules from the options, `resolveCoupon` finds a
+real cart, `getStoreRules` reads the rules from the options, `resolveCoupon` finds a
 code, and `resolveFulfillment` turns the customer's choice into a
 destination.
 
@@ -434,10 +434,12 @@ The checkout runs on the ecommerce plugin's React client
    they sign in.
 2. They choose how to receive the order. `ship` needs a `contactPhone` and
    an address: `addressId`, one of the `addresses` on their profile, or
-   `address`, given for this order. `pickup` needs a `pickupLocationId`,
-   a location that `offersPickup`. A saved address ships to the account
-   holder's name. For another recipient or a company, enter a new address
-   at checkout.
+   `address`, given for this order, in the order's address parts
+   (`recipient`, `organization`, `streetAddress`, `extendedAddress`,
+   `dependentLocality`, `locality`, `region`, `postalCode`, `country`).
+   `pickup` needs a `pickupLocationId`, a location that `offersPickup`. A
+   saved address ships to the account holder's name. For another
+   recipient or an organization, enter a new address at checkout.
 3. `POST /api/carts/quote` prices the cart, with the `fulfillment` and an
    optional `coupon` code. It answers the lines, or why a code was
    refused. It reads a rate's label in the language of `?locale=`.
@@ -455,7 +457,11 @@ The checkout runs on the ecommerce plugin's React client
 
 A cart that cannot be completed as chosen is refused before Stripe is
 asked, with a 400 and its reason: no price, nowhere to ship, no phone, or a
-saved address that is not on the customer's profile. A guest's payment is
+saved address that is not on the customer's profile. An address, saved or
+given, that its country's rules refuse, or that names no recipient, is
+refused as Payload refuses a field: a `ValidationError` naming each part
+(`shippingAddress.postalCode`) with the message the same address gets
+when it is saved to a profile. A guest's payment is
 checked by `captcha.verify`, with the action `checkout`. The token comes in
 the `x-captcha-response` header or the body's `captchaToken`.
 
@@ -474,7 +480,7 @@ transaction keeps the session's id in `stripe.checkoutSessionID`.
 ## Ask for the terms of use
 
 Pass `currentTermsVersion` to have every order accepted under your
-published terms of use. The content plugin's `publishedTermsVersion`
+published terms of use. The content plugin's `getTermsVersion`
 answers it. It is read when a payment starts, by card or at pickup.
 
 - While it answers the published terms, with a `version` or without one,
@@ -567,7 +573,7 @@ a new order.
 
 A guest's order has no customer and is opened by its link's key:
 `GET /api/orders/:id/view?key=`, and the same `key` on the three routes
-above. `guestOrderPath` in `/lib` builds the link, and the guest's emails
+above. `buildGuestOrderPath` in `/lib` builds the link, and the guest's emails
 carry it. The link stops opening the order after
 `retention.guestOrderLinkDays`.
 
@@ -628,7 +634,7 @@ as an API client, is not checked.
 
 ## Show the store on the site
 
-`storeServer(getPayload)` in `/server` returns the catalog readers:
+`createStoreServer(getPayload)` in `/server` returns the catalog readers:
 `getPublishedProducts`, `getProductCategories`, `getProductCollections`,
 `getCatalog`, `getProductBySlug` and `getPickupLocations`. Each reads as
 a visitor, so the collection's access decides what is shown.
@@ -649,8 +655,8 @@ It answers the page's `products` with `page`, `totalPages` and
 `getProductBySlug` reads all of a product's variants.
 
 `STORE_PATHS` (`/store` and `/account/orders`) are the paths your app
-mounts pages at. `storePath`, `productPath`, `checkoutPath` and
-`ordersPath` build links. `returnedSessionOf` and `returnedPaymentOf` read
+mounts pages at. `buildStorePath`, `buildProductPath`, `buildCheckoutPath` and
+`buildOrdersPath` build links. `getReturnedSession` and `getReturnedPayment` read
 what Stripe's page returns with from a page's query.
 
 `revalidate` takes your app's `{ path, tag }` functions. The plugin works
@@ -674,9 +680,15 @@ or is renamed. Without `revalidate`, nothing is purged.
 | `coupons`             | The store                                     |
 | `exports`, `imports`  | Import-export plugin, where you add it; staff only |
 
-The ecommerce plugin's `addresses` collection is turned off
-(`addresses: false`): an order and its transaction keep their own
-`shippingAddress`. The auth collection gains the `cart` join the ecommerce
+An order's `shippingAddress` and a transaction's `billingAddress` are the
+fields plugin's `addressFields({ recipient: true })`, given to the
+ecommerce plugin as `addresses.addressFields`, so they keep the country's
+rules every other address keeps; the app's country
+(`admin.custom.country`, else `US`) is the one an address that names none
+is held to. A transaction's `billingAddress` holds the address the order
+ships to, which the order copies. The ecommerce plugin's `addresses`
+collection, its address book, is left out: a member's saved addresses are
+on their profile. The auth collection gains the `cart` join the ecommerce
 checkout reads, and each location gains `offersPickup`. The admin panel's
 strings are under the `store` translation namespace; override any of them
 from `config.i18n.translations`.
@@ -689,13 +701,13 @@ Each import is under `@pravahaone/payload-store`.
 | --------------------------- | ------- | ------------------------------------------------------------------------------ |
 | `.`                         | server  | `storePlugin`, the slugs, the routes and the fields                            |
 | `/types`                    | either  | The document types: your app's generated types, or the plugin's fallbacks      |
-| `/lib`                      | either  | `quote`, the routes, `buildCategoryTree`, `priceOf`, `returnedSessionOf`       |
-| `/server`                   | server  | `storeServer`, `quoteCart`, `resolveFulfillment`, `recordOrder`                 |
-| `/api`                      | browser | `quoteCart`, `ordersOf`, `cancelOrder`, `payAgain`, `markPaid`, without React  |
+| `/lib`                      | either  | `priceCart`, the routes, `buildCategoryTree`, `getPrice`, `getReturnedSession`   |
+| `/server`                   | server  | `createStoreServer`, `quoteCart`, `resolveFulfillment`, `recordOrder`                 |
+| `/api`                      | browser | `fetchCartQuote`, `fetchOrders`, `cancelOrder`, `payOrderAgain`, `confirmOrderPaidAgain`, without React  |
 | `/client/react`             | browser | `useCartQuote`, `useOrders`, `useGuestOrder`, `STORE_PAYMENT_METHODS`          |
 | `/client`                   | admin   | `ScanCodePreview`                                                              |
-| `/messages`                 | either  | `storeMessages(locale)`, the site's strings for next-intl                      |
-| `/options`                  | server  | `storeOptions(payload)`, the options as resolved                               |
+| `/messages`                 | either  | `getStoreMessages(locale)`, the site's strings for next-intl                      |
+| `/options`                  | server  | `getStoreOptions(payload)`, the options as resolved                               |
 | `/roles`                    | either  | `STORE_PERMISSIONS`                                                            |
 | `/translations/languages/*` | either  | The admin panel's strings by language                                          |
 

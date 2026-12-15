@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   cancelRegistration,
-  checkInRegistrationByCode,
+  fetchCheckInAnswerByCode,
   recordCheckInPayment,
   recordCheckInWaiver,
   requestStay,
-  startCheckout,
+  startBookingCheckout,
   undoCheckIn,
 } from '../src/api'
-import { openEvents } from '../src/api/registrations'
-import { staysOf } from '../src/api/stays'
+import { fetchOpenEvents } from '../src/api/registrations'
+import { fetchStays } from '../src/api/stays'
 import {
   checkInByCodeEndpoint,
   checkInPaymentEndpoint,
@@ -45,14 +45,14 @@ describe('the requests', () => {
       'fetch',
       answer(200, { docs: [{ id: 1, status: 'confirmed' }] }),
     )
-    expect(await staysOf(7)).toEqual([{ id: 1, status: 'confirmed' }])
+    expect(await fetchStays(7)).toEqual([{ id: 1, status: 'confirmed' }])
     expect(calls[0]!.url).toMatch(
       /\/api\/reservations\?where\[customer\]\[equals\]=7&depth=2&limit=0&sort=-startTime$/,
     )
     expect(calls[0]!.init).toMatchObject({ credentials: 'include' })
 
     vi.stubGlobal('fetch', answer(403, { errors: [{ message: 'no' }] }))
-    expect(await openEvents('es')).toBeNull()
+    expect(await fetchOpenEvents('es')).toBeNull()
     expect(calls[1]!.url).toMatch(/&locale=es$/)
   })
 
@@ -108,7 +108,7 @@ describe('the requests', () => {
 
   it('calls the check-in endpoints at the paths they are mounted on', async () => {
     vi.stubGlobal('fetch', answer(200, { id: 4 }))
-    await checkInRegistrationByCode('RSV-CODE', 'en')
+    await fetchCheckInAnswerByCode('RSV-CODE', 'en')
     await recordCheckInPayment(4, { amount: 100, method: 'cash' })
     await recordCheckInWaiver(4, { locale: 'en' })
     const mounted = [
@@ -124,7 +124,11 @@ describe('the requests', () => {
   it('answers a checkout with the page to go to, and a refusal otherwise', async () => {
     vi.stubGlobal('fetch', answer(200, { url: 'https://checkout.example/s' }))
     expect(
-      await startCheckout({ collection: 'registrations', id: 4, locale: 'es' }),
+      await startBookingCheckout({
+        collection: 'registrations',
+        id: 4,
+        locale: 'es',
+      }),
     ).toEqual({
       ok: true,
       result: { url: 'https://checkout.example/s' },
@@ -134,7 +138,11 @@ describe('the requests', () => {
 
     vi.stubGlobal('fetch', answer(200, {}))
     expect(
-      await startCheckout({ collection: 'reservations', id: 4, locale: 'en' }),
+      await startBookingCheckout({
+        collection: 'reservations',
+        id: 4,
+        locale: 'en',
+      }),
     ).toEqual({ ok: false, refused: null })
   })
 })

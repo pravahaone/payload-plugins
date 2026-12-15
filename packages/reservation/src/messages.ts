@@ -1,4 +1,4 @@
-import { shippedFor } from '@pravahaone/shared'
+import { getForLocale } from '@pravahaone/shared'
 
 /**
  * The loaders of the plugin's UI strings, under the `reservation` namespace,
@@ -10,8 +10,8 @@ const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
   es: () => import('../messages/es.json', { with: { type: 'json' } }),
 }
 
-export const reservationMessages = async (locale: string): Promise<object> =>
-  (await shippedFor(MESSAGES, locale)()).default
+export const getReservationMessages = async (locale: string): Promise<object> =>
+  (await getForLocale(MESSAGES, locale)()).default
 
 export type ReservationMessages = typeof import('../messages/en.json', {
   with: { type: 'json' },

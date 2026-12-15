@@ -13,13 +13,16 @@ import {
 } from 'payload'
 
 import { content } from '@pravahaone/payload-content'
-import { allocationTargetsOf, paymentPlugin } from '@pravahaone/payload-payment'
+import {
+  getAllocationTargets,
+  paymentPlugin,
+} from '@pravahaone/payload-payment'
 import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import { reservationPlugin } from '../../src'
 import { reservationRefunds } from '../../src/server/refunds'
 import { placeRegistration } from '../../src/server/registration-placement'
-import { eventTimeZone } from '../../src/server/time-zone'
+import { getEventTimezone } from '../../src/server/time-zone'
 import type { Event, Registration } from '../../src/types'
 
 /**
@@ -47,7 +50,7 @@ let payload: Payload
 let event: Event
 let member: { email: string; id: number | string }
 
-const collectionOf = (slug: string): CollectionConfig =>
+const getCollection = (slug: string): CollectionConfig =>
   (payload.collections as Record<string, { config: CollectionConfig }>)[slug]!
     .config
 
@@ -234,11 +237,11 @@ describe('reservationPlugin() in an app that asks for no stays', () => {
 
   it('holds an event at a venue in words, on the site’s clock, where the app has no locations', async () => {
     expect('locations' in payload.collections).toBe(false)
-    const names = namesIn(collectionOf('events').fields)
+    const names = namesIn(getCollection('events').fields)
     expect(names).toContain('venue')
     expect(names).not.toContain('location')
     expect(event.venue).toBe(`Hall ${stamp}`)
-    expect(await eventTimeZone(payload, event)).toBe('America/Chicago')
+    expect(await getEventTimezone(payload, event)).toBe('America/Chicago')
   })
 
   it('refuses stays where there are no locations for their rooms', async () => {
@@ -280,19 +283,19 @@ describe('reservationPlugin() in an app that asks for no stays', () => {
 
   it('offers the payments inbox registrations, and no stays', () => {
     expect(
-      allocationTargetsOf(payload)
+      getAllocationTargets(payload)
         .map((target) => target.key)
         .filter((key) => key.startsWith('reservation')),
     ).toEqual(['reservation.registrations'])
   })
 
   it('gives an event no meta tab without the SEO plugin', () => {
-    expect(namesIn(collectionOf('events').fields)).not.toContain('meta')
+    expect(namesIn(getCollection('events').fields)).not.toContain('meta')
   })
 
   it('gives an event no lodging and a registration no bed', () => {
-    expect(namesIn(collectionOf('events').fields)).not.toContain('lodging')
-    const fields = namesIn(collectionOf('registrations').fields)
+    expect(namesIn(getCollection('events').fields)).not.toContain('lodging')
+    const fields = namesIn(getCollection('registrations').fields)
     for (const name of ['lodging', 'needsBed', 'reservation']) {
       expect(fields, name).not.toContain(name)
     }

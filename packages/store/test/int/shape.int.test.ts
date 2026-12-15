@@ -5,7 +5,7 @@ import { buildConfig, getLocalI18n, getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import config from '../../dev/payload.config'
-import { storeOptions } from '../../src/options'
+import { getStoreOptions } from '../../src/options'
 import { storePlugin } from '../../src/plugin'
 
 /**
@@ -28,7 +28,7 @@ afterAll(async () => {
 
 describe('storePlugin()', () => {
   it('holds the options it was given, the roles answering the app’s permissions', () => {
-    const options = storeOptions(payload)
+    const options = getStoreOptions(payload)
     // The site's roles answer its permissions: the superuser works the
     // orders, an account with no grant does not.
     const asking = (user: unknown) => ({
@@ -42,7 +42,7 @@ describe('storePlugin()', () => {
     expect(options.payAtPickup).toBe(true)
     expect(options.currency.code).toBe('USD')
     expect(options.weightUnit).toBe('g')
-    expect(options.slugs).toEqual({ media: 'media', users: 'users' })
+    expect(options.slugMap).toEqual({ media: 'media', users: 'users' })
   })
 
   it('words the panel from its namespace, each option by its stored value, a unit by its name', async () => {

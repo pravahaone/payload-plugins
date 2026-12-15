@@ -11,7 +11,7 @@ import type { BlockSlug, Field, GlobalConfig, Tab } from 'payload'
 import { anyone, canManageHeaderAndFooter } from '../../access'
 import { link } from '../../fields/link'
 import { social } from '../../fields/social'
-import { linkTargetsOf, type ContentSlugs } from '../../slugs'
+import { getLinkTargets, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 import { revalidateGlobal } from '../revalidate-global'
 
@@ -19,7 +19,7 @@ import { revalidateGlobal } from '../revalidate-global'
  * What the footer global is built from: the blocks a column's rich text
  * may embed (the `footer` set), and the slugs it answers to and links to.
  */
-export type FooterOptions = { blocks: BlockSlug[]; slugs: ContentSlugs }
+export type FooterOptions = { blocks: BlockSlug[]; slugMap: ContentSlugMap }
 
 const columnFields = (blocks: BlockSlug[]): Field[] => [
   {
@@ -90,7 +90,7 @@ const contentTab = (blocks: BlockSlug[]): Tab => ({
   ],
 })
 
-const navigationTab = (slugs: ContentSlugs): Tab => ({
+const navigationTab = (slugs: ContentSlugMap): Tab => ({
   label: tr('content:footer.navigation'),
   fields: [
     {
@@ -109,7 +109,7 @@ const navigationTab = (slugs: ContentSlugs): Tab => ({
           fields: [
             link({
               appearances: false,
-              relationTo: linkTargetsOf(slugs),
+              relationTo: getLinkTargets(slugs),
             }),
           ],
           maxRows: 6,
@@ -133,13 +133,13 @@ const navigationTab = (slugs: ContentSlugs): Tab => ({
   ],
 })
 
-const utilityTab = (slugs: ContentSlugs): Tab => ({
+const utilityTab = (slugs: ContentSlugMap): Tab => ({
   label: tr('content:footer.utility'),
   fields: [
     {
       name: 'utilityLinks',
       type: 'array',
-      fields: [link({ appearances: false, relationTo: linkTargetsOf(slugs) })],
+      fields: [link({ appearances: false, relationTo: getLinkTargets(slugs) })],
       maxRows: 4,
       admin: {
         initCollapsed: true,
@@ -169,7 +169,10 @@ const socialTab: Tab = {
   ],
 }
 
-export const footer = ({ blocks, slugs }: FooterOptions): GlobalConfig => ({
+export const createFooterGlobal = ({
+  blocks,
+  slugMap: slugs,
+}: FooterOptions): GlobalConfig => ({
   slug: slugs.footer,
   access: {
     read: anyone,

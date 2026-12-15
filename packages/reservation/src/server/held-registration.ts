@@ -10,14 +10,14 @@ import {
   sendRegistrationEmail,
   type RegistrationEmailKind,
 } from '../email/registration'
-import { reservationOptions } from '../options'
+import { getReservationOptions } from '../options'
 import { REGISTRATIONS_SLUG } from '../slugs'
 import type { Registration } from '../types'
 
-/** How long a registration's guest is left alone after being sent it again. */
-const ONE_A_DAY_MS = 24 * 60 * 60 * 1000
+/** How long after an email of a held registration its guest gets no other. */
+const DAY_MS = 24 * 60 * 60 * 1000
 
-/** The message that tells a registration's guest where it stands, by its status. */
+/** The email that tells a registration's guest its status, by the status. */
 const KIND_OF: Partial<Record<Registration['status'], RegistrationEmailKind>> =
   {
     confirmed: 'confirmed',
@@ -26,17 +26,17 @@ const KIND_OF: Partial<Record<Registration['status'], RegistrationEmailKind>> =
   }
 
 /**
- * Mails a registration's guest the registration they hold, ticket
- * included, at most once a day: what a visitor who names a registered
- * address is told instead of an answer that says so. The limit is kept by
- * the registration's id, never by the address. The key-value store offers
- * only a get and a set, so the limit is read and written under a lock on
- * the registration's row, in its transaction: requests made at once take
- * turns, and only the first mails. The mail is queued once that
- * transaction is committed, so a send started at once finds it. A
- * registration deleted meanwhile is mailed nothing.
+ * Emails a registration's guest the registration they hold, with the ticket, at
+ * most once a day: what a visitor who gives an already registered address gets
+ * instead of an answer that says so. The limit is kept by registration id,
+ * never by address. A registration deleted meanwhile is sent nothing.
+ *
+ * The key-value store has only get and set, so the limit is read and written
+ * under a lock on the registration, in its transaction; of requests made at
+ * once, only the first sends. The email is queued after that transaction
+ * commits, so a send started at once finds it.
  */
-export const mailHeldRegistration = async (
+export const sendHeldRegistrationEmail = async (
   req: PayloadRequest,
   id: number | string,
 ): Promise<void> => {
@@ -56,7 +56,7 @@ export const mailHeldRegistration = async (
     const kv = getTransactionKv(req)
     const waitKey = `reservation:held-registration:${id}`
     const last = await kv.get<{ at: number }>(waitKey)
-    if (last && Date.now() - last.at < ONE_A_DAY_MS) return null
+    if (last && Date.now() - last.at < DAY_MS) return null
     const registration = (await payload.findByID({
       collection: REGISTRATIONS_SLUG,
       depth: 1,
@@ -73,7 +73,7 @@ export const mailHeldRegistration = async (
   if (!due) return
   await sendRegistrationEmail({
     ...due,
-    links: reservationOptions(payload).links,
+    links: getReservationOptions(payload).links,
     payload,
     req,
   })

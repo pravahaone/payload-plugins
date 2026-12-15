@@ -2,8 +2,8 @@ import type { PayloadRequest, TaskConfig } from 'payload'
 
 import { sendEmailNow, type OutboundEmail } from '../delivery/deliver'
 import { DELIVER_EMAIL_TASK } from '../delivery/mail-queue'
-import { markSent, type SentMark } from '../delivery/sent-mark'
-import { messagingOptions } from '../options'
+import { updateSentMark, type SentMark } from '../delivery/sent-mark'
+import { getMessagingOptions } from '../options'
 
 /**
  * How many times a refused message is tried again: twelve tries over about
@@ -74,7 +74,7 @@ export const deliverEmailTask: TaskConfig<{
     const { sentMark } = (input ?? {}) as QueuedEmail
     if (!sentMark) return
     try {
-      await markSent(req.payload, sentMark, req)
+      await updateSentMark(req.payload, sentMark, req)
     } catch (error) {
       req.payload.logger.error({
         collection: sentMark.collection,
@@ -121,7 +121,7 @@ export const deleteFailedMail = async (
   req: PayloadRequest,
   now: number = Date.now(),
 ): Promise<number> => {
-  const days = messagingOptions(req.payload).mail.failedJobDays
+  const days = getMessagingOptions(req.payload).mail.failedJobDays
   if (days === false) return 0
   const { docs } = await req.payload.delete({
     collection: 'payload-jobs',

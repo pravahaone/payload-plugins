@@ -8,7 +8,7 @@ import { extractID, fieldAffectsData } from 'payload/shared'
 
 import {
   revalidateEveryLocale,
-  sideEffectsDisabled,
+  hasSideEffectsDisabled,
 } from '@pravahaone/shared/payload'
 
 import { compareAtPriceField } from '../fields/compare-at-price'
@@ -21,12 +21,12 @@ import { productImagesField } from '../fields/product-images'
 import { scanCodeFields } from '../fields/scan-code'
 import { skuField } from '../fields/sku'
 import { weightField } from '../fields/weight'
-import { withWholePrices } from '../fields/whole-prices'
-import { keepSoldCounts } from '../hooks/stock'
-import { storeOptions, type ResolvedStoreOptions } from '../options'
+import { addWholePriceValidation } from '../fields/whole-prices'
+import { setStockFromStored } from '../hooks/stock'
+import { getStoreOptions, type ResolvedStoreOptions } from '../options'
 import { PRODUCTS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
-import { productPagePath, type EcommerceOverride } from './products'
+import { buildProductPagePath, type EcommerceOverride } from './products'
 
 type Variant = TypeWithID & {
   _status?: null | string
@@ -47,8 +47,8 @@ const purgeProducts = async (
   req: PayloadRequest,
   variants: (null | undefined | Variant)[],
 ): Promise<void> => {
-  const { revalidate } = storeOptions(req.payload)
-  if (sideEffectsDisabled(req.context, 'disableRevalidate') || !revalidate)
+  const { revalidate } = getStoreOptions(req.payload)
+  if (hasSideEffectsDisabled(req.context, 'disableRevalidate') || !revalidate)
     return
   const ids = [
     ...new Set(
@@ -69,22 +69,19 @@ const purgeProducts = async (
     where: { id: { in: ids } },
   })
   for (const { slug } of docs as { slug?: null | string }[])
-    if (slug) revalidateEveryLocale(revalidate, req, productPagePath(slug))
+    if (slug) revalidateEveryLocale(revalidate, req, buildProductPagePath(slug))
 }
 
-const purgeAfterChange: CollectionAfterChangeHook<Variant> = async ({
-  doc,
-  previousDoc,
-  req,
-}) => {
+const revalidateProductsAfterChange: CollectionAfterChangeHook<
+  Variant
+> = async ({ doc, previousDoc, req }) => {
   await purgeProducts(req, [doc, previousDoc?.id ? previousDoc : undefined])
   return doc
 }
 
-const purgeAfterDelete: CollectionAfterDeleteHook<Variant> = async ({
-  doc,
-  req,
-}) => {
+const revalidateProductsAfterDelete: CollectionAfterDeleteHook<
+  Variant
+> = async ({ doc, req }) => {
   await purgeProducts(req, [doc])
   return doc
 }
@@ -99,14 +96,18 @@ const purgeAfterDelete: CollectionAfterDeleteHook<Variant> = async ({
  * change to it revalidates its product's page.
  */
 export const variantsOverride =
-  ({ places, slugs, weightUnit }: ResolvedStoreOptions): EcommerceOverride =>
+  ({
+    places,
+    slugMap: slugs,
+    weightUnit,
+  }: ResolvedStoreOptions): EcommerceOverride =>
   ({ defaultCollection }) => ({
     ...defaultCollection,
     // Stated, not inherited: a collection says whether it keeps versions.
     // The value is the ecommerce plugin's own, so the schema does not change.
     versions: { drafts: { autosave: true } },
     fields: [
-      ...withWholePrices(
+      ...addWholePriceValidation(
         defaultCollection.fields.filter(
           (field) => !(fieldAffectsData(field) && field.name === 'inventory'),
         ),
@@ -131,15 +132,15 @@ export const variantsOverride =
       ...defaultCollection.hooks,
       beforeChange: [
         ...(defaultCollection.hooks?.beforeChange ?? []),
-        ...(places ? [keepSoldCounts] : []),
+        ...(places ? [setStockFromStored] : []),
       ],
       afterChange: [
         ...(defaultCollection.hooks?.afterChange ?? []),
-        purgeAfterChange,
+        revalidateProductsAfterChange,
       ],
       afterDelete: [
         ...(defaultCollection.hooks?.afterDelete ?? []),
-        purgeAfterDelete,
+        revalidateProductsAfterDelete,
       ],
     },
   })

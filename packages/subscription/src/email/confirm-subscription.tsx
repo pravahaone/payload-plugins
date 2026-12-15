@@ -1,17 +1,17 @@
 import type { BasePayload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 
-import { newsletterEmailMessages } from './messages'
+import { getNewsletterEmailMessages } from './get-newsletter-email-messages'
 
 export type ConfirmSubscriptionEmailProps = {
   context: EmailContext
@@ -45,9 +45,9 @@ export const ConfirmSubscriptionEmail = ({
   url,
 }: ConfirmSubscriptionEmailProps) => {
   const { AccountFooter, ActionButton, Heading, Layout, Link, Paragraph } =
-    emailKit(context)
+    createEmailKit(context)
   const { locale } = context.site
-  const strings = newsletterEmailMessages(locale, context.messages)
+  const strings = getNewsletterEmailMessages(locale, context.messages)
   const copy = strings.confirm
   const values = {
     email,
@@ -91,7 +91,7 @@ export const sendConfirmSubscriptionEmail = async (
   }: Omit<ConfirmSubscriptionEmailProps, 'context'> & { locale: string },
   { req }: { req?: PayloadRequest } = {},
 ): Promise<void> => {
-  const context = await siteEmailContext(payload, locale)
+  const context = await buildSiteEmailContext(payload, locale)
   const { html, text } = await renderEmail(
     <ConfirmSubscriptionEmail
       context={context}
@@ -106,7 +106,7 @@ export const sendConfirmSubscriptionEmail = async (
       html,
       subject: formatMessage(
         locale,
-        newsletterEmailMessages(locale, context.messages).confirm.subject,
+        getNewsletterEmailMessages(locale, context.messages).confirm.subject,
         {
           site: context.site.name,
         },

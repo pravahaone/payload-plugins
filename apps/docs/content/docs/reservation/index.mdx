@@ -42,7 +42,7 @@ pnpm add @pravahaone/payload-reservation
 The plugin needs [payment](/docs/payment), which holds the Stripe adapter,
 the webhook route and the payments inbox. It refuses to start without it.
 Your config must also have an auth collection (`users`) and an upload
-collection (`media`), or name yours in `slugs`. Each plugin sets its own
+collection (`media`), or name yours in `slugMap`. Each plugin sets its own
 place in the order, so the order of the `plugins` list does not matter.
 
 These plugins are optional:

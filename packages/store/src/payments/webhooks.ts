@@ -8,28 +8,28 @@ import {
 } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
 import type { StripeWebhookHandlers } from '@pravahaone/payload-payment/stripe'
-import { formattingLocale, idOf, siteCountryOf } from '@pravahaone/shared'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
 
-import { orderCurrencyOf } from '../options'
+import { getOrderCurrency } from '../options'
 import { ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import type { Transaction } from '../types'
 import {
   isHeldOrPaid,
   isPaymentMismatch,
-  isSoldOut,
-  paymentSummaryOf,
+  isSoldOutError,
+  getPaymentSummary,
   recordOrder,
-  transactionOfIntent,
+  getTransactionForIntent,
 } from './confirm'
 import {
-  orderOfIntent,
-  paidOnStripe,
-  partRefundedOnStripe,
-  refundedOnStripe,
-  releasedOnStripe,
-  tellStaffOfDispute,
+  getOrderForIntent,
+  handleStripeCapture,
+  handleStripePartialRefund,
+  handleStripeRefund,
+  handleStripeRelease,
+  sendStaffDisputeNotice,
 } from './hold'
-import { orderNumberOf } from './lines'
+import { formatOrderNumber } from './lines'
 import { recordPayAgain } from './pay-again'
 
 /**
@@ -45,7 +45,7 @@ const recordFromWebhook = async (
   try {
     await recordOrder(args)
   } catch (error) {
-    if (!isPaymentMismatch(error) && !isSoldOut(error)) throw error
+    if (!isPaymentMismatch(error) && !isSoldOutError(error)) throw error
   }
 }
 
@@ -83,7 +83,7 @@ const raiseUnrecorded = async (
         amount: paymentIntent.amount_received || paymentIntent.amount,
         currency: paymentIntent.currency,
         key: `${paymentIntent.id}:unrecorded`,
-        memo: `Paid through Stripe for order ${orderNumberOf(orderId)}, which was no longer waiting for it: nothing was recorded on it. Refund it in Stripe, or record it by hand, and set this aside saying which.`,
+        memo: `Paid through Stripe for order ${formatOrderNumber(orderId)}, which was no longer waiting for it: nothing was recorded on it. Refund it in Stripe, or record it by hand, and set this aside saying which.`,
         method: 'other',
         raw: { orderId: String(orderId) },
         receivedAt: paidAt ?? new Date().toISOString(),
@@ -118,10 +118,10 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
   }) => {
     const paymentIntent = event.data.object as Stripe.PaymentIntent
     if (!isHeldOrPaid(paymentIntent.status)) return
-    const transaction = await transactionOfIntent(req, paymentIntent)
+    const transaction = await getTransactionForIntent(req, paymentIntent)
     if (!transaction) return
     await recordFromWebhook({
-      payment: await paymentSummaryOf(stripe, paymentIntent),
+      payment: await getPaymentSummary(stripe, paymentIntent),
       paymentIntent,
       req,
       transaction,
@@ -130,13 +130,13 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
 
   'payment_intent.succeeded': async ({ event, req, stripe }) => {
     const paymentIntent = event.data.object as Stripe.PaymentIntent
-    const transaction = await transactionOfIntent(req, paymentIntent)
+    const transaction = await getTransactionForIntent(req, paymentIntent)
     if (!transaction) return
-    const orderId = idOf(transaction.order)
+    const orderId = getId(transaction.order)
     if (orderId) {
       // A payment made again after a decline, or a capture of the hold:
       // the order's state tells which, and each is recorded once.
-      const payment = await paymentSummaryOf(stripe, paymentIntent)
+      const payment = await getPaymentSummary(stripe, paymentIntent)
       if (
         (await recordPayAgain({
           payment,
@@ -144,7 +144,7 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
           req,
           transaction,
         })) === 'skipped' &&
-        (await paidOnStripe(req, paymentIntent.id)) === 'skipped'
+        (await handleStripeCapture(req, paymentIntent.id)) === 'skipped'
       ) {
         await raiseUnrecorded(req, paymentIntent, {
           orderId,
@@ -155,7 +155,7 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
       return
     }
     await recordFromWebhook({
-      payment: await paymentSummaryOf(stripe, paymentIntent),
+      payment: await getPaymentSummary(stripe, paymentIntent),
       paymentIntent,
       req,
       transaction,
@@ -164,7 +164,7 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
 
   'payment_intent.canceled': async ({ event, req }) => {
     const paymentIntent = event.data.object as Stripe.PaymentIntent
-    await releasedOnStripe(req, paymentIntent.id)
+    await handleStripeRelease(req, paymentIntent.id)
   },
 }
 
@@ -188,28 +188,29 @@ export const STORE_STRIPE_WEBHOOKS: StripeWebhookHandlers = {
 export const storeRefunds: RefundRegistration = {
   find: async ({ paymentId, req }) => {
     // Read in the request's transaction: a payment recorded in it is found.
-    const found = await orderOfIntent(req.payload, paymentId, req)
+    const found = await getOrderForIntent(req.payload, paymentId, req)
     if (!found) return []
     const { order, transaction } = found
     const amount = transaction.amount ?? order.amount ?? 0
-    const currency = transaction.currency ?? orderCurrencyOf(order, req.payload)
+    const currency =
+      transaction.currency ?? getOrderCurrency(order, req.payload)
     return [
       {
         amount,
         collection: ORDERS_SLUG,
         doc: String(order.id),
-        label: `Order ${orderNumberOf(order.id)} (${formatAmount(amount, currency, formattingLocale('en', siteCountryOf(req.payload)))})`,
+        label: `Order ${formatOrderNumber(order.id)} (${formatAmount(amount, currency, getFormattingLocale('en', getSiteCountry(req.payload)))})`,
       },
     ]
   },
   markPartRefunded: async ({ paymentId, refunded, req }) => {
-    await partRefundedOnStripe(req, paymentId, refunded)
+    await handleStripePartialRefund(req, paymentId, refunded)
   },
   markRefunded: async ({ paymentId, req }) => {
-    await refundedOnStripe(req, paymentId)
+    await handleStripeRefund(req, paymentId)
   },
   owner: 'store',
   tellOfDispute: async ({ dispute, inbox, paymentId, req, step }) => {
-    await tellStaffOfDispute({ dispute, inbox, paymentId, req, step })
+    await sendStaffDisputeNotice({ dispute, inbox, paymentId, req, step })
   },
 }

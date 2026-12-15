@@ -1,4 +1,4 @@
-import { shippedFor } from '@pravahaone/shared'
+import { getForLocale } from '@pravahaone/shared'
 
 /**
  * The plugin's page strings by locale, under the `subscription` namespace,
@@ -10,7 +10,8 @@ const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
   es: () => import('../messages/es.json', { with: { type: 'json' } }),
 }
 
-export const subscriptionMessages = async (locale: string): Promise<object> =>
-  (await shippedFor(MESSAGES, locale)()).default
+export const getSubscriptionMessages = async (
+  locale: string,
+): Promise<object> => (await getForLocale(MESSAGES, locale)()).default
 
 export type SubscriptionMessages = typeof import('../messages/en.json')

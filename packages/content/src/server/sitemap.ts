@@ -2,9 +2,12 @@ import type { MetadataRoute } from 'next'
 
 import type { CollectionSlug, Payload, TypedLocale } from 'payload'
 
-import { defaultLocaleOf, siteLocaleCodesOf } from '@pravahaone/shared/payload'
+import {
+  getDefaultLocale,
+  getSiteLocaleCodes,
+} from '@pravahaone/shared/payload'
 
-import { searchableEntries } from '../search/config'
+import { getSearchableEntries } from '../search/searchable-entries'
 
 /**
  * Returns whether a collection keeps the translate plugin's
@@ -37,12 +40,12 @@ export const createSitemap =
   (getPayload: () => Promise<Payload>) =>
   async (): Promise<MetadataRoute.Sitemap> => {
     const payload = await getPayload()
-    const locales = siteLocaleCodesOf(payload)
-    const defaultLocale = defaultLocaleOf(payload)
+    const locales = getSiteLocaleCodes(payload)
+    const defaultLocale = getDefaultLocale(payload)
     const origin = payload.config.serverURL
     const rows = new Map<string, Row>()
 
-    for (const entry of searchableEntries(payload)) {
+    for (const entry of getSearchableEntries(payload)) {
       const tracked = tracksTranslation(payload, entry.collection)
       const addressField = entry.addressField ?? 'slug'
       for (const locale of locales) {

@@ -1,11 +1,11 @@
 import type { CollectionSlug, Payload, PayloadRequest } from 'payload'
 
 import {
-  checkedGenders,
-  gendersIn,
+  requireValidGenders,
+  getGenderOptions,
   type GenderOption,
 } from '@pravahaone/payload-fields/gender'
-import { currencyCodeOf } from '@pravahaone/payload-payment/lib'
+import { resolveCurrencyCode } from '@pravahaone/payload-payment/lib'
 import {
   defineOptionsStore,
   type CollectionOverride,
@@ -216,14 +216,20 @@ export const STAYS_ONLY_PERMISSIONS = [
 
 type StaysOnlyPermission = (typeof STAYS_ONLY_PERMISSIONS)[number]
 
-/** Who is told, by address, asked with the booking's location: of a registration or a booking to look after, whom the desk names as able to confirm (`bookings`); of a stay to confirm or one cancelled (`stays`). Each list also hears of a dispute of a payment made toward its bookings. An empty list tells nobody. */
+/**
+ * Who is told what, by email address, given the booking's location: `bookings`
+ * hears of a registration or booking to look after and is named by the check-in
+ * desk as able to confirm; `stays` hears of a stay to confirm or one cancelled.
+ * Each also hears of a dispute of a payment made toward its bookings. An empty
+ * list tells nobody.
+ */
 type Notify = { bookings: Recipients; stays: Recipients }
 
 /**
- * Whether stays, the house desk and a bed booked with an event are offered
- * (`stays`, default `false`). With stays the site gives every permission
- * and both lists; without, those only stays ask (and `manageLocations`
- * where it has no locations) may be left out; a guest keeps their bookings.
+ * Whether stays, the house's check-in desk and a bed booked with an event are
+ * offered (`stays`). With stays the app gives every permission and both
+ * recipient lists; without, the stays-only permissions, `manageLocations` and
+ * `notify.stays` may be left out, and a guest keeps their bookings.
  */
 type StaysChoice =
   | { access: ReservationAccess; notify: Notify; stays: true }
@@ -233,32 +239,45 @@ type StaysChoice =
           Pick<ReservationAccess, StaysOnlyPermission | 'manageLocations'>
         >
       notify: Omit<Notify, 'stays'> & Partial<Pick<Notify, 'stays'>>
+      /**
+       * Whether stays are offered.
+       * @default false
+       */
       stays?: false
     }
 
-/** The plugin's options, set by the site and never read from the environment; the processor and its webhook are `@pravahaone/payload-payment`'s, which it requires. */
+/**
+ * The plugin's options, set by the app and never read from the environment.
+ * The payment processor and its webhook come from the payment plugin
+ * (`@pravahaone/payload-payment`), which this plugin requires.
+ */
 export type ReservationOptions = StaysChoice & {
+  /** The captcha check on visitors' registration and stay requests. */
   captcha?: {
     /**
-     * The site's captcha check on a visitor's registration and stay request:
-     * the token the page sent and the action it was minted for, which
-     * refuses with `ok: false`. None leaves the form unchecked.
+     * The app's captcha check, given the token the page sent and the action
+     * it was created for; `ok: false` refuses the request. Without it the
+     * form is unchecked.
      */
     verify?: (
       token: null | string,
       action: string,
     ) => Promise<{ ok: boolean; reason?: string }>
   }
-  /** Minutes before a session that the desk may check people in, where the event sets no `checkInOpensMinutesBefore` of its own. Default 60. */
+  /**
+   * Minutes before a session that the desk may check people in, where the
+   * event sets no `checkInOpensMinutesBefore` of its own.
+   * @default 60
+   */
   checkInOpensMinutesBefore?: number
   /**
-   * The site's currency, as a three-letter ISO 4217 code in either
-   * case: what a new price is in, and what a booking's money is shown in
-   * where its record names none. A site with a store passes the
-   * store's code. Default `usd`.
+   * The app's currency, as a three-letter ISO 4217 code in either case: what
+   * a new price is in, and what a booking's money is shown in where its record
+   * names none. An app with a store passes the store's code.
+   * @default `'usd'`
    */
   currency?: string
-  /** The site-wide hours; each defaults as `Deadlines` says. */
+  /** The app-wide deadlines; each defaults as {@link Deadlines} says. */
   deadlines?: Partial<Deadlines>
   /**
    * Whether the plugin adds its collections, fields and tasks alone, so the
@@ -269,63 +288,103 @@ export type ReservationOptions = StaysChoice & {
    */
   disabled?: boolean
   /**
-   * Whether a price paid now may invite a gift, charged with the booking and
-   * recorded by a module that reads the session's `giftAmount`; without one
-   * the gift is recorded nowhere. Default: whether `@pravahaone/payload-donation` is
-   * among the plugins.
+   * Whether a price paid now may invite a donation, charged with the booking
+   * and recorded by a plugin that reads the checkout session's
+   * `donationAmount`; without one the donation is recorded nowhere.
+   * @default whether `@pravahaone/payload-donation` is among the plugins
    */
-  gifts?: boolean
-  /** The links every ticket and registration message carries beyond the event's own. */
+  donationsWithBookings?: boolean
+  /** The links every ticket and registration email has besides the event's. */
   links?: RegistrationLinks
   /**
    * The most people one registration may bring, registrant included, where
-   * the event sets none; `null` for no cap. Default 10. The desk may exceed
-   * it with a reason.
+   * the event sets none; `null` for no limit. Staff may exceed it with a
+   * reason.
+   * @default 10
    */
   largestParty?: null | number
-  /** The age below which a guest is a minor, as the site's member policy says it. Default 18. */
+  /**
+   * The age below which a guest is a minor.
+   * @default 18
+   */
   ageOfMajority?: number
   /**
-   * The genders a booking offers where it includes lodging, the built-in
-   * four (`GENDER_OPTIONS`) where not said: pass the profile plugin's list.
+   * The genders a booking offers where it includes lodging; pass the profile
+   * plugin's list.
+   * @default the four built-in genders (`GENDER_OPTIONS`)
    */
   genders?: readonly GenderOption[]
   /**
    * The accounts a signed-in member may add to a registration or a stay,
-   * offered as names and asked again when the booking is saved. None by
-   * default; names from the member's earlier bookings are offered anyway.
+   * offered as names and checked again when the booking is saved. Names from
+   * the member's earlier bookings are offered anyway.
+   * @default none
    */
   relatedPeople?: RelatedPeople
-  /** The plugin's collections as the site would have them, slug aside, the stays plugin's four included. */
+  /**
+   * Overrides of the plugin's collections, slugs aside, including the four
+   * that `payload-reserve` builds.
+   */
   overrides?: {
+    /** The `events` collection. */
     events?: CollectionOverride
+    /** The stays collection (`reservations`). */
     reservations?: CollectionOverride
+    /** The `registrations` collection. */
     registrations?: CollectionOverride
+    /** A room's opening hours (`schedules`). */
     schedules?: CollectionOverride
+    /** The rooms (`stay-rooms`). */
     stayRooms?: CollectionOverride
+    /** The stay types (`stay-types`). */
     stayTypes?: CollectionOverride
+    /** The frozen waiver wording (`waiver-snapshots`). */
     waiverSnapshots?: CollectionOverride
   }
   /** How long data that is not a record is kept. */
   retention?: {
-    /** Days after a booking ends that a guest's email, phone and address are cleared, the name kept; 365 unless said, `false` to keep. */
+    /**
+     * Days after a booking ends that a hosted guest's email, phone and
+     * address are cleared, keeping the name; `false` keeps them.
+     * @default 365
+     */
     hostedGuestContactDays?: false | number
   }
   /**
-   * The site's collections the plugin reads: the accounts guests, coordinators
-   * and the desk sign in as, the uploads an event's image comes from, the
-   * legal documents a waiver is (none, and no waiver is asked), and the
-   * posts and albums that may name an event: each by the content plugin's
-   * default slug unless the site names another.
+   * The app's collections the plugin reads, each by the content plugin's
+   * default slug unless the app names another.
    */
-  slugs?: {
+  slugMap?: {
+    /**
+     * The albums that may name an event.
+     * @default `'albums'`
+     */
     albums?: CollectionSlug
+    /**
+     * The legal documents a waiver links to; without them no waiver is asked.
+     * @default `'legal-documents'`
+     */
     legalDocuments?: CollectionSlug
+    /**
+     * The uploads an event's image comes from.
+     * @default `'media'`
+     */
     media?: CollectionSlug
+    /**
+     * The posts that may name an event.
+     * @default `'posts'`
+     */
     posts?: CollectionSlug
+    /**
+     * The accounts guests, coordinators and check-in staff sign in as.
+     * @default `'users'`
+     */
     users?: CollectionSlug
   }
-  /** The phone wallets a ticket is offered to; none by default. */
+  /**
+   * The phone wallets a ticket is offered to.
+   * @default none
+   */
   wallet?: WalletOptions
 }
 
@@ -333,7 +392,10 @@ export type ReservationOptions = StaysChoice & {
 export type ResolvedReservationOptions = {
   access: ReservationAccess
   captcha: { verify: NonNullable<ReservationOptions['captcha']>['verify'] }
-  /** Whether the site has the location plugin's `locations`, which a room and an event may name. */
+  /**
+   * Whether the app has the location plugin's `locations`, which a room and
+   * an event may name.
+   */
   places: boolean
   /**
    * Whether the app runs `@payloadcms/plugin-seo`, whose `meta` tab an event
@@ -353,7 +415,7 @@ export type ResolvedReservationOptions = {
   checkInOpensMinutesBefore: number
   currency: string
   deadlines: Deadlines
-  gifts: boolean
+  donationsWithBookings: boolean
   largestParty: null | number
   links: RegistrationLinks
   ageOfMajority: number
@@ -362,7 +424,7 @@ export type ResolvedReservationOptions = {
   overrides: NonNullable<ReservationOptions['overrides']>
   relatedPeople: RelatedPeople
   retention: { hostedGuestContactDays: false | number }
-  slugs: {
+  slugMap: {
     albums: CollectionSlug
     legalDocuments: CollectionSlug
     media: CollectionSlug
@@ -383,13 +445,21 @@ const DEFAULT_AGE_OF_MAJORITY = 18
 
 export const DEFAULT_CHECK_IN_OPENS_MINUTES_BEFORE = 60
 
-/** The longest stay a guest may request on their own, in nights; the stays plugin's ceiling for a flexible booking is set from it. */
+/**
+ * The longest stay a guest may request themselves, in nights; it also sets the
+ * limit of `payload-reserve` for a flexible booking.
+ */
 export const LONGEST_STAY_NIGHTS = 30
 
 export const DEFAULT_LARGEST_PARTY = 10
 
-/** A whole number of people above zero, `null` for no cap, or the default; anything else stops the boot. */
-const largestPartyOf = (people: null | number | undefined): null | number => {
+/**
+ * Returns a whole number of people above zero, `null` for no limit, or the
+ * default; throws on anything else, which stops the app from starting.
+ */
+const resolveLargestParty = (
+  people: null | number | undefined,
+): null | number => {
   if (people === undefined) return DEFAULT_LARGEST_PARTY
   if (people === null) return null
   if (!Number.isInteger(people) || people < 1) {
@@ -400,8 +470,11 @@ const largestPartyOf = (people: null | number | undefined): null | number => {
   return people
 }
 
-/** A whole number of minutes, zero or more, or the default; anything else stops the boot. */
-const checkInOpensOf = (minutes: number | undefined): number => {
+/**
+ * Returns a whole number of minutes, zero or more, or the default; throws on
+ * anything else, which stops the app from starting.
+ */
+const requireValidCheckInOpens = (minutes: number | undefined): number => {
   if (minutes === undefined) return DEFAULT_CHECK_IN_OPENS_MINUTES_BEFORE
   if (!Number.isInteger(minutes) || minutes < 0) {
     throw new Error(
@@ -411,15 +484,13 @@ const checkInOpensOf = (minutes: number | undefined): number => {
   return minutes
 }
 
-/** A three-letter currency code, lowercased, or the default; anything else stops the boot. */
-
-/** The options as the plugin uses them: each with its default. */
+/** Returns the options as the plugin uses them, each with its default. */
 export const resolveReservationOptions = (
   options: Omit<ReservationOptions, 'access' | 'notify'> &
     Partial<Pick<ReservationOptions, 'access' | 'notify'>> = {},
 ): ResolvedReservationOptions => ({
-  // Only the plugin's own defaults go without them; a site passes its own,
-  // and a site without stays may leave out the permissions only stays ask.
+  // Every permission defaults to nobody: an app passes its own, and an app
+  // without stays may leave out the stays-only ones.
   access: Object.fromEntries(
     Object.entries(NOBODY).map(([name, nobody]) => [
       name,
@@ -427,9 +498,11 @@ export const resolveReservationOptions = (
     ]),
   ) as ReservationAccess,
   captcha: { verify: options.captcha?.verify },
-  checkInOpensMinutesBefore: checkInOpensOf(options.checkInOpensMinutesBefore),
+  checkInOpensMinutesBefore: requireValidCheckInOpens(
+    options.checkInOpensMinutesBefore,
+  ),
   country: 'US',
-  currency: currencyCodeOf('reservation', options.currency),
+  currency: resolveCurrencyCode('reservation', options.currency),
   deadlines: {
     pendingStayHours:
       options.deadlines?.pendingStayHours ?? DEFAULT_DEADLINES.pendingStayHours,
@@ -439,11 +512,11 @@ export const resolveReservationOptions = (
     selfServiceHours:
       options.deadlines?.selfServiceHours ?? DEFAULT_DEADLINES.selfServiceHours,
   },
-  gifts: options.gifts ?? false,
-  largestParty: largestPartyOf(options.largestParty),
+  donationsWithBookings: options.donationsWithBookings ?? false,
+  largestParty: resolveLargestParty(options.largestParty),
   links: options.links ?? {},
   ageOfMajority: options.ageOfMajority ?? DEFAULT_AGE_OF_MAJORITY,
-  genders: checkedGenders(options.genders),
+  genders: requireValidGenders(options.genders),
   notify: {
     bookings: options.notify?.bookings ?? (() => []),
     stays: options.notify?.stays ?? (() => []),
@@ -453,16 +526,16 @@ export const resolveReservationOptions = (
   retention: {
     hostedGuestContactDays: options.retention?.hostedGuestContactDays ?? 365,
   },
-  // The plugin reads these three, and the country, off the site's config.
+  // The plugin sets these three, and the country, from the app's config.
   places: true,
   seo: true,
-  slugs: {
-    albums: options.slugs?.albums ?? ('albums' as CollectionSlug),
+  slugMap: {
+    albums: options.slugMap?.albums ?? ('albums' as CollectionSlug),
     legalDocuments:
-      options.slugs?.legalDocuments ?? ('legal-documents' as CollectionSlug),
-    media: options.slugs?.media ?? ('media' as CollectionSlug),
-    posts: options.slugs?.posts ?? ('posts' as CollectionSlug),
-    users: options.slugs?.users ?? 'users',
+      options.slugMap?.legalDocuments ?? ('legal-documents' as CollectionSlug),
+    media: options.slugMap?.media ?? ('media' as CollectionSlug),
+    posts: options.slugMap?.posts ?? ('posts' as CollectionSlug),
+    users: options.slugMap?.users ?? 'users',
   },
   stays: options.stays ?? false,
   waivers: true,
@@ -477,22 +550,24 @@ export const reservationOptionsStore =
     resolveReservationOptions(),
   )
 
-/** The plugin's options as it resolved them; the defaults where it has not run. */
-export const reservationOptions = reservationOptionsStore.read
+/** Returns the plugin's resolved options; the defaults where it has not run. */
+export const getReservationOptions = reservationOptionsStore.read
 
 /**
- * A price's or a booking's currency, or the plugin's where it names none:
- * a booking made since the payment's currency took the plugin's as its
- * default always names one.
+ * Returns a price's or a booking's currency, or the plugin's where it names
+ * none.
  */
-export const currencyOf = (
+export const getCurrency = (
   record: null | undefined | { currency?: null | string },
-  source: Parameters<typeof reservationOptions>[0],
-): string => record?.currency || reservationOptions(source).currency
+  source: Parameters<typeof getReservationOptions>[0],
+): string => record?.currency || getReservationOptions(source).currency
 
-/** The genders a booking offers, labeled in `locale`, for the booking forms. */
-export const reservationGendersOf = (
-  source: Parameters<typeof reservationOptions>[0],
+/**
+ * Returns the genders a booking offers, labelled in `locale`, for the booking
+ * forms.
+ */
+export const getReservationGenderOptions = (
+  source: Parameters<typeof getReservationOptions>[0],
   locale: string,
 ): { label: string; value: string }[] =>
-  gendersIn(reservationOptions(source).genders, locale)
+  getGenderOptions(getReservationOptions(source).genders, locale)

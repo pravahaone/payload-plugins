@@ -17,6 +17,6 @@ export {
   SocialLinksLabel,
   UtilityLinksLabel,
 } from './footer-row-labels'
-export { GeneratePoster } from './generate-poster'
+export { GeneratePosterButton } from './generate-poster-button'
 export { LegalPolicyCheck } from './legal-policy-check'
 export { RegistrySelect } from './registry-select'

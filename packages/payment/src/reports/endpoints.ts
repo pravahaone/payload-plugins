@@ -1,15 +1,15 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import { readJsonBody, createRefusalError } from '@pravahaone/shared/payload'
 
 import { PAYMENT_REPORTS_SLUG } from '../slugs'
 import { reportPayment } from './report-payment'
 import { withdrawReport, type ReportInput } from './reports'
 
-const routeIdOf = (req: PayloadRequest): string => {
+const getRouteId = (req: PayloadRequest): string => {
   const id = req.routeParams?.id as string | undefined
   if (typeof id !== 'string' && typeof id !== 'number') {
-    throw refuse(
+    throw createRefusalError(
       404,
       'payment.refusals.reportNotFound',
       'There is nothing of yours to pay toward there.',
@@ -51,7 +51,7 @@ const withdrawEndpoint: Endpoint = {
   method: 'post',
   path: '/:id/withdraw',
   handler: async (req) => {
-    const report = await withdrawReport({ id: routeIdOf(req), req })
+    const report = await withdrawReport({ id: getRouteId(req), req })
     return Response.json(
       await req.payload.findByID({
         collection: PAYMENT_REPORTS_SLUG,

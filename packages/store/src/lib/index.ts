@@ -4,21 +4,21 @@
  * @packageDocumentation
  */
 export { buildCategoryTree, type CategoryNode } from './category-tree'
-export { currencyFor } from './currency'
-export { returnedPaymentOf, returnedSessionOf } from './payment-return'
-export { priceFieldsOf, priceOf } from './price'
+export { createCurrency } from './currency'
+export { getReturnedPayment, getReturnedSession } from './payment-return'
+export { getPriceFields, getPrice } from './price'
 export {
-  checkoutPath,
-  guestOrderPath,
+  buildCheckoutPath,
+  buildGuestOrderPath,
   isStorePath,
   ORDERS_PATH,
-  ordersPath,
-  productPath,
+  buildOrdersPath,
+  buildProductPath,
   STORE_PATHS,
   STORE_SEGMENT,
-  storePath,
+  buildStorePath,
 } from './routes'
-export { quote, type Coupon, type CouponRefusal } from './pricing'
+export { priceCart, type Coupon, type CouponRefusal } from './pricing'
 export {
   type FulfillmentMethod,
   type FulfillmentRequest,
@@ -26,5 +26,5 @@ export {
 } from './fulfillment'
 export { PICKUP_PAYMENT_METHOD } from './hold'
 export { IDENTIFIER_TYPE_OPTIONS } from './identifiers'
-export { orderNumberOf } from './orders'
+export { formatOrderNumber } from './orders'
 export { isSoldOut } from './stock'

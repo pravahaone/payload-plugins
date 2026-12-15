@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Payload } from 'payload'
 
 import type { AppMessages } from '@pravahaone/payload-messaging'
-import { emailTheme } from '@pravahaone/payload-messaging/email'
+import { resolveEmailTheme } from '@pravahaone/payload-messaging/email'
 import { deliverEmail } from '@pravahaone/payload-messaging/server'
 
 import english from '../messages/receipt/en.json' with { type: 'json' }
@@ -16,14 +16,14 @@ let appMessages: AppMessages = {}
 vi.mock('@pravahaone/payload-messaging/server', async (original) => ({
   ...(await original<typeof import('@pravahaone/payload-messaging/server')>()),
   deliverEmail: vi.fn(),
-  siteEmailContext: async (_payload: unknown, locale: string) => ({
+  buildSiteEmailContext: async (_payload: unknown, locale: string) => ({
     messages: appMessages,
     site: {
       locale,
       name: 'Example Organization',
       url: 'https://example.com',
     },
-    theme: emailTheme(),
+    theme: resolveEmailTheme(),
   }),
 }))
 
@@ -74,13 +74,13 @@ const mapWords = (words: Words, change: (message: string) => string): Words =>
   )
 
 /** Every message of a set. */
-const messagesOf = (words: Words): string[] =>
+const getMessagesFor = (words: Words): string[] =>
   Object.values(words).flatMap((value) =>
-    typeof value === 'string' ? [value] : messagesOf(value),
+    typeof value === 'string' ? [value] : getMessagesFor(value),
   )
 
 /** A message's words, outside its `{arguments}`. */
-const wordsOf = (message: string): string[] =>
+const getWords = (message: string): string[] =>
   message
     .split(/\{[^}]*\}/)
     .map((piece) => piece.trim())
@@ -111,7 +111,7 @@ const receipt = async (donation: Record<string, unknown> = {}) => {
       donor: '7',
       givenWith: 'Stay',
       givenWithValue: 8000,
-      timeZone: 'UTC',
+      timezone: 'UTC',
       ...donation,
     } as never,
     donorEmail: 'donor@example.org',
@@ -125,8 +125,8 @@ const receipt = async (donation: Record<string, unknown> = {}) => {
 
 /** Each English word of the set that a mail holds. */
 const englishIn = (text: string): string[] =>
-  messagesOf(english)
-    .flatMap(wordsOf)
+  getMessagesFor(english)
+    .flatMap(getWords)
     .filter((words) => text.includes(words))
 
 const inEnglish = async () => {
@@ -187,7 +187,7 @@ describe('the receipt, for a reader of Spanish', () => {
     expect(mail.text).toContain('https://example.com/es/account')
   })
 
-  it('names a fund that receipts a gift in the app’s words too', async () => {
+  it('names a fund that receipts a donation in the app’s words too', async () => {
     appMessages = { email: { es: { donation: { receipt: spanish } } } }
     const mail = await receipt({ receiptedBy: 'donor-advised-fund' })
     expect(englishIn(mail.text)).toEqual([])

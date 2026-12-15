@@ -76,11 +76,11 @@ export const PANEL_PRESETS: readonly PanelPreset[] = [
 export const DEFAULT_PANEL_PRESET = 'described'
 
 /** Returns the preset a stored value names, or undefined if not offered. */
-export const panelPresetOf = (
+export const findPanelPreset = (
   presets: readonly PanelPreset[],
   value: null | string | undefined,
 ): PanelPreset | undefined => presets.find((preset) => preset.name === value)
 
 /** Returns whether a count lies within bounds. */
-export const within = (count: number, [min, max]: Bounds): boolean =>
+export const isWithinBounds = (count: number, [min, max]: Bounds): boolean =>
   count >= min && count <= max

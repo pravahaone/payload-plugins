@@ -4,11 +4,11 @@ import type { Payload, PayloadRequest } from 'payload'
 
 import { EXAMPLE_BANK } from '../dev/bank'
 import { importBankCsv } from '../src'
-import { feedTransactionOf } from '../src/feed/stripe-feed'
+import { buildFeedTransaction } from '../src/feed/stripe-feed'
 import {
   matchBankDescription,
   parseCsv,
-  payerIdentity,
+  buildPayerIdentity,
   readBankCsv,
 } from '../src/lib/bank-csv'
 
@@ -260,16 +260,18 @@ describe('a bank profile', () => {
   })
 })
 
-describe('payerIdentity', () => {
+describe('buildPayerIdentity', () => {
   it('spells a payer one way whatever the source’s case and spacing', () => {
-    expect(payerIdentity('zelle', 'JANE  Q PUBLIC')).toBe('zelle:jane q public')
-    expect(payerIdentity('zelle', ' jane q public ')).toBe(
+    expect(buildPayerIdentity('zelle', 'JANE  Q PUBLIC')).toBe(
       'zelle:jane q public',
     )
-    expect(payerIdentity('paypal', 'jane q public')).toBe(
+    expect(buildPayerIdentity('zelle', ' jane q public ')).toBe(
+      'zelle:jane q public',
+    )
+    expect(buildPayerIdentity('paypal', 'jane q public')).toBe(
       'paypal:jane q public',
     )
-    expect(payerIdentity('zelle', '  ')).toBeNull()
+    expect(buildPayerIdentity('zelle', '  ')).toBeNull()
   })
 })
 
@@ -300,7 +302,7 @@ describe('a bank feed row', () => {
 
   it('is read from a Financial Connections transaction as it was transacted', () => {
     expect(
-      feedTransactionOf({
+      buildFeedTransaction({
         amount: 5000,
         currency: 'usd',
         description: 'Zelle payment from Maria Sample 30761847296',

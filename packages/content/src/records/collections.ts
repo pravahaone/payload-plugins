@@ -22,14 +22,11 @@ import {
 import type { EditorialRecordsConfig } from './options'
 
 /**
- * What the records share: drafts,
- * so a record is written before it is shown; the site's access; a field
- * that titles it. The site's overrides are the plugin's to apply. Trash is off: a thin
- * record is removed like any content, by an editor. Versions are stated
- * because Payload keeps them by default and a record either keeps drafts
- * or says it does not.
+ * Builds a record collection with what the records share: drafts, so a
+ * record is written before it is shown; the app's access; and a field that
+ * titles it.
  */
-const record = (
+const createRecordCollection = (
   {
     admin,
     fields,
@@ -44,7 +41,7 @@ const record = (
     slug: string
     /** The field that titles a record in the panel. */
     title?: string
-    /** Whether a record may be inside another of its kind, through Payload's hierarchy. */
+    /** Whether a record may be inside another of its kind, as a tree. */
     tree?: boolean
   },
   { access }: EditorialRecordsConfig,
@@ -54,9 +51,9 @@ const record = (
     create: access.create,
     delete: access.write,
     read: access.read,
-    // A published version keeps what was since removed: whoever writes,
-    // drafts only included. A boolean, since a constraint on `_status`
-    // names no field of the versions.
+    // A published version keeps what was since removed, so versions are for
+    // whoever writes. A boolean, since a constraint on `_status` names no
+    // field of the versions.
     readVersions: async (args) => Boolean(await access.write(args)),
     update: access.write,
   },
@@ -74,11 +71,13 @@ const record = (
   versions: { drafts: true },
 })
 
-/** A thin public record of a person. Nothing here points at an account. */
-export const biographies = (config: EditorialRecordsConfig): CollectionConfig =>
-  record(
+/** Builds the biographies collection: public records of people, never users. */
+export const createBiographiesCollection = (
+  config: EditorialRecordsConfig,
+): CollectionConfig =>
+  createRecordCollection(
     {
-      slug: config.slugs.biographies,
+      slug: config.slugMap.biographies,
       admin: {
         defaultColumns: ['name', 'role', '_status', 'updatedAt'],
         description: tr('content:biographyDescription'),
@@ -89,7 +88,7 @@ export const biographies = (config: EditorialRecordsConfig): CollectionConfig =>
       },
       fields: [
         ...nameFields(),
-        pictureField('portrait', config.slugs.media),
+        pictureField('portrait', config.slugMap.media),
         {
           name: 'role',
           type: 'text',
@@ -140,17 +139,19 @@ export const biographies = (config: EditorialRecordsConfig): CollectionConfig =>
           localized: true,
           admin: { description: tr('content:tenureDescription') },
         },
-        readerLinkField(config.slugs.pages),
+        readerLinkField(config.slugMap.pages),
       ],
     },
     config,
   )
 
 /** Builds the places collection: places the content mentions, as a tree. */
-export const places = (config: EditorialRecordsConfig): CollectionConfig =>
-  record(
+export const createPlacesCollection = (
+  config: EditorialRecordsConfig,
+): CollectionConfig =>
+  createRecordCollection(
     {
-      slug: config.slugs.places,
+      slug: config.slugMap.places,
       admin: {
         defaultColumns: ['name', 'kind', 'parent', '_status', 'updatedAt'],
         description: tr('content:placeDescription'),
@@ -159,22 +160,24 @@ export const places = (config: EditorialRecordsConfig): CollectionConfig =>
       tree: true,
       fields: [
         ...nameFields(),
-        pictureField('picture', config.slugs.media),
+        pictureField('picture', config.slugMap.media),
         descriptionField('description'),
         kindField(config.kinds.places),
         addressField(),
         coordinatesField(),
-        readerLinkField(config.slugs.pages),
+        readerLinkField(config.slugMap.pages),
       ],
     },
     config,
   )
 
-/** What stands on the organization's own ground; a tree, with hours of its own. */
-export const facilities = (config: EditorialRecordsConfig): CollectionConfig =>
-  record(
+/** Builds the facilities collection: the organization's buildings, a tree. */
+export const createFacilitiesCollection = (
+  config: EditorialRecordsConfig,
+): CollectionConfig =>
+  createRecordCollection(
     {
-      slug: config.slugs.facilities,
+      slug: config.slugMap.facilities,
       admin: {
         defaultColumns: ['name', 'kind', 'parent', '_status', 'updatedAt'],
         description: tr('content:facilityDescription'),
@@ -186,30 +189,29 @@ export const facilities = (config: EditorialRecordsConfig): CollectionConfig =>
       tree: true,
       fields: [
         ...nameFields(),
-        pictureField('picture', config.slugs.media),
+        pictureField('picture', config.slugMap.media),
         descriptionField('description'),
         kindField(config.kinds.facilities),
         coordinatesField(),
         hoursField({ description: tr('content:hoursDescription') }),
-        readerLinkField(config.slugs.pages),
+        readerLinkField(config.slugMap.pages),
       ],
     },
     config,
   )
 
 /**
- * A dated moment the site tells: when, as far as it
- * is known, with an optional end; what happened, in a line and a few
- * sentences; and whose life, which place and, where the site has
- * them, which location it belongs to. Listed by date; a timeline is a
- * listing of these narrowed by any of the three.
+ * Builds the timeline entries collection: dated moments, as far as the
+ * date is known, with an optional end; what happened, in a line and a few
+ * sentences; and whose life and which place they belong to. A timeline is
+ * a listing of these, by date.
  */
-export const timelineEntries = (
+export const createTimelineEntriesCollection = (
   config: EditorialRecordsConfig,
 ): CollectionConfig =>
-  record(
+  createRecordCollection(
     {
-      slug: config.slugs.timelineEntries,
+      slug: config.slugMap.timelineEntries,
       admin: {
         defaultColumns: ['title', 'when', '_status', 'updatedAt'],
         description: tr('content:timelineEntryDescription'),
@@ -240,7 +242,7 @@ export const timelineEntries = (
           localized: true,
           admin: { description: tr('content:summaryDescription') },
         },
-        pictureField('picture', config.slugs.media),
+        pictureField('picture', config.slugMap.media),
         {
           type: 'row',
           fields: [
@@ -249,7 +251,7 @@ export const timelineEntries = (
               type: 'relationship',
               hasMany: true,
               label: tr('content:people'),
-              relationTo: config.slugs.biographies as CollectionSlug,
+              relationTo: config.slugMap.biographies as CollectionSlug,
               admin: {
                 description: tr('content:peopleDescription'),
                 width: '50%',
@@ -259,12 +261,12 @@ export const timelineEntries = (
               name: 'place',
               type: 'relationship',
               label: tr('content:place'),
-              relationTo: config.slugs.places as CollectionSlug,
+              relationTo: config.slugMap.places as CollectionSlug,
               admin: { width: '50%' },
             },
           ],
         },
-        readerLinkField(config.slugs.pages),
+        readerLinkField(config.slugMap.pages),
       ],
     },
     config,
@@ -277,10 +279,12 @@ export const timelineEntries = (
  * A quote is published only once someone has checked it against its
  * source. Its translations are not machine-translated.
  */
-export const quotes = (config: EditorialRecordsConfig): CollectionConfig =>
-  record(
+export const createQuotesCollection = (
+  config: EditorialRecordsConfig,
+): CollectionConfig =>
+  createRecordCollection(
     {
-      slug: config.slugs.quotes,
+      slug: config.slugMap.quotes,
       admin: {
         defaultColumns: ['text', 'speaker', '_status', 'updatedAt'],
         description: tr('content:quoteDescription'),
@@ -346,7 +350,7 @@ export const quotes = (config: EditorialRecordsConfig): CollectionConfig =>
               type: 'relationship',
               admin: { width: '50%' },
               label: tr('content:quoteSpeaker'),
-              relationTo: config.slugs.biographies as CollectionSlug,
+              relationTo: config.slugMap.biographies as CollectionSlug,
             },
             {
               name: 'translator',

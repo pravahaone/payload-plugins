@@ -38,11 +38,11 @@
     "report": {
       "heading": "Paid by Zelle or check?",
       "intro": "Tell us what you sent so we can find it. It shows as paid once our bank has it.",
-      "giftHeading": "Gave by Zelle or check?",
-      "giftIntro": "Tell us what you sent so we can find it and send your receipt. It is recorded as a gift once our bank has it.",
+      "donationHeading": "Donated by Zelle or check?",
+      "donationIntro": "Tell us what you sent so we can find it and send your receipt. It is recorded as a donation once our bank has it.",
       "method": "How you paid",
       "amount": "Amount sent",
-      "restIsGift": "Anything over what I owe is a gift",
+      "restIsDonation": "Anything over what I owe is a donation",
       "zelleNumber": "Transaction number",
       "zelleNumberHint": "In your bank’s app, on the payment’s details: for example eleven digits, or nine or twelve letters and digits.",
       "payerName": "Name on the account it came from (optional)",
@@ -62,9 +62,9 @@
       "withdraw": "Take it back",
       "withdrawing": "Taking it back…",
       "withdrawn": "Taken back.",
-      "giftsOnTheWay": "Gifts on their way",
-      "giftOnTheWay": "{amount} by {method}, told us {date}: recorded once our bank has it.",
-      "giftNotFound": "{amount} by Zelle, number {reference}, told us {date}: our bank shows no payment with that number. Check it, take this back, and tell us again."
+      "donationsOnTheWay": "Donations on their way",
+      "donationOnTheWay": "{amount} by {method}, told us {date}: recorded once our bank has it.",
+      "donationNotFound": "{amount} by Zelle, number {reference}, told us {date}: our bank shows no payment with that number. Check it, take this back, and tell us again."
     },
     "refusals": {
       "signInRequired": "Sign in to tell us about a payment.",

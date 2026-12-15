@@ -5,18 +5,20 @@ import {
 } from '@pravahaone/shared/payload'
 
 /**
- * A guest's order is opened by a link whose key signs the order's id under
- * this label: the id alone, in a receipt or a URL
- * bar, never makes one.
+ * The label under which a guest's order link key signs the order's id: the
+ * id alone, in a receipt or a URL bar, never opens the order.
  */
 const ORDER_LINK = 'pravaha:store-order-link:v1'
 
-/** The key a link to this order carries. `secret` is the Payload instance's. */
-export const orderLinkKey = (secret: string, orderId: number | string) =>
+/**
+ * Returns the key a link to this order carries. `secret` is the Payload
+ * instance's.
+ */
+export const computeOrderLinkKey = (secret: string, orderId: number | string) =>
   createLinkKey(secret, ORDER_LINK, orderId)
 
 /**
- * Whether `key` is the one this server makes for the order, under
+ * Returns whether `key` is the one this server makes for the order, under
  * Payload's current secret or one it keeps from before a rotation.
  */
 export const verifyOrderLinkKey = (

@@ -1,15 +1,15 @@
 import type { ProcessingFeeRates } from '@pravahaone/payload-donation/lib'
 import {
-  api,
-  browserZone,
-  docsOf,
-  read,
-  send,
+  getApiRoute,
+  getBrowserZone,
+  fetchDocuments,
+  fetchJson,
+  postJson,
   type Outcome,
 } from '@pravahaone/shared'
 
 /** Returns the redirect the server answered with, or its refusal. */
-const redirectOf = (
+const getRedirect = (
   sent: Outcome<Refused>,
 ): { ok: boolean; refused?: Refused; url?: string } =>
   sent.ok && sent.result?.url
@@ -20,7 +20,7 @@ const redirectOf = (
 export type Refused = { url?: string } & Record<string, unknown>
 
 /** A location a donation can be for, as the public list gives it. */
-export type DonationPlace = {
+export type DonationLocation = {
   main?: boolean | null
   name: string
   slug: string
@@ -67,7 +67,7 @@ export type DonationRow = {
   refundedAmount?: null | number
   status: 'completed' | 'disputed' | 'failed' | 'refunded'
   /** Where it was made, an IANA zone, which its day is read in. */
-  timeZone?: null | string
+  timezone?: null | string
 }
 
 /** A recurring donation as the account reads it, at depth 0. */
@@ -89,11 +89,11 @@ export type LetterEntity = {
   id: string
   legalName: string
   mailingAddress?: {
-    city?: null | string
     country?: null | string
     extendedAddress?: null | string
+    locality?: null | string
     postalCode?: null | string
-    state?: null | string
+    region?: null | string
     streetAddress?: null | string
   } | null
   signatoryName: null | string
@@ -136,11 +136,11 @@ export type LetterLogo = { dataUrl: string; height: number; width: number }
  * Fetches the active locations a donation may be for, in the panel's order,
  * named in the page's language.
  */
-export const donationPlaces = async ({
+export const fetchDonationLocations = async ({
   locale,
 }: {
   locale: string
-}): Promise<DonationPlace[]> => {
+}): Promise<DonationLocation[]> => {
   const params = new URLSearchParams({
     depth: '0',
     limit: '0',
@@ -151,12 +151,17 @@ export const donationPlaces = async ({
     sort: '_order',
     'where[active][equals]': 'true',
   })
-  const places = await docsOf<DonationPlace>(`/locations?${params.toString()}`)
+  const places = await fetchDocuments<DonationLocation>(
+    `/locations?${params.toString()}`,
+  )
   return (places ?? []).filter((place) => place.slug)
 }
 
-/** What the organization says of donating, for the chosen location, in the page's language. */
-export const waysToDonate = async ({
+/**
+ * Fetches what the organization says of donating, for the chosen location, in
+ * the page's language.
+ */
+export const fetchWaysToDonate = async ({
   locale,
   location,
 }: {
@@ -165,18 +170,19 @@ export const waysToDonate = async ({
 }): Promise<null | WaysToDonate> => {
   const params = new URLSearchParams({ locale })
   if (location) params.set('for', location)
-  return read<WaysToDonate>(`/donations/ways-to-donate?${params.toString()}`)
+  return fetchJson<WaysToDonate>(
+    `/donations/ways-to-donate?${params.toString()}`,
+  )
 }
 
 /**
- * Start a card donation: the processor's hosted checkout, whose URL is the
- * answer, with the zone the browser gives from, which the gift's day is
- * read in. A refusal comes back as Payload's error body, for the page to
- * word.
+ * Starts a card donation at Stripe's hosted checkout and answers its URL,
+ * sending the browser's time zone, which the donation's day is read in. A
+ * refusal comes back as Payload's error body, for the page to word.
  */
-export const startCheckout = async (args: {
+export const startDonationCheckout = async (args: {
   amount: number
-  /** A visitor's answer to the page's challenge; a signed-in donor sends none. */
+  /** A signed-out visitor's captcha token; a signed-in donor sends none. */
   captchaToken?: null | string
   /** Whether the donor adds the processor's fee; the server works it out. */
   coverFee?: boolean
@@ -185,21 +191,25 @@ export const startCheckout = async (args: {
   location?: null | string
 }): Promise<{ ok: boolean; refused?: Refused; url?: string }> => {
   const { captchaToken, location, ...rest } = args
-  return redirectOf(
-    await send<Refused>(
+  return getRedirect(
+    await postJson<Refused>(
       '/donations/checkout',
       'POST',
-      { ...rest, ...(location ? { location } : {}), timeZone: browserZone() },
+      {
+        ...rest,
+        ...(location ? { location } : {}),
+        timezone: getBrowserZone(),
+      },
       { headers: captchaToken ? { 'x-captcha-response': captchaToken } : {} },
     ),
   )
 }
 
 /**
- * A donor's recurring donations, newest first. Asked for by donor: whoever
- * reads every donation would otherwise be answered with everybody's.
+ * Fetches a donor's recurring donations, newest first. It asks by donor:
+ * whoever reads every donation would otherwise be answered with everybody's.
  */
-export const recurringDonations = async (
+export const fetchRecurringDonations = async (
   donorId: string,
 ): Promise<RecurringDonationRow[]> => {
   const params = new URLSearchParams({
@@ -208,39 +218,49 @@ export const recurringDonations = async (
     sort: '-createdAt',
     'where[donor][equals]': donorId,
   })
-  const rows = await docsOf<RecurringDonationRow>(
+  const rows = await fetchDocuments<RecurringDonationRow>(
     `/recurring-donations?${params.toString()}`,
   )
   if (!rows) throw new Error('recurring donations: request failed')
   return rows
 }
 
-/** Open the processor's billing portal for one of the signed-in donor's recurring donations. */
+/**
+ * Opens Stripe's billing portal for one of the signed-in donor's recurring
+ * donations.
+ */
 export const openPortal = async (args: {
   /** The recurring donation to manage; none is the donor's active one. */
   id?: number | string
   locale: string
 }): Promise<{ ok: boolean; refused?: Refused; url?: string }> => {
-  return redirectOf(
-    await send<Refused>('/recurring-donations/portal', 'POST', args),
+  return getRedirect(
+    await postJson<Refused>('/recurring-donations/portal', 'POST', args),
   )
 }
 
-/** A donor's completed and other donations, newest first; the caller passes the donor. */
-export const donationsOf = async (donorId: string): Promise<DonationRow[]> => {
+/**
+ * Fetches a donor's donations of every status, newest first. It asks by
+ * donor, as {@link fetchRecurringDonations} does.
+ */
+export const fetchDonations = async (
+  donorId: string,
+): Promise<DonationRow[]> => {
   const params = new URLSearchParams({
     depth: '0',
     limit: '0',
     sort: '-donatedAt',
     'where[donor][equals]': donorId,
   })
-  const rows = await docsOf<DonationRow>(`/donations?${params.toString()}`)
+  const rows = await fetchDocuments<DonationRow>(
+    `/donations?${params.toString()}`,
+  )
   if (!rows) throw new Error('donations: request failed')
   return rows
 }
 
-/** Whether a donor has a completed donation, and the latest one's date. */
-export const latestDonation = async (
+/** Fetches whether a donor has a completed donation, and the latest date. */
+export const fetchLatestDonation = async (
   donorId: string,
 ): Promise<{ donatedAt: null | string; has: boolean }> => {
   const params = new URLSearchParams({
@@ -251,7 +271,7 @@ export const latestDonation = async (
     'where[donor][equals]': donorId,
     'where[status][equals]': 'completed',
   })
-  const data = await read<{
+  const data = await fetchJson<{
     docs?: { donatedAt?: null | string }[]
     totalDocs?: number
   }>(`/donations?${params.toString()}`)
@@ -262,39 +282,45 @@ export const latestDonation = async (
   }
 }
 
-/** The site's name, for the letters' wording. */
-export const siteName = async (): Promise<null | string> => {
-  const meta = await read<{ siteName?: string }>('/globals/meta?depth=0')
+/** Fetches the app's name, the `meta` global's `siteName`, for the letters. */
+export const fetchSiteName = async (): Promise<null | string> => {
+  const meta = await fetchJson<{ siteName?: string }>('/globals/meta?depth=0')
   return meta?.siteName || null
 }
 
-/** Whose letterhead each of the donor's letters carries. */
-export const letterIdentities = async (): Promise<null | LetterIdentities> => {
-  return read<LetterIdentities>('/donation-letters/identities')
-}
+/** Fetches whose letterhead each of the donor's letters carries. */
+export const fetchIssuersByLocation =
+  async (): Promise<null | LetterIdentities> => {
+    return fetchJson<LetterIdentities>('/donation-letters/identities')
+  }
 
-/** The verification code the server issues for a letter. */
-export const letterCode = async (request: LetterRequest): Promise<string> => {
-  const data = await read<{ code: string }>(
+/** Fetches the verification code the server issues for a letter. */
+export const fetchLetterCode = async (
+  request: LetterRequest,
+): Promise<string> => {
+  const data = await fetchJson<{ code: string }>(
     `/donation-letters/code?${letterParams(request).toString()}`,
   )
   if (!data) throw new Error('letter code: request failed')
   return data.code
 }
 
-/** The signature stamp for a letter, as a data URL, or nothing when the letter has none. */
-export const signatureStamp = async (
+/**
+ * Fetches the signature stamp for a letter, as a data URL; `null` when the
+ * letter has none.
+ */
+export const fetchSignatureStamp = async (
   request: LetterRequest,
 ): Promise<null | string> => {
-  const data = await read<{ dataUrl?: string }>(
+  const data = await fetchJson<{ dataUrl?: string }>(
     `/donation-letters/signature-stamp?${letterParams(request).toString()}`,
   )
   return data?.dataUrl ?? null
 }
 
-/** The organization's logo for the letterhead, or nothing when there is none. */
-export const letterLogo = async (): Promise<null | LetterLogo> => {
-  return read<LetterLogo>('/donation-letters/logo')
+/** Fetches the logo for the letterhead; `null` when there is none. */
+export const fetchLetterLogo = async (): Promise<null | LetterLogo> => {
+  return fetchJson<LetterLogo>('/donation-letters/logo')
 }
 
 /**
@@ -302,11 +328,11 @@ export const letterLogo = async (): Promise<null | LetterLogo> => {
  * and the record when valid. A refused code (a code nobody issued) is not
  * valid.
  */
-export const verifyLetterCode = async (
+export const fetchLetterVerification = async (
   code: string,
 ): Promise<Record<string, unknown> & { valid: boolean }> => {
   const response = await fetch(
-    `${api()}/donation-letters/verify?code=${encodeURIComponent(code)}`,
+    `${getApiRoute()}/donation-letters/verify?code=${encodeURIComponent(code)}`,
   )
   if (!response.ok) return { valid: false }
   return (await response.json()) as Record<string, unknown> & {

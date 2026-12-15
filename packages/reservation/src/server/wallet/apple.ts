@@ -3,8 +3,8 @@ import { PKPass } from 'passkit-generator'
 import { formatMessage } from '@pravahaone/payload-messaging/server'
 
 import type { AppleWalletOptions } from '../../options'
-import type { PassImages } from './art'
-import type { TicketPass } from './content'
+import type { TicketPass } from './ticket-pass'
+import type { PassImages } from './wallet-images'
 import { APPLE_WWDR_G4 } from './wwdr'
 
 /** The media type that Safari and Mail open in Wallet. */
@@ -33,7 +33,7 @@ const appleColor = (hex: string): string => {
  * the check-in code beneath it to type. It shows on the lock screen for each
  * session and is grayed out after the last.
  */
-export const applePassJson = (
+export const buildApplePassJson = (
   pass: TicketPass,
   apple: Pick<AppleWalletOptions, 'passTypeIdentifier' | 'teamIdentifier'>,
 ): Record<string, unknown> => {
@@ -131,7 +131,7 @@ export const applePassJson = (
  * manifest's signature by the pass type's certificate with Apple's WWDR
  * intermediate (`passkit-generator`).
  */
-export const applePass = (
+export const buildApplePass = (
   pass: TicketPass,
   apple: AppleWalletOptions,
   images: PassImages,
@@ -139,7 +139,7 @@ export const applePass = (
   new PKPass(
     {
       ...images,
-      'pass.json': Buffer.from(JSON.stringify(applePassJson(pass, apple))),
+      'pass.json': Buffer.from(JSON.stringify(buildApplePassJson(pass, apple))),
     },
     {
       signerCert: apple.certificate,

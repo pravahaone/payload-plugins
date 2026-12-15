@@ -1,8 +1,8 @@
 import type { ReservationAccess } from './options'
 
 /**
- * What a Pravaha site passes to `fromRoles` as `access`: the capability
- * that answers each of the module's permissions.
+ * The capability that answers each of the plugin's permissions, for an app that
+ * grants access by role.
  */
 export const RESERVATION_PERMISSIONS = {
   manageBookings: 'reservation.manageBookings',
@@ -16,7 +16,10 @@ export const RESERVATION_PERMISSIONS = {
   checkInGuestsAt: 'reservation.checkInGuestsAt',
 } as const satisfies Record<keyof ReservationAccess, string>
 
-/** The permissions a site answers by location: `fromRoles(RESERVATION_PERMISSIONS, { byLocation: RESERVATION_LOCATION_PERMISSIONS })`. */
+/**
+ * The permissions an app answers by location, with a list of location ids
+ * instead of `true`.
+ */
 export const RESERVATION_LOCATION_PERMISSIONS = [
   'coordinateEventsAt',
   'coordinateStaysAt',

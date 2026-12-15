@@ -4,7 +4,7 @@ import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
@@ -12,47 +12,47 @@ import {
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { paymentInstructionsFor } from '@pravahaone/payload-payment'
+import { getPaymentInstructions } from '@pravahaone/payload-payment'
 import {
   formatAmount,
-  instructionsToShow,
+  filterPaymentInstructions,
 } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
   formatDateTimeRange,
-  formattingLocale,
-  idOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getId,
+  getSiteCountry,
 } from '@pravahaone/shared'
 
-import { eventPlace } from '../lib/event-place'
-import { icsEvent } from '../lib/ics'
+import { getEventVenue } from '../lib/get-event-venue'
+import { buildIcsEvent } from '../lib/ics'
 import {
   REGISTRATIONS_PATH,
-  scanPath,
-  ticketLinkPath,
-  walletBadgePath,
+  buildScanPath,
+  buildTicketLinkPath,
+  buildWalletBadgePath,
   WALLETS,
 } from '../lib/routes'
-import { currencyOf, type RegistrationLinks } from '../options'
-import { bookerOf, type Booker } from '../server/booker'
-import { guestLocale } from '../server/guest-locale'
+import { getCurrency, type RegistrationLinks } from '../options'
+import { getBooker, type Booker } from '../server/booker'
+import { getGuestLocale } from '../server/get-guest-locale'
 import {
   computeTicketCode,
-  ticketCancelKey,
-  ticketLinkKey,
+  computeTicketCancelKey,
+  computeTicketLinkKey,
 } from '../server/ticket-code'
-import { placeZone } from '../server/time-zone'
-import { waiverFallbackOf, waiverTextFor } from '../server/waiver'
-import { walletBadge } from '../server/wallet/badges'
-import { walletLinks } from '../server/wallet/links'
+import { getLocationTimezone } from '../server/time-zone'
+import { getWaiverFallback, getWaiverText } from '../server/waiver'
+import { getWalletBadge } from '../server/wallet/badges'
+import { buildWalletLinks } from '../server/wallet/links'
 import { EVENTS_SLUG, WAIVER_SNAPSHOTS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
 import {
-  reservationEmailMessages,
-  timingOf,
+  getReservationEmailMessages,
+  formatPaymentTiming,
   type ReservationEmailMessages,
 } from './messages'
 
@@ -109,9 +109,9 @@ type Copy = ReservationEmailMessages['messages'][RegistrationEmailKind]
 type HowToPay = { owing: string; rows: { label: string; text: string }[] }
 
 /**
- * A link as a message needs it: absolute, and a site path prefixed with
- * the reader's locale unless it names one already, since every site path
- * is locale-prefixed and mail has no current locale to fall back on.
+ * Returns a link as an email needs it: absolute, and a relative path prefixed
+ * with the reader's locale unless it has one, since every page path is
+ * locale-prefixed and an email has no current locale to fall back on.
  */
 const absolute = (
   origin: string,
@@ -126,15 +126,12 @@ const absolute = (
 }
 
 /**
- * One template for every registration message: the
- * heading and the paragraphs for the moment, the particulars, the ticket
- * what is owing and how to pay it when the booking is settled outside
- * the processor, the ticket when the moment carries
- * one (its QR, its code and the desk code, with how to use them), the waiver the guest accepted, the event's own links,
- * the site's donate link, and the way to the account page for a
- * member, the notice that staff hold the booking for a hosted guest, or
- * the ticket's link for a visitor, who has no account page. Copy lives in
- * the locale files under the kind's name, a visitor's own beside it.
+ * The template for every registration email. It shows the heading and text for
+ * the kind, the particulars, how to pay what is owed outside the processor, the
+ * ticket when the kind carries one (its QR, its code and the check-in desk
+ * code), the accepted waiver, the event's and the app's links, and the way back
+ * to the booking for a member, a hosted guest or a visitor. Its text comes from
+ * the locale files under the kind's name.
  */
 const RegistrationEmail = ({
   context,
@@ -152,7 +149,7 @@ const RegistrationEmail = ({
   waiver,
 }: {
   context: EmailContext
-  /** Whose booking it is, which says how it is managed (`bookerOf`). */
+  /** Whose booking it is, which says how it is managed (`getBooker`). */
   booker: Booker
   copy: Copy
   facts: Fact[]
@@ -161,7 +158,7 @@ const RegistrationEmail = ({
   pay: HowToPay | null
   strings: ReservationEmailMessages['labels']
   ticket: null | Ticket
-  /** When the money paid with moves, once the way it was paid is known. */
+  /** When the money paid with moves, once the payment method is known. */
   timing: null | string
   values: Record<string, string>
   /** A visitor's way back to their registration: its ticket's link. */
@@ -169,7 +166,7 @@ const RegistrationEmail = ({
   waiver: null | { title: string; url: string }
 }) => {
   const { Badges, Facts, Heading, Image, Layout, Link, Paragraph } =
-    emailKit(context)
+    createEmailKit(context)
   const locale = context.site.locale
   const text = (template: string, extra: Record<string, string> = {}) =>
     formatMessage(locale, template, { ...values, ...extra })
@@ -325,15 +322,15 @@ export const sendRegistrationEmail = async ({
     typeof registration.customer === 'object' && registration.customer
       ? registration.customer
       : null
-  const booker = bookerOf(registration)
+  const booker = getBooker(registration)
   const to = member?.email ?? registration.guest?.email
   if (!to) return
-  const locale = guestLocale(payload, registration)
-  const context = await siteEmailContext(payload, locale)
-  const strings = reservationEmailMessages(locale, context.messages)
+  const locale = getGuestLocale(payload, registration)
+  const context = await buildSiteEmailContext(payload, locale)
+  const strings = getReservationEmailMessages(locale, context.messages)
   const labels = strings.labels
-  // A visitor has no account pages, so where a moment's words send a
-  // member to them, the visitor's own are read.
+  // A visitor has no account pages, so where a kind's text sends a member to
+  // them, the visitor's own text is used.
   const kindCopy: Copy = strings.messages[kind]
   const copy: Copy =
     booker === 'visitor' && 'visitor' in kindCopy
@@ -342,21 +339,20 @@ export const sendRegistrationEmail = async ({
 
   const event = (await payload.findByID({
     collection: EVENTS_SLUG,
-    id: idOf(registration.event),
+    id: getId(registration.event),
     depth: 1,
     locale: locale as never,
     overrideAccess: true,
     req: req && isolateObjectProperty(req, ['fallbackLocale', 'locale']),
   })) as Event
-  // Where it is held, and the location that organizes it where that is
-  // elsewhere.
-  const { heldAt: locationName, organizer } = eventPlace(event)
-  const timeZone = placeZone(payload, event.location)
+  // Where it is held, and the location that organizes it when that differs.
+  const { heldAt: locationName, organizer } = getEventVenue(event)
+  const timezone = getLocationTimezone(payload, event.location)
   const when = (iso: string) =>
     formatDateTime(
       iso,
-      formattingLocale(locale, siteCountryOf(payload)),
-      timeZone,
+      getFormattingLocale(locale, getSiteCountry(payload)),
+      timezone,
     )
   const guestName = member
     ? member.name || member.email
@@ -366,17 +362,18 @@ export const sendRegistrationEmail = async ({
 
   const sessions = registration.sessions ?? []
   // A session held somewhere other than the event's location says where.
-  const placeOf = (id: string) =>
+  const getSessionPlace = (id: string) =>
     event.sessions?.find((each) => each.id === id)?.place
   const sessionLabel = (session: (typeof sessions)[number]) => {
     const time = session.label
       ? `${session.label} (${when(session.startTime)})`
       : `${when(session.startTime)} – ${when(session.endTime)}`
-    const place = placeOf(session.session)
+    const place = getSessionPlace(session.session)
     return place ? `${time} · ${place}` : time
   }
   const sessionLabels = sessions.map(sessionLabel)
-  // A row with no name, where the event asks numbers only, is its place.
+  // A party member with no name (the event asks for numbers only) is named
+  // by position: "Ana +1".
   const partyNames = [
     guestName,
     ...(registration.party ?? []).map(
@@ -390,8 +387,8 @@ export const sendRegistrationEmail = async ({
     registration.payment?.amountAgreed && registration.payment.amountAgreed > 0
       ? formatAmount(
           registration.payment.amountAgreed,
-          currencyOf(registration.payment, payload),
-          formattingLocale(locale, siteCountryOf(payload)),
+          getCurrency(registration.payment, payload),
+          getFormattingLocale(locale, getSiteCountry(payload)),
         )
       : null
 
@@ -431,8 +428,8 @@ export const sendRegistrationEmail = async ({
                 ? formatDateTimeRange(
                     registration.lodging.checkIn,
                     registration.lodging.checkOut,
-                    formattingLocale(locale, siteCountryOf(payload)),
-                    timeZone,
+                    getFormattingLocale(locale, getSiteCountry(payload)),
+                    timezone,
                     { dateStyle: 'medium' },
                   )
                 : registration.reservation || kind !== 'confirmed'
@@ -453,15 +450,15 @@ export const sendRegistrationEmail = async ({
     registration.payment?.settlement === 'on-arrival' &&
     owing > 0
   ) {
-    const rows = instructionsToShow(
-      await paymentInstructionsFor(payload, locale, req, 'bookings'),
+    const rows = filterPaymentInstructions(
+      await getPaymentInstructions(payload, locale, req, 'bookings'),
       registration.payment.declaredMethod,
     )
     pay = {
       owing: formatAmount(
         owing,
-        currencyOf(registration.payment, payload),
-        formattingLocale(locale, siteCountryOf(payload)),
+        getCurrency(registration.payment, payload),
+        getFormattingLocale(locale, getSiteCountry(payload)),
       ),
       rows: rows.map((row) => ({
         label:
@@ -480,13 +477,15 @@ export const sendRegistrationEmail = async ({
   // The ticket's link carries its key, so a guest with no account, or a
   // member not signed in, opens it from the email. A visitor's link also
   // carries the cancel key; a member cancels from the account.
-  const url = `${payload.config.serverURL}${ticketLinkPath(
+  const url = `${payload.config.serverURL}${buildTicketLinkPath(
     locale,
     code,
-    ticketLinkKey(payload.secret, code),
-    booker === 'visitor' ? ticketCancelKey(payload.secret, code) : undefined,
+    computeTicketLinkKey(payload.secret, code),
+    booker === 'visitor'
+      ? computeTicketCancelKey(payload.secret, code)
+      : undefined,
   )}`
-  const offered = walletLinks(payload, code)
+  const offered = buildWalletLinks(payload, code)
   const ticket: null | Ticket = WITH_TICKET.includes(kind)
     ? {
         code,
@@ -496,7 +495,7 @@ export const sendRegistrationEmail = async ({
         wallets: WALLETS.flatMap((which) => {
           const href = offered[which]
           if (!href) return []
-          const badge = walletBadge(which, locale)
+          const badge = getWalletBadge(which, locale)
           return [
             {
               alt:
@@ -505,7 +504,7 @@ export const sendRegistrationEmail = async ({
                   : labels.addToGoogleWallet,
               height: BADGE_HEIGHT,
               href: `${payload.config.serverURL}${href}`,
-              src: `${payload.config.serverURL}${walletBadgePath(which, locale, 'png')}`,
+              src: `${payload.config.serverURL}${buildWalletBadgePath(which, locale, 'png')}`,
               width: Math.round((BADGE_HEIGHT * badge.width) / badge.height),
             },
           ]
@@ -514,7 +513,7 @@ export const sendRegistrationEmail = async ({
     : null
 
   let waiver: null | { title: string; url: string } = null
-  const snapshotId = idOf(registration.waiver?.snapshot)
+  const snapshotId = getId(registration.waiver?.snapshot)
   if (snapshotId) {
     const snapshot = await payload
       .findByID({
@@ -525,10 +524,10 @@ export const sendRegistrationEmail = async ({
         req,
       })
       .catch(() => null)
-    const wording = waiverTextFor(
+    const wording = getWaiverText(
       snapshot?.content,
       locale,
-      waiverFallbackOf(payload, locale),
+      getWaiverFallback(payload, locale),
     )
     if (wording) waiver = { title: wording.title, url: `${url}#waiver` }
   }
@@ -538,8 +537,8 @@ export const sendRegistrationEmail = async ({
       pay?.owing ??
       formatAmount(
         Math.max(owing, 0),
-        currencyOf(registration.payment, payload),
-        formattingLocale(locale, siteCountryOf(payload)),
+        getCurrency(registration.payment, payload),
+        getFormattingLocale(locale, getSiteCountry(payload)),
       ),
     event: event.title,
     name: guestName,
@@ -564,7 +563,7 @@ export const sendRegistrationEmail = async ({
           : [locale]
       }
       pay={pay}
-      timing={timingOf(registration.payment, labels)}
+      timing={formatPaymentTiming(registration.payment, labels)}
       strings={labels}
       ticket={ticket}
       values={values}
@@ -582,7 +581,7 @@ export const sendRegistrationEmail = async ({
     // The same QR code as an attachment, in base64 as the email adapter takes
     // it, encoding the scan URL with no locale, as the endpoint's image does.
     const png = await QRCode.toBuffer(
-      `${payload.config.serverURL}${scanPath(code)}`,
+      `${payload.config.serverURL}${buildScanPath(code)}`,
       {
         errorCorrectionLevel: 'M',
         margin: 2,
@@ -598,12 +597,12 @@ export const sendRegistrationEmail = async ({
   }
   if (!CANCELLED.includes(kind) && sessions.length > 0) {
     attachments.push({
-      content: icsEvent({
+      content: buildIcsEvent({
         end: sessions[sessions.length - 1]!.endTime,
         location: locationName,
         start: sessions[0]!.startTime,
         summary: event.title,
-        timeZone,
+        timezone,
         uid: `registration-${registration.id}@${context.site.name.replace(/\s+/g, '-').toLowerCase()}`,
       }),
       contentType: 'text/calendar',

@@ -1,6 +1,6 @@
-import { read, send, type Outcome } from '@pravahaone/shared'
+import { fetchJson, postJson, type Outcome } from '@pravahaone/shared'
 
-import { recentlySignedIn } from './sign-in-again'
+import { requireRecentSignIn } from './recent-sign-in-required'
 
 /** One kind of record a member would lose with their account. */
 export type DeletionImpactRow = {
@@ -21,25 +21,27 @@ export type StepUp = {
 }
 
 /** Returns what closing the account would remove; `[]` if the server fails. */
-export const deletionImpact = async (): Promise<DeletionImpactRow[]> =>
+export const fetchDeletionImpact = async (): Promise<DeletionImpactRow[]> =>
   (
-    await read<{ counts?: DeletionImpactRow[] }>(
+    await fetchJson<{ counts?: DeletionImpactRow[] }>(
       '/users/account-deletion-impact',
     )
   )?.counts ?? []
 
-/** Ask to close the account, proven by `stepUp`; a link to confirm is mailed. */
+/** Asks to close the account, proven by `stepUp`; emails a link to confirm. */
 export const requestAccountDeletion = (
   stepUp: StepUp,
 ): Promise<Outcome<unknown>> =>
-  recentlySignedIn(send('/users/request-account-deletion', 'POST', stepUp))
+  requireRecentSignIn(
+    postJson('/users/request-account-deletion', 'POST', stepUp),
+  )
 
-/** Withdraw a request to close the account. */
+/** Withdraws a request to close the account. */
 export const cancelAccountDeletion = (): Promise<Outcome<unknown>> =>
-  send('/users/cancel-account-deletion', 'POST')
+  postJson('/users/cancel-account-deletion', 'POST')
 
-/** Close the account from the link mailed to confirm it. */
+/** Closes the account from the link mailed to confirm it. */
 export const confirmAccountDeletion = (
   token: string,
 ): Promise<Outcome<{ alreadyClosed?: boolean }>> =>
-  send('/users/confirm-account-deletion', 'POST', { token })
+  postJson('/users/confirm-account-deletion', 'POST', { token })

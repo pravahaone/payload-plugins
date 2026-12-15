@@ -27,16 +27,16 @@ const post = (path: string, body: object) =>
     ctx,
   )
 
-const statusOf = async (answer: Promise<unknown>) =>
+const getStatus = async (answer: Promise<unknown>) =>
   ((await answer) as undefined | { response?: Response })?.response?.status
 
 describe('the sign-up captcha', () => {
   it('asks a token of the email sign-up and of a link that carries the terms tick', async () => {
     expect(
-      await statusOf(post('/sign-up/email', { acceptedTerms: true })),
+      await getStatus(post('/sign-up/email', { acceptedTerms: true })),
     ).toBe(400)
     expect(
-      await statusOf(
+      await getStatus(
         post('/sign-in/magic-link', {
           acceptedTerms: true,
           email: 'new@example.test',
@@ -53,7 +53,7 @@ describe('the sign-up captcha', () => {
 
   it('asks a token of "which address did I use?", whatever endpoints the site lists', async () => {
     expect(
-      await statusOf(post('/which-address', { email: 'a@example.test' })),
+      await getStatus(post('/which-address', { email: 'a@example.test' })),
     ).toBe(400)
     const listed = signUpCaptcha({
       endpoints: ['/sign-up/email'],
@@ -68,6 +68,6 @@ describe('the sign-up captcha', () => {
       }),
       ctx,
     )
-    expect(await statusOf(Promise.resolve(answer))).toBe(400)
+    expect(await getStatus(Promise.resolve(answer))).toBe(400)
   })
 })

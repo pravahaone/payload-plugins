@@ -9,7 +9,7 @@ import {
 } from '../src/auth/password-hash'
 import {
   PASSWORD_CHECK_TIMEOUT_MS,
-  refusesPassword,
+  getPasswordRefusalCode,
 } from '../src/auth/password-policy'
 
 vi.mock('better-auth/plugins', async (importOriginal) => ({
@@ -26,18 +26,18 @@ beforeEach(() => {
 describe('a new password', () => {
   it('is refused when it is common, whatever its case', async () => {
     const failed = vi.fn()
-    expect(await refusesPassword('1Q2W3E4R5T6Y7U8I9O0P', false, failed)).toBe(
-      'PASSWORD_COMPROMISED',
-    )
+    expect(
+      await getPasswordRefusalCode('1Q2W3E4R5T6Y7U8I9O0P', false, failed),
+    ).toBe('PASSWORD_COMPROMISED')
     expect(compromised).not.toHaveBeenCalled()
   })
 
   it('is refused when common before the breached-password service is asked', async () => {
     compromised.mockRejectedValue(new Error('offline'))
     const failed = vi.fn()
-    expect(await refusesPassword('1q2w3e4r5t6y7u8i9o0p', true, failed)).toBe(
-      'PASSWORD_COMPROMISED',
-    )
+    expect(
+      await getPasswordRefusalCode('1q2w3e4r5t6y7u8i9o0p', true, failed),
+    ).toBe('PASSWORD_COMPROMISED')
     expect(compromised).not.toHaveBeenCalled()
     expect(failed).not.toHaveBeenCalled()
   })
@@ -46,14 +46,18 @@ describe('a new password', () => {
     compromised.mockResolvedValue(true)
     const failed = vi.fn()
     expect(
-      await refusesPassword('river-bank-lantern-42', false, failed),
+      await getPasswordRefusalCode('river-bank-lantern-42', false, failed),
     ).toBeUndefined()
     expect(compromised).not.toHaveBeenCalled()
-    expect(await refusesPassword('river-bank-lantern-42', true, failed)).toBe(
-      'PASSWORD_COMPROMISED',
-    )
     expect(
-      await refusesPassword('river-bank-lantern-42', 'bestEffort', failed),
+      await getPasswordRefusalCode('river-bank-lantern-42', true, failed),
+    ).toBe('PASSWORD_COMPROMISED')
+    expect(
+      await getPasswordRefusalCode(
+        'river-bank-lantern-42',
+        'bestEffort',
+        failed,
+      ),
     ).toBe('PASSWORD_COMPROMISED')
   })
 
@@ -61,7 +65,7 @@ describe('a new password', () => {
     compromised.mockResolvedValue(false)
     const failed = vi.fn()
     expect(
-      await refusesPassword('river-bank-lantern-42', true, failed),
+      await getPasswordRefusalCode('river-bank-lantern-42', true, failed),
     ).toBeUndefined()
     expect(failed).not.toHaveBeenCalled()
   })
@@ -69,9 +73,9 @@ describe('a new password', () => {
   it('is refused as not checked, and the failure passed on, when the service cannot be reached', async () => {
     compromised.mockRejectedValue(new Error('offline'))
     const failed = vi.fn()
-    expect(await refusesPassword('river-bank-lantern-42', true, failed)).toBe(
-      'PASSWORD_CHECK_UNAVAILABLE',
-    )
+    expect(
+      await getPasswordRefusalCode('river-bank-lantern-42', true, failed),
+    ).toBe('PASSWORD_CHECK_UNAVAILABLE')
     expect(failed).toHaveBeenCalledWith(expect.any(Error))
   })
 
@@ -79,7 +83,11 @@ describe('a new password', () => {
     compromised.mockRejectedValue(new Error('offline'))
     const failed = vi.fn()
     expect(
-      await refusesPassword('river-bank-lantern-42', 'bestEffort', failed),
+      await getPasswordRefusalCode(
+        'river-bank-lantern-42',
+        'bestEffort',
+        failed,
+      ),
     ).toBeUndefined()
     expect(failed).toHaveBeenCalledWith(expect.any(Error))
   })
@@ -101,11 +109,13 @@ describe('a new password', () => {
       ms: number,
     ) => {
       let answer: unknown = 'pending'
-      void refusesPassword('river-bank-lantern-42', breached, failed).then(
-        (refusal) => {
-          answer = refusal
-        },
-      )
+      void getPasswordRefusalCode(
+        'river-bank-lantern-42',
+        breached,
+        failed,
+      ).then((refusal) => {
+        answer = refusal
+      })
       await vi.advanceTimersByTimeAsync(ms)
       return answer
     }

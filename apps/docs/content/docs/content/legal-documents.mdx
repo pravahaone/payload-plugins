@@ -33,12 +33,12 @@ version, not Payload's last 100, so earlier text stays readable.
 Two functions on the main entry read the published documents, for a plugin
 that records which text a person agreed to:
 
-- `publishedTermsVersion(payload)` returns the published terms document's
+- `getTermsVersion(payload)` returns the published terms document's
   `version` and `versionId`, the id of its published version in Payload's
   versions, or `null`. A published document whose `version` is empty
   returns its `versionId` with `version: null`. An account plugin uses it to ask members to accept
   the terms again when they change, and to record the exact text.
-- `publishedPrivacyVersion(payload)` returns the published privacy
+- `getPrivacyVersion(payload)` returns the published privacy
   policy's `version`, or `null`. A newsletter subscription records it.
 
 A document saved and not yet published counts for neither.
@@ -76,5 +76,5 @@ With a policy:
   only makes a new draft.
 </Callout>
 
-`legalBodyFromStarter` reads a starting text written in Markdown, keeping a
+`buildLegalBodyFromTemplate` reads a starting text written in Markdown, keeping a
 tagged line only where its feature is on.

@@ -36,7 +36,7 @@ const listHeaders = (
  * Returns the `name` of a Resend error body, such as
  * `invalid_idempotent_request`.
  */
-const errorNameOf = (body: string): unknown => {
+const getErrorName = (body: string): unknown => {
   try {
     return (JSON.parse(body) as { name?: unknown }).name
   } catch {
@@ -48,7 +48,7 @@ const errorNameOf = (body: string): unknown => {
  * Returns how a report names message `index`: the caller's label, never the
  * address.
  */
-const nameOf = (messages: BatchMessage[], index: number): string =>
+const getMessageName = (messages: BatchMessage[], index: number): string =>
   messages[index]?.label ?? `message ${index}`
 
 /**
@@ -65,7 +65,7 @@ const withoutAddresses = (text: string, messages: BatchMessage[]): string =>
       (said, { index, to }) =>
         said.replace(
           new RegExp(to.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
-          () => nameOf(messages, index),
+          () => getMessageName(messages, index),
         ),
       text,
     )
@@ -127,7 +127,8 @@ export const resendBulk = ({ apiKey }: { apiKey: string }): BulkMailer => ({
 
       if (!response.ok) {
         const body = await response.text().catch(() => '')
-        const conflict = response.status === 409 ? errorNameOf(body) : undefined
+        const conflict =
+          response.status === 409 ? getErrorName(body) : undefined
         // An earlier request under this key is still being sent: wait for
         // it, then ask again with the same key.
         if (conflict === 'concurrent_idempotent_requests') {
@@ -179,7 +180,7 @@ export const resendBulk = ({ apiKey }: { apiKey: string }): BulkMailer => ({
         .slice(0, 5)
         .map(
           ({ index, message }) =>
-            `${nameOf(messages, index)}: ${withoutAddresses(message, messages)}`,
+            `${getMessageName(messages, index)}: ${withoutAddresses(message, messages)}`,
         )
         .join('; ')
       const count = `${refused.size} of ${messages.length} messages`

@@ -75,24 +75,29 @@ type DiscountLine = {
 }
 
 /**
- * How the order travels. A rate's `label` is the site's, from the plugin's
- * options, in the language asked for; a pickup has none, and the page
- * words it.
+ * The shipping line of a quote. A rate's `label` is the app's, from the
+ * plugin's options, in the language asked for; a pickup has none, and the
+ * page words it.
  */
 export type ShippingLine =
   | { available: true; label: string; amount: number; pickup?: true }
   | { available: false; reason: 'no-rate' | 'too-heavy' }
 
+/**
+ * A priced cart. Every amount is a whole number in the currency's smallest
+ * unit, and every amount worked out a multiple of its charge step; the weight
+ * is in the store's unit.
+ */
 export type Quote = {
   subtotal: number
   weight: number
   discounts: DiscountLine[]
-  /** The subtotal less the discounts: what tax and free shipping are measured on. */
+  /** The subtotal less discounts; tax and free shipping are measured on it. */
   discounted: number
-  /** The tax charged, and its rate where every item had the same; `included` when it is inside the prices. */
+  /** The tax, its rate if all items share one, and whether prices hold it. */
   tax: { amount: number; included: boolean; rate: null | number }
   shipping: ShippingLine
-  /** Undefined while the order cannot be completed: a line is missing a price, or it cannot ship. */
+  /** Undefined while an item has no price or the cart cannot ship. */
   total: number | undefined
 }
 
@@ -107,12 +112,12 @@ export type CouponRefusal =
 
 /**
  * Rounds a worked-out amount to the nearest one the currency is charged
- * in: one minor unit, or 100 of them for ISK and UGX (`chargeStepOf`).
+ * in: one minor unit, or 100 of them for ISK and UGX (`getChargeStep`).
  */
 const roundTo = (value: number, step: number) => Math.round(value / step) * step
 
-/** The tier a subtotal reaches, the highest threshold at or below it, or nothing. */
-export const volumeTierFor = (
+/** Returns the tier a subtotal reaches (the highest at or below it), if any. */
+export const getVolumeTier = (
   tiers: readonly VolumeTier[],
   subtotal: number,
 ): VolumeTier | undefined =>
@@ -120,8 +125,8 @@ export const volumeTierFor = (
     .filter((tier) => tier.percent > 0 && subtotal >= tier.threshold)
     .sort((a, b) => b.threshold - a.threshold)[0]
 
-/** The rate covering a country: its own, else the one that names no countries. */
-export const shippingRateFor = (
+/** Returns a country's rate: its own, else the one that names no countries. */
+export const findShippingRate = (
   rates: readonly ShippingRate[],
   country: string,
 ): ShippingRate | undefined => {
@@ -133,8 +138,8 @@ export const shippingRateFor = (
   )
 }
 
-/** The shipping line for a weight under a rate, free at or above the rate's threshold. */
-export const shippingFor = (
+/** Returns the shipping for a weight under a rate, free from `freeAbove`. */
+export const getShippingLine = (
   rate: ShippingRate | undefined,
   weight: number,
   discounted: number,
@@ -148,17 +153,17 @@ export const shippingFor = (
   return { available: true, label: rate.label, amount: free ? 0 : band.amount }
 }
 
-/** A tax class as rates and products are matched on it; none is the standard rate. */
-const classOf = (taxClass: null | string | undefined): string =>
+/** Returns a tax class as it is matched; an empty one is the standard rate. */
+const normalizeTaxClass = (taxClass: null | string | undefined): string =>
   taxClass?.trim().toLowerCase() ?? ''
 
 /**
- * The percentage a destination taxes a tax class at: of the class's rates
- * for the country, the one naming the region, else the one with no region;
- * a class with neither is taxed at the standard rate, found the same way;
- * an unmatched destination at nothing.
+ * Returns the percentage a destination taxes a tax class at: of the class's
+ * rates for the country, the one naming the region, else the one with no
+ * region; a class with neither is taxed at the standard rate, found the same
+ * way; an unmatched destination at nothing.
  */
-export const taxRateFor = (
+export const getTaxRate = (
   rates: readonly TaxRate[],
   destination: { country?: string; region?: string },
   taxClass?: null | string,
@@ -170,18 +175,18 @@ export const taxRateFor = (
     const matching = rates.filter(
       (rate) =>
         rate.country.toUpperCase() === country &&
-        classOf(rate.taxClass) === kind,
+        normalizeTaxClass(rate.taxClass) === kind,
     )
     const exact = region
       ? matching.find((rate) => rate.region?.trim().toUpperCase() === region)
       : undefined
     return (exact ?? matching.find((rate) => !rate.region?.trim()))?.percent
   }
-  const kind = classOf(taxClass)
+  const kind = normalizeTaxClass(taxClass)
   return (kind ? ofClass(kind) : undefined) ?? ofClass('') ?? 0
 }
 
-/** What a coupon takes off a remainder: its percentage or its amount, never more than the remainder. */
+/** Returns what a coupon takes off a remainder, never more than all of it. */
 const couponAmount = (
   coupon: Coupon,
   remainder: number,
@@ -204,7 +209,7 @@ const couponAmount = (
  * is charged. An item without a price, or a cart no rate can carry, leaves
  * the total undefined rather than guessing.
  */
-export const quote = ({
+export const priceCart = ({
   chargeStep = 1,
   coupon,
   fulfillment,
@@ -212,7 +217,11 @@ export const quote = ({
   rules,
   taxRate,
 }: {
-  /** The currency's charge step (`chargeStepOf`); discounts and tax are rounded to it. */
+  /**
+   * The currency's charge step (`getChargeStep`); discounts and tax are
+   * rounded to it.
+   * @default 1
+   */
   chargeStep?: number
   coupon?: Coupon | null
   fulfillment: Fulfillment
@@ -233,7 +242,7 @@ export const quote = ({
 
   const discounts: DiscountLine[] = []
   let remainder = subtotal
-  const tier = volumeTierFor(rules.volumeTiers, subtotal)
+  const tier = getVolumeTier(rules.volumeTiers, subtotal)
   if (tier) {
     const amount = Math.min(
       roundTo((subtotal * tier.percent) / 100, chargeStep),
@@ -262,7 +271,7 @@ export const quote = ({
   // at its rate.
   const shares = new Map<string, number>()
   for (const item of items) {
-    const kind = classOf(item.taxClass)
+    const kind = normalizeTaxClass(item.taxClass)
     shares.set(
       kind,
       (shares.get(kind) ?? 0) + (item.unitPrice ?? 0) * item.quantity,
@@ -273,7 +282,7 @@ export const quote = ({
   const rates = new Set<number>()
   let taxed = 0
   for (const [kind, goods] of shares) {
-    const rate = taxRate ?? taxRateFor(rules.taxRates ?? [], fulfillment, kind)
+    const rate = taxRate ?? getTaxRate(rules.taxRates ?? [], fulfillment, kind)
     rates.add(rate)
     const base = subtotal > 0 ? (goods * discounted) / subtotal : 0
     taxed += included ? base - base / (1 + rate / 100) : (base * rate) / 100
@@ -287,8 +296,8 @@ export const quote = ({
   const shipping: ShippingLine =
     fulfillment.method === 'pickup'
       ? { available: true, label: '', amount: 0, pickup: true }
-      : shippingFor(
-          shippingRateFor(rules.shippingRates, fulfillment.country),
+      : getShippingLine(
+          findShippingRate(rules.shippingRates, fulfillment.country),
           weight,
           discounted,
         )

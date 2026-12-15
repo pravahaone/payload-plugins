@@ -13,9 +13,9 @@ import type {
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
-import { contentOptions } from '../options'
+import { getContentOptions } from '../options'
 import { beforeSyncWithSearch } from './before-sync'
-import { searchableOf, type SearchableEntry } from './registry'
+import { getSearchableRegistrations, type SearchableEntry } from './registry'
 
 /** The index collection's slug: the search plugin's own, kept by content. */
 export const SEARCH_SLUG = 'search'
@@ -44,7 +44,7 @@ const hasWords = (value: unknown): boolean =>
  * locale published that has no words. Status and title come from one read
  * of every locale.
  */
-const languagesOf = async (
+const getLanguages = async (
   entry: SearchableEntry,
   id: number | string,
   codes: readonly (string | undefined)[],
@@ -110,7 +110,7 @@ export const syncEveryLanguage = async ({
   req: PayloadRequest
 }): Promise<number> => {
   const { payload } = req
-  const entry = searchableOf(payload).find(
+  const entry = getSearchableRegistrations(payload).find(
     (candidate) => candidate.collection === collection,
   )
   if (!entry) return 0
@@ -118,7 +118,7 @@ export const syncEveryLanguage = async ({
   const codes: readonly (string | undefined)[] = localization
     ? localization.localeCodes
     : [undefined]
-  const languages = await languagesOf(entry, id, codes, req)
+  const languages = await getLanguages(entry, id, codes, req)
 
   const {
     docs: [row, ...duplicates],
@@ -237,7 +237,7 @@ const publishedVersionStands = async (
  * the save's transaction, which a failed statement has already aborted, so
  * a save that swallowed it would report a document the database never kept.
  */
-export const syncAfterChange: CollectionAfterChangeHook<
+export const syncSearchRows: CollectionAfterChangeHook<
   TypeWithID & { _status?: unknown }
 > = async ({ collection, doc, req }) => {
   if (
@@ -264,14 +264,14 @@ type Indexed = { collection: string; id: number | string }
  * `byline` or `tags`, read from the stored row, which is the published
  * version where there is one. It reads ids alone.
  */
-const namingDocumentsOf = async (
+const getNamingDocuments = async (
   collection: string,
   id: number | string,
   req: PayloadRequest,
 ): Promise<Indexed[]> => {
   const { payload } = req
   const naming: Indexed[] = []
-  for (const entry of searchableOf(payload)) {
+  for (const entry of getSearchableRegistrations(payload)) {
     const slug = entry.collection as CollectionSlug
     for (const field of payload.collections[slug]?.config.flattenedFields ??
       []) {
@@ -298,7 +298,7 @@ const namingDocumentsOf = async (
 }
 
 /** The job that syncs the index rows naming a changed biography or tag. */
-export const SYNC_NAMING_TASK = 'contentSyncIndexedNames'
+export const SYNC_INDEXED_NAMES_TASK = 'contentSyncIndexedNames'
 
 /** When a job stops and leaves the rest to a new one, before a host's limit. */
 const WALL_CLOCK_BUDGET_MS = 45_000
@@ -323,7 +323,7 @@ const queueNamingSync = (req: PayloadRequest, input: NamingInput) =>
     input,
     overrideAccess: true,
     req,
-    task: SYNC_NAMING_TASK,
+    task: SYNC_INDEXED_NAMES_TASK,
   } as never)
 
 /**
@@ -332,7 +332,7 @@ const queueNamingSync = (req: PayloadRequest, input: NamingInput) =>
  * rest as a new job and stops; it syncs at least one document first, so
  * each run moves on.
  */
-export const syncNaming = async (
+export const syncIndexedNames = async (
   input: NamingInput,
   req: PayloadRequest,
   budgetMs = WALL_CLOCK_BUDGET_MS,
@@ -340,7 +340,7 @@ export const syncNaming = async (
   const documents =
     input.documents ??
     (input.collection && input.id != null
-      ? await namingDocumentsOf(input.collection, input.id, req)
+      ? await getNamingDocuments(input.collection, input.id, req)
       : [])
   const startedAt = Date.now()
   let synced = 0
@@ -357,16 +357,16 @@ export const syncNaming = async (
 
 /**
  * Syncs the index rows that copy a biography's name or a tag's title,
- * after either is saved or deleted (`syncNaming`). Registered while the
+ * after either is saved or deleted (`syncIndexedNames`). Registered while the
  * plugin is disabled too, since its slug is a value of the jobs' task
  * column; it then syncs nothing. A failed run is tried again: a sync
  * writes the same rows each time.
  */
-export const syncNamingTask: TaskConfig<{
+export const syncIndexedNamesTask: TaskConfig<{
   input: NamingInput
   output: { synced: number }
 }> = {
-  slug: SYNC_NAMING_TASK,
+  slug: SYNC_INDEXED_NAMES_TASK,
   inputSchema: [
     { name: 'collection', type: 'text' },
     { name: 'id', type: 'json' },
@@ -376,9 +376,9 @@ export const syncNamingTask: TaskConfig<{
   retries: 3,
   handler: async ({ input, req }) => ({
     output: {
-      synced: contentOptions(req.payload).disabled
+      synced: getContentOptions(req.payload).disabled
         ? 0
-        : await syncNaming(input, req),
+        : await syncIndexedNames(input, req),
     },
   }),
 }
@@ -408,7 +408,7 @@ const changesWhatRowsCopy = (
  * the published version the index holds as it was; an unpublish is
  * queued. A new document is named by nothing yet.
  */
-export const syncNamingAfterChange =
+export const syncIndexedNamesAfterChange =
   (
     field: string,
   ): CollectionAfterChangeHook<TypeWithID & Record<string, unknown>> =>
@@ -422,7 +422,7 @@ export const syncNamingAfterChange =
 const NAMING = 'pravaha.content.search.naming'
 
 /** Returns the documents found before each delete in this request, by key. */
-const pendingNaming = (req: PayloadRequest): Map<string, Indexed[]> => {
+const getPendingNaming = (req: PayloadRequest): Map<string, Indexed[]> => {
   const context = req.context as Record<string, unknown>
   context[NAMING] ??= new Map<string, Indexed[]>()
   return context[NAMING] as Map<string, Indexed[]>
@@ -430,17 +430,17 @@ const pendingNaming = (req: PayloadRequest): Map<string, Indexed[]> => {
 
 /**
  * Records, before a biography or a tag is deleted, the documents that name
- * it, for `syncNamingAfterDelete`. The delete removes the relationship
+ * it, for `queueNamingSyncOnDelete`. The delete removes the relationship
  * rows, so they cannot be found after it.
  */
-export const rememberNamingBeforeDelete: CollectionBeforeDeleteHook = async ({
+export const getNamingBeforeDelete: CollectionBeforeDeleteHook = async ({
   collection,
   id,
   req,
 }) => {
-  pendingNaming(req).set(
+  getPendingNaming(req).set(
     `${collection.slug}:${id}`,
-    await namingDocumentsOf(collection.slug, id, req),
+    await getNamingDocuments(collection.slug, id, req),
   )
 }
 
@@ -449,12 +449,12 @@ export const rememberNamingBeforeDelete: CollectionBeforeDeleteHook = async ({
  * rows of the documents that named it, given by id since the job can no
  * longer find them.
  */
-export const syncNamingAfterDelete: CollectionAfterDeleteHook<
+export const queueNamingSyncOnDelete: CollectionAfterDeleteHook<
   TypeWithID
 > = async ({ collection, doc, id, req }) => {
   const key = `${collection.slug}:${id}`
-  const naming = pendingNaming(req).get(key) ?? []
-  pendingNaming(req).delete(key)
+  const naming = getPendingNaming(req).get(key) ?? []
+  getPendingNaming(req).delete(key)
   if (naming.length > 0) await queueNamingSync(req, { documents: naming })
   return doc
 }

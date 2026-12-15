@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BasePayload } from 'payload'
 
 import { validateUserInfo } from '../src/account/email-claim'
-import { tellHeldAddress } from '../src/auth/closed-account-notice'
-import { refuseMagicLinkForUnknownAddress } from '../src/auth/magic-link-guard'
+import { sendHeldAddressNotice } from '../src/auth/closed-account-notice'
+import { assertTermsAccepted } from '../src/auth/magic-link-guard'
 
 // A closed account's address, typed at a sign-in or sign-up screen, is told
 // by mail how to come back; the screen says what it says to anyone.
@@ -34,7 +34,8 @@ vi.mock('@pravahaone/shared/payload', async (original) => ({
 }))
 
 vi.mock('../src/auth/auth-mail', () => ({
-  afterAnswer: async (_payload: unknown, task: () => Promise<void>) => task(),
+  runTaskAfterResponse: async (_payload: unknown, task: () => Promise<void>) =>
+    task(),
   sendAuthMessage: async (
     _payload: unknown,
     message: (typeof sent)[number],
@@ -79,7 +80,7 @@ describe('the notice to a closed account', () => {
   })
 
   it('tells the address when the account was closed and until when it can be restored', async () => {
-    await tellHeldAddress(makePayload(closed()), ' Gone@Example.test ')
+    await sendHeldAddressNotice(makePayload(closed()), ' Gone@Example.test ')
 
     expect(sent).toEqual([
       {
@@ -94,14 +95,14 @@ describe('the notice to a closed account', () => {
   it('writes once a day to one address, however often it is typed', async () => {
     const payload = makePayload(closed())
 
-    await tellHeldAddress(payload, 'gone@example.test')
-    await tellHeldAddress(payload, 'gone@example.test')
+    await sendHeldAddressNotice(payload, 'gone@example.test')
+    await sendHeldAddressNotice(payload, 'gone@example.test')
     vi.setSystemTime(Date.now() + DAY_MS - 1000)
-    await tellHeldAddress(payload, 'gone@example.test')
+    await sendHeldAddressNotice(payload, 'gone@example.test')
     expect(sent).toHaveLength(1)
 
     vi.setSystemTime(Date.now() + 2000)
-    await tellHeldAddress(payload, 'gone@example.test')
+    await sendHeldAddressNotice(payload, 'gone@example.test')
     expect(sent).toHaveLength(2)
   })
 
@@ -115,8 +116,8 @@ describe('the notice to a closed account', () => {
       }),
     )
 
-    await tellHeldAddress(payload, 'gone@example.test')
-    await tellHeldAddress(payload, 'also-gone@example.test')
+    await sendHeldAddressNotice(payload, 'gone@example.test')
+    await sendHeldAddressNotice(payload, 'also-gone@example.test')
     expect(sent.map((message) => message.email)).toEqual(['gone@example.test'])
     expect(
       await payload.kv.get('profile:closed-notice:member-1'),
@@ -124,7 +125,7 @@ describe('the notice to a closed account', () => {
   })
 
   it("tells a live account's added address that it does not sign in", async () => {
-    await tellHeldAddress(
+    await sendHeldAddressNotice(
       makePayload(
         closed({
           deletedAt: null,
@@ -143,21 +144,21 @@ describe('the notice to a closed account', () => {
   })
 
   it("writes to nobody else: an open account's sign-in address, an unknown address, one past its window, erased or memorialized", async () => {
-    await tellHeldAddress(
+    await sendHeldAddressNotice(
       makePayload(closed({ deletedAt: null })),
       'gone@example.test',
     )
-    await tellHeldAddress(makePayload(undefined), 'gone@example.test')
-    await tellHeldAddress(
+    await sendHeldAddressNotice(makePayload(undefined), 'gone@example.test')
+    await sendHeldAddressNotice(
       makePayload(closed({ erasedAt: closedAt.toISOString() })),
       'gone@example.test',
     )
-    await tellHeldAddress(
+    await sendHeldAddressNotice(
       makePayload(closed({ memorializedAt: closedAt.toISOString() })),
       'gone@example.test',
     )
     vi.setSystemTime(new Date(closedAt.getTime() + 31 * DAY_MS))
-    await tellHeldAddress(makePayload(closed()), 'gone@example.test')
+    await sendHeldAddressNotice(makePayload(closed()), 'gone@example.test')
 
     expect(sent).toEqual([])
   })
@@ -170,7 +171,7 @@ describe('the doors a closed account is told at', () => {
 
   const knock = (payload: BasePayload, path: string) =>
     (
-      refuseMagicLinkForUnknownAddress(() => payload) as unknown as (
+      assertTermsAccepted(() => payload) as unknown as (
         ctx: unknown,
       ) => Promise<{ response?: unknown }>
     )({

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { eventPlace } from '../src/lib/event-place'
-import { eventJsonLd } from '../src/lib/json-ld'
+import { getEventVenue } from '../src/lib/get-event-venue'
+import { buildEventJsonLd } from '../src/lib/json-ld'
 
-/** A place as the location plugin's `placeJsonLd` makes one. */
+/** A place as the location plugin's `buildPlaceJsonLd` makes one. */
 const place = {
   '@context': 'https://schema.org',
   '@type': 'Place',
@@ -11,9 +11,9 @@ const place = {
   name: 'Community Center',
 }
 
-describe('eventJsonLd', () => {
+describe('buildEventJsonLd', () => {
   it('holds the event at its place, scheduled, in person', () => {
-    const data = eventJsonLd({
+    const data = buildEventJsonLd({
       endDate: '2026-05-02T18:00:00.000Z',
       place,
       name: 'Spring fair',
@@ -38,7 +38,7 @@ describe('eventJsonLd', () => {
 
   it('says a called-off event is cancelled', () => {
     expect(
-      eventJsonLd({
+      buildEventJsonLd({
         cancelled: true,
         place,
         name: 'Spring fair',
@@ -50,8 +50,10 @@ describe('eventJsonLd', () => {
 
   it('gives nothing for an event with no place or no date', () => {
     const url = 'https://example.org/en/events/x'
-    expect(eventJsonLd({ name: 'X', startDate: '2026-05-01', url })).toBeNull()
-    expect(eventJsonLd({ name: 'X', place, url })).toBeNull()
+    expect(
+      buildEventJsonLd({ name: 'X', startDate: '2026-05-01', url }),
+    ).toBeNull()
+    expect(buildEventJsonLd({ name: 'X', place, url })).toBeNull()
   })
 })
 
@@ -59,22 +61,22 @@ describe('an event held away from its location', () => {
   const center = { name: 'Community Center' }
 
   it('is held at its venue and organized by its location', () => {
-    expect(eventPlace({ location: center, venue: 'Side Hall' })).toEqual({
+    expect(getEventVenue({ location: center, venue: 'Side Hall' })).toEqual({
       heldAt: 'Side Hall',
       organizer: center,
     })
   })
 
   it('is held at its location, or its venue, where it names one of them', () => {
-    expect(eventPlace({ location: center, venue: ' ' })).toEqual({
+    expect(getEventVenue({ location: center, venue: ' ' })).toEqual({
       heldAt: 'Community Center',
       organizer: null,
     })
-    expect(eventPlace({ location: 7, venue: 'Side Hall' })).toEqual({
+    expect(getEventVenue({ location: 7, venue: 'Side Hall' })).toEqual({
       heldAt: 'Side Hall',
       organizer: null,
     })
-    expect(eventPlace({})).toEqual({ heldAt: undefined, organizer: null })
+    expect(getEventVenue({})).toEqual({ heldAt: undefined, organizer: null })
   })
 
   it('names the location as the organizer in its structured data', () => {
@@ -84,7 +86,7 @@ describe('an event held away from its location', () => {
       url: 'https://example.org/en/locations/community-center',
     }
     expect(
-      eventJsonLd({
+      buildEventJsonLd({
         name: 'Spring fair',
         organizer,
         place: { '@type': 'Place', name: 'Side Hall' },

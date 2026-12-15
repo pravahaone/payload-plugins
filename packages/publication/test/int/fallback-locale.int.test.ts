@@ -15,12 +15,12 @@ import {
 
 import { publicationPlugin } from '../../src'
 import {
-  readEntries,
-  readEntry,
-  readPublication,
-  readPublications,
-  readSeries,
-  readSeriesParts,
+  getEntries,
+  getEntry,
+  getPublication,
+  getPublications,
+  getSeries,
+  getSeriesParts,
 } from '../../src/server'
 
 /**
@@ -193,35 +193,35 @@ beforeAll(async () => {
 
 describe('a language that falls back to another', () => {
   it('reads the publications in the language they fall back to', async () => {
+    expect((await getPublication(reader('es'), `annual-${stamp}`))?.title).toBe(
+      `Informe anual ${stamp}`,
+    )
     expect(
-      (await readPublication(reader('es'), `annual-${stamp}`))?.title,
-    ).toBe(`Informe anual ${stamp}`)
-    expect(
-      (await readPublication(reader(MEXICAN), `annual-${stamp}`))?.title,
+      (await getPublication(reader(MEXICAN), `annual-${stamp}`))?.title,
     ).toBe(`Informe anual ${stamp}`)
 
-    const { docs } = await readPublications(reader(MEXICAN), { limit: 100 })
+    const { docs } = await getPublications(reader(MEXICAN), { limit: 100 })
     expect(
       docs.filter(({ id }) => id === publication.id).map(({ title }) => title),
     ).toEqual([`Informe anual ${stamp}`])
   })
 
   it('reads the entries in the language they fall back to', async () => {
-    const tree = await readEntries(reader(MEXICAN), publication.id)
+    const tree = await getEntries(reader(MEXICAN), publication.id)
     expect(tree.map(({ entry }) => entry.title)).toEqual([
       `Bienvenida ${stamp}`,
     ])
     const entryPath = tree[0]!.entry.path!
     expect(
-      (await readEntry(reader(MEXICAN), publication.id, entryPath))?.title,
+      (await getEntry(reader(MEXICAN), publication.id, entryPath))?.title,
     ).toBe(`Bienvenida ${stamp}`)
   })
 
   it('reads a series and its parts in the language they fall back to', async () => {
-    expect((await readSeries(reader(MEXICAN), `letters-${stamp}`))?.title).toBe(
+    expect((await getSeries(reader(MEXICAN), `letters-${stamp}`))?.title).toBe(
       `Cartas ${stamp}`,
     )
-    const parts = await readSeriesParts(reader(MEXICAN), series.id)
+    const parts = await getSeriesParts(reader(MEXICAN), series.id)
     expect(parts.map((part) => [part.title, part.publication.title])).toEqual([
       [`Bienvenida ${stamp}`, `Informe anual ${stamp}`],
     ])

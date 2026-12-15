@@ -16,8 +16,8 @@ export {
   useSignInMethods,
   type EmailChange,
 } from './queries'
-export { setNames } from './sign-in'
+export { setNames } from './set-names'
 export { useSignInAgain } from './sign-in-again'
-export { useCurrentUser } from './current-user'
+export { useCurrentUser } from './fetch-current-user'
 export { useEnrollmentEligibility } from './enrollment-eligibility'
 export { signOut, useSession } from '../../auth/client'

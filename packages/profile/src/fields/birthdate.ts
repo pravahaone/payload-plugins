@@ -2,8 +2,8 @@ import type { Field } from 'payload'
 
 import { encryptedField } from '@pravahaone/payload-fields/encrypted'
 
-import { manageCredentialsFieldLevel, readUsersFieldLevel } from '../access'
-import { profileOptions } from '../options'
+import { canManageCredentialsField, canReadUsersField } from '../access'
+import { getProfileOptions } from '../options'
 import { tr } from '../translations/labels'
 
 /**
@@ -27,7 +27,7 @@ export const birthdateFields = (): Field[] => [
         description: tr('profile:birthdateDescription'),
       },
     },
-    { keys: (payload) => profileOptions(payload).crypto.encryptionKeys },
+    { keys: (payload) => getProfileOptions(payload).crypto.encryptionKeys },
   ),
   {
     // That a restriction was applied, an act and the one queryable thing
@@ -35,9 +35,9 @@ export const birthdateFields = (): Field[] => [
     name: 'minorRestrictedAt',
     type: 'date',
     access: {
-      read: readUsersFieldLevel,
-      create: manageCredentialsFieldLevel,
-      update: manageCredentialsFieldLevel,
+      read: canReadUsersField,
+      create: canManageCredentialsField,
+      update: canManageCredentialsField,
     },
     admin: {
       date: { pickerAppearance: 'dayAndTime' },

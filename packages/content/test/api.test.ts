@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { exitPreview, pageSuggestions, submitForm } from '../src/api'
+import { exitPreview, fetchPageSuggestions, submitForm } from '../src/api'
 import { groupHits } from '../src/lib/search'
 
 /**
@@ -70,14 +70,14 @@ describe('exitPreview', () => {
   })
 })
 
-describe('pageSuggestions', () => {
+describe('fetchPageSuggestions', () => {
   it('sends the few words it looks up, never the message as written', async () => {
     const fetch = vi.fn(
       async (_url: string, _init?: RequestInit) =>
         ({ json: async () => ({ pages: [] }), ok: true }) as Response,
     )
     vi.stubGlobal('fetch', fetch)
-    await pageSuggestions({
+    await fetchPageSuggestions({
       locale: 'en',
       text: 'My son was diagnosed last spring and we need help with rent and food',
     })

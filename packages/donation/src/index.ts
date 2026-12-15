@@ -1,6 +1,6 @@
 export { DONATION_PATHS, donationPlugin } from './plugin'
 export {
-  donationOptions,
+  getDonationOptions,
   type Permission,
   type DonationAccess,
   type DonationIssuer,
@@ -16,5 +16,5 @@ export {
   type WayToDonateKind,
   type WayToDonateRow,
 } from './lib/ways-to-donate'
-export { DONATION_SEGMENT, donationPath } from './lib/routes'
+export { DONATION_SEGMENT, buildDonationPath } from './lib/routes'
 export type * from './types'

@@ -1,5 +1,5 @@
 import {
-  withAppMessages,
+  mergeAppMessages,
   type AppMessages,
 } from '@pravahaone/payload-messaging/server'
 
@@ -32,17 +32,20 @@ const isComplete = (shape: object, words: unknown): boolean =>
  * language with no receipt, or one missing a message, gives way to English
  * as a whole, never message by message.
  */
-export const donationReceiptMessages = (
+export const getDonationReceiptMessages = (
   locale: string,
   app?: AppMessages,
 ): { locale: string; words: DonationReceiptMessages } => {
-  const ownOf = (language: string): object | undefined =>
+  const getOwnMessages = (language: string): object | undefined =>
     (app?.email?.[language]?.donation as { receipt?: object } | undefined)
       ?.receipt
-  const own = ownOf(locale)
-  const words = SHIPPED[locale] ? withAppMessages(SHIPPED, locale, own) : own
+  const own = getOwnMessages(locale)
+  const words = SHIPPED[locale] ? mergeAppMessages(SHIPPED, locale, own) : own
   if (isComplete(en, words)) {
     return { locale, words: words as DonationReceiptMessages }
   }
-  return { locale: 'en', words: withAppMessages(SHIPPED, 'en', ownOf('en')) }
+  return {
+    locale: 'en',
+    words: mergeAppMessages(SHIPPED, 'en', getOwnMessages('en')),
+  }
 }

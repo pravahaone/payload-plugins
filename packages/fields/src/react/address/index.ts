@@ -5,12 +5,12 @@
  * @packageDocumentation
  */
 export {
-  subdivisionKey,
-  subdivisionLabel,
-  subdivisionPostalName,
+  getSubdivisionKey,
+  getSubdivisionLabel,
+  getSubdivisionPostalName,
   useAddressFormat,
   useAddressFormatsLoaded,
-} from './format'
+} from './address-format'
 export { loadGoogleMapsScript } from './load-google-maps-script'
 export {
   validateAddress,
@@ -18,4 +18,4 @@ export {
   type AddressInput,
   type GoogleAddressOptions,
   type AddressValidationResult,
-} from './validate'
+} from './validate-address'

@@ -6,49 +6,40 @@ import {
   type PayloadRequest,
 } from 'payload'
 
-import { smsConfigured } from '@pravahaone/payload-messaging/server'
+import { isSmsConfigured } from '@pravahaone/payload-messaging/server'
 import {
   getTransactionKv,
   lockRow,
   readJsonBody,
-  refuse,
+  createRefusalError,
   requireUser,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
 import {
-  findPhoneOwner,
+  getPhoneOwner,
   listPhoneRows,
   normalizePhoneNumber,
-  textsReach,
+  canTextNumber,
   updatePhoneRows,
 } from '../../account/phones'
-import { withData } from '../../account/refusals'
-import { authOf } from '../../auth/instance'
+import { attachRefusalData } from '../../account/refusals'
+import { getAuth } from '../../auth/instance'
 
 /**
- * `POST /api/users/request-phone-verification` `{ number }` - sends a
- * one-time code to one of the caller's own, not-yet-verified numbers.
+ * The `POST /api/users/request-phone-verification` endpoint, which texts a
+ * one-time code to one of the caller's own numbers not yet verified,
+ * `{ number }`.
  *
- * This is the only way a code gets sent. Better Auth's own
- * `/phone-number/send-otp` is unauthenticated and sends to any number in the
- * body (an SMS-bombing and cost vector), so it is in `disabledPaths` and this
- * endpoint calls the plugin's primitive server-side
- * (`auth.api.sendPhoneNumberOTP`, which the router's disabled-path check does
- * not see). The library provides OTP generation, storage in the
- * `verification` table keyed on the number, expiry and the per-code attempt
- * cap. This endpoint owns who may ask (a signed-in member), for what (a row
- * already on their own profile; the account page's dialog adds the number
- * first), how often (the cooldown and the daily cap), and the claim
- * precheck.
- *
- * Session-bound, self-service, the same shape as `promoteEmailEndpoint`.
- *
- * The limits live here because the plugin's rate limit keys on
- * `/phone-number/*` HTTP paths, which are disabled, and `auth.api` calls
- * bypass the limiter entirely. They count per account in `payload.kv`, as
- * `requestAddEmailEndpoint`'s does, never per number: a member changes the
- * number with their own write, and every text costs the site.
+ * It is the only way a code is sent. Better Auth's own
+ * `/phone-number/send-otp` needs no session and texts any number it is
+ * given, so it is in `disabledPaths`, and this endpoint calls
+ * `auth.api.sendPhoneNumberOTP` on the server; Better Auth keeps the code,
+ * its expiry and its attempt limit. This endpoint decides who may ask (a
+ * signed-in member), for which number (a row already on their profile) and
+ * how often: a cooldown and a daily limit per account, in `payload.kv`, since
+ * Better Auth's rate limit never sees an `auth.api` call, and never per
+ * number, which a member changes with their own write.
  *
  * Answers `{ ok: true }` and sets the row's `verificationRequestedAt`
  * whether a code is texted or, for a number another profile has verified,
@@ -67,13 +58,13 @@ const DAY_MS = 24 * 60 * 60 * 1000
 type PhoneOtpSends = { at: number; count: number; since: number }
 
 /**
- * Takes one of the account's daily texts, read and written under a lock on
- * its row, on the transaction's own connection (`getTransactionKv`), so parallel
- * requests are counted one after another: the reason it
- * may not (a code a minute ago, when `cooldown` is asked, or the day's cap),
- * or undefined once it is counted. This route counts alike whether or not a
- * text leaves, so the limits say nothing about who holds the number; a
- * second-step code gives back a text the provider refused (`giveTextBack`).
+ * Takes one of the account's daily texts, read and written under a lock on its
+ * row, on the transaction's own connection (`getTransactionKv`), so parallel
+ * requests are counted one after another: the reason it may not (a code a
+ * minute ago, when `cooldown` is asked, or the day's cap), or undefined once it
+ * is counted. This route counts alike whether or not a text leaves, so the
+ * limits say nothing about who holds the number; a second-step code gives back
+ * a text the provider refused (`restoreTextCount`).
  */
 const takeText = (
   req: PayloadRequest,
@@ -118,7 +109,7 @@ export const countTextToday = async (
  * an outage does not spend the day's texts. Only the count goes down, under
  * the same lock, so a text counted meanwhile stays counted.
  */
-export const giveTextBack = async (
+export const restoreTextCount = async (
   payload: BasePayload,
   userId: number | string,
 ): Promise<void> => {
@@ -148,7 +139,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
         : undefined
 
     if (!number) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.invalidPhone',
         'That is not a valid phone number.',
@@ -157,8 +148,8 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
 
     // Only to the countries the app texts: a premium number abroad costs
     // the app whatever its carrier charges.
-    if (!textsReach(number, payload)) {
-      throw refuse(
+    if (!canTextNumber(number, payload)) {
+      throw createRefusalError(
         400,
         'profile.refusals.phoneCountryNotTexted',
         'This site does not send text messages to numbers in that country.',
@@ -169,7 +160,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
     const row = rows.find((candidate) => candidate.number === number)
 
     if (!row) {
-      throw refuse(
+      throw createRefusalError(
         404,
         'profile.refusals.notYourNumber',
         'That number is not on your account.',
@@ -183,8 +174,8 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
     // Asked before the send rather than caught after it: with no SMS plugin
     // `sendSms` throws, and the person is told the channel is not
     // set up instead of that a code is on its way.
-    if (!smsConfigured(payload)) {
-      throw refuse(
+    if (!isSmsConfigured(payload)) {
+      throw createRefusalError(
         503,
         'profile.refusals.textsNotSetUp',
         'Text messages are not set up on this site yet, so phone numbers cannot be verified here.',
@@ -193,8 +184,8 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
 
     const limited = await takeText(req, user.id, true)
     if (limited?.retryAfterMs !== undefined) {
-      throw withData(
-        refuse(
+      throw attachRefusalData(
+        createRefusalError(
           429,
           'profile.refusals.codeSentRecently',
           'A code was sent recently. Wait a minute before asking for another.',
@@ -204,7 +195,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
     }
     // No `retryAfterMs`: the page counts that down as a cooldown.
     if (limited) {
-      throw refuse(
+      throw createRefusalError(
         429,
         'profile.refusals.tooManyCodesToday',
         'Too many codes were sent today. Try again tomorrow.',
@@ -214,7 +205,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
     // A number is unique only once verified, so one another profile has
     // verified gets no code. Its row is marked as a texted one is, so the
     // member's profile reads the same whoever has verified the number.
-    const claim = await findPhoneOwner({ number, payload, req })
+    const claim = await getPhoneOwner({ number, payload, req })
     const heldElsewhere =
       claim !== undefined &&
       String(claim.owner.id) !== String(user.id) &&
@@ -222,7 +213,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
 
     if (!heldElsewhere) {
       try {
-        await authOf(payload).api.sendPhoneNumberOTP({
+        await getAuth(payload).api.sendPhoneNumberOTP({
           body: { phoneNumber: number },
         })
       } catch (error) {
@@ -231,7 +222,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
           'request-phone-verification: sendPhoneNumberOTP failed',
         )
 
-        throw refuse(
+        throw createRefusalError(
           502,
           'profile.refusals.codeNotSent',
           'Could not send a code right now. Try again in a minute.',

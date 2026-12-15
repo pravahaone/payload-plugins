@@ -97,10 +97,8 @@
     "address": {
       "saved": "Dirección guardada",
       "addNew": "Añadir una dirección nueva",
-      "firstName": "Nombre",
-      "lastName": "Apellidos",
-      "company": "Empresa (opcional)",
-      "phone": "Teléfono (opcional)",
+      "recipient": "Destinatario",
+      "organization": "Organización (opcional)",
       "saveToProfile": "Guardar también esta dirección en mi perfil",
       "saving": "Guardando…",
       "profileSaveFailed": "La dirección se guardó para este pedido, pero no se pudo añadir a tu perfil.",

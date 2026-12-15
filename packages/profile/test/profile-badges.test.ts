@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { getEarnedProfileBadges, type ProfileBadgeContext } from '../src/lib'
-import { yearsBetween } from '../src/lib/profile-badges'
+import { countYearsBetween } from '../src/lib/profile-badges'
 import type { User } from '../src/types'
 
 const context = (
@@ -35,7 +35,7 @@ describe('profile badges', () => {
       'long-time-member',
     ])
     expect(
-      yearsBetween(
+      countYearsBetween(
         new Date(Date.UTC(2021, 8, 20)),
         new Date(Date.UTC(2026, 8, 19)),
       ),

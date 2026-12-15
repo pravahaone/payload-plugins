@@ -5,4 +5,4 @@
  * @packageDocumentation
  */
 export { RegistrationActionsPanel } from './registration-actions-panel'
-export { WriteReport } from './write-report'
+export { WriteReportButton } from './write-report-button'

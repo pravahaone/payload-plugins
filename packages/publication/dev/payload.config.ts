@@ -37,7 +37,7 @@ const ROLES: Readonly<Record<string, readonly Permission[]>> = {
 const SUPERUSER = 'superuser'
 
 /** Returns the roles an account holds, from its grants. */
-const rolesOf = (user: unknown): string[] =>
+const getRoles = (user: unknown): string[] =>
   ((user as { grants?: { role?: string }[] } | null)?.grants ?? []).flatMap(
     ({ role }) => (role ? [role] : []),
   )
@@ -45,7 +45,7 @@ const rolesOf = (user: unknown): string[] =>
 const decides =
   (permission?: Permission) =>
   ({ req }: { req: Pick<PayloadRequest, 'user'> }): boolean =>
-    rolesOf(req.user).some(
+    getRoles(req.user).some(
       (role) =>
         role === SUPERUSER ||
         (permission !== undefined && ROLES[role]?.includes(permission)),

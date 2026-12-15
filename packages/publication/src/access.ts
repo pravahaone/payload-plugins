@@ -2,37 +2,41 @@ import type { Access, Field, FieldAccess, PayloadRequest, Where } from 'payload'
 
 import {
   isPublished,
-  permissionChecks,
-  publishedWhere,
+  createPermissionChecks,
+  buildPublishedWhere,
 } from '@pravahaone/shared/payload'
 
-import { publicationOptions, type PublicationAccess } from './options'
+import { getPublicationOptions, type PublicationAccess } from './options'
 import { PUBLICATIONS_SLUG } from './slugs'
 import { tr } from './translations/labels'
 
-/** One of the permissions a site gives for the module. */
+/** One of the plugin's permissions. */
 type PermissionName = keyof PublicationAccess
 
-const checks = permissionChecks<PermissionName>(
+const checks = createPermissionChecks<PermissionName>(
   'publication',
-  (payload) => publicationOptions(payload).access,
+  (payload) => getPublicationOptions(payload).access,
 )
 
-/** Whether the request's person holds any of the permissions, and access by them. */
+/** Returns an `Access` true for whoever holds any of the named permissions. */
 export const { can } = checks
 const { hasAnyPermission } = checks
 
-/** Anyone, signed in or not. */
+/** Grants access to anyone, signed in or not. */
 export const anyone: Access = () => true
 
 /**
- * Who may read a publication: everyone, anyone signed in (`member`), or
- * whoever the site says reads restricted ones (`restricted`).
+ * The values of a publication's `access` field: `'public'` for everyone,
+ * `'member'` for anyone signed in, and `'restricted'` for whoever has the
+ * `readRestrictedPublications` permission.
  */
 export const ACCESS_VALUES = ['public', 'member', 'restricted'] as const
 
-/** The wall's values the request's reader passes besides `public`; the search index reads its rows by them too. */
-export const accessValuesOf = (
+/**
+ * Returns the `access` values besides `'public'` a signed-in person may
+ * read: `'member'`, and `'restricted'` with `readRestrictedPublications`.
+ */
+export const getPassedAccessValues = (
   req: Pick<PayloadRequest, 'payload' | 'user'>,
 ): string[] =>
   req.user
@@ -44,54 +48,67 @@ export const accessValuesOf = (
       ]
     : []
 
-/** Who keeps publications, and who keeps their files. */
-export const canPublications = can('managePublications')
-/** The same, for a field: who edits a publication, which visitors are not shown. */
-export const canPublicationsFieldLevel: FieldAccess = ({ req }) =>
+/** Grants access to whoever has `managePublications`. */
+export const canManagePublications = can('managePublications')
+/** Grants field access to whoever has `managePublications`. */
+export const canManagePublicationsField: FieldAccess = ({ req }) =>
   hasAnyPermission(req, 'managePublications')
-export const canFiles = can('managePublicationFiles', 'managePublications')
+/**
+ * Grants access to whoever has `managePublicationFiles` or
+ * `managePublications`.
+ */
+export const canManagePublicationFiles = can(
+  'managePublicationFiles',
+  'managePublications',
+)
 
-const wallOf = (req: Pick<PayloadRequest, 'payload' | 'user'>): Where => ({
+const buildAccessWhere = (
+  req: Pick<PayloadRequest, 'payload' | 'user'>,
+): Where => ({
   access: {
-    in: ['public', ...accessValuesOf(req)],
+    in: ['public', ...getPassedAccessValues(req)],
   },
 })
 
 /**
- * The wall as a query, for publications and their entries: whoever keeps
- * publications reads everything, drafts included; anyone else, what is
- * published behind a value they pass.
+ * Grants read access to publications and entries: everything, drafts
+ * included, to whoever has `managePublications`; to anyone else, what is
+ * published with an `access` value they may read.
  */
-export const readByAccess: Access = ({ req, slug }) => {
+export const canReadPublications: Access = ({ req, slug }) => {
   if (hasAnyPermission(req, 'managePublications')) return true
   return {
-    and: [publishedWhere(req.payload, slug, req.locale), wallOf(req)],
+    and: [
+      buildPublishedWhere(req.payload, slug, req.locale),
+      buildAccessWhere(req),
+    ],
   }
 }
 
 /**
- * The same wall for the files, which keep no drafts: whoever keeps
- * publications or files reads every one.
+ * Grants read access to files, which have no drafts: every file to whoever
+ * has `managePublications` or `managePublicationFiles`; to anyone else, a
+ * file with an `access` value they may read.
  */
-export const readByAccessNoDrafts: Access = ({ req }) => {
+export const canReadPublicationFiles: Access = ({ req }) => {
   if (hasAnyPermission(req, 'managePublications', 'managePublicationFiles'))
     return true
-  return wallOf(req)
+  return buildAccessWhere(req)
 }
 
-/** What the site serves of a publication: its wall while published, else none, and its slug. */
-export type LiveWall = { access: null | string; slug: null | string }
+/** A publication's slug, and its `access` value while it is published. */
+export type PublishedAccess = { access: null | string; slug: null | string }
 
 /**
- * The wall a publication puts on its entries and files: its own while it is
- * published, and none while it is not, which no reader passes. Read from
- * the publication's stored row, which a draft saved over a published
- * publication leaves as it was.
+ * Returns a publication's slug and the `access` value its entries and files
+ * copy: its own while it is published, else null, which no reader passes.
+ * Read from the publication's stored row, which a draft saved over a
+ * published publication leaves as it was.
  */
-export const liveWallOf = async (
+export const getPublishedPublicationAccess = async (
   req: PayloadRequest,
   id: number | string,
-): Promise<LiveWall> => {
+): Promise<PublishedAccess> => {
   const stored = (await req.payload.db.findOne({
     collection: PUBLICATIONS_SLUG,
     locale: 'all',

@@ -1,21 +1,24 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { siteZoneOf } from '@pravahaone/shared'
+import { getSiteTimezone } from '@pravahaone/shared'
 
 import { LOCATIONS_SLUG } from '../slugs'
 import type { Event } from '../types'
 
 /**
- * The zone a place's times are written in: its own, else, for a location
- * given as a bare id or none, the site's (`siteZoneOf`), never the zone
- * of whatever renders them.
+ * Returns the time zone a location's times are written in: its own, else, for a
+ * location given as a bare id or none, the app's (`getSiteTimezone`), never the
+ * zone of whatever renders them.
  */
-export const placeZone = (payload: Payload, location: unknown): string => {
+export const getLocationTimezone = (
+  payload: Payload,
+  location: unknown,
+): string => {
   const own =
-    location && typeof location === 'object' && 'timeZone' in location
-      ? location.timeZone
+    location && typeof location === 'object' && 'timezone' in location
+      ? location.timezone
       : undefined
-  return typeof own === 'string' && own ? own : siteZoneOf(payload)
+  return typeof own === 'string' && own ? own : getSiteTimezone(payload)
 }
 
 /**
@@ -23,7 +26,7 @@ export const placeZone = (payload: Payload, location: unknown): string => {
  * when the event holds only the id, else the app's
  * `admin.timezones.defaultTimezone`.
  */
-export const eventTimeZone = async (
+export const getEventTimezone = async (
   payload: Payload,
   event: null | number | string | undefined | Pick<Event, 'location'>,
   req?: PayloadRequest,
@@ -31,7 +34,7 @@ export const eventTimeZone = async (
   const location =
     event && typeof event === 'object' ? event.location : undefined
   if (!location || typeof location === 'object') {
-    return placeZone(payload, location)
+    return getLocationTimezone(payload, location)
   }
   const read = await payload
     .findByID({
@@ -40,8 +43,8 @@ export const eventTimeZone = async (
       id: location,
       overrideAccess: true,
       req,
-      select: { timeZone: true },
+      select: { timezone: true },
     })
     .catch(() => null)
-  return placeZone(payload, read)
+  return getLocationTimezone(payload, read)
 }

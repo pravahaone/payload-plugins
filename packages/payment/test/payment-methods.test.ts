@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  bareEntries,
+  normalizePaymentEntries,
   COUNTER_PAYMENT_METHODS,
-  instructionsToShow,
+  filterPaymentInstructions,
   isCounterPaymentMethod,
   isPaymentMethod,
   PAYMENT_METHOD_OPTIONS,
   PAYMENT_METHODS,
-  paymentReferenceRequired,
+  isPaymentReferenceRequired,
   sumPaymentEntries,
   type PaymentEntry,
   type PaymentInstruction,
@@ -45,10 +45,10 @@ describe('the payment-method list', () => {
   })
 
   it('asks a check for its number and nothing else for a reference', () => {
-    expect(paymentReferenceRequired('check')).toBe(true)
+    expect(isPaymentReferenceRequired('check')).toBe(true)
     expect(
       PAYMENT_METHODS.filter((method) =>
-        paymentReferenceRequired(method.value),
+        isPaymentReferenceRequired(method.value),
       ).map((method) => method.value),
     ).toEqual(['check'])
   })
@@ -65,7 +65,7 @@ describe('a ledger’s entries', () => {
 
   it('go back as ids, so one more can be written beside them', () => {
     expect(
-      bareEntries([
+      normalizePaymentEntries([
         entry({ enteredBy: { id: 7 }, id: 'a' }),
         entry({ enteredBy: 9, id: 'b' }),
         entry({ id: 'c', source: 'processor' }),
@@ -91,9 +91,9 @@ describe('the payment instructions a booking shows', () => {
   ]
 
   it('are the declared method’s alone, or every row when none was declared or taken', () => {
-    expect(instructionsToShow(all, 'check')).toEqual([all[1]])
-    expect(instructionsToShow(all, null)).toEqual([...all])
-    expect(instructionsToShow(all, 'paypal')).toEqual([...all])
-    expect(instructionsToShow([], 'zelle')).toEqual([])
+    expect(filterPaymentInstructions(all, 'check')).toEqual([all[1]])
+    expect(filterPaymentInstructions(all, null)).toEqual([...all])
+    expect(filterPaymentInstructions(all, 'paypal')).toEqual([...all])
+    expect(filterPaymentInstructions([], 'zelle')).toEqual([])
   })
 })

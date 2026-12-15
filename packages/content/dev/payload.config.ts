@@ -57,7 +57,7 @@ const VOLUNTEERS = { key: 'devsite.volunteers', label: 'Volunteers' }
 const VOLUNTEER = 'devsite:volunteer'
 
 /** Returns the roles a user holds, from its grants. */
-const rolesOf = (user: unknown): string[] =>
+const getRoles = (user: unknown): string[] =>
   ((user as { grants?: { role?: string }[] } | null)?.grants ?? []).flatMap(
     ({ role }) => (role ? [role] : []),
   )
@@ -65,7 +65,7 @@ const rolesOf = (user: unknown): string[] =>
 const decides =
   (permission: Permission) =>
   ({ req }: { req: Pick<PayloadRequest, 'user'> }): boolean =>
-    rolesOf(req.user).some(
+    getRoles(req.user).some(
       (role) => role === SUPERUSER || ROLES[role]?.includes(permission),
     )
 
@@ -183,7 +183,7 @@ export default buildConfig({
         ) as ContentAccess),
         audiences: () => [VOLUNTEERS],
         inAudience: ({ audience, req }) =>
-          audience === VOLUNTEERS.key && rolesOf(req.user).includes(VOLUNTEER),
+          audience === VOLUNTEERS.key && getRoles(req.user).includes(VOLUNTEER),
       },
       albums: { staticDir: path.resolve(dirname, 'album-photos') },
       // Both kinds of name, so the types carry both fields.

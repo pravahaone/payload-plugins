@@ -1,13 +1,12 @@
 /**
- * The `/donation` segment, in one place, as `/store` and
- * `/account` each hold theirs. `DONATION_SEGMENT` alone is what a link or
- * reference field stores: locale-agnostic, prefixed by whatever renders
- * it; `donationPath()` is a full, locale-prefixed path for a `Link`, a
- * redirect URL or the verification QR code's target.
+ * The path segment of the plugin's pages. A link or reference field stores it
+ * without a locale, and whatever renders it adds one; `buildDonationPath`
+ * returns the full path with the locale, for a `Link`, a redirect URL or the
+ * verification QR code.
  */
 export const DONATION_SEGMENT = 'donation'
 
-export const donationPath = (locale: string, subpath?: string): string =>
+export const buildDonationPath = (locale: string, subpath?: string): string =>
   subpath
     ? `/${locale}/${DONATION_SEGMENT}/${subpath}`
     : `/${locale}/${DONATION_SEGMENT}`

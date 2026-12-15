@@ -87,7 +87,7 @@ for any other time of day you store as text.
 `./address` also exports `googleAddressComponents({ apiKey, uspsCass })`,
 Google's search and check as the two components `addressValidation` takes,
 so you can put your own in one place and keep Google's in the other.
-`./address/client` exports `recordAddressVerdict` and `siblingPath` for a
+`./address/client` exports `setAddressVerdict` and `buildSiblingPath` for a
 component of your own.
 
 The [guide](https://pravahaone.github.io/payload-plugins/docs/fields) shows

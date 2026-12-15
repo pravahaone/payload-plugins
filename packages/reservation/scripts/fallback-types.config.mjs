@@ -81,7 +81,7 @@ export interface Location {
   id: number | string
   name: string
   slug?: string | null
-  timeZone?: string | null
+  timezone?: string | null
 }
 
 `,

@@ -7,7 +7,7 @@ import type { ResolvedProfileOptions } from './options'
  * as Payload warns of a missing email adapter: each a problem a member would
  * otherwise meet first.
  */
-export const bootWarningsOf = (options: ResolvedProfileOptions): string[] => [
+export const getBootWarnings = (options: ResolvedProfileOptions): string[] => [
   ...(options.auth.baseUrl
     ? []
     : [

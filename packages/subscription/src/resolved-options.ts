@@ -5,7 +5,7 @@
  *
  * @packageDocumentation
  */
-export { subscriptionOptions } from './options'
+export { getSubscriptionOptions } from './options'
 export { SUBSCRIPTION_PATHS } from './paths'
 export {
   ISSUES_SLUG,

@@ -51,13 +51,13 @@ type Node = SerializedLexicalNode & {
  * be laid out. Text runs join as written; separate elements, such as the
  * cells of a table row, are set a space apart.
  */
-export const textOf = (node: SerializedLexicalNode): string => {
+export const getNodeText = (node: SerializedLexicalNode): string => {
   const { children, text } = node as Node
   if (typeof text === 'string') return text
   let joined = ''
   let previousInline = true
   for (const child of children ?? []) {
-    const part = textOf(child)
+    const part = getNodeText(child)
     if (!part) continue
     const inline =
       typeof (child as Node).text === 'string' || child.type === 'link'

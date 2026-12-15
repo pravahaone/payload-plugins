@@ -2,12 +2,16 @@ import type { I18nClient } from '@payloadcms/translations'
 import type { Payload, PayloadRequest } from 'payload'
 
 import { hasAnyPermission } from '../access'
-import { contentSlugsOf } from '../options'
-import { slugOf } from '../slugs'
+import { getContentSlugMap } from '../options'
+import { getSlug } from '../slugs'
 import type { ContentTranslationKeys } from '../translations'
 import { checkLegalDocuments } from './check'
-import { staleFindings, unfinishedFindings, type LegalT } from './findings'
-import { labeledChecks } from './labels'
+import {
+  formatStaleFindings,
+  formatUnfinishedFindings,
+  type LegalT,
+} from './findings'
+import { labelChecks } from './labels'
 
 /**
  * One thing a dashboard asks of whoever may act on it: `required` stands
@@ -48,8 +52,8 @@ export const legalNudges: {
   for: (asker) => hasAnyPermission(asker, 'updateLegalDocuments'),
   nudges: async ({ i18n, payload }) => {
     const t = i18n.t as unknown as LegalT
-    const collection = slugOf(contentSlugsOf(payload), 'legalDocuments')
-    const checks = labeledChecks(
+    const collection = getSlug(getContentSlugMap(payload), 'legalDocuments')
+    const checks = labelChecks(
       payload,
       i18n,
       await checkLegalDocuments(payload),
@@ -60,7 +64,7 @@ export const legalNudges: {
     const attention = checks
       .filter((check) => check.published)
       .flatMap((check): AdminNudge[] => {
-        const details = staleFindings(t, check)
+        const details = formatStaleFindings(t, check)
         return details.length > 0
           ? [
               {
@@ -76,7 +80,10 @@ export const legalNudges: {
     const toFinish = (check: (typeof checks)[number]) =>
       check.published
         ? []
-        : [...unfinishedFindings(t, check), ...staleFindings(t, check)]
+        : [
+            ...formatUnfinishedFindings(t, check),
+            ...formatStaleFindings(t, check),
+          ]
     const required = REQUIRED.map(([type, title]): AdminNudge => {
       const check = checks.find((candidate) => candidate.type === type)
       return {

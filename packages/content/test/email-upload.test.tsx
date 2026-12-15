@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  emailTheme,
+  resolveEmailTheme,
   renderEmail,
   RichText,
 } from '@pravahaone/payload-messaging/email'
@@ -9,7 +9,7 @@ import {
 import { contentEmailBlocks } from '../src/email/blocks'
 
 const site = { locale: 'en', name: 'Site', url: 'https://example.com' }
-const theme = emailTheme()
+const theme = resolveEmailTheme()
 
 const image = {
   alt: 'The hall',

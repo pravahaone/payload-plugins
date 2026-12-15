@@ -2,13 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { getPayload, type Payload } from 'payload'
 
-import { siteZoneOf } from '@pravahaone/shared'
+import { getSiteTimezone } from '@pravahaone/shared'
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
 import config from '../../dev/payload.config'
-import { latestSlot } from '../../src/digests/schedule'
-import { subscriptionOptions } from '../../src/options'
-import { subscribableTags } from '../../src/subscribers/fields'
+import { getLatestDigestSlot } from '../../src/digests/digest-schedule'
+import { getSubscriptionOptions } from '../../src/options'
+import { getSubscribableTags } from '../../src/subscribers/consent-fields'
 
 /**
  * Reads that must see every row see every row: more rows than one read of
@@ -116,11 +116,11 @@ const postBeforeSlot = async (tags: string[], number: number) => {
     } as never,
     overrideAccess: true,
   })) as { id: string }
-  const slot = latestSlot(
+  const slot = getLatestDigestSlot(
     'daily',
     new Date(),
-    subscriptionOptions(payload).digest,
-    siteZoneOf(payload),
+    getSubscriptionOptions(payload).digest,
+    getSiteTimezone(payload),
   )
   await payload.update({
     collection: 'posts',
@@ -146,7 +146,7 @@ const collectDigests = async () => {
 }
 
 /** The digests made for `tag`. */
-const digestsOf = async (tag: string) =>
+const getDigests = async (tag: string) =>
   (
     await payload.find({
       collection: 'issues',
@@ -162,7 +162,7 @@ describe('more rows than one read used to hold', () => {
   it('lists every subscribable tag, past 100', async () => {
     const made = await makeTags(101, 'listed', 'immediate')
     const listed = new Set(
-      (await subscribableTags({ payload })).map((tag) => String(tag.id)),
+      (await getSubscribableTags({ payload })).map((tag) => String(tag.id)),
     )
     expect(made.filter((id) => !listed.has(id))).toEqual([])
   })
@@ -175,7 +175,7 @@ describe('more rows than one read used to hold', () => {
 
     await collectDigests()
 
-    expect(await digestsOf(first!)).toHaveLength(1)
+    expect(await getDigests(first!)).toHaveLength(1)
   }, 300_000)
 
   it('collects every document a digest tag published, past 200', async () => {
@@ -187,7 +187,7 @@ describe('more rows than one read used to hold', () => {
 
     await collectDigests()
 
-    const [digest] = await digestsOf(tag!)
+    const [digest] = await getDigests(tag!)
     const items = new Set(digest?.items?.map((item) => String(item.value)))
     expect(posts.filter((id) => !items.has(id))).toEqual([])
   }, 300_000)

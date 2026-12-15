@@ -1,33 +1,8 @@
-/**
- * Translates a Lexical document tree: its text, sentence by sentence, and
- * any embedded block (a node of type `block`) through the caller's
- * per-block schema: a block field that is itself rich text recurses as a
- * nested document, a group or array through the same generic walk
- * `resolve.ts` uses for ordinary fields.
- *
- * The text of one element (a paragraph, a heading, a list item) is
- * translated as runs: the text nodes that follow one another, a link's
- * among them, until something that is not text (a line break, an inline
- * block, inline code, which is left as it is) ends the run. A run of several pieces is sent as one text with a
- * marker before each piece, so the provider translates the sentence, not
- * its fragments, and each piece takes back the words its marker came back
- * with; a translation that lost or doubled a marker is dropped and the
- * pieces are translated one by one, as a run of one always is. The pieces
- * stay where they stand in the tree, whatever order the markers came back
- * in, and each keeps its own leading and trailing spaces, which is what
- * keeps a bold word apart from its neighbors.
- *
- * Whole-document and one-way, source to a fresh translated tree: it is
- * called only when the target locale's field is empty, or on a refresh
- * that replaces it, so there is nothing to merge with. Rich text is
- * translated at field granularity because that is how Payload stores it:
- * one document per locale.
- */
-import { runMarker, splitRun } from './markers'
+import { buildRunMarker, splitRun } from './markers'
 import type { FieldSchema } from './schema'
 
-// Loose shape - Lexical's actual node union is large and vendor-owned;
-// we only care about the handful of properties every node type carries.
+// Lexical's node union is large; these are the properties every node type
+// carries.
 type LexicalNode = {
   type?: string
   text?: string
@@ -43,7 +18,10 @@ type Translate = (text: string) => Promise<string>
 // blockType -> that embedded block's own top-level translatable fields.
 type BlocksSchema = Record<string, Record<string, FieldSchema>>
 
-/** Nodes that carry nothing on their own: the empty paragraph a new field holds, and the breaks inside text. */
+/**
+ * Nodes that hold nothing on their own: the empty paragraph a new field
+ * holds, and the breaks inside text.
+ */
 const BARE = new Set(['linebreak', 'paragraph', 'root', 'tab', 'text'])
 
 function hasContent(node: LexicalNode | undefined): boolean {
@@ -54,19 +32,19 @@ function hasContent(node: LexicalNode | undefined): boolean {
 }
 
 /**
- * Whether a Lexical document holds anything: text, or any node other than
- * an empty paragraph, such as an image, an embed or a block. Used both to
+ * Returns whether a Lexical document holds anything: text, or any node
+ * other than an empty paragraph, such as an image or a block. Used both to
  * decide a source field is worth translating, and that a target-locale
  * field is empty (Payload's empty value is one blank paragraph), so a
  * translation a person built from blocks is never written over.
  */
-export function lexicalHasContent(doc: unknown): boolean {
+export function hasLexicalContent(doc: unknown): boolean {
   if (!doc || typeof doc !== 'object') return false
   return hasContent((doc as LexicalDoc).root)
 }
 
 /**
- * A value translated whole, with no existing value to merge against: the
+ * Translates a value whole, with no existing value to merge with: the
  * fields of a block a fresh rich-text document embeds, or a container
  * stored once per locale that the target locale has none of. Every leaf
  * the schema names is translated outright. `freshRows` drops the row ids
@@ -196,7 +174,9 @@ async function translateRun(
   }
   const joined = run
     .map((node) =>
-      hasWords(node) ? runMarker(pieces.indexOf(node)) + node.text : node.text,
+      hasWords(node)
+        ? buildRunMarker(pieces.indexOf(node)) + node.text
+        : node.text,
     )
     .join('')
   const translated = splitRun(await translate(joined), pieces.length)

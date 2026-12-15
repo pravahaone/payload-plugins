@@ -1,6 +1,6 @@
 import type { Block } from 'payload'
 
-import { slugOf, type ContentSlugs } from '../../slugs'
+import { getSlug, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 
 /**
@@ -8,7 +8,7 @@ import { tr } from '../../translations/labels'
  * annual report or a form to print. The file's name, type and size are
  * read from the upload; the label is what a reader sees.
  */
-export const documentsBlock = (slugs: ContentSlugs): Block => ({
+export const documentsBlock = (slugs: ContentSlugMap): Block => ({
   slug: 'documents',
   interfaceName: 'DocumentsBlock',
   labels: {
@@ -30,7 +30,7 @@ export const documentsBlock = (slugs: ContentSlugs): Block => ({
         {
           name: 'file',
           type: 'upload',
-          relationTo: slugOf(slugs, 'media'),
+          relationTo: getSlug(slugs, 'media'),
           required: true,
         },
         {

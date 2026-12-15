@@ -4,12 +4,12 @@ import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload'
 
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
-import { closedNoticeKey } from '../auth/closed-account-notice'
-import { whichAddressKey } from '../auth/which-address'
-import { profileOptions } from '../options'
+import { buildClosedNoticeKey } from '../auth/closed-account-notice'
+import { buildWhichAddressKey } from '../auth/which-address'
+import { getProfileOptions } from '../options'
 import type { User } from '../types'
-import { sentRecordFields } from './records-registry'
-import { erasureTombstone } from './tombstones'
+import { getAuthorshipRecordFields } from './records-registry'
+import { buildErasureTombstone } from './tombstones'
 
 /** The emailed-code kinds whose verification identifier names an address. */
 const OTP_KINDS = ['sign-in', 'email-verification', 'forget-password']
@@ -82,7 +82,7 @@ export const eraseAccount = async ({
     if (!user) return null
 
     const alreadyErased = Boolean(user.erasedAt)
-    const tombstone = erasureTombstone(user.id)
+    const tombstone = buildErasureTombstone(user.id)
     // Read before the scrub replaces them, for the rows kept by address.
     const addresses = [
       user.email,
@@ -131,7 +131,7 @@ export const eraseAccount = async ({
           gender: null,
           image: null,
           familyName: null,
-          // `mirrorPrimaryEmail` skips the tombstone, so `emails` stays empty.
+          // `syncPrimaryEmail` skips the tombstone, so `emails` stays empty.
           emails: [],
           addresses: [],
           phones: [],
@@ -156,7 +156,7 @@ export const eraseAccount = async ({
           // The invitations waiting, with the addresses they went to.
           relationshipInvitations: [],
           // Only where the app lists tiers, so the field exists.
-          ...(profileOptions(payload).tiers.length > 0 ? { tiers: [] } : {}),
+          ...(getProfileOptions(payload).tiers.length > 0 ? { tiers: [] } : {}),
           // The evidence the request was honored.
           erasedAt: now,
           ...(user.deletedAt ? {} : { deletedAt: now }),
@@ -252,8 +252,8 @@ export const eraseAccount = async ({
     // The once-a-day limits on emails a signed-out visitor can ask for are
     // kept by account, so an address given up before erasure is covered too.
     await step('clearing mail limits', async () => {
-      await payload.kv.delete(whichAddressKey(id))
-      await payload.kv.delete(closedNoticeKey(id))
+      await payload.kv.delete(buildWhichAddressKey(id))
+      await payload.kv.delete(buildClosedNoticeKey(id))
     })
     await step('clearing a merged address', async () =>
       throwOnBulkErrors(
@@ -287,7 +287,7 @@ export const eraseAccount = async ({
         }),
       ),
     )
-    for (const { collection, field } of sentRecordFields(payload)) {
+    for (const { collection, field } of getAuthorshipRecordFields(payload)) {
       await step(`clearing ${collection}`, async () =>
         throwOnBulkErrors(
           await payload.delete({

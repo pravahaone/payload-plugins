@@ -3,7 +3,10 @@ import type { BasePayload, Payload, PayloadRequest } from 'payload'
 import { createToken, hashToken } from '@pravahaone/shared/payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
-import { emailLocaleFor, preferredLocaleOf } from '../email/context'
+import {
+  resolveEmailLocale,
+  getPreferredLocaleByEmail,
+} from '../email/email-locale'
 
 // A day: the member is waiting for the mail, and a link that closes an
 // account does not stay live in an inbox for long.
@@ -87,8 +90,8 @@ export const sendAccountDeletionConfirmationEmail = async ({
   to: string
   token: string
 }): Promise<void> => {
-  const locale = emailLocaleFor(payload, {
-    preferred: await preferredLocaleOf(payload, to),
+  const locale = resolveEmailLocale(payload, {
+    preferred: await getPreferredLocaleByEmail(payload, to),
   })
   const url = `${payload.config.serverURL}/${locale}/account/delete-account/confirm?token=${encodeURIComponent(token)}`
 

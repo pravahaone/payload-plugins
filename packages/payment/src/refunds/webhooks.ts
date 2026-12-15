@@ -5,19 +5,19 @@ import type { PayloadRequest } from 'payload'
 
 import {
   formatDateTime,
-  formattingLocale,
-  idOf,
-  siteCountryOf,
-  siteZoneOf,
+  getFormattingLocale,
+  getId,
+  getSiteCountry,
+  getSiteTimezone,
 } from '@pravahaone/shared'
 
-import { allocatedByReference, recordRefund } from '../inbox/inbox'
+import { getAllocationsByReference, recordRefund } from '../inbox/inbox'
 import { formatAmount } from '../lib/format-amount'
-import { stripeOf } from '../stripe/client'
-import { paymentMethodOf } from '../stripe/method'
+import { getStripeClient } from '../stripe/client'
+import { getPaymentMethod } from '../stripe/get-payment-method'
 import type { StripeWebhookHandlers } from '../stripe/webhooks'
 import {
-  refundsOf,
+  getRefunds,
   type PaymentDispute,
   type RefundableRecord,
   type RefundRegistration,
@@ -60,7 +60,7 @@ const billedUnder = async (
   const invoice = paid?.invoice
   if (!invoice || typeof invoice === 'string') return invoice ? [invoice] : []
   if (invoice.deleted) return [invoice.id]
-  const subscription = idOf(invoice.parent?.subscription_details?.subscription)
+  const subscription = getId(invoice.parent?.subscription_details?.subscription)
   return invoice.billing_reason === 'subscription_create' && subscription
     ? [invoice.id, subscription]
     : [invoice.id]
@@ -72,13 +72,13 @@ const billedUnder = async (
  * the payment by its own id, or, where nothing else knows it, by the
  * invoice it paid. A record a plugin found is not named twice.
  */
-const recordsOf = async (
+const getPaymentRecords = async (
   paymentId: string,
   req: PayloadRequest,
   stripe: Stripe,
 ): Promise<Found[]> => {
   const found: Found[] = []
-  for (const registration of refundsOf(req.payload)) {
+  for (const registration of getRefunds(req.payload)) {
     for (const record of await registration.find({
       paymentId,
       processor: STRIPE,
@@ -89,7 +89,7 @@ const recordsOf = async (
   }
   const placed = async (references: readonly string[]) =>
     (
-      await allocatedByReference({
+      await getAllocationsByReference({
         payload: req.payload,
         references,
         req,
@@ -119,7 +119,7 @@ const listed = (
     )
     .join('; ')
 
-const reversesOf = (found: readonly Found[]) =>
+const buildReverses = (found: readonly Found[]) =>
   found.map(({ record }) => ({
     amount: record.amount,
     collection: record.collection,
@@ -139,10 +139,16 @@ const done = (
   marked: readonly Found[],
   found: readonly Found[],
   how: string,
-): string =>
-  marked.length === 0
-    ? 'Nothing was changed here: decide what stands.'
-    : `${how}: ${marked.map(({ record }) => record.label).join('; ')}.${marked.length < found.length ? ' Nothing else was changed here: decide what stands of the rest.' : ''}`
+): string => {
+  if (marked.length === 0)
+    return 'Nothing was changed here: decide what stands.'
+  const labels = marked.map(({ record }) => record.label).join('; ')
+  const restNote =
+    marked.length < found.length
+      ? ' Nothing else was changed here: decide what stands of the rest.'
+      : ''
+  return `${how}: ${labels}.${restNote}`
+}
 
 /**
  * Returns what a charge took and how much of it was refunded, read from
@@ -169,12 +175,12 @@ const chargeNow = async (stripe: Stripe, id: string) => {
 }
 
 /**
- * Has each module mark its record by what Stripe holds of the charge now,
- * where what went back of the record is certain: the payment paid for
- * these records and nothing else, and either all of it went back, or none
- * of it did, or it was one record's alone. A part of a payment two records
- * shared is a person's: nothing says whose it was. Answers the records
- * marked, and whether the payment was these records'.
+ * Has each plugin mark its record by what Stripe holds of the charge now,
+ * where what was refunded of the record is certain: the payment paid for
+ * these records and nothing else, and either all of it was refunded, or
+ * none of it, or it was one record's alone. A part of a payment two records
+ * shared is a person's to place: nothing says whose it was. Returns the
+ * records marked, and whether the payment was these records'.
  */
 const settleRefunds = async (
   req: PayloadRequest,
@@ -203,18 +209,14 @@ const settleRefunds = async (
 }
 
 /**
- * `charge.refunded`, sent for a whole refund and for each part of one. A
- * record of a module that marks its own is marked by that module: the
- * whole of an order or a gift, whatever else the payment paid for, and a
- * part of a gift that was paid alone. The whole of a payment whose every
- * record was marked needs no person. Everything else is raised in the
- * inbox, naming what the payment paid for and what was marked: a part, a
- * payment two records shared (a booking and the gift beside it), a
- * booking's, since whether the booking stands is the organization's
- * call. A payment no module recognizes, and no person placed from the
- * inbox, is none of the site's. A
- * record is marked by the charge as Stripe holds it now; the row tells of
- * the refund the event was sent for.
+ * Handles `charge.refunded`, sent for a whole refund and for each part of
+ * one. Each record whose plugin marks its own refunds is marked by that
+ * plugin, by the charge as Stripe holds it now, where what was refunded of
+ * it is certain (`settleRefunds`). A whole refund of a payment whose every
+ * record was marked needs no person; anything else is raised in the inbox,
+ * naming what the payment paid for and what was marked, and the inbox
+ * document tells of the refund the event was sent for. A payment no plugin
+ * recognizes, and no person allocated from the inbox, is not the app's.
  */
 const handleChargeRefunded: StripeWebhookHandlers[string] = async ({
   event,
@@ -222,9 +224,9 @@ const handleChargeRefunded: StripeWebhookHandlers[string] = async ({
   stripe,
 }) => {
   const charge = event.data.object as Stripe.Charge
-  const paymentIntent = idOf(charge.payment_intent)
+  const paymentIntent = getId(charge.payment_intent)
   if (!paymentIntent) return
-  const found = await recordsOf(paymentIntent, req, stripe)
+  const found = await getPaymentRecords(paymentIntent, req, stripe)
   if (found.length === 0) return
   const before =
     (event.data.previous_attributes as Partial<Stripe.Charge> | undefined)
@@ -240,7 +242,10 @@ const handleChargeRefunded: StripeWebhookHandlers[string] = async ({
   })
 }
 
-/** What a refund of `amount` leaves of the records a charge paid for, marked or raised. */
+/**
+ * Applies a refund of `amount` to the records a charge paid for: marks them
+ * or raises the refund in the inbox.
+ */
 const applyRefund = async ({
   amount,
   charge,
@@ -258,7 +263,7 @@ const applyRefund = async ({
   req: PayloadRequest
   stripe: Stripe
 }): Promise<void> => {
-  const locale = formattingLocale('en', siteCountryOf(req.payload))
+  const locale = getFormattingLocale('en', getSiteCountry(req.payload))
 
   const { marked, theirs } = await settleRefunds(
     req,
@@ -286,7 +291,7 @@ const applyRefund = async ({
       currency,
       key: `${charge.id}:${charge.amount_refunded}`,
       memo,
-      method: paymentMethodOf(charge.payment_method_details?.type),
+      method: getPaymentMethod(charge.payment_method_details?.type),
       payer: {
         email: charge.billing_details?.email,
         name: charge.billing_details?.name,
@@ -300,7 +305,7 @@ const applyRefund = async ({
       },
       receivedAt,
       reference: paymentIntent,
-      reverses: reversesOf(found),
+      reverses: buildReverses(found),
     },
     req,
     source: STRIPE,
@@ -320,13 +325,13 @@ const handleRefundFailed: StripeWebhookHandlers[string] = async ({
   stripe,
 }) => {
   const refund = event.data.object as Stripe.Refund
-  const paymentIntent = idOf(refund.payment_intent)
+  const paymentIntent = getId(refund.payment_intent)
   if (!paymentIntent) return
-  const found = await recordsOf(paymentIntent, req, stripe)
+  const found = await getPaymentRecords(paymentIntent, req, stripe)
   if (found.length === 0) return
-  const locale = formattingLocale('en', siteCountryOf(req.payload))
+  const locale = getFormattingLocale('en', getSiteCountry(req.payload))
 
-  const charge = idOf(refund.charge)
+  const charge = getId(refund.charge)
   const marked = charge
     ? (await settleRefunds(req, stripe, charge, paymentIntent, found)).marked
     : []
@@ -346,7 +351,7 @@ const handleRefundFailed: StripeWebhookHandlers[string] = async ({
       },
       receivedAt: new Date(event.created * 1000).toISOString(),
       reference: paymentIntent,
-      reverses: reversesOf(found),
+      reverses: buildReverses(found),
     },
     req,
     source: STRIPE,
@@ -357,11 +362,11 @@ const handleRefundFailed: StripeWebhookHandlers[string] = async ({
  * Returns whether a dispute's status is one under which no money has left:
  * an inquiry (`warning_…`), or one prevented from becoming a chargeback.
  */
-const holdsNoMoney = (status: string): boolean =>
+const isMoneyKept = (status: string): boolean =>
   status.startsWith('warning_') || status === 'prevented'
 
 /** Returns a Stripe dispute as a plugin's hooks are given it. */
-const disputeOf = (dispute: Stripe.Dispute): PaymentDispute => {
+const buildPaymentDispute = (dispute: Stripe.Dispute): PaymentDispute => {
   const due = dispute.evidence_details?.due_by
   return {
     amount: dispute.amount,
@@ -373,7 +378,10 @@ const disputeOf = (dispute: Stripe.Dispute): PaymentDispute => {
 }
 
 /** Returns a dispute as a memo opens with it. */
-const disputedOf = (dispute: Stripe.Dispute, locale: string): string =>
+const formatDisputedAmount = (
+  dispute: Stripe.Dispute,
+  locale: string,
+): string =>
   `${formatAmount(dispute.amount, dispute.currency, locale)} of a payment (${dispute.reason.replaceAll('_', ' ')})`
 
 /**
@@ -390,7 +398,7 @@ const raiseDispute = async (
   step: 'created' | 'inquiry' | 'lost' | 'won',
   memo: string,
 ): Promise<void> => {
-  const paymentIntent = idOf(dispute.payment_intent)!
+  const paymentIntent = getId(dispute.payment_intent)!
   const raised = await recordRefund({
     payload: req.payload,
     refund: {
@@ -398,9 +406,9 @@ const raiseDispute = async (
       currency: dispute.currency,
       key: `${dispute.id}:${step}`,
       memo,
-      method: paymentMethodOf(dispute.payment_method_details?.type),
+      method: getPaymentMethod(dispute.payment_method_details?.type),
       raw: {
-        charge: idOf(dispute.charge) ?? null,
+        charge: getId(dispute.charge) ?? null,
         dispute: dispute.id,
         paymentIntent,
         reason: dispute.reason,
@@ -408,7 +416,7 @@ const raiseDispute = async (
       },
       receivedAt,
       reference: paymentIntent,
-      reverses: reversesOf(found),
+      reverses: buildReverses(found),
     },
     req,
     source: STRIPE,
@@ -416,7 +424,7 @@ const raiseDispute = async (
   if (!raised || step === 'inquiry') return
   for (const { record, registration } of found) {
     await registration.tellOfDispute?.({
-      dispute: disputeOf(dispute),
+      dispute: buildPaymentDispute(dispute),
       inbox: raised.id,
       paymentId: paymentIntent,
       processor: STRIPE,
@@ -448,9 +456,9 @@ const handleDispute: StripeWebhookHandlers[string] = async ({
   stripe,
 }) => {
   const sent = event.data.object as Stripe.Dispute
-  const paymentIntent = idOf(sent.payment_intent)
+  const paymentIntent = getId(sent.payment_intent)
   if (!paymentIntent) return
-  const found = await recordsOf(paymentIntent, req, stripe)
+  const found = await getPaymentRecords(paymentIntent, req, stripe)
   if (found.length === 0) return
   await applyDispute({
     dispute: await stripe.disputes.retrieve(sent.id),
@@ -479,24 +487,24 @@ const applyDispute = async ({
   req: PayloadRequest
 }): Promise<void> => {
   const args = { receivedAt, req }
-  const paymentIntent = idOf(dispute.payment_intent)!
-  const locale = formattingLocale('en', siteCountryOf(req.payload))
+  const paymentIntent = getId(dispute.payment_intent)!
+  const locale = getFormattingLocale('en', getSiteCountry(req.payload))
   const due = dispute.evidence_details?.due_by
   // Staff answer by the app's time zone: the time, with its zone named,
   // keeps a deadline late in the evening from reading as the next day.
   const by = due
-    ? ` by ${formatDateTime(new Date(due * 1000).toISOString(), locale, siteZoneOf(req.payload))}`
+    ? ` by ${formatDateTime(new Date(due * 1000).toISOString(), locale, getSiteTimezone(req.payload))}`
     : ''
   const what = listed(found, dispute.currency, locale)
 
-  if (holdsNoMoney(dispute.status)) {
+  if (isMoneyKept(dispute.status)) {
     if (!opened) return
     await raiseDispute(
       args,
       dispute,
       found,
       'inquiry',
-      `The payer's bank asked about ${disputedOf(dispute, locale)}: an inquiry, which takes no money unless it becomes a dispute. It paid for: ${what}. Nothing was changed here: answer it in Stripe's dashboard${by}, and set this aside saying what was done.`,
+      `The payer's bank asked about ${formatDisputedAmount(dispute, locale)}: an inquiry, which takes no money unless it becomes a dispute. It paid for: ${what}. Nothing was changed here: answer it in Stripe's dashboard${by}, and set this aside saying what was done.`,
     )
     return
   }
@@ -519,7 +527,7 @@ const applyDispute = async ({
       req,
     })
   }
-  const settled = `The dispute of ${disputedOf(dispute, locale)} was ${step}`
+  const settled = `The dispute of ${formatDisputedAmount(dispute, locale)} was ${step}`
   const other =
     marked.length === 0 || dispute.amount === heldBy(found)
       ? ''
@@ -531,7 +539,7 @@ const applyDispute = async ({
     step,
     `${
       {
-        created: `The payer's bank disputed ${disputedOf(dispute, locale)}, and Stripe has taken it back until the dispute is settled${by ? `; evidence is due in Stripe's dashboard${by}` : ''}. It paid for: ${what}. ${done(marked, found, 'Marked disputed, and standing for nothing until the dispute is won')}${other}`,
+        created: `The payer's bank disputed ${formatDisputedAmount(dispute, locale)}, and Stripe has taken it back until the dispute is settled${by ? `; evidence is due in Stripe's dashboard${by}` : ''}. It paid for: ${what}. ${done(marked, found, 'Marked disputed, and standing for nothing until the dispute is won')}${other}`,
         lost: `${settled}, and the money stays with the payer's bank. It paid for: ${what}. ${done(marked, found, 'Still marked disputed, and standing for nothing')}`,
         won: `${settled}, and the money is back with the organization. It paid for: ${what}. ${done(marked, found, 'Not marked disputed, and standing as before the dispute')}`,
       }[step]
@@ -559,14 +567,14 @@ export const applyRefundsAndDisputes = async ({
   req: PayloadRequest
 }): Promise<void> => {
   if (processor !== STRIPE) return
-  const stripe = stripeOf(req.payload)
+  const stripe = getStripeClient(req.payload)
   const { latest_charge: charge } = await stripe.paymentIntents.retrieve(
     paymentId,
     { expand: ['latest_charge'] },
   )
   if (!charge || typeof charge === 'string') return
   if (!charge.amount_refunded && !charge.disputed) return
-  const found = await recordsOf(paymentId, req, stripe)
+  const found = await getPaymentRecords(paymentId, req, stripe)
   if (found.length === 0) return
   const receivedAt = new Date().toISOString()
   if (charge.amount_refunded) {

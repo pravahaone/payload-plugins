@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { profileMessages, type ProfileMessages } from '../src/messages'
+import { getProfileMessages, type ProfileMessages } from '../src/messages'
 
 const authUIOf = async (locale: string) =>
-  ((await profileMessages(locale)) as ProfileMessages).profile.authUI
+  ((await getProfileMessages(locale)) as ProfileMessages).profile.authUI
 
 describe("the account screens' strings", () => {
   it('are the module’s own wording in the languages it ships', async () => {
@@ -13,10 +13,11 @@ describe("the account screens' strings", () => {
   })
 
   it('are left to the library in another language, where English reads for the rest', async () => {
-    const de = (await profileMessages('de')) as ProfileMessages
+    const de = (await getProfileMessages('de')) as ProfileMessages
     expect(de.profile).not.toHaveProperty('authUI')
     expect(de.profile.emails.title).toBe(
-      ((await profileMessages('en')) as ProfileMessages).profile.emails.title,
+      ((await getProfileMessages('en')) as ProfileMessages).profile.emails
+        .title,
     )
   })
 })

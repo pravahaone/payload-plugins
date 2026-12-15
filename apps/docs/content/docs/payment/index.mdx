@@ -85,7 +85,7 @@ route is not mounted. Stripe sees the integration named as this package.
 Pass `appInfo` to `stripeAdapter` to name your own. Every option is in the
 [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/payment#options).
 
-The plugin needs your auth collection (`slugs.users`, default `users`), and
+The plugin needs your auth collection (`slugMap.users`, default `users`), and
 stops at start-up without it. It sets its own place in Payload's plugin order,
 before every plugin that charges, so the order of the `plugins` list does
 not matter. [Donation](/docs/donation), [reservation](/docs/reservation)
@@ -149,7 +149,7 @@ whose key has another value. An object without the key is taken as the
 site's own, as one made before the mark was set is. So a system that
 writes no mark must not share the account while both are live. Choose a
 key no plugin writes (`paymentType`, `location` and the like), and keep the
-pair once set: a monthly gift carries it for as long as it runs.
+pair once set: a monthly donation carries it for as long as it runs.
 
 Stripe decides what a payer can pay with. It offers the payment methods
 enabled in your Stripe Dashboard for each session's mode, currency and
@@ -250,19 +250,19 @@ To show the ways to pay:
 
 - A page reads the rows, as sentences in its language, from
   `GET /api/payment-instructions?locale=&for=`, where `for` is `donations`,
-  `bookings` or `orders`. `paymentInstructions` from `./api` makes the
+  `bookings` or `orders`. `fetchPaymentInstructions` from `./api` makes the
   request.
-- On the server, `paymentInstructionsFor(payload, locale, req, purpose)`
+- On the server, `getPaymentInstructions(payload, locale, req, purpose)`
   returns the same, for an email.
 - Each row has the method, a `label`, its `lines`, and where it has them a
   `link`, a `qr` and a `note`.
-- `instructionsToShow` from `./lib` picks the declared method's row, or all
+- `filterPaymentInstructions` from `./lib` picks the declared method's row, or all
   of them.
 
 A check row that names no payee or address takes them from the `payee`
 option, `(payload, req?) => Promise<{ name?, addressLines? } | null>`.
 Without it, or when it fails, only what the row says is printed. The
-[location](/docs/location) plugin's `organizationIdentity` fits it.
+[location](/docs/location) plugin's `getOrganizationIdentity` fits it.
 
 ### Upgrade from a version that kept them in the panel
 
@@ -443,15 +443,15 @@ required member would otherwise stop the delete.
 
 | Import                                                     | Runs in | Holds                                                                                                                            |
 | ---------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-payment`                              | server  | The plugin, `registerRefunds`, the inbox, the reports, the bank profiles, `wholeAmount`, `chargeableAmount`, `currencyOptions` |
+| `@pravahaone/payload-payment`                              | server  | The plugin, `registerRefunds`, the inbox, the reports, the bank profiles, `validateWholeAmount`, `chargeableAmount`, `getCurrencyOptions` |
 | `/stripe`                                                  | server  | The Stripe adapter, the account's Stripe customer, the webhooks, `STRIPE_API_VERSION`, `stripeBankFeed`. Needs `stripe` installed |
-| `/lib`                                                     | either  | Payment methods, purposes, `CURRENCY_CODES`, `formatAmount`, `minorUnitsOf`, `chargeStepOf`, `stripeMinimumOf`                   |
+| `/lib`                                                     | either  | Payment methods, purposes, `CURRENCY_CODES`, `formatAmount`, `getMinorUnits`, `getChargeStep`, `getStripeMinimum`                   |
 | `/types`                                                   | either  | `IncomingPayment`, `PayerPairing`, `PaymentReport`, `User`                                                                       |
-| `/client`                                                  | browser | Admin components: `AllocatePanel`, `ReadBankExport`, `BankFeedMenu`, `BankFeedNotice`, `AmountCell`, `ReportPanel`               |
-| `/api`                                                     | browser | `paymentInstructions`, `reportPayment`, `withdrawPaymentReport`, `paymentReport`, `openPaymentReports`                           |
+| `/client`                                                  | browser | Admin components: `AllocatePanel`, `BankExportMenu`, `BankFeedMenu`, `BankFeedNotice`, `AmountCell`, `ReportPanel`               |
+| `/api`                                                     | browser | `fetchPaymentInstructions`, `reportPayment`, `withdrawPaymentReport`, `fetchPaymentReport`, `fetchOpenPaymentReports`                           |
 | `/client/react`                                            | browser | `usePaymentInstructions`, `usePaymentReport`, `useOpenPaymentReports`                                                            |
-| `/messages`                                                | either  | `paymentMessages(locale)` for next-intl                                                                                          |
-| `/options`                                                 | server  | `paymentOptions`, the slugs |
+| `/messages`                                                | either  | `getPaymentMessages(locale)` for next-intl                                                                                          |
+| `/options`                                                 | server  | `getPaymentOptions`, the slugs |
 | `/roles`                                                   | server  | `PAYMENT_PERMISSIONS`                                                                                                            |
 | `/translations/languages/all`, `/translations/languages/*` | either  | The admin panel strings by language                                                                                              |
 

@@ -6,7 +6,7 @@ import { APIError } from 'payload'
  * not public, a 500's by default, says only "Something went wrong.", as
  * `routeError` does.
  */
-export const answerOf = async (
+export const getAnswer = async (
   answering: Promise<Response> | Response,
 ): Promise<Response> => {
   try {

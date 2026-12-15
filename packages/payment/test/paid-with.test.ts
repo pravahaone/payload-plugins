@@ -1,8 +1,8 @@
 import Stripe from 'stripe'
 import { describe, expect, it } from 'vitest'
 
-import { paymentMethodOf } from '../src/stripe/method'
-import { stripePaidWith } from '../src/stripe/paid-with'
+import { getPaymentMethod } from '../src/stripe/get-payment-method'
+import { getStripePaidWith } from '../src/stripe/paid-with'
 
 const charge = (type: string, card?: { brand: string; last4: string }) => ({
   created: 1_700_000_000,
@@ -10,20 +10,20 @@ const charge = (type: string, card?: { brand: string; last4: string }) => ({
   payment_method_details: { card, type },
 })
 
-describe('paymentMethodOf', () => {
+describe('getPaymentMethod', () => {
   it('names the instrument from the platform’s list, never the processor', () => {
-    expect(paymentMethodOf('card')).toBe('card')
-    expect(paymentMethodOf('link')).toBe('card')
-    expect(paymentMethodOf('card_present')).toBe('card')
-    expect(paymentMethodOf('us_bank_account')).toBe('bank-transfer')
-    expect(paymentMethodOf('sepa_debit')).toBe('bank-transfer')
-    expect(paymentMethodOf('paypal')).toBe('paypal')
-    expect(paymentMethodOf('cashapp')).toBe('other')
-    expect(paymentMethodOf(undefined)).toBe('other')
+    expect(getPaymentMethod('card')).toBe('card')
+    expect(getPaymentMethod('link')).toBe('card')
+    expect(getPaymentMethod('card_present')).toBe('card')
+    expect(getPaymentMethod('us_bank_account')).toBe('bank-transfer')
+    expect(getPaymentMethod('sepa_debit')).toBe('bank-transfer')
+    expect(getPaymentMethod('paypal')).toBe('paypal')
+    expect(getPaymentMethod('cashapp')).toBe('other')
+    expect(getPaymentMethod(undefined)).toBe('other')
   })
 })
 
-describe('stripePaidWith', () => {
+describe('getStripePaidWith', () => {
   it('reads the charge behind an intent given by id, with its latest charge expanded', async () => {
     const asked: unknown[] = []
     const stripe = {
@@ -37,7 +37,7 @@ describe('stripePaidWith', () => {
         },
       },
     }
-    expect(await stripePaidWith(stripe as never, 'pi_1')).toEqual({
+    expect(await getStripePaidWith(stripe as never, 'pi_1')).toEqual({
       cardBrand: 'visa',
       cardLast4: '4242',
       chargeId: 'ch_link',
@@ -49,7 +49,7 @@ describe('stripePaidWith', () => {
   })
 
   it('says what of the charge went back already, and that it is disputed', async () => {
-    const paid = await stripePaidWith({} as never, {
+    const paid = await getStripePaidWith({} as never, {
       latest_charge: {
         ...charge('card'),
         amount_refunded: 500,
@@ -65,7 +65,7 @@ describe('stripePaidWith', () => {
         retrieve: async (id: string) => ({ ...charge('us_bank_account'), id }),
       },
     }
-    const paid = await stripePaidWith(stripe as never, {
+    const paid = await getStripePaidWith(stripe as never, {
       latest_charge: 'ch_bank',
     })
     expect(paid).toMatchObject({
@@ -84,7 +84,7 @@ describe('stripePaidWith', () => {
         },
       },
     }
-    await expect(stripePaidWith(stripe as never, 'pi_down')).rejects.toThrow(
+    await expect(getStripePaidWith(stripe as never, 'pi_down')).rejects.toThrow(
       'down',
     )
   })
@@ -101,14 +101,14 @@ describe('stripePaidWith', () => {
         },
       },
     }
-    const paid = await stripePaidWith(stripe as never, 'pi_unknown')
+    const paid = await getStripePaidWith(stripe as never, 'pi_unknown')
     expect(paid.method).toBe('other')
     expect(paid.chargeId).toBeUndefined()
   })
 
   it('records an intent with no charge as other, now', async () => {
     const before = Date.now()
-    const paid = await stripePaidWith({} as never, { latest_charge: null })
+    const paid = await getStripePaidWith({} as never, { latest_charge: null })
     expect(paid.method).toBe('other')
     expect(paid.processorMethod).toBeUndefined()
     expect(paid.chargeId).toBeUndefined()

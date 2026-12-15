@@ -13,50 +13,56 @@ import {
   registerRefunds,
 } from '@pravahaone/payload-payment'
 import { registerStripeWebhooks } from '@pravahaone/payload-payment/stripe'
+import { getSiteCountry } from '@pravahaone/shared'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
-  requireCollections,
-  requirePermissions,
-  requireRecipients,
-  staffOnlyAuthorship,
+  assertCollectionsPresent,
+  assertPermissionsGiven,
+  assertRecipientsGiven,
+  restrictAuthorshipToStaff,
   warnWithoutTransactions,
-  withOverride,
+  applyCollectionOverride,
 } from '@pravahaone/shared/payload'
 
 import {
-  asCart,
-  asCatalogList,
-  asOrders,
-  asProduct,
-  asTransactions,
-  canManage,
-  draftsOrPublished,
-  ordersFieldLevel,
+  applyCartAccess,
+  applyCatalogListAccess,
+  applyOrderAccess,
+  applyProductAccess,
+  applyTransactionAccess,
+  canManageStoreSettings,
+  canReadProducts,
+  canManageOrdersField,
 } from './access/predicates'
 import { categories } from './collections/categories'
-import { coupons } from './collections/coupons'
+import { createCouponsCollection } from './collections/create-coupons-collection'
+import { createProductCollectionsCollection } from './collections/create-product-collections-collection'
 import {
   cartsOverride,
   ordersOverride,
   transactionsOverride,
 } from './collections/orders'
-import { productCollections } from './collections/product-collections'
 import { productsOverride } from './collections/products'
 import {
   variantOptionsOverride,
   variantsOverride,
   variantTypesOverride,
 } from './collections/variants'
+import { orderAddressFields } from './fields/order-address-fields'
 import { deleteAbandonedCheckoutsTask } from './jobs/abandoned-checkouts'
-import { captureHoldTask, lapseOrderTask, remindStaffTask } from './jobs/hold'
-import { locationsStore } from './locations/extend'
+import {
+  captureHoldTask,
+  cancelLapsedOrderTask,
+  remindStaffTask,
+} from './jobs/hold'
+import { extendLocationsForStore } from './locations/extend-locations-for-store'
 import {
   resolveStoreOptions,
   storeOptionsStore,
   type StoreOptions,
 } from './options'
-import { guardPaymentEndpoints } from './payments/endpoints'
+import { overridePaymentEndpoints } from './payments/endpoints'
 import { storeOrdersTarget } from './payments/inbox-target'
 import { pickupAdapter } from './payments/pickup'
 import { storeStripeAdapter } from './payments/stripe'
@@ -73,9 +79,9 @@ import {
   VARIANTS_SLUG,
 } from './slugs'
 import { translations } from './translations'
-import { usersStore } from './users/extend'
+import { extendUsersForStore } from './users/extend-users-for-store'
 
-/** The plugin's slug, as `config.plugins` names it and other plugins find it by. */
+/** The slug the plugin registers under, by which other plugins find it. */
 const STORE_PLUGIN_SLUG = '@pravahaone/payload-store'
 
 const SEO_PLUGIN_SLUG = '@payloadcms/plugin-seo'
@@ -87,24 +93,38 @@ declare module 'payload' {
 }
 
 /**
- * The storefront: the ecommerce plugin wrapped once. A customer
- * is an account where there is one; a guest's cart is held by its secret
- * and their order by the address they give. The
- * merchandising groups, the categories and the coupons are the module's
- * own collections, its shipping and tax rates and volume discount its
- * options; a product carries plugin-seo's
- * `meta` group where the site runs it. Places are the location plugin's,
- * optional: where the site has them, the plugin's flat stock is replaced
- * by per-location stock, the pickup flag is added to them here, and an
- * order may be collected at one; a site without them ships, and keeps no
- * stock count. The processor, the account's customer, the webhook route
- * and the payments inbox are the payment plugin's
- * (`@pravahaone/payload-payment`), which the plugin requires and says so at
- * boot; payment is the ecommerce plugin's Stripe adapter with the module's
- * own steps on that seam. It runs after the plugins whose collections it
- * extends and points at (the site's accounts and locations), and before
- * the search and translation plugins that read what it registers
- * (`PLUGIN_ORDER.onPlaces`).
+ * Adds a store to a Payload app on top of the ecommerce plugin: products with
+ * variants, carts, orders and transactions, plus the plugin's own product
+ * collections, categories and coupons. Shipping rates, tax rates and the
+ * volume discount are options. A customer is an account where there is one;
+ * a guest's cart is opened by its secret, and their order carries the
+ * address they give. Payment is the ecommerce plugin's Stripe adapter with
+ * this plugin's own steps.
+ *
+ * Requires the payment plugin, which holds the Stripe client, the account's
+ * Stripe customer, the webhook route and the payments inbox; throws at
+ * start-up without it. With the location plugin, stock is counted per
+ * location and an order may be collected at one; without it, the store ships
+ * and counts no stock. A product carries the SEO plugin's `meta` group where
+ * the app runs that plugin. Runs after the plugins whose collections it
+ * extends (accounts, locations) and before the search and translation plugins.
+ *
+ * @example
+ * ```ts
+ * plugins: [
+ *   paymentPlugin({ ... }),
+ *   storePlugin({
+ *     access: {
+ *       manageInventory: ({ req }) => req.user?.role === 'admin',
+ *       manageOrders: ({ req }) => req.user?.role === 'admin',
+ *       manageProducts: ({ req }) => req.user?.role === 'admin',
+ *       manageStoreSettings: ({ req }) => req.user?.role === 'admin',
+ *     },
+ *     currency: 'EUR',
+ *     notify: { orders: () => ['orders@example.org'] },
+ *   }),
+ * ]
+ * ```
  */
 export const storePlugin = definePlugin<StoreOptions>({
   slug: STORE_PLUGIN_SLUG,
@@ -115,10 +135,10 @@ export const storePlugin = definePlugin<StoreOptions>({
         'store: the plugin needs `paymentPlugin` among the plugins, which holds the card processor: its adapter, the account’s customer and the webhook route, and the payments inbox.',
       )
     }
-    requirePermissions('store', STORE_PERMISSIONS, options.access)
-    requireRecipients('store', ['orders'], options.notify)
-    // Places are the location plugin's, optional:
-    // read by slug where the site has them.
+    assertPermissionsGiven('store', STORE_PERMISSIONS, options.access)
+    assertRecipientsGiven('store', ['orders'], options.notify)
+    // The location plugin is optional: its collection is read by slug where
+    // the app has it.
     const places = Boolean(
       payloadConfig.collections?.some(({ slug }) => slug === LOCATIONS_SLUG),
     )
@@ -127,23 +147,24 @@ export const storePlugin = definePlugin<StoreOptions>({
         `store: payment at pickup is taken at a location, and there is no collection with slug "${LOCATIONS_SLUG}". List locationPlugin() before this one, or leave \`payAtPickup\` off.`,
       )
     }
-    // A product's `meta` group is plugin-seo's fields, there where it runs.
+    // A product carries the SEO plugin's `meta` group where the app runs it.
     const seo = Boolean(plugins[SEO_PLUGIN_SLUG])
-    // A shipping rate's label is checked in the site's default locale.
+    // A shipping rate's label is checked in the app's default locale.
     const defaultLocale = payloadConfig.localization
       ? payloadConfig.localization.defaultLocale
       : 'en'
     const resolved = {
       ...resolveStoreOptions(options, defaultLocale),
+      country: getSiteCountry({ config: payloadConfig }) ?? 'US',
       places,
       seo,
     }
     storeOptionsStore.remember(payloadConfig, resolved)
-    requireCollections('store', payloadConfig, resolved.slugs)
+    assertCollectionsPresent('store', payloadConfig, resolved.slugMap)
     mergeTranslations(payloadConfig, translations)
-    const { currency, disabled, payAtPickup, slugs } = resolved
+    const { currency, disabled, payAtPickup, slugMap: slugs } = resolved
 
-    // The card always; payment when collected where the site takes it.
+    // Card payment always; payment on collection where the app takes it.
     const paymentMethods = [
       storeStripeAdapter(currency.code),
       ...(payAtPickup ? [pickupAdapter(currency.code)] : []),
@@ -151,93 +172,102 @@ export const storePlugin = definePlugin<StoreOptions>({
 
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      // Read by anyone: the stamps are staff's.
-      staffOnlyAuthorship(
-        await withOverride('store', categories, resolved.overrides.categories),
-      ),
-      staffOnlyAuthorship(
-        await withOverride(
+      // Read by anyone, so who created or changed a document is shown to
+      // staff alone.
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'store',
-          productCollections(resolved),
+          categories,
+          resolved.overrides.categories,
+        ),
+      ),
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
+          'store',
+          createProductCollectionsCollection(resolved),
           resolved.overrides.productCollections,
         ),
       ),
-      await withOverride(
+      await applyCollectionOverride(
         'store',
-        coupons(resolved),
+        createCouponsCollection(resolved),
         resolved.overrides.coupons,
       ),
     ]
-    if (places) locationsStore(payloadConfig, { hooks: !disabled })
-    usersStore(payloadConfig, slugs.users)
-    // The hold's clock: the capture on the sixth day, the reminders on the
-    // third and fifth, the lapse after a decline. Queued per order, run by
-    // the site's job runner. Kept when disabled: each task's slug is a value
-    // of Payload's jobs table.
+    if (places) extendLocationsForStore(payloadConfig, { hooks: !disabled })
+    extendUsersForStore(payloadConfig, slugs.users)
+    // The hold's jobs, queued per order: the capture on the sixth day, the
+    // reminders on the third and fifth, the cancellation after a decline. The
+    // app's job runner runs them. Registered when disabled too, since each
+    // task's slug is a value in Payload's jobs table.
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
       tasks: [
         ...(payloadConfig.jobs?.tasks ?? []),
         captureHoldTask as never,
         remindStaffTask as never,
-        lapseOrderTask as never,
+        cancelLapsedOrderTask as never,
         deleteAbandonedCheckoutsTask as never,
       ],
     }
 
-    // A collection of the site's own may be called `addresses` too.
+    // A collection of the app's own may be called `addresses` too.
     const ownAddresses = (payloadConfig.collections ?? []).find(
       ({ slug }) => slug === 'addresses',
     )
     // The ecommerce plugin adds its payment routes to this list in place.
     const appEndpoints = new Set(payloadConfig.endpoints ?? [])
     const configured = ecommercePlugin({
-      // The plugin has one "admin" for every collection it makes. Here that
-      // is whoever keeps the store's rules, which is what
-      // its carts and the writing of a transaction fall to; the
-      // collections with a job of their own (products, orders) get their
-      // rules from the overrides below. Each function asks the
-      // site's permissions.
+      // The ecommerce plugin has one "admin" for every collection it makes.
+      // Here that is whoever holds `manageStoreSettings`, who manages carts
+      // and writes transactions; products and orders get their own rules
+      // from the overrides below.
       access: {
-        isAdmin: canManage,
+        isAdmin: canManageStoreSettings,
         isAuthenticated: ({ req }) => Boolean(req.user),
         // A user's id is the customer id: the auth collection is the
-        // plugin's customers.
+        // ecommerce plugin's customers collection.
         isDocumentOwner: ({ req }) =>
           req.user ? { customer: { equals: req.user.id } } : false,
         publicAccess: () => true,
-        // An order's list of transactions: whoever works orders.
-        adminOnlyFieldAccess: ordersFieldLevel,
-        adminOrPublishedStatus: draftsOrPublished,
+        // An order's list of transactions: whoever manages orders.
+        adminOnlyFieldAccess: canManageOrdersField,
+        adminOrPublishedStatus: canReadProducts,
       },
-      // One identity record: the plugin's customer collection is the site's
-      // auth collection.
+      // The ecommerce plugin's customers are the app's auth collection.
       customers: { slug: slugs.users },
-      // One address book: a member ships to an address on their profile,
-      // or one given at checkout, as a guest does.
-      addresses: false,
+      // An order's `shippingAddress` and a transaction's `billingAddress`
+      // are the fields plugin's address, as every address in the app is.
+      addresses: {
+        addressFields: () => orderAddressFields(resolved.country),
+      },
       // A guest shops as the ecommerce plugin has it: a cart opened with no
       // account carries a secret, and its order carries the address the guest
       // gives.
       carts: {
         allowGuestCarts: true,
-        cartsCollectionOverride: asCart(cartsOverride(currency.code)),
+        cartsCollectionOverride: applyCartAccess(cartsOverride(currency.code)),
       },
       products: {
-        productsCollectionOverride: asProduct(productsOverride(resolved)),
+        productsCollectionOverride: applyProductAccess(
+          productsOverride(resolved),
+        ),
         variants: {
-          variantsCollectionOverride: asProduct(variantsOverride(resolved)),
-          variantTypesCollectionOverride: asCatalogList(variantTypesOverride),
-          variantOptionsCollectionOverride: asCatalogList(
+          variantsCollectionOverride: applyProductAccess(
+            variantsOverride(resolved),
+          ),
+          variantTypesCollectionOverride:
+            applyCatalogListAccess(variantTypesOverride),
+          variantOptionsCollectionOverride: applyCatalogListAccess(
             variantOptionsOverride,
           ),
         },
       },
       orders: {
-        ordersCollectionOverride: asOrders(ordersOverride(resolved)),
+        ordersCollectionOverride: applyOrderAccess(ordersOverride(resolved)),
       },
       transactions: {
-        transactionsCollectionOverride: asTransactions(
+        transactionsCollectionOverride: applyTransactionAccess(
           transactionsOverride(resolved),
         ),
       },
@@ -247,7 +277,7 @@ export const storePlugin = definePlugin<StoreOptions>({
       },
       payments: { paymentMethods },
     })(payloadConfig)
-    // The plugin may hand its config back asynchronously.
+    // The ecommerce plugin may return its config as a promise.
     const config = withoutAddressBook(await configured, ownAddresses)
 
     // A disabled plugin still adds its collections and fields, so the
@@ -267,24 +297,28 @@ export const storePlugin = definePlugin<StoreOptions>({
       }
     }
 
-    // A row lock refuses where no transaction opens; said at boot.
+    // The plugin locks rows, which needs transactions: warn at start-up where
+    // the database opens none.
     const { onInit: earlier } = config
     config.onInit = async (payload) => {
       await earlier?.(payload)
       await warnWithoutTransactions(payload, 'store')
     }
-    // The payment plugin's, in any site: the processor's events on its
-    // route, and an order paid when collected as a target of its inbox.
+    // Registered with the payment plugin: the Stripe event handlers, refunds,
+    // and, with payment on collection, the orders as a payments inbox target.
     registerStripeWebhooks(config, 'store', STORE_STRIPE_WEBHOOKS)
     registerRefunds(config, storeRefunds)
     if (payAtPickup) {
       registerAllocationTargets(config, [storeOrdersTarget])
     }
-    return guardPaymentEndpoints(paymentMethods)(config)
+    return overridePaymentEndpoints(paymentMethods)(config)
   },
 })
 
-/** The ecommerce plugin's collections, which a disabled plugin keeps inert. */
+/**
+ * The ecommerce plugin's collections, which a disabled plugin keeps with no
+ * endpoint and no admin component.
+ */
 const ECOMMERCE_SLUGS: ReadonlySet<string> = new Set([
   PRODUCTS_SLUG,
   VARIANTS_SLUG,
@@ -327,11 +361,11 @@ const inert = (collection: CollectionConfig): CollectionConfig => ({
 })
 
 /**
- * The config without the ecommerce plugin's `addresses` collection and its
- * entry in the generated types, which Payload 4.0.0-beta.14 adds even with
- * `addresses: false`; a site's own collection of that name (`kept`) stays.
+ * Returns the config without the ecommerce plugin's `addresses` collection,
+ * its address book, and without that collection's entry in the generated
+ * types: a member's saved addresses are the ones on their account, which the
+ * checkout reads. An app's own collection of that name (`kept`) stays.
  */
-// shortcut: Payload 4.0.0-beta.14's `sanitizePluginConfig` turns `addresses: false` into an object, so the collection is added anyway, remove once Payload honors `false`.
 const withoutAddressBook = (
   config: Config,
   kept: CollectionConfig | undefined,
@@ -344,7 +378,6 @@ const withoutAddressBook = (
     ...config.typescript,
     schema: [
       ...(config.typescript?.schema ?? []),
-      // shortcut: the same Payload bug lists `addresses` in the generated types, remove with the filter above.
       ({ jsonSchema }) => {
         const listed = jsonSchema.properties?.ecommerce?.properties
           ?.collections as

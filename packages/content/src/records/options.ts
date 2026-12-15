@@ -5,31 +5,48 @@ import type { CollectionOverride } from '@pravahaone/shared/payload'
 import type { ContentTranslationKeys } from '../translations'
 import type { MarkedLanguageOption } from './languages'
 
-/** A kind of place or of facility: a stored value, a label and the Lucide icon it is shown with. */
+/**
+ * A kind of place or of facility: a stored value, a label and the Lucide
+ * icon it is shown with.
+ */
 export type RecordKind = {
-  /** A Lucide icon name, as `DynamicIcon` takes it: `landmark`, `building-2`. */
+  /** A Lucide icon name, in kebab case: `landmark`, `building-2`. */
   icon: string
-  /** The panel's label: a key in the `content` namespace, or a plain string for a site's own kind. */
+  /**
+   * The panel's label: a key in the `content` namespace, or a plain string
+   * for the app's own kind.
+   */
   label: ContentTranslationKeys | (string & {})
   /** What is stored; letters, digits and hyphens. */
   value: string
 }
 
-/** An app's override of a record collection; the shared `CollectionOverride`. */
+/** An app's override of a collection; the shared `CollectionOverride`. */
 export type RecordCollectionOverride = CollectionOverride
 
+/** The records' access. */
 type RecordsAccess = {
-  /** Creating, where it asks other than `write`: Payload asks it with the record to be and no id. */
+  /**
+   * Who may create a record, where it differs from `write`; Payload asks it
+   * with the record to be and no id.
+   * @default `write`
+   */
   create?: Access
-  /** Reading: by default a published record is anyone's and a draft is a signed-in user's. */
+  /**
+   * Who may read a record.
+   * @default a published record for anyone, a draft for whoever passes `write`
+   */
   read?: Access
-  /** Creating, changing and removing: the site's staff permission, required. */
+  /** Who may create, change and delete a record. Required. */
   write: Access
 }
 
-/** The editorial records: `biographies`, `places`, `facilities`, `timeline-entries` and `quotes`. What the plugin assumes of its site is an option here with a default. */
+/**
+ * The editorial records plugin's options: `biographies`, `places`,
+ * `facilities`, `timeline-entries` and `quotes`.
+ */
 export type EditorialRecordsOptions = {
-  /** Who may read and write: the site's, reading defaulting to the published for anyone. */
+  /** Who may read and write the records. */
   access: RecordsAccess
   /**
    * The kinds the panel offers, in place of the plugin's own: spread
@@ -37,25 +54,42 @@ export type EditorialRecordsOptions = {
    * longer listed has to be migrated first.
    */
   kinds?: {
+    /** The kinds of facility. @default FACILITY_KINDS */
     facilities?: readonly RecordKind[]
+    /** The kinds of place. @default PLACE_KINDS */
     places?: readonly RecordKind[]
   }
-  /** What a name in its own script and a quote's original may be marked in; none adds neither field. */
+  /**
+   * The languages a name in its own script and a quote's original may be
+   * marked in; with none, neither field is added.
+   * @default none
+   */
   languages?: readonly MarkedLanguageOption[]
+  /** Each record collection's override, as the content plugin's `overrides`. */
   overrides?: {
+    /** The biographies collection's override. */
     biographies?: RecordCollectionOverride
+    /** The facilities collection's override. */
     facilities?: RecordCollectionOverride
+    /** The places collection's override. */
     places?: RecordCollectionOverride
+    /** The quotes collection's override. */
     quotes?: RecordCollectionOverride
+    /** The timeline entries collection's override. */
     timelineEntries?: RecordCollectionOverride
   }
-  /** The collections the plugin owns and the ones it reaches for, by slug. */
-  slugs?: {
+  /**
+   * The slugs of the collections the plugin installs and uses.
+   * @default the content plugin's, where it ran first
+   */
+  slugMap?: {
+    /** The biographies collection's slug. */
     biographies?: string
+    /** The facilities collection's slug. */
     facilities?: string
     /** The upload collection a portrait or a picture comes from. */
     media?: string
-    /** The collection a record may send the reader to, beside an outside URL. */
+    /** The collection a record may link to, beside a URL. */
     pages?: string
     /** The places collection's slug. */
     places?: string
@@ -72,7 +106,7 @@ export type EditorialRecordsConfig = {
   kinds: Required<NonNullable<EditorialRecordsOptions['kinds']>>
   languages: readonly MarkedLanguageOption[]
   overrides: NonNullable<EditorialRecordsOptions['overrides']>
-  slugs: Required<NonNullable<EditorialRecordsOptions['slugs']>>
+  slugMap: Required<NonNullable<EditorialRecordsOptions['slugMap']>>
 }
 
 declare module 'payload' {

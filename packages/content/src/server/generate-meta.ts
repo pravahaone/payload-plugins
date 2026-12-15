@@ -3,13 +3,16 @@ import { getTranslations } from 'next-intl/server'
 
 import type { DefaultDocumentIDType, Payload } from 'payload'
 
-import { defaultLocaleOf, siteLocaleCodesOf } from '@pravahaone/shared/payload'
+import {
+  getDefaultLocale,
+  getSiteLocaleCodes,
+} from '@pravahaone/shared/payload'
 
-import { searchableEntry } from '../search/config'
+import { findSearchableEntry } from '../search/searchable-entries'
 import type { LegalDocument, Media, Page, Post } from '../types'
-import { feedPath } from './feeds'
+import { buildFeedPath } from './feeds'
 import { mergeOpenGraph } from './merge-open-graph'
-import { createSiteName } from './site-name'
+import { createSiteIdentityReaders } from './site-name'
 
 /**
  * Returns an uploaded media document's absolute URL, its `og` size first
@@ -50,7 +53,9 @@ const canonicalURL = ({
   payload: Payload
   slug: null | string
 }) => {
-  const entry = collection ? searchableEntry(payload, collection) : undefined
+  const entry = collection
+    ? findSearchableEntry(payload, collection)
+    : undefined
   if (!entry || !slug) {
     return undefined
   }
@@ -76,7 +81,7 @@ export type MetaDocument =
 
 /** Returns `generateMeta`: a document's page metadata, bound to the app. */
 export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
-  const { siteIdentityOf, siteNameOf } = createSiteName(getPayload)
+  const { siteIdentityOf, siteNameOf } = createSiteIdentityReaders(getPayload)
   return async (args: {
     /** The document's collection; a page without one has no canonical URL. */
     collection?: string
@@ -85,8 +90,8 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
     locale?: string
   }): Promise<Metadata> => {
     const payload = await getPayload()
-    const locales = siteLocaleCodesOf(payload)
-    const defaultLocale = defaultLocaleOf(payload)
+    const locales = getSiteLocaleCodes(payload)
+    const defaultLocale = getDefaultLocale(payload)
     const { collection, doc, locale = defaultLocale } = args
 
     const identity = await siteIdentityOf(locale)
@@ -96,7 +101,7 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
     // A document's address: its slug, or what its collection says holds it
     // (a page's stored path). It names the canonical URL.
     const addressField = collection
-      ? searchableEntry(payload, collection)?.addressField
+      ? findSearchableEntry(payload, collection)?.addressField
       : undefined
     const address =
       addressField && doc
@@ -158,7 +163,7 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
           'application/rss+xml': [
             {
               title: t('feeds.posts', { site: siteName }),
-              url: feedPath(locale, 'posts'),
+              url: buildFeedPath(locale, 'posts'),
             },
           ],
         },

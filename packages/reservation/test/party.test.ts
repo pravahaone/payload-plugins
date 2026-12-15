@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { asksNames } from '../src/api/registrations'
-import { seatsOf } from '../src/lib/capacity'
+import { shouldAskPartyNames } from '../src/api/registrations'
+import { countSeats } from '../src/lib/capacity'
 import { MOST_PARTY_ROWS, validateParty } from '../src/server/party'
 
 const family = [
@@ -12,26 +12,26 @@ const family = [
 
 describe('the seats a party takes', () => {
   it('counts everyone, the registrant too, unless the event says otherwise', () => {
-    expect(seatsOf({}, family)).toBe(4)
-    expect(seatsOf({ party: { countMinors: true } }, family)).toBe(4)
-    expect(seatsOf({}, null)).toBe(1)
+    expect(countSeats({}, family)).toBe(4)
+    expect(countSeats({ party: { countMinors: true } }, family)).toBe(4)
+    expect(countSeats({}, null)).toBe(1)
   })
 
   it('counts only the registrant and the adults where minors take no seat', () => {
-    expect(seatsOf({ party: { countMinors: false } }, family)).toBe(2)
+    expect(countSeats({ party: { countMinors: false } }, family)).toBe(2)
   })
 })
 
 describe('whether a registration names its party', () => {
   it('is numbers only unless the event asks', () => {
-    expect(asksNames({})).toBe(false)
-    expect(asksNames({ party: { askNames: true } })).toBe(true)
+    expect(shouldAskPartyNames({})).toBe(false)
+    expect(shouldAskPartyNames({ party: { askNames: true } })).toBe(true)
   })
 
   it('always names where the event has a waiver or lodging', () => {
-    expect(asksNames({ askedWaiver: 7 })).toBe(true)
-    expect(asksNames({ lodging: { offer: 'optional' } })).toBe(true)
-    expect(asksNames({ lodging: { offer: 'none' } })).toBe(false)
+    expect(shouldAskPartyNames({ askedWaiver: 7 })).toBe(true)
+    expect(shouldAskPartyNames({ lodging: { offer: 'optional' } })).toBe(true)
+    expect(shouldAskPartyNames({ lodging: { offer: 'none' } })).toBe(false)
   })
 })
 

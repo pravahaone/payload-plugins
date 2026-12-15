@@ -16,9 +16,9 @@ import {
 import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
-import { formError, FormRefusal } from '@pravahaone/shared'
+import { getFormErrorMessage, FormRefusal } from '@pravahaone/shared'
 
-import { minorOf, typedOf } from '../lib/format-amount'
+import { parseAmount, formatAmountInput } from '../lib/format-amount'
 import { PAYMENT_REPORTS_SLUG } from '../slugs'
 import type {
   PaymentTranslationKeys,
@@ -90,14 +90,16 @@ export function ReportPanel() {
         toast.success(done)
         router.refresh()
       } catch (error) {
-        toast.error(formError(error, t('payment:paymentReports.failed')))
+        toast.error(
+          getFormErrorMessage(error, t('payment:paymentReports.failed')),
+        )
       }
     })
   }
 
   if (!id || status !== 'open') return null
-  const shown = amount ?? typedOf(reported, currency)
-  const received = minorOf(shown, currency) ?? 0
+  const shown = amount ?? formatAmountInput(reported, currency)
+  const received = parseAmount(shown, currency) ?? 0
   const muted: React.CSSProperties = {
     color: 'var(--color-text-secondary)',
     margin: 0,

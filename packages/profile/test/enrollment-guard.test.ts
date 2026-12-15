@@ -31,7 +31,7 @@ const ctx = ({
 const run = (input: Parameters<typeof ctx>[0]) =>
   (hook!.handler as unknown as (c: unknown) => Promise<unknown>)(ctx(input))
 
-const codeOf = async (promise: Promise<unknown>) =>
+const getCode = async (promise: Promise<unknown>) =>
   promise.then(
     () => undefined,
     (error: { body?: { code?: string } }) => error.body?.code,
@@ -49,18 +49,18 @@ describe('enrollmentGuardPlugin', () => {
 
   it('lets a password, a provider or a passkey through', async () => {
     expect(
-      await codeOf(run({ accounts: [{ providerId: 'credential' }] })),
+      await getCode(run({ accounts: [{ providerId: 'credential' }] })),
     ).toBe(undefined)
-    expect(await codeOf(run({ accounts: [{ providerId: 'google' }] }))).toBe(
+    expect(await getCode(run({ accounts: [{ providerId: 'google' }] }))).toBe(
       undefined,
     )
-    expect(await codeOf(run({ accounts: [], passkeys: 1 }))).toBe(undefined)
+    expect(await getCode(run({ accounts: [], passkeys: 1 }))).toBe(undefined)
   })
 
   it('lets an account whose only way in is the mailbox through', async () => {
-    expect(await codeOf(run({ accounts: [] }))).toBe(undefined)
+    expect(await getCode(run({ accounts: [] }))).toBe(undefined)
     expect(
-      await codeOf(
+      await getCode(
         run({ accounts: [], path: '/passkey/generate-register-options' }),
       ),
     ).toBe(undefined)
@@ -68,7 +68,7 @@ describe('enrollmentGuardPlugin', () => {
 
   it('refuses an unverified address, whatever else it has', async () => {
     expect(
-      await codeOf(
+      await getCode(
         run({ accounts: [{ providerId: 'credential' }], emailVerified: false }),
       ),
     ).toBe('ENROLLMENT_EMAIL_UNVERIFIED')

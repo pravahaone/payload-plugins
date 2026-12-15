@@ -15,7 +15,7 @@ import {
 } from 'payload'
 
 import config from '../../dev/payload.config'
-import { publishedTermsVersion } from '../../src'
+import { getTermsVersion } from '../../src'
 import { formatByline } from '../../src/lib/format-byline'
 
 /**
@@ -801,14 +801,14 @@ describe('the terms in force', () => {
     })
     try {
       // Saved and not published: nobody is asked to accept it.
-      expect(await publishedTermsVersion(payload)).toBeNull()
+      expect(await getTermsVersion(payload)).toBeNull()
       await payload.update({
         collection: 'legal-documents',
         id: saved.id,
         data: { _status: 'published' } as never,
         overrideAccess: true,
       })
-      const terms = await publishedTermsVersion(payload)
+      const terms = await getTermsVersion(payload)
       expect(terms?.version).toBe(`draft-${stamp}`)
       // The id of the published version row, which keeps the accepted text.
       const { docs } = await payload.findVersions({

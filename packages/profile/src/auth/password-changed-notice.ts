@@ -4,9 +4,9 @@ import type {
   TypeWithID,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { emailLocaleFor } from '../email/context'
+import { resolveEmailLocale } from '../email/email-locale'
 import { sendAuthMessage } from './auth-mail'
 
 /** Where a password write leaves the account owner's id for the mail. */
@@ -34,7 +34,7 @@ type Account = TypeWithID & {
  * (`onPasswordReset`). A password added to an account that had none creates
  * a row instead, and is not a change.
  */
-export const markPasswordChange: CollectionBeforeChangeHook<Account> = ({
+export const setPasswordChangedFlag: CollectionBeforeChangeHook<Account> = ({
   data,
   operation,
   originalDoc,
@@ -48,7 +48,7 @@ export const markPasswordChange: CollectionBeforeChangeHook<Account> = ({
     account?.providerId === PASSWORD_PROVIDER &&
     account.user
   ) {
-    req.context[PENDING] = idOf(account.user)
+    req.context[PENDING] = getId(account.user)
   }
   return data
 }
@@ -77,7 +77,7 @@ export const sendPasswordChangedNotice: CollectionAfterChangeHook<
     })) as { email?: null | string; preferredLocale?: null | string }
     if (!user?.email) return doc
 
-    const locale = emailLocaleFor(req.payload, {
+    const locale = resolveEmailLocale(req.payload, {
       preferred: user.preferredLocale,
     })
     await sendAuthMessage(

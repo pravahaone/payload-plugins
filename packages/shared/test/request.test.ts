@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { configureRequests, read, send } from '../src/request'
+import { configureRequests, fetchJson, postJson } from '../src/request'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -14,8 +14,8 @@ describe('the request client', () => {
   it('goes to `/api` in the browser’s own language until the page says otherwise', async () => {
     const fetch = vi.fn(async () => new Response('{}', { status: 400 }))
     vi.stubGlobal('fetch', fetch)
-    await send('/users/1', 'PATCH', { name: 'x' })
-    await read('/users/me')
+    await postJson('/users/1', 'PATCH', { name: 'x' })
+    await fetchJson('/users/me')
     expect(calls(fetch).map(([url, init]) => [url, init.headers])).toEqual([
       ['/api/users/1', { 'Content-Type': 'application/json' }],
       ['/api/users/me', {}],
@@ -26,7 +26,7 @@ describe('the request client', () => {
     const fetch = vi.fn(async () => new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetch)
     configureRequests({ apiRoute: '/payload-api', language: 'fr' })
-    await read('/users/me')
+    await fetchJson('/users/me')
     expect(calls(fetch)[0]).toEqual([
       '/payload-api/users/me',
       expect.objectContaining({ headers: { 'Accept-Language': 'fr' } }),
@@ -36,7 +36,7 @@ describe('the request client', () => {
   it('carries a header the caller adds, such as a captcha’s token', async () => {
     const fetch = vi.fn(async () => new Response('{}', { status: 201 }))
     vi.stubGlobal('fetch', fetch)
-    await send(
+    await postJson(
       '/registrations/request',
       'POST',
       {},

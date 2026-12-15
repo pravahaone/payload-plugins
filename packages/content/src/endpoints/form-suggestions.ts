@@ -1,6 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { suggestPages } from '../search/suggest-pages'
 
@@ -20,7 +20,7 @@ export const formSuggestionsEndpoint: Endpoint = {
     const rawLocale = params.get('locale')
     const locale = isSiteLocale(req.payload, rawLocale)
       ? rawLocale
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
     const pages = await suggestPages({ locale, payload: req.payload, text })
     // answer: the pages' titles and paths, as suggestPages projects them
     return Response.json(

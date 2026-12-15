@@ -4,4 +4,4 @@
  *
  * @packageDocumentation
  */
-export { subscribableTags } from '../subscribers/fields'
+export { getSubscribableTags } from '../subscribers/consent-fields'

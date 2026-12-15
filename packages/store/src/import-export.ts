@@ -10,10 +10,10 @@ import type {
   PayloadRequest,
 } from 'payload'
 
-import { minorUnitsOf } from '@pravahaone/payload-payment/lib'
+import { getMinorUnits } from '@pravahaone/payload-payment/lib'
 
-import { orderNumberOf, totalOf } from './lib/orders'
-import { orderCurrencyOf, storeOptions, type StoreAccess } from './options'
+import { formatOrderNumber, getTotal } from './lib/orders'
+import { getOrderCurrency, getStoreOptions, type StoreAccess } from './options'
 import {
   CATEGORIES_SLUG,
   ORDERS_SLUG,
@@ -73,7 +73,7 @@ const resolveCodes =
       }
       return undefined
     }
-    const idOf = async (relation: ByCode, value: unknown) => {
+    const getIdByCode = async (relation: ByCode, value: unknown) => {
       if (typeof value !== 'string' && typeof value !== 'number') return value
       const code = String(value).trim()
       if (!code) return value
@@ -88,8 +88,10 @@ const resolveCodes =
           const value = resolved[relation.field]
           if (value === undefined || value === null) continue
           resolved[relation.field] = Array.isArray(value)
-            ? await Promise.all(value.map((each) => idOf(relation, each)))
-            : await idOf(relation, value)
+            ? await Promise.all(
+                value.map((each) => getIdByCode(relation, each)),
+              )
+            : await getIdByCode(relation, value)
         }
         return resolved as typeof row
       }),
@@ -143,7 +145,7 @@ type BookedOrder = {
  * id, for the fields the books need; they were read under the exporter's
  * access already. A JSON file is Payload's own documents.
  */
-const ordersForTheBooks: ExportBeforeHook = async ({
+const formatOrdersExport: ExportBeforeHook = async ({
   data,
   format,
   originalData,
@@ -179,15 +181,15 @@ const ordersForTheBooks: ExportBeforeHook = async ({
   return ids.flatMap((id) => {
     const order = byId.get(String(id))
     if (!order) return []
-    const currency = orderCurrencyOf(order, req.payload)
-    const units = minorUnitsOf(currency)
+    const currency = getOrderCurrency(order, req.payload)
+    const units = getMinorUnits(currency)
     const amount = (value: null | number | undefined) =>
       ((value ?? 0) / units).toFixed(Math.round(Math.log10(units)))
     const lines = order.lines ?? {}
     return [
       {
         date: order.createdAt ?? '',
-        orderNumber: orderNumberOf(order.id),
+        orderNumber: formatOrderNumber(order.id),
         status: order.status ?? '',
         paymentStatus: order.payment?.status ?? '',
         paymentMethod: order.payment?.method ?? '',
@@ -205,7 +207,7 @@ const ordersForTheBooks: ExportBeforeHook = async ({
         // Inside the total already where the prices include it.
         taxIncluded: lines.tax?.included ? 'yes' : 'no',
         shipping: amount(lines.shipping?.amount),
-        total: amount(totalOf(order)),
+        total: amount(getTotal(order)),
         refunded: amount(order.payment?.refundedAmount),
       },
     ]
@@ -253,7 +255,7 @@ const STORE_IMPORT_EXPORT: Collections = [
   // Exported for the books; an order is never written from a file.
   {
     slug: ORDERS_SLUG,
-    export: { hooks: { before: ordersForTheBooks } },
+    export: { hooks: { before: formatOrdersExport } },
     import: false,
   },
 ]
@@ -277,18 +279,19 @@ const coveredFor = (
   req: Pick<PayloadRequest, 'payload' | 'user'>,
 ): string[] => {
   if (!req.user) return []
-  const { access } = storeOptions(req.payload)
+  const { access } = getStoreOptions(req.payload)
   return Object.entries(READERS)
     .filter(([, names]) => names.some((name) => access[name]({ req })))
     .map(([slug]) => slug)
 }
 
 /**
- * A file of the import or the export: made, read and removed by staff whose
- * permissions cover the collection it holds, so a merchandiser never opens
- * a file of orders. The rows written are each collection's own access.
+ * Access to the import and export files: made, read and removed by staff
+ * whose permissions cover the collection a file holds, so a merchandiser
+ * never opens a file of orders. The documents an import writes follow each
+ * collection's own access.
  */
-const filesAccess: Access = ({ req }) => {
+const canAccessImportExportFiles: Access = ({ req }) => {
   const slugs = coveredFor(req)
   return slugs.length > 0 ? { collectionSlug: { in: slugs } } : false
 }
@@ -311,21 +314,27 @@ const withFilesAccess = ({
         ? covered.length > 0
         : typeof slug === 'string' && covered.includes(slug)
     },
-    delete: filesAccess,
-    read: filesAccess,
+    delete: canAccessImportExportFiles,
+    read: canAccessImportExportFiles,
   },
 })
 
 /**
- * The options of Payload's import-export plugin for the store's
+ * Returns the options of Payload's import-export plugin for the store's
  * collections, with `collections` of your own after them. The files of the
  * import and the export are the staff's whose permissions cover the
- * collection a file holds; a file of a collection the store does not have
- * is the superuser's alone. Imports run in the request. Payload's plugin
- * must run after the store, which makes the collections:
- * `Object.assign(importExportPlugin(storeImportExport()), { order: 100 })`.
+ * collection a file holds; no permission covers a file of a collection the
+ * store does not list. Imports run in the request. Payload's plugin must run
+ * after the store, which makes the collections.
+ *
+ * @example
+ * ```ts
+ * Object.assign(importExportPlugin(createStoreImportExportOptions()), {
+ *   order: 100,
+ * })
+ * ```
  */
-export const storeImportExport = ({
+export const createStoreImportExportOptions = ({
   collections = [],
 }: { collections?: Collections } = {}): ImportExportPluginConfig => ({
   collections: [...STORE_IMPORT_EXPORT, ...collections],

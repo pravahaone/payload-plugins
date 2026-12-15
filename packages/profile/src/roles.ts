@@ -1,8 +1,8 @@
 import type { ProfileAccess } from './options'
 
 /**
- * What a Pravaha site passes to `fromRoles` as `access`: the capability
- * that answers each of the plugin's permissions.
+ * The plugin's permissions, each with the capability name an app that grants
+ * access by role maps to it.
  */
 export const PROFILE_PERMISSIONS = {
   manageCredentials: 'profile.manageCredentials',

@@ -12,17 +12,26 @@ import {
   sendRegistrationEmail,
   type RegistrationLinks,
 } from '../email/registration'
-import { reservationOptions } from '../options'
+import { getReservationOptions } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
 
-/** The task that mails a registration's reminder before its first session. */
-export const REMIND_TASK = 'reservationRemindRegistration'
+/**
+ * The slug of the task that emails a registration's reminder before its first
+ * session.
+ */
+export const REMIND_REGISTRATION_TASK = 'reservationRemindRegistration'
 
-/** The concurrency key of a registration's reminder: one pending per registration. */
-export const remindKey = (id: string): string => `remind:${id}`
+/**
+ * Returns the concurrency key of a registration's reminder: one pending per
+ * registration.
+ */
+export const getReminderKey = (id: string): string => `remind:${id}`
 
-/** When a registration's reminder should go: `hoursBefore` its start, or now. */
+/**
+ * Returns when a registration's reminder is sent: `hoursBefore` its start, or
+ * now.
+ */
 const remindAt = (
   startTime: null | string | undefined,
   hoursBefore: number,
@@ -36,8 +45,11 @@ const remindAt = (
     ),
   )
 
-/** The hours before its start a registration is reminded: its event's own, else the site's. */
-const reminderHoursOf = async (
+/**
+ * Returns the hours before its start a registration is reminded: its event's
+ * own, else the plugin's `deadlines.reminderHoursBefore`.
+ */
+const getReminderHours = async (
   payload: Payload,
   event: Registration['event'],
   req?: PayloadRequest,
@@ -58,16 +70,15 @@ const reminderHoursOf = async (
   const own = read?.reminderHoursBefore
   return typeof own === 'number'
     ? own
-    : reservationOptions(payload).deadlines.reminderHoursBefore
+    : getReservationOptions(payload).deadlines.reminderHoursBefore
 }
 
 /**
- * Queue the reminder for a confirmed registration, at its event's
- * `reminderHoursBefore`, else the site's, before its start. One job per
- * registration: a second queueing supersedes the pending one, so a
- * registration confirmed, cancelled and reconfirmed is reminded once, at
- * the right time. A registration already inside the window is reminded
- * at once, which is what a late confirmation deserves.
+ * Queues the reminder for a confirmed registration, at its event's
+ * `reminderHoursBefore`, else the plugin's, before its start. One job per
+ * registration: a second queueing replaces the pending one, so a registration
+ * confirmed, cancelled and confirmed again is reminded once, at the right time.
+ * A registration already inside that time is reminded at once.
  */
 export const queueReminder = async ({
   payload,
@@ -81,25 +92,24 @@ export const queueReminder = async ({
   await payload.jobs.queue({
     input: { id: String(registration.id) },
     req,
-    task: REMIND_TASK,
+    task: REMIND_REGISTRATION_TASK,
     waitUntil: remindAt(
       registration.startTime,
-      await reminderHoursOf(payload, registration.event, req),
+      await getReminderHours(payload, registration.event, req),
     ),
     overrideAccess: true,
   } as never)
 }
 
 /**
- * On the events collection: a published save queues again the reminder of
- * each confirmed registration not yet reminded whose pending reminder is
- * not at the time its event's hours now give, so a changed or cleared
- * `reminderHoursBefore` moves it. Every published save looks, since the
- * previous document a publish sees is the last draft; one that moved
- * nothing queues nothing. The job supersedes the pending one, and
- * `reminderSentAt` keeps a sent reminder from going twice.
+ * Queues again, on a published save of an event, the reminder of each confirmed
+ * registration not yet reminded whose pending reminder is not at the time the
+ * event's hours now give, so a changed or cleared `reminderHoursBefore` moves
+ * it. Every published save checks, since the previous document a publish sees
+ * is the last draft. The job replaces the pending one, and `reminderSentAt`
+ * keeps a reminder from being sent twice.
  */
-export const followReminderHours: CollectionAfterChangeHook<Event> = async ({
+export const requeueReminders: CollectionAfterChangeHook<Event> = async ({
   context,
   doc,
   operation,
@@ -135,10 +145,12 @@ export const followReminderHours: CollectionAfterChangeHook<Event> = async ({
     select: { concurrencyKey: true, waitUntil: true },
     where: {
       and: [
-        { taskSlug: { equals: REMIND_TASK } },
+        { taskSlug: { equals: REMIND_REGISTRATION_TASK } },
         {
           concurrencyKey: {
-            in: docs.map((registration) => remindKey(String(registration.id))),
+            in: docs.map((registration) =>
+              getReminderKey(String(registration.id)),
+            ),
           },
         },
         { processingUntil: { exists: false } },
@@ -151,10 +163,10 @@ export const followReminderHours: CollectionAfterChangeHook<Event> = async ({
       pending as { concurrencyKey?: null | string; waitUntil?: null | string }[]
     ).map((job) => [job.concurrencyKey, Date.parse(job.waitUntil ?? '')]),
   )
-  const hours = await reminderHoursOf(req.payload, doc, req)
+  const hours = await getReminderHours(req.payload, doc, req)
   const now = Date.now()
   for (const registration of docs as Pick<Registration, 'id' | 'startTime'>[]) {
-    const queued = queuedAt.get(remindKey(String(registration.id)))
+    const queued = queuedAt.get(getReminderKey(String(registration.id)))
     // A reminder due already counts as due now, as a new one would be.
     if (
       queued !== undefined &&

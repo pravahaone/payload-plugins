@@ -5,19 +5,21 @@ import {
 } from '@pravahaone/shared/payload'
 
 /**
- * A visitor's stay is opened by a link whose key signs the stay's id under
- * this label: the id alone, in a URL bar or a
- * coordinator's note, never makes one.
+ * The label under which a visitor's stay link key signs the stay's id, so the
+ * id alone, in an address bar or a coordinator's note, never opens the stay.
  */
 const STAY_LINK = 'pravaha:reservation-stay-link:v1'
 
-/** The key a link to this stay carries. `secret` is the Payload instance's. */
-export const stayLinkKey = (secret: string, stayId: number | string) =>
+/**
+ * Computes the key a link to this stay carries. `secret` is the Payload
+ * instance's.
+ */
+export const computeStayLinkKey = (secret: string, stayId: number | string) =>
   createLinkKey(secret, STAY_LINK, stayId)
 
 /**
- * Whether `key` is the one this server makes for the stay, under Payload's
- * current secret or one it keeps from before a rotation.
+ * Returns whether `key` is the one this server makes for the stay, under
+ * Payload's current secret or one it keeps from before a rotation.
  */
 export const verifyStayLinkKey = (
   secrets: LinkSecrets,

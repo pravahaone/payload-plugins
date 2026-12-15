@@ -2,33 +2,31 @@ import { notFound, permanentRedirect, redirect } from 'next/navigation'
 
 import type { CollectionSlug, Payload } from 'payload'
 
-import { siteLocaleCodesOf } from '@pravahaone/shared/payload'
+import { getSiteLocaleCodes } from '@pravahaone/shared/payload'
 
 import { localizeHref } from '../lib/localize-href'
-import { contentSlugsOf } from '../options'
-import { unprefixed } from '../redirects/rules'
-import { searchableOf } from '../search/registry'
+import { getContentSlugMap } from '../options'
+import { removeLocalePrefix } from '../redirects/rules'
+import { getSearchableRegistrations } from '../search/registry'
 import { createRedirectRules } from './redirect-rules'
 
 /**
- * The site address of a rule's destination in `locale`: by the address its
- * collection registered for search, the document read as it is now. A
- * registration that builds its row's address (`toRow`, an entry's
- * `<publication slug>/<path>`) reads the document at depth 1 for it.
+ * Returns the path of a rule's destination in `locale`, as its collection
+ * registered for search, from the document as it is now. A registration
+ * that builds its row's path (`toRow`) reads the document at depth 1.
  */
-export const addressOfReference = async (
+export const resolveReferencePath = async (
   payload: Payload,
   { relationTo: collection, value }: { relationTo: string; value: unknown },
   locale: string,
 ): Promise<string | undefined> => {
-  const locales = siteLocaleCodesOf(payload)
-  const entry = searchableOf(payload).find(
+  const locales = getSiteLocaleCodes(payload)
+  const entry = getSearchableRegistrations(payload).find(
     (candidate) => candidate.collection === collection,
   )
-  // The rules are read at depth 1, so the destination is populated with
-  // the address it has now; a bare id, or a document whose address needs
-  // its relationships, is read once, uncached, since the rules themselves
-  // are the cached read.
+  // The rules are read at depth 1, so the destination has its current path;
+  // a bare id, or a document whose path needs its relationships, is read
+  // once, uncached, since the rules themselves are the cached read.
   const document = (
     typeof value === 'object' && value !== null && !entry?.toRow
       ? value
@@ -54,13 +52,13 @@ export const addressOfReference = async (
     ? entry.href(locales, address, locale)
     : localizeHref(
         locales,
-        `${collection === contentSlugsOf(payload).pages ? '' : `/${collection}`}/${address}`,
+        `${collection === getContentSlugMap(payload).pages ? '' : `/${collection}`}/${address}`,
         locale,
       )
 }
 
 export interface RedirectsProps {
-  /** Render nothing rather than 404 when no redirect matches: for pages that exist. */
+  /** Whether to render nothing instead of a 404 when no rule matches. */
   disableNotFound?: boolean
   locale: string
   /** The locale-prefixed path being served. */
@@ -68,18 +66,15 @@ export interface RedirectsProps {
 }
 
 /**
- * A server component that applies the redirect rules to the path being
- * served: a matching rule redirects, and otherwise the page either continues
- * (`disableNotFound`) or 404s. Bound to the site's Payload by
- * `contentServer`.
+ * Returns the `Redirects` server component, which applies the redirect
+ * rules to the path being served: a matching rule redirects, and otherwise
+ * the page continues (`disableNotFound`) or 404s.
  *
  * A rule's `from` is stored without a locale, so the request's path is
- * matched without its own, and the destination is
- * given the request's locale: one rule serves every language. A rule to a
- * document reaches it wherever it is now, by the address its collection
- * registered; the rule stores no address, so a document that
- * moves again is still reached in one hop. A rule of type `308` is served as
- * a permanent redirect (308), any other as a temporary one (307).
+ * matched without its own and the destination gets the request's locale.
+ * A rule to a document finds its current path, so a document that moves
+ * again is still reached in one hop. A rule of type `308` is a permanent
+ * redirect, any other a temporary one (307).
  */
 export const createRedirects = (getPayload: () => Promise<Payload>) => {
   const { getCachedRedirects } = createRedirectRules(getPayload)
@@ -90,9 +85,9 @@ export const createRedirects = (getPayload: () => Promise<Payload>) => {
     url,
   }: RedirectsProps) {
     const payload = await getPayload()
-    const locales = siteLocaleCodesOf(payload)
+    const locales = getSiteLocaleCodes(payload)
     const redirects = await getCachedRedirects()()
-    const path = unprefixed(url, locale)
+    const path = removeLocalePrefix(url, locale)
 
     const redirectItem = redirects.find((redirect) => redirect.from === path)
 
@@ -107,7 +102,7 @@ export const createRedirects = (getPayload: () => Promise<Payload>) => {
 
       const reference = redirectItem.to?.reference
       if (reference?.relationTo && reference.value) {
-        const redirectUrl = await addressOfReference(
+        const redirectUrl = await resolveReferencePath(
           payload,
           reference as { relationTo: string; value: unknown },
           locale,

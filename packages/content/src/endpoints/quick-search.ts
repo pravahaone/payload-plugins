@@ -1,8 +1,8 @@
 import type { Endpoint } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { paletteSearch } from '../search/index-search'
+import { getPaletteResults } from '../search/get-search-results'
 
 const MAX_QUERY = 80
 
@@ -25,11 +25,15 @@ export const quickSearchEndpoint: Endpoint = {
     const rawLocale = params.get('locale')
     const locale = isSiteLocale(req.payload, rawLocale)
       ? rawLocale
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
 
-    const hits = await paletteSearch({ locale, payload: req.payload, query })
+    const hits = await getPaletteResults({
+      locale,
+      payload: req.payload,
+      query,
+    })
 
-    // answer: the hits' titles and paths, as paletteSearch projects them
+    // answer: the hits' titles and paths, as getPaletteResults projects them
     return Response.json(
       { hits },
       {

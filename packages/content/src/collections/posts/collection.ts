@@ -23,85 +23,88 @@ import { revalidateAddressed } from '@pravahaone/shared/payload'
 
 import {
   canFieldLevel,
-  canRecords,
-  draftsOrPublished,
-  ownPostsOrAll,
-  publishGated,
+  canManageRecords,
+  canReadContent,
+  canWritePosts,
+  createPublishingAccess,
 } from '../../access'
-import { selectLabel } from '../../blocks/listing/register'
+import { getSelectLabel } from '../../blocks/listing/register'
 import {
   REGISTRY_SELECT,
   type RegistrySelectProps,
 } from '../../blocks/listing/select'
 import { bylineFields } from '../../fields/byline'
-import { setWhenPublished } from '../../fields/published-at'
+import { setPublishedAt } from '../../fields/set-published-at'
+import { buildPostPath } from '../../lib/build-post-path'
 import type { BylineMode } from '../../lib/format-byline'
-import { postPath } from '../../lib/post-path'
 import { generatePreviewPath } from '../../lib/preview-path'
 import { SITEMAP_TAG } from '../../lib/sitemap-tag'
-import { contentOptions } from '../../options'
-import { followMoves } from '../../redirects/follow-moves'
-import { slugOf, type ContentSlugs } from '../../slugs'
+import { getContentOptions } from '../../options'
+import { createMoveRedirectHooks } from '../../redirects/create-move-redirect-hooks'
+import { getSlug, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 import type { Post } from '../../types'
-import { postKindOf, postStoredPath, type PostKind } from './kinds'
+import { findPostKind, getPostStoredPath, type PostKind } from './kinds'
 
-/**
- * The blocks a post's rich text may embed: the `post` set; the kinds a post may be; the slugs the collection answers
- * to and reaches for.
- */
+/** What the posts collection is built from. */
 export type PostsOptions = {
+  /** The blocks a post's rich text may embed: the `post` set. */
   blocks: BlockSlug[]
   /** Which of the byline's fields the post has. */
   byline: BylineMode
+  /** The kinds a post may be. */
   kinds: readonly PostKind[]
-  slugs: ContentSlugs
+  /** The slugs the collection answers to and links to. */
+  slugMap: ContentSlugMap
 }
 
-/** A published post's address in every language, and the sitemap, purged after a change or a delete. */
+/**
+ * The post's cache hooks: purge a published post's path in every locale,
+ * and the sitemap, after a change or a delete.
+ */
 const revalidatePost = revalidateAddressed<Post>({
-  pathOf: (post) => postPath(post) || undefined,
-  revalidate: (req) => contentOptions(req.payload).revalidate,
+  pathOf: (post) => buildPostPath(post) || undefined,
+  revalidate: (req) => getContentOptions(req.payload).revalidate,
   tags: [SITEMAP_TAG],
 })
 
 /**
- * The stored address, from the kind's segment and the slug, kept at every
- * save so the site answers from one indexed field, as a page's is. Nothing yet where there is no slug: null never
- * collides in the unique index.
+ * Sets the stored path from the kind's segment and the slug at every save,
+ * so a post is found by one indexed field, as a page is. Null where there
+ * is no slug yet, since null never collides in the unique index.
  */
-const storeKindPath =
+const setKindPath =
   (kinds: readonly PostKind[]): CollectionBeforeChangeHook<Post> =>
   ({ data }) => {
     const slug = typeof data.slug === 'string' ? data.slug : ''
-    const kind = postKindOf(kinds, data.kind) ?? kinds[0]!
-    data.path = slug ? postStoredPath(kind, slug) : null
+    const kind = findPostKind(kinds, data.kind) ?? kinds[0]!
+    data.path = slug ? getPostStoredPath(kind, slug) : null
     return data
   }
 
 const kindOffered =
   (kinds: readonly PostKind[]): TextFieldSingleValidation =>
   (value, { req }) =>
-    postKindOf(kinds, value)
+    findPostKind(kinds, value)
       ? true
       : req.t(
           'content:postKindUnknown' as never,
           { kind: String(value) } as never,
         )
 
-/** What a preview is asked for: the stored address, or the slug's before there is one. */
+/** Returns the path a preview opens: the stored path, else the slug's. */
 const previewAddress = (data: unknown): string =>
-  postPath((data ?? {}) as { path?: unknown; slug?: unknown } as never)
+  buildPostPath((data ?? {}) as { path?: unknown; slug?: unknown } as never)
 
-const postsConfig = ({
+const createTypedPostsCollection = ({
   blocks,
   byline,
   kinds,
-  slugs,
+  slugMap: slugs,
 }: PostsOptions): CollectionConfig<'posts'> => {
-  const slug = slugOf(slugs, 'posts')
+  const slug = getSlug(slugs, 'posts')
   // The redirects a post whose kind or slug changed leaves behind.
-  const postMoves = followMoves({
+  const postMoves = createMoveRedirectHooks({
     address: (path) => `/${path}`,
     collection: slug,
   })
@@ -111,16 +114,14 @@ const postsConfig = ({
     // config at run time: a kind's feed lives at its segment.
     custom: { kinds },
     access: {
-      // Whoever writes may start a post; only `content.managePosts` touches a post
-      // it is not listed on. `ownPostsOrAll` answers a `Where` for
-      // `content.authorPosts`, so an author's list narrows to their own posts and
-      // does not refuse. Publishing a post, and changing or removing a
-      // published one, is `content.publishContent`'s.
-      ...publishGated(ownPostsOrAll),
-      read: draftsOrPublished,
+      // Only `managePosts` changes a post its person is not an author of
+      // (`canWritePosts`). Publishing a post, and changing or removing a
+      // published one, is `publishContent`'s.
+      ...createPublishingAccess(canWritePosts),
+      read: canReadContent,
       // Old published versions keep text since removed: for whoever reads
       // drafts only.
-      readVersions: canRecords,
+      readVersions: canManageRecords,
     },
     // What a relationship to a post populates by default, typed by the slug
     // generic, `CollectionConfig<'posts'>`.
@@ -173,7 +174,7 @@ const postsConfig = ({
               clientProps: {
                 options: {
                   '': kinds.map((kind) => ({
-                    label: selectLabel(
+                    label: getSelectLabel(
                       kind.label.startsWith('content:')
                         ? tr(kind.label as never)
                         : kind.label,
@@ -202,7 +203,7 @@ const postsConfig = ({
               {
                 name: 'heroImage',
                 type: 'upload',
-                relationTo: slugOf(slugs, 'media'),
+                relationTo: getSlug(slugs, 'media'),
               },
               {
                 name: 'content',
@@ -253,12 +254,12 @@ const postsConfig = ({
                   position: 'sidebar',
                 },
                 hasMany: true,
-                relationTo: slugOf(slugs, 'tags'),
+                relationTo: getSlug(slugs, 'tags'),
               },
             ],
             label: tr('content:tabs.meta'),
           },
-          metaTab({ media: slugOf(slugs, 'media') }),
+          metaTab({ media: getSlug(slugs, 'media') }),
         ],
       },
       {
@@ -270,7 +271,7 @@ const postsConfig = ({
           },
           position: 'sidebar',
         },
-        hooks: { beforeChange: [setWhenPublished] },
+        hooks: { beforeChange: [setPublishedAt] },
       },
       // Who may edit the post; never shown. Nothing a
       // visitor sees is read from `users`.
@@ -288,7 +289,7 @@ const postsConfig = ({
           position: 'sidebar',
         },
         hasMany: true,
-        relationTo: slugOf(slugs, 'users'),
+        relationTo: getSlug(slugs, 'users'),
       },
       // The names a reader sees, as the `byline` option sets them.
       ...bylineFields({
@@ -302,7 +303,7 @@ const postsConfig = ({
         },
         mode: byline,
         position: 'sidebar',
-        relationTo: slugOf(slugs, 'biographies') as CollectionSlug,
+        relationTo: getSlug(slugs, 'biographies') as CollectionSlug,
       }),
       { name: 'slug', type: 'slug', useAsSlug: 'title' },
       {
@@ -321,9 +322,9 @@ const postsConfig = ({
     ],
     hooks: {
       afterChange: [postMoves.afterChange, revalidatePost.afterChange],
-      // After `storeKindPath`, which is what sets the path the move reads.
+      // After `setKindPath`, which is what sets the path the move reads.
       beforeChange: [
-        storeKindPath(kinds),
+        setKindPath(kinds),
         postMoves.beforeChange,
         revalidatePost.beforeChange,
       ],
@@ -345,5 +346,7 @@ const postsConfig = ({
 // The pre-release generated `PostsSelect<T>` lacks the index
 // signature `CollectionConfig`'s `defaultPopulate` expects, so the
 // slug-typed config is widened once, here, for `collections: [...]`.
-export const posts = (options: PostsOptions): CollectionConfig =>
-  postsConfig(options) as unknown as CollectionConfig
+export const createPostsCollection = (
+  options: PostsOptions,
+): CollectionConfig =>
+  createTypedPostsCollection(options) as unknown as CollectionConfig

@@ -3,14 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { configToJSONSchema, getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { siteEmailContext } from '@pravahaone/payload-messaging/server'
+import { buildSiteEmailContext } from '@pravahaone/payload-messaging/server'
 
 import config from '../../dev/standalone.config'
 import {
-  heldRecordFields,
-  profileRecordCounts,
+  getHeldRecordFields,
+  countProfileRecords,
 } from '../../src/account/records-registry'
-import { profileOptions } from '../../src/options'
+import { getProfileOptions } from '../../src/options'
 
 /**
  * The plugin in a site that is not Pravaha: it
@@ -60,7 +60,7 @@ describe('profilePlugin() without pravaha()', () => {
   })
 
   it('holds the options it was given on the config, with defaults for the rest', () => {
-    const options = profileOptions(payload)
+    const options = getProfileOptions(payload)
     expect(
       (payload.config.custom as Record<string, unknown>)['pravaha.profile'],
     ).toBe(options)
@@ -137,7 +137,7 @@ describe('profilePlugin() without pravaha()', () => {
   })
 
   it('answers by the app’s permissions', () => {
-    const { updateUsers } = profileOptions(payload).access
+    const { updateUsers } = getProfileOptions(payload).access
     const asking = (user: unknown) => ({
       req: { payload, user: user as never },
     })
@@ -146,7 +146,7 @@ describe('profilePlugin() without pravaha()', () => {
   })
 
   it('renders its mail with messaging’s plain context: the site URL, the default theme', async () => {
-    const context = await siteEmailContext(payload, 'en')
+    const context = await buildSiteEmailContext(payload, 'en')
     expect(context.site).toEqual({
       locale: 'en',
       name: 'localhost:3000',
@@ -156,7 +156,7 @@ describe('profilePlugin() without pravaha()', () => {
   })
 
   it('scans the records a person holds, leaving out what the account keeps about them', async () => {
-    const held = heldRecordFields(payload)
+    const held = getHeldRecordFields(payload)
     expect(held).toContainEqual({
       collection: 'user-documents',
       field: 'owner',
@@ -170,7 +170,7 @@ describe('profilePlugin() without pravaha()', () => {
       } as never,
       overrideAccess: true,
     })
-    await expect(profileRecordCounts(payload, user.id)).resolves.toEqual([])
+    await expect(countProfileRecords(payload, user.id)).resolves.toEqual([])
   })
 
   it('composes a display name from the name parts on save', async () => {

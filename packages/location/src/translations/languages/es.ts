@@ -116,9 +116,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Qué es la organización según la ley tributaria. Si se deja vacío, el sitio no dice nada al respecto. La redacción es una afirmación legal: pida a los asesores legales de la organización que lean lo que el sitio imprime entonces.',
     taxStatusOther: 'Otra: dígalo con sus propias palabras',
     taxStatusUs501c3: 'Estados Unidos: 501(c)(3)',
-    timeZoneDescription:
+    timezoneDescription:
       'La zona horaria de este lugar: sus eventos, estancias y horarios de apertura se escriben en ella dondequiera que se muestren y quienquiera que los lea. Un lugar nuevo empieza en la zona horaria del propio sitio. Una vez guardada, solo un superusuario la corrige, y cada sesión del lugar conserva su hora de reloj en la zona corregida.',
-    timeZoneRequired: 'Un lugar tiene una zona horaria: elija una.',
+    timezoneRequired: 'Un lugar tiene una zona horaria: elija una.',
   },
 }
 

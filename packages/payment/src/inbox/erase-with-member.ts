@@ -10,9 +10,9 @@ import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
 import { PAYER_PAIRINGS_SLUG } from '../slugs'
 import {
-  stripeConfigured,
-  stripeOf,
-  stripeResourceMissing,
+  isStripeConfigured,
+  getStripeClient,
+  isStripeResourceMissing,
 } from '../stripe/client'
 
 /**
@@ -26,7 +26,8 @@ const CUSTOMERS_TO_DELETE = 'paymentCustomersToDelete'
 
 type Account = { id: number | string; stripeCustomerId?: null | string }
 
-const keyOf = (slug: string, id: number | string) => `${slug}:${String(id)}`
+const getDocumentKey = (slug: string, id: number | string) =>
+  `${slug}:${String(id)}`
 
 /**
  * Notes the account's customer for deletion after the write, or drops an
@@ -39,9 +40,9 @@ const noteCustomer = (
   slug: string,
   account: Account,
 ): boolean => {
-  const key = keyOf(slug, account.id)
+  const key = getDocumentKey(slug, account.id)
   const customer = account.stripeCustomerId
-  if (customer && stripeConfigured(req.payload)) {
+  if (customer && isStripeConfigured(req.payload)) {
     ;((req.context[CUSTOMERS_TO_DELETE] ??= {}) as Record<string, string>)[
       key
     ] = customer
@@ -67,14 +68,14 @@ const deleteNotedCustomer = async (
   const notes = req.context[CUSTOMERS_TO_DELETE] as
     | Record<string, string>
     | undefined
-  const key = keyOf(slug, id)
+  const key = getDocumentKey(slug, id)
   const customer = notes?.[key]
   if (!notes || !customer) return false
   delete notes[key]
   try {
-    await stripeOf(req.payload).customers.del(customer)
+    await getStripeClient(req.payload).customers.del(customer)
   } catch (error) {
-    if (!stripeResourceMissing(error)) throw error
+    if (!isStripeResourceMissing(error)) throw error
   }
   return true
 }
@@ -179,7 +180,7 @@ export const deletePayerRecordsWithMember: CollectionBeforeDeleteHook = async ({
 /**
  * Deletes the customer Stripe keeps for the person after the account's
  * delete. A plugin listed later may refuse the delete in its own
- * `beforeDelete` (a running monthly gift, a stay under way); by now every
+ * `beforeDelete` (a running monthly donation, a stay under way); by now every
  * such check has passed.
  */
 export const deleteCustomerWithMember: CollectionAfterDeleteHook<

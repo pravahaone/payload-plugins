@@ -2,7 +2,7 @@ import { HeadingFeature, lexicalEditor } from '@payloadcms/richtext-lexical'
 import type { Field } from 'payload'
 
 import { linkGroup } from '../fields/link-group'
-import { linkTargetsOf, slugOf, type ContentSlugs } from '../slugs'
+import { getLinkTargets, getSlug, type ContentSlugMap } from '../slugs'
 import { tr } from '../translations/labels'
 
 /**
@@ -10,7 +10,7 @@ import { tr } from '../translations/labels'
  * the high- and medium-impact types a background (image or video) with an
  * optional poster, from the upload collection `slugs` names.
  */
-export const hero = (slugs: ContentSlugs): Field => ({
+export const hero = (slugs: ContentSlugMap): Field => ({
   name: 'hero',
   type: 'group',
   fields: [
@@ -55,7 +55,7 @@ export const hero = (slugs: ContentSlugs): Field => ({
       overrides: {
         maxRows: 2,
       },
-      relationTo: linkTargetsOf(slugs),
+      relationTo: getLinkTargets(slugs),
     }),
     {
       name: 'media',
@@ -65,7 +65,7 @@ export const hero = (slugs: ContentSlugs): Field => ({
           ['highImpact', 'mediumImpact'].includes(type),
         description: tr('content:hero.mediaDescription'),
       },
-      relationTo: slugOf(slugs, 'media'),
+      relationTo: getSlug(slugs, 'media'),
       required: true,
     },
     {
@@ -78,13 +78,14 @@ export const hero = (slugs: ContentSlugs): Field => ({
         // The `Description` slot adds the generate button and leaves
         // Payload's picker whole, so an author can still choose by hand.
         components: {
-          Description: '@pravahaone/payload-content/client#GeneratePoster',
+          Description:
+            '@pravahaone/payload-content/client#GeneratePosterButton',
         },
         condition: (_, { type } = {}) =>
           ['highImpact', 'mediumImpact'].includes(type),
         description: tr('content:hero.posterDescription'),
       },
-      relationTo: slugOf(slugs, 'media'),
+      relationTo: getSlug(slugs, 'media'),
     },
   ],
   label: false,

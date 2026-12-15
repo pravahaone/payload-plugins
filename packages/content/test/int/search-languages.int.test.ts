@@ -237,8 +237,8 @@ describe('the search index, language by language', () => {
   })
 
   it('a language a document left is not searched by the words it had', async () => {
-    const { indexSearch, indexSearchCount } =
-      await import('../../src/search/index-search')
+    const { getSearchResults, countSearchResults } =
+      await import('../../src/search/get-search-results')
     const word = `zarzamora${stamp}`
     const doc = await payload.create({
       collection: 'pages',
@@ -257,7 +257,7 @@ describe('the search index, language by language', () => {
       overrideAccess: true,
     })
     expect(
-      (await indexSearch({ locale: 'es', payload, query: word })).map(
+      (await getSearchResults({ locale: 'es', payload, query: word })).map(
         (hit) => hit.title,
       ),
     ).toEqual([`Moras ${stamp}`])
@@ -270,12 +270,12 @@ describe('the search index, language by language', () => {
       overrideAccess: true,
     })
 
-    expect(await indexSearch({ locale: 'es', payload, query: word })).toEqual(
-      [],
-    )
-    expect(await indexSearchCount({ locale: 'es', payload, query: word })).toBe(
-      0,
-    )
+    expect(
+      await getSearchResults({ locale: 'es', payload, query: word }),
+    ).toEqual([])
+    expect(
+      await countSearchResults({ locale: 'es', payload, query: word }),
+    ).toBe(0)
   })
 })
 
@@ -287,7 +287,7 @@ describe('a draft saved over a draft', () => {
       locale: 'en',
       overrideAccess: true,
     })) as { id: number | string }
-    const rowOf = async () =>
+    const getRow = async () =>
       (
         await payload.find({
           collection: 'search' as never,
@@ -308,9 +308,9 @@ describe('a draft saved over a draft', () => {
         overrideAccess: true,
       })
     await draft(`First draft words ${stamp}`)
-    const before = await rowOf()
+    const before = await getRow()
     await draft(`Second draft words ${stamp}`)
-    const after = await rowOf()
+    const after = await getRow()
     expect(after?.title).toBe(`Kept in the index ${stamp}`)
     expect(after?.updatedAt).toBe(before?.updatedAt)
   })

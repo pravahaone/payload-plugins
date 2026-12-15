@@ -110,7 +110,7 @@ describe('a refused request', () => {
     },
   )
 
-  it('to open a checkout below the smallest gift answers its key', async () => {
+  it('to open a checkout below the smallest donation answers its key', async () => {
     const answered = await answer('POST', '/donations/checkout', {
       amount: 1,
       frequency: 'one-time',

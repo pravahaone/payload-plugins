@@ -17,15 +17,15 @@ import {
   deliverBatch,
   deliverEmail,
   deliverQueuedMail,
-  emailSender,
+  resolveEmailSender,
   hasBulkTransport,
   sendSms,
-  siteEmailContext,
-  smsConfigured,
+  buildSiteEmailContext,
+  isSmsConfigured,
 } from '../../src/delivery'
 import { DELIVER_EMAIL_TASK } from '../../src/delivery/mail-queue'
 import { NEUTRAL_THEME } from '../../src/email/theme'
-import { messagingOptions } from '../../src/options'
+import { getMessagingOptions } from '../../src/options'
 
 /**
  * The plugin in a site that is not Pravaha: it wraps
@@ -40,7 +40,7 @@ let sink: string
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  sink = messagingOptions(payload).mail.sink!
+  sink = getMessagingOptions(payload).mail.sink!
   rmSync(sink, { force: true, recursive: true })
 })
 
@@ -53,7 +53,7 @@ describe('messagingPlugin() without pravaha()', () => {
     expect(
       (payload.config.custom as { pravaha?: unknown } | undefined)?.pravaha,
     ).toBeUndefined()
-    const options = messagingOptions(payload)
+    const options = getMessagingOptions(payload)
     expect(options.site).toMatchObject({
       identity: undefined,
       name: 'Example Organization',
@@ -77,7 +77,7 @@ describe('messagingPlugin() without pravaha()', () => {
     expect(recorded.mail[0]!.from).toBe(
       'Example Organization <notices@example.com>',
     )
-    expect(await emailSender(payload)).toEqual({
+    expect(await resolveEmailSender(payload)).toEqual({
       address: 'notices@example.com',
       name: 'Example Organization',
     })
@@ -135,7 +135,7 @@ describe('messagingPlugin() without pravaha()', () => {
   })
 
   it('describes the site from the option, with the kit’s own theme', async () => {
-    const context = await siteEmailContext(payload, 'fr')
+    const context = await buildSiteEmailContext(payload, 'fr')
     expect(context.site).toEqual({
       locale: 'fr',
       name: 'Example Organization',
@@ -165,7 +165,7 @@ describe('messagingPlugin() without pravaha()', () => {
   })
 
   it('refuses a text message with no SMS plugin, rather than pretending', async () => {
-    expect(smsConfigured(payload)).toBe(false)
+    expect(isSmsConfigured(payload)).toBe(false)
     await expect(
       sendSms(payload, { body: 'Your code is 123456', to: '+15551234567' }),
     ).rejects.toThrow(/no SMS gateway/)
@@ -192,7 +192,7 @@ describe('a message written inside a write', () => {
 
   it('is sent once the write commits, never with the response waiting on it', async () => {
     recorded.mail.length = 0
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const asked: (() => Promise<void>)[] = []
     const previous = mail.afterResponse
     mail.afterResponse = (task) => {
@@ -245,7 +245,7 @@ describe('a message written inside a write', () => {
 
   it('sends what a request queued after its response, whatever else waits', async () => {
     recorded.mail.length = 0
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previous = mail.afterResponse
     try {
       mail.afterResponse = () => {
@@ -275,7 +275,7 @@ describe('a message written inside a write', () => {
 
   it('sends the whole queue when asked at once, however long', async () => {
     recorded.mail.length = 0
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previous = mail.afterResponse
     mail.afterResponse = () => {
       throw new Error('`after` was called outside a request scope.')
@@ -292,7 +292,7 @@ describe('a message written inside a write', () => {
 
   it('stops once its time budget is spent, leaving the rest queued for the next run', async () => {
     recorded.mail.length = 0
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previous = mail.afterResponse
     mail.afterResponse = () => {
       throw new Error('`after` was called outside a request scope.')
@@ -335,7 +335,7 @@ describe('a message written inside a write', () => {
 
   it('waits for the scheduled run where there is no response to follow', async () => {
     recorded.mail.length = 0
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previous = mail.afterResponse
     mail.afterResponse = () => {
       throw new Error('`after` was called outside a request scope.')
@@ -381,7 +381,7 @@ describe('a message that marks its document once sent', () => {
       overrideAccess: true,
     })) as unknown as { id: number | string }
 
-  const sentOf = async (id: number | string) =>
+  const getSent = async (id: number | string) =>
     (
       (await payload.findByID({
         collection: 'notices' as never,
@@ -391,7 +391,7 @@ describe('a message that marks its document once sent', () => {
       })) as unknown as { noticeSent?: boolean | null }
     ).noticeSent
 
-  const markOf = (id: number | string) => ({
+  const getMark = (id: number | string) => ({
     collection: 'notices' as never,
     field: 'noticeSent',
     id,
@@ -404,13 +404,13 @@ describe('a message that marks its document once sent', () => {
     await deliverEmail(
       payload,
       { subject: 'Your receipt', text: 'A line.', to },
-      { req, sentMark: markOf(id) },
+      { req, sentMark: getMark(id) },
     )
     await commitTransaction(req)
   }
 
   it('is not marked while it waits, nor when the provider refuses it, and is marked once the job sends it', async () => {
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previousAfter = mail.afterResponse
     mail.afterResponse = undefined
     const previousSend = payload.sendEmail
@@ -420,20 +420,20 @@ describe('a message that marks its document once sent', () => {
         throw new Error('The mail provider is down.')
       }) as never
       await queueAbout(refused.id, 'refused@real.tld')
-      expect(await sentOf(refused.id)).toBe(false)
+      expect(await getSent(refused.id)).toBe(false)
       await deliverQueuedMail(payload)
-      expect(await sentOf(refused.id)).toBe(false)
+      expect(await getSent(refused.id)).toBe(false)
 
       payload.sendEmail = previousSend
       recorded.mail.length = 0
       const taken = await notice()
       await queueAbout(taken.id, 'taken@real.tld')
-      expect(await sentOf(taken.id)).toBe(false)
+      expect(await getSent(taken.id)).toBe(false)
       await deliverQueuedMail(payload)
       expect(recorded.mail.map((message) => message.to)).toEqual([
         'taken@real.tld',
       ])
-      expect(await sentOf(taken.id)).toBe(true)
+      expect(await getSent(taken.id)).toBe(true)
     } finally {
       payload.sendEmail = previousSend
       mail.afterResponse = previousAfter
@@ -447,14 +447,14 @@ describe('a message that marks its document once sent', () => {
       { subject: 'Your receipt', text: 'A line.', to: 'now@real.tld' },
       {
         req: await createPayloadRequest({ payload }),
-        sentMark: markOf(sent.id),
+        sentMark: getMark(sent.id),
       },
     )
-    expect(await sentOf(sent.id)).toBe(true)
+    expect(await getSent(sent.id)).toBe(true)
   })
 
   it('is sent once, and its job done, when its document is gone before the mark', async () => {
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previousAfter = mail.afterResponse
     mail.afterResponse = undefined
     const logged = vi.spyOn(payload.logger, 'error')

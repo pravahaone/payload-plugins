@@ -1,8 +1,8 @@
 import type { CollectionConfig, Field } from 'payload'
 
-import { createStampPublicIdHook } from '@pravahaone/shared/payload'
+import { createSetPublicIdHook } from '@pravahaone/shared/payload'
 
-import { canonicalZone, timezones } from '../lib/timezones'
+import { normalizeZone, timezones } from '../lib/timezones'
 import { tr } from '../translations/labels'
 
 /** The users collection's slug, fixed, where Payload lets an app choose one. */
@@ -37,14 +37,16 @@ export const addUserPreferences = (
  * and is deliberately not `unique`: every lookup by it verifies an HMAC tag
  * anyway.
  */
-export const usersBase = (locales: readonly string[]): CollectionConfig => ({
+export const createUsersCollection = (
+  locales: readonly string[],
+): CollectionConfig => ({
   slug: USERS_SLUG,
   admin: { defaultColumns: ['name', 'email'], useAsTitle: 'name' },
   auth: true,
   // An account is not editorial content, and a history of it is a liability.
   versions: false,
   hooks: {
-    afterChange: [createStampPublicIdHook({ collection: USERS_SLUG })],
+    afterChange: [createSetPublicIdHook({ collection: USERS_SLUG })],
   },
   fields: [
     {
@@ -84,7 +86,7 @@ export const usersBase = (locales: readonly string[]): CollectionConfig => ({
               name: 'timezone',
               type: 'select',
               options: [...timezones],
-              hooks: { beforeValidate: [({ value }) => canonicalZone(value)] },
+              hooks: { beforeValidate: [({ value }) => normalizeZone(value)] },
               admin: {
                 description: tr('profile:users.timezoneDescription'),
               },
@@ -95,7 +97,7 @@ export const usersBase = (locales: readonly string[]): CollectionConfig => ({
           name: 'deviceTimezone',
           type: 'text',
           maxLength: 64,
-          hooks: { beforeValidate: [({ value }) => canonicalZone(value)] },
+          hooks: { beforeValidate: [({ value }) => normalizeZone(value)] },
           admin: {
             description: tr('profile:users.deviceTimezoneDescription'),
             readOnly: true,

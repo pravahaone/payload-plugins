@@ -16,8 +16,8 @@
     },
     "footerHeading": "Nuestras sedes",
     "taxStatus": {
-      "us501c3": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita.",
-      "us501c3WithEin": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3) (EIN {taxId}). Las contribuciones son deducibles de impuestos en la medida en que la ley lo permita."
+      "us501c3": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3). Las donaciones son deducibles de impuestos en la medida en que la ley lo permita.",
+      "us501c3WithEin": "{legalName} es una organización exenta de impuestos según la sección 501(c)(3) (EIN {taxId}). Las donaciones son deducibles de impuestos en la medida en que la ley lo permita."
     },
     "search": {
       "group": "Sedes"

@@ -6,20 +6,27 @@ import {
   type RequestContext,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { lockRow, refuse, withTransaction } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import {
+  lockRow,
+  createRefusalError,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import { RESERVATIONS_SLUG, STAY_ROOMS_SLUG, STAY_TYPES_SLUG } from '../slugs'
 import type { Reservation, StayRoom, StayType } from '../types'
-import { blockingStatusesOf } from './blocking-statuses'
+import { getBlockingStatuses } from './blocking-statuses'
 
-/** The stay's own fields; room, stay type, dates and status are the placement's. */
+/**
+ * The stay's own fields; the placement sets the room, stay type, dates and
+ * status.
+ */
 type StayData = Record<string, unknown>
 
 /**
- * The stay type a request books: the one asked for when it is active, else
- * the first active one, since the plugin requires a service on every
- * reservation and a stay has one catalog.
+ * Returns the stay type a request books: the one asked for when it is active,
+ * else the first active one, since `payload-reserve` requires a service on
+ * every reservation.
  */
 export const resolveStayType = async (
   req: PayloadRequest,
@@ -38,7 +45,7 @@ export const resolveStayType = async (
     preferred.some((id) => String(id) === String(candidate.id)),
   ) ?? services.docs[0]) as StayType | undefined
   if (!service) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.notSetUp',
       'No stay type is configured yet. A staff member needs to create one in the staff panel before reservations can be requested.',
@@ -48,12 +55,12 @@ export const resolveStayType = async (
 }
 
 /**
- * Whether a room has units free for a stay over the dates, as
- * payload-reserve's own check decides (`checkAvailability`): the stay
- * type's buffer times widen the dates, every stay that holds the room
- * counts with its own buffers and `items`, a guest each in a room shared
- * by the bed (`per-guest`) and a stay each otherwise. A stay being changed
- * (`except`) is left out of its own count.
+ * Returns whether a room has units free for a stay over the dates, as
+ * `checkAvailability` of `payload-reserve` decides: the stay type's buffer
+ * times widen the dates, and every stay that holds the room counts with its own
+ * buffers and `items`, one per guest in a room shared by the bed (`per-guest`)
+ * and one per stay otherwise. A stay being changed (`except`) is left out of
+ * its own count.
  */
 const roomFits = async (
   req: PayloadRequest,
@@ -68,7 +75,7 @@ const roomFits = async (
 ): Promise<boolean> =>
   (
     await checkAvailability({
-      blockingStatuses: blockingStatusesOf(req.payload),
+      blockingStatuses: getBlockingStatuses(req.payload),
       bufferAfter: stay.stayType?.bufferTimeAfter ?? 0,
       bufferBefore: stay.stayType?.bufferTimeBefore ?? 0,
       endTime: new Date(stay.endTime),
@@ -84,12 +91,14 @@ const roomFits = async (
     })
   ).available
 
-/** A stay type as the buffer times are read from it; `null` when it is gone. */
-const stayTypeOf = async (
+/**
+ * Returns a stay type, for its buffer times; `null` when it no longer exists.
+ */
+const getStayType = async (
   req: PayloadRequest,
   stayType: unknown,
 ): Promise<null | StayType> => {
-  const id = idOf(stayType)
+  const id = getId(stayType)
   if (id === undefined) return null
   return (await req.payload.findByID({
     collection: STAY_TYPES_SLUG,
@@ -102,14 +111,13 @@ const stayTypeOf = async (
 }
 
 /**
- * Refuse a stay changed past what its room holds, under the room's lock: a
- * party that has grown, or nights that have moved, measured against the
- * other stays in the room, as the plugin checks a member's own change. For
- * a write that passes the plugin's check by (a stay booked with a
- * registration follows the registration). A stay that holds no room is
- * not held.
+ * Refuses a stay changed beyond what its room holds, under the room's lock: a
+ * party that has grown, or nights that have moved, measured against the other
+ * stays in the room, as `payload-reserve` checks a member's own change. For a
+ * write that skips that check (a stay booked with a registration follows the
+ * registration). A stay that holds no room is not checked.
  */
-export const holdStayInRoom = async ({
+export const assertStayFitsRoom = async ({
   guestCount,
   req,
   stay,
@@ -121,11 +129,11 @@ export const holdStayInRoom = async ({
     'endTime' | 'id' | 'resource' | 'service' | 'startTime' | 'status'
   >
 }): Promise<void> => {
-  const roomId = idOf(stay.resource)
+  const roomId = getId(stay.resource)
   if (
     roomId === undefined ||
     !stay.endTime ||
-    !blockingStatusesOf(req.payload).includes(stay.status ?? '')
+    !getBlockingStatuses(req.payload).includes(stay.status ?? '')
   )
     return
   await lockRow(req, { collection: STAY_ROOMS_SLUG, id: roomId })
@@ -136,10 +144,10 @@ export const holdStayInRoom = async ({
       guestCount,
       roomId,
       startTime: stay.startTime,
-      stayType: await stayTypeOf(req, stay.service),
+      stayType: await getStayType(req, stay.service),
     }))
   ) {
-    throw refuse(
+    throw createRefusalError(
       409,
       'reservation.refusals.noRoom',
       'No room is available at this location for the requested dates.',
@@ -166,7 +174,7 @@ const getActiveRooms = async (
     where: { active: { equals: true }, location: { equals: locationId } },
   })
   if (rooms.docs.length === 0) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'reservation.refusals.notSetUp',
       'This location has no rooms configured yet.',
@@ -192,10 +200,10 @@ const findFreeRoom = async (
     stayTypeId: number | string
   },
 ): Promise<StayRoom | undefined> => {
-  const stayType = await stayTypeOf(req, stay.stayTypeId)
+  const stayType = await getStayType(req, stay.stayTypeId)
   const offers = (candidate: StayRoom) =>
     ((candidate.services ?? []) as unknown[]).some(
-      (service) => String(idOf(service)) === String(stay.stayTypeId),
+      (service) => String(getId(service)) === String(stay.stayTypeId),
     )
   for (const candidate of [
     ...rooms.filter(offers),
@@ -215,7 +223,7 @@ const findFreeRoom = async (
 
 /** Returns the refusal of a stay that no room of its location has room for. */
 const buildNoRoomRefusal = () =>
-  refuse(
+  createRefusalError(
     409,
     'reservation.refusals.noRoom',
     'No room is available at this location for the requested dates.',

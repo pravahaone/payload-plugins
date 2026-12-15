@@ -4,8 +4,12 @@ import { describe, expect, it } from 'vitest'
 import type { LabelFunction, OptionObject, SelectField } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { biographies, places, quotes } from '../src/records/collections'
-import { FACILITY_KINDS, iconOfKind, PLACE_KINDS } from '../src/records/kinds'
+import {
+  createBiographiesCollection,
+  createPlacesCollection,
+  createQuotesCollection,
+} from '../src/records/collections'
+import { FACILITY_KINDS, findKindIcon, PLACE_KINDS } from '../src/records/kinds'
 import { sanitizeOptions } from '../src/records/plugin'
 import { enTranslations } from '../src/translations/languages/en'
 
@@ -19,9 +23,9 @@ describe('the kinds of place and facility', () => {
   })
 
   it('answers the icon of a stored kind, and nothing for one no longer offered', () => {
-    expect(iconOfKind(PLACE_KINDS, 'city')).toBe('building-2')
-    expect(iconOfKind(PLACE_KINDS, 'retired')).toBeNull()
-    expect(iconOfKind(PLACE_KINDS, null)).toBeNull()
+    expect(findKindIcon(PLACE_KINDS, 'city')).toBe('building-2')
+    expect(findKindIcon(PLACE_KINDS, 'retired')).toBeNull()
+    expect(findKindIcon(PLACE_KINDS, null)).toBeNull()
   })
 })
 
@@ -39,7 +43,7 @@ describe('the options', () => {
   it('apply every default, and take an app’s slugs over them', () => {
     const write = () => false
     const bare = sanitizeOptions({ access: { write } })
-    expect(bare.slugs).toEqual({
+    expect(bare.slugMap).toEqual({
       biographies: 'biographies',
       facilities: 'facilities',
       media: 'media',
@@ -51,11 +55,11 @@ describe('the options', () => {
 
     const own = sanitizeOptions({
       access: { write },
-      slugs: { media: 'uploads', places: 'sites' },
+      slugMap: { media: 'uploads', places: 'sites' },
     })
-    expect(own.slugs.places).toBe('sites')
-    expect(own.slugs.media).toBe('uploads')
-    expect(own.slugs.biographies).toBe('biographies')
+    expect(own.slugMap.places).toBe('sites')
+    expect(own.slugMap.media).toBe('uploads')
+    expect(own.slugMap.biographies).toBe('biographies')
   })
 
   it('offer the plugin’s kinds, or the app’s in their place', () => {
@@ -71,7 +75,7 @@ describe('the options', () => {
     })
     expect(own.kinds.places).toContain(museum)
     expect(own.kinds.facilities).toBe(FACILITY_KINDS)
-    const kind = places(own).fields.find(
+    const kind = createPlacesCollection(own).fields.find(
       (field) => fieldAffectsData(field) && field.name === 'kind',
     )
     expect(kind).toMatchObject({
@@ -80,7 +84,7 @@ describe('the options', () => {
   })
 
   it('label an app’s kind by a plain string, or by a key the app words', () => {
-    const { fields } = places(
+    const { fields } = createPlacesCollection(
       sanitizeOptions({
         access: { write: () => false },
         kinds: {
@@ -123,22 +127,24 @@ describe('the marked-language fields', () => {
 
   it('are added only where the site lists languages', () => {
     const none = sanitizeOptions({ access: { write } })
-    expect(names(biographies(none).fields)).not.toContain(
+    expect(names(createBiographiesCollection(none).fields)).not.toContain(
       '"name":"nameInScript"',
     )
-    expect(names(quotes(none).fields)).not.toContain('"name":"original"')
+    expect(names(createQuotesCollection(none).fields)).not.toContain(
+      '"name":"original"',
+    )
 
     const listed = sanitizeOptions({
       access: { write },
       languages: [{ label: 'Français', value: 'fr' }],
     })
-    expect(names(biographies(listed).fields)).toEqual(
+    expect(names(createBiographiesCollection(listed).fields)).toEqual(
       expect.arrayContaining([
         '"name":"nameInScript"',
         '"name":"nameLanguage"',
       ]),
     )
-    expect(names(quotes(listed).fields)).toEqual(
+    expect(names(createQuotesCollection(listed).fields)).toEqual(
       expect.arrayContaining([
         '"name":"original"',
         '"name":"originalLanguage"',

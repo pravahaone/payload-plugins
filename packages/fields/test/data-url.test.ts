@@ -8,7 +8,7 @@ import {
   type TextFieldSingleValidation,
 } from 'payload'
 
-import { bytesOf, dataURLField } from '../src/data-url'
+import { decodeDataURL, dataURLField } from '../src/data-url'
 import { encryptedField, isEncrypted } from '../src/encrypted'
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
@@ -165,11 +165,11 @@ describe('the data-URL field', () => {
   })
 })
 
-describe('bytesOf', () => {
+describe('decodeDataURL', () => {
   it("answers a stored value's file, and undefined for anything else", () => {
     const png = file(PNG)
 
-    expect(bytesOf(url('image/png', png))).toEqual({
+    expect(decodeDataURL(url('image/png', png))).toEqual({
       bytes: png,
       mimeType: 'image/png',
     })
@@ -180,7 +180,7 @@ describe('bytesOf', () => {
       url('image/jpeg', png),
       url('image/svg+xml', Buffer.from('<svg/>')),
     ]) {
-      expect(bytesOf(value)).toBeUndefined()
+      expect(decodeDataURL(value)).toBeUndefined()
     }
   })
 })

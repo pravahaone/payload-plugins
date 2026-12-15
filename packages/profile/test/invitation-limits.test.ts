@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { inviteRelationshipEndpoint } from '../src/users/endpoints/relationship-invitations'
-import { answerOf } from './answer'
+import { getAnswer } from './answer'
 
 // The daily cap on invitations, per member: the account and `payload.kv`
 // are kept in memory, and the clock is set by hand.
@@ -18,13 +18,13 @@ vi.mock('@pravahaone/shared/payload', async (original) => ({
   withTransaction: (_req: unknown, work: () => Promise<unknown>) => work(),
 }))
 
-vi.mock('../src/email/context', () => ({ emailLocaleFor: () => 'en' }))
+vi.mock('../src/email/email-locale', () => ({ resolveEmailLocale: () => 'en' }))
 
 vi.mock('../src/account/relationship-invitations', async (original) => ({
   ...(await original<
     typeof import('../src/account/relationship-invitations')
   >()),
-  invitationUrl: () => 'https://site.test/invitation',
+  buildInvitationUrl: () => 'https://site.test/invitation',
 }))
 
 const store = new Map<string, unknown>()
@@ -44,7 +44,7 @@ const payload = {
 
 const invite = async () =>
   (
-    await answerOf(
+    await getAnswer(
       inviteRelationshipEndpoint.handler({
         data: { type: 'sibling' },
         payload,

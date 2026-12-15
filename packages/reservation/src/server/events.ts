@@ -1,10 +1,10 @@
 import type { Payload, TypedLocale, Where } from 'payload'
 
-import { eventPlace } from '../lib/event-place'
+import { getEventVenue } from '../lib/get-event-venue'
 import type { CalendarEntry } from '../lib/ics'
 import { EVENTS_SLUG } from '../slugs'
 import type { Event } from '../types'
-import { placeZone } from './time-zone'
+import { getLocationTimezone } from './time-zone'
 
 /**
  * Creates the public event readers, bound once to the app's Payload. Every
@@ -12,7 +12,7 @@ import { placeZone } from './time-zone'
  * that use them are dynamic, since the seats left change with every
  * registration.
  */
-export const eventServer = (getPayload: () => Promise<Payload>) => {
+export const createEventServer = (getPayload: () => Promise<Payload>) => {
   /**
    * Returns every published event with a session still to come, soonest
    * first.
@@ -92,7 +92,7 @@ export const eventServer = (getPayload: () => Promise<Payload>) => {
       where: { and: conditions },
     })
     return (result.docs as Event[]).flatMap((doc) => {
-      const where = eventPlace(doc).heldAt
+      const where = getEventVenue(doc).heldAt
       return (doc.sessions ?? []).map((session) => ({
         cancelled: Boolean(doc.cancelled),
         end: session.endTime,
@@ -101,7 +101,7 @@ export const eventServer = (getPayload: () => Promise<Payload>) => {
         modified: doc.updatedAt,
         start: session.startTime,
         summary: session.label ? `${doc.title}: ${session.label}` : doc.title,
-        timeZone: placeZone(payload, doc.location),
+        timezone: getLocationTimezone(payload, doc.location),
         uid: `event-${doc.id}-${session.id ?? session.startTime}@pravaha`,
         url: pageUrl(doc.slug),
       }))

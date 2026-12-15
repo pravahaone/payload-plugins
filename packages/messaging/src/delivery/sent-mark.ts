@@ -16,7 +16,7 @@ export type SentMark = {
  * Sets a sent message's mark on its document, in `req`'s transaction where
  * it has one.
  */
-export const markSent = async (
+export const updateSentMark = async (
   payload: BasePayload,
   { collection, field, id }: SentMark,
   req?: PayloadRequest,

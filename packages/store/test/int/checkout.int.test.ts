@@ -7,22 +7,26 @@ import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import {
   deliverQueuedMail,
-  messagingOptions,
+  getMessagingOptions,
 } from '@pravahaone/payload-messaging/server'
-import { paymentOptions } from '@pravahaone/payload-payment'
+import { getPaymentOptions } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
+import { getFormattingLocale, getSiteCountry } from '@pravahaone/shared'
 
 import config from '../../dev/payload.config'
 import { sendOrderShippedEmail } from '../../src/email/order-shipped'
-import { quoteEndpoint } from '../../src/endpoints/quote'
-import { storeOptions } from '../../src/options'
+import { createQuoteEndpoint } from '../../src/endpoints/quote'
+import { getStoreOptions } from '../../src/options'
 import { isPaymentMismatch, recordOrder } from '../../src/payments/confirm'
-import { tellCustomer } from '../../src/payments/hold'
-import { admitInitiate } from '../../src/payments/initiate'
-import { mailItemsOf, orderNumberOf } from '../../src/payments/lines'
+import { sendOrderUpdate } from '../../src/payments/hold'
+import { validateCheckoutRequest } from '../../src/payments/initiate'
+import { buildMailItems, formatOrderNumber } from '../../src/payments/lines'
 import { resolveFulfillment } from '../../src/server/fulfillment'
-import { couponRefusal, quoteCart, resolveCoupon } from '../../src/server/quote'
+import {
+  getCouponRefusal,
+  quoteCart,
+  resolveCoupon,
+} from '../../src/server/quote'
 import type { Coupon, Order, Transaction } from '../../src/types'
 
 /**
@@ -59,9 +63,9 @@ beforeAll(async () => {
   payload = await getPayload({ config })
   // The suite reads the mail the flows send: the sink is named on the
   // options the plugin holds on the config.
-  messagingOptions(payload).mail.sink = sinkDir
+  getMessagingOptions(payload).mail.sink = sinkDir
   // A paid order asks Stripe what was refunded of it already: nothing.
-  paymentOptions(payload).processors[0]!.client = () =>
+  getPaymentOptions(payload).processors[0]!.client = () =>
     ({
       paymentIntents: { retrieve: async () => ({ latest_charge: null }) },
     }) as never
@@ -140,7 +144,7 @@ describe('a quoted cart', () => {
   })
 
   it('takes the tax out of prices that include it, at the rate of each product’s tax class', async () => {
-    const options = storeOptions(payload)
+    const options = getStoreOptions(payload)
     const before = {
       pricesIncludeTax: options.pricesIncludeTax,
       taxRates: options.taxRates,
@@ -187,7 +191,7 @@ describe('a quoted cart', () => {
   })
 
   it('takes the tax rates, the tiers and whether prices hold the tax from the plugin’s options', async () => {
-    const options = storeOptions(payload)
+    const options = getStoreOptions(payload)
     const before = {
       pricesIncludeTax: options.pricesIncludeTax,
       taxRates: options.taxRates,
@@ -222,7 +226,7 @@ describe('a quoted cart', () => {
   })
 
   it('ships at the options’ rates, the label in the customer’s language or the default one', async () => {
-    const options = storeOptions(payload)
+    const options = getStoreOptions(payload)
     const before = options.shippingRates
     Object.assign(options, {
       shippingRates: [
@@ -281,7 +285,7 @@ describe('a quoted cart', () => {
   })
 
   it('ships nowhere when the options name no shipping rate', async () => {
-    const options = storeOptions(payload)
+    const options = getStoreOptions(payload)
     const before = options.shippingRates
     Object.assign(options, { shippingRates: [] })
     try {
@@ -463,7 +467,9 @@ describe('the quote endpoint', () => {
     })
     req.data = body as never
     try {
-      const response = (await quoteEndpoint('USD').handler(req)) as Response
+      const response = (await createQuoteEndpoint('USD').handler(
+        req,
+      )) as Response
       return { body: await response.json(), status: response.status }
     } catch (error) {
       return {
@@ -483,11 +489,12 @@ describe('the quote endpoint', () => {
       overrideAccess: true,
     })) as { id: string; secret: string }
     const shipTo = {
-      addressLine1: '1 State St',
-      city: 'Springfield',
       country: 'us',
-      firstName: 'Gus',
-      state: 'IL',
+      locality: 'Springfield',
+      postalCode: '62701',
+      recipient: 'Gus Guest',
+      region: 'IL',
+      streetAddress: '1 State St',
     }
     expect(
       (
@@ -510,7 +517,10 @@ describe('the quote endpoint', () => {
       (
         await call(null, {
           cartID: guest.id,
-          fulfillment: { address: { city: 'Springfield' }, method: 'ship' },
+          fulfillment: {
+            address: { locality: 'Springfield' },
+            method: 'ship',
+          },
           secret: guest.secret,
         })
       ).status,
@@ -587,12 +597,14 @@ describe('a coupon', () => {
       overrideAccess: true,
     })) as Coupon
 
-    expect(couponRefusal(spent, other.id)).toBe('used-up')
-    expect(couponRefusal(standing, other.id)).toBe('someone-elses')
-    expect(couponRefusal(standing, owner.id)).toBeUndefined()
-    expect(couponRefusal({ ...open, active: false }, other.id)).toBe('inactive')
+    expect(getCouponRefusal(spent, other.id)).toBe('used-up')
+    expect(getCouponRefusal(standing, other.id)).toBe('someone-elses')
+    expect(getCouponRefusal(standing, owner.id)).toBeUndefined()
+    expect(getCouponRefusal({ ...open, active: false }, other.id)).toBe(
+      'inactive',
+    )
     expect(
-      couponRefusal(
+      getCouponRefusal(
         {
           ...open,
           // A day picked in the panel, which has passed.
@@ -792,11 +804,11 @@ describe('the fulfillment', () => {
       data: {
         addresses: [
           {
-            city: 'Springfield',
+            locality: 'Springfield',
             country: 'US',
             label: 'Home',
             postalCode: '60601',
-            state: 'IL',
+            region: 'IL',
             streetAddress: '1 State St',
           },
         ],
@@ -812,10 +824,10 @@ describe('the fulfillment', () => {
       data: {
         active: true,
         address: {
-          city: 'New York',
+          locality: 'New York',
           country: 'US',
           postalCode: '10001',
-          state: 'NY',
+          region: 'NY',
           streetAddress: '1 Pickup Lane',
         },
         name: `Pickup ${stamp}`,
@@ -844,11 +856,10 @@ describe('the fulfillment', () => {
       region: 'IL',
     })
     expect(shipped.address).toMatchObject({
-      addressLine1: '1 State St',
-      city: 'Springfield',
-      firstName: 'Ada',
-      lastName: 'Customer',
+      locality: 'Springfield',
       postalCode: '60601',
+      recipient: 'Ada Customer',
+      streetAddress: '1 State St',
     })
     await expect(
       resolveFulfillment({
@@ -882,7 +893,7 @@ describe('the fulfillment', () => {
     req.data = {
       fulfillment: { method: 'ship', addressId: String(address.id) },
     }
-    const response = (await quoteEndpoint('USD').handler(req)) as Response
+    const response = (await createQuoteEndpoint('USD').handler(req)) as Response
     const body = await response.json()
     expect(body.quote.tax).toEqual({ amount: 200, included: false, rate: 10 })
     expect(body.quote.total).toBe(2000 + 200 + 400)
@@ -890,17 +901,18 @@ describe('the fulfillment', () => {
 })
 
 describe('a state or province', () => {
-  const given = (state: string) =>
+  const given = (region: string) =>
     resolveFulfillment({
       customerId: null,
       payload,
       request: {
         address: {
-          addressLine1: '1 State St',
-          city: 'Springfield',
           country: 'US',
-          firstName: 'Gus',
-          state,
+          locality: 'Springfield',
+          postalCode: '62701',
+          recipient: 'Gus Guest',
+          region,
+          streetAddress: '1 State St',
         },
         method: 'ship',
       } as never,
@@ -913,12 +925,234 @@ describe('a state or province', () => {
       country: 'US',
       region: 'IL',
     })
-    expect(named.address?.state).toBe('IL')
-    await expect(given('Ilinois')).rejects.toThrow(/address to ship to/)
+    expect(named.address?.region).toBe('IL')
+    await expect(given('Ilinois')).rejects.toThrow(/shippingAddress\.region/)
   })
 
   it('is refused when missing where the country asks for one, so no order dodges its tax', async () => {
-    await expect(given('')).rejects.toThrow(/address to ship to/)
+    await expect(given('')).rejects.toThrow(/shippingAddress\.region/)
+  })
+})
+
+describe("an order's address", () => {
+  /** A member whose profile holds `row`, and the row as saved. */
+  const createMemberWithAddress = async (row: Record<string, string>) => {
+    const customer = await createUser(['member'])
+    const saved = (await payload.update({
+      collection: 'users',
+      data: {
+        addresses: [{ label: 'Home', ...row }],
+        familyName: 'Customer',
+        givenName: 'Ada',
+      } as never,
+      id: customer.id,
+      overrideAccess: true,
+    })) as unknown as { addresses: ({ id: string } & Record<string, string>)[] }
+    return { customer, row: saved.addresses[0]! }
+  }
+
+  /** A paid transaction that ships to `address`, made an order. */
+  const recordOrderTo = async (customer: User, address: unknown) => {
+    const cart = await cartFor(customer, [{ product: product.id, quantity: 1 }])
+    const transaction = (await payload.create({
+      collection: 'transactions',
+      data: {
+        amount: 2400,
+        billingAddress: address,
+        cart: cart.id,
+        contactPhone: '+13125550100',
+        currency: 'USD',
+        customer: customer.id,
+        fulfillmentMethod: 'ship',
+        items: [{ product: product.id, quantity: 1 }],
+        lines: { subtotal: 2000, total: 2400 },
+        paymentMethod: 'stripe',
+        status: 'pending',
+        stripe: { customerID: 'cus_test', paymentIntentID: `pi_a_${stamp}` },
+      } as never,
+      overrideAccess: true,
+    })) as Transaction
+    return recordOrder({
+      paymentIntent: {
+        amount: 2400,
+        currency: 'usd',
+        id: `pi_a_${stamp}_${transaction.id}`,
+      },
+      req: await createPayloadRequest({ payload }),
+      transaction,
+    })
+  }
+
+  it('keeps a district as its own part, from a saved address and a given one', async () => {
+    const { customer, row } = await createMemberWithAddress({
+      country: 'MX',
+      dependentLocality: 'Centro',
+      extendedAddress: 'Depto 4',
+      locality: 'Ciudad de México',
+      postalCode: '06000',
+      region: 'CMX',
+      streetAddress: 'Calle 5 de Mayo 1',
+    })
+    const shipped = await resolveFulfillment({
+      customerId: customer.id,
+      payload,
+      request: { method: 'ship', addressId: String(row.id) },
+    })
+    expect(shipped.address).toMatchObject({
+      dependentLocality: 'Centro',
+      extendedAddress: 'Depto 4',
+    })
+    const order = await recordOrderTo(customer, shipped.address)
+    expect(order.shippingAddress).toMatchObject({
+      dependentLocality: 'Centro',
+      extendedAddress: 'Depto 4',
+    })
+
+    const given = await resolveFulfillment({
+      customerId: null,
+      payload,
+      request: {
+        address: {
+          country: 'MX',
+          dependentLocality: 'Centro',
+          locality: 'Ciudad de México',
+          postalCode: '06000',
+          recipient: 'Gus Guest',
+          region: 'CMX',
+          streetAddress: 'Calle 5 de Mayo 1',
+        },
+        method: 'ship',
+      } as never,
+    })
+    expect(given.address).toMatchObject({
+      dependentLocality: 'Centro',
+      extendedAddress: null,
+    })
+  })
+
+  it('is refused at checkout where its country refuses it, with the message a saved address gets', async () => {
+    const getFieldErrors = (promise: Promise<unknown>) =>
+      promise.then(
+        () => null,
+        (error: { data?: { errors?: { message: string; path: string }[] } }) =>
+          error.data?.errors ?? [],
+      )
+    const address = {
+      country: 'US',
+      locality: 'Springfield',
+      postalCode: '1234',
+      recipient: 'Gus Guest',
+      region: 'IL',
+      streetAddress: '1 State St',
+    }
+    const refused = await getFieldErrors(
+      resolveFulfillment({
+        customerId: null,
+        payload,
+        request: { address, method: 'ship' } as never,
+      }),
+    )
+    expect(refused).toEqual([
+      { message: 'Invalid postal code', path: 'shippingAddress.postalCode' },
+    ])
+    // The checkout's own admission, before any payment is opened.
+    expect(
+      await getFieldErrors(
+        validateCheckoutRequest({
+          body: {
+            contactPhone: '+13125550100',
+            customerEmail: `bad-zip-${stamp}@example.test`,
+            fulfillment: { address, method: 'ship' },
+          },
+          req: await createPayloadRequest({ payload }),
+        }),
+      ),
+    ).toEqual(refused)
+    // The same address saved to a profile is refused with the same words.
+    const customer = await createUser(['member'])
+    const { recipient: _recipient, ...row } = address
+    const saved = await getFieldErrors(
+      payload.update({
+        collection: 'users',
+        data: { addresses: [row] } as never,
+        id: customer.id,
+        overrideAccess: true,
+      }),
+    )
+    expect(saved?.map(({ message }) => message)).toEqual([refused![0]!.message])
+    // A part the country requires, left out.
+    const { region: _region, ...noRegion } = { ...address, postalCode: '62701' }
+    expect(
+      await getFieldErrors(
+        resolveFulfillment({
+          customerId: null,
+          payload,
+          request: { address: noRegion, method: 'ship' } as never,
+        }),
+      ),
+    ).toEqual([{ message: expect.any(String), path: 'shippingAddress.region' }])
+  })
+
+  it('made from a saved address carries every part of it', async () => {
+    const { customer, row } = await createMemberWithAddress({
+      country: 'US',
+      extendedAddress: 'Apt 4',
+      locality: 'Springfield',
+      postalCode: '62701',
+      region: 'IL',
+      streetAddress: '1 State St',
+    })
+    const parts = {
+      country: 'US',
+      dependentLocality: null,
+      extendedAddress: 'Apt 4',
+      locality: 'Springfield',
+      organization: null,
+      postalCode: '62701',
+      recipient: 'Ada Customer',
+      region: 'IL',
+      streetAddress: '1 State St',
+    }
+    const shipped = await resolveFulfillment({
+      customerId: customer.id,
+      payload,
+      request: { method: 'ship', addressId: String(row.id) },
+    })
+    expect(shipped.address).toEqual(parts)
+    const order = await recordOrderTo(customer, shipped.address)
+    expect(order.shippingAddress).toMatchObject(parts)
+
+    // An account with no name still ships to its saved address; a given
+    // address names who receives it.
+    const nameless = (await payload.create({
+      collection: 'users',
+      data: {
+        addresses: [{ label: 'Home', ...row, id: undefined }],
+        email: `nameless-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })) as unknown as { addresses: { id: string }[]; id: string }
+    expect(
+      (
+        await resolveFulfillment({
+          customerId: String(nameless.id),
+          payload,
+          request: {
+            method: 'ship',
+            addressId: String(nameless.addresses[0]!.id),
+          },
+        })
+      ).address?.recipient,
+    ).toBe('')
+    const { recipient: _recipient, ...unnamed } = parts
+    await expect(
+      resolveFulfillment({
+        customerId: null,
+        payload,
+        request: { address: unnamed, method: 'ship' } as never,
+      }),
+    ).rejects.toThrow(/shippingAddress\.recipient/)
   })
 })
 
@@ -1001,17 +1235,18 @@ describe("a checkout's admission", () => {
       customerEmail: `admitted-${stamp}@example.test`,
       fulfillment: {
         address: {
-          addressLine1: '1 State St',
-          city: 'Springfield',
           country: 'US',
-          firstName: 'Gus',
-          state: 'IL',
+          locality: 'Springfield',
+          postalCode: '62701',
+          recipient: 'Gus Guest',
+          region: 'IL',
+          streetAddress: '1 State St',
         },
         method: 'ship',
       },
     }
-    const first = await admitInitiate({ body, req })
-    expect(await admitInitiate({ body, req })).toBe(first)
+    const first = await validateCheckoutRequest({ body, req })
+    expect(await validateCheckoutRequest({ body, req })).toBe(first)
   })
 })
 
@@ -1049,12 +1284,13 @@ describe('a paid transaction', () => {
           shipping: { label: 'Domestic', amount: 400, weight: 600 },
         },
         paymentMethod: 'stripe',
-        shippingAddress: {
-          addressLine1: '1 State St',
-          city: 'Springfield',
+        billingAddress: {
           country: 'US',
-          firstName: 'Ada',
-          lastName: 'Customer',
+          locality: 'Springfield',
+          postalCode: '62701',
+          recipient: 'Ada Customer',
+          region: 'IL',
+          streetAddress: '1 State St',
         },
         status: 'pending',
         stripe: { customerID: 'cus_test', paymentIntentID: `pi_${stamp}` },
@@ -1094,7 +1330,7 @@ describe('a paid transaction', () => {
     expect(order.amount).toBe(3900)
     expect(order.fulfillmentMethod).toBe('ship')
     expect(order.contactPhone).toBe('+13125550100')
-    expect(order.shippingAddress?.city).toBe('Springfield')
+    expect(order.shippingAddress?.locality).toBe('Springfield')
     expect(order.lines?.total).toBe(3900)
     expect(order.items?.map((item) => item.quantity)).toEqual([2])
 
@@ -1257,11 +1493,13 @@ describe("a Spanish customer's mail", () => {
           shipping: { label: 'Doméstico', amount: 900, weight: 900 },
         },
         paymentMethod: 'stripe',
-        shippingAddress: {
-          addressLine1: '1 State St',
-          city: 'Springfield',
+        billingAddress: {
           country: 'US',
-          firstName: 'Ada',
+          locality: 'Springfield',
+          postalCode: '62701',
+          recipient: 'Ada',
+          region: 'IL',
+          streetAddress: '1 State St',
         },
         status: 'pending',
         stripe: { customerID: 'cus_test', paymentIntentID: `pi_es_${stamp}` },
@@ -1274,7 +1512,7 @@ describe("a Spanish customer's mail", () => {
         .slice(since)
         .map((file) => JSON.parse(readFileSync(join(sinkDir, file), 'utf8')))
         .filter((mail) => mail.to === customer.email)
-    const spanish = formattingLocale('es', siteCountryOf(payload))
+    const spanish = getFormattingLocale('es', getSiteCountry(payload))
     const money = (amount: number) => formatAmount(amount, 'USD', spanish)
 
     let before = readdirSync(sinkDir).length
@@ -1285,7 +1523,7 @@ describe("a Spanish customer's mail", () => {
       transaction,
     })
     await deliverQueuedMail(payload)
-    const number = orderNumberOf(order.id)
+    const number = formatOrderNumber(order.id)
     const [confirmation] = mailsTo(before)
     expect(confirmation?.subject).toBe(`Pedido ${number} confirmado`)
     for (const words of [
@@ -1318,7 +1556,7 @@ describe("a Spanish customer's mail", () => {
     expect(shipped?.text).toContain(money(6840))
 
     before = readdirSync(sinkDir).length
-    await tellCustomer(payload, order, {
+    await sendOrderUpdate(payload, order, {
       kind: 'declined',
       payAgainBy: new Date('2026-09-27T15:00:00.000Z'),
     })
@@ -1332,7 +1570,7 @@ describe("a Spanish customer's mail", () => {
 
   it('words an item whose product is gone in Spanish', async () => {
     expect(
-      await mailItemsOf(payload, [
+      await buildMailItems(payload, [
         { product: crypto.randomUUID(), quantity: 1 },
       ]),
     ).toEqual([{ quantity: 1, title: null }])

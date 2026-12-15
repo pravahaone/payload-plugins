@@ -69,7 +69,7 @@ export default buildConfig({
 
 The four `access` permissions are required. The plugin runs after content
 wherever you list it. It stops at start-up if a collection it points at is
-missing: `slugs.media`, `slugs.users` and `slugs.biographies` (`media`,
+missing: `slugMap.media`, `slugMap.users` and `slugMap.biographies` (`media`,
 `users` and `biographies`, the last from content's `editorialRecords`).
 Every option is in the
 [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/publication#options).
@@ -168,7 +168,7 @@ stored.
 A kind with `numbered: true` numbers its entries from their place in the
 contents: `1`, `2` at the top, `1.1`, `1.2` beneath the first. The numbers
 are drawn in the ePub, and your reader pages draw them with
-`numberedKind` and `entryNumbers`. Nothing is stored, so a moved entry is
+`isKindNumbered` and `getEntryNumbers`. Nothing is stored, so a moved entry is
 numbered again at once. Kinds are not numbered by default.
 
 ```ts
@@ -222,26 +222,26 @@ your route read from the request. They read published versions and apply
 
 | Reader             | What it returns                                                                                     |
 | ------------------ | --------------------------------------------------------------------------------------------------- |
-| `readPublications` | One page of the publications the user may read, newest first, with `page` and `totalPages`         |
-| `readPublication`  | One publication                                                                                     |
-| `readEntries`      | A publication's entries as a tree                                                                   |
-| `readEntry`        | One entry, by path                                                                                  |
-| `neighbors`       | The entries before and after a path, from the tree `readEntries` returns                            |
-| `ancestors`        | An entry's parents, root first, from the same tree                                                  |
-| `readSeries`       | One series, by slug                                                                                 |
-| `readSeriesParts`  | The parts of a series the user may read, in order                                                   |
-| `readDownload`     | The original, or the ePub in the reader's language, else the default one. Nothing while that file is out of date |
+| `getPublications` | One page of the publications the user may read, newest first, with `page` and `totalPages`         |
+| `getPublication`  | One publication                                                                                     |
+| `getEntries`      | A publication's entries as a tree                                                                   |
+| `getEntry`        | One entry, by path                                                                                  |
+| `getNeighborEntries` | The entries before and after a path, from the tree `getEntries` returns                            |
+| `getAncestorEntries` | An entry's parents, root first, from the same tree                                                  |
+| `getSeries`       | One series, by slug                                                                                 |
+| `getSeriesParts`  | The parts of a series the user may read, in order                                                   |
+| `getDownload`     | The original, or the ePub in the reader's language, else the default one. Nothing while that file is out of date |
 
 A series page goes at `<basePath>/series/<slug>`, and the further pages of
 the publications list at `<basePath>/page/<n>`. No publication may take
 the slug `series` (`SERIES_SEGMENT`) or `page` (`PAGE_SEGMENT`), so those
 addresses never belong to a publication.
 
-`childrenOf` gives the entries beneath an entry, from the tree
-`readEntries` returns, for an entry that has no text of its own.
+`getChildEntries` gives the entries beneath an entry, from the tree
+`getEntries` returns, for an entry that has no text of its own.
 
-Heading anchors come from the heading text (content's `headingText` and
-`headingAnchors`), so the page, its table of contents and the ePub agree. The plugin adds
+Heading anchors come from the heading text (content's `getHeadingText` and
+`createHeadingAnchors`), so the page, its table of contents and the ePub agree. The plugin adds
 publications and entries to content's search, and publications to its
 listing block. `publicationSearchable(basePath)` and
 `publicationListable(basePath)` are those entries, for an app that runs its
@@ -272,10 +272,10 @@ Each import is under `@pravahaone/payload-publication`.
 
 | Import                                                     | Runs in | Holds                                                                                                                                                         |
 | ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.`                                                        | server  | `publicationPlugin`, `publicationOptions`, `epubLocalesOf`, `numberedKind`, `PUBLICATION_KINDS`, `ACCESS_VALUES`, `PROVENANCE`, `FILE_KINDS`, `GENERATE_EPUB_TASK`, the slugs |
-| `/lib`                                                     | either  | `buildEpub`, `richTextToXhtml`, `extractHeadings`, `entryTree`, `flattenTree`, `childrenOf`, `entryNumbers`, `publicationPath`, `SERIES_SEGMENT`                                                              |
-| `/messages`                                                | either  | `publicationMessages(locale)`, the page strings for next-intl                                                                                                 |
-| `/options`                                                 | server  | `publicationOptions` and the option types, without the rest of the plugin                                                                                     |
+| `.`                                                        | server  | `publicationPlugin`, `getPublicationOptions`, `getEpubLocales`, `isKindNumbered`, `PUBLICATION_KINDS`, `ACCESS_VALUES`, `PROVENANCE`, `FILE_KINDS`, `GENERATE_EPUB_TASK`, the slugs |
+| `/lib`                                                     | either  | `buildEpub`, `richTextToXhtml`, `extractHeadings`, `buildEntryTree`, `flattenTree`, `getChildEntries`, `getEntryNumbers`, `buildPublicationPath`, `SERIES_SEGMENT`                                                              |
+| `/messages`                                                | either  | `getPublicationMessages(locale)`, the page strings for next-intl                                                                                                 |
+| `/options`                                                 | server  | `getPublicationOptions` and the option types, without the rest of the plugin                                                                                     |
 | `/roles`                                                   | either  | `PUBLICATION_PERMISSIONS`, a capability name for each permission                                                                                              |
 | `/server`                                                  | server  | The readers                                                                                                                                                   |
 | `/types`                                                   | either  | `Publication`, `PublicationEntry`, `Series`, `PublicationFile`, `Biography`, `Media`                                                                          |

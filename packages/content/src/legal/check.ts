@@ -1,15 +1,20 @@
 import type { CollectionSlug, Payload, Where } from 'payload'
 
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
-import { contentSlugsOf } from '../options'
+import { getContentSlugMap } from '../options'
 import {
-  coveredByOf,
-  livePolicyFeatures,
-  livePolicyValues,
-  policyOf,
+  getCoveredBy,
+  getLivePolicyFeatures,
+  getLivePolicyValues,
+  getContentPolicy,
 } from './policy'
-import { byLocale, coveredFeatures, statedValues, unfinishedOf } from './values'
+import {
+  splitByLocale,
+  getCoveredFeatures,
+  getStatedValues,
+  getUnfinished,
+} from './values'
 
 /**
  * A value a published document states that the configuration no longer
@@ -19,7 +24,10 @@ export type MovedValue = {
   /** The languages whose text states it. */
   locales: string[]
   name: string
-  /** What the configuration decides now; `null` where the setting no longer applies. */
+  /**
+   * What the configuration decides now; `null` where the setting no longer
+   * applies.
+   */
   now: null | string
   /** What the published text states. */
   stated: string
@@ -28,7 +36,10 @@ export type MovedValue = {
 /** A feature and the languages whose text it concerns. */
 export type FeatureGap = { locales: string[]; name: string }
 
-/** What a legal document says that is no longer, or not yet, so, and what keeps its next version from being published. */
+/**
+ * The check of one legal document: what it says that is no longer, or not
+ * yet, so, and what keeps its next version from being published.
+ */
 export type LegalDocumentCheck = {
   /**
    * Of the version a reader sees (the draft, where none is published):
@@ -42,11 +53,17 @@ export type LegalDocumentCheck = {
   /** Values the published text states that a setting now decides otherwise. */
   moved: MovedValue[]
   published: boolean
-  /** Whether a draft newer than the published version states every moved value as the configuration does now. */
+  /**
+   * Whether a draft newer than the published version states every moved
+   * value as the configuration does now.
+   */
   refreshed: boolean
   title: string
   type: string
-  /** What keeps the latest version from being published, and in which languages. */
+  /**
+   * What keeps the latest version from being published, and in which
+   * languages.
+   */
   unfinished: { locales: string[]; placeholder: boolean; unfilled: string[] }
 }
 
@@ -57,34 +74,37 @@ type LegalDocumentRow = {
   type?: unknown
 }
 
-/** The bodies a document holds, by language, leaving out a language with none. */
-const bodiesOf = (doc: LegalDocumentRow | undefined): [string, unknown][] =>
-  byLocale(doc?.body).filter(([, body]) => Boolean(body))
+/** Returns a document's bodies by locale, leaving out a locale with none. */
+const getBodies = (doc: LegalDocumentRow | undefined): [string, unknown][] =>
+  splitByLocale(doc?.body).filter(([, body]) => Boolean(body))
 
 /**
- * What each declared value states now, by name: the configuration's
- * reading, or empty where the setting no longer applies, which leaves the
- * sentence stating it to be removed. A value that could not be read is
- * left out, so the text keeps what it states.
+ * Returns what each declared value states now, by name: the configuration's
+ * reading, or empty where the setting no longer applies, so the sentence
+ * stating it is to be removed. A value that could not be read is left out,
+ * so the text keeps what it states.
  */
-export const statedNow = async (
+export const getCurrentStatedValues = async (
   payload: Payload,
 ): Promise<Map<string, string>> =>
   new Map(
-    [...(await livePolicyValues(payload))].map(([name, value]) => [
+    [...(await getLivePolicyValues(payload))].map(([name, value]) => [
       name,
       value ?? '',
     ]),
   )
 
-/** The values a document's text states that `now` decides otherwise, merged across languages. */
+/**
+ * Returns the values a document's text states that `now` decides
+ * otherwise, merged across languages.
+ */
 const movedIn = (
   bodies: [string, unknown][],
   now: ReadonlyMap<string, string>,
 ): MovedValue[] => {
   const moved = new Map<string, MovedValue>()
   for (const [locale, body] of bodies) {
-    for (const { name, value } of statedValues(body)) {
+    for (const { name, value } of getStatedValues(body)) {
       const decided = now.get(name)
       if (decided === undefined || decided === value) continue
       const key = `${name}\u0000${value}`
@@ -112,10 +132,10 @@ const featureGaps = (
   on: ReadonlySet<string>,
 ): LegalDocumentCheck['features'] => {
   const covered = bodies.map(
-    ([locale, body]) => [locale, coveredFeatures(body)] as const,
+    ([locale, body]) => [locale, getCoveredFeatures(body)] as const,
   )
-  const required = [...policyOf(payload).features]
-    .filter(([, feature]) => coveredByOf(feature).includes(type))
+  const required = [...getContentPolicy(payload).features]
+    .filter(([, feature]) => getCoveredBy(feature).includes(type))
     .map(([name]) => name)
   const uncovered = required
     .filter((name) => on.has(name))
@@ -154,8 +174,8 @@ export const checkLegalDocuments = async (
 ): Promise<LegalDocumentCheck[]> => {
   // Read untyped, as the rows are, so an app whose generated types lack the
   // plugin's collections reads them too.
-  const collection = contentSlugsOf(payload).legalDocuments as CollectionSlug
-  const read = (draft: boolean) => {
+  const collection = getContentSlugMap(payload).legalDocuments as CollectionSlug
+  const getLegalVersions = (draft: boolean) => {
     const where: Where[] = [
       ...(id === undefined ? [] : [{ id: { equals: id } }]),
       ...(draft ? [] : [{ _status: { equals: 'published' } }]),
@@ -171,34 +191,34 @@ export const checkLegalDocuments = async (
     })
   }
   const [latest, published, now, on] = await Promise.all([
-    read(true),
-    read(false),
-    statedNow(payload),
-    livePolicyFeatures(payload),
+    getLegalVersions(true),
+    getLegalVersions(false),
+    getCurrentStatedValues(payload),
+    getLivePolicyFeatures(payload),
   ])
   const publishedById = new Map(
     (published.docs as LegalDocumentRow[]).map((doc) => [doc.id, doc]),
   )
-  const defaultLocale = defaultLocaleOf(payload)
+  const defaultLocale = getDefaultLocale(payload)
 
   return (latest.docs as LegalDocumentRow[]).map((doc) => {
     const live = publishedById.get(doc.id)
     const type = typeof doc.type === 'string' ? doc.type : 'other'
-    const moved = live ? movedIn(bodiesOf(live), now) : []
-    const unfinished = bodiesOf(doc).map(
-      ([locale, body]) => [locale, unfinishedOf(body)] as const,
+    const moved = live ? movedIn(getBodies(live), now) : []
+    const unfinished = getBodies(doc).map(
+      ([locale, body]) => [locale, getUnfinished(body)] as const,
     )
-    const titles = new Map(byLocale(doc.title))
+    const titles = new Map(splitByLocale(doc.title))
     const title = titles.get(defaultLocale) ?? [...titles.values()][0]
     return {
-      features: featureGaps(payload, type, bodiesOf(live ?? doc), on),
+      features: featureGaps(payload, type, getBodies(live ?? doc), on),
       id: doc.id,
-      locales: bodiesOf(doc).map(([locale]) => locale),
+      locales: getBodies(doc).map(([locale]) => locale),
       moved,
       published: Boolean(live),
       // The latest version is the published one where no draft waits,
       // and that one states what moved.
-      refreshed: moved.length > 0 && movedIn(bodiesOf(doc), now).length === 0,
+      refreshed: moved.length > 0 && movedIn(getBodies(doc), now).length === 0,
       title: typeof title === 'string' && title ? title : String(doc.id),
       type,
       unfinished: {

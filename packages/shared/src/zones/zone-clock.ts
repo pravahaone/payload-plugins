@@ -5,7 +5,7 @@ const pad = (value: number): string => String(value).padStart(2, '0')
 const known = new Set<string>()
 
 /** Returns the zone, or UTC for none; an unknown name throws a `RangeError`. */
-const zoneOf = (timeZone?: null | string): string => {
+const resolveTimezone = (timeZone?: null | string): string => {
   const zone = timeZone || 'UTC'
   if (!known.has(zone)) {
     new Intl.DateTimeFormat('en', { timeZone: zone })
@@ -19,11 +19,11 @@ const zoneOf = (timeZone?: null | string): string => {
  * in UTC without one. A session at 20:00 in Toronto is that day there,
  * though it is past midnight in UTC.
  */
-export const dayInZone = (
+export const getDayInZone = (
   instant: Date | string,
   timeZone?: null | string,
 ): string => {
-  const at = new TZDate(new Date(instant).getTime(), zoneOf(timeZone))
+  const at = new TZDate(new Date(instant).getTime(), resolveTimezone(timeZone))
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
 }
 
@@ -32,7 +32,7 @@ export const dayInZone = (
  * `HH:mm`) falls at in a zone, a day the clocks change on included; in UTC
  * without one.
  */
-export const instantInZone = (
+export const getInstantInZone = (
   day: string,
   time: string,
   timeZone?: null | string,
@@ -40,7 +40,14 @@ export const instantInZone = (
   const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
   const [hour = 0, minute = 0] = time.split(':').map(Number)
   return new Date(
-    new TZDate(year, month - 1, date, hour, minute, zoneOf(timeZone)).getTime(),
+    new TZDate(
+      year,
+      month - 1,
+      date,
+      hour,
+      minute,
+      resolveTimezone(timeZone),
+    ).getTime(),
   )
 }
 
@@ -48,19 +55,19 @@ export const instantInZone = (
  * Returns an instant as a date whose local fields are a zone's clock,
  * whatever zone the process runs in: for a calendar file's `TZID` times.
  */
-export const onZoneClock = (instant: Date | string, timeZone: string): Date =>
-  new TZDate(new Date(instant).getTime(), zoneOf(timeZone))
+export const toZonedTime = (instant: Date | string, timeZone: string): Date =>
+  new TZDate(new Date(instant).getTime(), resolveTimezone(timeZone))
 
 /**
  * Returns the instant a clock in `to` reads what one in `from` reads at
  * `instant`: a time that keeps its clock when its zone is corrected.
  */
-export const sameClockIn = (
+export const changeZoneKeepingClock = (
   instant: Date | string,
   from: string,
   to: string,
 ): Date => {
-  const at = new TZDate(new Date(instant).getTime(), zoneOf(from))
+  const at = new TZDate(new Date(instant).getTime(), resolveTimezone(from))
   return new Date(
     new TZDate(
       at.getFullYear(),
@@ -70,7 +77,7 @@ export const sameClockIn = (
       at.getMinutes(),
       at.getSeconds(),
       at.getMilliseconds(),
-      zoneOf(to),
+      resolveTimezone(to),
     ).getTime(),
   )
 }

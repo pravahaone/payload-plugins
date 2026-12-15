@@ -13,13 +13,13 @@ const SEARCH_CONFIG: SearchConfig = {
   view: 'list',
 }
 
-/** The search settings, in source: they do not vary by site. */
-export const searchConfig = (): SearchConfig => SEARCH_CONFIG
+/** Returns the search settings, which are fixed in the source. */
+export const getSearchConfig = (): SearchConfig => SEARCH_CONFIG
 
 /** One search hit as the palette and the search page render it. */
 export type QuickSearchHit = {
   collection: string
-  /** The collection's label as a message key, the group heading in every surface. */
+  /** The collection's label as a message key: the hit's group heading. */
   label: string
   /** SEO description when the collection has a filled `meta` group. */
   description?: string
@@ -29,7 +29,7 @@ export type QuickSearchHit = {
   title: string
 }
 
-/** Hits grouped by label in arrival order, for the palette and `/search`. */
+/** Returns hits grouped by label in arrival order. */
 export const groupHits = (
   hits: readonly QuickSearchHit[],
 ): { items: QuickSearchHit[]; label: string }[] => {

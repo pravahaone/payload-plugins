@@ -36,7 +36,7 @@ const signedIn = ({ req }: { req: { user: unknown } }) => Boolean(req.user)
 
 let payload: Payload
 
-const collectionOf = (slug: string): CollectionConfig =>
+const getCollection = (slug: string): CollectionConfig =>
   (payload.collections as Record<string, { config: CollectionConfig }>)[slug]!
     .config
 
@@ -109,13 +109,13 @@ afterAll(async () => {
 
 describe('reservationPlugin() where the app has no legal documents', () => {
   it('offers no "Write the report" where no posts collection takes reports', () => {
-    expect(namesIn(collectionOf('events').fields)).not.toContain('writeReport')
+    expect(namesIn(getCollection('events').fields)).not.toContain('writeReport')
   })
 
   it('keeps none of a waiver’s fields or frozen wordings', () => {
     expect('waiver-snapshots' in payload.collections).toBe(false)
     for (const slug of ['events', 'registrations']) {
-      const names = namesIn(collectionOf(slug).fields)
+      const names = namesIn(getCollection(slug).fields)
       for (const name of ['waiver', 'waiverRule', 'askedWaiver']) {
         expect(names, `${slug}.${name}`).not.toContain(name)
       }

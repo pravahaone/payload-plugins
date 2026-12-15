@@ -4,69 +4,57 @@ import type { Endpoint } from 'payload'
 
 import {
   formatMessage,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { minorUnitsOf } from '@pravahaone/payload-payment/lib'
+import { getMinorUnits } from '@pravahaone/payload-payment/lib'
 import {
   ensureStripeCustomer,
-  stripeSiteMark,
+  getStripeClient,
+  getStripeSiteMark,
 } from '@pravahaone/payload-payment/stripe'
 import { isZoneName } from '@pravahaone/shared'
 import {
   readJsonBody,
-  refuse,
-  defaultLocaleOf,
+  createRefusalError,
+  getDefaultLocale,
   isSiteLocale,
 } from '@pravahaone/shared/payload'
 
-import { coveredFeeOf } from '../lib/processing-fee'
-import { donationPath } from '../lib/routes'
-import { donationMessages, type DonationMessages } from '../messages'
-import { donationOptions } from '../options'
-import { readMainLocation } from '../server/places'
+import { getCoveredFee } from '../lib/processing-fee'
+import { buildDonationPath } from '../lib/routes'
+import { getDonationMessages, type DonationMessages } from '../messages'
+import { getDonationOptions } from '../options'
+import { getMainLocation } from '../server/locations'
 import { LOCATIONS_SLUG } from '../slugs'
-import { getStripeClient } from '../stripe/client'
 import { DONATION_PAYMENT_TYPE } from '../stripe/webhooks'
 import type { User } from '../types'
 
-/** The challenge a visitor's gift answers, as the give page's widget names it. */
+/** The captcha action of a donation, as the donate page's widget names it. */
 const GIVE_CAPTCHA_ACTION = 'give'
 
 /**
- * `POST /api/donations/checkout`: a hosted Checkout Session for a one-time
- * or recurring donation. Hosted, not an embedded Elements form:
- * the plugin wires no publishable key, and a hosted session needs none.
+ * The `POST /api/donations/checkout` endpoint, which opens a hosted Stripe
+ * Checkout session for a one-time or monthly donation and answers its `url`.
+ * A signed-out visitor passes `captcha.verify` first and gives their email on
+ * Stripe's page. A signed-in donor pays as their account's Stripe customer, so
+ * the webhook links the donation to the account without matching an email.
  *
- * The payment methods are the site's Stripe Dashboard settings, not
- * a list here: Stripe offers what is enabled there
- * and compatible with the session's mode, currency and amount, so a
- * monthly donation sees only what can recur, and Apple Pay and Google Pay
- * ride with a card. A method that settles after checkout (a bank debit)
- * is recorded by the `checkout.session.async_payment_*` handlers once it
- * clears, whichever method it was. The donor may keep what they paid with
- * for next time; Checkout offers it again on the same customer.
- *
- * A guest donates too, past the page's challenge,
- * since each request opens a session at the processor: Stripe's page asks
- * their email, and the webhook records the gift under it. A signed-in donor
- * donates as their account's one Stripe customer, which is how the webhook
- * links the gift to the account without guessing from an email, and with
- * their public id as the session's `client_reference_id` where the site's
- * accounts carry one. Nothing is written here: the webhook is the only
- * writer, so an abandoned checkout leaves no trace.
+ * It writes nothing: the webhook records the donation, so an abandoned
+ * checkout leaves no trace. The payment methods are those enabled in the
+ * Stripe Dashboard that suit the session's mode, currency and amount.
  */
 export const createCheckoutEndpoint: Endpoint = {
   method: 'post',
   path: '/checkout',
   handler: async (req) => {
-    // Read as the module's type: a site with no generated types gets the
-    // fallback rather than Payload's untyped document.
+    // Read as the plugin's type: an app with no generated types gets the
+    // fallback type rather than Payload's untyped document.
     const user = req.user as null | User
-    const { captcha, currency, places, processingFee } = donationOptions(
+    const { captcha, currency, places, processingFee } = getDonationOptions(
       req.payload,
     )
 
-    // Without the site's check (`captcha.verify`) nothing is enforced.
+    // Without `captcha.verify`, nothing is checked.
     if (!user) {
       const checked = (await captcha.verify?.(
         req.headers.get('x-captcha-response'),
@@ -77,7 +65,7 @@ export const createCheckoutEndpoint: Endpoint = {
           msg: 'donations/checkout: a visitor refused by captcha',
           reason: checked.reason,
         })
-        throw refuse(
+        throw createRefusalError(
           403,
           'donation.refusals.captcha',
           'Verification failed. Please complete the challenge and try again.',
@@ -92,19 +80,19 @@ export const createCheckoutEndpoint: Endpoint = {
       frequency?: unknown
       locale?: unknown
       location?: unknown
-      timeZone?: unknown
+      timezone?: unknown
     }>(req)
 
     const amount = Number(body?.amount)
     // The plugin's currency, never the caller's: the webhook records and
-    // receipts a gift in it, so a session in any other would be recorded
+    // receipts a donation in it, so a session in any other would be recorded
     // as an amount it is not. A body that names another is refused.
     if (
       body?.currency !== undefined &&
       (typeof body.currency !== 'string' ||
         body.currency.toLowerCase() !== currency)
     ) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'donation.refusals.checkoutNotStarted',
         `Donations here are taken in ${currency.toUpperCase()}.`,
@@ -113,11 +101,11 @@ export const createCheckoutEndpoint: Endpoint = {
     const frequency = body?.frequency === 'monthly' ? 'monthly' : 'one-time'
     const locale = isSiteLocale(req.payload, body?.locale)
       ? body.locale
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
 
     // A major unit of the currency at least: a dollar, a yen, a dinar.
-    if (!Number.isInteger(amount) || amount < minorUnitsOf(currency)) {
-      throw refuse(
+    if (!Number.isInteger(amount) || amount < getMinorUnits(currency)) {
+      throw createRefusalError(
         400,
         'donation.refusals.amountTooSmall',
         'That amount is below the smallest donation this site can take.',
@@ -127,18 +115,16 @@ export const createCheckoutEndpoint: Endpoint = {
     // An app that does not offer the fee refuses a request to cover it,
     // rather than charge less than the donor was shown.
     if (body?.coverFee === true && !processingFee) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'donation.refusals.feeNotOffered',
         'This site does not offer to cover the processing fee. Untick the box and try again.',
       )
     }
 
-    // The location the donation is for, by slug. It rides
-    // in the session's metadata, and on the payment or the subscription so
-    // the processor's own reports can be split by it. A slug that names no
-    // active location is dropped: the donation is then the main location's.
-    // A site without locations names none.
+    // The location's slug goes into the metadata of the session and of the
+    // payment or subscription, so Stripe's reports can be split by it. A slug
+    // that names no active location gives the main location.
     const chosen =
       places && typeof body?.location === 'string' && body.location
         ? await req.payload.findOne({
@@ -154,34 +140,32 @@ export const createCheckoutEndpoint: Endpoint = {
             },
           })
         : undefined
-    // None chosen is the main location's, said here too so every payment at
-    // the processor names its location.
+    // With none chosen, the main location is named here too, so every payment
+    // at Stripe names its location.
     const main =
       places && !chosen?.slug
-        ? await readMainLocation(req.payload, req).catch(() => null)
+        ? await getMainLocation(req.payload, req).catch(() => null)
         : null
     const donationLocation = places ? (chosen?.slug ?? main?.slug) : undefined
     const donationFor: Record<string, string> = {
       paymentType: DONATION_PAYMENT_TYPE,
       ...(donationLocation ? { location: donationLocation } : {}),
     }
-    // The site's mark goes last on the session, the payment and the
-    // subscription alike, so a site sharing the Stripe account leaves them.
-    const siteMark = stripeSiteMark(req.payload).metadata
+    // The app's mark goes last on the session, payment and subscription, so
+    // nothing overrides it and another app on the Stripe account skips them.
+    const siteMark = getStripeSiteMark(req.payload).metadata
 
-    // What the donor adds to cover the processor's fee, worked out here at
-    // the rates of the plugin's `processingFee` option and never taken from
-    // the form. It is part of the donation: the charge, the ledger's amount
-    // and the receipt all include it, and the metadata keeps it apart for
-    // reporting.
+    // The fee the donor covers, worked out here at the `processingFee` rates
+    // and never taken from the form. The charge, the donation's amount and the
+    // receipt include it; the metadata keeps it apart for reports.
     const coveredFee =
       body?.coverFee === true && processingFee
-        ? coveredFeeOf(amount, processingFee, frequency)
+        ? getCoveredFee(amount, processingFee, frequency)
         : 0
     const feeMetadata: Record<string, string> =
       coveredFee > 0 ? { coveredFee: String(coveredFee) } : {}
 
-    const donateUrl = `${req.payload.config.serverURL}${donationPath(locale, 'donate')}`
+    const donateUrl = `${req.payload.config.serverURL}${buildDonationPath(locale, 'donate')}`
 
     const lineItem = (
       name: string,
@@ -212,10 +196,9 @@ export const createCheckoutEndpoint: Endpoint = {
 
     try {
       const stripe = getStripeClient(req.payload)
-      // The account's one Stripe customer, so a
-      // recurring donation and a booking's card on file share it, and the
-      // method saved for next time is offered again. A guest's is Stripe's
-      // to make, where a monthly gift needs one.
+      // The account's one Stripe customer, shared with its other payments, so
+      // a saved payment method is offered again. For a guest, Stripe makes a
+      // customer where a monthly donation needs one.
       const signedIn = user
         ? {
             ...(user.publicId ? { client_reference_id: user.publicId } : {}),
@@ -234,12 +217,13 @@ export const createCheckoutEndpoint: Endpoint = {
         ...signedIn,
         line_items: lineItems,
         metadata: {
-          // The language the gift's mail is in where no account says.
+          // The language the donation's mail is in where no account says.
           locale,
           ...donationFor,
           ...feeMetadata,
-          // Where the donor gives from, which the gift's day is read in; none, and it is the location's.
-          ...(isZoneName(body?.timeZone) ? { timeZone: body.timeZone } : {}),
+          // The donor's time zone, which the donation's day is read in;
+          // without it, the location's.
+          ...(isZoneName(body?.timezone) ? { timezone: body.timezone } : {}),
           ...siteMark,
         },
         mode: frequency === 'monthly' ? 'subscription' : 'payment',
@@ -256,7 +240,7 @@ export const createCheckoutEndpoint: Endpoint = {
                 metadata: { ...donationFor, ...feeMetadata, ...siteMark },
               },
             }),
-        success_url: `${req.payload.config.serverURL}${donationPath(locale, 'donate/success')}?session_id={CHECKOUT_SESSION_ID}`,
+        success_url: `${req.payload.config.serverURL}${buildDonationPath(locale, 'donate/success')}?session_id={CHECKOUT_SESSION_ID}`,
       })
 
       if (!session.url) {
@@ -270,7 +254,7 @@ export const createCheckoutEndpoint: Endpoint = {
         msg: 'donations/checkout: failed to create a Stripe Checkout Session',
       })
 
-      throw refuse(
+      throw createRefusalError(
         502,
         'donation.refusals.checkoutNotStarted',
         'Could not start checkout. Please try again.',
@@ -285,12 +269,12 @@ export const createCheckoutEndpoint: Endpoint = {
  * wording may use.
  */
 const lineNames = async (
-  payload: Parameters<typeof siteEmailContext>[0],
+  payload: Parameters<typeof buildSiteEmailContext>[0],
   locale: string,
   place: unknown,
 ): Promise<DonationMessages['donation']['checkout']> => {
-  const { site } = await siteEmailContext(payload, locale)
-  const strings = ((await donationMessages(locale)) as DonationMessages)
+  const { site } = await buildSiteEmailContext(payload, locale)
+  const strings = ((await getDonationMessages(locale)) as DonationMessages)
     .donation.checkout
   const values = {
     place: typeof place === 'string' ? place : '',

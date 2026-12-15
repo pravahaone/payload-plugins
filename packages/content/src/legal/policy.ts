@@ -7,7 +7,7 @@ import type {
   StaticLabel,
 } from 'payload'
 
-import { contentOptions } from '../options'
+import { getContentOptions } from '../options'
 
 /**
  * A number a legal document promises that a setting decides. `read`
@@ -30,15 +30,15 @@ export type PolicyFeature = {
   on: (payload: Payload) => boolean | Promise<boolean>
 }
 
-/** What a site declares a legal document may promise and cover, each by the name its text uses. */
+/** What a legal document may promise and cover, by the names its text uses. */
 export type PolicyRegistrations = {
   features: ReadonlyMap<string, PolicyFeature>
   values: ReadonlyMap<string, PolicyValue>
 }
 
 /**
- * The site's privacy policy as the legal documents read it, off the config
- * they are asked on: core's `policyOf` under Pravaha.
+ * The `legal.policy` option: returns the app's privacy policy as the legal
+ * documents read it, from the config they are asked on.
  */
 export type LegalPolicy = (
   source: Config | Payload | SanitizedConfig,
@@ -46,25 +46,26 @@ export type LegalPolicy = (
 
 const NONE: PolicyRegistrations = { features: new Map(), values: new Map() }
 
-/** Every declared value and feature, by name; none where the site passed no policy. */
-export const policyOf = (
+/** Returns every declared value and feature, by name; none without a policy. */
+export const getContentPolicy = (
   source: Config | Payload | SanitizedConfig,
-): PolicyRegistrations => contentOptions(source).legal.policy?.(source) ?? NONE
+): PolicyRegistrations =>
+  getContentOptions(source).legal.policy?.(source) ?? NONE
 
-/** The legal document types whose text must cover a feature while it is on: the privacy policy where it names none. */
-export const coveredByOf = (feature: PolicyFeature): readonly string[] =>
+/** Returns the legal document types that must cover a feature while it's on. */
+export const getCoveredBy = (feature: PolicyFeature): readonly string[] =>
   feature.coveredBy ?? ['privacy']
 
 /**
- * Each declared value as the configuration has it now, by name: `null`
- * where the setting does not apply. A reader that throws is logged and
- * left out, since a value that could not be read is unknown, not gone.
+ * Returns each declared value as the configuration has it now, by name:
+ * `null` where the setting does not apply. A reader that throws is logged
+ * and left out, since a value that could not be read is unknown, not gone.
  */
-export const livePolicyValues = async (
+export const getLivePolicyValues = async (
   payload: Payload,
 ): Promise<Map<string, null | string>> => {
   const live = new Map<string, null | string>()
-  for (const [name, value] of policyOf(payload).values) {
+  for (const [name, value] of getContentPolicy(payload).values) {
     try {
       live.set(name, await value.read(payload))
     } catch (error) {
@@ -77,12 +78,12 @@ export const livePolicyValues = async (
   return live
 }
 
-/** The names of the declared features switched on now. */
-export const livePolicyFeatures = async (
+/** Returns the names of the declared features switched on now. */
+export const getLivePolicyFeatures = async (
   payload: Payload,
 ): Promise<Set<string>> => {
   const on = new Set<string>()
-  for (const [name, feature] of policyOf(payload).features) {
+  for (const [name, feature] of getContentPolicy(payload).features) {
     if (await Promise.resolve(feature.on(payload)).catch(() => false)) {
       on.add(name)
     }
@@ -90,13 +91,13 @@ export const livePolicyFeatures = async (
   return on
 }
 
-/** A declared value's or feature's label in the reader's language; its name where none is declared. */
-export const policyLabel = (
+/** Returns a declared value's or feature's label, else its name. */
+export const getPolicyLabel = (
   source: Config | Payload | SanitizedConfig,
   kind: keyof PolicyRegistrations,
   name: string,
   i18n: I18nClient,
 ): string => {
-  const entry = policyOf(source)[kind].get(name)
+  const entry = getContentPolicy(source)[kind].get(name)
   return entry ? getTranslation(entry.label, i18n) : name
 }

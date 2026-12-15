@@ -31,16 +31,17 @@ const stubGoogle = (answer: Record<string, unknown>) => {
 }
 
 const load = async (cass: boolean) => {
-  const { validateAddress } = await import('../src/react/address/validate')
+  const { validateAddress } =
+    await import('../src/react/address/validate-address')
   return (input: Parameters<typeof validateAddress>[0]) =>
     validateAddress(input, { apiKey: 'key', uspsCass: cass })
 }
 
 const US = {
-  city: 'Springfield',
+  locality: 'Springfield',
   country: 'US',
   postalCode: '62701',
-  state: 'IL',
+  region: 'IL',
   streetAddress: '1 Main Street',
 }
 const complete = { verdict: { addressComplete: true } }
@@ -51,7 +52,8 @@ afterEach(() => {
 
 describe('USPS CASS on the Google check', () => {
   it('answers unavailable without a key, and asks Google nothing', async () => {
-    const { validateAddress } = await import('../src/react/address/validate')
+    const { validateAddress } =
+      await import('../src/react/address/validate-address')
     const requests = stubGoogle(complete)
     expect(await validateAddress(US, {})).toEqual({ status: 'unavailable' })
     expect(requests).toEqual([])
@@ -61,7 +63,7 @@ describe('USPS CASS on the Google check', () => {
     const validate = await load(true)
     const requests = stubGoogle(complete)
     await validate(US)
-    await validate({ ...US, country: 'IN', state: '' })
+    await validate({ ...US, country: 'IN', region: '' })
     expect(requests.map((request) => request.uspsCASSEnabled)).toEqual([
       true,
       undefined,
@@ -117,14 +119,14 @@ describe('the state in Google’s suggestion', () => {
     const validate = await load(false)
     stubGoogle(suggesting('Tokyo', 'JP'))
     expect(
-      await validate({ ...US, country: 'JP', postalCode: '', state: '13' }),
-    ).toMatchObject({ suggested: { state: '13' } })
+      await validate({ ...US, country: 'JP', postalCode: '', region: '13' }),
+    ).toMatchObject({ suggested: { region: '13' } })
   })
 
   it('stays the person’s own where Google names none the country lists', async () => {
     const validate = await load(false)
     stubGoogle(suggesting('Atlantis', 'US'))
-    expect(await validate(US)).toMatchObject({ suggested: { state: 'IL' } })
+    expect(await validate(US)).toMatchObject({ suggested: { region: 'IL' } })
   })
 })
 
@@ -145,11 +147,11 @@ describe('the dependent locality on the Google check', () => {
       verdict: { addressComplete: false },
     })
     const result = await validate({
-      city: 'Ciudad de México',
+      locality: 'Ciudad de México',
       country: 'MX',
       dependentLocality: 'Centro',
       postalCode: '06000',
-      state: 'CMX',
+      region: 'CMX',
       streetAddress: 'Calle 5 de Mayo 1',
     })
     expect(requests[0]?.address?.sublocality).toBe('Centro')

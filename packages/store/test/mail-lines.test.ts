@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { mailLinesOf } from '../src/payments/lines'
+import { buildMailLines } from '../src/payments/lines'
 
 const lines = {
   subtotal: 6000,
@@ -15,7 +15,7 @@ const lines = {
 
 describe("an order's lines, as its mail lists them", () => {
   it('words each row in English', () => {
-    expect(mailLinesOf(lines, 'en')).toEqual([
+    expect(buildMailLines(lines, 'en')).toEqual([
       { label: 'Subtotal', amount: 6000 },
       { label: 'Volume discount, 10% off', amount: -600 },
       { label: 'Coupon SPRING', amount: -300 },
@@ -25,7 +25,7 @@ describe("an order's lines, as its mail lists them", () => {
   })
 
   it("words each row in the reader's language, its numbers too", () => {
-    expect(mailLinesOf(lines, 'es')).toEqual([
+    expect(buildMailLines(lines, 'es')).toEqual([
       { label: 'Subtotal del pedido', amount: 6000 },
       { label: 'Descuento por volumen, 10% menos', amount: -600 },
       { label: 'Cupón SPRING', amount: -300 },
@@ -33,24 +33,27 @@ describe("an order's lines, as its mail lists them", () => {
       { label: 'Envío', amount: 900 },
     ])
     expect(
-      mailLinesOf({ tax: { amount: 100, included: true } }, 'es').at(-1),
+      buildMailLines({ tax: { amount: 100, included: true } }, 'es').at(-1),
     ).toEqual({ label: 'Impuestos incluidos', amount: 100 })
   })
 
   it('writes a rate with every decimal it has, as the amounts are written', () => {
     const taxed = { tax: { amount: 100, included: false, rate: 8.3125 } }
-    expect(mailLinesOf(taxed, 'en').at(-1)?.label).toBe('Tax (8.3125%)')
-    expect(mailLinesOf(taxed, 'es').at(-1)?.label).toBe('Impuestos (8,3125%)')
+    expect(buildMailLines(taxed, 'en').at(-1)?.label).toBe('Tax (8.3125%)')
+    expect(buildMailLines(taxed, 'es').at(-1)?.label).toBe(
+      'Impuestos (8,3125%)',
+    )
     expect(
-      mailLinesOf(taxed, 'es', { formatting: 'es-US' }).at(-1)?.label,
+      buildMailLines(taxed, 'es', { formatting: 'es-US' }).at(-1)?.label,
     ).toBe('Impuestos (8.3125%)')
   })
 
   it("keeps the shipping rate's own label, which the editor wrote", () => {
     expect(
-      mailLinesOf({ shipping: { label: 'Doméstico', amount: 400 } }, 'es').at(
-        -1,
-      ),
+      buildMailLines(
+        { shipping: { label: 'Doméstico', amount: 400 } },
+        'es',
+      ).at(-1),
     ).toEqual({ label: 'Doméstico', amount: 400 })
   })
 })

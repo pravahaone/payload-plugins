@@ -153,7 +153,7 @@ same, so turning it on or off needs no migration.
 
 ### Use your own slugs
 
-If your collections are not under the default slugs, pass `slugs`, for
+If your collections are not under the default slugs, pass `slugMap`, for
 example `{ pages: 'sections', places: 'sites' }`. Every collection and
 global the plugin installs can be renamed, and so can the two it reads
 (`media`, `users`). Everything the plugin reads goes through that map, and
@@ -180,7 +180,7 @@ content({
 ```
 
 What the function returns is the collection. One that drops a field or a
-hook the plugin set loses what it did. The slug comes from `slugs`, and an
+hook the plugin set loses what it did. The slug comes from `slugMap`, and an
 override that renames a collection stops the app at start-up. A field you
 add needs its own migration. The editorial records take
 `records.overrides`; the header and footer take none.
@@ -250,15 +250,15 @@ reads nothing from the environment, and no migration ships in the package.
 | `./registration`                      | server  | The options, `CONTENT_PATHS` and the legal documents' checks                 |
 | `./roles`                             | either  | `CONTENT_PERMISSIONS`, a capability name per permission                      |
 | `./search`                            | server  | The index's config and queries                                               |
-| `./server`                            | server  | `contentServer` and the album, listing and feed readers                      |
+| `./server`                            | server  | `createContentServer` and the album, listing and feed readers                      |
 | `./server/listing`, `./server/saying` | server  | The listing and quote reads on their own                                     |
 | `./lib`                               | either  | Site paths, RSS, JSON-LD, search hits, bylines                               |
-| `./api`                               | browser | `submitForm`, `exitPreview`, `quickSearch`, `pageSuggestions`                |
+| `./api`                               | browser | `submitForm`, `exitPreview`, `fetchPaletteResults`, `fetchPageSuggestions`                |
 | `./client/react`                      | browser | Providers and hooks, no markup                                               |
 | `./client`, `./rsc`                   | admin   | Admin components, by import map path                                         |
 | `./email`                             | server  | `contentEmailBlocks`, email versions of post blocks                          |
 | `./preview`                           | server  | `generatePreviewPath`                                                        |
-| `./messages`                          | either  | `contentMessages(locale)`, the page strings                                  |
+| `./messages`                          | either  | `getContentMessages(locale)`, the page strings                                  |
 | `./types`                             | either  | `Page`, `Post`, `Header`, `Footer`, block and hero types                     |
 | `./translations/languages/all`, `/*`  | either  | The admin panel strings                                                      |
 

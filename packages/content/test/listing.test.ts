@@ -8,18 +8,18 @@ import type {
   TextField,
 } from 'payload'
 
-import { fieldOf } from '../src/blocks/listing/config'
+import { findField } from '../src/blocks/listing/config'
 import {
-  listingContext,
-  sortOf,
+  getListingContext,
+  buildListingSort,
   toListingItem,
-  whereOf,
+  buildListingWhere,
 } from '../src/blocks/listing/items'
 import {
   completeListing,
-  filterGroupName,
+  getFilterGroupName,
   installListing,
-  selectLabel,
+  getSelectLabel,
 } from '../src/blocks/listing/register'
 import {
   registerListable,
@@ -69,7 +69,7 @@ describe('the listing block, completed from the registry', () => {
     ])
     completeListing(block, config)
 
-    const collection = fieldOf<TextField>(block.fields, 'collection')!
+    const collection = findField<TextField>(block.fields, 'collection')!
     const field = collection.admin!.components!.Field as {
       clientProps: { options: Record<string, unknown[]> }
     }
@@ -78,7 +78,7 @@ describe('the listing block, completed from the registry', () => {
       { label: 'Posts', value: 'posts' },
     ])
 
-    const view = fieldOf<TextField>(block.fields, 'view')!
+    const view = findField<TextField>(block.fields, 'view')!
     const views = (
       view.admin!.components!.Field as {
         clientProps: { options: Record<string, { value: string }[]> }
@@ -98,7 +98,7 @@ describe('the listing block, completed from the registry', () => {
       'gallery',
     ])
 
-    const variant = fieldOf<TextField>(block.fields, 'variant')!
+    const variant = findField<TextField>(block.fields, 'variant')!
     const looks = (
       variant.admin!.components!.Field as {
         clientProps: { options: Record<string, unknown[]> }
@@ -112,7 +112,7 @@ describe('the listing block, completed from the registry', () => {
     ])
     expect(looks.carousel).toBeUndefined()
 
-    const selection = fieldOf<RelationshipField>(block.fields, 'selection')!
+    const selection = findField<RelationshipField>(block.fields, 'selection')!
     expect(selection.relationTo).toEqual(['pages', 'posts'])
   })
 
@@ -121,7 +121,7 @@ describe('the listing block, completed from the registry', () => {
     const block = installListing(config)
     registerListable(config, [...pageEntries, posts])
     completeListing(block, config)
-    const filters = fieldOf<GroupField>(block.fields, 'filters')!
+    const filters = findField<GroupField>(block.fields, 'filters')!
     const groups = filters.fields as NamedGroupField[]
     expect(groups.map((group) => group.name)).toEqual(['pages', 'posts'])
     // The kind filter comes first; tags after it.
@@ -151,7 +151,7 @@ describe('the listing block, completed from the registry', () => {
       { label: 'Strip', name: 'strip' },
     ])
     completeListing(block, config)
-    const variant = fieldOf<TextField>(block.fields, 'variant')!
+    const variant = findField<TextField>(block.fields, 'variant')!
     const looks = (
       variant.admin!.components!.Field as {
         clientProps: { options: Record<string, { value: string }[]> }
@@ -165,27 +165,27 @@ describe('the listing block, completed from the registry', () => {
   })
 
   it('names a filter group and a select label the panel can carry', () => {
-    expect(filterGroupName('legal-documents')).toBe('legalDocuments')
-    expect(filterGroupName('posts')).toBe('posts')
-    expect(selectLabel('Posts', 'posts')).toBe('Posts')
-    expect(selectLabel({ en: 'Pages', fr: 'Pages' }, 'pages')).toBe('Pages')
+    expect(getFilterGroupName('legal-documents')).toBe('legalDocuments')
+    expect(getFilterGroupName('posts')).toBe('posts')
+    expect(getSelectLabel('Posts', 'posts')).toBe('Posts')
+    expect(getSelectLabel({ en: 'Pages', fr: 'Pages' }, 'pages')).toBe('Pages')
     expect(
-      selectLabel(({ t }) => t('content:places' as never), 'places'),
+      getSelectLabel(({ t }) => t('content:places' as never), 'places'),
     ).toEqual({ key: 'content:places' })
-    expect(selectLabel(undefined, 'places')).toBe('places')
+    expect(getSelectLabel(undefined, 'places')).toBe('places')
   })
 })
 
 describe('what a listing asks the database', () => {
   it('orders by the editor’s word, else by the registration, else by title', () => {
-    expect(sortOf(posts, 'newest')).toBe('-publishedAt')
-    expect(sortOf(posts, 'oldest')).toBe('publishedAt')
-    expect(sortOf(posts, 'title')).toBe('title')
-    expect(sortOf(posts, 'default')).toBe('-publishedAt')
+    expect(buildListingSort(posts, 'newest')).toBe('-publishedAt')
+    expect(buildListingSort(posts, 'oldest')).toBe('publishedAt')
+    expect(buildListingSort(posts, 'title')).toBe('title')
+    expect(buildListingSort(posts, 'default')).toBe('-publishedAt')
     // Pages are read in the order editors dragged them into.
-    expect(sortOf(pages, undefined)).toBe('_order')
+    expect(buildListingSort(pages, undefined)).toBe('_order')
     expect(
-      sortOf(
+      buildListingSort(
         { ...posts, fields: { title: 'name' }, sort: undefined },
         'newest',
       ),
@@ -193,9 +193,9 @@ describe('what a listing asks the database', () => {
   })
 
   it('turns the filters and the window into conditions, and nothing into nothing', () => {
-    expect(whereOf(posts, {})).toBeUndefined()
+    expect(buildListingWhere(posts, {})).toBeUndefined()
     expect(
-      whereOf(posts, {
+      buildListingWhere(posts, {
         filters: { posts: { tags: ['a', { id: 'b' }] } },
         window: { from: '2026-01-01T00:00:00.000Z', until: null },
       }),
@@ -205,7 +205,9 @@ describe('what a listing asks the database', () => {
         { publishedAt: { greater_than_equal: '2026-01-01T00:00:00.000Z' } },
       ],
     })
-    expect(whereOf(pages, { filters: { pages: { parent: 'p' } } })).toEqual({
+    expect(
+      buildListingWhere(pages, { filters: { pages: { parent: 'p' } } }),
+    ).toEqual({
       and: [{ parent: { in: ['p'] } }],
     })
   })
@@ -225,7 +227,9 @@ describe('what a listing asks the database', () => {
       ],
       label: 'content.listing.groups.places',
     }
-    expect(whereOf(places, { filters: { places: { parent: 'c' } } })).toEqual({
+    expect(
+      buildListingWhere(places, { filters: { places: { parent: 'c' } } }),
+    ).toEqual({
       and: [
         {
           or: [
@@ -299,7 +303,7 @@ describe('what a listing hands a map', () => {
         posts,
         { id: 1, publishedAt: '2026-12-13T02:00:00.000Z', title: 'News' },
         'en',
-      )?.timeZone,
+      )?.timezone,
     ).toBe('America/Chicago')
     const lives = {
       collection: 'biographies',
@@ -318,7 +322,7 @@ describe('what a listing hands a map', () => {
         albums,
         { date: '2026-12-31T12:00:00.000Z', id: 3, title: 'New Year' },
         'en',
-      )?.timeZone,
+      )?.timezone,
     ).toBeUndefined()
     expect(
       toListingItem(
@@ -331,7 +335,7 @@ describe('what a listing hands a map', () => {
           name: 'A founder',
         },
         'en',
-      )?.timeZone,
+      )?.timezone,
     ).toBeUndefined()
   })
 
@@ -353,14 +357,14 @@ describe('what a listing hands a map', () => {
   })
 
   it('hands the map view the base map’s style and the worker, and no other view', () => {
-    expect(listingContext(payload, { view: 'map' }, 'en')).toEqual({
+    expect(getListingContext(payload, { view: 'map' }, 'en')).toEqual({
       map: {
         darkStyle: 'https://tiles.openfreemap.org/styles/dark',
         style: 'https://tiles.openfreemap.org/styles/positron',
         workerUrl: '/maplibre/maplibre-gl-worker.mjs',
       },
     })
-    expect(listingContext(payload, { view: 'cards' }, 'en')).toEqual({})
+    expect(getListingContext(payload, { view: 'cards' }, 'en')).toEqual({})
   })
 
   it('draws the base map an app chooses, with a dark style only where it gives one', () => {
@@ -370,7 +374,7 @@ describe('what a listing hands a map', () => {
         localization: false,
       } as never as Config
       contentOptionsStore.remember(config, resolveContentOptions({ map }))
-      return listingContext(
+      return getListingContext(
         { collections: {}, config } as never,
         { view: 'map' },
         'en',

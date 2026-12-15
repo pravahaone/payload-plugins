@@ -2,32 +2,25 @@ import type { BetterAuthOptions } from 'better-auth'
 
 import type { BasePayload } from 'payload'
 
-import { tellHeldAddress } from '../auth/closed-account-notice'
+import { sendHeldAddressNotice } from '../auth/closed-account-notice'
 import type { User } from '../types'
 import { releaseExpiredEmailClaim } from './address-claim'
-import { findEmailOwner, normalizeEmail, updateEmailRows } from './user-emails'
+import { getEmailOwner, normalizeEmail, updateEmailRows } from './user-emails'
 
-/*
- * Whether an address is claimed by another profile, asked in Better Auth's
- * `user.validateUserInfo`, the hook that sees the address and the target
- * profile on signup, link and sign-in. A refusal is returned, never
- * thrown: Better Auth replaces a thrown error with a generic
- * `validation_failed`. On the password signup form it becomes the same
- * success-shaped answer a taken primary address gets.
- */
 const CLAIMED_ELSEWHERE_ERROR = 'EMAIL_CLAIMED_BY_ANOTHER_PROFILE'
 const CLAIMED_ELSEWHERE_MESSAGE =
   'This email is already registered to a different account. Sign in with that account, then link this one from your profile page.'
 
 /**
- * The live holder of `email`, once a closed profile's expired claim has been
- * released; the whole document, so a caller wanting `users.email` reads once.
+ * Returns the live holder of `email`, once a closed profile's expired claim has
+ * been released; the whole document, so a caller wanting `users.email` reads
+ * once.
  */
 const resolveClaim = async (
   email: string,
   payload: BasePayload,
 ): Promise<User | undefined> => {
-  const found = await findEmailOwner({ address: email, payload })
+  const found = await getEmailOwner({ address: email, payload })
 
   if (!found) return undefined
 
@@ -37,12 +30,12 @@ const resolveClaim = async (
 }
 
 /**
- * The id of the profile holding `email` anywhere in `users.emails`, primary or
- * not, trashed or not, or undefined; a claim that can be released counts as
- * none. An email change asks this first, since Better Auth's `/change-email`
- * checks `users.email` alone.
+ * Returns the id of the profile holding `email` anywhere in `users.emails`,
+ * primary or not, trashed or not, or undefined; a claim that can be released
+ * counts as none. An email change asks this first, since Better Auth's
+ * `/change-email` checks `users.email` alone.
  */
-export const findClaimOwner = async (
+export const getClaimOwner = async (
   email: string,
   payload: BasePayload,
 ): Promise<string | undefined> => {
@@ -56,7 +49,7 @@ export const findClaimOwner = async (
  * provider's address mapped to it lets a sign-in by a verified secondary
  * address link by email rather than create a user.
  */
-export const findClaimPrimaryEmail = async (
+export const getClaimPrimaryEmail = async (
   email: string,
   payload: BasePayload,
 ): Promise<string | undefined> => {
@@ -101,11 +94,16 @@ type ValidateUserInfo = NonNullable<
 >['validateUserInfo']
 
 /**
- * Better Auth's `user.validateUserInfo`: a new profile never takes an address
- * another holds; a link or sign-in passes only when the address is unclaimed
- * or already the same profile's, and a link records a new one as verified and
- * secondary when the provider asserts it verified. A signed-in member's link
- * reaches this before Better Auth checks that assertion.
+ * Returns Better Auth's `user.validateUserInfo` hook, which sees the address
+ * and the target profile on sign-up, link and sign-in. A new profile never
+ * takes an address another holds; a link or sign-in passes only when the
+ * address is unclaimed or already the same profile's, and a link records a
+ * new address as verified and secondary when the provider asserts it
+ * verified. A signed-in member's link reaches this before Better Auth checks
+ * that assertion.
+ *
+ * A refusal is returned, never thrown: Better Auth replaces a thrown error
+ * with a generic `validation_failed`.
  */
 export const validateUserInfo =
   (getPayload: () => BasePayload): ValidateUserInfo =>
@@ -117,17 +115,19 @@ export const validateUserInfo =
     const { action } = data.source
 
     if (action === 'create-user') {
-      const ownerId = await findClaimOwner(email, getPayload())
+      const ownerId = await getClaimOwner(email, getPayload())
       if (ownerId !== undefined) {
-        // A provider's sign-in has no door of its own that tells the address
-        // why; the email sign-up's door already does.
+        // Only a provider's sign-in emails the address why it was refused;
+        // the email sign-up already tells it.
         if (data.source.method === 'oauth') {
-          await tellHeldAddress(getPayload(), email).catch((error: unknown) => {
-            getPayload().logger.error({
-              err: error,
-              msg: 'Failed to mail the address of a refused provider sign-in',
-            })
-          })
+          await sendHeldAddressNotice(getPayload(), email).catch(
+            (error: unknown) => {
+              getPayload().logger.error({
+                err: error,
+                msg: 'Failed to mail the address of a refused provider sign-in',
+              })
+            },
+          )
         }
         return {
           error: CLAIMED_ELSEWHERE_ERROR,
@@ -141,7 +141,7 @@ export const validateUserInfo =
       const targetUserId = data.user.id
       if (targetUserId === undefined || targetUserId === null) return
 
-      const ownerId = await findClaimOwner(email, getPayload())
+      const ownerId = await getClaimOwner(email, getPayload())
 
       if (ownerId !== undefined && String(ownerId) !== String(targetUserId)) {
         return {

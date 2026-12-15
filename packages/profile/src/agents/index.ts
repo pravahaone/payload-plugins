@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 
-import { authOf } from '../auth/instance'
+import { getAuth } from '../auth/instance'
 import { USERS_SLUG } from '../users/base'
 
 /** What a sealed token holds, so no other sealed value passes for one. */
@@ -30,12 +30,12 @@ const unseal = (req: PayloadRequest, value: string): string | undefined => {
 }
 
 /**
- * On Allow: a Better Auth session for the person who clicked it, ended from
- * their Active sessions like any other. Its user agent is written as a
- * browser's (`<client name>/MCP (agent)`), so that list, which shows the
- * browser a user agent names, shows the client's name. It lasts and rolls
- * as a browser's session does, so no expiry or refresh token is given: the
- * client signs in again on a 401.
+ * Creates, when a person clicks Allow, a Better Auth session for them, which
+ * they end from their active sessions like any other. Its user agent is written
+ * as a browser's (`<client name>/MCP (agent)`), so that list, which shows the
+ * browser a user agent names, shows the client's name. It lasts and rolls as a
+ * browser's session does, so no expiry or refresh token is given: the client
+ * signs in again on a 401.
  */
 const issueToken = async ({
   client,
@@ -44,7 +44,7 @@ const issueToken = async ({
   client: { name: string; redirectURI: string }
   req: PayloadRequest
 }): Promise<{ accessToken: string }> => {
-  const context = await authOf(req.payload).$context
+  const context = await getAuth(req.payload).$context
   const session = await context.internalAdapter.createSession(
     String(req.user!.id),
     false,
@@ -54,9 +54,9 @@ const issueToken = async ({
 }
 
 /**
- * On every MCP call: the person whose session the token seals, while the
- * session lasts, its expiry rolled as Better Auth rolls a browser's.
- * Revoking the session ends the next call with a 401.
+ * Returns, on every MCP call, the user whose session the token holds, while
+ * the session lasts, extending its expiry as Better Auth extends a
+ * browser's. Revoking the session makes the next call answer 401.
  */
 const authenticate = async ({
   req,
@@ -67,7 +67,7 @@ const authenticate = async ({
 }): Promise<PayloadRequest['user']> => {
   const sessionToken = unseal(req, token)
   if (!sessionToken) return null
-  const context = await authOf(req.payload).$context
+  const context = await getAuth(req.payload).$context
   const found = await context.internalAdapter.findSession(sessionToken)
   if (!found || found.session.expiresAt.valueOf() <= Date.now()) return null
   const { expiresIn, updateAge } = context.sessionConfig

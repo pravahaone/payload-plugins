@@ -1,4 +1,4 @@
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
 type SubscriptionRow = {
   confirmedAt?: string | null
@@ -6,7 +6,7 @@ type SubscriptionRow = {
   tag?: { id?: number | string } | number | string | null
 }
 
-const tagIdOf = (row: SubscriptionRow): string => String(idOf(row.tag))
+const getTagId = (row: SubscriptionRow): string => String(getId(row.tag))
 
 /**
  * Returns whether a person holds a confirmed subscription to a tag, with the
@@ -26,7 +26,7 @@ export const isSubscribedToTag = (
 ): boolean =>
   (subscriptions ?? []).some(
     (row) =>
-      tagIdOf(row) === String(tagId) &&
+      getTagId(row) === String(tagId) &&
       row.status === 'subscribed' &&
       !(
         asOf &&

@@ -7,7 +7,7 @@ import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import {
   deliverQueuedMail,
-  messagingOptions,
+  getMessagingOptions,
 } from '@pravahaone/payload-messaging/server'
 import { mergeUsers } from '@pravahaone/payload-profile/account'
 
@@ -249,7 +249,7 @@ const mailTo = async (to: string) => {
 beforeAll(async () => {
   payload = await getPayload({ config })
   sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-related-people-'))
-  messagingOptions(payload).mail.sink = sinkDir
+  getMessagingOptions(payload).mail.sink = sinkDir
   const location = await payload.create({
     collection: 'locations',
     data: { name: `Lodge ${stamp}`, slug: `lodge-${stamp}` } as never,
@@ -605,7 +605,7 @@ describe('what follows from a link', () => {
       const house = {
         id: locationId,
         name: `Lodge ${stamp}`,
-        timeZone: expect.any(String),
+        timezone: expect.any(String),
       }
       if (collection === 'registrations') {
         expect(seen.event).toEqual({
@@ -881,7 +881,7 @@ describe('what follows from a link', () => {
    * reports overlap on any machine. Reports that wait on each other for
    * good are answered by nothing within half a minute.
    */
-  const sendNotRightReports = async ({
+  const reportIncorrectBookings = async ({
     count = 3,
     lastReportedAt,
   }: { count?: number; lastReportedAt?: number } = {}) => {
@@ -945,13 +945,13 @@ describe('what follows from a link', () => {
   }
 
   it('answers a linked guest who says it three times at once the same, the first time', async () => {
-    const { reports, statuses } = await sendNotRightReports()
+    const { reports, statuses } = await reportIncorrectBookings()
     expect(statuses).toEqual([200, 200, 200])
     expect(reports).toHaveLength(1)
   })
 
   it('tells staff once a day, however many times the linked guest says it at once', async () => {
-    const { reports, statuses } = await sendNotRightReports({
+    const { reports, statuses } = await reportIncorrectBookings({
       lastReportedAt: 0,
     })
     expect(statuses).toEqual([200, 200, 200])
@@ -961,7 +961,7 @@ describe('what follows from a link', () => {
   it('tells staff once when a dozen reports arrive at once, and answers them all', async () => {
     // More than the database pool's connections, every one waiting on the
     // same booking.
-    const { reports, statuses } = await sendNotRightReports({
+    const { reports, statuses } = await reportIncorrectBookings({
       count: 12,
       lastReportedAt: 0,
     })

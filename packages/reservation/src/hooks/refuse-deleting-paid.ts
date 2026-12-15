@@ -5,7 +5,7 @@ import { APIError, type CollectionBeforeDeleteHook } from 'payload'
  * payment keeps its record: it is cancelled instead, and refunded where money
  * is owed back. A request with no user (the Local API) may still delete one.
  */
-export const refuseDeletingPaidBooking: CollectionBeforeDeleteHook = async ({
+export const assertCanDeleteBooking: CollectionBeforeDeleteHook = async ({
   collection,
   id,
   req,

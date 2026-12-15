@@ -22,7 +22,7 @@ const WALL_CLOCK_BUDGET_MS = 45_000
  * budget it queues itself to continue; a registration whose write throws is
  * left for the retry, after the rest.
  */
-const cancelRegistrationsOf = async ({
+const cancelEventRegistrations = async ({
   eventId,
   req,
 }: {
@@ -95,9 +95,9 @@ const cancelRegistrationsOf = async ({
 }
 
 /**
- * One job per event called off (`cancelWithEvent` queues it), so the save
- * that calls it off never waits on hundreds of cancellations; a second
- * queueing supersedes a pending one.
+ * The task that cancels a cancelled event's registrations, one job per event
+ * (`cancelRegistrationsWithEvent` queues it), so the save never waits on
+ * hundreds of cancellations; a second queueing replaces a pending one.
  */
 export const cancelWithEventTask: TaskConfig<{
   input: { event: string }
@@ -113,7 +113,7 @@ export const cancelWithEventTask: TaskConfig<{
   },
   handler: async ({ input, req }) => ({
     output: {
-      cancelled: await cancelRegistrationsOf({ eventId: input.event, req }),
+      cancelled: await cancelEventRegistrations({ eventId: input.event, req }),
     },
   }),
 }

@@ -3,8 +3,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { authOf } from '../../src/auth'
-import { betterAuthSchemaOptions } from '../../src/auth/better-auth.config'
+import { getAuth } from '../../src/auth'
+import { buildBetterAuthSchemaOptions } from '../../src/auth/better-auth.config'
 
 /**
  * The `/sign-in/email` limit as a site meets it: one count per request, a
@@ -22,11 +22,12 @@ afterAll(async () => {
   await payload.db.destroy?.()
 })
 
-const rule = betterAuthSchemaOptions().rateLimit.customRules['/sign-in/email']
+const rule =
+  buildBetterAuthSchemaOptions().rateLimit.customRules['/sign-in/email']
 if (!rule) throw new Error('no /sign-in/email rule')
 
 const signIn = () =>
-  authOf(payload).handler(
+  getAuth(payload).handler(
     new Request('http://localhost:3000/api/auth/sign-in/email', {
       body: JSON.stringify({
         email: 'nobody-at-the-limit@example.test',
@@ -92,7 +93,7 @@ it('counts each sign-in once, refuses past max and starts again after a quiet wi
 }, 120_000)
 
 const post = (path: string, body: object) =>
-  authOf(payload).handler(
+  getAuth(payload).handler(
     new Request(`http://localhost:3000/api/auth${path}`, {
       body: JSON.stringify(body),
       headers: { 'content-type': 'application/json' },
@@ -110,7 +111,7 @@ const clear = () =>
 it('counts a sign-in that succeeds once too', async () => {
   const email = `limit-${Date.now().toString(36)}@example.test`
   const password = 'limit-test-password-1'
-  await authOf(payload).api.signUpEmail({
+  await getAuth(payload).api.signUpEmail({
     body: { email, name: 'Limit', password },
   })
   const user = (

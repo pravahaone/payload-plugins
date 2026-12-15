@@ -2,12 +2,12 @@
 
 import { skipToken, useQuery } from '@tanstack/react-query'
 
-import { answered } from '@pravahaone/shared'
+import { requireFetchResult } from '@pravahaone/shared'
 
-import { paymentInstructions } from '../../api/instructions'
+import { fetchPaymentInstructions } from '../../api/instructions'
 import {
-  openPaymentReports,
-  paymentReport,
+  fetchOpenPaymentReports,
+  fetchPaymentReport,
   type PaymentReportView,
 } from '../../api/reports'
 import type {
@@ -15,13 +15,13 @@ import type {
   PaymentPurpose,
 } from '../../lib/payment-methods'
 
-/** Read until the first answer arrives, and wherever none can: nothing to say. */
+/** The empty list returned until the first answer arrives, or if none can. */
 const NONE: PaymentInstruction[] = []
 
 /**
- * The ways to pay outside the processor offered for `purpose`, in the
- * reader's language: empty until they arrive, and empty where the
- * site wrote none, which is how a form knows to ask nothing.
+ * Returns the ways to pay outside the processor offered for `purpose`, in
+ * the reader's language: empty until they arrive, and empty where the app
+ * lists none, which is how a form knows to ask nothing.
  */
 export const usePaymentInstructions = ({
   locale,
@@ -31,19 +31,23 @@ export const usePaymentInstructions = ({
   purpose?: PaymentPurpose
 }): PaymentInstruction[] =>
   useQuery({
-    queryFn: () => paymentInstructions({ locale, purpose }),
+    queryFn: () => fetchPaymentInstructions({ locale, purpose }),
     queryKey: ['/payment-instructions', locale, purpose ?? null],
   }).data ?? NONE
 
-/** The query key of a member's open reports toward a target, for a page to refresh after it reports. */
-export const openPaymentReportsKey = (
+/**
+ * Returns the query key of a member's open reports toward a target, for a
+ * page to invalidate after it reports.
+ */
+export const getOpenPaymentReportsKey = (
   member: null | number | string | undefined,
   target: string,
 ) => ['/payment-reports', 'open', target, member ?? null] as const
 
 /**
- * A member's open reports toward `target` (gifts on their way), newest
- * first; nothing until signed in, and the list it showed where a read fails.
+ * Returns a member's open reports toward `target` (donations on their way),
+ * newest first: `undefined` until signed in, and the list it last had where
+ * a read fails.
  */
 export const useOpenPaymentReports = ({
   member,
@@ -56,8 +60,8 @@ export const useOpenPaymentReports = ({
     queryFn:
       member === null || member === undefined
         ? skipToken
-        : () => answered(openPaymentReports({ member, target })),
-    queryKey: openPaymentReportsKey(member, target),
+        : () => requireFetchResult(fetchOpenPaymentReports({ member, target })),
+    queryKey: getOpenPaymentReportsKey(member, target),
   }).data
 
 /**
@@ -71,6 +75,6 @@ export const usePaymentReport = (
     queryFn:
       id === null || id === undefined
         ? skipToken
-        : () => answered(paymentReport(id)),
+        : () => requireFetchResult(fetchPaymentReport(id)),
     queryKey: ['/payment-reports', id ?? null],
   }).data

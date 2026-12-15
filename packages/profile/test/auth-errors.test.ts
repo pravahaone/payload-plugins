@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { BASE_ERROR_CODES } from 'better-auth'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { authErrorMessage } from '../src/lib'
+import { formatAuthErrorMessage } from '../src/lib'
 import { AUTH_ERROR_CODES_NOT_WORDED } from '../src/lib/auth-errors'
 import { resolveProfileOptions } from '../src/options'
 
@@ -25,7 +25,7 @@ describe('the codes Better Auth can refuse with', () => {
     seconds for a hook is too close; the import gets a minute.
   */
   beforeAll(async () => {
-    const { betterAuthSchemaOptions } =
+    const { buildBetterAuthSchemaOptions } =
       await import('../src/auth/better-auth.config')
 
     codes = new Set(Object.keys(BASE_ERROR_CODES))
@@ -34,7 +34,7 @@ describe('the codes Better Auth can refuse with', () => {
     const options = resolveProfileOptions({
       captcha: { provider: 'cloudflare-turnstile', secretKey: 'test-secret' },
     })
-    for (const plugin of betterAuthSchemaOptions(options).plugins ?? []) {
+    for (const plugin of buildBetterAuthSchemaOptions(options).plugins ?? []) {
       const declared = (plugin as { $ERROR_CODES?: Record<string, unknown> })
         .$ERROR_CODES
 
@@ -80,7 +80,7 @@ describe('the codes Better Auth can refuse with', () => {
   })
 })
 
-describe('authErrorMessage', () => {
+describe('formatAuthErrorMessage', () => {
   const messages: Record<string, string> = {
     'codes.INVALID_CODE': 'That code was not accepted.',
     tooManyRequests: 'Too many attempts.',
@@ -90,20 +90,29 @@ describe('authErrorMessage', () => {
 
   it('words a code that has a message', () => {
     expect(
-      authErrorMessage({ code: 'INVALID_CODE' }, 'Failed.', translate, has),
+      formatAuthErrorMessage(
+        { code: 'INVALID_CODE' },
+        'Failed.',
+        translate,
+        has,
+      ),
     ).toBe('That code was not accepted.')
   })
 
   it('shows the caller’s sentence for a code with none, never the server’s', () => {
     const error = { code: 'UNKNOWN_ERROR', message: 'Something went wrong' }
 
-    expect(authErrorMessage(error, 'Failed.', translate, has)).toBe('Failed.')
-    expect(authErrorMessage(null, 'Failed.', translate, has)).toBe('Failed.')
+    expect(formatAuthErrorMessage(error, 'Failed.', translate, has)).toBe(
+      'Failed.',
+    )
+    expect(formatAuthErrorMessage(null, 'Failed.', translate, has)).toBe(
+      'Failed.',
+    )
   })
 
   it('words the rate limiter, which answers with no code', () => {
-    expect(authErrorMessage({ status: 429 }, 'Failed.', translate, has)).toBe(
-      'Too many attempts.',
-    )
+    expect(
+      formatAuthErrorMessage({ status: 429 }, 'Failed.', translate, has),
+    ).toBe('Too many attempts.')
   })
 })

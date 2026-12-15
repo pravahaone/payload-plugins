@@ -1,9 +1,13 @@
 import type { Endpoint } from 'payload'
 
-import { hashToken, readJsonBody, refuse } from '@pravahaone/shared/payload'
+import {
+  hashToken,
+  readJsonBody,
+  createRefusalError,
+} from '@pravahaone/shared/payload'
 
 import { clearAccountDeletionRequest } from '../../account/account-deletion'
-import { undoLinkLive } from '../../account/email-change-revert'
+import { isRevertLinkLive } from '../../account/email-change-revert'
 
 /**
  * The `POST /api/users/confirm-account-deletion` endpoint, which redeems the
@@ -26,7 +30,7 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
     const { payload } = req
 
     const invalid = () =>
-      refuse(
+      createRefusalError(
         400,
         'profile.refusals.linkInvalid',
         'That link is no longer valid.',
@@ -78,8 +82,8 @@ export const confirmAccountDeletionEndpoint: Endpoint = {
     }
 
     // An undo link set since the closure was asked for holds it too.
-    if (undoLinkLive(owner.emails ?? undefined)) {
-      throw refuse(
+    if (isRevertLinkLive(owner.emails ?? undefined)) {
+      throw createRefusalError(
         409,
         'profile.refusals.undoLinkHoldsClosing',
         'A link to undo a recent email address change is still live. The account can be closed once it expires.',

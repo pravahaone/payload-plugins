@@ -3,7 +3,7 @@ import type { OxlintOverride } from 'oxlint'
 import { localApiAccess, plugin } from './base.ts'
 
 /** Any import of a package or one of its subpaths, as a micromatch pattern. */
-const anyOf = (...packages: string[]) =>
+const getAny = (...packages: string[]) =>
   packages.flatMap((name) => [name, `${name}/**`])
 
 /**
@@ -73,7 +73,7 @@ export const EVERY_TIER = [
   },
   {
     message:
-      "A Local API write whose document is thrown away passes `depth: 0`: without it Payload populates every relationship to the config's default depth for no reader. Its hooks get the document at that depth, so they take a relationship's id (idOf) and read what else they need.",
+      "A Local API write whose document is thrown away passes `depth: 0`: without it Payload populates every relationship to the config's default depth for no reader. Its hooks get the document at that depth, so they take a relationship's id (getId) and read what else they need.",
     selector:
       "ExpressionStatement > AwaitExpression > CallExpression:matches([callee.object.name='payload'], [callee.object.property.name='payload'])[callee.property.name=/^(create|update|updateGlobal)$/] > ObjectExpression:not(:has(> Property[key.name='depth'])):not(:has(> SpreadElement))",
   },
@@ -160,13 +160,13 @@ export const tiers: OxlintOverride[] = [
           default: 'allow',
           policies: [
             {
-              disallow: { dependency: { source: anyOf('@pravahaone/next') } },
+              disallow: { dependency: { source: getAny('@pravahaone/next') } },
               from: { element: { type: '*' } },
               message:
                 'A module never imports @pravahaone/next; the binding imports the modules.',
             },
             {
-              disallow: { dependency: { source: anyOf('@pravahaone/ui') } },
+              disallow: { dependency: { source: getAny('@pravahaone/ui') } },
               from: { element: { type: '!view' } },
               message:
                 'Only the view tier imports @pravahaone/ui, the site tier.',
@@ -174,7 +174,7 @@ export const tiers: OxlintOverride[] = [
             {
               disallow: {
                 dependency: {
-                  source: anyOf('react', 'react-dom', 'lucide-react'),
+                  source: getAny('react', 'react-dom', 'lucide-react'),
                 },
               },
               from: { element: { type: '{page,plugin}' } },
@@ -185,11 +185,11 @@ export const tiers: OxlintOverride[] = [
               disallow: {
                 dependency: {
                   source: [
-                    ...anyOf('react', 'react-dom', 'lucide-react'),
+                    ...getAny('react', 'react-dom', 'lucide-react'),
                     '@tanstack/react-*',
                     '@tanstack/react-*/**',
                     'better-auth/react',
-                    ...anyOf('@pravahaone/*/client', '@pravahaone/*/react'),
+                    ...getAny('@pravahaone/*/client', '@pravahaone/*/react'),
                   ],
                 },
               },
@@ -208,7 +208,7 @@ export const tiers: OxlintOverride[] = [
                 "A package's requests (src/api) are plain functions any app calls; React and the tiers built on it stay out.",
             },
             {
-              disallow: { dependency: { source: anyOf('next', 'next-intl') } },
+              disallow: { dependency: { source: getAny('next', 'next-intl') } },
               from: { element: { type: '!{view,page}' } },
               message:
                 'Only the view tier and src/server import next or next-intl; the server plugin and the headless tier are framework-free.',
@@ -263,20 +263,20 @@ export const LINK_ROLES = [
 ]
 
 /**
- * The browser's zone is read in one place, shared's `browserZone()`: a
+ * The browser's zone is read in one place, shared's `getBrowserZone()`: a
  * section that reads it itself shows a time on the clock of wherever it
  * rendered, the server's on the first paint.
  */
 export const ZONE_READS = [
   {
     message:
-      "Read the browser's zone with browserZone() from @pravahaone/shared, not resolvedOptions().timeZone.",
+      "Read the browser's zone with getBrowserZone() from @pravahaone/shared, not resolvedOptions().timeZone.",
     selector:
       "MemberExpression[property.name='timeZone'][object.type='CallExpression'][object.callee.property.name='resolvedOptions']",
   },
   {
     message:
-      "Read the browser's zone with browserZone() from @pravahaone/shared, not resolvedOptions().timeZone.",
+      "Read the browser's zone with getBrowserZone() from @pravahaone/shared, not resolvedOptions().timeZone.",
     selector:
       "VariableDeclarator[init.type='CallExpression'][init.callee.property.name='resolvedOptions'] > ObjectPattern > Property[key.name='timeZone']",
   },

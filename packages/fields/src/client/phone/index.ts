@@ -4,4 +4,4 @@
  * collapsed phone row.
  * @packageDocumentation
  */
-export { PhoneRowLabel } from './row-label'
+export { PhoneRowLabel } from './phone-row-label'

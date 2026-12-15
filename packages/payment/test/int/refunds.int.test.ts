@@ -6,7 +6,7 @@ import config, { STAFF_DOMAIN } from '../../dev/payload.config'
 import {
   allocateIncomingPayment,
   applyRefundsAndDisputes,
-  paymentOptions,
+  getPaymentOptions,
   recordIncomingPayments,
   registerAllocationTargets,
   registerRefunds,
@@ -16,7 +16,7 @@ import {
   type RefundableRecord,
 } from '../../src'
 import { setIncomingPaymentAside } from '../../src/inbox/inbox'
-import { REFUND_STRIPE_WEBHOOKS, stripeWebhooksOf } from '../../src/stripe'
+import { REFUND_STRIPE_WEBHOOKS, getStripeWebhooks } from '../../src/stripe'
 
 /**
  * Refunds of the modules' Stripe payments, under
@@ -34,8 +34,8 @@ const held = new Map<string, RefundableRecord[]>()
 const marked: string[] = []
 const counted: string[] = []
 
-const gifts = (paymentIntent: string) =>
-  (held.get(paymentIntent) ?? []).filter((r) => r.collection === 'gifts')
+const donations = (paymentIntent: string) =>
+  (held.get(paymentIntent) ?? []).filter((r) => r.collection === 'donations')
 const bookings = (paymentIntent: string) =>
   (held.get(paymentIntent) ?? []).filter((r) => r.collection === 'bookings')
 
@@ -104,14 +104,14 @@ const rows = async () =>
 beforeAll(async () => {
   payload = await getPayload({ config })
   registerRefunds(payload.config as never, {
-    find: async ({ paymentId }) => gifts(paymentId),
+    find: async ({ paymentId }) => donations(paymentId),
     markRefunded: async ({ record }) => {
       marked.push(record.doc)
     },
     markPartRefunded: async ({ record, refunded }) => {
       counted.push(`${record.doc} ${refunded}`)
     },
-    owner: 'test.gifts',
+    owner: 'test.donations',
   })
   registerRefunds(payload.config as never, {
     find: async ({ paymentId }) => bookings(paymentId),
@@ -149,21 +149,21 @@ afterAll(async () => {
   await payload.db.destroy?.()
 })
 
-/** A target that records a gift a person placed from the inbox, keeping no processor reference, as a module's would. */
+/** A target that records a donation a person placed from the inbox, keeping no processor reference, as a module's would. */
 const byHand: AllocationTarget = {
-  allocate: async () => ({ collection: 'gifts', doc: 'by-hand-1' }),
+  allocate: async () => ({ collection: 'donations', doc: 'by-hand-1' }),
   allowed: () => true,
   key: 'test.by-hand',
-  label: 'Gift',
+  label: 'Donation',
   standing: async () => 'its receipt sent',
   suggest: async () => [],
 }
 
-const gift = (doc: string, amount = 2500): RefundableRecord => ({
+const donation = (doc: string, amount = 2500): RefundableRecord => ({
   amount,
-  collection: 'gifts',
+  collection: 'donations',
   doc,
-  label: `Gift ${doc}`,
+  label: `Donation ${doc}`,
 })
 const booking = (doc: string, amount: number): RefundableRecord => ({
   amount,
@@ -182,7 +182,7 @@ describe('a refund of a module’s Stripe payment', () => {
       'charge.refunded',
       'refund.failed',
     ]) {
-      const owners = stripeWebhooksOf(payload)
+      const owners = getStripeWebhooks(payload)
         .filter(({ handlers }) => handlers[type])
         .map(({ owner }) => owner)
       expect(owners).toContain('payment')
@@ -190,14 +190,14 @@ describe('a refund of a module’s Stripe payment', () => {
   })
 
   it('marks the one record a whole refund returns, where its module marks its own, and raises nothing', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver('charge.refunded', charge({}))
     expect(marked).toEqual(['g1'])
     expect(await rows()).toEqual([])
   })
 
   it('raises a part refunded for a person, naming what the payment paid for, once', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     const part = charge({ amount_refunded: 1000, refunded: false })
     await deliver('charge.refunded', part, { amount_refunded: 0 })
     await deliver('charge.refunded', part, { amount_refunded: 0 })
@@ -214,7 +214,9 @@ describe('a refund of a module’s Stripe payment', () => {
       status: 'unmatched',
     })
     expect(raised!.payer?.email).toBe('payer@example.org')
-    expect(raised!.reverses).toMatchObject([{ collection: 'gifts', doc: 'g1' }])
+    expect(raised!.reverses).toMatchObject([
+      { collection: 'donations', doc: 'g1' },
+    ])
     expect(raised!.memo).toMatch(/\$10\.00 of a payment of \$25\.00/)
 
     // The rest refunded later is its own row: the whole is now returned,
@@ -227,8 +229,8 @@ describe('a refund of a module’s Stripe payment', () => {
     expect(marked).toEqual(['g1'])
   })
 
-  it('marks the gift of a payment a booking shared by the whole of it refunded, and raises it for the booking, as a booking’s own', async () => {
-    held.set('pi_test', [booking('b1', 2000), gift('g1', 500)])
+  it('marks the donation of a payment a booking shared by the whole of it refunded, and raises it for the booking, as a booking’s own', async () => {
+    held.set('pi_test', [booking('b1', 2000), donation('g1', 500)])
     await deliver('charge.refunded', charge({}))
     held.set('pi_stay', [booking('b2', 2500)])
     await deliver(
@@ -243,13 +245,13 @@ describe('a refund of a module’s Stripe payment', () => {
       ['b2'],
     ])
     expect(raised[0]!.memo).toMatch(
-      /whole payment of \$25\.00.*recorded on: Gift g1\. Nothing else was changed here/,
+      /whole payment of \$25\.00.*recorded on: Donation g1\. Nothing else was changed here/,
     )
     expect(raised[1]!.memo).toMatch(/Nothing was changed here/)
   })
 
   it('leaves a part of a payment two records shared to a person', async () => {
-    held.set('pi_test', [booking('b1', 2000), gift('g1', 500)])
+    held.set('pi_test', [booking('b1', 2000), donation('g1', 500)])
     await deliver(
       'charge.refunded',
       charge({ amount_refunded: 500, refunded: false }),
@@ -264,7 +266,7 @@ describe('a refund of a module’s Stripe payment', () => {
   })
 
   it('counts a refund that failed no more, as Stripe holds the charge, and raises the failure either way', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await deliver(
       'refund.failed',
       {
@@ -290,11 +292,13 @@ describe('a refund of a module’s Stripe payment', () => {
     const [raised] = await rows()
     expect(raised).toMatchObject({ amount: 2500, kind: 'refund' })
     expect(raised!.memo).toMatch(/failed \(expired_or_canceled_card\)/)
-    expect(raised!.memo).toMatch(/no longer counts as gone back on: Gift g1/)
+    expect(raised!.memo).toMatch(
+      /no longer counts as gone back on: Donation g1/,
+    )
   })
 
   it('raises a disputed payment for a person, marking nothing, once', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     const dispute = {
       amount: 2500,
       charge: 'ch_test',
@@ -319,7 +323,9 @@ describe('a refund of a module’s Stripe payment', () => {
       reference: 'pi_test',
       status: 'unmatched',
     })
-    expect(raised!.reverses).toMatchObject([{ collection: 'gifts', doc: 'g1' }])
+    expect(raised!.reverses).toMatchObject([
+      { collection: 'donations', doc: 'g1' },
+    ])
     expect(raised!.memo).toMatch(
       /disputed \$25\.00 of a payment \(product not received\).*by October 11, 2026 at 4:00\sPM UTC\./,
     )
@@ -333,7 +339,7 @@ describe('a refund or dispute that came before the payment was recorded', () => 
     disputes: Record<string, unknown>[],
     work: () => Promise<void>,
   ) => {
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () =>
       ({
@@ -355,7 +361,7 @@ describe('a refund or dispute that came before the payment was recorded', () => 
     })
 
   it('marks the record the whole refund returns, as the refund’s own event would have', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await withStripe(charge({}), [], apply)
     expect(marked).toEqual(['g1'])
     expect(await rows()).toEqual([])
@@ -388,7 +394,7 @@ describe('a refund or dispute that came before the payment was recorded', () => 
   })
 
   it('changes nothing for a payment nothing went back of', async () => {
-    held.set('pi_test', [gift('g1')])
+    held.set('pi_test', [donation('g1')])
     await withStripe(charge({ amount_refunded: 0, refunded: false }), [], apply)
     expect([marked, counted, await rows()]).toEqual([[], [], []])
   })
@@ -431,10 +437,10 @@ describe('a Stripe payment a person placed from the inbox', () => {
     expect(more).toEqual([])
     expect(row).toMatchObject({ amount: 2500, reference: 'pi_test' })
     expect(row!.reverses).toMatchObject([
-      { collection: 'gifts', doc: 'by-hand-1' },
+      { collection: 'donations', doc: 'by-hand-1' },
     ])
     expect(row!.memo).toMatch(
-      /It paid for: Gift by-hand-1, its receipt sent \(\$25\.00\)\. Nothing was changed here/,
+      /It paid for: Donation by-hand-1, its receipt sent \(\$25\.00\)\. Nothing was changed here/,
     )
   })
 
@@ -447,7 +453,7 @@ describe('a Stripe payment a person placed from the inbox', () => {
   })
 
   it('names a record once where the person placed it on what a module keeps', async () => {
-    held.set('pi_test', [gift('by-hand-1')])
+    held.set('pi_test', [donation('by-hand-1')])
     await placed('pi_test')
     await deliver('charge.refunded', charge({}))
     expect(marked).toEqual(['by-hand-1'])
@@ -473,7 +479,7 @@ describe('a Stripe payment a person placed from the inbox', () => {
     expect(more).toEqual([])
     expect(row!.reverses).toMatchObject([{ doc: 'by-hand-1' }])
     expect(row!.memo).toMatch(
-      /It paid for: Gift by-hand-1.*Nothing was changed here/,
+      /It paid for: Donation by-hand-1.*Nothing was changed here/,
     )
   })
 

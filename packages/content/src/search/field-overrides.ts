@@ -1,6 +1,6 @@
 import type { Field } from 'payload'
 
-import { slugOf, type ContentSlugs } from '../slugs'
+import { getSlug, type ContentSlugMap } from '../slugs'
 import { tr } from '../translations/labels'
 
 /**
@@ -10,7 +10,7 @@ import { tr } from '../translations/labels'
  * synced last; the slug, `access` and the author names are one value in
  * every locale.
  */
-export const searchFields = (slugs: ContentSlugs): Field[] => [
+export const searchFields = (slugs: ContentSlugMap): Field[] => [
   {
     name: 'slug',
     type: 'text',
@@ -25,8 +25,8 @@ export const searchFields = (slugs: ContentSlugs): Field[] => [
       description: tr('content:search.wallDescription'),
       readOnly: true,
     },
-    // `readsSearchIndex` filters on it, so a walled document is found only by
-    // a reader who may open it.
+    // `canReadSearchIndex` filters on it, so a document is found only by a
+    // reader who passes its `access`.
     index: true,
   },
 
@@ -58,7 +58,7 @@ export const searchFields = (slugs: ContentSlugs): Field[] => [
         name: 'image',
         type: 'upload',
         label: tr('content:search.image'),
-        relationTo: slugOf(slugs, 'media'),
+        relationTo: getSlug(slugs, 'media'),
       },
     ],
     label: tr('content:tabs.meta'),

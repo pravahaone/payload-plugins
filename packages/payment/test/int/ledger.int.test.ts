@@ -61,7 +61,7 @@ const config = buildConfig({
         managePaymentInstructions: signedIn,
         reconcilePayments: signedIn,
       },
-      slugs: { users: 'accounts' as never },
+      slugMap: { users: 'accounts' as never },
       processors: [stripeAdapter({ secretKey: 'sk_test_fake' })],
     }),
   ],
@@ -88,7 +88,7 @@ const account = async (email: string) =>
     overrideAccess: true,
   })) as unknown as { id: string }
 
-const entriesOf = async (id: string) =>
+const getEntries = async (id: string) =>
   (
     (await payload.findByID({
       collection: 'ledgers' as never,
@@ -141,7 +141,7 @@ describe('who recorded a ledger row', () => {
       } as never,
       ...asClerk(),
     })) as unknown as { id: string }
-    const [entry] = await entriesOf(ledger.id)
+    const [entry] = await getEntries(ledger.id)
     expect(entry).toMatchObject({
       enteredBy: clerk.id,
       processorMethod: null,
@@ -170,7 +170,7 @@ describe('who recorded a ledger row', () => {
       id: ledger.id,
       ...asClerk(),
     })
-    const [entry] = await entriesOf(ledger.id)
+    const [entry] = await getEntries(ledger.id)
     expect(entry).toMatchObject({ enteredBy: clerk.id, source: 'staff' })
   })
 
@@ -190,7 +190,7 @@ describe('who recorded a ledger row', () => {
       } as never,
       overrideAccess: true,
     })) as unknown as { id: string }
-    const [recorded] = await entriesOf(ledger.id)
+    const [recorded] = await getEntries(ledger.id)
     await payload.update({
       collection: 'ledgers' as never,
       data: {
@@ -206,7 +206,7 @@ describe('who recorded a ledger row', () => {
       id: ledger.id,
       ...asClerk(),
     })
-    const [entry] = await entriesOf(ledger.id)
+    const [entry] = await getEntries(ledger.id)
     expect(entry).toMatchObject({
       enteredBy: null,
       id: recorded!.id,
@@ -236,7 +236,7 @@ describe('who recorded a ledger row', () => {
       } as never,
       overrideAccess: true,
     })) as unknown as { id: string }
-    const [inbox, processor] = await entriesOf(ledger.id)
+    const [inbox, processor] = await getEntries(ledger.id)
     expect(inbox).toMatchObject({ enteredBy: treasurer.id, source: 'inbox' })
     expect(processor).toMatchObject({
       enteredBy: null,

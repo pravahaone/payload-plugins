@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { icsCalendar, icsEvent } from '../src/lib/ics'
+import { buildIcsCalendar, buildIcsEvent } from '../src/lib/ics'
 
-describe('icsEvent', () => {
+describe('buildIcsEvent', () => {
   it('renders one event with escaped text and UTC stamps', () => {
-    const ics = icsEvent({
+    const ics = buildIcsEvent({
       description: 'Line one\nline two, with a comma; and a semicolon',
       end: '2026-10-02T09:00:00.000Z',
       location: 'The House',
@@ -25,11 +25,11 @@ describe('icsEvent', () => {
   })
 
   it("writes a time at a place on that place's clock, naming its zone", () => {
-    const ics = icsEvent({
+    const ics = buildIcsEvent({
       end: '2026-11-03T03:00:00.000Z',
       start: '2026-11-03T01:00:00.000Z',
       summary: 'An evening talk',
-      timeZone: 'America/Chicago',
+      timezone: 'America/Chicago',
       uid: 'registration-1@site',
     })
     // 7 pm in Chicago, on the day the clocks have just gone back.
@@ -47,11 +47,11 @@ describe('icsEvent', () => {
   })
 
   it('names a zone by the name the event gives it, an old alias too', () => {
-    const ics = icsEvent({
+    const ics = buildIcsEvent({
       end: '2026-10-08T17:00:00.000Z',
       start: '2026-10-08T15:00:00.000Z',
       summary: 'A morning class',
-      timeZone: 'Asia/Calcutta',
+      timezone: 'Asia/Calcutta',
       uid: 'registration-2@site',
     })
     expect(ics).toContain('DTSTART;TZID=Asia/Calcutta:20261008T203000')
@@ -60,7 +60,7 @@ describe('icsEvent', () => {
   })
 
   it('writes no VTIMEZONE for an event in UTC', () => {
-    const ics = icsEvent({
+    const ics = buildIcsEvent({
       end: '2026-10-02T09:00:00.000Z',
       start: '2026-10-01T15:30:00.000Z',
       summary: 'Stay',
@@ -71,9 +71,9 @@ describe('icsEvent', () => {
   })
 })
 
-describe('icsCalendar', () => {
+describe('buildIcsCalendar', () => {
   it('renders a named calendar of entries, a cancelled one said so, long lines folded', () => {
-    const ics = icsCalendar({
+    const ics = buildIcsCalendar({
       entries: [
         {
           end: '2026-10-01T17:00:00.000Z',
@@ -88,7 +88,7 @@ describe('icsCalendar', () => {
           end: '2026-10-08T17:00:00.000Z',
           start: '2026-10-08T15:00:00.000Z',
           summary: 'A'.repeat(100),
-          timeZone: 'Asia/Kolkata',
+          timezone: 'Asia/Kolkata',
           uid: 'event-2-session-1@site',
         },
       ],

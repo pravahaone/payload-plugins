@@ -12,10 +12,10 @@ import {
 import type { Block, Field } from 'payload'
 
 import { link } from '../../fields/link'
-import { linkTargetsOf, type ContentSlugs } from '../../slugs'
+import { getLinkTargets, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 
-const columnFields = (slugs: ContentSlugs): Field[] => [
+const columnFields = (slugs: ContentSlugMap): Field[] => [
   {
     name: 'size',
     type: 'select',
@@ -76,7 +76,7 @@ const columnFields = (slugs: ContentSlugs): Field[] => [
         condition: (_data, siblingData) => Boolean(siblingData?.enableLink),
       },
     },
-    relationTo: linkTargetsOf(slugs),
+    relationTo: getLinkTargets(slugs),
   }),
 ]
 
@@ -84,7 +84,7 @@ const columnFields = (slugs: ContentSlugs): Field[] => [
  * Builds the content block: columns of rich text, each with an optional
  * link, whose targets are the collections `slugs` names.
  */
-export const contentBlock = (slugs: ContentSlugs): Block => ({
+export const contentBlock = (slugs: ContentSlugMap): Block => ({
   slug: 'content',
   interfaceName: 'ContentBlock',
   fields: [

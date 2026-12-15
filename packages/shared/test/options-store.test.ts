@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Config } from 'payload'
 
-import { configOf, defineOptionsStore } from '../src/payload'
+import { getPayloadConfig, defineOptionsStore } from '../src/payload'
 
 const store = defineOptionsStore('pravaha.example', () => ({
   greeting: 'default',
@@ -30,6 +30,6 @@ describe('defineOptionsStore', () => {
     store.remember(config, { greeting: 'hello' })
 
     expect(config.custom).toMatchObject({ other: 1 })
-    expect(configOf(config)).toBe(config)
+    expect(getPayloadConfig(config)).toBe(config)
   })
 })

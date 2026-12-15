@@ -5,7 +5,7 @@ import { buildConfig, getLocalI18n, getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import config from '../../dev/payload.config'
-import { reservationOptions } from '../../src/options'
+import { getReservationOptions } from '../../src/options'
 import { reservationPlugin } from '../../src/plugin'
 
 /**
@@ -27,7 +27,7 @@ afterAll(async () => {
 
 describe('reservationPlugin()', () => {
   it('holds the options it was given, the roles answering the app’s permissions', () => {
-    const options = reservationOptions(payload)
+    const options = getReservationOptions(payload)
     // Pravaha's roles answer the site's permissions: the superuser works the
     // desk, an account with no grant does not.
     const asking = (user: unknown) => ({
@@ -43,7 +43,7 @@ describe('reservationPlugin()', () => {
     })
     // The site's member policy, read off `pravaha()`.
     expect(options.ageOfMajority).toBe(18)
-    expect(options.slugs).toEqual({
+    expect(options.slugMap).toEqual({
       albums: 'albums',
       legalDocuments: 'legal-documents',
       media: 'media',

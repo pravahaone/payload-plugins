@@ -1,23 +1,23 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
   formatMessage,
-  siteEmailContext,
-  withAppMessages,
+  buildSiteEmailContext,
+  mergeAppMessages,
 } from '@pravahaone/payload-messaging/server'
-import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getFormattingLocale, getSiteCountry } from '@pravahaone/shared'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import en from '../../messages/email/en.json' with { type: 'json' }
 import es from '../../messages/email/es.json' with { type: 'json' }
 import { formatAmount } from '../lib/format-amount'
-import { paymentOptions } from '../options'
+import { getPaymentOptions } from '../options'
 
 type Words = (typeof en)['reportNotFound']
 
@@ -47,7 +47,8 @@ const ReportNotFound = ({
   reference: string
   words: Words
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   return (
     <Layout preview={words.heading}>
       <Heading>{words.heading}</Heading>
@@ -97,9 +98,9 @@ export const sendReportNotFoundEmail = async ({
 }): Promise<void> => {
   const locale = isSiteLocale(payload, preferred)
     ? preferred
-    : defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
-  const words = withAppMessages(
+    : getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
+  const words = mergeAppMessages(
     WORDS,
     locale,
     context.messages?.email?.[locale]?.payment,
@@ -110,10 +111,10 @@ export const sendReportNotFoundEmail = async ({
       amount={formatAmount(
         report.amount,
         report.currency,
-        formattingLocale(locale, siteCountryOf(payload)),
+        getFormattingLocale(locale, getSiteCountry(payload)),
       )}
       context={context}
-      days={paymentOptions(payload).bank.unfoundAfterBusinessDays}
+      days={getPaymentOptions(payload).bank.unfoundAfterBusinessDays}
       label={report.label ?? ''}
       locale={locale}
       reference={report.reference ?? ''}

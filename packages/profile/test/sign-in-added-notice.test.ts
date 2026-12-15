@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  noticeSignInAdded,
+  sendSignInAddedNoticeOnCreate,
   sendSignInAddedNotice,
 } from '../src/auth/sign-in-added-notice'
 
@@ -27,11 +27,11 @@ const payloadFor = (createdAt: string) => ({
   logger: { error: vi.fn() },
 })
 
-type Args = Parameters<typeof noticeSignInAdded>[0]
+type Args = Parameters<typeof sendSignInAddedNoticeOnCreate>[0]
 
 const create = (slug: string, doc: Record<string, unknown>, age = DAY_MS) => {
   const payload = payloadFor(new Date(Date.now() - age).toISOString())
-  return noticeSignInAdded({
+  return sendSignInAddedNoticeOnCreate({
     collection: { slug } as Args['collection'],
     context: {},
     doc: { id: 'row-1', user: 'member-1', ...doc },
@@ -83,7 +83,7 @@ describe('the mail when a way in is added', () => {
     expect(sendAuthMessage).not.toHaveBeenCalled()
 
     const payload = payloadFor(new Date(Date.now() - DAY_MS).toISOString())
-    await noticeSignInAdded({
+    await sendSignInAddedNoticeOnCreate({
       collection: { slug: 'passkeys' } as Args['collection'],
       context: {},
       doc: { id: 'row-1', user: 'member-1' },

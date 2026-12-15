@@ -1,4 +1,9 @@
-import { docsOf, read, send, type Outcome } from '@pravahaone/shared'
+import {
+  fetchDocuments,
+  fetchJson,
+  postJson,
+  type Outcome,
+} from '@pravahaone/shared'
 
 /**
  * The ways a member can report paying outside the processor, in the order a
@@ -29,7 +34,7 @@ export type PaymentReportView = {
   doc?: null | string
   id: number | string
   method: ReportMethod
-  /** When the bank had shown no payment with its number in the business days allowed. */
+  /** When it was marked not found: the bank showed no such payment in time. */
   notFoundAt?: null | string
   payerName?: null | string
   reference?: null | string
@@ -37,7 +42,7 @@ export type PaymentReportView = {
   target: string
 }
 
-/** What a member sends to report a payment: the page's form and the app's alike. */
+/** What a member sends to report a payment, from a page or any other client. */
 export type PaymentReportBody = {
   /** In the smallest unit of the record's currency. */
   amount: number
@@ -49,22 +54,22 @@ export type PaymentReportBody = {
     /** `YYYY-MM-DD`. */
     writtenOn: string
   }
-  /** What the record's module reads into what it keeps: where a gift is for. */
+  /** What the record's plugin keeps with it: where a donation is for. */
   details?: Record<string, unknown>
-  /** The record it is toward; none for a gift. */
+  /** The record it is toward; none for a donation. */
   doc?: number | string
   method: ReportMethod
   payerName?: string
   /** The Zelle transaction number. */
   reference?: string
-  /** Toward a record: that anything sent over what it owes is a gift. */
-  restIsGift?: boolean
-  /** The module's name for what it is toward: `reservation.registrations`, `store.orders`, `donation.donations`. */
+  /** Toward a record: that anything sent over what it owes is a donation. */
+  restIsDonation?: boolean
+  /** The allocation target's key, such as `store.orders`. */
   target: string
 }
 
 /**
- * Report a payment sent outside the processor. Refused where the record is
+ * Reports a payment sent outside the processor. Refused where the record is
  * not the caller's or owes nothing, the method is not taken there, a
  * number cannot be one, or the number is already claimed; the refusal
  * names which, for the page to word.
@@ -72,33 +77,33 @@ export type PaymentReportBody = {
 export const reportPayment = (
   body: PaymentReportBody,
 ): Promise<Outcome<PaymentReportView>> =>
-  send<PaymentReportView>('/payment-reports/report', 'POST', body)
+  postJson<PaymentReportView>('/payment-reports/report', 'POST', body)
 
-/** One report of the caller's own, or nothing where it cannot be read. */
-export const paymentReport = (
+/** Fetches one of the caller's own reports, or `null` if it cannot be read. */
+export const fetchPaymentReport = (
   id: number | string,
 ): Promise<null | PaymentReportView> =>
-  read<PaymentReportView>(`/payment-reports/${id}?depth=0`)
+  fetchJson<PaymentReportView>(`/payment-reports/${id}?depth=0`)
 
 /** Withdraws an open report of the caller's own. */
 export const withdrawPaymentReport = (
   id: number | string,
 ): Promise<Outcome<PaymentReportView>> =>
-  send<PaymentReportView>(`/payment-reports/${id}/withdraw`, 'POST', {})
+  postJson<PaymentReportView>(`/payment-reports/${id}/withdraw`, 'POST', {})
 
 /**
- * A member's open reports toward `target`, newest first: a gift has no
- * record to show it on, so the page lists these. Nothing where the read
- * failed.
+ * Fetches a member's open reports toward `target`, newest first: a donation
+ * has no record to show it on, so the page lists these. `null` where the
+ * read failed.
  */
-export const openPaymentReports = ({
+export const fetchOpenPaymentReports = ({
   member,
   target,
 }: {
   member: number | string
   target: string
 }): Promise<null | PaymentReportView[]> =>
-  docsOf<PaymentReportView>(
+  fetchDocuments<PaymentReportView>(
     `/payment-reports?${new URLSearchParams({
       depth: '0',
       limit: '50',

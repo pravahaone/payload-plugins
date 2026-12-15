@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { bootWarningsOf } from '../src/boot-warnings'
+import { getBootWarnings } from '../src/boot-warnings'
 import { resolveProfileOptions } from '../src/options'
 import { profilePlugin } from '../src/plugin'
 import { testPermissions } from './options'
 
 const at = (options: Parameters<typeof resolveProfileOptions>[0]) =>
-  bootWarningsOf(
+  getBootWarnings(
     resolveProfileOptions({
       auth: { baseUrl: 'https://example.org' },
       ...options,
@@ -19,7 +19,7 @@ describe('what the app is told at boot', () => {
   })
 
   it('names relative auth links, birthdates with no key and a short key', () => {
-    expect(bootWarningsOf(resolveProfileOptions())).toEqual([
+    expect(getBootWarnings(resolveProfileOptions())).toEqual([
       expect.stringContaining('auth.baseUrl'),
     ])
     expect(at({ memberPolicy: { collectBirthdate: true } })).toEqual([

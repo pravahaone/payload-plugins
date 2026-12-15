@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { settlementMismatch } from '../src/payments/confirm'
+import { getSettlementMismatch } from '../src/payments/confirm'
 
-describe('settlementMismatch', () => {
+describe('getSettlementMismatch', () => {
   it('passes a payment for what the store opened it for', () => {
     expect(
-      settlementMismatch(
+      getSettlementMismatch(
         { amount: 3900, currency: 'usd' },
         { amount: 3900, currency: 'USD' },
       ),
@@ -14,19 +14,22 @@ describe('settlementMismatch', () => {
 
   it('names the amount or the currency that differs', () => {
     expect(
-      settlementMismatch(
+      getSettlementMismatch(
         { amount: 4000, currency: 'usd' },
         { amount: 3900, currency: 'USD' },
       ),
     ).toBe('amount')
     expect(
-      settlementMismatch(
+      getSettlementMismatch(
         { amount: 3900, currency: 'eur' },
         { amount: 3900, currency: 'USD' },
       ),
     ).toBe('currency')
     expect(
-      settlementMismatch({ amount: 3900, currency: 'usd' }, { amount: null }),
+      getSettlementMismatch(
+        { amount: 3900, currency: 'usd' },
+        { amount: null },
+      ),
     ).toBe('amount')
   })
 })

@@ -2,11 +2,11 @@ import { unstable_cache } from 'next/cache'
 
 import type { Payload, TypedLocale } from 'payload'
 
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { buildPublishedWhere } from '@pravahaone/shared/payload'
 
-import { publishedTermsVersion } from '../collections/legal-documents/terms-version'
-import { contentSlugsOf } from '../options'
-import { slugOf } from '../slugs'
+import { getTermsVersion } from '../collections/legal-documents/terms-version'
+import { getContentSlugMap } from '../options'
+import { getSlug } from '../slugs'
 import { CACHE_TTL_SECONDS } from './cache'
 
 export type LegalDocumentLink = {
@@ -27,7 +27,7 @@ export const createLegalDocuments = (getPayload: () => Promise<Payload>) => {
     locale: string,
   ): Promise<LegalDocumentLink[]> => {
     const payload = await getPayload()
-    const collection = slugOf(contentSlugsOf(payload), 'legalDocuments')
+    const collection = getSlug(getContentSlugMap(payload), 'legalDocuments')
     const result = await payload.find({
       collection,
       draft: false,
@@ -39,7 +39,7 @@ export const createLegalDocuments = (getPayload: () => Promise<Payload>) => {
       sort: 'createdAt',
       overrideAccess: true,
       // `draft: false` reads a document never published too.
-      where: publishedWhere(payload, collection, locale),
+      where: buildPublishedWhere(payload, collection, locale),
     })
     return result.docs
       .filter(
@@ -53,14 +53,17 @@ export const createLegalDocuments = (getPayload: () => Promise<Payload>) => {
     type: LegalDocumentType,
   ): Promise<null | string> => {
     const payload = await getPayload()
-    const collection = slugOf(contentSlugsOf(payload), 'legalDocuments')
+    const collection = getSlug(getContentSlugMap(payload), 'legalDocuments')
     const result = await payload.findOne({
       collection,
       draft: false,
       depth: 0,
       select: { slug: true },
       where: {
-        and: [{ type: { equals: type } }, publishedWhere(payload, collection)],
+        and: [
+          { type: { equals: type } },
+          buildPublishedWhere(payload, collection),
+        ],
       },
       overrideAccess: true,
     })
@@ -68,7 +71,7 @@ export const createLegalDocuments = (getPayload: () => Promise<Payload>) => {
   }
 
   const getPublishedTermsVersion = async (): Promise<string | null> =>
-    (await publishedTermsVersion(await getPayload()))?.version ?? null
+    (await getTermsVersion(await getPayload()))?.version ?? null
 
   return {
     getCachedLegalDocuments: (locale: string) =>

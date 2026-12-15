@@ -42,7 +42,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Única en todos los perfiles; consulte emailGroup.ts para saber por qué es solo para administradores aunque toda la lista ya lo sea.',
     emailOnePrimary: 'Solo una dirección de correo puede ser la principal.',
     emailIsPrimaryDescription:
-      'Refleja el correo de inicio de sesión de este perfil. Exactamente una fila verdadera: mirrorPrimaryEmail mantiene esto y users.email sincronizados en la misma escritura.',
+      'Refleja el correo de inicio de sesión de este perfil. Exactamente una fila verdadera: syncPrimaryEmail mantiene esto y users.email sincronizados en la misma escritura.',
     emailLinkedAccountIdDescription:
       'La fila `account` de Better Auth (su propio id, no el accountId del proveedor) que verificó por última vez esta dirección: qué correo pertenece a qué cuenta conectada cuando varias comparten un proveedor. Se borra junto con `provider` al desconectar.',
     emailProviderApple: 'Apple',

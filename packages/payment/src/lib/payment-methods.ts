@@ -51,42 +51,42 @@ export const isCounterPaymentMethod = (
 ): value is CounterPaymentMethod =>
   COUNTER_PAYMENT_METHODS.some((method) => method === value)
 
-/** The methods whose entry must carry a reference: a check, whose number a bank export carries. */
+/** The methods whose entry needs a reference: a check, for its number. */
 const REFERENCE_REQUIRED_METHODS: readonly PaymentMethod[] = ['check']
 
-/** Whether an entry by this method must carry a reference. */
-export const paymentReferenceRequired = (method: unknown): boolean =>
+/** Returns whether an entry by this method must carry a reference. */
+export const isPaymentReferenceRequired = (method: unknown): boolean =>
   REFERENCE_REQUIRED_METHODS.some((required) => required === method)
 
-/** Who wrote a payment entry: a person, the processor, or an allocation from the payments inbox. */
+/** Who wrote a payment entry: a person, the processor or the payments inbox. */
 export const PAYMENT_ENTRY_SOURCES = ['staff', 'processor', 'inbox'] as const
 
 /** A value of the payment-entry source list. */
 type PaymentEntrySource = (typeof PAYMENT_ENTRY_SOURCES)[number]
 
-/** One payment toward something owed, as a ledger stores it. */
+/** One payment toward something owed, as the `entries` field stores it. */
 export type PaymentEntry = {
-  /** In the smallest unit of the ledger's currency. */
+  /** In the smallest unit of the record's currency. */
   amount: number
   enteredBy?: { id: number | string } | null | number | string
   id?: null | string
   method: PaymentMethod
   note?: null | string
-  /** The processor's own name for the instrument, where the processor took it. */
+  /** The processor's own name for the payment method type, if it took it. */
   processorMethod?: null | string
   receivedAt: string
   reference?: null | string
   source: PaymentEntrySource
 }
 
-/** What a ledger's entries add up to. */
+/** Returns what a record's payment entries add up to. */
 export const sumPaymentEntries = (
   entries: null | readonly Pick<PaymentEntry, 'amount'>[] | undefined,
 ): number =>
   (entries ?? []).reduce((total, entry) => total + (entry.amount ?? 0), 0)
 
-/** The entries ready to be written back whole, a populated `enteredBy` as its id. */
-export const bareEntries = (
+/** Returns the entries to write back whole, `enteredBy` as an id. */
+export const normalizePaymentEntries = (
   entries: null | readonly PaymentEntry[] | undefined,
 ): PaymentEntry[] =>
   (entries ?? []).map((entry) => ({
@@ -97,7 +97,7 @@ export const bareEntries = (
         : (entry.enteredBy ?? null),
   }))
 
-/** What a way to pay may be offered for; a row that names none is offered for all. */
+/** What a way to pay may be offered for; one that names none is for all. */
 export const PAYMENT_PURPOSES = ['donations', 'bookings', 'orders'] as const
 
 /** A value of the payment-purpose list. */
@@ -111,7 +111,7 @@ export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number]
 export type PaymentInstruction = {
   /** The lines, the link and the note, one per line, as a mail prints them. */
   instructions: string
-  /** The method's name in the reader's language, or the row's own for `other`. */
+  /** The method's name in the reader's language, or an `other` row's own. */
   label: string
   /** The sentences and details, without the link and the note. */
   lines: string[]
@@ -124,8 +124,8 @@ export type PaymentInstruction = {
   qr?: string
 }
 
-/** The declared method's payment instructions where the organization takes it, every row otherwise. */
-export const instructionsToShow = (
+/** Returns the declared method's instructions where it is taken, else all. */
+export const filterPaymentInstructions = (
   all: readonly PaymentInstruction[],
   declared: null | PaymentMethod | undefined,
 ): PaymentInstruction[] => {
@@ -133,11 +133,11 @@ export const instructionsToShow = (
   return chosen.length > 0 ? chosen : [...all]
 }
 
-/** How many days apart a typed payment and a read one may be dated and still match. */
+/** How many days apart a typed and a read payment may be dated and match. */
 export const ATTACH_WINDOW_DAYS = 5
 
-/** The dates between which a typed payment may be the one a source read on `receivedAt`. */
-export const attachWindow = (
+/** Returns the dates within which a payment read on `receivedAt` may match. */
+export const getAttachWindow = (
   receivedAt: string,
 ): { from: string; until: string } => {
   const at = new Date(receivedAt).getTime()

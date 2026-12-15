@@ -136,11 +136,11 @@ export const addressesField = ({
 }
 
 /**
- * A member's phone numbers, one labeled row each, stored as E.164 and
- * unique across accounts (a number is a claim). Only the phone
- * endpoints set the verification fields, after a code is consumed, and
- * `guardPhoneRows` restores them on a member write; only a verified row may
- * be primary, and at most one is.
+ * Returns a member's phone numbers, one labeled row each, stored as E.164 and
+ * unique across accounts (a number is a claim). Only the phone endpoints set
+ * the verification fields, after a code is consumed, and `setPhoneVerification`
+ * restores them on a member write; only a verified row may be primary, and at
+ * most one is.
  */
 export const phonesField = ({
   defaultCountry,

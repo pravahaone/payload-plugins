@@ -1,7 +1,7 @@
 import type { ArrayField } from 'payload'
 
 import { tr } from '../translations/labels'
-import { identifierTypeOptions } from './options'
+import { getIdentifierTypeOptions } from './options'
 
 export { IDENTIFIER_TYPE_OPTIONS } from '../lib/identifiers'
 
@@ -32,7 +32,7 @@ export const productIdentifiersField = (
           type: 'select',
           required: true,
           defaultValue: 'isbn',
-          options: identifierTypeOptions(),
+          options: getIdentifierTypeOptions(),
           admin: {
             width: '30%',
           },

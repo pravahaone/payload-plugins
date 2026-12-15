@@ -2,13 +2,13 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import {
   INCOMING_PAYMENTS_SLUG,
@@ -17,11 +17,11 @@ import {
 import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
 const Notice = ({
   actionUrl,
@@ -40,7 +40,8 @@ const Notice = ({
    */
   inbox: string
 }) => {
-  const { ActionButton, Heading, Layout, Link, Paragraph } = emailKit(context)
+  const { ActionButton, Heading, Layout, Link, Paragraph } =
+    createEmailKit(context)
   return (
     <Layout preview={heading}>
       <Heading>{heading}</Heading>
@@ -138,9 +139,12 @@ export const sendDisputeNotice = async ({
     })
     return
   }
-  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
+  const context = await buildSiteEmailContext(
+    payload,
+    getDefaultLocale(payload),
+  )
   // The notice is written in English: its amounts and days too.
-  const english = formattingLocale('en', siteCountryOf(payload))
+  const english = getFormattingLocale('en', getSiteCountry(payload))
   const told = DISPUTE_STEPS[step]
   const disputed = formatAmount(dispute.amount, dispute.currency, english)
   const paid = formatAmount(booking.paid, booking.currency, english)
@@ -148,7 +152,7 @@ export const sendDisputeNotice = async ({
   // Staff read dates in the app's own time zone.
   const due =
     step === 'created' && dispute.dueBy
-      ? ` by ${formatDateTime(dispute.dueBy, english, readerZoneOf(payload, null))}`
+      ? ` by ${formatDateTime(dispute.dueBy, english, getReaderTimezone(payload, null))}`
       : ''
   const body =
     step === 'created'

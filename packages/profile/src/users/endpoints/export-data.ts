@@ -3,8 +3,8 @@ import type { CollectionSlug, Endpoint } from 'payload'
 import { requireUser } from '@pravahaone/shared/payload'
 
 import {
-  sentRecordFields,
-  userRecordFields,
+  getAuthorshipRecordFields,
+  getUserRecordFields,
 } from '../../account/records-registry'
 
 /**
@@ -45,18 +45,17 @@ const SIGN_IN_RECORDS: Record<string, Record<string, true>> = {
 }
 
 /**
- * `GET /api/users/export-data`: one JSON file of what the site holds about
- * the signed-in member. Their account as they may read it; every record the
- * records registry finds pointing at them (`userRecordFields`), each read
- * with their own access, so a staff-only field or collection stays out, save
- * a consent record, read whole, and a record the module reads for them
- * (`exportWith`), as it answers; what they sent while signed in
- * (`sentRecordFields`), whole; their sign-ins, linked providers and
- * passkeys, without a token or a key; and the account's history from the
- * journal, without who on staff acted. A collection they may not read is
- * logged. A module's
- * records are in it by relating to the account. Another person's profile
- * that names this one is not.
+ * The `GET /api/users/export-data` endpoint, which answers one JSON file of
+ * what the app holds about the signed-in member. Their account as they may read
+ * it; every record the records registry finds pointing at them
+ * (`getUserRecordFields`), each read with their own access, so a staff-only
+ * field or collection stays out, save a consent record, read whole, and a
+ * record a plugin reads for them (`exportWith`), as it answers; what they sent
+ * while signed in (`getAuthorshipRecordFields`), whole; their sign-ins, linked
+ * providers and passkeys, without a token or a key; and the account's history
+ * from the journal, without who on staff acted. A collection they may not read
+ * is logged. A plugin's records are in it by relating to the account. Another
+ * person's profile that names this one is not.
  */
 export const exportDataEndpoint: Endpoint = {
   method: 'get',
@@ -83,7 +82,7 @@ export const exportDataEndpoint: Endpoint = {
         }
       }
     }
-    const read = async (
+    const getUserRecords = async (
       collection: string,
       field: string,
       overrideAccess: boolean,
@@ -110,14 +109,14 @@ export const exportDataEndpoint: Endpoint = {
       }
     }
 
-    for (const { collection, exportWith, field, whole } of userRecordFields(
+    for (const { collection, exportWith, field, whole } of getUserRecordFields(
       payload,
     )) {
       if (READ_APART.has(collection)) continue
       if (exportWith) {
         add(collection, await exportWith({ req, userId: user.id }))
       } else {
-        await read(collection, field, Boolean(whole))
+        await getUserRecords(collection, field, Boolean(whole))
       }
     }
     // What Better Auth keeps about the person's sign-ins, without a token,
@@ -135,8 +134,8 @@ export const exportDataEndpoint: Endpoint = {
       })
       if (docs.length > 0) add(collection, docs)
     }
-    for (const { collection, field } of sentRecordFields(payload)) {
-      await read(collection, field, true)
+    for (const { collection, field } of getAuthorshipRecordFields(payload)) {
+      await getUserRecords(collection, field, true)
     }
 
     // The account's history, without who on staff acted.

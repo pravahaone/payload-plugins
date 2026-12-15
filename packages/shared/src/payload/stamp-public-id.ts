@@ -13,8 +13,8 @@ const UUID = /^[0-9a-f]{32}$/i
  * million records), so a lookup by `publicId` must also verify an HMAC tag
  * over the full id.
  */
-export const derivePublicId = (id: string): string => {
-  if (id === '') throw new Error('derivePublicId: the id is empty')
+export const generatePublicId = (id: string): string => {
+  if (id === '') throw new Error('generatePublicId: the id is empty')
   const hex = id.replaceAll('-', '')
   return UUID.test(hex)
     ? hex.slice(16).toUpperCase()
@@ -25,7 +25,7 @@ export const derivePublicId = (id: string): string => {
  * Returns a hook that stamps `publicId` after a create, straight to the
  * database, so no hook runs again and no version is added.
  */
-export function createStampPublicIdHook<
+export function createSetPublicIdHook<
   T extends { id: number | string; publicId?: null | string },
 >({ collection }: { collection: string }): CollectionAfterChangeHook<T> {
   return async ({ doc, operation, req }) => {
@@ -33,7 +33,7 @@ export function createStampPublicIdHook<
       return doc
     }
 
-    const publicId = derivePublicId(String(doc.id))
+    const publicId = generatePublicId(String(doc.id))
 
     req.payload.logger.info(
       { collection, id: doc.id, publicId },

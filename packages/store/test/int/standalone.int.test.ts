@@ -3,11 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type CollectionConfig, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { allocationTargetsOf } from '@pravahaone/payload-payment'
-import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
+import { getAllocationTargets } from '@pravahaone/payload-payment'
+import { getStripeWebhooks } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/standalone.config'
-import { storeOptions } from '../../src/options'
+import { getStoreOptions } from '../../src/options'
 
 /**
  * The plugin in a site that is not Pravaha: no registry on the config, the
@@ -27,7 +27,7 @@ afterAll(async () => {
   await payload.db.destroy?.()
 })
 
-const collectionOf = (slug: string): CollectionConfig =>
+const getCollection = (slug: string): CollectionConfig =>
   (payload.collections as Record<string, { config: CollectionConfig }>)[slug]!
     .config
 
@@ -37,11 +37,11 @@ describe('storePlugin() without pravaha()', () => {
   })
 
   it('holds the app’s options, and the app’s permissions answer', () => {
-    const options = storeOptions(payload)
+    const options = getStoreOptions(payload)
     expect(options.currency.code).toBe('EUR')
     expect(options.weightUnit).toBe('oz')
     expect(options.payAtPickup).toBe(true)
-    expect(options.slugs).toEqual({ media: 'media', users: 'users' })
+    expect(options.slugMap).toEqual({ media: 'media', users: 'users' })
     const asking = (user: unknown) => ({
       req: { payload, user: user as never },
     })
@@ -87,7 +87,7 @@ describe('storePlugin() without pravaha()', () => {
   })
 
   it('installs its collections as the app would have them, and no global', () => {
-    const coupons = collectionOf('coupons')
+    const coupons = getCollection('coupons')
     expect(coupons.admin?.group).toBe('Standalone')
     expect(
       coupons.fields.some(
@@ -116,7 +116,7 @@ describe('storePlugin() without pravaha()', () => {
     // The ecommerce plugin's customers are the site's auth collection,
     // which the plugin extended with the cart join.
     expect(
-      collectionOf('users').fields.some(
+      getCollection('users').fields.some(
         (field) => fieldAffectsData(field) && field.name === 'cart',
       ),
     ).toBe(true)
@@ -134,10 +134,10 @@ describe('storePlugin() without pravaha()', () => {
   })
 
   it('registers with the payment plugin', () => {
-    expect(stripeWebhooksOf(payload).map((entry) => entry.owner)).toContain(
+    expect(getStripeWebhooks(payload).map((entry) => entry.owner)).toContain(
       'store',
     )
-    expect(allocationTargetsOf(payload).map((target) => target.key)).toContain(
+    expect(getAllocationTargets(payload).map((target) => target.key)).toContain(
       'store.orders',
     )
   })

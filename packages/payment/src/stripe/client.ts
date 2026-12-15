@@ -2,21 +2,21 @@ import type Stripe from 'stripe'
 
 import type { Config, Payload, SanitizedConfig } from 'payload'
 
-import { paymentOptions } from '../options'
+import { getPaymentOptions } from '../options'
 
 type Source = Config | Payload | SanitizedConfig
 
 /** Returns the Stripe adapter among the app's processors, if it lists one. */
-const stripeAdapterOf = (source: Source) =>
-  paymentOptions(source).processors.find(({ name }) => name === 'stripe')
+const findStripeAdapter = (source: Source) =>
+  getPaymentOptions(source).processors.find(({ name }) => name === 'stripe')
 
 /** Returns whether the app can charge through Stripe at all. */
-export const stripeConfigured = (source: Source): boolean =>
-  Boolean(stripeAdapterOf(source))
+export const isStripeConfigured = (source: Source): boolean =>
+  Boolean(findStripeAdapter(source))
 
-/** The site's Stripe client; throws where none is configured, the last guard behind `stripeConfigured`. */
-export const stripeOf = (source: Source): Stripe => {
-  const adapter = stripeAdapterOf(source)
+/** Returns the app's Stripe client; throws where none is configured. */
+export const getStripeClient = (source: Source): Stripe => {
+  const adapter = findStripeAdapter(source)
   if (!adapter) {
     throw new Error(
       'payment: no Stripe adapter is configured: pass `processors: [stripeAdapter({ secretKey, … })]` to the payment plugin.',
@@ -25,16 +25,16 @@ export const stripeOf = (source: Source): Stripe => {
   return adapter.client()
 }
 
-/** The key a page mounts Stripe.js with, or nothing where none was given. */
-export const stripePublishableKeyOf = (source: Source): string | undefined =>
-  stripeAdapterOf(source)?.publishableKey
+/** Returns the key a page mounts Stripe.js with, or `undefined`. */
+export const getStripePublishableKey = (source: Source): string | undefined =>
+  findStripeAdapter(source)?.publishableKey
 
 /**
  * Returns whether Stripe answered that the thing asked for does not exist: an
  * answer that will not change, so not one to retry. Read from the error's
  * fields, not its class, so the main entry loads without the SDK.
  */
-export const stripeResourceMissing = (error: unknown): boolean =>
+export const isStripeResourceMissing = (error: unknown): boolean =>
   typeof error === 'object' &&
   error !== null &&
   'type' in error &&
@@ -50,7 +50,7 @@ export const stripeResourceMissing = (error: unknown): boolean =>
  * Read from the error's fields, not its class, so the main entry loads
  * without the SDK.
  */
-export const loggedError = (error: unknown): Record<string, unknown> =>
+export const sanitizeError = (error: unknown): Record<string, unknown> =>
   error instanceof Error &&
   'type' in error &&
   typeof error.type === 'string' &&

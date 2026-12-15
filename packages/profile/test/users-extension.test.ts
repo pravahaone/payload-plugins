@@ -4,7 +4,7 @@ import type { AuthStrategy, CollectionConfig, Config } from 'payload'
 
 import { GENDER_OPTIONS } from '@pravahaone/payload-fields/gender'
 
-import { usersExtension } from '../src/users/extend'
+import { usersExtension } from '../src/users/users-extension'
 
 const extend = (auth: CollectionConfig['auth']) =>
   usersExtension({

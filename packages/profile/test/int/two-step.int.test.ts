@@ -12,13 +12,16 @@ import {
   type Payload,
 } from 'payload'
 
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
 
 import config from '../../dev/payload.config'
 import { updatePhoneRows } from '../../src/account/phones'
-import { authOf, describeTwoFactorReset } from '../../src/auth'
-import { profileOptions, type ResolvedProfileOptions } from '../../src/options'
-import { answerOf } from '../answer'
+import { getAuth, describeTwoFactorReset } from '../../src/auth'
+import {
+  getProfileOptions,
+  type ResolvedProfileOptions,
+} from '../../src/options'
+import { getAnswer } from '../answer'
 
 /**
  * Signing in and two-step verification against a real database: which
@@ -32,7 +35,7 @@ let sink: string
 beforeAll(async () => {
   payload = await getPayload({ config })
   sink = mkdtempSync(join(tmpdir(), 'two-step-mail-'))
-  ;(messagingOptions(payload).mail as { sink?: string }).sink = sink
+  ;(getMessagingOptions(payload).mail as { sink?: string }).sink = sink
 })
 
 // Better Auth allows three two-factor requests in ten seconds per address,
@@ -71,7 +74,7 @@ const open = (link: URL): Promise<Response> =>
   call(`${link.pathname.replace('/api/auth', '')}${link.search}`)
 
 /** The cookies to send next: `given`, with those the response set replacing theirs. */
-const cookiesOf = (response: Response, given = ''): string => {
+const getCookies = (response: Response, given = ''): string => {
   const jar = new Map(
     given
       .split('; ')
@@ -91,7 +94,7 @@ const call = (
   cookie = '',
   method = body ? 'POST' : 'GET',
 ): Promise<Response> =>
-  authOf(payload).handler(
+  getAuth(payload).handler(
     new Request(`${BASE}${path}`, {
       ...(body ? { body: JSON.stringify(body) } : {}),
       headers: {
@@ -131,7 +134,7 @@ const withTwoFactor = async (
   settings: Partial<ResolvedProfileOptions['twoFactor']>,
   run: () => Promise<void>,
 ) => {
-  const twoFactor = profileOptions(payload).twoFactor
+  const twoFactor = getProfileOptions(payload).twoFactor
   const before = { ...twoFactor }
   Object.assign(twoFactor, settings)
   try {
@@ -164,7 +167,7 @@ const member = async (prefix: string) => {
     where: { id: { equals: id } },
   })
   const signedIn = await call('/sign-in/email', { email, password: PASSWORD })
-  return { cookie: cookiesOf(signedIn), email, id }
+  return { cookie: getCookies(signedIn), email, id }
 }
 
 /** Sets up an authenticator app on a signed-in account; the session is replaced. */
@@ -181,7 +184,7 @@ const addApp = async (cookie: string) => {
     cookie,
   )
   expect(verified.status).toBe(200)
-  return { cookie: cookiesOf(verified, cookie), uri: totpURI }
+  return { cookie: getCookies(verified, cookie), uri: totpURI }
 }
 
 describe('an account with an authenticator app', () => {
@@ -207,7 +210,7 @@ describe('an account with an authenticator app', () => {
     })
 
     const before = mailTo(email).length
-    const sent = await call('/two-factor/send-otp', {}, cookiesOf(signedIn))
+    const sent = await call('/two-factor/send-otp', {}, getCookies(signedIn))
     expect(sent.status).toBe(403)
     expect((await sent.json()).code).toBe('SIGN_IN_NEEDS_TWO_FACTORS')
     expect(mailTo(email)).toHaveLength(before)
@@ -236,7 +239,7 @@ describe('an account with an authenticator app', () => {
     const signedIn = await call('/sign-in/email', { email, password: PASSWORD })
     expect(await signedIn.json()).toMatchObject({ twoFactorMethods: ['otp'] })
     expect(
-      (await call('/two-factor/send-otp', {}, cookiesOf(signedIn))).status,
+      (await call('/two-factor/send-otp', {}, getCookies(signedIn))).status,
     ).toBe(200)
 
     await call('/sign-in/magic-link', { callbackURL: '/', email })
@@ -269,7 +272,7 @@ describe('an account with an authenticator app', () => {
       twoFactorMethods: ['passkey'],
     })
     expect(
-      (await call('/two-factor/send-otp', {}, cookiesOf(signedIn))).status,
+      (await call('/two-factor/send-otp', {}, getCookies(signedIn))).status,
     ).toBe(403)
   })
   it('is asked for its passkey after a mailed password reset though two-step was never turned on', async () => {
@@ -320,7 +323,7 @@ describe('an account with an authenticator app', () => {
         twoFactorMethods: ['totp', 'otp'],
       })
       expect(
-        (await call('/two-factor/send-otp', {}, cookiesOf(signedIn))).status,
+        (await call('/two-factor/send-otp', {}, getCookies(signedIn))).status,
       ).toBe(200)
 
       await call('/sign-in/magic-link', { callbackURL: '/', email })
@@ -370,7 +373,7 @@ describe('mandatory two-step verification', () => {
         twoFactorMethods: ['otp'],
         twoFactorRedirect: true,
       })
-      const pending = cookiesOf(signedIn)
+      const pending = getCookies(signedIn)
       expect((await call('/two-factor/send-otp', {}, pending)).status).toBe(200)
       const verified = await call(
         '/two-factor/verify-otp',
@@ -382,7 +385,7 @@ describe('mandatory two-step verification', () => {
       const refused = await call(
         '/two-factor/disable',
         { password: PASSWORD },
-        cookiesOf(verified),
+        getCookies(verified),
       )
       expect(refused.status).toBe(403)
       expect((await refused.json()).code).toBe('TWO_FACTOR_REQUIRED')
@@ -488,7 +491,7 @@ describe('signing up', () => {
     })
     const opened = await open(linkIn(email, '/magic-link/verify'))
     expect(opened.status).toBe(302)
-    const cookie = cookiesOf(opened)
+    const cookie = getCookies(opened)
     const made = (
       await payload.find({
         collection: 'users',
@@ -532,10 +535,10 @@ const signInTrusted = async (email: string, uri: string) => {
   const verified = await call(
     '/two-factor/verify-totp',
     { code: totpCode(uri), trustDevice: true },
-    cookiesOf(pending),
+    getCookies(pending),
   )
   expect(verified.status).toBe(200)
-  return cookiesOf(verified)
+  return getCookies(verified)
 }
 
 describe('turning two-step verification off', () => {
@@ -635,7 +638,7 @@ describe('a reset of a lost authenticator app', () => {
     const { uri } = await addApp(cookie)
     const pending = await call('/sign-in/email', { email, password: PASSWORD })
     expect(
-      (await call('/two-factor/reset', {}, cookiesOf(pending))).status,
+      (await call('/two-factor/reset', {}, getCookies(pending))).status,
     ).toBe(200)
     return { email, id, link: linkIn(email, RESET_PAGE), uri }
   }
@@ -660,7 +663,7 @@ describe('a reset of a lost authenticator app', () => {
       where: { id: { equals: id } },
     })) as { twoFactorEnabled?: boolean; twoFactorResetAt?: null | string }
 
-  const pastTheWait = (id: number | string) =>
+  const skipWaitPeriod = (id: number | string) =>
     payload.db.updateOne({
       collection: 'users',
       data: {
@@ -679,10 +682,10 @@ describe('a reset of a lost authenticator app', () => {
     )
     expect(await outcome(link)).toBe('TWO_FACTOR_RESET_WAITING')
 
-    await pastTheWait(id)
+    await skipWaitPeriod(id)
     expect(await outcome(link)).toBe('TWO_FACTOR_RESET_SIGN_IN')
     const pending = await call('/sign-in/email', { email, password: PASSWORD })
-    expect(await outcome(link, cookiesOf(pending))).toBe(
+    expect(await outcome(link, getCookies(pending))).toBe(
       'TWO_FACTOR_RESET_DONE',
     )
 
@@ -710,12 +713,12 @@ describe('a reset of a lost authenticator app', () => {
     const { email, id, link } = await asked('reset-mandatory')
     await withTwoFactor({ mode: 'mandatory' }, async () => {
       await outcome(link)
-      await pastTheWait(id)
+      await skipWaitPeriod(id)
       const pending = await call('/sign-in/email', {
         email,
         password: PASSWORD,
       })
-      expect(await outcome(link, cookiesOf(pending))).toBe(
+      expect(await outcome(link, getCookies(pending))).toBe(
         'TWO_FACTOR_RESET_DONE',
       )
       expect((await state(id)).twoFactorEnabled).toBe(true)
@@ -737,7 +740,7 @@ describe('a reset of a lost authenticator app', () => {
     await call(
       '/two-factor/verify-totp',
       { code: totpCode(first.uri) },
-      cookiesOf(pending),
+      getCookies(pending),
     )
     expect((await state(first.id)).twoFactorResetAt ?? null).toBeNull()
     expect(await outcome(first.link)).toBe('TWO_FACTOR_RESET_INVALID')
@@ -812,19 +815,19 @@ describe('a reset of a lost authenticator app', () => {
 
     it('does not cancel a started reset', async () => {
       const { id, link } = await asked('reset-get-cancel')
-      await pastTheWait(id)
+      await skipWaitPeriod(id)
       await fetched(link, { cancel: true })
       expect((await state(id)).twoFactorResetAt).toBeTruthy()
     })
 
     it('does not remove the app once the wait is over', async () => {
       const { email, id, link } = await asked('reset-get-remove')
-      await pastTheWait(id)
+      await skipWaitPeriod(id)
       const pending = await call('/sign-in/email', {
         email,
         password: PASSWORD,
       })
-      await fetched(link, { cookie: cookiesOf(pending) })
+      await fetched(link, { cookie: getCookies(pending) })
       expect((await state(id)).twoFactorEnabled).toBe(true)
       const { totalDocs: apps } = await payload.count({
         collection: 'twoFactors',
@@ -843,7 +846,7 @@ describe('a reset of a lost authenticator app', () => {
     const asking = await call(
       '/two-factor/reset',
       undefined,
-      cookiesOf(pending),
+      getCookies(pending),
       'POST',
     )
     expect(asking.status).toBe(200)
@@ -873,7 +876,7 @@ describe('a reset of a lost authenticator app', () => {
     const { email, id, link } = await asked('reset-form')
     /** Posts the page's form as a browser does. */
     const submit = (cookie = '') =>
-      authOf(payload).handler(
+      getAuth(payload).handler(
         new Request(`${BASE}/two-factor/reset`, {
           body: new URLSearchParams({
             token: link.searchParams.get('token')!,
@@ -890,9 +893,9 @@ describe('a reset of a lost authenticator app', () => {
       new URL(answer.headers.get('location')!).searchParams.get('error')
 
     expect(located(await submit())).toBe('TWO_FACTOR_RESET_STARTED')
-    await pastTheWait(id)
+    await skipWaitPeriod(id)
     const pending = await call('/sign-in/email', { email, password: PASSWORD })
-    expect(located(await submit(cookiesOf(pending)))).toBe(
+    expect(located(await submit(getCookies(pending)))).toBe(
       'TWO_FACTOR_RESET_DONE',
     )
     expect((await state(id)).twoFactorEnabled).toBe(false)
@@ -992,7 +995,7 @@ describe('phone verification', () => {
           data: { number: '+13125550199' },
           user: { collection: 'users', id },
         })
-        return (await answerOf(endpoint.handler(req))).status
+        return (await getAnswer(endpoint.handler(req))).status
       }
       const statuses = await Promise.all([ask(), ask(), ask(), ask(), ask()])
       expect(statuses.filter((status) => status === 200)).toHaveLength(1)
@@ -1039,7 +1042,7 @@ describe('phone verification', () => {
           data: { number: '+13125550198' },
           user: { collection: 'users', id },
         })
-        return (await answerOf(endpoint.handler(req))).status
+        return (await getAnswer(endpoint.handler(req))).status
       }
       const statuses = await Promise.all(Array.from({ length: 12 }, ask))
       expect(statuses.filter((status) => status === 200)).toHaveLength(1)
@@ -1073,7 +1076,7 @@ describe('phone verification', () => {
         data: { number: '+13125550155' },
         user: { collection: 'users', id },
       })
-      const answer = await answerOf(endpoint.handler(req))
+      const answer = await getAnswer(endpoint.handler(req))
       expect(answer.status).toBe(502)
       expect(await answer.json()).toMatchObject({
         errors: [
@@ -1217,10 +1220,10 @@ describe('closing an account with two-step on', () => {
       callbackURL: '/',
       email,
     })
-    const cookie = cookiesOf(await open(linkIn(email, '/magic-link/verify')))
+    const cookie = getCookies(await open(linkIn(email, '/magic-link/verify')))
     const enabled = await call('/two-factor/enable', { method: 'otp' }, cookie)
     expect(enabled.status).toBe(200)
-    const session = cookiesOf(enabled, cookie)
+    const session = getCookies(enabled, cookie)
     const person = (
       await payload.find({
         collection: 'users',
@@ -1239,7 +1242,7 @@ describe('closing an account with two-step on', () => {
         headers: new Headers({ cookie: session }),
         user: { ...person, collection: 'users', twoFactorEnabled: true },
       })
-      return (await answerOf(endpoint.handler(req))).status
+      return (await getAnswer(endpoint.handler(req))).status
     }
     for (let wrong = 0; wrong < 5; wrong += 1) {
       expect(await close()).toBe(400)
@@ -1266,7 +1269,7 @@ describe('a right answer sent at once with eight wrong ones', () => {
     right: () => string,
     send: (answer: string) => Promise<string>,
   ): Promise<{ right: string; wrong: string[] }> => {
-    const api = authOf(payload).api as unknown as Record<string, Check>
+    const api = getAuth(payload).api as unknown as Record<string, Check>
     const original = api[check]!
     const answer = right()
     const wrongAnswer = answer === '000000' ? '111111' : '000000'
@@ -1317,7 +1320,7 @@ describe('a right answer sent at once with eight wrong ones', () => {
   )
 
   /** The status alone of each answer. */
-  const statusesOf = (answers: string[]) =>
+  const getStatuses = (answers: string[]) =>
     answers.map((answer) => answer.slice(0, 3))
 
   /**
@@ -1342,7 +1345,7 @@ describe('a right answer sent at once with eight wrong ones', () => {
         headers: new Headers({ cookie }),
         user: { ...person, collection: 'users' },
       })
-      const response = await answerOf(endpoint.handler(req))
+      const response = await getAnswer(endpoint.handler(req))
       if (response.status !== 429) return String(response.status)
       const { errors } = (await response.json()) as {
         errors: { data?: { retryAfterMs?: number } }[]
@@ -1354,7 +1357,7 @@ describe('a right answer sent at once with eight wrong ones', () => {
   const turningOff =
     (cookie: string, body: Record<string, unknown>) =>
     (answer: string): Promise<string> =>
-      authOf(payload)
+      getAuth(payload)
         .api.disableTwoFactor({
           body: {
             ...body,
@@ -1390,7 +1393,7 @@ describe('a right answer sent at once with eight wrong ones', () => {
 
     // The wrong ones still hashing the password when the right one reached
     // its code may find the lock at the password, with its time left.
-    expect(statusesOf(statuses.wrong)).toEqual(COUNTED_THEN_LOCKED)
+    expect(getStatuses(statuses.wrong)).toEqual(COUNTED_THEN_LOCKED)
     expect(statuses.right).toBe('429')
   })
 
@@ -1497,7 +1500,7 @@ describe('a second-step code before a sensitive change', () => {
       headers: new Headers({ cookie }),
       user: { ...person, collection: 'users' },
     })
-    const closing = (await answerOf(endpoint.handler(req))).status
+    const closing = (await getAnswer(endpoint.handler(req))).status
     await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
     const turningOff = await call(
       '/two-factor/disable',
@@ -1545,7 +1548,7 @@ describe('a second-step code before a sensitive change', () => {
       { method: 'otp', password: PASSWORD },
       half.cookie,
     )
-    const cookie = cookiesOf(otp, half.cookie)
+    const cookie = getCookies(otp, half.cookie)
     const started = await call(
       '/two-factor/enable',
       { password: PASSWORD },
@@ -1612,7 +1615,7 @@ describe('a texted second-step code', () => {
         email,
         password: PASSWORD,
       })
-      await call('/two-factor/send-otp', {}, cookiesOf(pending))
+      await call('/two-factor/send-otp', {}, getCookies(pending))
     }
     try {
       await askCode()
@@ -1664,7 +1667,7 @@ describe('a texted second-step code', () => {
         password: PASSWORD,
       })
       await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
-      const sent = await call('/two-factor/send-otp', {}, cookiesOf(pending))
+      const sent = await call('/two-factor/send-otp', {}, getCookies(pending))
       expect(sent.status).toBe(200)
       expect(tried).toEqual(['+13125550166'])
       expect.soft(mailTo(email).length).toBe(mailed + 1)
@@ -1702,7 +1705,7 @@ describe('an emailed second-step code', () => {
       throw new Error('The mail provider is down.')
     }
     try {
-      const sent = await call('/two-factor/send-otp', {}, cookiesOf(pending))
+      const sent = await call('/two-factor/send-otp', {}, getCookies(pending))
       expect(sent.status).toBe(502)
       expect(await sent.json()).toMatchObject({
         code: 'TWO_FACTOR_CODE_NOT_SENT',
@@ -1734,12 +1737,12 @@ describe('an account with a passkey and an app', () => {
       twoFactorMethods: ['passkey', 'totp'],
     })
     expect(
-      (await call('/two-factor/send-otp', {}, cookiesOf(pending))).status,
+      (await call('/two-factor/send-otp', {}, getCookies(pending))).status,
     ).toBe(403)
     const verified = await call(
       '/two-factor/verify-totp',
       { code: totpCode(uri) },
-      cookiesOf(pending),
+      getCookies(pending),
     )
     expect(verified.status).toBe(200)
   })
@@ -1792,7 +1795,7 @@ describe('replacing the app in mandatory mode', () => {
           await call(
             '/two-factor/verify-totp',
             { code: totpCode(uri) },
-            cookiesOf(pending),
+            getCookies(pending),
           )
         ).status,
       ).not.toBe(200)
@@ -1847,7 +1850,7 @@ describe('texted second-step codes asked in parallel', () => {
       const pendings: string[] = []
       for (let each = 0; each < 3; each += 1) {
         pendings.push(
-          cookiesOf(
+          getCookies(
             await call('/sign-in/email', { email, password: PASSWORD }),
           ),
         )
@@ -1890,7 +1893,7 @@ describe('the reset mail', () => {
         email,
         password: PASSWORD,
       })
-      await call('/two-factor/reset', {}, cookiesOf(pending))
+      await call('/two-factor/reset', {}, getCookies(pending))
       return { email, id, link: linkIn(email, RESET_PAGE) }
     })()
     expect(id).toBeTruthy()

@@ -1,6 +1,6 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { idOf, normalizeEmail } from '@pravahaone/shared'
+import { getId, normalizeEmail } from '@pravahaone/shared'
 
 import {
   HARD_SUPPRESSION_REASONS,
@@ -148,7 +148,7 @@ export const clearSoftSuppression = async ({
  * Returns the hard suppression reason of an address, if any: a reason a new
  * opt-in may not override.
  */
-export const hardSuppressionOf = async ({
+export const getHardSuppression = async ({
   email,
   payload,
   req,
@@ -214,7 +214,7 @@ export const unsubscribeAllForAddress = async ({
       data: {
         subscriptions: subscriber.subscriptions.map((row) => ({
           ...row,
-          tag: idOf(row.tag),
+          tag: getId(row.tag),
           status: 'unsubscribed' as const,
           // Preserved where already set: it records when something
           // happened, not when it was last touched.

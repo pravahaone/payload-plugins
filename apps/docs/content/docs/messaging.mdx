@@ -91,10 +91,10 @@ A message is a component rendered with the kit and handed to
 import { renderEmail } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 
-const context = await siteEmailContext(payload, locale)
+const context = await buildSiteEmailContext(payload, locale)
 const { html, text } = await renderEmail(<Message context={context} />)
 await deliverEmail(payload, { to, subject, html, text })
 ```
@@ -124,7 +124,7 @@ and `bcc` are left out.
 ### Who a message is from
 
 Your app's adapter is wrapped so a message that names no `from` gets
-`emailSender(payload)`: the `mail.sender` option, then `site.identity`'s
+`resolveEmailSender(payload)`: the `mail.sender` option, then `site.identity`'s
 name and address in the default locale, then the adapter's own defaults.
 `mail.sender` comes first because only you know which domains your
 provider has verified. `site.identity` is
@@ -189,7 +189,7 @@ sink. It stops after 60 seconds, and the scheduled run sends what is left.
 So a request's own mail goes right after its response. Everything else,
 retries included, is sent by your scheduler through Payload's job run.
 
-`afterAnswer(payload, task, msg)` from `./server` runs any task the same
+`runTaskAfterResponse(payload, task, msg)` from `./server` runs any task the same
 way: after the response with `mail.afterResponse`, before it without. A
 failure is logged with `msg` and never thrown. A route that answers alike
 whatever the address uses it for the work only some addresses cause.
@@ -222,7 +222,7 @@ daily `messagingDeleteFailedMail` task, at 03:50, deletes it after
 sends one chunk of a mailing through `mail.bulk`, a `BulkMailer`
 (`{ name, batchMax, sendBatch }`), with the same guards in front: every
 message to the sink, reserved recipients kept back and counted as accepted,
-at most `batchMaxOf(payload)` messages a chunk. Each message carries its own
+at most `getBatchMax(payload)` messages a chunk. Each message carries its own
 `unsubscribeUrl`, and may carry a `label`, such as `subscriber 17`, that a
 report of its refusal names it by in place of its address.
 
@@ -255,7 +255,7 @@ SMTP, so a Nodemailer app needs its own `BulkMailer` to send mailings.
 adds. Install that plugin with its gateway (`twilioAdapter(…)` from
 `@elghaied/payload-plugin-sms/twilio`, `sinkSmsAdapter(dir)` from this
 package for development, or your own), and leave it out where there is no
-gateway. Then `smsConfigured(payload)` is false and `sendSms` throws, so a
+gateway. Then `isSmsConfigured(payload)` is false and `sendSms` throws, so a
 screen that offers texts says they are off rather than promising a code.
 Turn its log collection and widget off: a log would hold every one-time code
 sent.
@@ -275,12 +275,12 @@ plugins: [
 ```
 
 The SMS plugin declares no `order`, so list it before any plugin that asks
-`smsConfigured` while the config is built.
+`isSmsConfigured` while the config is built.
 
 Use version 0.6.0 or later of the SMS plugin, the first that supports
 Payload 4.
 
-Every segment is billed. `smsSegments(text)` says how many segments a body
+Every segment is billed. `countSmsSegments(text)` says how many segments a body
 takes:
 
 - In the GSM-7 alphabet, 160 characters fit one segment, and 153 fit each
@@ -311,11 +311,11 @@ Without it the look is `NEUTRAL_THEME`.
 
 `EmailContext` is `{ site, theme }`, passed explicitly rather than through
 React context, so the same tree renders on a Next.js server, in tests and
-in the preview server. `siteEmailContext(payload, locale)` builds it. The
+in the preview server. `buildSiteEmailContext(payload, locale)` builds it. The
 site's name is `site.name`, else `site.identity`'s in that locale, else the
 domain of `serverURL`.
 
-`emailKit(context)` binds the components to one message's context:
+`createEmailKit(context)` binds the components to one message's context:
 
 | Component                             | Role                                                                                                         |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -328,10 +328,10 @@ domain of `serverURL`.
 | `RichText`                            | A Lexical rich-text value laid out for mail.                                                                 |
 
 `RichText` styles every node inline, sizes images to the card
-(`emailImageSource`), and makes every link absolute; `hrefFor` resolves
+(`getEmailImageSource`), and makes every link absolute; `hrefFor` resolves
 internal links. Blocks render through `blocks`, a map from block slug to a
 `BlockRenderer`. A block with no renderer is left out, so check
-`unrenderedBlockTypes(content, blocks)` first and refuse the send when it
+`getUnrenderedBlockTypes(content, blocks)` first and refuse the send when it
 names any. A block renderer draws an upload field the way `RichText` draws
 an upload with `EmailUpload({ upload, alt, site, theme })`: an image sized
 to the card, or a link to the file.
@@ -342,17 +342,17 @@ once for all its recipients with `renderEmailTemplate`, which returns a
 function that fills in each recipient's values. Copy is ICU
 MessageFormat: `formatMessage(locale, message, values)` fills placeholders
 and formats dates and numbers. The kit's own strings come from
-`emailMessages(locale)`, falling back to English.
+`getEmailMessages(locale)`, falling back to English.
 
 ```tsx
 import {
-  emailKit,
+  createEmailKit,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 
 const StayConfirmed = ({ context, email }: { context: EmailContext; email: string }) => {
   const { AccountFooter, ActionButton, Heading, Layout, Paragraph } =
-    emailKit(context)
+    createEmailKit(context)
   return (
     <Layout footer={<AccountFooter email={email} />} preview="Your stay is booked">
       <Heading>Your stay is booked</Heading>
@@ -371,9 +371,9 @@ clients that drop buttons.
 
 | Import                          | Runs in | Holds                                                                                                                                                                                                                       |
 | ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-messaging` | server  | `messagingPlugin`, `messagingOptions`, `MESSAGING_PLUGIN_SLUG`, `resendBulk`, `sinkSmsAdapter`, `NEUTRAL_THEME`, the option types                                                                                           |
-| `./server`                      | server  | `afterAnswer`, `deliverEmail`, `deliverQueuedMail`, `deliverBatch`, `hasBulkTransport`, `batchMaxOf`, `siteEmailContext`, `emailSender`, `formatMailbox`, `sendSms`, `smsConfigured`, `smsSegments`, `messagingOptions`, `formatMessage`, `withAppMessages` |
-| `./email`                       | server  | The kit: `emailKit`, `emailTheme`, `renderEmail`, `renderEmailTemplate`, `RichText`, `emailMessages`, `formatMessage`                                                                                                                              |
+| `@pravahaone/payload-messaging` | server  | `messagingPlugin`, `getMessagingOptions`, `MESSAGING_PLUGIN_SLUG`, `resendBulk`, `sinkSmsAdapter`, `NEUTRAL_THEME`, the option types                                                                                           |
+| `./server`                      | server  | `runTaskAfterResponse`, `deliverEmail`, `deliverQueuedMail`, `deliverBatch`, `hasBulkTransport`, `getBatchMax`, `buildSiteEmailContext`, `resolveEmailSender`, `formatMailbox`, `sendSms`, `isSmsConfigured`, `countSmsSegments`, `getMessagingOptions`, `formatMessage`, `mergeAppMessages` |
+| `./email`                       | server  | The kit: `createEmailKit`, `resolveEmailTheme`, `renderEmail`, `renderEmailTemplate`, `RichText`, `getEmailMessages`, `formatMessage`                                                                                                                              |
 
-`messagingOptions(payload)` returns the resolved options. Every export is
+`getMessagingOptions(payload)` returns the resolved options. Every export is
 listed in the [API reference](/docs/reference/api/messaging).

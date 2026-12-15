@@ -10,7 +10,7 @@ import {
 } from 'payload'
 
 import { deliverEmail } from '../src/delivery/deliver'
-import { messagingOptions } from '../src/options'
+import { getMessagingOptions } from '../src/options'
 import { messagingPlugin } from '../src/plugin'
 
 // Each test builds whole configs, which takes longer than vitest's five
@@ -39,7 +39,7 @@ const build = (disabled: boolean): Promise<SanitizedConfig> =>
  * Every field by its path, with its type, or a select's values, through
  * groups, arrays, blocks' parents and tabs.
  */
-const namesOf = (fields: FlattenedField[], prefix = ''): string[] =>
+const getNames = (fields: FlattenedField[], prefix = ''): string[] =>
   fields.flatMap((field) => [
     field.type === 'select'
       ? `${prefix}${field.name}: ${field.options
@@ -47,22 +47,22 @@ const namesOf = (fields: FlattenedField[], prefix = ''): string[] =>
           .join('|')}`
       : `${prefix}${field.name}: ${field.type}`,
     ...('flattenedFields' in field
-      ? namesOf(field.flattenedFields, `${prefix}${field.name}.`)
+      ? getNames(field.flattenedFields, `${prefix}${field.name}.`)
       : []),
   ])
 
 /** Each collection and global slug with its fields, and the task slugs. */
-const schemaOf = (config: SanitizedConfig) => {
+const getSchema = (config: SanitizedConfig) => {
   const taskSlug = config.collections
     .find(({ slug }) => slug === 'payload-jobs')
     ?.flattenedFields.find(({ name }) => name === 'taskSlug')
   return {
     collections: config.collections.map(({ flattenedFields, slug }) => ({
-      fields: namesOf(flattenedFields),
+      fields: getNames(flattenedFields),
       slug,
     })),
     globals: config.globals.map(({ flattenedFields, slug }) => ({
-      fields: namesOf(flattenedFields),
+      fields: getNames(flattenedFields),
       slug,
     })),
     taskSlugs: taskSlug?.type === 'select' ? taskSlug.options : undefined,
@@ -73,14 +73,14 @@ describe('messagingPlugin({ disabled: true })', () => {
   it('leaves the schema as it is when enabled, the two tasks included', async () => {
     const on = await build(false)
     const off = await build(true)
-    expect(schemaOf(off)).toEqual(schemaOf(on))
+    expect(getSchema(off)).toEqual(getSchema(on))
     // The log's task column is an enum of the same slugs.
     expect(
-      schemaOf(off)
+      getSchema(off)
         .collections.find(({ slug }) => slug === 'payload-jobs')
         ?.fields.find((field) => field.startsWith('log.taskSlug:')),
     ).toContain('messagingDeleteFailedMail')
-    expect(schemaOf(off).taskSlugs).toEqual(
+    expect(getSchema(off).taskSlugs).toEqual(
       expect.arrayContaining([
         'messagingDeliverEmail',
         'messagingDeleteFailedMail',
@@ -101,8 +101,8 @@ describe('messagingPlugin({ disabled: true })', () => {
 
   it('keeps its options for the mail other plugins render', async () => {
     const off = await build(true)
-    expect(messagingOptions(off).site.name).toBe('Example Organization')
-    expect(messagingOptions(off).disabled).toBe(true)
+    expect(getMessagingOptions(off).site.name).toBe('Example Organization')
+    expect(getMessagingOptions(off).disabled).toBe(true)
   })
 
   it('sends mail written inside a write at once rather than queueing it', async () => {

@@ -1,8 +1,8 @@
 import type { PaymentAccess } from './options'
 
 /**
- * What a Pravaha site passes to `fromRoles` as `access`: the capability
- * that answers each of the plugin's permissions.
+ * The capability name for each of the plugin's permissions, for an app that
+ * grants access by role.
  */
 export const PAYMENT_PERMISSIONS = {
   managePaymentInstructions: 'payment.managePaymentInstructions',

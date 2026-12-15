@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { stripeWebhooksOf } from '@pravahaone/payload-payment/stripe'
+import { getStripeWebhooks } from '@pravahaone/payload-payment/stripe'
 
 import config from '../../dev/payload.config'
 
@@ -61,17 +61,33 @@ describe('the store', () => {
     ]) {
       expect(collections()[slug], slug).toBeDefined()
     }
-    // One address book, the profile's: the plugin's own is off, and an
-    // order and its transaction keep the address they ship to.
+    // The plugin's address book is left out: saved addresses are the
+    // profile's. An order and its transaction keep the address they ship
+    // to, in the fields plugin's parts.
     expect(collections().addresses).toBeUndefined()
-    for (const slug of ['orders', 'transactions']) {
+    for (const [slug, name] of [
+      ['orders', 'shippingAddress'],
+      ['transactions', 'billingAddress'],
+    ] as const) {
+      const group = collections()[slug]!.config.flattenedFields.find(
+        (field) => field.name === name,
+      )
       expect(
-        collections()[slug]!.config.fields.some(
-          (field) =>
-            fieldAffectsData(field) && field.name === 'shippingAddress',
-        ),
+        group && 'flattenedFields' in group
+          ? group.flattenedFields.map((part) => part.name)
+          : null,
         slug,
-      ).toBe(true)
+      ).toEqual([
+        'recipient',
+        'organization',
+        'streetAddress',
+        'extendedAddress',
+        'dependentLocality',
+        'locality',
+        'region',
+        'postalCode',
+        'country',
+      ])
     }
     expect(payload.collections.products!.config.versions?.drafts).toBeTruthy()
     for (const slug of ['orders', 'transactions', 'carts']) {
@@ -93,7 +109,7 @@ describe('the store', () => {
 
   it('registers with the platform webhook route', () => {
     expect(
-      stripeWebhooksOf(payload.config).some(
+      getStripeWebhooks(payload.config).some(
         (registration) => registration.owner === 'store',
       ),
     ).toBe(true)
@@ -257,8 +273,9 @@ describe('the store', () => {
   })
 
   it('reads the catalog for the facet chosen, a category with all beneath it', async () => {
-    const { storeServer } = await import('../../src/server/catalog')
-    const { getCatalog } = storeServer(async () => payload)
+    const { createStoreServer } =
+      await import('../../src/server/create-store-server')
+    const { getCatalog } = createStoreServer(async () => payload)
     const create = (collection: string, data: Record<string, unknown>) =>
       payload.create({
         collection: collection as 'products',
@@ -317,8 +334,9 @@ describe('the store', () => {
   })
 
   it('reads every variant of a card, so its from-price sees the cheapest', async () => {
-    const { storeServer } = await import('../../src/server/catalog')
-    const { getCatalog } = storeServer(async () => payload)
+    const { createStoreServer } =
+      await import('../../src/server/create-store-server')
+    const { getCatalog } = createStoreServer(async () => payload)
     const mark = `many-${stamp}`
     const product = await payload.create({
       collection: 'products',
@@ -364,9 +382,9 @@ describe('the store', () => {
   })
 
   it('pages the catalog past one page, searches its titles, and lets no product go missing', async () => {
-    const { CATALOG_PAGE_SIZE, storeServer } =
-      await import('../../src/server/catalog')
-    const { getCatalog } = storeServer(async () => payload)
+    const { CATALOG_PAGE_SIZE, createStoreServer } =
+      await import('../../src/server/create-store-server')
+    const { getCatalog } = createStoreServer(async () => payload)
     const shelf = await payload.create({
       collection: 'categories',
       data: { slug: `shelf-${stamp}`, title: `Shelf ${stamp}` } as never,
@@ -435,8 +453,9 @@ describe('the store', () => {
   })
 
   it('shows every variant of a product, past the join’s first ten', async () => {
-    const { storeServer } = await import('../../src/server/catalog')
-    const { getProductBySlug } = storeServer(async () => payload)
+    const { createStoreServer } =
+      await import('../../src/server/create-store-server')
+    const { getProductBySlug } = createStoreServer(async () => payload)
     const size = await payload.create({
       collection: 'variantTypes',
       data: { label: 'Size', name: `fit-${stamp}` } as never,
@@ -824,8 +843,8 @@ describe('a checkout nobody finished', () => {
 
 describe('a product on a cached page', () => {
   it('purges the address it leaves when a draft moves its slug and is published', async () => {
-    const { storeOptions } = await import('../../src/options')
-    const options = storeOptions(payload) as {
+    const { getStoreOptions } = await import('../../src/options')
+    const options = getStoreOptions(payload) as {
       revalidate?: { path: (path: string) => void; tag: (tag: string) => void }
     }
     const before = options.revalidate

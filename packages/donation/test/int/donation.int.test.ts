@@ -14,16 +14,16 @@ import {
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { mainLocationOf } from '@pravahaone/payload-location'
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
-import { paymentOptions } from '@pravahaone/payload-payment'
+import { getMainLocation } from '@pravahaone/payload-location'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
+import { getPaymentOptions } from '@pravahaone/payload-payment'
 import {
   REFUND_STRIPE_WEBHOOKS,
   STRIPE_WEBHOOK_PATH,
-  stripeWebhooksOf,
+  getStripeWebhooks,
 } from '@pravahaone/payload-payment/stripe'
-import { idOf } from '@pravahaone/shared'
-import { dayInZone } from '@pravahaone/shared/zones'
+import { getId } from '@pravahaone/shared'
+import { getDayInZone } from '@pravahaone/shared/zones'
 
 import config from '../../dev/payload.config'
 import { sendDonationReceiptEmail } from '../../src/email/receipt'
@@ -31,10 +31,10 @@ import { createCheckoutEndpoint } from '../../src/endpoints/create-checkout'
 import { donationLetterEndpoints } from '../../src/endpoints/letter'
 import { sendReceiptEndpoint } from '../../src/endpoints/send-receipt'
 import { donationVerifyEndpoint } from '../../src/endpoints/verify'
-import { giftYearOf } from '../../src/lib/gift-zone'
-import { coveredFeeOf } from '../../src/lib/processing-fee'
-import { donationOptions } from '../../src/options'
-import { readSignature } from '../../src/server/issuer'
+import { getDonationYear } from '../../src/lib/donation-zone'
+import { getCoveredFee } from '../../src/lib/processing-fee'
+import { getDonationOptions } from '../../src/options'
+import { getSignatureImage } from '../../src/server/issuer'
 import { waysToDonate } from '../../src/server/ways-to-donate'
 
 /**
@@ -77,7 +77,7 @@ const stripeThatPaidWith = (type: string) => ({
 })
 
 /** An endpoint's answer, a thrown refusal answered as Payload's REST layer does. */
-const answerOf = async (
+const getAnswer = async (
   endpoint: Endpoint,
   req: PayloadRequest,
 ): Promise<Response> => {
@@ -95,7 +95,7 @@ const answerOf = async (
 beforeAll(async () => {
   payload = await getPayload({ config })
   // A donation is for a location; the first one is the main one.
-  if (!(await mainLocationOf(payload))) {
+  if (!(await getMainLocation(payload))) {
     await payload.create({
       collection: 'locations',
       data: { name: `Main ${stamp}`, slug: `main-${stamp}` } as never,
@@ -178,15 +178,15 @@ describe('donation()', () => {
       overrideAccess: true,
     })
     const donor = await account('signature-donor')
-    const gift = await donationFor(donor, undefined, {
+    const donation = await donationFor(donor, undefined, {
       receiptingEntity: entity.id,
     })
 
-    expect(await readSignature(payload, entity as never)).toEqual(png)
+    expect(await getSignatureImage(payload, entity as never)).toEqual(png)
     const deep = (await payload.findByID({
       collection: 'donations',
       depth: 2,
-      id: gift.id,
+      id: donation.id,
       overrideAccess: true,
     })) as unknown as { receiptingEntity: Record<string, unknown> }
     expect(deep.receiptingEntity).toMatchObject({
@@ -196,7 +196,7 @@ describe('donation()', () => {
   })
 
   it('registers its Stripe events on the platform route', () => {
-    const registered = stripeWebhooksOf(payload).find(
+    const registered = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )
     expect(Object.keys(registered?.handlers ?? {})).toEqual(
@@ -290,7 +290,7 @@ describe('the ledger', () => {
       depth: 0,
       overrideAccess: true,
     })
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     const session = (paymentIntent: string) => ({
@@ -384,7 +384,7 @@ describe('the ledger', () => {
     expect(await recordedAs(`pi_unread_${stamp}`)).toBeNull()
   })
 
-  it('records the gift beside a booking’s price as a donation, and the price not at all', async () => {
+  it('records the donation beside a booking’s price, and the price not at all', async () => {
     const guest = await payload.create({
       collection: 'users',
       data: {
@@ -399,11 +399,11 @@ describe('the ledger', () => {
       depth: 0,
       overrideAccess: true,
     })
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     // What the reservation module's checkout sends when the guest added a
-    // $15.00 gift to a $10.00 registration.
+    // $15.00 donation to a $10.00 registration.
     await handlers['checkout.session.completed']!({
       event: {
         data: {
@@ -414,12 +414,12 @@ describe('the ledger', () => {
             metadata: {
               bookingCollection: 'registrations',
               bookingId: '1',
-              giftAmount: '1500',
-              giftFor: 'Spring fair',
+              donationAmount: '1500',
+              givenWith: 'Spring fair',
               paymentType: 'event',
             },
             mode: 'payment',
-            payment_intent: `pi_booking_gift_${stamp}`,
+            payment_intent: `pi_booking_donation_${stamp}`,
             payment_status: 'paid',
           },
         },
@@ -427,29 +427,29 @@ describe('the ledger', () => {
       req: await createPayloadRequest({ payload }),
       stripe: stripeThatPaidWith('card') as never,
     })
-    // The gift's receipt is marked sent once the mail queue's run sends it.
+    // The donation's receipt is marked sent once the mail queue's run sends it.
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
-    const [gift] = (
+    const [donation] = (
       await payload.find({
         collection: 'donations',
         depth: 0,
         overrideAccess: true,
         where: {
-          externalReference: { equals: `pi_booking_gift_${stamp}` },
+          externalReference: { equals: `pi_booking_donation_${stamp}` },
         },
       })
     ).docs
-    expect(gift).toMatchObject({
+    expect(donation).toMatchObject({
       amount: 1500,
       givenWith: 'Spring fair',
       receiptSent: true,
     })
-    expect(gift?.coveredFee ?? null).toBeNull()
+    expect(donation?.coveredFee ?? null).toBeNull()
   })
 
-  it('says on a gift’s receipt what the stay it came with is estimated to be worth', async () => {
-    const sinkDir = mkdtempSync(join(tmpdir(), 'donation-stay-gift-'))
-    const mail = messagingOptions(payload).mail
+  it('says on a donation’s receipt what the stay it came with is estimated to be worth', async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'donation-stay-donation-'))
+    const mail = getMessagingOptions(payload).mail
     const previousSink = mail.sink
     mail.sink = sinkDir
     try {
@@ -467,10 +467,10 @@ describe('the ledger', () => {
         depth: 0,
         overrideAccess: true,
       })
-      const handlers = stripeWebhooksOf(payload).find(
+      const handlers = getStripeWebhooks(payload).find(
         (entry) => entry.owner === 'donation',
       )!.handlers
-      // A two-night stay at $50 a night with a $30.00 gift; a night valued
+      // A two-night stay at $50 a night with a $30.00 donation; a night valued
       // at $40.00 by its stay type.
       await handlers['checkout.session.completed']!({
         event: {
@@ -482,13 +482,13 @@ describe('the ledger', () => {
               metadata: {
                 bookingCollection: 'reservations',
                 bookingId: '1',
-                giftAmount: '3000',
-                giftFor: 'Stay',
-                giftForValue: '8000',
+                donationAmount: '3000',
+                givenWith: 'Stay',
+                givenWithValue: '8000',
                 paymentType: 'stay',
               },
               mode: 'payment',
-              payment_intent: `pi_stay_gift_${stamp}`,
+              payment_intent: `pi_stay_donation_${stamp}`,
               payment_status: 'paid',
             },
           },
@@ -496,15 +496,15 @@ describe('the ledger', () => {
         req: await createPayloadRequest({ payload }),
         stripe: stripeThatPaidWith('card') as never,
       })
-      const [gift] = (
+      const [donation] = (
         await payload.find({
           collection: 'donations',
           depth: 0,
           overrideAccess: true,
-          where: { externalReference: { equals: `pi_stay_gift_${stamp}` } },
+          where: { externalReference: { equals: `pi_stay_donation_${stamp}` } },
         })
       ).docs
-      expect(gift).toMatchObject({
+      expect(donation).toMatchObject({
         amount: 3000,
         givenWith: 'Stay',
         givenWithValue: 8000,
@@ -527,7 +527,7 @@ describe('the ledger', () => {
     }
   })
 
-  it('leaves a paid booking’s session alone: it is the booking’s, not a gift', async () => {
+  it('leaves a paid booking’s session alone: it is the booking’s, not a donation', async () => {
     const guest = await payload.create({
       collection: 'users',
       data: {
@@ -542,7 +542,7 @@ describe('the ledger', () => {
       depth: 0,
       overrideAccess: true,
     })
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     // What the reservation module's checkout sends: the same signed-in
@@ -577,7 +577,7 @@ describe('the ledger', () => {
     expect(recorded.totalDocs).toBe(0)
   })
 
-  it('keeps a canceled recurring gift canceled when an update arrives after it', async () => {
+  it('keeps a canceled recurring donation canceled when an update arrives after it', async () => {
     const donor = await payload.create({
       collection: 'users',
       data: {
@@ -598,7 +598,7 @@ describe('the ledger', () => {
       } as never,
       overrideAccess: true,
     })
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     for (const [type, status] of [
@@ -632,9 +632,9 @@ describe('the ledger', () => {
   })
 })
 
-describe('a monthly gift as Stripe holds it', () => {
+describe('a monthly donation as Stripe holds it', () => {
   const handlers = () =>
-    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+    getStripeWebhooks(payload).find((entry) => entry.owner === 'donation')!
       .handlers
   /** Stripe, holding the subscription as `now`. */
   const holding = (now: Record<string, unknown>) =>
@@ -783,9 +783,9 @@ describe('a monthly gift as Stripe holds it', () => {
   })
 })
 
-describe('a monthly gift Stripe no longer knows', () => {
+describe('a monthly donation Stripe no longer knows', () => {
   const handlers = () =>
-    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+    getStripeWebhooks(payload).find((entry) => entry.owner === 'donation')!
       .handlers
   /** Stripe, answering that the subscription does not exist. */
   const forgetting = () =>
@@ -902,7 +902,7 @@ describe('a refund through Stripe', () => {
         invoicePayments: { list: async () => ({ data: [] }) },
       } as never,
     })
-  const statusOf = async (id: number | string) =>
+  const getStatus = async (id: number | string) =>
     (
       await payload.findByID({
         collection: 'donations',
@@ -912,8 +912,8 @@ describe('a refund through Stripe', () => {
       })
     ).status
 
-  it('records a gift refunded before its checkout was recorded as refunded, and sends no receipt', async () => {
-    messagingOptions(payload).mail.sink = sinkDir
+  it('records a donation refunded before its checkout was recorded as refunded, and sends no receipt', async () => {
+    getMessagingOptions(payload).mail.sink = sinkDir
     const address = `late-refund-${stamp}@example.test`
     const paymentIntent = `pi_late_${stamp}`
     const now = {
@@ -934,13 +934,13 @@ describe('a refund through Stripe', () => {
         retrieve: async () => ({ id: paymentIntent, latest_charge: now }),
       },
     }
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () => stripe as never
     try {
-      // The refund's own event comes first and finds no gift.
+      // The refund's own event comes first and finds no donation.
       await deliver('charge.refunded', refunded(paymentIntent), now)
-      await stripeWebhooksOf(payload).find(
+      await getStripeWebhooks(payload).find(
         (entry) => entry.owner === 'donation',
       )!.handlers['checkout.session.completed']!({
         event: {
@@ -977,16 +977,16 @@ describe('a refund through Stripe', () => {
     expect(mails().filter((mail) => mail.to === address)).toEqual([])
   })
 
-  it('marks a gift refunded in full and tells its donor the receipt no longer stands, and takes it back when the refund fails', async () => {
-    messagingOptions(payload).mail.sink = sinkDir
+  it('marks a donation refunded in full and tells its donor the receipt no longer stands, and takes it back when the refund fails', async () => {
+    getMessagingOptions(payload).mail.sink = sinkDir
     const donor = await account('refunded-donor')
-    const gift = await donationFor(donor, undefined, {
+    const donation = await donationFor(donor, undefined, {
       processorReference: `pi_refund_${stamp}`,
       method: 'card',
       receiptSent: true,
     })
     await deliver('charge.refunded', refunded(`pi_refund_${stamp}`))
-    expect(await statusOf(gift.id)).toBe('refunded')
+    expect(await getStatus(donation.id)).toBe('refunded')
     // Queued with the refund's write, and sent by the mail queue's run.
     expect(mails().filter((mail) => mail.to === donor.email)).toEqual([])
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
@@ -1020,14 +1020,14 @@ describe('a refund through Stripe', () => {
       },
       back,
     )
-    expect(await statusOf(gift.id)).toBe('completed')
+    expect(await getStatus(donation.id)).toBe('completed')
     // The refund's own event, delivered again, finds it failed at Stripe.
     await deliver('charge.refunded', refunded(`pi_refund_${stamp}`), back)
     expect(
       await payload.findByID({
         collection: 'donations',
         depth: 0,
-        id: gift.id,
+        id: donation.id,
         overrideAccess: true,
       }),
     ).toMatchObject({ refundedAmount: 0, status: 'completed' })
@@ -1041,10 +1041,10 @@ describe('a refund through Stripe', () => {
     expect(docs[0]?.memo).toMatch(/no longer counts as gone back on/)
   })
 
-  it('marks a gift once and tells its donor once when two deliveries of the refund arrive together', async () => {
-    messagingOptions(payload).mail.sink = sinkDir
+  it('marks a donation once and tells its donor once when two deliveries of the refund arrive together', async () => {
+    getMessagingOptions(payload).mail.sink = sinkDir
     const donor = await account('twice-refunded-donor')
-    const gift = await donationFor(donor, undefined, {
+    const donation = await donationFor(donor, undefined, {
       processorReference: `pi_twice_${stamp}`,
       method: 'card',
       receiptSent: true,
@@ -1054,19 +1054,19 @@ describe('a refund through Stripe', () => {
         deliver('charge.refunded', refunded(`pi_twice_${stamp}`)),
       ),
     )
-    expect(await statusOf(gift.id)).toBe('refunded')
+    expect(await getStatus(donation.id)).toBe('refunded')
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
     expect(mails().filter((mail) => mail.to === donor.email)).toHaveLength(1)
   })
 
   it('tells the staff of a dispute once when two deliveries arrive together, and once when it is won, and never its donor', async () => {
-    messagingOptions(payload).mail.sink = sinkDir
+    getMessagingOptions(payload).mail.sink = sinkDir
     const staff = `disputes-staff-${stamp}@example.test`
-    const options = donationOptions(payload)
+    const options = getDonationOptions(payload)
     const keptNotify = options.notify
     options.notify = { failedPayments: () => [staff] }
     const donor = await account('disputed-donor')
-    const gift = await donationFor(donor, undefined, {
+    const donation = await donationFor(donor, undefined, {
       processorReference: `pi_dispute_${stamp}`,
       method: 'card',
       receiptSent: true,
@@ -1104,19 +1104,19 @@ describe('a refund through Stripe', () => {
         dispute('created', 'needs_response'),
       ])
       await dispute('funds_withdrawn', 'needs_response')
-      expect(await statusOf(gift.id)).toBe('disputed')
+      expect(await getStatus(donation.id)).toBe('disputed')
       expect(await told()).toEqual([
-        expect.stringMatching(/^A gift is disputed/),
+        expect.stringMatching(/^A donation is disputed/),
       ])
 
       await dispute('closed', 'won')
       await dispute('funds_reinstated', 'won')
       // Its opening, handled after the win, finds it won at Stripe.
       await dispute('funds_withdrawn', 'needs_response', 'won')
-      expect(await statusOf(gift.id)).toBe('completed')
+      expect(await getStatus(donation.id)).toBe('completed')
       expect(await told()).toEqual([
-        expect.stringMatching(/^A gift is disputed/),
-        expect.stringMatching(/^A gift's dispute was won/),
+        expect.stringMatching(/^A donation is disputed/),
+        expect.stringMatching(/^A donation's dispute was won/),
       ])
       expect(mails().filter((mail) => mail.to === donor.email)).toEqual([])
     } finally {
@@ -1124,9 +1124,9 @@ describe('a refund through Stripe', () => {
     }
   })
 
-  it('records a part of a gift refunded beside what was charged, and raises it saying so', async () => {
+  it('records a part of a donation refunded beside what was charged, and raises it saying so', async () => {
     const donor = await account('part-refunded-donor')
-    const gift = await donationFor(donor, undefined, {
+    const donation = await donationFor(donor, undefined, {
       processorReference: `pi_part_${stamp}`,
       method: 'card',
     })
@@ -1138,7 +1138,7 @@ describe('a refund through Stripe', () => {
       await payload.findByID({
         collection: 'donations',
         depth: 0,
-        id: gift.id,
+        id: donation.id,
         overrideAccess: true,
       }),
     ).toMatchObject({ amount: 2500, refundedAmount: 1000, status: 'completed' })
@@ -1153,7 +1153,7 @@ describe('a refund through Stripe', () => {
         amount: 1000,
         kind: 'refund',
         memo: expect.stringMatching(/recorded on: Donation of/),
-        reverses: [{ collection: 'donations', doc: String(gift.id) }],
+        reverses: [{ collection: 'donations', doc: String(donation.id) }],
       },
     ])
   })
@@ -1163,14 +1163,14 @@ describe('a refund through Stripe', () => {
     const recorder = await account('stale-refund-recorder', [
       'donation:recorder',
     ])
-    const gift = await donationFor(donor, undefined, {
+    const donation = await donationFor(donor, undefined, {
       processorReference: `pi_stale_${stamp}`,
       method: 'card',
     })
     const form = await payload.findByID({
       collection: 'donations',
       depth: 0,
-      id: gift.id,
+      id: donation.id,
       overrideAccess: false,
       user: recorder as never,
     })
@@ -1179,7 +1179,7 @@ describe('a refund through Stripe', () => {
       payload.update({
         collection: 'donations',
         data: form as never,
-        id: gift.id,
+        id: donation.id,
         overrideAccess: false,
         user: recorder as never,
       }),
@@ -1192,7 +1192,7 @@ describe('a refund through Stripe', () => {
       await payload.findByID({
         collection: 'donations',
         depth: 0,
-        id: gift.id,
+        id: donation.id,
         overrideAccess: true,
       }),
     ).toMatchObject({ refundedAmount: 2500, status: 'refunded' })
@@ -1396,7 +1396,7 @@ describe('who reaches the ledger', () => {
     })
     Object.assign(req, { searchParams: new URLSearchParams(query) })
     req.routeParams = routeParams
-    return (await answerOf(endpoint, req)).status
+    return (await getAnswer(endpoint, req)).status
   }
 
   it('hands a donation’s verification code to its donor and to whoever reads every donation, and to nobody else', async () => {
@@ -1453,7 +1453,7 @@ describe('a donation is for a location, and its letters are its legal entity’s
       payload,
     })
     Object.assign(req, { searchParams: new URLSearchParams(query) })
-    const response = await answerOf(endpoint, req)
+    const response = await getAnswer(endpoint, req)
     return {
       body: (await response.json()) as Record<string, unknown>,
       status: response.status,
@@ -1479,7 +1479,7 @@ describe('a donation is for a location, and its letters are its legal entity’s
       } as never,
       overrideAccess: true,
     })
-    const main = (await mainLocationOf(payload))!
+    const main = (await getMainLocation(payload))!
     await payload.update({
       collection: 'locations',
       id: main.id,
@@ -1505,7 +1505,7 @@ describe('a donation is for a location, and its letters are its legal entity’s
 
   it('gives a donation with no location the main one, and keeps the one it names', async () => {
     const donor = await account('placed-donor')
-    const main = (await mainLocationOf(payload))!
+    const main = (await getMainLocation(payload))!
     const unplaced = await donationFor(donor)
     expect(String(unplaced.location)).toBe(String(main.id))
     const placed = await donationFor(donor, undefined, {
@@ -1537,7 +1537,7 @@ describe('a donation is for a location, and its letters are its legal entity’s
       depth: 0,
       overrideAccess: true,
     })
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     await handlers['checkout.session.completed']!({
@@ -1575,10 +1575,10 @@ describe('a donation is for a location, and its letters are its legal entity’s
     const { body, status } = await ask(endpoint('/identities'), donor)
     expect(status).toBe(200)
     const locations = body.locations as { entity: string; id: string }[]
-    const entityOf = (id: Id) =>
+    const getEntity = (id: Id) =>
       locations.find((each) => each.id === String(id))?.entity
-    expect(entityOf(eastside.id)).toBe(String(trust.id))
-    expect(entityOf(sideHall.id)).toBe(String(foundation.id))
+    expect(getEntity(eastside.id)).toBe(String(trust.id))
+    expect(getEntity(sideHall.id)).toBe(String(foundation.id))
     expect(body.fallbackEntity).toBe(String(trust.id))
     expect(
       (body.entities as { taxId: string }[]).map((each) => each.taxId),
@@ -1821,16 +1821,16 @@ describe('the donate page, generated for a visitor', () => {
         taxId: '36-0000077',
         legalName: `Example Organization ${stamp}`,
         mailingAddress: {
-          city: 'Eastfield',
+          locality: 'Eastfield',
           postalCode: '43004',
-          state: 'OH',
+          region: 'OH',
           streetAddress: '1 Main Street',
         },
         taxStatus: 'us-501c3',
       } as never,
       overrideAccess: true,
     })
-    const main = (await mainLocationOf(payload))!
+    const main = (await getMainLocation(payload))!
     await payload.update({
       collection: 'locations',
       id: main.id,
@@ -1848,7 +1848,7 @@ describe('the donate page, generated for a visitor', () => {
     })
     // The outlet's own PayPal button, named by its slug as a config names
     // a location.
-    const options = donationOptions(payload) as { paypalByLocation: unknown }
+    const options = getDonationOptions(payload) as { paypalByLocation: unknown }
     const kept = options.paypalByLocation
     options.paypalByLocation = [
       { link: 'https://paypal.example/outlet', location: outlet.slug },
@@ -1857,7 +1857,7 @@ describe('the donate page, generated for a visitor', () => {
     const forMain = await waysToDonate(payload, 'en')
     expect(forMain.introduction).toBe('Thank you for keeping the lamp lit.')
     expect(forMain.statement).toBe(
-      `Example Organization ${stamp} is a 501(c)(3) tax-exempt organization (EIN 36-0000077). Contributions are tax-deductible to the extent allowed by law.`,
+      `Example Organization ${stamp} is a 501(c)(3) tax-exempt organization (EIN 36-0000077). Donations are tax-deductible to the extent allowed by law.`,
     )
     expect(forMain.ways.map((way) => way.kind)).toEqual([
       'check',
@@ -1918,7 +1918,7 @@ describe('the donate page, generated for a visitor', () => {
   })
 
   it('logs a PayPal link for a location no location has, once, and skips it', async () => {
-    const options = donationOptions(payload) as { paypalByLocation: unknown }
+    const options = getDonationOptions(payload) as { paypalByLocation: unknown }
     const kept = options.paypalByLocation
     const warn = vi.spyOn(payload.logger, 'warn')
     options.paypalByLocation = [
@@ -1941,7 +1941,7 @@ describe('the donate page, generated for a visitor', () => {
   })
 
   it('words a donor-advised fund with the legal entity’s name and tax ID, a sponsor’s name where given', async () => {
-    const options = donationOptions(payload) as { waysToDonate: unknown }
+    const options = getDonationOptions(payload) as { waysToDonate: unknown }
     const kept = options.waysToDonate
     const untaxed = await payload.create({
       collection: 'legal-entities',
@@ -1968,11 +1968,11 @@ describe('the donate page, generated for a visitor', () => {
       },
     ]
     try {
-      const main = (await mainLocationOf(payload))!
+      const main = (await getMainLocation(payload))!
       const entity = (await payload.findByID({
         collection: 'legal-entities',
         depth: 0,
-        id: idOf(main.legalEntity)!,
+        id: getId(main.legalEntity)!,
         overrideAccess: true,
       })) as { legalName: string; taxId: string }
       const funds = (await waysToDonate(payload, 'en')).ways.filter(
@@ -2011,8 +2011,8 @@ describe('the donate page, generated for a visitor', () => {
   })
 
   it('offers no way to pay outside the processor and no other way to donate where the site lists none', async () => {
-    const payment = paymentOptions(payload) as { waysToPay: unknown }
-    const donation = donationOptions(payload) as {
+    const payment = getPaymentOptions(payload) as { waysToPay: unknown }
+    const donation = getDonationOptions(payload) as {
       waysToDonate: unknown
       waysToDonateIntroduction: unknown
     }
@@ -2039,7 +2039,7 @@ describe('the donate page, generated for a visitor', () => {
 
   it('words a receipt’s tax line in the language its body is written in', async () => {
     const sinkDir = mkdtempSync(join(tmpdir(), 'donation-receipt-language-'))
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previousSink = mail.sink
     mail.sink = sinkDir
     try {
@@ -2085,7 +2085,7 @@ describe('the donate page, generated for a visitor', () => {
 
   it('reads a legal entity’s own tax statement in the receipt’s language', async () => {
     const sinkDir = mkdtempSync(join(tmpdir(), 'donation-receipt-statement-'))
-    const mail = messagingOptions(payload).mail
+    const mail = getMessagingOptions(payload).mail
     const previousSink = mail.sink
     mail.sink = sinkDir
     try {
@@ -2093,7 +2093,7 @@ describe('the donate page, generated for a visitor', () => {
         collection: 'legal-entities',
         data: {
           legalName: `Example Foundation ${stamp} statement`,
-          taxStatement: 'Gifts are deductible where the law allows.',
+          taxStatement: 'Donations are deductible where the law allows.',
         } as never,
         locale: 'en',
         overrideAccess: true,
@@ -2131,7 +2131,7 @@ describe('the donate page, generated for a visitor', () => {
         .filter((sent) => sent.to === address)
       // No Spanish receipt is shipped, so the whole of it is English.
       expect(receipt?.text).toContain(
-        'Gifts are deductible where the law allows.',
+        'Donations are deductible where the law allows.',
       )
       expect(receipt?.text).not.toContain('Las donaciones son deducibles')
     } finally {
@@ -2143,10 +2143,10 @@ describe('the donate page, generated for a visitor', () => {
 describe('a donor may cover the processor’s fee', () => {
   const rates = { fixed: 30, percent: 2.2, recurringPercent: 0.7 }
   /** The plugin's resolved option, as `processingFee` in the config sets it. */
-  type Fee = ReturnType<typeof donationOptions>['processingFee']
+  type Fee = ReturnType<typeof getDonationOptions>['processingFee']
   const kept: { fee?: Fee } = {}
   const feeOption = (fee: Fee) => {
-    const options = donationOptions(payload) as { processingFee: Fee }
+    const options = getDonationOptions(payload) as { processingFee: Fee }
     kept.fee ??= options.processingFee
     options.processingFee = fee
   }
@@ -2190,7 +2190,7 @@ describe('a donor may cover the processor’s fee', () => {
       },
       customers: { create: async () => ({ id: `cus_refused_${stamp}` }) },
     }
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () => fake as never
     const checkout = async (body: Record<string, unknown>) => {
@@ -2203,7 +2203,7 @@ describe('a donor may cover the processor’s fee', () => {
         checkout({ amount: 5000, coverFee: true, frequency: 'one-time' }),
       ).rejects.toMatchObject({ status: 400 })
       expect(opened).toEqual([])
-      // Unticked, the gift alone is taken.
+      // Unticked, the donation alone is taken.
       expect(
         (await checkout({ amount: 5000, frequency: 'one-time' })).status,
       ).toBe(200)
@@ -2213,7 +2213,7 @@ describe('a donor may cover the processor’s fee', () => {
     }
   })
 
-  it('charges the gift and the fee worked out on the server, and records both as the donation', async () => {
+  it('charges the donation and the fee worked out on the server, and records both as the donation', async () => {
     feeOption(rates)
     const donor = await account('fee-donor')
     const user = await payload.findByID({
@@ -2249,7 +2249,7 @@ describe('a donor may cover the processor’s fee', () => {
       },
       customers: { create: async () => ({ id: `cus_fee_${stamp}` }) },
     }
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () => fake as never
     const checkout = async (body: Record<string, unknown>) => {
@@ -2281,10 +2281,10 @@ describe('a donor may cover the processor’s fee', () => {
       expect(oneTime.submit_type).toBe('donate')
       expect(oneTime.payment_intent_data!.metadata.coveredFee).toBe('144')
 
-      // A monthly gift pays the billing percentage too.
+      // A monthly donation pays the billing percentage too.
       await checkout({ amount: 5000, coverFee: true, frequency: 'monthly' })
       const monthly = asked.at(-1)!
-      const monthlyFee = coveredFeeOf(5000, rates, 'monthly')
+      const monthlyFee = getCoveredFee(5000, rates, 'monthly')
       expect(monthlyFee).toBeGreaterThan(144)
       expect(monthly.line_items[1]!.price_data).toMatchObject({
         recurring: { interval: 'month' },
@@ -2316,7 +2316,7 @@ describe('a donor may cover the processor’s fee', () => {
         'Donación mensual',
       )
 
-      // Unticked, the gift alone.
+      // Unticked, the donation alone.
       await checkout({ amount: 5000, frequency: 'one-time' })
       expect(asked.at(-1)!.line_items).toHaveLength(1)
       expect(asked.at(-1)!.metadata.coveredFee).toBeUndefined()
@@ -2341,7 +2341,7 @@ describe('a donor may cover the processor’s fee', () => {
       adapter.client = client
     }
 
-    const handlers = stripeWebhooksOf(payload).find(
+    const handlers = getStripeWebhooks(payload).find(
       (entry) => entry.owner === 'donation',
     )!.handlers
     const recorded = async (reference: string) =>
@@ -2354,7 +2354,7 @@ describe('a donor may cover the processor’s fee', () => {
         })
       ).docs[0]
 
-    // One gift: the amount is the whole charge, the fee kept beside it.
+    // One donation: the amount is the whole charge, the fee kept beside it.
     await handlers['checkout.session.completed']!({
       event: {
         data: {
@@ -2378,7 +2378,7 @@ describe('a donor may cover the processor’s fee', () => {
     })
 
     // A charge in a code that is not a currency is neither recorded nor
-    // receipted: not a gift, not a monthly one, not an invoice of one.
+    // receipted: not a donation, not a monthly one, not an invoice of one.
     // The payments inbox cannot hold the code either, so it is logged.
     await handlers['checkout.session.completed']!({
       event: {
@@ -2465,9 +2465,9 @@ describe('a donor may cover the processor’s fee', () => {
       }),
     ).resolves.toBeUndefined()
 
-    // A monthly gift: every charge of the amount chosen carries the fee,
+    // A monthly donation: every charge of the amount chosen carries the fee,
     // and a charge of any other amount none.
-    const total = 5000 + monthlyFeeOf()
+    const total = 5000 + getMonthlyFee()
     await handlers['checkout.session.completed']!({
       event: {
         data: {
@@ -2477,7 +2477,7 @@ describe('a donor may cover the processor’s fee', () => {
             currency: 'usd',
             customer: `cus_fee_${stamp}`,
             metadata: {
-              coveredFee: String(monthlyFeeOf()),
+              coveredFee: String(getMonthlyFee()),
               paymentType: 'donation',
             },
             mode: 'subscription',
@@ -2509,7 +2509,7 @@ describe('a donor may cover the processor’s fee', () => {
     })
     expect(await recorded(`in_fee_${stamp}`)).toMatchObject({
       amount: total,
-      coveredFee: monthlyFeeOf(),
+      coveredFee: getMonthlyFee(),
       method: 'bank-transfer',
       processorMethod: 'us_bank_account',
     })
@@ -2534,7 +2534,7 @@ describe('a donor may cover the processor’s fee', () => {
     expect(await recorded(`in_unknown_${stamp}`)).toBeUndefined()
   })
 
-  const monthlyFeeOf = () => coveredFeeOf(5000, rates, 'monthly')
+  const getMonthlyFee = () => getCoveredFee(5000, rates, 'monthly')
 })
 
 describe('a guest donates with no account', () => {
@@ -2551,7 +2551,7 @@ describe('a guest donates with no account', () => {
       )
       .filter((mail) => mail.to === to)
   const handlers = () =>
-    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+    getStripeWebhooks(payload).find((entry) => entry.owner === 'donation')!
       .handlers
   const recorded = async (reference: string) =>
     (
@@ -2565,7 +2565,7 @@ describe('a guest donates with no account', () => {
 
   it('opens a checkout for a visitor as Stripe’s guest, in the page’s language', async () => {
     const asked: Record<string, unknown>[] = []
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () =>
       ({
@@ -2600,13 +2600,13 @@ describe('a guest donates with no account', () => {
 
   it('opens a visitor’s checkout only past the app’s captcha, and never asks a donor', async () => {
     const checked: [null | string, string][] = []
-    const options = donationOptions(payload)
+    const options = getDonationOptions(payload)
     options.captcha.verify = async (token, action) => {
       checked.push([token, action])
       return { ok: token === 'good', reason: 'test' }
     }
     let opened = 0
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () =>
       ({
@@ -2660,8 +2660,8 @@ describe('a guest donates with no account', () => {
     ])
   })
 
-  it('records a guest’s gift under the address Stripe took, and receipts it there', async () => {
-    messagingOptions(payload).mail.sink = sinkDir
+  it('records a guest’s donation under the address Stripe took, and receipts it there', async () => {
+    getMessagingOptions(payload).mail.sink = sinkDir
     const address = `guest-${stamp}@example.test`
     await handlers()['checkout.session.completed']!({
       event: {
@@ -2680,14 +2680,14 @@ describe('a guest donates with no account', () => {
       req: await createPayloadRequest({ payload }),
       stripe: stripeThatPaidWith('card') as never,
     })
-    const gift = await recorded(`pi_guest_${stamp}`)
-    expect(gift).toMatchObject({
+    const donation = await recorded(`pi_guest_${stamp}`)
+    expect(donation).toMatchObject({
       email: address,
       name: 'Gail Guest',
       preferredLocale: 'es',
       receiptSent: false,
     })
-    expect(gift?.donor ?? null).toBeNull()
+    expect(donation?.donor ?? null).toBeNull()
     // Queued with the row, and sent by the mail queue's run, which marks it.
     expect(mailsTo(address)).toEqual([])
     await payload.jobs.run({ allQueues: true, overrideAccess: true })
@@ -2701,8 +2701,8 @@ describe('a guest donates with no account', () => {
     expect(receipt?.text).not.toMatch(/your account/)
   })
 
-  it('records and receipts a gift in rupees', async () => {
-    messagingOptions(payload).mail.sink = sinkDir
+  it('records and receipts a donation in rupees', async () => {
+    getMessagingOptions(payload).mail.sink = sinkDir
     const address = `rupee-guest-${stamp}@example.test`
     await handlers()['checkout.session.completed']!({
       event: {
@@ -2733,7 +2733,7 @@ describe('a guest donates with no account', () => {
     expect(mailsTo(address)).toHaveLength(1)
   })
 
-  it('keeps a monthly gift in yen, and records its charge in yen', async () => {
+  it('keeps a monthly donation in yen, and records its charge in yen', async () => {
     const address = `yen-guest-${stamp}@example.test`
     await handlers()['checkout.session.completed']!({
       event: {
@@ -2786,8 +2786,8 @@ describe('a guest donates with no account', () => {
     })
   })
 
-  it('records each charge of a guest’s monthly gift under the address it began with', async () => {
-    messagingOptions(payload).mail.sink = sinkDir
+  it('records each charge of a guest’s monthly donation under the address it began with', async () => {
+    getMessagingOptions(payload).mail.sink = sinkDir
     const address = `monthly-guest-${stamp}@example.test`
     await handlers()['checkout.session.completed']!({
       event: {
@@ -2846,14 +2846,14 @@ describe('a guest donates with no account', () => {
     })
   })
 
-  it('raises a gift whose address the ledger refuses, rather than failing it', async () => {
+  it('raises a donation whose address the ledger refuses, rather than failing it', async () => {
     await handlers()['checkout.session.completed']!({
       event: {
         data: {
           object: {
             amount_total: 1000,
             currency: 'usd',
-            customer_details: { email: `gift-${stamp}@example.xn--p1ai` },
+            customer_details: { email: `donation-${stamp}@example.xn--p1ai` },
             metadata: { paymentType: 'donation' },
             mode: 'payment',
             payment_intent: `pi_unaddressed_${stamp}`,
@@ -2873,8 +2873,8 @@ describe('a guest donates with no account', () => {
     expect(totalDocs).toBe(1)
   })
 
-  it('takes the address and name of the account a gift is corrected to', async () => {
-    messagingOptions(payload).mail.sink = sinkDir
+  it('takes the address and name of the account a donation is corrected to', async () => {
+    getMessagingOptions(payload).mail.sink = sinkDir
     const first = await account('first-linked')
     const second = await payload.create({
       collection: 'users',
@@ -2885,12 +2885,12 @@ describe('a guest donates with no account', () => {
       } as never,
       overrideAccess: true,
     })
-    const gift = await donationFor(first)
-    expect(gift).toMatchObject({ email: first.email })
+    const donation = await donationFor(first)
+    expect(donation).toMatchObject({ email: first.email })
     const corrected = await payload.update({
       collection: 'donations',
       data: { donor: second.id },
-      id: gift.id,
+      id: donation.id,
       depth: 0,
       overrideAccess: true,
     })
@@ -2902,7 +2902,7 @@ describe('a guest donates with no account', () => {
     const kept = await payload.update({
       collection: 'donations',
       data: { donor: first.id, email: `kept-${stamp}@example.test` },
-      id: gift.id,
+      id: donation.id,
       depth: 0,
       overrideAccess: true,
     })
@@ -2917,12 +2917,12 @@ describe('a guest donates with no account', () => {
       payload,
       user: recorder as never,
     })
-    req.routeParams = { id: String(gift.id) }
+    req.routeParams = { id: String(donation.id) }
     expect((await sendReceiptEndpoint.handler(req)).status).toBe(200)
     expect(mailsTo(first.email)).toHaveLength(1)
   })
 
-  it('records one gift when two deliveries of a guest’s session arrive together', async () => {
+  it('records one donation when two deliveries of a guest’s session arrive together', async () => {
     const address = `twice-guest-${stamp}@example.test`
     const event = {
       data: {
@@ -2955,9 +2955,9 @@ describe('a guest donates with no account', () => {
   })
 })
 
-describe('a gift’s day is the day where it was given', () => {
+describe('a donation’s day is the day where it was made', () => {
   const handlers = () =>
-    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+    getStripeWebhooks(payload).find((entry) => entry.owner === 'donation')!
       .handlers
   const recorded = async (reference: string) =>
     (
@@ -2967,35 +2967,35 @@ describe('a gift’s day is the day where it was given', () => {
         overrideAccess: true,
         where: { externalReference: { equals: reference } },
       })
-    ).docs[0] as undefined | { timeZone?: null | string }
+    ).docs[0] as undefined | { timezone?: null | string }
 
-  it('takes a gift taken in person or typed in on its location’s clock', async () => {
+  it('takes a donation taken in person or typed in on its location’s clock', async () => {
     const donor = await account('zone-typed')
     const hall = await payload.create({
       collection: 'locations',
       data: {
         name: `Zone hall ${stamp}`,
         slug: `zone-hall-${stamp}`,
-        timeZone: 'America/Chicago',
+        timezone: 'America/Chicago',
       } as never,
       overrideAccess: true,
     })
     const typed = await donationFor(donor, undefined, { location: hall.id })
-    expect(typed.timeZone).toBe('America/Chicago')
+    expect(typed.timezone).toBe('America/Chicago')
     // A zone given stands; one that names no zone is the location's.
     const given = await donationFor(donor, undefined, {
       location: hall.id,
-      timeZone: 'Asia/Tokyo',
+      timezone: 'Asia/Tokyo',
     })
-    expect(given.timeZone).toBe('Asia/Tokyo')
+    expect(given.timezone).toBe('Asia/Tokyo')
     const nonsense = await donationFor(donor, undefined, {
       location: hall.id,
-      timeZone: 'Mars/Olympus',
+      timezone: 'Mars/Olympus',
     })
-    expect(nonsense.timeZone).toBe('America/Chicago')
+    expect(nonsense.timezone).toBe('America/Chicago')
   })
 
-  it('keeps the day staff pick in the panel on that day where the gift was given, east of UTC+12 too', async () => {
+  it('keeps the day staff pick in the panel on that day where the donation was made, east of UTC+12 too', async () => {
     const staff = await account('zone-picked-staff', ['superuser'])
     const donor = await account('zone-picked')
     const east = await payload.create({
@@ -3003,7 +3003,7 @@ describe('a gift’s day is the day where it was given', () => {
       data: {
         name: `Zone east ${stamp}`,
         slug: `zone-east-${stamp}`,
-        timeZone: 'Pacific/Auckland',
+        timezone: 'Pacific/Auckland',
       } as never,
       overrideAccess: true,
     })
@@ -3021,15 +3021,15 @@ describe('a gift’s day is the day where it was given', () => {
         depth: 0,
         overrideAccess: false,
         user: staff,
-      })) as { donatedAt: string; id: number | string; timeZone: string }
-    const dayThere = (gift: { donatedAt: string }) =>
-      dayInZone(gift.donatedAt, 'Pacific/Auckland')
+      })) as { donatedAt: string; id: number | string; timezone: string }
+    const dayThere = (donation: { donatedAt: string }) =>
+      getDayInZone(donation.donatedAt, 'Pacific/Auckland')
 
     // The panel's day picker sends 31 December as 12:00 UTC, which is
     // already 1 January in Auckland.
     const picked = await typed('2026-12-31T12:00:00.000Z')
     expect(dayThere(picked)).toBe('2026-12-31')
-    expect(giftYearOf(picked)).toBe(2026)
+    expect(getDonationYear(picked)).toBe(2026)
     // A browser on a half-hour zone, such as India's, sends 11:30 UTC.
     expect(dayThere(await typed('2026-12-31T11:30:00.000Z'))).toBe('2026-12-31')
     // A time given with the day is kept as it is.
@@ -3045,7 +3045,7 @@ describe('a gift’s day is the day where it was given', () => {
       id: picked.id,
       overrideAccess: false,
       user: staff,
-    })) as { donatedAt: string; timeZone: string }
+    })) as { donatedAt: string; timezone: string }
     expect(dayThere(moved)).toBe('2026-12-30')
     // Saved again unchanged, it stays where it is.
     const kept = (await payload.update({
@@ -3059,7 +3059,7 @@ describe('a gift’s day is the day where it was given', () => {
     expect(kept.donatedAt).toBe(moved.donatedAt)
   })
 
-  it('keeps the zone the donor’s browser gave at checkout, for a gift and each charge of a monthly one', async () => {
+  it('keeps the zone the donor’s browser gave at checkout, for a donation and each charge of a monthly one', async () => {
     const donor = await account('zone-online')
     const { publicId } = await payload.findByID({
       collection: 'users',
@@ -3074,7 +3074,7 @@ describe('a gift’s day is the day where it was given', () => {
             amount_total: 2000,
             client_reference_id: publicId,
             currency: 'usd',
-            metadata: { paymentType: 'donation', timeZone: 'Asia/Tokyo' },
+            metadata: { paymentType: 'donation', timezone: 'Asia/Tokyo' },
             mode: 'payment',
             payment_intent: `pi_zone_${stamp}`,
             payment_status: 'paid',
@@ -3084,7 +3084,7 @@ describe('a gift’s day is the day where it was given', () => {
       req: await createPayloadRequest({ payload }),
       stripe: stripeThatPaidWith('card') as never,
     })
-    expect((await recorded(`pi_zone_${stamp}`))?.timeZone).toBe('Asia/Tokyo')
+    expect((await recorded(`pi_zone_${stamp}`))?.timezone).toBe('Asia/Tokyo')
 
     await handlers()['checkout.session.completed']!({
       event: {
@@ -3094,7 +3094,7 @@ describe('a gift’s day is the day where it was given', () => {
             client_reference_id: publicId,
             currency: 'usd',
             customer: `cus_zone_${stamp}`,
-            metadata: { paymentType: 'donation', timeZone: 'Europe/London' },
+            metadata: { paymentType: 'donation', timezone: 'Europe/London' },
             mode: 'subscription',
             subscription: `sub_zone_${stamp}`,
           },
@@ -3119,14 +3119,14 @@ describe('a gift’s day is the day where it was given', () => {
       req: await createPayloadRequest({ payload }),
       stripe: stripeThatPaidWith('card') as never,
     })
-    expect((await recorded(`in_zone_${stamp}`))?.timeZone).toBe('Europe/London')
+    expect((await recorded(`in_zone_${stamp}`))?.timezone).toBe('Europe/London')
   })
 })
 
-describe('a Stripe gift whose donor is in doubt', () => {
+describe('a Stripe donation whose donor is in doubt', () => {
   const stamp = `${Date.now()}d`
   const handlers = () =>
-    stripeWebhooksOf(payload).find((entry) => entry.owner === 'donation')!
+    getStripeWebhooks(payload).find((entry) => entry.owner === 'donation')!
       .handlers
   const giver = async (name: string, customer: string) => {
     const user = await payload.create({
@@ -3209,7 +3209,7 @@ describe('a Stripe gift whose donor is in doubt', () => {
     expect(String(donation?.donor)).toBe(String(first.id))
   })
 
-  it('raises a gift no account matches in the payments inbox, not nowhere', async () => {
+  it('raises a donation no account matches in the payments inbox, not nowhere', async () => {
     await send(`NOBODY${stamp}`, `pi_nobody_${stamp}`)
     expect(await donationsFor(`pi_nobody_${stamp}`)).toHaveLength(0)
     const raised = await payload.find({
@@ -3221,7 +3221,7 @@ describe('a Stripe gift whose donor is in doubt', () => {
     expect(raised.totalDocs).toBe(1)
   })
 
-  it('raises each later charge of a monthly gift no account matches, and waits for a checkout not yet recorded', async () => {
+  it('raises each later charge of a monthly donation no account matches, and waits for a checkout not yet recorded', async () => {
     const charge = async (id: string, subscription: string, reason: string) =>
       handlers()['invoice.paid']!({
         event: {
@@ -3294,6 +3294,14 @@ describe('a Stripe gift whose donor is in doubt', () => {
       `in_next_${stamp}:unrecorded`,
       `sub_nobody_${stamp}:no-donor`,
     ])
+    const memoOf = (key: string) =>
+      raised.docs.find((row) => row.sourceKey === key)?.memo
+    expect(memoOf(`sub_nobody_${stamp}:no-donor`)).toBe(
+      'A payment through Stripe for a donation came with no email the ledger takes, so it was not recorded and no receipt was sent. Record it by hand, or refund it in Stripe, and set this aside saying which. It is monthly: Stripe keeps charging until the subscription is cancelled there, and each charge is raised here.',
+    )
+    expect(memoOf(`in_next_${stamp}:unrecorded`)).toBe(
+      'A monthly charge through Stripe belongs to a donation whose first payment was raised here and never recorded, so this charge was not recorded and no receipt was sent. Record it by hand, or refund it in Stripe, and set this aside saying which; cancel the subscription in Stripe to stop the charges.',
+    )
   })
 })
 
@@ -3415,11 +3423,11 @@ describe('a donation moved to another account', () => {
     const was = await account('moved-from')
     const now = await account('moved-to')
     const recorder = await account('moved-recorder', ['donation:recorder'])
-    const gift = await donationFor(was)
+    const donation = await donationFor(was)
     await payload.update({
       collection: 'donations',
       data: { donor: now.id } as never,
-      id: gift.id,
+      id: donation.id,
       overrideAccess: false,
       user: recorder as never,
     })
@@ -3428,7 +3436,7 @@ describe('a donation moved to another account', () => {
         collection: 'donations',
         overrideAccess: false,
         user: was as never,
-        where: { parent: { equals: gift.id } },
+        where: { parent: { equals: donation.id } },
       }),
     ).rejects.toThrow(/not allowed/)
   })
@@ -3461,7 +3469,7 @@ describe('a site with a mark of its own at Stripe', () => {
       },
       customers: { create: async () => ({ id: `cus_marked_${stamp}` }) },
     }
-    const adapter = paymentOptions(payload).processors[0]!
+    const adapter = getPaymentOptions(payload).processors[0]!
     const client = adapter.client
     adapter.client = () => fake as never
     Object.assign(adapter, { siteMark: { key: 'site', value: 'giving' } })

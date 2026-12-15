@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { refuseStaleSaves } from '../src/payload/stale-save'
+import { assertNoStaleSave } from '../src/payload/stale-save'
 
 const opened = '2026-03-02T10:00:00.000Z'
 
@@ -11,7 +11,9 @@ const run = async (
 ) => {
   const updateOne = vi.fn(async () => held)
   const findOne = vi.fn(async () => stored)
-  const hook = refuseStaleSaves(() => 'This order changed since you opened it.')
+  const hook = assertNoStaleSave(
+    () => 'This order changed since you opened it.',
+  )
   const result = hook({
     args,
     collection: { slug: 'orders' },
@@ -22,7 +24,7 @@ const run = async (
   return { findOne, result, updateOne }
 }
 
-describe('refuseStaleSaves', () => {
+describe('assertNoStaleSave', () => {
   it('lets a form save through while the stored row is as it was opened', async () => {
     const { result, updateOne } = await run({
       data: { updatedAt: opened },

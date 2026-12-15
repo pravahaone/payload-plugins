@@ -40,7 +40,10 @@ const gapLabel = (
  * decides otherwise (or that a draft already restates), and each feature
  * switched on and not covered, or covered and switched off.
  */
-export const staleFindings = (t: LegalT, check: LabeledCheck): string[] => [
+export const formatStaleFindings = (
+  t: LegalT,
+  check: LabeledCheck,
+): string[] => [
   ...check.moved.map((moved) =>
     moved.now === null
       ? t('content:legal.check.movedGone', moved)
@@ -71,7 +74,7 @@ export const staleFindings = (t: LegalT, check: LabeledCheck): string[] => [
  * Returns what keeps a document's next version from being published, as
  * sentences in the reader's language.
  */
-export const unfinishedFindings = (
+export const formatUnfinishedFindings = (
   t: LegalT,
   check: Pick<LabeledCheck, 'locales' | 'unfinished'>,
 ): string[] => {

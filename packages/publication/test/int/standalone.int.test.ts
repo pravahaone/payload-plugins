@@ -10,8 +10,8 @@ import {
 
 import config from '../../dev/standalone.config'
 import {
-  epubLocalesOf,
-  publicationOptions,
+  getEpubLocales,
+  getPublicationOptions,
   resolvePublicationOptions,
 } from '../../src/options'
 
@@ -83,9 +83,9 @@ describe('publicationPlugin() without pravaha()', () => {
   })
 
   it('holds the options it was given, with defaults for the rest', () => {
-    const options = publicationOptions(payload)
+    const options = getPublicationOptions(payload)
     expect(options.basePath).toBe('/library')
-    expect(options.slugs).toEqual({
+    expect(options.slugMap).toEqual({
       biographies: 'biographies',
       media: 'media',
       users: 'users',
@@ -93,8 +93,8 @@ describe('publicationPlugin() without pravaha()', () => {
     expect(
       resolvePublicationOptions({
         access: options.access,
-        slugs: { biographies: 'people' as CollectionSlug },
-      }).slugs,
+        slugMap: { biographies: 'people' as CollectionSlug },
+      }).slugMap,
     ).toEqual({ biographies: 'people', media: 'media', users: 'users' })
     expect(options.kinds.map(({ value }) => value)).toEqual([
       'periodical',
@@ -166,15 +166,15 @@ describe('publicationPlugin() without pravaha()', () => {
       id: 'p',
       kind,
     })
-    expect(epubLocalesOf(payload, published('book'))).toEqual(['en', 'es'])
-    expect(epubLocalesOf(payload, published('course'))).toEqual(['en'])
-    expect(epubLocalesOf(payload, published('report'))).toEqual([])
-    expect(epubLocalesOf(payload, published('pamphlet'))).toEqual([])
+    expect(getEpubLocales(payload, published('book'))).toEqual(['en', 'es'])
+    expect(getEpubLocales(payload, published('course'))).toEqual(['en'])
+    expect(getEpubLocales(payload, published('report'))).toEqual([])
+    expect(getEpubLocales(payload, published('pamphlet'))).toEqual([])
     expect(
-      epubLocalesOf(payload, { ...published('book'), _status: 'draft' }),
+      getEpubLocales(payload, { ...published('book'), _status: 'draft' }),
     ).toEqual([])
     expect(
-      epubLocalesOf(payload, {
+      getEpubLocales(payload, {
         ...published('book'),
         provenance: 'digitized',
       }),

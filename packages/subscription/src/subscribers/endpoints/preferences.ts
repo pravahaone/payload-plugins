@@ -1,6 +1,6 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
   isSiteLocale,
   readJsonBody,
@@ -8,19 +8,23 @@ import {
   withTransaction,
 } from '@pravahaone/shared/payload'
 
-import { hardSuppressionOf } from '../../lib/suppress'
+import { getHardSuppression } from '../../lib/suppress'
 import {
-  confirmationExpiry,
+  getConfirmationExpiry,
   createToken,
   hashToken,
-  withinResubscribeCooldown,
+  isInResubscribeCooldown,
 } from '../../lib/tokens'
-import { subscriptionOptions } from '../../options'
+import { getSubscriptionOptions } from '../../options'
 import { SUBSCRIBERS_SLUG } from '../../slugs'
 import type { Subscriber, User } from '../../types'
-import { mailLocale, provesAddress, stopsMail } from '../accounts'
+import {
+  resolveMailLocale,
+  hasVerifiedAddress,
+  isMailStopped,
+} from '../accounts'
 import { flattenTag, sendConfirmationRequest } from '../confirmation-request'
-import { subscribableTags } from '../fields'
+import { getSubscribableTags } from '../consent-fields'
 
 type PreferencesBody = {
   locale?: unknown
@@ -53,23 +57,26 @@ const ownRow = async (
   })
   const rows = docs as Subscriber[]
   const linked = rows.find(
-    (row) => row.account && String(idOf(row.account)) === String(user.id),
+    (row) => row.account && String(getId(row.account)) === String(user.id),
   )
   if (linked) return { held: false, row: linked }
   const atAddress = rows[0]
   if (!atAddress) return { held: false }
-  return provesAddress(user) ? { held: false, row: atAddress } : { held: true }
+  return hasVerifiedAddress(user)
+    ? { held: false, row: atAddress }
+    : { held: true }
 }
 
 /**
- * `GET /api/subscribers/preferences`: the signed-in member's consent
- * record, each tag's id and status, for the preference center to draw.
+ * The `GET /api/subscribers/preferences` endpoint, which returns the
+ * signed-in member's subscriptions, each tag's id and status, for the
+ * preference center.
  */
 export const preferencesReadEndpoint: Endpoint = {
   method: 'get',
   path: '/preferences',
   handler: async (req) => {
-    // Read as the module's type: a site with no generated types gets the
+    // Read as the plugin's type: an app with no generated types gets the
     // fallback rather than Payload's untyped document.
     const user = requireUser(
       req,
@@ -79,31 +86,24 @@ export const preferencesReadEndpoint: Endpoint = {
     return Response.json({
       subscriptions: (row?.subscriptions ?? []).map((each) => ({
         status: each.status,
-        tag: idOf(each.tag),
+        tag: getId(each.tag),
       })),
     })
   },
 }
 
 /**
- * `POST /api/subscribers/preferences`: the preference center for a
- * signed-in member, who can see the full list, add and remove, instead of
- * only being able to leave through a mailed link. The row is linked to the
- * account on the first save that writes it.
+ * The `POST /api/subscribers/preferences` endpoint, the preference center's
+ * save for a signed-in member. The body is the whole set of tag slugs wanted,
+ * not a change. Removing takes effect at once; adding goes through the same
+ * `pending` subscription and emailed confirmation as the public form, since
+ * a session proves who is asking, not that they still read the mailbox.
  *
- * No captcha: this only ever mails the member's own row, and the session
- * is the proof of who is asking. The request is the full desired set of
- * tag slugs, not a delta, so the client never computes a diff against
- * rows that may or may not be populated.
- *
- * Removing is unconditional and immediate: revoking consent must never be
- * harder than giving it. Adding goes through the same `pending` row and
- * emailed confirmation as the public form, because the session proves who
- * is asking, not that the mailbox is still read by that person today.
- * Dropping one tag never writes a suppression: this is "mail me less",
- * not "stop mailing me".
+ * No captcha: it only mails the member's own address. Dropping a tag never
+ * adds the address to the do-not-mail list. The subscriber is linked to the
+ * account on a save where the account's address is verified.
  */
-export const preferencesEndpoint: Endpoint = {
+export const savePreferencesEndpoint: Endpoint = {
   method: 'post',
   path: '/preferences',
   handler: async (req) => {
@@ -124,7 +124,7 @@ export const preferencesEndpoint: Endpoint = {
       // Only subscribable tags may be added; a retired or unknown slug is
       // dropped. Removal is never gated on this: leaving a mailing must work
       // for a tag that has since been retired.
-      const activeTags = await subscribableTags({
+      const activeTags = await getSubscribableTags({
         payload,
         req,
         slugs: requestedSlugs,
@@ -151,15 +151,15 @@ export const preferencesEndpoint: Endpoint = {
       const skippedTags: string[] = []
       const canAdd =
         !held &&
-        !stopsMail(user) &&
-        !(await hardSuppressionOf({ email, payload, req }))
+        !isMailStopped(user) &&
+        !(await getHardSuppression({ email, payload, req }))
 
-      const cooldownActive = withinResubscribeCooldown(row?.subscriptions)
+      const cooldownActive = isInResubscribeCooldown(row?.subscriptions)
       // What the member was shown, kept with each row this save opens.
       const shown = {
         locale: isSiteLocale(payload, body.locale) ? body.locale : null,
         noticeVersion:
-          (await subscriptionOptions(payload).currentNoticeVersion?.(
+          (await getSubscriptionOptions(payload).currentNoticeVersion?.(
             payload,
           )) ?? null,
       }
@@ -209,11 +209,11 @@ export const preferencesEndpoint: Endpoint = {
         // Linked only from a proven address: a subscriber an unverified account
         // created is confirmed by whoever owns the mailbox, and must not
         // then show on the stranger's account page.
-        ...(provesAddress(user) ? { account: user.id } : {}),
+        ...(hasVerifiedAddress(user) ? { account: user.id } : {}),
         subscriptions,
         ...(confirmationToken
           ? {
-              confirmationExpiresAt: confirmationExpiry(),
+              confirmationExpiresAt: getConfirmationExpiry(),
               confirmationTokenHash: hashToken(confirmationToken),
             }
           : {}),
@@ -241,7 +241,7 @@ export const preferencesEndpoint: Endpoint = {
       if (confirmationToken) {
         await sendConfirmationRequest({
           email,
-          locale: mailLocale(
+          locale: resolveMailLocale(
             payload,
             user.preferredLocale,
             row?.preferredLocale,

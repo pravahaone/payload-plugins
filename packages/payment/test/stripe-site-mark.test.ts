@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Payload } from 'payload'
 
-import { stripeAdapter, stripeSiteMark } from '../src/stripe'
+import { stripeAdapter, getStripeSiteMark } from '../src/stripe'
 
 /** A payload whose payment options hold `adapter` as the site's Stripe. */
 const payloadWith = (adapter?: ReturnType<typeof stripeAdapter>) =>
@@ -68,16 +68,16 @@ describe('the mark a site puts on what it makes at Stripe', () => {
   })
 
   it('is the pair a Stripe object is made with, and nothing without one', () => {
-    expect(stripeSiteMark(MARKED).metadata).toEqual({ site: 'events' })
+    expect(getStripeSiteMark(MARKED).metadata).toEqual({ site: 'events' })
     expect(
-      stripeSiteMark(payloadWith(stripeAdapter({ secretKey: 'sk_test_x' })))
+      getStripeSiteMark(payloadWith(stripeAdapter({ secretKey: 'sk_test_x' })))
         .metadata,
     ).toEqual({})
-    expect(stripeSiteMark(payloadWith()).metadata).toEqual({})
+    expect(getStripeSiteMark(payloadWith()).metadata).toEqual({})
   })
 
   it('tells an object another site made by the site’s key with another value', () => {
-    const { madeElsewhere } = stripeSiteMark(MARKED)
+    const { madeElsewhere } = getStripeSiteMark(MARKED)
     expect(madeElsewhere({ paymentType: 'donation', site: 'main' })).toBe(true)
     expect(madeElsewhere({ site: '' })).toBe(true)
     // The site's own, and one made before the site had a mark.
@@ -90,7 +90,7 @@ describe('the mark a site puts on what it makes at Stripe', () => {
   })
 
   it('takes every object as the site’s own where the site has no mark', () => {
-    const { madeElsewhere } = stripeSiteMark(
+    const { madeElsewhere } = getStripeSiteMark(
       payloadWith(stripeAdapter({ secretKey: 'sk_test_x' })),
     )
     expect(madeElsewhere({ site: 'main' })).toBe(false)

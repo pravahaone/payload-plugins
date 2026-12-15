@@ -1,13 +1,13 @@
 import type { Block } from 'payload'
 
-import { slugOf, type ContentSlugs } from '../../slugs'
+import { getSlug, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 
 /**
  * Builds the gallery block: a few pictures picked by hand. For many
  * pictures, use the listing block's gallery view over a collection.
  */
-export const galleryBlock = (slugs: ContentSlugs): Block => ({
+export const galleryBlock = (slugs: ContentSlugMap): Block => ({
   slug: 'gallery',
   interfaceName: 'GalleryBlock',
   labels: {
@@ -23,7 +23,7 @@ export const galleryBlock = (slugs: ContentSlugs): Block => ({
         {
           name: 'image',
           type: 'upload',
-          relationTo: slugOf(slugs, 'media'),
+          relationTo: getSlug(slugs, 'media'),
           required: true,
         },
         {

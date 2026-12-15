@@ -1,13 +1,13 @@
-import { permissionChecks } from '@pravahaone/shared/payload'
+import { createPermissionChecks } from '@pravahaone/shared/payload'
 
-import { subscriptionOptions, type SubscriptionAccess } from './options'
+import { getSubscriptionOptions, type SubscriptionAccess } from './options'
 
 /** One of the permissions the app gives for the plugin. */
 type PermissionName = keyof SubscriptionAccess
 
-const checks = permissionChecks<PermissionName>(
+const checks = createPermissionChecks<PermissionName>(
   'subscription',
-  (payload) => subscriptionOptions(payload).access,
+  (payload) => getSubscriptionOptions(payload).access,
 )
 
 /**

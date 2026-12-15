@@ -1,7 +1,7 @@
 import type { AuthDeps } from './database-hooks'
 import {
-  mailboxRefused,
-  strongerWayInRefusal,
+  isMailboxRefused,
+  createStrongerMethodRefusal,
   TWO_FACTOR_SIGN_IN_CODE,
 } from './second-step'
 
@@ -33,7 +33,7 @@ type Route = {
  * opened from mail lands on the sign-in error page; a form is answered with the
  * sentence to show.
  */
-export const refuseSingleFactorSignIn = async (
+export const assertNoSingleFactorSignIn = async (
   session: unknown,
   route: null | Route,
   deps: Pick<AuthDeps, 'getPayload' | 'options'>,
@@ -54,14 +54,14 @@ export const refuseSingleFactorSignIn = async (
 
   if (!user) return
 
-  if (!(await mailboxRefused(payload, user.id))) return
+  if (!(await isMailboxRefused(payload, user.id))) return
 
   const errorPage = route.context.options.onAPIError?.errorURL
   if (route.method === 'GET' && errorPage) {
     throw route.redirect(`${errorPage}?error=${TWO_FACTOR_SIGN_IN_CODE}`)
   }
 
-  throw await strongerWayInRefusal(
+  throw await createStrongerMethodRefusal(
     payload,
     (user as { preferredLocale?: unknown }).preferredLocale,
   )

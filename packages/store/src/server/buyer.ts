@@ -1,12 +1,12 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { idOf, readerZoneOf } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getId, getReaderTimezone } from '@pravahaone/shared'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { guestOrderPath } from '../lib/routes'
-import { storeOptions } from '../options'
+import { buildGuestOrderPath } from '../lib/routes'
+import { getStoreOptions } from '../options'
 import type { Order } from '../types'
-import { orderLinkKey } from './order-link'
+import { computeOrderLinkKey } from './order-link'
 
 /** The recipient of an order's customer emails. */
 export type Buyer = {
@@ -18,7 +18,7 @@ export type Buyer = {
    * account.
    */
   orderUrl?: string
-  timeZone: string
+  timezone: string
 }
 
 /**
@@ -43,10 +43,10 @@ export const resolveBuyer = async (
   >,
   req?: PayloadRequest,
 ): Promise<Buyer | null> => {
-  const id = order.customer ? idOf(order.customer) : null
+  const id = order.customer ? getId(order.customer) : null
   const account = id
     ? ((await payload.findByID({
-        collection: storeOptions(payload).slugs.users,
+        collection: getStoreOptions(payload).slugMap.users,
         depth: 0,
         disableErrors: true,
         id,
@@ -72,7 +72,7 @@ export const resolveBuyer = async (
   const locale = account?.preferredLocale || order.preferredLocale
   const pageLocale = isSiteLocale(payload, locale)
     ? locale
-    : defaultLocaleOf(payload)
+    : getDefaultLocale(payload)
   return {
     email,
     locale,
@@ -80,9 +80,9 @@ export const resolveBuyer = async (
     ...(id
       ? {}
       : {
-          orderUrl: `${payload.config.serverURL}${guestOrderPath(pageLocale, order.id, orderLinkKey(payload.secret, order.id))}`,
+          orderUrl: `${payload.config.serverURL}${buildGuestOrderPath(pageLocale, order.id, computeOrderLinkKey(payload.secret, order.id))}`,
         }),
-    timeZone: readerZoneOf(payload, {
+    timezone: getReaderTimezone(payload, {
       deviceTimezone: account?.deviceTimezone || order.deviceTimezone,
       timezone: account?.timezone,
     }),

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Field } from 'payload'
 import { fieldAffectsData, fieldHasSubFields } from 'payload/shared'
 
-import { manageBookingsFieldLevel } from '../src/access/predicates'
+import { canManageBookingsField } from '../src/access/predicates'
 import { paymentField } from '../src/fields/payment'
 
 /** The group's sub-fields, those inside its rows and collapsibles included. */
@@ -25,7 +25,7 @@ describe('a booking’s payment', () => {
         (sub) => fieldAffectsData(sub) && sub.name === name,
       )
       expect(field && 'access' in field && field.access?.update).toBe(
-        manageBookingsFieldLevel,
+        canManageBookingsField,
       )
     },
   )

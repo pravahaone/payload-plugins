@@ -5,16 +5,16 @@ import { getPayload, type FlattenedJoinField, type Payload } from 'payload'
 import { generateKeyBetween } from 'payload/shared'
 
 import config from '../../dev/payload.config'
-import { listableOf } from '../../src/blocks/listing/registry'
-import { searchableEntries } from '../../src/search/config'
-import { searchAccessPassedBy } from '../../src/search/registry'
+import { getListableRegistrations } from '../../src/blocks/listing/registry'
+import { getPassedSearchAccessValues } from '../../src/search/registry'
+import { getSearchableEntries } from '../../src/search/searchable-entries'
 import {
-  albumAwaitsSignIn,
-  readAlbum,
-  readAlbums,
+  isAlbumBehindSignIn,
+  getAlbum,
+  getAlbums,
   type AlbumReader,
 } from '../../src/server/albums'
-import { listingItemsOf } from '../../src/server/listing'
+import { getCollectionListingItems } from '../../src/server/listing'
 
 /**
  * What the site reads of the albums: the index and an album's page as each
@@ -134,19 +134,16 @@ describe('the albums index', () => {
           [open, members, volunteers, draft].some((a) => a.id === id),
         )
 
-    expect(mine(await readAlbums(reader()))).toEqual([open.id])
-    expect(mine(await readAlbums(reader(member)))).toEqual([
-      members.id,
-      open.id,
-    ])
+    expect(mine(await getAlbums(reader()))).toEqual([open.id])
+    expect(mine(await getAlbums(reader(member)))).toEqual([members.id, open.id])
     // Newest first.
-    expect(mine(await readAlbums(reader(volunteer)))).toEqual([
+    expect(mine(await getAlbums(reader(volunteer)))).toEqual([
       volunteers.id,
       members.id,
       open.id,
     ])
     // Whoever keeps the albums reads drafts in the panel; the site shows none.
-    expect(mine(await readAlbums(reader(keeper)))).not.toContain(draft.id)
+    expect(mine(await getAlbums(reader(keeper)))).not.toContain(draft.id)
   })
 })
 
@@ -161,7 +158,7 @@ describe('an album’s page', () => {
       id: cover.id,
       overrideAccess: true,
     })
-    const [listed] = (await readAlbums(reader())).filter(
+    const [listed] = (await getAlbums(reader())).filter(
       ({ id }) => id === target.id,
     )
     // A bare id: the card draws no picture, never a broken one.
@@ -174,11 +171,11 @@ describe('an album’s page', () => {
     await photo(shown.id, { access: 'member' })
     await publish(shown.id, { cover: everyone.id })
 
-    const signedOut = await readAlbum(reader(), shown.slug)
+    const signedOut = await getAlbum(reader(), shown.slug)
     expect(signedOut?.photos.map(({ id }) => id)).toEqual([everyone.id])
     expect(signedOut?.morePhotosSignedIn).toBe(true)
 
-    const signedIn = await readAlbum(reader(member), shown.slug)
+    const signedIn = await getAlbum(reader(member), shown.slug)
     expect(signedIn?.photos).toHaveLength(2)
     expect(signedIn?.morePhotosSignedIn).toBe(false)
   })
@@ -190,12 +187,12 @@ describe('an album’s page', () => {
     await photo(shown.id, { access: 'public' })
     await publish(shown.id, { cover: first.id })
 
-    const page = await readAlbum(reader(), shown.slug, { limit: 2 })
+    const page = await getAlbum(reader(), shown.slug, { limit: 2 })
     expect(page?.photos.map(({ id }) => id)).toEqual([first.id, second.id])
     expect(page?.totalPhotos).toBe(3)
     // The photos not yet shown are no reason to sign in.
     expect(page?.morePhotosSignedIn).toBe(false)
-    expect((await readAlbum(reader(), shown.slug))?.photos).toHaveLength(3)
+    expect((await getAlbum(reader(), shown.slug))?.photos).toHaveLength(3)
   })
 
   it('asks a signed-out reader to sign in only for photos a member would then see', async () => {
@@ -204,7 +201,7 @@ describe('an album’s page', () => {
     await photo(shown.id, { access: 'audience:devsite.volunteers' })
     await publish(shown.id, { cover: everyone.id })
 
-    const signedOut = await readAlbum(reader(), shown.slug)
+    const signedOut = await getAlbum(reader(), shown.slug)
     expect(signedOut?.photos.map(({ id }) => id)).toEqual([everyone.id])
     expect(signedOut?.morePhotosSignedIn).toBe(false)
   })
@@ -222,7 +219,7 @@ describe('an album’s page', () => {
     ).defaultSort as string
 
     const ids = async () =>
-      (await readAlbum(reader(), shown.slug))?.photos.map(({ id }) => id)
+      (await getAlbum(reader(), shown.slug))?.photos.map(({ id }) => id)
     expect(await ids()).toEqual([first.id, second.id, third.id])
 
     // As the panel's drag writes it: the third before the first, keyed
@@ -249,7 +246,7 @@ describe('an album’s page', () => {
     const approved = await photo(shown.id, { access: 'public' })
     await photo(shown.id, { access: 'public', review: { status: 'pending' } })
     await publish(shown.id, { cover: approved.id })
-    const view = await readAlbum(reader(keeper), shown.slug)
+    const view = await getAlbum(reader(keeper), shown.slug)
     expect(view?.photos.map(({ id }) => id)).toEqual([approved.id])
   })
 
@@ -258,16 +255,16 @@ describe('an album’s page', () => {
     await publish(walled.id)
     const draft = await album({ access: 'member' })
 
-    expect(await readAlbum(reader(), walled.slug)).toBeNull()
-    expect(await albumAwaitsSignIn(payload, walled.slug)).toBe(true)
-    expect(await albumAwaitsSignIn(payload, draft.slug)).toBe(false)
-    expect(await albumAwaitsSignIn(payload, `nothing-${stamp}`)).toBe(false)
+    expect(await getAlbum(reader(), walled.slug)).toBeNull()
+    expect(await isAlbumBehindSignIn(payload, walled.slug)).toBe(true)
+    expect(await isAlbumBehindSignIn(payload, draft.slug)).toBe(false)
+    expect(await isAlbumBehindSignIn(payload, `nothing-${stamp}`)).toBe(false)
   })
 })
 
 describe('what the listing block and search are given', () => {
   const entry = (collection: string) =>
-    listableOf(payload).find(
+    getListableRegistrations(payload).find(
       (candidate) => candidate.collection === collection,
     )!
 
@@ -280,7 +277,7 @@ describe('what the listing block and search are given', () => {
     const walled = await photo(shown.id, { access: 'member' })
     await publish(shown.id, { cover: everyone.id })
 
-    const albums = await listingItemsOf(payload, entry('albums'), {
+    const albums = await getCollectionListingItems(payload, entry('albums'), {
       locale: 'en',
       where: { id: { equals: shown.id } },
     })
@@ -292,10 +289,14 @@ describe('what the listing block and search are given', () => {
       },
     ])
 
-    const photos = await listingItemsOf(payload, entry('album-photos'), {
-      locale: 'en',
-      where: { album: { equals: shown.id } },
-    })
+    const photos = await getCollectionListingItems(
+      payload,
+      entry('album-photos'),
+      {
+        locale: 'en',
+        where: { album: { equals: shown.id } },
+      },
+    )
     expect(photos.map(({ id }) => id)).toEqual([String(everyone.id)])
     expect(photos[0]).toMatchObject({
       href: `/en/albums/${shown.slug}`,
@@ -307,7 +308,7 @@ describe('what the listing block and search are given', () => {
   })
 
   it('indexes an album with its wall on the row, and passes the audiences its reader is in', () => {
-    const albums = searchableEntries(payload).find(
+    const albums = getSearchableEntries(payload).find(
       (candidate) => candidate.collection === 'albums',
     )
     expect(
@@ -317,10 +318,10 @@ describe('what the listing block and search are given', () => {
       }),
     ).toEqual({ access: 'audience:devsite.volunteers', bodyText: 'x' })
     expect(
-      searchAccessPassedBy({ payload, user: volunteer as never }),
+      getPassedSearchAccessValues({ payload, user: volunteer as never }),
     ).toContain('audience:devsite.volunteers')
     expect(
-      searchAccessPassedBy({ payload, user: member as never }),
+      getPassedSearchAccessValues({ payload, user: member as never }),
     ).not.toContain('audience:devsite.volunteers')
   })
 

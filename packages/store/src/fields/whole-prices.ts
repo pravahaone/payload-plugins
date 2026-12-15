@@ -15,7 +15,7 @@ const PRICE = /^priceIn([A-Z]{3})$/
  * in ISK), not below zero: a spreadsheet's "19.99" is refused at import
  * rather than making the product impossible to buy.
  */
-export const withWholePrices = (fields: Field[]): Field[] =>
+export const addWholePriceValidation = (fields: Field[]): Field[] =>
   fields.map((field) => {
     const code =
       fieldAffectsData(field) && field.type === 'number'
@@ -25,7 +25,10 @@ export const withWholePrices = (fields: Field[]): Field[] =>
       return { ...field, min: 0, validate: chargeableAmount(code) } as Field
     }
     if (fieldHasSubFields(field)) {
-      return { ...field, fields: withWholePrices(field.fields) } as Field
+      return {
+        ...field,
+        fields: addWholePriceValidation(field.fields),
+      } as Field
     }
     return field
   })

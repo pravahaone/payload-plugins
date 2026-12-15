@@ -1,28 +1,28 @@
 import { APIError, isolateObjectProperty, type Endpoint } from 'payload'
 
 import {
-  confirmationExpiry,
+  getConfirmationExpiry,
   createToken,
   getTransactionKv,
   hashToken,
   readJsonBody,
-  refuse,
+  createRefusalError,
   requireUser,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
-import { requesterOf } from '../../account/email-add-link'
+import { getMaskedRequester } from '../../account/email-add-link'
+import { getDisplayName } from '../../account/get-related-people'
 import { lockAccounts } from '../../account/lock-accounts'
-import { displayNameOf } from '../../account/related-people'
 import {
-  findInvitation,
-  invitationsOf,
-  invitationUrl,
+  getInvitation,
+  getInvitations,
+  buildInvitationUrl,
   sendInvitation,
   sendInvitationAccepted,
 } from '../../account/relationship-invitations'
-import { findEmailOwner, normalizeEmail } from '../../account/user-emails'
-import { emailLocaleFor } from '../../email/context'
+import { getEmailOwner, normalizeEmail } from '../../account/user-emails'
+import { resolveEmailLocale } from '../../email/email-locale'
 import { isMemberRelationshipType } from '../../lib/relationship-types'
 import {
   INVITATIONS_PER_DAY,
@@ -33,7 +33,11 @@ import type { User } from '../../types'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const invalidLink = () =>
-  refuse(400, 'profile.refusals.linkInvalid', 'That link is no longer valid.')
+  createRefusalError(
+    400,
+    'profile.refusals.linkInvalid',
+    'That link is no longer valid.',
+  )
 
 const tokenIn = async (req: Parameters<Endpoint['handler']>[0]) => {
   const body = await readJsonBody<{ accept?: unknown; token?: unknown }>(req)
@@ -76,7 +80,7 @@ export const inviteRelationshipEndpoint: Endpoint = {
     const email =
       typeof body.email === 'string' ? normalizeEmail(body.email) : ''
     if (email && !email.includes('@')) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.fields.invalidEmail',
         'That does not look like an email address.',
@@ -89,9 +93,9 @@ export const inviteRelationshipEndpoint: Endpoint = {
     const own = await withTransaction(req, async () => {
       await lockAccounts(req, [user.id])
       const account = await ownAccount(req)
-      const waiting = invitationsOf(account)
+      const waiting = getInvitations(account)
       if (waiting.length >= MAX_PENDING_INVITATIONS) {
-        throw refuse(
+        throw createRefusalError(
           400,
           'profile.refusals.tooManyInvitations',
           `At most ${MAX_PENDING_INVITATIONS} invitations can wait at once. Withdraw one first.`,
@@ -113,7 +117,7 @@ export const inviteRelationshipEndpoint: Endpoint = {
           ? { count: sent.count, since: sent.since }
           : { count: 0, since: now }
       if (count >= INVITATIONS_PER_DAY) {
-        throw refuse(
+        throw createRefusalError(
           429,
           'profile.refusals.invitationsToday',
           'Too many invitations were sent today. Try again tomorrow.',
@@ -128,7 +132,7 @@ export const inviteRelationshipEndpoint: Endpoint = {
             ...waiting,
             {
               email: email || null,
-              expiresAt: confirmationExpiry(),
+              expiresAt: getConfirmationExpiry(),
               invitedAt: new Date().toISOString(),
               tokenHash: hashToken(token),
               type: body.type,
@@ -143,7 +147,7 @@ export const inviteRelationshipEndpoint: Endpoint = {
       return account
     })
 
-    const locale = emailLocaleFor(payload, {
+    const locale = resolveEmailLocale(payload, {
       preferred: (own as { preferredLocale?: unknown }).preferredLocale,
     })
     // Whether the mail left, so the page says it was sent only when it was.
@@ -153,13 +157,13 @@ export const inviteRelationshipEndpoint: Endpoint = {
     let mailed = false
     if (email) {
       try {
-        const holder = (await findEmailOwner({ address: email, payload, req }))
+        const holder = (await getEmailOwner({ address: email, payload, req }))
           ?.owner
         await sendInvitation({
           hasAccount: Boolean(holder && !holder.deletedAt && !holder.erasedAt),
           locale,
           payload,
-          requester: requesterOf(own),
+          requester: getMaskedRequester(own),
           to: email,
           token,
           type: body.type,
@@ -179,7 +183,7 @@ export const inviteRelationshipEndpoint: Endpoint = {
     return Response.json({
       mailed,
       ok: true,
-      url: invitationUrl(payload, locale, token),
+      url: buildInvitationUrl(payload, locale, token),
     })
   },
 }
@@ -198,7 +202,7 @@ export const cancelRelationshipInvitationEndpoint: Endpoint = {
     // moment is not written back.
     await withTransaction(req, async () => {
       await lockAccounts(req, [user.id])
-      const rows = invitationsOf(await ownAccount(req))
+      const rows = getInvitations(await ownAccount(req))
       const kept = rows.filter((row) => row.id !== body.id)
       if (kept.length === rows.length) return
       await req.payload.update({
@@ -226,7 +230,7 @@ export const previewRelationshipInvitationEndpoint: Endpoint = {
   path: '/preview-relationship-invitation',
   handler: async (req) => {
     const { token } = await tokenIn(req)
-    const found = await findInvitation(req.payload, token, req)
+    const found = await getInvitation(req.payload, token, req)
     if (!found) throw invalidLink()
     const { invitation, inviter } = found
     const reader = req.user
@@ -234,7 +238,7 @@ export const previewRelationshipInvitationEndpoint: Endpoint = {
       : null
     // answer: the inviter's name, the relationship, and the reader's standing
     return Response.json({
-      inviter: displayNameOf(inviter),
+      inviter: getDisplayName(inviter),
       newAccount: Boolean(
         reader?.createdAt &&
         new Date(reader.createdAt).getTime() >
@@ -262,10 +266,10 @@ export const answerRelationshipInvitationEndpoint: Endpoint = {
     const { payload } = req
     const user = requireUser(req, 'profile.refusals.signInRequired')
     const { accept, token } = await tokenIn(req)
-    const found = await findInvitation(payload, token, req)
+    const found = await getInvitation(payload, token, req)
     if (!found) throw invalidLink()
     if (String(found.inviter.id) === String(user.id)) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.ownInvitation',
         'This is your own invitation. Send the link to the person you invited.',
@@ -279,7 +283,7 @@ export const answerRelationshipInvitationEndpoint: Endpoint = {
       req,
       async () => {
         await lockAccounts(req, [found.inviter.id, user.id])
-        const current = await findInvitation(payload, token, req)
+        const current = await getInvitation(payload, token, req)
         if (
           !current ||
           String(current.inviter.id) !== String(found.inviter.id)
@@ -300,7 +304,7 @@ export const answerRelationshipInvitationEndpoint: Endpoint = {
           collection: 'users',
           context: { relationshipBy: 'invitation' },
           data: {
-            relationshipInvitations: invitationsOf(current.inviter).filter(
+            relationshipInvitations: getInvitations(current.inviter).filter(
               (row) => row.tokenHash !== current.invitation.tokenHash,
             ),
             ...(adding
@@ -325,7 +329,10 @@ export const answerRelationshipInvitationEndpoint: Endpoint = {
     if (recording) {
       try {
         await sendInvitationAccepted({
-          accepter: { email: requesterOf(user), name: displayNameOf(user) },
+          accepter: {
+            email: getMaskedRequester(user),
+            name: getDisplayName(user),
+          },
           inviter,
           payload,
           type: invitation.type,
@@ -343,12 +350,12 @@ export const answerRelationshipInvitationEndpoint: Endpoint = {
     const holds =
       invited &&
       String(
-        (await findEmailOwner({ address: invited, payload, req }))?.owner.id,
+        (await getEmailOwner({ address: invited, payload, req }))?.owner.id,
       ) === String(user.id)
     // answer: done, and the invited address where the reader's account lacks it
     return Response.json({
       addEmail: invited && !holds ? invited : undefined,
-      inviter: displayNameOf(inviter),
+      inviter: getDisplayName(inviter),
       ok: true,
       type: invitation.type,
     })

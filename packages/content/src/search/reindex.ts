@@ -10,7 +10,7 @@ import {
 
 import { throwOnBulkErrors, withTransaction } from '@pravahaone/shared/payload'
 
-import { searchableOf } from './registry'
+import { getSearchableRegistrations } from './registry'
 import { SEARCH_SLUG, syncEveryLanguage } from './sync'
 
 /** How many documents a reindex reads at a time. */
@@ -44,7 +44,9 @@ export const reindexEveryLanguage: PayloadHandler = async (req) => {
       { headers, status: 401 },
     )
   }
-  const indexed = new Set(searchableOf(payload).map((each) => each.collection))
+  const indexed = new Set(
+    getSearchableRegistrations(payload).map((each) => each.collection),
+  )
   if (asked.length === 0 || !asked.every((each) => indexed.has(each))) {
     return Response.json(
       { message: t('error:invalidRequestArgs', { args: `'collections'` }) },

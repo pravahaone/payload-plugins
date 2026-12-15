@@ -20,7 +20,7 @@ const spanish = reading(esTranslations.profile as Strings)
 type Validate = (value: unknown, options: unknown) => string | true
 
 /** The validator of a field in a list's row. */
-const validatorOf = (list: unknown, name: string): Validate => {
+const getValidator = (list: unknown, name: string): Validate => {
   const rows = (list as { fields: { fields?: { name?: string }[] }[] }).fields
   const field = rows
     .flatMap((row) => row.fields ?? [])
@@ -41,7 +41,7 @@ const phones = phonesField({
 
 describe("an address row's label", () => {
   it('is taken when another row has it in another case or with spaces', () => {
-    const check = validatorOf(addresses, 'label')
+    const check = getValidator(addresses, 'label')
     const data = { addresses: [{ label: 'Home' }, { label: ' home ' }] }
     expect(check('Home', { data, req: english })).toBe(
       ADDRESS_FIELD_SENTENCES.labelTaken,
@@ -64,11 +64,11 @@ describe("an address row's label", () => {
 describe("a contact list's refusals", () => {
   it('are the page’s sentences in English, and the panel’s own language otherwise', () => {
     const twoPrimary = { addresses: [{ isPrimary: true }, { isPrimary: true }] }
-    const addressPrimary = validatorOf(addresses, 'isPrimary')
+    const addressPrimary = getValidator(addresses, 'isPrimary')
     expect(addressPrimary(true, { data: twoPrimary, req: english })).toBe(
       ADDRESS_FIELD_SENTENCES.onePrimary,
     )
-    const phonePrimary = validatorOf(phones, 'isPrimary')
+    const phonePrimary = getValidator(phones, 'isPrimary')
     expect(
       phonePrimary(true, { data: {}, req: english, siblingData: {} }),
     ).toBe(PHONE_FIELD_SENTENCES.primaryNeedsVerified)
@@ -80,7 +80,7 @@ describe("a contact list's refusals", () => {
       }),
     ).toBe(PHONE_FIELD_SENTENCES.onePrimary)
     expect(
-      validatorOf(phones, 'label')('Home', {
+      getValidator(phones, 'label')('Home', {
         data: { phones: [{ label: 'Home' }, { label: 'home' }] },
         req: spanish,
       }),

@@ -2,18 +2,18 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   renderEmail,
   type EmailContext,
   type Fact,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
-import { contentSlugsOf } from '../options'
+import { getContentSlugMap } from '../options'
 
 const Notice = ({
   actionUrl,
@@ -26,7 +26,8 @@ const Notice = ({
   facts: Fact[]
   formTitle: string
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   return (
     <Layout preview={`A visitor sent “${formTitle}”`}>
       <Heading>A visitor sent “{formTitle}”</Heading>
@@ -74,7 +75,10 @@ export const sendSubmissionNotice = async ({
   req?: PayloadRequest
   submissionId: number | string
 }): Promise<void> => {
-  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
+  const context = await buildSiteEmailContext(
+    payload,
+    getDefaultLocale(payload),
+  )
   const facts: Fact[] = [
     ...answers.map(({ label, value }) => ({ label, value: value || '-' })),
     ...(locale ? [{ label: 'Language', value: locale }] : []),
@@ -84,7 +88,7 @@ export const sendSubmissionNotice = async ({
       actionUrl={formatAdminURL({
         adminRoute: payload.config.routes.admin,
         includeBasePath: true,
-        path: `/collections/${contentSlugsOf(payload).formSubmissions}/${submissionId}`,
+        path: `/collections/${getContentSlugMap(payload).formSubmissions}/${submissionId}`,
         serverURL: payload.config.serverURL,
       })}
       context={context}

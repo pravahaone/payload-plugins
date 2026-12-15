@@ -2,7 +2,7 @@ import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
@@ -10,32 +10,32 @@ import {
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { paymentInstructionsFor } from '@pravahaone/payload-payment'
+import { getPaymentInstructions } from '@pravahaone/payload-payment'
 import {
   formatAmount,
-  instructionsToShow,
+  filterPaymentInstructions,
 } from '@pravahaone/payload-payment/lib'
 import {
   formatDateTime,
-  formattingLocale,
-  idOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getId,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { icsEvent } from '../lib/ics'
-import { RESERVATIONS_PATH, visitorStayPath } from '../lib/routes'
-import { currencyOf, reservationOptions } from '../options'
-import { bookerOf, type Booker } from '../server/booker'
-import { stayLinkKey } from '../server/stay-link'
-import { placeZone } from '../server/time-zone'
+import { buildIcsEvent } from '../lib/ics'
+import { RESERVATIONS_PATH, buildVisitorStayPath } from '../lib/routes'
+import { getCurrency, getReservationOptions } from '../options'
+import { getBooker, type Booker } from '../server/booker'
+import { computeStayLinkKey } from '../server/stay-link'
+import { getLocationTimezone } from '../server/time-zone'
 import { LOCATIONS_SLUG, STAY_ROOMS_SLUG } from '../slugs'
 import type { Reservation, StayRoom } from '../types'
 import {
-  reservationEmailMessages,
-  timingOf,
+  getReservationEmailMessages,
+  formatPaymentTiming,
   type ReservationEmailMessages,
 } from './messages'
 
@@ -67,7 +67,7 @@ const Stay = ({
   values,
   visitorUrl,
 }: {
-  /** Whose stay it is, which says how it is managed (`bookerOf`). */
+  /** Whose stay it is, which says how it is managed (`getBooker`). */
   booker: Booker
   context: EmailContext
   copy: Copy
@@ -82,7 +82,7 @@ const Stay = ({
   /** A visitor's stay's page, its key in the query; none for anyone else. */
   visitorUrl: null | string
 }) => {
-  const { Facts, Heading, Layout, Link, Paragraph } = emailKit(context)
+  const { Facts, Heading, Layout, Link, Paragraph } = createEmailKit(context)
   const locale = context.site.locale
   const text = (template: string, extra: Record<string, string> = {}) =>
     formatMessage(locale, template, { ...values, ...extra })
@@ -145,7 +145,7 @@ const Stay = ({
  * stay names, by their account's name, email and primary (else first) phone;
  * else the house's `guestContact`; else nobody.
  */
-const guestContactOf = async ({
+const getGuestContact = async ({
   location,
   payload,
   req,
@@ -160,11 +160,11 @@ const guestContactOf = async ({
   req?: PayloadRequest
   reservation: Reservation
 }): Promise<string[]> => {
-  const coordinatorId = idOf(reservation.coordinator)
+  const coordinatorId = getId(reservation.coordinator)
   const coordinator = coordinatorId
     ? ((await payload
         .findByID({
-          collection: reservationOptions(payload).slugs.users,
+          collection: getReservationOptions(payload).slugMap.users,
           depth: 0,
           id: coordinatorId,
           overrideAccess: true,
@@ -229,14 +229,14 @@ export const sendStayEmail = async ({
   const wanted = member ? member.preferredLocale : guest?.locale
   const locale = isSiteLocale(payload, wanted)
     ? wanted
-    : defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
-  const messages = reservationEmailMessages(locale, context.messages)
+    : getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
+  const messages = getReservationEmailMessages(locale, context.messages)
   const strings = messages.stays.labels
   const shared = messages.labels
   const copy = messages.stays.messages[kind]
 
-  const roomId = idOf(reservation.resource)
+  const roomId = getId(reservation.resource)
   const room = roomId
     ? await payload
         .findByID({
@@ -248,7 +248,7 @@ export const sendStayEmail = async ({
         })
         .catch(() => null)
     : null
-  const locationId = idOf((room as null | StayRoom)?.location)
+  const locationId = getId((room as null | StayRoom)?.location)
   const location = locationId
     ? await payload
         .findByID({
@@ -266,15 +266,15 @@ export const sendStayEmail = async ({
   const dateLabel = (iso: string) =>
     formatDateTime(
       iso,
-      formattingLocale(locale, siteCountryOf(payload)),
-      placeZone(payload, location),
+      getFormattingLocale(locale, getSiteCountry(payload)),
+      getLocationTimezone(payload, location),
       {
         dateStyle: 'long',
       },
     )
 
   const payment = reservation.payment
-  const currency = currencyOf(payment, payload)
+  const currency = getCurrency(payment, payload)
   const status = payment?.status ?? 'none'
   const agreed = payment?.amountAgreed ?? 0
   const owing = agreed - (payment?.amountPaid ?? 0)
@@ -287,15 +287,15 @@ export const sendStayEmail = async ({
     payment?.settlement === 'on-arrival' &&
     owing > 0
   ) {
-    const rows = instructionsToShow(
-      await paymentInstructionsFor(payload, locale, req, 'bookings'),
+    const rows = filterPaymentInstructions(
+      await getPaymentInstructions(payload, locale, req, 'bookings'),
       payment.declaredMethod,
     )
     pay = {
       owing: formatAmount(
         owing,
         currency,
-        formattingLocale(locale, siteCountryOf(payload)),
+        getFormattingLocale(locale, getSiteCountry(payload)),
       ),
       rows: rows.map((row) => ({
         // A method of kind "other" carries its own name; a named method uses
@@ -319,7 +319,7 @@ export const sendStayEmail = async ({
   // Whom the guest contacts, sent with the confirmation.
   const contact =
     kind === 'confirmed'
-      ? await guestContactOf({ location, payload, req, reservation })
+      ? await getGuestContact({ location, payload, req, reservation })
       : []
   const facts: Fact[] = [
     { label: strings.location, value: locationName },
@@ -336,7 +336,7 @@ export const sendStayEmail = async ({
       ? [
           {
             label: strings.payment,
-            value: `${formatAmount(agreed, currency, formattingLocale(locale, siteCountryOf(payload)))} · ${String(
+            value: `${formatAmount(agreed, currency, getFormattingLocale(locale, getSiteCountry(payload)))} · ${String(
               shared[`payment_${status}` as keyof typeof shared] ?? status,
             )}`,
           },
@@ -350,7 +350,7 @@ export const sendStayEmail = async ({
       formatAmount(
         Math.max(owing, 0),
         currency,
-        formattingLocale(locale, siteCountryOf(payload)),
+        getFormattingLocale(locale, getSiteCountry(payload)),
       ),
     location: locationName,
     name: guestName,
@@ -361,16 +361,16 @@ export const sendStayEmail = async ({
       context={context}
       copy={copy}
       facts={facts}
-      booker={bookerOf(reservation)}
+      booker={getBooker(reservation)}
       houseTerms={kind === 'confirmed'}
       pay={pay}
       shared={shared}
       strings={strings}
-      timing={timingOf(reservation.payment, shared)}
+      timing={formatPaymentTiming(reservation.payment, shared)}
       values={values}
       visitorUrl={
-        bookerOf(reservation) === 'visitor'
-          ? `${context.site.url}${visitorStayPath(locale, reservation.id, stayLinkKey(payload.secret, reservation.id))}`
+        getBooker(reservation) === 'visitor'
+          ? `${context.site.url}${buildVisitorStayPath(locale, reservation.id, computeStayLinkKey(payload.secret, reservation.id))}`
           : null
       }
     />,
@@ -381,12 +381,12 @@ export const sendStayEmail = async ({
     kind === 'confirmed' || kind === 'changed'
       ? [
           {
-            content: icsEvent({
+            content: buildIcsEvent({
               end: reservation.endTime ?? reservation.startTime,
               location: locationName,
               start: reservation.startTime,
               summary: formatMessage(locale, strings.calendarSummary, values),
-              timeZone: placeZone(payload, location),
+              timezone: getLocationTimezone(payload, location),
               uid: `stay-${reservation.id}@${context.site.name.replace(/\s+/g, '-').toLowerCase()}`,
             }),
             contentType: 'text/calendar',

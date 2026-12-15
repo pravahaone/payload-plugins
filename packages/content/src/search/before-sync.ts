@@ -1,13 +1,13 @@
 import type { BeforeSync, DocToSync } from '@payloadcms/plugin-search/types'
 
-import { idOf } from '@pravahaone/shared'
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import { buildPublishedWhere } from '@pravahaone/shared/payload'
 
-import { bylineNames } from '../lib/format-byline'
-import { contentSlugsOf } from '../options'
-import { slugOf } from '../slugs'
+import { getBylineNames } from '../lib/format-byline'
+import { getContentSlugMap } from '../options'
+import { getSlug } from '../slugs'
 import { extractPlainText } from './extract-plain-text'
-import { searchableOf } from './registry'
+import { getSearchableRegistrations } from './registry'
 
 /**
  * Maps one source document, already in the locale being synced, into its
@@ -24,7 +24,7 @@ export const beforeSyncWithSearch: BeforeSync = async ({
   searchDoc,
 }) => {
   const collection = searchDoc.doc.relationTo
-  const registered = searchableOf(payload).find(
+  const registered = getSearchableRegistrations(payload).find(
     (entry) => entry.collection === collection,
   )
 
@@ -71,7 +71,7 @@ export const beforeSyncWithSearch: BeforeSync = async ({
   // The byline's names, never `authors`, who may edit: the biographies a
   // visitor reads, published, fetched here since the sync reads at depth 0,
   // then the printed names.
-  const biographies = slugOf(contentSlugsOf(payload), 'biographies')
+  const biographies = getSlug(getContentSlugMap(payload), 'biographies')
   const linked =
     Array.isArray(byline) && byline.length > 0
       ? (
@@ -84,8 +84,8 @@ export const beforeSyncWithSearch: BeforeSync = async ({
             select: { name: true } as never,
             where: {
               and: [
-                { id: { in: byline.flatMap((entry) => idOf(entry) ?? []) } },
-                publishedWhere(payload, biographies, req.locale),
+                { id: { in: byline.flatMap((entry) => getId(entry) ?? []) } },
+                buildPublishedWhere(payload, biographies, req.locale),
               ],
             },
             overrideAccess: true,
@@ -94,7 +94,7 @@ export const beforeSyncWithSearch: BeforeSync = async ({
           })
         ).docs
       : []
-  const names = bylineNames({ byline: linked, printedByline })
+  const names = getBylineNames({ byline: linked, printedByline })
   if (names.length > 0) modifiedDoc.authorNames = names.join(', ')
 
   if (Array.isArray(tags) && tags.length > 0) {
@@ -102,7 +102,7 @@ export const beforeSyncWithSearch: BeforeSync = async ({
     // the document's collection and id.
     try {
       modifiedDoc.tags = tags.map((tag) => ({
-        relationTo: contentSlugsOf(payload).tags,
+        relationTo: getContentSlugMap(payload).tags,
         title: tag.title,
         tagId: String(tag.id),
       }))

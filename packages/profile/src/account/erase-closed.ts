@@ -2,16 +2,16 @@ import type { PayloadRequest, TaskConfig } from 'payload'
 
 import {
   formatDateTime,
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
 
 import { sendAuthMessage } from '../auth/auth-mail'
-import { emailLocaleFor } from '../email/context'
-import { profileOptions } from '../options'
+import { resolveEmailLocale } from '../email/email-locale'
+import { getProfileOptions } from '../options'
 import type { User } from '../types'
-import { recoveryEndsAt } from './address-claim'
+import { getRecoveryEndTime } from './address-claim'
 import { ErasureFailed, eraseAccount } from './erase-account'
 import { isTombstoneAddress } from './tombstones'
 
@@ -52,12 +52,14 @@ const warnedAt = async (
  */
 const warn = async (req: PayloadRequest, user: User, erasesAt: number) => {
   const { payload } = req
-  const locale = emailLocaleFor(payload, { preferred: user.preferredLocale })
+  const locale = resolveEmailLocale(payload, {
+    preferred: user.preferredLocale,
+  })
   const day = (at: number | string) =>
     formatDateTime(
       new Date(at).toISOString(),
-      formattingLocale(locale, siteCountryOf(payload)),
-      readerZoneOf(payload, user),
+      getFormattingLocale(locale, getSiteCountry(payload)),
+      getReaderTimezone(payload, user),
       { dateStyle: 'long' },
     )
   await sendAuthMessage(payload, {
@@ -90,7 +92,7 @@ export const eraseClosedAccounts = async (
 ): Promise<{ erased: number; warned: number }> => {
   const { payload } = req
   const { eraseAfterWindow, warningDays, windowDays } =
-    profileOptions(payload).recovery
+    getProfileOptions(payload).recovery
   const done = { erased: 0, warned: 0 }
   if (!eraseAfterWindow) return done
 
@@ -119,7 +121,7 @@ export const eraseClosedAccounts = async (
 
   for (const user of docs as unknown as User[]) {
     try {
-      const erasesAt = recoveryEndsAt(payload, user)
+      const erasesAt = getRecoveryEndTime(payload, user)
       const mailable = Boolean(user.email) && !isTombstoneAddress(user.email)
       const told = warningDays > 0 && mailable ? await warnedAt(req, user) : 0
       if (told === null) {

@@ -1,8 +1,9 @@
 import type { CollectionSlug } from 'payload'
 
 /**
- * The default slugs of what the module installs and of the uploads and the
- * accounts it reaches for: a site renames any with `contentPlugin({ slugs })`, and every read of one goes through the resolved map.
+ * The default slugs of what the plugin installs and of the upload and auth
+ * collections it uses; an app renames any with `contentPlugin({ slugMap })`,
+ * and every read of one goes through the resolved map.
  */
 export const CONTENT_SLUGS = {
   albumPhotos: 'album-photos',
@@ -24,61 +25,60 @@ export const CONTENT_SLUGS = {
   users: 'users',
 } as const
 
-/** The map as a site names it. */
-export type ContentSlugs = { [Key in keyof typeof CONTENT_SLUGS]: string }
+/** The slugs, as the app names them. */
+export type ContentSlugMap = { [Key in keyof typeof CONTENT_SLUGS]: string }
 
-/**
- * One slug, typed as its default for the generated types, valued as the site's.
- */
-export const slugOf = <Key extends keyof ContentSlugs>(
-  slugs: ContentSlugs,
+/** Returns one slug, typed as its default for the generated types. */
+export const getSlug = <Key extends keyof ContentSlugMap>(
+  slugs: ContentSlugMap,
   key: Key,
 ) => slugs[key] as (typeof CONTENT_SLUGS)[Key]
 
-/** What a link reaches before the site widens it: pages and posts. */
-export const linkTargetsOf = (slugs: ContentSlugs): CollectionSlug[] =>
+/** Returns what a link may point at before it is widened: pages and posts. */
+export const getLinkTargets = (slugs: ContentSlugMap): CollectionSlug[] =>
   [slugs.pages, slugs.posts] as CollectionSlug[]
 
-/** The map with a site's names over the defaults. */
+/** Returns the slugs with the app's names over the defaults. */
 export const resolveContentSlugs = (
-  slugs: Partial<ContentSlugs> = {},
-): ContentSlugs => ({ ...CONTENT_SLUGS, ...slugs })
+  slugs: Partial<ContentSlugMap> = {},
+): ContentSlugMap => ({ ...CONTENT_SLUGS, ...slugs })
 
-/** The slug the plugin registers under; a site finds it in `plugins`. */
+/** The slug the plugin registers under; an app finds it in `plugins`. */
 export const CONTENT_PLUGIN_SLUG = '@pravahaone/payload-content'
 
-/** Where the module keeps its resolved options, on a config's `custom`. */
+/** The `custom` key the plugin keeps its resolved options under. */
 export const CONTENT_OPTIONS_KEY = 'pravaha.content'
 
 /**
- * The map the module kept on a config, read with nothing beyond this file, for
- * code the site tier reaches; the defaults where the plugin has not run.
+ * Returns the slugs the plugin kept on a config, importing nothing beyond
+ * this file, for code a front end loads; the defaults where the plugin has
+ * not run.
  */
-export const keptSlugsOf = (config: {
+export const getContentSlugMapFromConfig = (config: {
   custom?: Record<string, unknown>
-}): ContentSlugs =>
+}): ContentSlugMap =>
   resolveContentSlugs(
     (
       config.custom?.[CONTENT_OPTIONS_KEY] as
-        | { slugs?: Partial<ContentSlugs> }
+        | { slugMap?: Partial<ContentSlugMap> }
         | undefined
-    )?.slugs,
+    )?.slugMap,
   )
 
 /**
- * The map for a plugin that extends content's collections, read at its run:
- * content's, the defaults where content is not installed, and a boot error
- * where content runs after it, rather than the defaults in silence.
+ * Returns content's slugs for a plugin that extends its collections, read
+ * when that plugin runs: the defaults where content is not installed.
+ * Throws where content runs after it, rather than return the defaults.
  */
-export const contentSlugsFor = (
+export const requireContentSlugMap = (
   config: { custom?: Record<string, unknown> },
   plugins: Record<string, unknown>,
   reader: string,
-): ContentSlugs => {
+): ContentSlugMap => {
   if (!config.custom?.[CONTENT_OPTIONS_KEY] && CONTENT_PLUGIN_SLUG in plugins) {
     throw new Error(
       `${reader} reads content's slugs at its run, so its order must be above PLUGIN_ORDER.content.`,
     )
   }
-  return keptSlugsOf(config)
+  return getContentSlugMapFromConfig(config)
 }

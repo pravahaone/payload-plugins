@@ -27,7 +27,7 @@ Session times use the time zone of the event's location, kept in
 `startTime_tz` and `endTime_tz`. The event keeps the span of its sessions in
 its own `startTime` and `endTime`. An event with both a location and a venue
 is held at the venue and names the location as its organizer.
-`eventPlace(event)` from `/lib` gives both.
+`getEventVenue(event)` from `/lib` gives both.
 
 Registration is open while the event is published, `registrationOpen` is on and the
 event is not over.
@@ -46,9 +46,9 @@ from `/api` sends the same request.
 | `locale`         | The language of the emails. Unknown or missing: your default locale                                                         |
 | `lodging`        | A bed with the registration. See [Offer a bed with a registration](/docs/reservation/stays#offer-a-bed-with-a-registration) |
 | `gender`         | The registrant's gender, only when a bed is asked for                                                                       |
-| `chosenAmount`   | The amount the registrant chose, for a sliding or donation price                                                            |
+| `chosenAmount`   | The amount the registrant chose, for a `sliding` or `suggested` price                                                       |
 | `declaredMethod` | How the registrant means to pay on arrival                                                                                  |
-| `gift`           | A donation beside the price, where the price invites one                                                                    |
+| `donation`       | A donation beside the price, where the price invites one                                                                    |
 
 The member's account needs a `givenName` and a `familyName`, or the request
 is refused. A party row needs a `name` when the event sets `party.askNames`,
@@ -184,7 +184,7 @@ A guest can change or cancel their own booking until a deadline before it
 starts. For a registration, that is the event's `selfServiceDeadlineHours`,
 else its location's, else `deadlines.selfServiceHours` (48). For a stay, it
 is the location's, else `deadlines.selfServiceHours`. Staff are never held
-to it. `withinSelfServiceWindow` from `/lib` is the same check.
+to it. `isWithinSelfServiceWindow` from `/lib` is the same check.
 
 A cancellation emails the guest and the `notify.bookings` or `notify.stays`
 addresses for the location, except the person who cancelled. The staff
@@ -206,7 +206,7 @@ The booking's `guest` group holds their name, email, phone, honorific,
 postal address, language and staff notes. The phone is stored as E.164,
 read in the country `admin.custom.country` names (else `US`) where it has no
 `+`. The address is in its parts
-(`guest.address.streetAddress`, `city`, `state`, `postalCode`, `country`) as
+(`guest.address.streetAddress`, `locality`, `region`, `postalCode`, `country`) as
 the fields plugin's `addressFields()` makes them. `bookedBy` records who made the
 booking. A booking has one occupant: a member or a guest, never both. The
 guest is emailed in their language, with no link to an account.
@@ -223,16 +223,16 @@ The plugin serves iCalendar files of published events:
   one location
 - `GET /api/events/<slug>/calendar.ics?locale=<code>` for one event
 
-`calendarPath` and `eventCalendarPath` from `/lib` build the paths. A
+`buildCalendarPath` and `buildEventCalendarPath` from `/lib` build the paths. A
 session is written in its location's time zone, or in UTC when it has none.
 
 ## Show events on your site
 
-`eventServer` from `/server` lists upcoming published events and finds one
-by slug. `heldSeats` gives the seats taken per session. `eventPath` builds
+`createEventServer` from `/server` lists upcoming published events and finds one
+by slug. `getHeldSeats` gives the seats taken per session. `buildEventPath` builds
 an event's path. `RESERVATION_PATHS` lists the pages the plugin expects:
 `/account/reservations`, `/account/registrations`, `/events/*` and `/stays/*`.
-`eventJsonLd` from `/lib` gives an event's structured data.
+`buildEventJsonLd` from `/lib` gives an event's structured data.
 
 With the content plugin, a post or an album can name an event. Once an
 event's first session has started, its admin panel shows a "Write the
@@ -244,15 +244,15 @@ filled in, where your posts have that kind.
 With the [subscription plugin](/docs/subscription), list `events` among its
 collections and use two functions from `/mail`:
 
-- `eventMail` writes an event as an email. It returns `null` once the event
+- `buildEventMail` writes an event as an email. It returns `null` once the event
   has ended, which sends nothing.
-- `registeredFor` returns the accounts and guest addresses of every
+- `getEventRegistrants` returns the accounts and guest addresses of every
   registration that is not cancelled.
 
 Give events a tags field first, for example through `overrides.events`.
 
 ```ts
-import { eventMail, registeredFor } from '@pravahaone/payload-reservation/mail'
+import { buildEventMail, getEventRegistrants } from '@pravahaone/payload-reservation/mail'
 import { scheduleIssue } from '@pravahaone/payload-subscription'
 
 subscriptionPlugin({
@@ -262,7 +262,7 @@ subscriptionPlugin({
     {
       slug: 'events',
       toIssue: (event, locale, { kind, payload }) =>
-        eventMail({ event, locale, payload, reminder: kind === 'reminder' }),
+        buildEventMail({ event, locale, payload, reminder: kind === 'reminder' }),
     },
   ],
 })
@@ -270,7 +270,7 @@ subscriptionPlugin({
 // Later, from a job of your own: remind those who have not registered.
 await scheduleIssue({
   collection: 'events',
-  except: await registeredFor({ event: event.id, payload, req }),
+  except: await getEventRegistrants({ event: event.id, payload, req }),
   id: event.id,
   kind: 'reminder',
   payload,
@@ -278,7 +278,7 @@ await scheduleIssue({
 })
 ```
 
-`eventMail` takes the event read in one language, with its location
+`buildEventMail` takes the event read in one language, with its location
 populated. The subject is the title. Above the description, it says when
 the event is, in its location's time zone with the zone named and the
 dates written for your site's country. It says where the event is held,

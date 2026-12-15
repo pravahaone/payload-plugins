@@ -1,10 +1,10 @@
 import { isolateObjectProperty, type PayloadRequest } from 'payload'
 
-import { seatsOf } from '../lib/capacity'
-import { awaitsVouch } from '../lib/pricing'
+import { countSeats } from '../lib/capacity'
+import { isAwaitingVouch } from '../lib/pricing'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
-import { fits, heldSeats } from './registration-placement'
+import { canSeatPartyAtEvent, getHeldSeats } from './registration-placement'
 
 /** Why a registration left the waitlist, recorded on it. */
 export const PROMOTION_REASONS = {
@@ -63,20 +63,20 @@ export const promoteWaitlistFor = async ({
     overrideAccess: true,
     req,
   })) as Event
-  // An event called off lets no one in; its registrations are being
-  // cancelled with it (`cancelWithEvent`).
+  // A cancelled event promotes no one; its registrations are being cancelled
+  // with it (`cancelRegistrationsWithEvent`).
   if (event.cancelled) return 0
 
-  const held = await heldSeats({ event, payload, req })
+  const held = await getHeldSeats({ event, payload, req })
   let promoted = 0
   for (const candidate of waitlisted.docs as Registration[]) {
     const sessionIds = (candidate.sessions ?? []).map((s) => s.session)
-    const guests = seatsOf(event, candidate.party)
-    if (!fits(event, held, sessionIds, guests)) continue
+    const guests = countSeats(event, candidate.party)
+    if (!canSeatPartyAtEvent(event, held, sessionIds, guests)) continue
 
     // Where the price asks for a vouch, a freed place is offered as a free
     // one is: the registration waits, holding no seat.
-    const status = awaitsVouch(event.pricing, candidate.payment)
+    const status = isAwaitingVouch(event.pricing, candidate.payment)
       ? 'pending'
       : 'confirmed'
     await payload.update({

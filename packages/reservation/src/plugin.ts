@@ -11,42 +11,42 @@ import {
 import { fieldAffectsData } from 'payload/shared'
 
 import {
-  wholeAmount,
+  validateWholeAmount,
   PAYMENT_PLUGIN_SLUG,
   registerAllocationTargets,
   registerRefunds,
 } from '@pravahaone/payload-payment'
 import { registerStripeWebhooks } from '@pravahaone/payload-payment/stripe'
-import { siteCountryOf } from '@pravahaone/shared'
+import { getSiteCountry } from '@pravahaone/shared'
 import {
   mergeTranslations,
   PLUGIN_ORDER,
-  refuseStaleSaves,
-  requireCollections,
-  requirePermissions,
-  requireRecipients,
-  staffOnlyAuthorship,
-  staffOnlyAuthorshipOf,
+  assertNoStaleSave,
+  assertCollectionsPresent,
+  assertPermissionsGiven,
+  assertRecipientsGiven,
+  restrictAuthorshipToStaff,
+  restrictPluginAuthorshipToStaff,
   warnWithoutTransactions,
-  withOverride,
+  applyCollectionOverride,
 } from '@pravahaone/shared/payload'
 
 import {
-  allocatesStay,
+  canAllocateStay,
   can,
   canFieldLevel,
-  makesStay,
-  readsBookingInternals,
-  stayAccess,
-  staySetupAccess,
+  canCreateStay,
+  canReadBookingInternals,
+  canAccessStays,
+  createStaySetupAccess,
 } from './access/predicates'
-import { events } from './collections/events'
-import { registrations } from './collections/registrations'
-import { waiverSnapshots } from './collections/waiver-snapshots'
+import { createEventsCollection } from './collections/create-events-collection'
+import { createRegistrationsCollection } from './collections/create-registrations-collection'
+import { createWaiverSnapshotsCollection } from './collections/create-waiver-snapshots-collection'
 import { reservationCheckoutEndpoint } from './endpoints/checkout'
 import { linkedStaysEndpoint } from './endpoints/linked'
 import { notRightStayEndpoint } from './endpoints/not-right'
-import { requestReservationEndpoint } from './endpoints/request'
+import { requestReservationEndpoint } from './endpoints/request-reservation'
 import { STAY_CHECK_IN_ENDPOINTS } from './endpoints/stay-check-in'
 import {
   stayHousesEndpoint,
@@ -61,7 +61,7 @@ import { freeStayField } from './fields/free-stay'
 import { guestContactField } from './fields/guest-contact'
 import { guestPartyField, requesterGenderField } from './fields/guest-party'
 import { bookedByField, hostedGuestRows } from './fields/hosted-guest'
-import { stayPurposeOptions } from './fields/options'
+import { getStayPurposeOptions } from './fields/options'
 import { paymentField } from './fields/payment'
 import { pricingField } from './fields/pricing'
 import { stayCheckInStampFields } from './fields/stay-check-in'
@@ -70,45 +70,48 @@ import {
   waiverRuleField,
   waiverSnapshotLinkField,
 } from './fields/waiver'
-import { checkPartyLinks } from './hooks/check-party-links'
+import { assertCanConfirmStay } from './hooks/assert-can-confirm-stay'
+import { assertNoUpcomingStays } from './hooks/assert-no-upcoming-stays'
+import { assertValidPartyLinks } from './hooks/assert-valid-party-links'
+import { assertWithinEditWindow } from './hooks/assert-within-edit-window'
+import { assertWithinSelfServiceWindow } from './hooks/assert-within-self-service-window'
 import { clearLinksOnErasure } from './hooks/clear-links-on-erasure'
-import { deriveGuestCount } from './hooks/derive-guest-count'
-import { derivePaymentStatus } from './hooks/derive-payment-status'
-import { enforceApproval } from './hooks/enforce-approval'
-import { enforceCancellationWindow } from './hooks/enforce-cancellation-window'
-import { enforceEditWindow } from './hooks/enforce-edit-window'
 import {
   expireCheckoutOnCancel,
   expireCheckoutOnDelete,
 } from './hooks/expire-checkout-on-cancel'
-import { followRoomLocation } from './hooks/follow-room-location'
-import { followZoneOnCorrection } from './hooks/follow-zone-on-correction'
 import {
-  enforceOccupant,
-  stampBookedBy,
-  stampWaiverAcceptedBy,
+  ensureOneOccupant,
+  setBookedBy,
+  setWaiverAcceptedBy,
 } from './hooks/hosted-guest'
-import { notifyStayCancelled } from './hooks/notify-stay-cancelled'
-import { notifyStayChanged } from './hooks/notify-stay-changed'
-import { notifyStayConfirmed } from './hooks/notify-stay-confirmed'
-import { refuseDeletingPaidBooking } from './hooks/refuse-deleting-paid'
-import { refuseWhileStaying } from './hooks/refuse-while-staying'
-import { settleReportWhenPaid } from './hooks/report-ends-when-paid'
+import { queueSessionTimezoneSync } from './hooks/queue-session-timezone-sync'
+import { assertCanDeleteBooking } from './hooks/refuse-deleting-paid'
 import { requoteStay } from './hooks/requote-stay'
 import { resolveStayDeadlineHours } from './hooks/resolve-deadline'
-import { stampCheckOut } from './hooks/stamp-check-out'
-import { stampStayLocation } from './hooks/stamp-stay-location'
-import { stampWaiverAcceptedAt } from './hooks/stamp-waiver'
-import { tellLinkedGuests } from './hooks/tell-linked-guests'
-import { stampRegistrationPublicId } from './hooks/ticket'
+import { sendLinkedGuestNotices } from './hooks/send-linked-guest-notices'
+import { sendStayCancelledNotice } from './hooks/send-stay-cancelled-notice'
+import { sendStayChangedNotice } from './hooks/send-stay-changed-notice'
+import { sendStayConfirmedNotice } from './hooks/send-stay-confirmed-notice'
+import { setCheckOut } from './hooks/set-check-out'
+import { setGuestCount } from './hooks/set-guest-count'
+import { setPaymentStatus } from './hooks/set-payment-status'
+import { setStayLocation } from './hooks/set-stay-location'
+import { setRegistrationPublicId } from './hooks/set-ticket-codes'
+import { setWaiverAcceptedAt } from './hooks/set-waiver-accepted-at'
+import { settleReportWhenPaid } from './hooks/settle-report-when-paid'
+import { syncStayLocations } from './hooks/sync-stay-locations'
+import { bookLinkedStayTask } from './jobs/book-linked-stay-task'
+import {
+  cancelLapsedStayTask,
+  queueStayLapse,
+} from './jobs/cancel-lapsed-stay-task'
 import { cancelWithEventTask } from './jobs/cancel-with-event'
 import { clearGuestContactTask } from './jobs/clear-guest-contact'
 import { expireCheckoutTask } from './jobs/expire-checkout'
-import { followZoneTask } from './jobs/follow-zone'
-import { lapseStayTask, queueStayLapse } from './jobs/lapse-stay'
-import { linkedStayTask } from './jobs/linked-stay'
-import { remindTask } from './jobs/remind'
 import { remindPaymentTask } from './jobs/remind-payment'
+import { remindRegistrationTask } from './jobs/remind-registration-task'
+import { syncEventTimezonesTask } from './jobs/sync-event-timezones-task'
 import {
   LONGEST_STAY_NIGHTS,
   reservationOptionsStore,
@@ -124,7 +127,7 @@ import {
   reservationAllocationTargets,
   STAYS_TARGET,
 } from './server/inbox-target'
-import { linkedBookingsForExport } from './server/linked-view'
+import { createLinkedBookingsExport } from './server/linked-view'
 import { reservationRefunds } from './server/refunds'
 import {
   EVENTS_SLUG,
@@ -157,7 +160,7 @@ const GUEST_EDITABLE_DETAILS = [
  */
 const locationFields = (
   payloadConfig: Config,
-  { country, slugs, waivers }: ResolvedReservationOptions,
+  { country, slugMap: slugs, waivers }: ResolvedReservationOptions,
 ): void => {
   const fields: Field[] = [
     {
@@ -192,7 +195,7 @@ const locationFields = (
 }
 
 /**
- * Adds the hook that moves a location's events when its `timeZone` is
+ * Adds the hook that moves a location's events when its `timezone` is
  * corrected.
  */
 const followLocationZones = (payloadConfig: Config): void => {
@@ -205,7 +208,7 @@ const followLocationZones = (payloadConfig: Config): void => {
               ...collection.hooks,
               afterChange: [
                 ...(collection.hooks?.afterChange ?? []),
-                followZoneOnCorrection,
+                queueSessionTimezoneSync,
               ],
             },
           }
@@ -214,33 +217,22 @@ const followLocationZones = (payloadConfig: Config): void => {
 }
 
 /**
- * Stays on `payload-reserve`: rooms are resources, stay types are services,
- * a stay is a reservation, and the plugin's availability, conflict
- * detection and status machine are used as they are. What the module adds
- * on top of the plugin's own fields: the guest party the count is derived
- * from, the purpose and travel details, the waiver, the assigned
- * coordinator, the request endpoint, and the hooks that decide who may
- * confirm and when a guest may still change or cancel. The plugin's own
- * notice period is set to zero so that its fixed number never fires and
- * the module's per-booking deadline is the one that holds.
- *
- * Every override's `fields` spreads the plugin's defaults first: the
- * function's result is the whole field list.
+ * The access of stay types, rooms and schedules: read by whoever works with
+ * stays, changed by whoever sets them up.
  */
-/** Stay types, rooms and schedules: read by whoever works with stays, changed by whoever sets them up. */
-const setupAccess = staySetupAccess('manageStaySetup', [
+const setupAccess = createStaySetupAccess('manageStaySetup', [
   'manageBookings',
   'coordinateStaysAt',
 ])
 
-const MINUTES_A_NIGHT = 24 * 60
+const MINUTES_PER_DAY = 24 * 60
 
 /**
- * A stay type's length, as the stays plugin reads it: always `flexible`, so
- * a stay ends when its guest said it would, between the type's `duration`
- * (the shortest stay, a night by default) and the longest stay. A `fixed`
- * type would replace the guest's departure with its own length, and a
- * `full-day` one end the stay the day it began.
+ * Returns a stay type's field with its length always `flexible`, so a stay ends
+ * when its guest said it would, between the type's `duration` (the shortest
+ * stay, a night by default) and the longest stay. A `fixed` type would replace
+ * the guest's departure with its own length, and a `full-day` one would end the
+ * stay the day it began.
  */
 const flexibleStayField = (field: Field): Field => {
   if (!fieldAffectsData(field)) return field
@@ -255,7 +247,7 @@ const flexibleStayField = (field: Field): Field => {
   if (field.name === 'duration' && field.type === 'number') {
     return {
       ...field,
-      defaultValue: MINUTES_A_NIGHT,
+      defaultValue: MINUTES_PER_DAY,
       admin: {
         ...field.admin,
         description: tr('reservation:stays.stayTypeDurationDescription'),
@@ -265,15 +257,27 @@ const flexibleStayField = (field: Field): Field => {
   return field
 }
 
+/**
+ * Returns `payload-reserve` configured for stays: rooms are resources, stay
+ * types are services and a stay is a reservation, with its availability,
+ * conflict detection and statuses used as they are. This plugin adds the
+ * party the count comes from, the purpose and travel details, the waiver, the
+ * assigned coordinator, the request endpoint, and the hooks that decide who
+ * may confirm and when a guest may still change or cancel. Its notice period
+ * is 0, so this plugin's per-booking deadline applies.
+ *
+ * Every override's `fields` spreads `payload-reserve`'s defaults first, since
+ * the function returns the whole field list.
+ */
 const stays = (
   {
     access,
     country,
     currency,
     genders,
-    gifts,
+    donationsWithBookings,
     ageOfMajority,
-    slugs,
+    slugMap: slugs,
     waivers,
   }: ResolvedReservationOptions,
   payloadConfig: Config,
@@ -285,12 +289,12 @@ const stays = (
     adminGroup: everyLanguage(
       (file) => file.reservation['stays.reservations'],
     ) as unknown as string,
-    // A visitor with no account may ask for a stay, as the guest they name; a stay type that should not take one says so
-    // on its own `allowGuestBooking`.
+    // A visitor with no account may request a stay as the guest they name; a
+    // stay type that takes none sets its own `allowGuestBooking`.
     allowGuestBooking: true,
     cancellationNoticePeriod: 0,
-    // A disabled plugin shows no calendar and no field that asks the
-    // plugin's routes, which it does not mount.
+    // A disabled plugin shows no calendar and no field that calls the
+    // routes of `payload-reserve`, which it does not mount.
     ...(disabled && {
       components: {
         availabilityOverview: false,
@@ -300,32 +304,27 @@ const stays = (
         dashboardWidget: false,
       },
     }),
-    // A schedule holds every stay to one day's hours, which a stay of
-    // nights never fits, and only a member's own request was held to it:
-    // a room's schedule has no say over stays.
+    // A schedule holds a booking to one day's hours, which a stay of nights
+    // never fits, so a room's schedule does not limit stays.
     enforceSchedule: false,
     // A stay may be placed in a room that does not list its type when none
-    // that does is free; the coordinator settles room and type on
-    // confirming (`placeStay`).
+    // that does is free; the coordinator sets room and type on confirming
+    // (`placeStay`).
     enforceServiceMatch: false,
     // A stay keeps the departure its guest asked for (every stay type is
     // flexible, below), up to the longest stay.
-    maxFlexibleDuration: LONGEST_STAY_NIGHTS * MINUTES_A_NIGHT,
+    maxFlexibleDuration: LONGEST_STAY_NIGHTS * MINUTES_PER_DAY,
     slugs: {
       resources: STAY_ROOMS_SLUG,
       schedules: STAY_SCHEDULES_SLUG,
       services: STAY_TYPES_SLUG,
       reservations: RESERVATIONS_SLUG,
     },
-    // Who the plugin treats as staff, where staff and customers share the
-    // users collection. The site's users carry no role field, so the
-    // plugin is given the site's permissions: whoever looks after bookings or
-    // coordinates stays. The plugin then lets them move a stay's
-    // status, and `enforceApproval` and the collection's access decide
-    // which stays and which moves.
-    // shortcut: payload-reserve asks of a user alone, so a permission gets
-    // the config the plugin was given and no Payload; upgrade when it
-    // hands the request.
+    // Staff for `payload-reserve`, whose users have no role field: whoever
+    // manages bookings or coordinates stays. It lets them change a stay's
+    // status; `assertCanConfirmStay` and the collection's access decide which
+    // stays and which changes. It passes only the user, so a permission gets
+    // a request whose `payload` holds only the config.
     staff: {
       isStaff: (user) => {
         const req = {
@@ -341,37 +340,34 @@ const stays = (
         )
       },
     },
-    // The plugin keeps one zone for its admin calendar's days: the site's.
-    // A stay's own nights are its house's (`placeStay`, the request form).
+    // The admin calendar's days are in the app's default zone; a stay's own
+    // nights are in its house's zone (`placeStay`, the request form).
     timezone: payloadConfig.admin?.timezones?.defaultTimezone ?? 'UTC',
     userCollection: slugs.users,
     access: {
-      // A stay is read and changed by its owner, by whoever looks after
-      // bookings, and by a coordinator of the location its room is at; it is
-      // deleted by whoever looks after bookings. A guest its party links to
-      // reads their view through `GET /api/reservations/linked`.
+      // A guest linked in a stay's party reads their view through
+      // `GET /api/reservations/linked`, not this access.
       reservations: {
-        create: makesStay,
+        create: canCreateStay,
         delete: can('manageBookings'),
-        read: stayAccess,
-        update: stayAccess,
+        read: canAccessStays,
+        update: canAccessStays,
       },
-      // The set-up a stay points at: whoever works with stays reads it (a
-      // coordinator assigns a room), whoever sets stays up changes it.
+      // A coordinator reads the rooms to assign one.
       resources: setupAccess,
       schedules: setupAccess,
       services: setupAccess,
     },
-    // The plugin turns Payload's authorship stamps off on its collections; a
-    // person edits each of these, so each keeps them.
+    // `payload-reserve` turns authorship off on its collections; people edit
+    // these, so each keeps it.
     collectionOverrides: {
       resources: {
         authorship: true,
-        hooks: { afterChange: [followRoomLocation] },
+        hooks: { afterChange: [syncStayLocations] },
         fields: ({ defaultFields }) => [
           ...defaultFields,
-          // Each physical room is its own resource row; allocating a room
-          // is a coordinator naming which one a reservation points at.
+          // Each physical room is its own resource; allocating a room is a
+          // coordinator choosing the one a stay points at.
           {
             name: 'location',
             type: 'relationship',
@@ -395,13 +391,13 @@ const stays = (
           pricingField({
             currency,
             description: tr('reservation:stays.stayTypePricingDescription'),
-            gifts,
+            donationsWithBookings,
             nights: true,
           }),
           {
             name: 'nightValue',
             type: 'number',
-            validate: wholeAmount,
+            validate: validateWholeAmount,
             min: 0,
             admin: {
               description: tr('reservation:stays.nightValueDescription'),
@@ -439,23 +435,22 @@ const stays = (
         fields: ({ defaultFields }) => [
           ...defaultFields.map((field): Field => {
             if (!fieldAffectsData(field)) return field
-            // The room and the stay type are allocated by staff: a guest's
-            // write of either is dropped, as Payload drops a field its
-            // access refuses. The guest may move the dates and the party
-            // outside the self-service deadline, and the stay is quoted
-            // again (`requoteStay`).
+            // Staff set the room and the stay type; Payload drops a guest's
+            // write of either. The guest may change the dates and the party
+            // before the deadline, and the stay is quoted again
+            // (`requoteStay`).
             if (field.name === 'resource' || field.name === 'service') {
               return {
                 ...field,
                 access: {
                   ...field.access,
-                  create: allocatesStay,
-                  update: allocatesStay,
+                  create: canAllocateStay,
+                  update: canAllocateStay,
                 },
               } as Field
             }
-            // The plugin's extra rooms and slots: the module books one room
-            // per stay, so no request writes them; each would hold a room.
+            // Extra rooms and slots of `payload-reserve`: this plugin books
+            // one room per stay, and each would hold a room.
             if (field.name === 'items') {
               return {
                 ...field,
@@ -472,8 +467,8 @@ const stays = (
                 },
               } as Field
             }
-            // The plugin's guest group carries the hosted guest: its own name, email and phone, plus the rows
-            // every hosted booking has.
+            // The guest group of `payload-reserve` holds the hosted guest: its
+            // name, email and phone, plus the fields of every hosted booking.
             if (field.name === 'guest' && field.type === 'group') {
               return {
                 ...field,
@@ -486,9 +481,8 @@ const stays = (
             }
             return field
           }),
-          // Where the stay is, for whoever may read the stay: the room is
-          // staff's alone to read. Written by `stampStayLocation` from the
-          // room, never by a request.
+          // Where the stay is, for whoever may read it, since only staff read
+          // the room. Set by `setStayLocation` from the room.
           {
             name: 'location',
             type: 'relationship',
@@ -503,7 +497,7 @@ const stays = (
           bookedByField(slugs.users),
           guestPartyField({
             ageOfMajority,
-            exportWith: linkedBookingsForExport(RESERVATIONS_SLUG),
+            exportWith: createLinkedBookingsExport(RESERVATIONS_SLUG),
             genders,
             names: true,
             users: slugs.users,
@@ -512,7 +506,7 @@ const stays = (
           {
             name: 'purpose',
             type: 'select',
-            options: stayPurposeOptions(),
+            options: getStayPurposeOptions(),
             admin: {
               description: tr('reservation:stays.purposeDescription'),
             },
@@ -553,8 +547,8 @@ const stays = (
                     ),
                   },
                 },
-                // Stamped by `stampWaiverAcceptedAt` when the flag turns on;
-                // field access drops a sent value before that hook runs.
+                // Set by `setWaiverAcceptedAt` when the flag turns on; field
+                // access drops a sent value before that hook runs.
                 {
                   name: 'waiverAcceptedAt',
                   type: 'date',
@@ -572,7 +566,7 @@ const stays = (
                   relationTo: slugs.users,
                   access: {
                     create: () => false,
-                    read: readsBookingInternals,
+                    read: canReadBookingInternals,
                     update: () => false,
                   },
                   admin: {
@@ -634,51 +628,52 @@ const stays = (
           // A save from a form opened before a payment, a check-in or a
           // cancellation changed the stay would write the old one back.
           beforeOperation: [
-            refuseStaleSaves((req) =>
+            assertNoStaleSave((req) =>
               req.t('reservation:stays.changedSinceOpened' as never),
             ),
           ],
           beforeChange: [
-            checkPartyLinks,
-            stampStayLocation,
-            stampWaiverAcceptedAt,
-            stampWaiverAcceptedBy,
-            enforceEditWindow({
+            assertValidPartyLinks,
+            setStayLocation,
+            setWaiverAcceptedAt,
+            setWaiverAcceptedBy,
+            assertWithinEditWindow({
               fields: GUEST_EDITABLE_DETAILS,
               resolveDeadlineHours: resolveStayDeadlineHours,
             }),
-            enforceCancellationWindow({
+            assertWithinSelfServiceWindow({
               resolveDeadlineHours: resolveStayDeadlineHours,
             }),
             requoteStay,
-            derivePaymentStatus,
-            stampCheckOut,
+            setPaymentStatus,
+            setCheckOut,
           ],
           beforeValidate: [
-            stampBookedBy,
-            enforceOccupant,
-            deriveGuestCount,
-            enforceApproval,
+            setBookedBy,
+            ensureOneOccupant,
+            setGuestCount,
+            assertCanConfirmStay,
           ],
           afterChange: [
             expireCheckoutOnCancel as never,
             queueStayLapse as never,
-            notifyStayConfirmed as never,
-            notifyStayChanged as never,
-            notifyStayCancelled as never,
+            sendStayConfirmedNotice as never,
+            sendStayChangedNotice as never,
+            sendStayCancelledNotice as never,
             settleReportWhenPaid as never,
-            tellLinkedGuests(RESERVATIONS_SLUG) as never,
+            sendLinkedGuestNotices(RESERVATIONS_SLUG) as never,
           ],
           afterDelete: [expireCheckoutOnDelete as never],
-          beforeDelete: [refuseDeletingPaidBooking],
+          beforeDelete: [assertCanDeleteBooking],
         },
       },
     },
   })
 
 /**
- * The permissions a site gives: all of them with stays; without, all but
- * those only stays ask, and `manageLocations` too where it has no locations.
+ * Returns the permissions the app must give: all of them with stays; without,
+ * all but the stays-only ones, and not `manageLocations` where it has no
+ * locations.
  */
 const selectPermissions = (stays: boolean, places: boolean) =>
   Object.fromEntries(
@@ -690,10 +685,10 @@ const selectPermissions = (stays: boolean, places: boolean) =>
     ),
   )
 
-/** The slug the plugin registers under; a site finds it in `plugins`. */
+/** The slug the plugin registers under, by which an app finds it. */
 export const RESERVATION_PLUGIN_SLUG = '@pravahaone/payload-reservation'
 
-/** The donation module's slug: the module that records a booking's gift. */
+/** The slug of the donation plugin, which records a booking's donation. */
 const DONATION_PLUGIN_SLUG = '@pravahaone/payload-donation'
 const SEO_PLUGIN_SLUG = '@payloadcms/plugin-seo'
 const CONTENT_PLUGIN_SLUG = '@pravahaone/payload-content'
@@ -705,18 +700,35 @@ declare module 'payload' {
 }
 
 /**
- * Stays and events on the account model: stays on
- * `payload-reserve`, events and registrations as the plugin's own
- * collections. The processor, the account's customer, the webhook route
- * and the payments inbox are the payment plugin's (`@pravahaone/payload-payment`),
- * which the plugin requires and says so at boot. It runs after the location
- * plugin, whose collection it extends with what confirming a stay there
- * needs, and after the content plugin where there is one, whose posts and
- * albums may name an event; before the search and translation plugins
- * (`PLUGIN_ORDER.onPlaces`). Both are optional peers, read by slug and
- * never imported. The stays
- * plugin's own "Customer" strings read "Member" in the admin, since a
- * guest is an account.
+ * The reservation plugin: events with sessions and registrations, and, with
+ * `stays`, stays at locations on `payload-reserve`, booked by members with
+ * accounts. The payment processor, the account's customer, the webhook route
+ * and the payments inbox come from the payment plugin
+ * (`@pravahaone/payload-payment`), which it requires; it throws at start-up
+ * without it.
+ *
+ * It runs after the location plugin, whose collection it extends, and after
+ * the content plugin where there is one, whose posts and albums may name an
+ * event; and before the search and translation plugins
+ * (`PLUGIN_ORDER.onPlaces`). Both are optional, read by slug and never
+ * imported. The "Customer" labels of `payload-reserve` read "Member" in the
+ * admin panel, since a guest is an account.
+ *
+ * @example
+ * ```ts
+ * plugins: [
+ *   paymentPlugin({ ... }),
+ *   reservationPlugin({
+ *     access: {
+ *       checkInGuestsAt: isStaff,
+ *       coordinateEventsAt: isStaff,
+ *       manageBookings: isAdmin,
+ *       manageEvents: isAdmin,
+ *     },
+ *     notify: { bookings: () => ['bookings@example.org'] },
+ *   }),
+ * ]
+ * ```
  */
 export const reservationPlugin = definePlugin<ReservationOptions>({
   slug: RESERVATION_PLUGIN_SLUG,
@@ -727,20 +739,19 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
         'reservation: the plugin needs `paymentPlugin` among the plugins, which holds the card processor: its adapter, the account’s customer and the webhook route, and the payments inbox.',
       )
     }
-    // Places are the location plugin's, optional:
-    // read by slug where the site has them, a room's and an event's
-    // location; a site without them has events with a venue, and no stays.
+    // Locations come from the optional location plugin, read by slug; an app
+    // without them has events with a venue, and no stays.
     const places = Boolean(
       payloadConfig.collections?.some(({ slug }) => slug === LOCATIONS_SLUG),
     )
-    // A site without stays need not give what only stays ask.
+    // An app without stays need not give the stays-only permissions.
     const staysOffered = options.stays === true
-    requirePermissions(
+    assertPermissionsGiven(
       'reservation',
       selectPermissions(staysOffered, places),
       options.access,
     )
-    requireRecipients(
+    assertRecipientsGiven(
       'reservation',
       staysOffered ? ['bookings', 'stays'] : ['bookings'],
       options.notify,
@@ -753,30 +764,29 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     const resolved: ResolvedReservationOptions = {
       ...resolveReservationOptions({
         ...options,
-        // A gift is recorded by the donation module, discovered by its
-        // slug among the plugins, never by an import.
-        gifts:
-          options.gifts ??
+        // The donation plugin records it; found by its slug, never imported.
+        donationsWithBookings:
+          options.donationsWithBookings ??
           Boolean((plugins as Record<string, unknown>)[DONATION_PLUGIN_SLUG]),
       }),
-      country: siteCountryOf({ config: payloadConfig }) ?? 'US',
+      country: getSiteCountry({ config: payloadConfig }) ?? 'US',
       places,
-      // An event's `meta` tab is plugin-seo's fields, there where it runs.
+      // An event's `meta` tab holds plugin-seo's fields, where it runs.
       seo: Boolean((plugins as Record<string, unknown>)[SEO_PLUGIN_SLUG]),
     }
-    // A waiver is a legal document of the site's; a site without them asks
-    // none.
+    // A waiver is one of the app's legal documents; an app without them asks
+    // for none.
     resolved.waivers = Boolean(
       payloadConfig.collections?.some(
-        ({ slug }) => slug === resolved.slugs.legalDocuments,
+        ({ slug }) => slug === resolved.slugMap.legalDocuments,
       ),
     )
     reservationOptionsStore.remember(payloadConfig, resolved)
-    // Posts, albums and legal documents are optional: an event names them
-    // only where they are there.
-    requireCollections('reservation', payloadConfig, {
-      media: resolved.slugs.media,
-      users: resolved.slugs.users,
+    // Posts, albums and legal documents are optional, so only these two are
+    // required.
+    assertCollectionsPresent('reservation', payloadConfig, {
+      media: resolved.slugMap.media,
+      users: resolved.slugMap.users,
     })
     const disabled = options.disabled === true
     const own = (collection: CollectionConfig) =>
@@ -785,44 +795,49 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     if (places) locationFields(payloadConfig, resolved)
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
-      staffOnlyAuthorship(
-        await withOverride(
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'reservation',
-          own(events(resolved)),
+          own(createEventsCollection(resolved)),
           resolved.overrides.events,
         ),
       ),
-      // A member may change their own registration: the stamps are staff's.
-      staffOnlyAuthorship(
-        await withOverride(
+      // A member may change their own registration, but only staff read who
+      // created or last changed it.
+      restrictAuthorshipToStaff(
+        await applyCollectionOverride(
           'reservation',
-          own(registrations(resolved)),
+          own(createRegistrationsCollection(resolved)),
           resolved.overrides.registrations,
         ),
         BOOKING_STAFF,
       ),
       ...(resolved.waivers
         ? [
-            await withOverride(
+            await applyCollectionOverride(
               'reservation',
-              own(waiverSnapshots(resolved.slugs.legalDocuments)),
+              own(
+                createWaiverSnapshotsCollection(
+                  resolved.slugMap.legalDocuments,
+                ),
+              ),
               resolved.overrides.waiverSnapshots,
             ),
           ]
         : []),
     ]
-    // A task's slug is a value of Payload's jobs table, and a scheduled one
-    // adds its stats global, so a disabled plugin keeps its tasks, inert but
-    // for the clearing of guests' contact details, which are still held.
+    // A task's slug is a value in Payload's jobs table, and a scheduled one
+    // adds its stats global, so a disabled plugin keeps its tasks; all do
+    // nothing but the clearing of guests' contact details, still held.
     const tasks = [
       cancelWithEventTask,
       clearGuestContactTask,
-      followZoneTask,
+      syncEventTimezonesTask,
       expireCheckoutTask,
-      linkedStayTask,
-      remindTask(resolved.links),
+      bookLinkedStayTask,
+      remindRegistrationTask(resolved.links),
       remindPaymentTask(resolved.links),
-      ...(resolved.stays ? [lapseStayTask] : []),
+      ...(resolved.stays ? [cancelLapsedStayTask] : []),
     ] as unknown as TaskConfig[]
     payloadConfig.jobs = {
       ...payloadConfig.jobs,
@@ -841,13 +856,13 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
       (plugins as Record<string, unknown>)[CONTENT_PLUGIN_SLUG],
     )
     if (content) addEventField(payloadConfig, resolved)
-    fitWriteReport(payloadConfig, resolved, content)
+    configureWriteReportButton(payloadConfig, resolved, content)
     let config = payloadConfig
     if (resolved.stays) config = await withStays(config, resolved, disabled)
-    // An account's erasure clears the guest rows that link to it, which a
+    // An account's erasure clears the party members that link to it, which a
     // disabled plugin still holds.
     config.collections = (config.collections ?? []).map((collection) =>
-      collection.slug === resolved.slugs.users
+      collection.slug === resolved.slugMap.users
         ? {
             ...collection,
             hooks: {
@@ -865,15 +880,15 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
     // database schema stays the same, as in Payload's plugin template.
     if (disabled) return config
 
-    // A row lock refuses where no transaction opens; said at boot.
+    // A row lock fails where no transaction opens; warned at start-up.
     const { onInit: earlier } = config
     config.onInit = async (payload) => {
       await earlier?.(payload)
       await warnWithoutTransactions(payload, 'reservation')
     }
     if (places) followLocationZones(config)
-    // The payment plugin's, in any site: the processor's events on its
-    // route, and a registration or a stay as a target of its inbox.
+    // The payment plugin's processor events, refunds, and payments inbox
+    // targets for registrations and stays.
     registerStripeWebhooks(config, 'reservation', RESERVATION_STRIPE_WEBHOOKS)
     registerRefunds(config, reservationRefunds)
     registerAllocationTargets(
@@ -884,18 +899,18 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
             (target) => target.key !== STAYS_TARGET,
           ),
     )
-    // An account is the site's; that it is not deleted from under a stay
-    // still holding a room is this plugin's to guard.
+    // The accounts are the app's; this plugin refuses deleting one whose
+    // stay still holds a room.
     if (resolved.stays) {
       config.collections = (config.collections ?? []).map((collection) =>
-        collection.slug === resolved.slugs.users
+        collection.slug === resolved.slugMap.users
           ? {
               ...collection,
               hooks: {
                 ...collection.hooks,
                 beforeDelete: [
                   ...(collection.hooks?.beforeDelete ?? []),
-                  refuseWhileStaying,
+                  assertNoUpcomingStays,
                 ],
               },
             }
@@ -907,17 +922,17 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
 })
 
 /**
- * Adds the stays plugin's collections, with this plugin's fields and the
- * site's overrides. Disabled, the stays plugin runs on a copy of the config
- * whose routes, start-up step and admin panel are dropped: its collections,
- * the fields it adds to the accounts and its panel strings are kept.
+ * Adds the collections of `payload-reserve`, with this plugin's fields and the
+ * app's overrides. When disabled, `payload-reserve` runs on a copy of the
+ * config without routes, start-up step or admin panel, and only its
+ * collections, the fields it adds to the accounts and its strings are kept.
  */
 const withStays = async (
   payloadConfig: Config,
   resolved: ResolvedReservationOptions,
   disabled: boolean,
 ): Promise<Config> => {
-  const usersHad = topLevelNames(payloadConfig, resolved.slugs.users)
+  const usersHad = topLevelNames(payloadConfig, resolved.slugMap.users)
   const reserve = stays(resolved, payloadConfig, disabled)
   let reserved: Config
   if (disabled) {
@@ -939,11 +954,11 @@ const withStays = async (
   }
   const added = withoutReserveFields(
     withoutReserveWrites(await withStayOverrides(reserved, resolved.overrides)),
-    { users: resolved.slugs.users, usersHad },
+    { users: resolved.slugMap.users, usersHad },
   )
   return {
     ...added,
-    collections: staffOnlyAuthorshipOf(
+    collections: restrictPluginAuthorshipToStaff(
       added.collections,
       [RESERVATIONS_SLUG],
       BOOKING_STAFF,
@@ -952,20 +967,20 @@ const withStays = async (
 }
 
 /**
- * The hooks after a write that a disabled plugin keeps: each restamps only
- * the plugin's own rows. The others mail, charge, queue a job or give a
- * waitlisted guest a place.
+ * The after-write hooks a disabled plugin keeps: each only updates the plugin's
+ * own documents. The others send email, charge, queue a job or promote a
+ * waitlisted guest.
  */
 const KEPT_WHEN_DISABLED: ReadonlySet<unknown> = new Set([
-  followRoomLocation,
-  stampRegistrationPublicId,
+  syncStayLocations,
+  setRegistrationPublicId,
 ])
 
 /**
  * Returns one of the plugin's collections as a disabled plugin adds it: no
- * endpoint, each panel that acts through one hidden, and only the hooks
- * after a write in `KEPT_WHEN_DISABLED`. The hooks before a write and on a
- * read stay: they keep a row valid and hide what a reader may not see.
+ * endpoints, each panel that calls one hidden, and only the after-write hooks
+ * in `KEPT_WHEN_DISABLED`. The before-write and read hooks stay: they keep a
+ * document valid and hide what a reader may not see.
  */
 const inert = (collection: CollectionConfig): CollectionConfig => ({
   ...collection,
@@ -987,19 +1002,22 @@ const inert = (collection: CollectionConfig): CollectionConfig => ({
 })
 
 /**
- * Returns a task as a disabled plugin keeps it: registered, and doing
- * nothing, so a job queued before the plugin was disabled sends no mail
- * and changes no booking.
+ * Returns a task as a disabled plugin keeps it: registered and doing nothing,
+ * so a job queued before the plugin was disabled sends no email and changes no
+ * booking.
  */
 const inertTask = (task: TaskConfig): TaskConfig => ({
   ...task,
   handler: () => ({ output: {} }),
 })
 
-/** Who reads a booking's authorship stamps: staff who keep or coordinate bookings. */
+/**
+ * Who reads a booking's authorship fields: staff who manage bookings or
+ * coordinate events.
+ */
 const BOOKING_STAFF = canFieldLevel('manageBookings', 'coordinateEventsAt')
 
-/** The names of a collection's top-level fields that hold data. */
+/** Returns the names of a collection's top-level fields that hold data. */
 const topLevelNames = (config: Config, slug: string): Set<string> =>
   new Set(
     (
@@ -1039,7 +1057,10 @@ const withoutReserveFields = (
   }),
 })
 
-/** The site's override of each collection the stays plugin builds, by its slug. */
+/**
+ * The key in `overrides` of each collection `payload-reserve` builds, by its
+ * slug.
+ */
 const STAY_OVERRIDES: Record<
   string,
   keyof ResolvedReservationOptions['overrides']
@@ -1050,7 +1071,7 @@ const STAY_OVERRIDES: Record<
   [STAY_TYPES_SLUG as string]: 'stayTypes',
 }
 
-/** The stays plugin's collections as the site's overrides return them. */
+/** Applies the app's overrides to the collections `payload-reserve` builds. */
 const withStayOverrides = async (
   config: Config,
   overrides: ResolvedReservationOptions['overrides'],
@@ -1058,7 +1079,7 @@ const withStayOverrides = async (
   ...config,
   collections: await Promise.all(
     (config.collections ?? []).map((collection) =>
-      withOverride(
+      applyCollectionOverride(
         'reservation',
         collection,
         collection.slug in STAY_OVERRIDES
@@ -1070,14 +1091,12 @@ const withStayOverrides = async (
 })
 
 /**
- * `payload-reserve`'s public routes that write a stay. A stay is asked for
- * through the module's request (`/api/reservations/request`), which quotes
- * the price, checks the party and freezes the waiver, and is changed and
- * cancelled through the collection and its hooks. The plugin's booking,
- * cancelling and slot-holding routes write with the Local API's full
- * access, past all of that, so they are not mounted; the plugin has no
- * option to leave them out. Its read routes (availability, slots, the
- * admin's customer search) stay.
+ * The public routes of `payload-reserve` that write a stay, which are not
+ * mounted. They write with the Local API's full access, past the request
+ * endpoint (`/api/reservations/request`), which quotes the price, checks the
+ * party and freezes the waiver, and past the collection's hooks; it has no
+ * option to leave them out. Its read routes (availability, slots, the admin's
+ * customer search) stay.
  */
 const RESERVE_WRITE_PATHS = new Set([
   '/reserve/book',
@@ -1096,8 +1115,8 @@ const withoutReserveWrites = (config: Config): Config => ({
 /** The post kind "Write the report" starts. */
 const REPORT_KIND = 'report'
 
-/** The plugin's own "Write the report" button. */
-const WRITE_REPORT = '@pravahaone/payload-reservation/client#WriteReport'
+/** The import map path of the plugin's own "Write the report" button. */
+const WRITE_REPORT = '@pravahaone/payload-reservation/client#WriteReportButton'
 
 /**
  * Returns whether a field's component is the plugin's own button, not the
@@ -1115,9 +1134,9 @@ const ownWriteReport = (component: unknown): boolean =>
  * the report kind: kept only where the content plugin runs and its posts have
  * that kind, and filling the post's location only where posts have one.
  */
-export const fitWriteReport = (
+export const configureWriteReportButton = (
   payloadConfig: Config,
-  { slugs }: ResolvedReservationOptions,
+  { slugMap: slugs }: ResolvedReservationOptions,
   content: boolean,
 ) => {
   const posts = payloadConfig.collections?.find(
@@ -1174,7 +1193,7 @@ export const fitWriteReport = (
  */
 const addEventField = (
   payloadConfig: Config,
-  { slugs: { albums, posts } }: ResolvedReservationOptions,
+  { slugMap: { albums, posts } }: ResolvedReservationOptions,
 ) => {
   payloadConfig.collections = payloadConfig.collections?.map((collection) =>
     collection.slug === posts || collection.slug === albums

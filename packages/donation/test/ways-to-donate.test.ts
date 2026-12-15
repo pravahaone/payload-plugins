@@ -130,7 +130,7 @@ describe('the donation plugin', () => {
                 manageActivities: allowed,
                 manageLegalEntities: allowed,
                 manageLocations: allowed,
-                updateTimeZones: allowed,
+                updateTimezones: allowed,
               },
             }),
           ]

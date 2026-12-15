@@ -1,5 +1,5 @@
 export {
-  storeOptions,
+  getStoreOptions,
   type CollectionOverride,
   type Permission,
   type PublishedTerms,

@@ -3,10 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Payload } from 'payload'
 
-import { emailTheme } from '@pravahaone/payload-messaging/email'
-import { siteEmailContext } from '@pravahaone/payload-messaging/server'
+import { resolveEmailTheme } from '@pravahaone/payload-messaging/email'
+import { buildSiteEmailContext } from '@pravahaone/payload-messaging/server'
 
-import { issueRenderer, renderIssueMessage } from '../src/issues/content'
+import {
+  createIssueRenderer,
+  renderIssueMessage,
+} from '../src/issues/get-issue-content'
 import { resolveSubscriptionOptions } from '../src/options'
 
 // The real renderer, wrapped so the test can count the React renders.
@@ -17,13 +20,13 @@ vi.mock('react-email', async (original) => {
 
 vi.mock('@pravahaone/payload-messaging/server', async (original) => ({
   ...(await original<typeof import('@pravahaone/payload-messaging/server')>()),
-  siteEmailContext: vi.fn(async (_payload: unknown, locale: string) => ({
+  buildSiteEmailContext: vi.fn(async (_payload: unknown, locale: string) => ({
     site: {
       locale,
       name: 'Example Organization',
       url: 'https://example.org',
     },
-    theme: emailTheme(),
+    theme: resolveEmailTheme(),
   })),
 }))
 
@@ -89,20 +92,20 @@ const readers = [
 describe('rendering an issue for a mailing', () => {
   beforeEach(() => {
     vi.mocked(render).mockClear()
-    vi.mocked(siteEmailContext).mockClear()
+    vi.mocked(buildSiteEmailContext).mockClear()
   })
 
   it('renders once for each set of topics, and reads the site once for each', async () => {
-    const renderFor = issueRenderer({ options, payload, postalAddress })
+    const renderFor = createIssueRenderer({ options, payload, postalAddress })
     for (const reader of readers) {
       await renderFor({ content, locale: 'en', ...reader })
     }
     expect(render).toHaveBeenCalledTimes(2)
-    expect(siteEmailContext).toHaveBeenCalledTimes(2)
+    expect(buildSiteEmailContext).toHaveBeenCalledTimes(2)
   })
 
   it('gives each reader the message a render of their own gives', async () => {
-    const renderFor = issueRenderer({ options, payload, postalAddress })
+    const renderFor = createIssueRenderer({ options, payload, postalAddress })
     for (const { email, topics, unsubscribeUrl } of readers) {
       const mailed = await renderFor({
         content,

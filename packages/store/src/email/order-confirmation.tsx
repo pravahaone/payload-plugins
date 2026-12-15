@@ -1,25 +1,25 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { paymentInstructionsFor } from '@pravahaone/payload-payment'
+import { getPaymentInstructions } from '@pravahaone/payload-payment'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
-import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getFormattingLocale, getSiteCountry } from '@pravahaone/shared'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { deliveryPhrase } from '../lib/delivery'
-import { mailLinesOf, type OrderLines } from '../payments/lines'
+import { formatDelivery } from '../lib/delivery'
+import { buildMailLines, type OrderLines } from '../payments/lines'
 import type { Order } from '../types'
-import { storeEmailMessages, type StoreEmailMessages } from './messages'
-import { withNumber, type ShippedItem } from './order-shipped'
+import { getStoreEmailMessages, type StoreEmailMessages } from './messages'
+import { formatWithOrderNumber, type ShippedItem } from './order-shipped'
 
 /** One priced line of the confirmation, as the mail lists it. */
 type ConfirmationLine = { label: string; amount: string }
@@ -51,7 +51,8 @@ const Confirmation = ({
   strings: StoreEmailMessages
   total: string
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   const locale = context.site.locale
   const copy = strings.confirmation
   const labels = strings.labels
@@ -63,7 +64,7 @@ const Confirmation = ({
         {formatMessage(locale, strings.greeting, { name: customerName })}
       </Paragraph>
       <Paragraph>
-        {withNumber(
+        {formatWithOrderNumber(
           locale,
           payAtPickup ? copy.payAtPickup : copy.held,
           orderNumber,
@@ -152,13 +153,13 @@ export const sendOrderConfirmationEmail = async ({
 }): Promise<void> => {
   const locale = isSiteLocale(payload, customerLocale)
     ? customerLocale
-    : defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
-  const strings = storeEmailMessages(locale, context.messages)
-  const formatting = formattingLocale(locale, siteCountryOf(payload))
+    : getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
+  const strings = getStoreEmailMessages(locale, context.messages)
+  const formatting = getFormattingLocale(locale, getSiteCountry(payload))
   const money = (amount: number) => formatAmount(amount, currency, formatting)
   const ways = payAtPickup
-    ? (await paymentInstructionsFor(payload, locale, undefined, 'orders')).map(
+    ? (await getPaymentInstructions(payload, locale, undefined, 'orders')).map(
         (row) => ({
           // The payment plugin's name for the method, in the customer's
           // language.
@@ -172,13 +173,13 @@ export const sendOrderConfirmationEmail = async ({
     <Confirmation
       context={context}
       customerName={customerName}
-      delivery={deliveryPhrase(fulfillment, locationName, {
+      delivery={formatDelivery(fulfillment, locationName, {
         locale,
         street: true,
         words: strings.delivery,
       })}
       items={items}
-      lines={mailLinesOf(lines, locale, {
+      lines={buildMailLines(lines, locale, {
         formatting,
         words: strings.lines,
       }).map((line) => ({

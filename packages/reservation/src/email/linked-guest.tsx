@@ -3,7 +3,7 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
@@ -11,19 +11,19 @@ import {
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import {
   formatDateTime,
-  formattingLocale,
-  idOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getId,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { RESERVATIONS_PATH, REGISTRATIONS_PATH } from '../lib/routes'
-import { reservationOptions } from '../options'
-import { placeZone } from '../server/time-zone'
+import { getReservationOptions } from '../options'
+import { getLocationTimezone } from '../server/time-zone'
 import {
   EVENTS_SLUG,
   LOCATIONS_SLUG,
@@ -31,7 +31,7 @@ import {
   type RESERVATIONS_SLUG,
 } from '../slugs'
 import type { Event } from '../types'
-import { reservationEmailMessages } from './messages'
+import { getReservationEmailMessages } from './messages'
 
 type Collection = typeof RESERVATIONS_SLUG | typeof REGISTRATIONS_SLUG
 
@@ -56,7 +56,7 @@ type Account = {
   preferredLocale?: null | string
 }
 
-const nameOf = (account: Account): string =>
+const getAccountName = (account: Account): string =>
   account.name?.trim() ||
   [account.givenName, account.familyName].filter(Boolean).join(' ')
 
@@ -64,7 +64,7 @@ const nameOf = (account: Account): string =>
  * Returns where and when a booking is, in the reader's language and the
  * location's time zone.
  */
-const whereAndWhen = async ({
+const getBookingFacts = async ({
   booking,
   collection,
   locale,
@@ -77,9 +77,12 @@ const whereAndWhen = async ({
   payload: Payload
   req?: PayloadRequest
 }): Promise<{ facts: Fact[]; title: string }> => {
-  const strings = reservationEmailMessages(locale)
-  const read = async <T,>(slug: string, id: unknown): Promise<null | T> => {
-    const found = idOf(id)
+  const strings = getReservationEmailMessages(locale)
+  const getDocument = async <T,>(
+    slug: string,
+    id: unknown,
+  ): Promise<null | T> => {
+    const found = getId(id)
     if (found === undefined || found === null) return null
     return (await payload
       .findByID({
@@ -94,17 +97,17 @@ const whereAndWhen = async ({
   }
   const event =
     collection === REGISTRATIONS_SLUG
-      ? await read<Event>(EVENTS_SLUG, booking.event)
+      ? await getDocument<Event>(EVENTS_SLUG, booking.event)
       : null
-  const location = await read<{ name?: string; timeZone?: string }>(
+  const location = await getDocument<{ name?: string; timezone?: string }>(
     LOCATIONS_SLUG,
     event ? event.location : booking.location,
   )
   const when = (iso: string, style: 'long' | 'medium') =>
     formatDateTime(
       iso,
-      formattingLocale(locale, siteCountryOf(payload)),
-      placeZone(payload, location),
+      getFormattingLocale(locale, getSiteCountry(payload)),
+      getLocationTimezone(payload, location),
       {
         dateStyle: style,
         ...(style === 'medium' ? { timeStyle: 'short' } : {}),
@@ -166,7 +169,7 @@ const LinkedGuest = ({
   manage: { after: string; before: string; href: string; label: string }
   preview: string
 }) => {
-  const { Facts, Heading, Layout, Link, Paragraph } = emailKit(context)
+  const { Facts, Heading, Layout, Link, Paragraph } = createEmailKit(context)
   return (
     <Layout preview={preview}>
       <Heading>{heading}</Heading>
@@ -212,7 +215,7 @@ export const sendLinkedGuestEmail = async ({
 }): Promise<void> => {
   const person = (await payload
     .findByID({
-      collection: reservationOptions(payload).slugs.users,
+      collection: getReservationOptions(payload).slugMap.users,
       depth: 0,
       id: account,
       overrideAccess: true,
@@ -224,12 +227,11 @@ export const sendLinkedGuestEmail = async ({
   }
   const locale = isSiteLocale(payload, person.preferredLocale)
     ? person.preferredLocale
-    : defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
-  const copy = reservationEmailMessages(locale, context.messages).linkedGuest[
-    collection === REGISTRATIONS_SLUG ? 'registration' : 'stay'
-  ]
-  const { facts, title } = await whereAndWhen({
+    : getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
+  const copy = getReservationEmailMessages(locale, context.messages)
+    .linkedGuest[collection === REGISTRATIONS_SLUG ? 'registration' : 'stay']
+  const { facts, title } = await getBookingFacts({
     booking,
     collection,
     locale,
@@ -240,7 +242,7 @@ export const sendLinkedGuestEmail = async ({
     booker,
     event: title,
     location: title,
-    name: nameOf(person) || person.email,
+    name: getAccountName(person) || person.email,
   }
   const text = (template: string, extra: Record<string, string> = {}) =>
     formatMessage(locale, template, { ...values, ...extra })
@@ -278,11 +280,12 @@ const NotRight = ({
 }: {
   actionUrl: string
   context: EmailContext
-  copy: ReturnType<typeof reservationEmailMessages>['notRight']
+  copy: ReturnType<typeof getReservationEmailMessages>['notRight']
   facts: Fact[]
   values: Record<string, string>
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   const locale = context.site.locale
   return (
     <Layout preview={formatMessage(locale, copy.body, values)}>
@@ -327,10 +330,10 @@ export const sendNotRightEmails = async ({
     })
     return
   }
-  const locale = defaultLocaleOf(payload)
-  const context = await siteEmailContext(payload, locale)
-  const copy = reservationEmailMessages(locale, context.messages).notRight
-  const { facts, title } = await whereAndWhen({
+  const locale = getDefaultLocale(payload)
+  const context = await buildSiteEmailContext(payload, locale)
+  const copy = getReservationEmailMessages(locale, context.messages).notRight
+  const { facts, title } = await getBookingFacts({
     booking,
     collection,
     locale,

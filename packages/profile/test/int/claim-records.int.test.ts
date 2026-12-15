@@ -7,7 +7,7 @@ import { profilePlugin } from '../../src'
 
 /**
  * Profile's claim by address in a site that is not
- * Pravaha: the site names its own records (gifts by their address, seats
+ * Pravaha: the site names its own records (donations by their address, seats
  * by a contact's, a hosted seat left out), and an address an account
  * verifies links the rows at it that no account holds, once the job
  * runner has run. Its own Postgres schema in the package's database.
@@ -26,10 +26,10 @@ beforeAll(async () => {
     config: buildConfig({
       collections: [
         {
-          slug: 'gifts',
+          slug: 'donations',
           fields: [
             { name: 'email', type: 'email', required: true },
-            { name: 'giver', type: 'relationship', relationTo: 'users' },
+            { name: 'donor', type: 'relationship', relationTo: 'users' },
           ],
         },
         {
@@ -72,7 +72,7 @@ beforeAll(async () => {
             reassignUserRecords: signedIn,
           },
           records: [
-            { collection: 'gifts', email: 'email', link: 'giver' },
+            { collection: 'donations', email: 'email', link: 'donor' },
             {
               collection: 'seats',
               email: 'contact.email',
@@ -101,10 +101,10 @@ const createUser = (email: string, emailVerified: boolean) =>
     overrideAccess: true,
   })
 
-const gift = (email: string, giver?: number | string) =>
+const donation = (email: string, donor?: number | string) =>
   payload.create({
-    collection: 'gifts' as never,
-    data: { email, ...(giver ? { giver } : {}) } as never,
+    collection: 'donations' as never,
+    data: { email, ...(donor ? { donor } : {}) } as never,
     overrideAccess: true,
   }) as Promise<{ id: number | string }>
 
@@ -120,7 +120,7 @@ const seat = (event: string, hosted = false, holder?: number | string) =>
     overrideAccess: true,
   }) as Promise<{ id: number | string }>
 
-const linkOf = async (
+const getLink = async (
   collection: string,
   id: number | string,
   field: string,
@@ -155,9 +155,9 @@ describe('profile’s claim by a verified address', () => {
     // Unverified, the address claims nothing and holds no row of `emails`.
     expect((ada as { emails?: unknown[] }).emails ?? []).toEqual([])
 
-    const atAddress = await gift(ADDRESS.toUpperCase())
-    const elsewhere = await gift(`x${ADDRESS}`)
-    const someoneElses = await gift(ADDRESS, other.id)
+    const atAddress = await donation(ADDRESS.toUpperCase())
+    const elsewhere = await donation(`x${ADDRESS}`)
+    const someoneElses = await donation(ADDRESS, other.id)
     const heldEvent = await seat('a', false, ada.id)
     const sameEvent = await seat('a')
     const freeEvent = await seat('b')
@@ -170,22 +170,22 @@ describe('profile’s claim by a verified address', () => {
       overrideAccess: true,
     })
     // Queued with the change, run by the runner.
-    expect(await linkOf('gifts', atAddress.id, 'giver')).toBeNull()
+    expect(await getLink('donations', atAddress.id, 'donor')).toBeNull()
     await payload.jobs.run({ overrideAccess: true })
 
-    expect(await linkOf('gifts', atAddress.id, 'giver')).toBe(ada.id)
-    expect(await linkOf('gifts', elsewhere.id, 'giver')).toBeNull()
-    expect(await linkOf('gifts', someoneElses.id, 'giver')).toBe(other.id)
-    expect(await linkOf('seats', heldEvent.id, 'holder')).toBe(ada.id)
+    expect(await getLink('donations', atAddress.id, 'donor')).toBe(ada.id)
+    expect(await getLink('donations', elsewhere.id, 'donor')).toBeNull()
+    expect(await getLink('donations', someoneElses.id, 'donor')).toBe(other.id)
+    expect(await getLink('seats', heldEvent.id, 'holder')).toBe(ada.id)
     // A second seat at an event the account holds is refused, and left.
-    expect(await linkOf('seats', sameEvent.id, 'holder')).toBeNull()
-    expect(await linkOf('seats', freeEvent.id, 'holder')).toBe(ada.id)
+    expect(await getLink('seats', sameEvent.id, 'holder')).toBeNull()
+    expect(await getLink('seats', freeEvent.id, 'holder')).toBe(ada.id)
     // `where` leaves the hosted seat out.
-    expect(await linkOf('seats', hosted.id, 'holder')).toBeNull()
+    expect(await getLink('seats', hosted.id, 'holder')).toBeNull()
 
     // The row's own address stands as it was written.
     const kept = (await payload.findByID({
-      collection: 'gifts' as never,
+      collection: 'donations' as never,
       depth: 0,
       id: atAddress.id,
       overrideAccess: true,
@@ -196,7 +196,7 @@ describe('profile’s claim by a verified address', () => {
   it('waits, and is tried again, until the account holds the address', async () => {
     const address = `late-${stamp}@pravaha-int.org`
     const late = await createUser(address, false)
-    const atLate = await gift(address)
+    const atLate = await donation(address)
     // A claim run before the verifying write commits finds the address
     // not yet held: nothing is linked, and the job is left to retry.
     const early = await payload.jobs.queue({
@@ -205,7 +205,7 @@ describe('profile’s claim by a verified address', () => {
       task: 'profileClaimRecords',
     } as never)
     await payload.jobs.run({ overrideAccess: true })
-    expect(await linkOf('gifts', atLate.id, 'giver')).toBeNull()
+    expect(await getLink('donations', atLate.id, 'donor')).toBeNull()
     const retried = (await payload.findByID({
       collection: 'payload-jobs',
       depth: 0,
@@ -222,7 +222,7 @@ describe('profile’s claim by a verified address', () => {
       overrideAccess: true,
     })
     await payload.jobs.run({ overrideAccess: true })
-    expect(await linkOf('gifts', atLate.id, 'giver')).toBe(late.id)
+    expect(await getLink('donations', atLate.id, 'donor')).toBe(late.id)
   })
 
   it('links, at the sweep, a row written at an address an account already holds', async () => {
@@ -234,11 +234,11 @@ describe('profile’s claim by a verified address', () => {
     await payload.jobs.run({ overrideAccess: true })
     // Given signed out after the address was verified: no verification is
     // coming to claim it.
-    const fresh = await gift(address.toUpperCase())
-    const nobodys = await gift(`nobody-${stamp}@pravaha-int.org`)
-    const old = await gift(earlier)
+    const fresh = await donation(address.toUpperCase())
+    const nobodys = await donation(`nobody-${stamp}@pravaha-int.org`)
+    const old = await donation(earlier)
     await payload.db.updateOne({
-      collection: 'gifts' as never,
+      collection: 'donations' as never,
       data: { createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
       id: old.id,
     })
@@ -249,11 +249,11 @@ describe('profile’s claim by a verified address', () => {
       task: 'profileClaimNewRecords',
     } as never)
     await payload.jobs.run({ overrideAccess: true })
-    expect(await linkOf('gifts', fresh.id, 'giver')).toBe(holder.id)
-    expect(await linkOf('gifts', nobodys.id, 'giver')).toBeNull()
+    expect(await getLink('donations', fresh.id, 'donor')).toBe(holder.id)
+    expect(await getLink('donations', nobodys.id, 'donor')).toBeNull()
     // Written before the first sweep's day at an address it found nothing
     // new at: left for staff.
-    expect(await linkOf('gifts', old.id, 'giver')).toBeNull()
+    expect(await getLink('donations', old.id, 'donor')).toBeNull()
 
     // A runner down for three days: the next sweep reads from its last
     // whole run, and links what was written meanwhile.
@@ -267,7 +267,7 @@ describe('profile’s claim by a verified address', () => {
       task: 'profileClaimNewRecords',
     } as never)
     await payload.jobs.run({ overrideAccess: true })
-    expect(await linkOf('gifts', old.id, 'giver')).not.toBeNull()
+    expect(await getLink('donations', old.id, 'donor')).not.toBeNull()
     const mark = await payload.kv.get<string>('profile:claimNewRecords:since')
     expect(Date.now() - Date.parse(mark!)).toBeLessThan(60_000)
   })
@@ -278,16 +278,16 @@ describe('the sweep', () => {
     const address = `window-${stamp}@pravaha-int.org`
     const holder = await createUser(address, true)
     await payload.jobs.run({ overrideAccess: true })
-    const old = await gift(address)
+    const old = await donation(address)
     await payload.db.updateOne({
-      collection: 'gifts' as never,
+      collection: 'donations' as never,
       data: {
         createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-        giver: null,
+        donor: null,
       },
       id: old.id,
     })
-    const fresh = await gift(address)
+    const fresh = await donation(address)
     await payload.kv.set(
       'profile:claimNewRecords:since',
       new Date(Date.now() - 60 * 60_000).toISOString(),
@@ -299,7 +299,7 @@ describe('the sweep', () => {
       task: 'profileClaimNewRecords',
     } as never)
     await payload.jobs.run({ overrideAccess: true })
-    expect(await linkOf('gifts', fresh.id, 'giver')).toBe(holder.id)
-    expect(await linkOf('gifts', old.id, 'giver')).toBeNull()
+    expect(await getLink('donations', fresh.id, 'donor')).toBe(holder.id)
+    expect(await getLink('donations', old.id, 'donor')).toBeNull()
   })
 })

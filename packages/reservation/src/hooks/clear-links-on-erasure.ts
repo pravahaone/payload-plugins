@@ -4,10 +4,10 @@ import {
   type CollectionSlug,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { reservationOptions } from '../options'
-import { skippingHooksOf } from '../server/skip-hooks'
+import { getReservationOptions } from '../options'
+import { buildSkipHooksContext } from '../server/skip-hooks'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 
 type Row = { account?: unknown }
@@ -24,7 +24,7 @@ export const clearLinksOnErasure: CollectionBeforeChangeHook<{
   if (operation !== 'update' || !originalDoc) return data
   if (!data.erasedAt || originalDoc.erasedAt) return data
   const id = String(originalDoc.id)
-  const collections: CollectionSlug[] = reservationOptions(req.payload).stays
+  const collections: CollectionSlug[] = getReservationOptions(req.payload).stays
     ? [REGISTRATIONS_SLUG, RESERVATIONS_SLUG]
     : [REGISTRATIONS_SLUG]
   let cleared = 0
@@ -41,10 +41,10 @@ export const clearLinksOnErasure: CollectionBeforeChangeHook<{
     for (const booking of docs as { id: number | string; party?: Row[] }[]) {
       await req.payload.update({
         collection,
-        context: skippingHooksOf(collection),
+        context: buildSkipHooksContext(collection),
         data: {
           party: (booking.party ?? []).map((row) =>
-            String(idOf(row.account)) === id ? { ...row, account: null } : row,
+            String(getId(row.account)) === id ? { ...row, account: null } : row,
           ),
         } as never,
         depth: 0,

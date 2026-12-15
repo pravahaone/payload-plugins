@@ -3,14 +3,14 @@
 import { keepPreviousData, skipToken, useQuery } from '@tanstack/react-query'
 
 import {
-  donationPlaces,
-  donationsOf,
-  latestDonation,
-  letterIdentities,
-  recurringDonations,
-  siteName,
-  verifyLetterCode,
-  waysToDonate,
+  fetchDonationLocations,
+  fetchDonations,
+  fetchLatestDonation,
+  fetchIssuersByLocation,
+  fetchRecurringDonations,
+  fetchSiteName,
+  fetchLetterVerification,
+  fetchWaysToDonate,
 } from '../../api/donations'
 
 type UserId = number | string
@@ -19,9 +19,9 @@ type UserId = number | string
  * Returns the query of the active locations a donation may be for, named in
  * the page's language.
  */
-export const useDonationPlaces = (locale: string) =>
+export const useDonationLocations = (locale: string) =>
   useQuery({
-    queryFn: () => donationPlaces({ locale }),
+    queryFn: () => fetchDonationLocations({ locale }),
     queryKey: ['/locations', 'donation-places', locale],
   })
 
@@ -38,7 +38,7 @@ export const useWaysToDonate = ({
 }) =>
   useQuery({
     placeholderData: keepPreviousData,
-    queryFn: () => waysToDonate({ locale, location }),
+    queryFn: () => fetchWaysToDonate({ locale, location }),
     queryKey: ['/donations/ways-to-donate', locale, location],
   })
 
@@ -49,7 +49,7 @@ export const useWaysToDonate = ({
 export const useDonations = (userId: undefined | UserId) =>
   useQuery({
     queryFn:
-      userId === undefined ? skipToken : () => donationsOf(String(userId)),
+      userId === undefined ? skipToken : () => fetchDonations(String(userId)),
     queryKey: ['/donations', userId],
   })
 
@@ -60,7 +60,9 @@ export const useDonations = (userId: undefined | UserId) =>
 export const useLatestDonation = (userId: undefined | UserId) =>
   useQuery({
     queryFn:
-      userId === undefined ? skipToken : () => latestDonation(String(userId)),
+      userId === undefined
+        ? skipToken
+        : () => fetchLatestDonation(String(userId)),
     queryKey: ['/donations', userId, 'latest'],
   })
 
@@ -70,24 +72,24 @@ export const useRecurringDonations = (userId: undefined | UserId) =>
     queryFn:
       userId === undefined
         ? skipToken
-        : () => recurringDonations(String(userId)),
+        : () => fetchRecurringDonations(String(userId)),
     queryKey: ['/recurring-donations', userId],
   })
 
 /** Returns the query of whose letterhead each of the member's letters bears. */
 export const useLetterIdentities = (userId: undefined | UserId) =>
   useQuery({
-    queryFn: userId === undefined ? skipToken : letterIdentities,
+    queryFn: userId === undefined ? skipToken : fetchIssuersByLocation,
     queryKey: ['/donation-letters/identities', userId],
   })
 
 /** Returns the query of the app's name, for the letters' wording. */
 export const useSiteName = () =>
-  useQuery({ queryFn: siteName, queryKey: ['/globals/meta', 'site-name'] })
+  useQuery({ queryFn: fetchSiteName, queryKey: ['/globals/meta', 'site-name'] })
 
 /** Returns the query of the server's answer for a code printed on a letter. */
 export const useLetterVerification = (code: string) =>
   useQuery({
-    queryFn: () => verifyLetterCode(code),
+    queryFn: () => fetchLetterVerification(code),
     queryKey: ['/donation-letters/verify', code],
   })

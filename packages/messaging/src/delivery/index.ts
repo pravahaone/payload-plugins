@@ -1,25 +1,28 @@
-// What a module's server code needs to send: the transactional and bulk
-// delivery paths with the plugin's guards, the queue a write's mail waits
-// on, the site as a message describes it, the sender, and the text message
-// through the SMS plugin the site installs. It is the server plugin's
-// code and framework-free; the entry is named `./server` for where it runs.
+/**
+ * What another plugin's server code needs to send: transactional and bulk
+ * delivery with the plugin's checks, the queue a write's mail waits on, the
+ * app as a message names it, the sender, and text messages through the SMS
+ * plugin the app installs. Framework-free; the entry is named `./server`
+ * for where it runs.
+ * @packageDocumentation
+ */
 export {
-  batchMaxOf,
+  getBatchMax,
   deliverBatch,
   deliverEmail,
   hasBulkTransport,
   type DeliverOptions,
   type OutboundEmail,
 } from './deliver'
-export { afterAnswer } from './after-answer'
+export { runTaskAfterResponse } from './run-task-after-response'
 export type { SentMark } from './sent-mark'
 export { deliverQueuedMail } from './mail-queue'
-export { siteEmailContext } from './context'
-export { emailSender, formatMailbox } from './sender'
-export { sendSms, smsConfigured } from './sms'
-export { smsSegments } from '../sms/segments'
+export { buildSiteEmailContext } from './build-site-email-context'
+export { resolveEmailSender, formatMailbox } from './sender'
+export { sendSms, isSmsConfigured } from './sms'
+export { countSmsSegments } from '../sms/segments'
 export type { BatchMessage } from './bulk/types'
-export { messagingOptions, type AppMessages } from '../options'
-// The ICU formatter the email kit words its messages with, for a module
-// that words a sentence on the server and does not depend on the kit.
-export { formatMessage, withAppMessages } from '../email/messages'
+export { getMessagingOptions, type AppMessages } from '../options'
+// The ICU formatter the email components word their messages with, for a
+// plugin that words a sentence on the server without them.
+export { formatMessage, mergeAppMessages } from '../email/messages'

@@ -15,21 +15,21 @@ import type {
   TextFieldSingleValidation,
 } from 'payload'
 
-import { selectLabel } from '../../blocks/listing/register'
+import { getSelectLabel } from '../../blocks/listing/register'
 import {
   REGISTRY_SELECT,
   type RegistrySelectProps,
 } from '../../blocks/listing/select'
 import { link } from '../../fields/link'
 import { optionalLink } from '../../fields/optional-link'
-import { linkTargetsOf, slugOf, type ContentSlugs } from '../../slugs'
+import { getLinkTargets, getSlug, type ContentSlugMap } from '../../slugs'
 import type { ContentKeyUnder } from '../../translations'
 import { tr } from '../../translations/labels'
 import { NAV_ICONS } from './nav-icons'
 import {
   DEFAULT_PANEL_PRESET,
-  panelPresetOf,
-  within,
+  findPanelPreset,
+  isWithinBounds,
   type PanelPreset,
 } from './presets'
 
@@ -48,32 +48,38 @@ const presetRules = (presets: readonly PanelPreset[]) => {
   ) => req.t(`content:panelPreset.${key}` as never, vars as never)
   const chosen = (siblingData: unknown): PanelPreset | undefined => {
     const { layout } = (siblingData ?? {}) as { layout?: null | string }
-    return panelPresetOf(presets, layout || DEFAULT_PANEL_PRESET)
+    return findPanelPreset(presets, layout || DEFAULT_PANEL_PRESET)
   }
   const range = ([min, max]: readonly [number, number]) =>
     min === max ? String(min) : `${min}–${max}`
-  const layout: TextFieldSingleValidation = (value, { req }) =>
-    !value || panelPresetOf(presets, value)
+  const validateLayout: TextFieldSingleValidation = (value, { req }) =>
+    !value || findPanelPreset(presets, value)
       ? true
       : t(req, 'unknown', { layout: String(value) })
-  const groups: ArrayFieldValidation = (value, { req, siblingData }) => {
+  const validateGroups: ArrayFieldValidation = (
+    value,
+    { req, siblingData },
+  ) => {
     const preset = chosen(siblingData)
     const count = Array.isArray(value) ? value.length : 0
     if (!preset || count === 0) return true
-    if (!within(count, preset.groups)) {
+    if (!isWithinBounds(count, preset.groups)) {
       return t(req, 'groups', { count: range(preset.groups) })
     }
     if (preset.items) {
       const rows = (value as { items?: unknown[] }[]).map(
         (group) => group.items?.length ?? 0,
       )
-      if (rows.some((count) => !within(count, preset.items!))) {
+      if (rows.some((count) => !isWithinBounds(count, preset.items!))) {
         return t(req, 'items', { count: range(preset.items) })
       }
     }
     return true
   }
-  const widget: BlocksFieldValidation = (value, { req, siblingData }) => {
+  const validateWidget: BlocksFieldValidation = (
+    value,
+    { req, siblingData },
+  ) => {
     const preset = chosen(siblingData)
     const count = Array.isArray(value) ? value.length : 0
     if (!preset) return true
@@ -83,10 +89,14 @@ const presetRules = (presets: readonly PanelPreset[]) => {
     }
     return true
   }
-  return { groups, layout, widget }
+  return {
+    groups: validateGroups,
+    layout: validateLayout,
+    widget: validateWidget,
+  }
 }
 
-const navRowFields = (slugs: ContentSlugs): Field[] => [
+const navRowFields = (slugs: ContentSlugMap): Field[] => [
   {
     type: 'row',
     fields: [
@@ -106,7 +116,7 @@ const navRowFields = (slugs: ContentSlugs): Field[] => [
           description: tr('content:header.iconUploadDescription'),
           width: '50%',
         },
-        relationTo: slugOf(slugs, 'media'),
+        relationTo: getSlug(slugs, 'media'),
       },
     ],
   },
@@ -115,7 +125,7 @@ const navRowFields = (slugs: ContentSlugs): Field[] => [
     overrides: {
       admin: { hideGutter: true },
     },
-    relationTo: linkTargetsOf(slugs),
+    relationTo: getLinkTargets(slugs),
   }),
   {
     name: 'description',
@@ -128,10 +138,30 @@ const navRowFields = (slugs: ContentSlugs): Field[] => [
   },
 ]
 
+/**
+ * Builds the header's navigation field, three levels deep:
+ *
+ * ```
+ * navItems[]            the items on the bar, at most 6
+ *   label               the text on the bar
+ *   link                optional: an item may only open its panel
+ *   panel
+ *     layout            one of the presets
+ *     heading / intro
+ *     groups[]          the panel's columns, at most 4
+ *       label
+ *       items[]         rows: icon, link and description, 1 to 8
+ *     cta               the link that closes the panel
+ *     widget[]          at most one block of the `panel` set
+ * ```
+ *
+ * `label` is its own field, not `link.label`, since an item need not be a
+ * link. The panel is a group, not an array, since an item has one.
+ */
 export const navItemsField = (
   widgetBlocks: BlockSlug[],
   presets: readonly PanelPreset[],
-  slugs: ContentSlugs,
+  slugs: ContentSlugMap,
 ): Field => ({
   name: 'navItems',
   type: 'array',
@@ -152,12 +182,9 @@ export const navItemsField = (
       required: true,
     },
     /*
-      `optionalLink`, not `link({ enableLabel: false })`. `link()` marks
-      `reference` as required, so a section that only opens a panel could not
-      be saved with the link group left empty. See `fields/optional-link.ts`.
-
-      The visible text is the sibling `label` above, so this group's own
-      `label` is unused here and hidden.
+      `optionalLink`, not `link()`, which makes `reference` required: an item
+      that only opens a panel has no link. Its own `label` is unused, since
+      the text on the bar is the sibling `label`.
     */
     optionalLink(
       {
@@ -166,7 +193,7 @@ export const navItemsField = (
           hideGutter: true,
         },
       },
-      linkTargetsOf(slugs),
+      getLinkTargets(slugs),
     ),
     {
       name: 'panel',
@@ -175,9 +202,8 @@ export const navItemsField = (
         description: tr('content:header.groupsDescription'),
       },
       fields: [
-        // Which layout the panel is drawn with: one of the presets, stored as
-        // text with a registry-fed select so a site's own is no
-        // migration; the data below keeps one shape whichever is chosen.
+        // One of the presets, stored as text with a registry select so a new
+        // preset needs no migration; the data below has one shape for all.
         {
           name: 'layout',
           type: 'text',
@@ -187,7 +213,7 @@ export const navItemsField = (
                 clientProps: {
                   options: {
                     '': presets.map((preset) => ({
-                      label: selectLabel(
+                      label: getSelectLabel(
                         preset.label.startsWith('content:')
                           ? tr(preset.label as never)
                           : preset.label,
@@ -259,21 +285,20 @@ export const navItemsField = (
           maxRows: 4,
         },
         {
-          // The "All about us →" link that closes a panel. Distinct from the
-          // top-level `link`: one is the bar item's destination, this is the
-          // panel's own call to action, and a section often wants the second
-          // without the first.
+          // The link that closes a panel ("All about us →"): the panel's own
+          // call to action, apart from the item's `link`.
           name: 'cta',
           type: 'group',
           admin: { hideGutter: true },
           fields: [
             /*
-              `optionalLink`, because `link()` makes the CTA's `label` a
-              `varchar NOT NULL` column, which forces every nav item to carry a
-              CTA label whether or not it has a CTA. The constraint only
-              surfaces at `payload migrate`, not at type-check time.
+              `optionalLink`: `link()` makes the label a `NOT NULL` column, so
+              every item would need a call to action. Only a migration shows it.
             */
-            optionalLink({ admin: { hideGutter: true } }, linkTargetsOf(slugs)),
+            optionalLink(
+              { admin: { hideGutter: true } },
+              getLinkTargets(slugs),
+            ),
           ],
         },
         {
@@ -282,8 +307,8 @@ export const navItemsField = (
           admin: {
             description: tr('content:header.widgetDescription'),
           },
-          // The `panel` set: the promo card, the
-          // listing block, and whatever a module registers beside them.
+          // The `panel` set: the promo card, the listing block, and any block
+          // another plugin registers into it.
           blocks: widgetBlocks,
           maxRows: 1,
           validate: presetRules(presets).widget,
@@ -295,21 +320,11 @@ export const navItemsField = (
 })
 
 /**
- * The utilities on the right of the bar.
- *
- * The prominent call to action is a field, not a hardcoded button.
- * "Donate" is not universal: a shelter's headline action is "Volunteer", a
- * campaign's is "Sign the petition", a museum's is "Book tickets", and some
- * organizations take no donations at all. Nothing about one site's
- * wording belongs in the component.
+ * Builds the header's fields on the right of the bar: its calls to action,
+ * which an editor words, and its notices.
  */
-export const utilityFields = (slugs: ContentSlugs): Field[] => [
+export const utilityFields = (slugs: ContentSlugMap): Field[] => [
   {
-    /*
-      `ctas`, not `donation`: a field name that encodes one organization's
-      priority makes every other site's headline action read as a
-      workaround.
-    */
     name: 'ctas',
     type: 'array',
     admin: {
@@ -319,7 +334,7 @@ export const utilityFields = (slugs: ContentSlugs): Field[] => [
       description: tr('content:header.ctasDescription'),
     },
     fields: [
-      optionalLink({ admin: { hideGutter: true } }, linkTargetsOf(slugs)),
+      optionalLink({ admin: { hideGutter: true } }, getLinkTargets(slugs)),
       {
         name: 'appearance',
         type: 'select',
@@ -333,20 +348,11 @@ export const utilityFields = (slugs: ContentSlugs): Field[] => [
         ],
       },
     ],
-    /*
-      Capped at 2, and the cap is the feature. Beyond two, nothing in the row
-      is prominent: the bar becomes a second navigation and the primary action
-      loses the emphasis it exists for.
-    */
+    // At most two, so each stays prominent.
     maxRows: 2,
   },
   {
-    /*
-      An array rather than a group: a closure notice and a fundraising appeal
-      are unrelated, arrive on different days, and are dismissed
-      independently. A single group would force an editor to choose, or to
-      concatenate two messages into one sentence.
-    */
+    // An array: notices are unrelated and dismissed one by one.
     name: 'notifications',
     type: 'array',
     admin: {
@@ -361,20 +367,9 @@ export const utilityFields = (slugs: ContentSlugs): Field[] => [
         name: 'message',
         type: 'richText',
         /*
-          A tiny feature set, not the project default. A notice
-          is one or two sentences in a strip a few lines tall:
-
-            - Links are the reason the message is rich text at all.
-            - Bold and italic let an editor mark the operative word.
-            - No headings. A heading inside a banner injects itself into every
-              page's outline and breaks the heading order on all of them, the
-              same reasoning that keeps the mega-menu column labels as styled
-              `<p>` rather than `<h3>`.
-            - No lists, media, blocks or horizontal rules. A notice that needs
-              a list is a page, and the banner has nowhere to put an image.
-
-          The site-wide default editor allows headings and every other root
-          feature, so this editor is declared locally.
+          Links, bold and italic only, declared here since the app's default
+          editor has more. A heading in a notice would enter every page's
+          outline, and a strip a few lines tall has no room for lists or media.
         */
         editor: lexicalEditor({
           features: [
@@ -382,7 +377,7 @@ export const utilityFields = (slugs: ContentSlugs): Field[] => [
             BoldFeature(),
             ItalicFeature(),
             LinkFeature({
-              enabledCollections: linkTargetsOf(slugs),
+              enabledCollections: getLinkTargets(slugs),
             }),
             InlineToolbarFeature(),
           ],

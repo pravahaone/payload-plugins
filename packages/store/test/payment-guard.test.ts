@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { Config, Endpoint } from 'payload'
+import { ValidationError, type Config, type Endpoint } from 'payload'
 
-import { guardPaymentEndpoints } from '../src/payments/endpoints'
+import { overridePaymentEndpoints } from '../src/payments/endpoints'
+import { validateCheckoutRequest } from '../src/payments/initiate'
 
 /** The action the checkout's widget names. */
 const ACTION = 'checkout'
@@ -12,10 +13,10 @@ const MEMBER = { id: 'member-1' }
 const verifyCaptcha = vi.hoisted(() => vi.fn())
 vi.mock('../src/options', async (original) => ({
   ...(await original<object>()),
-  storeOptions: () => ({ captcha: { verify: verifyCaptcha } }),
+  getStoreOptions: () => ({ captcha: { verify: verifyCaptcha } }),
 }))
 vi.mock('../src/payments/initiate', () => ({
-  admitInitiate: vi.fn(async () => ({})),
+  validateCheckoutRequest: vi.fn(async () => ({})),
 }))
 
 /** The plugin's initiate route behind the module's guard, its own handler answering `opened`. */
@@ -30,7 +31,7 @@ const guarded = (): Endpoint['handler'] => {
       },
     ],
   }
-  const config = guardPaymentEndpoints([
+  const config = overridePaymentEndpoints([
     { confirmOrder: vi.fn() as never, name: 'stripe' },
   ])(appConfig as Config)
   return config.endpoints![0]!.handler
@@ -98,5 +99,17 @@ describe('opening a payment', () => {
     const response = await guarded()(requestWith({}, { user: MEMBER }))
     expect(verifyCaptcha).not.toHaveBeenCalled()
     expect(await response.json()).toEqual({ opened: true })
+  })
+
+  it('answers an address refused by part as Payload answers a save, each part with its message', async () => {
+    const errors = [
+      { message: 'Invalid postal code', path: 'shippingAddress.postalCode' },
+    ]
+    vi.mocked(validateCheckoutRequest).mockRejectedValueOnce(
+      new ValidationError({ errors }),
+    )
+    const response = await guarded()(requestWith({}, { user: MEMBER }))
+    expect(response.status).toBe(400)
+    expect((await response.json()).errors[0].data.errors).toEqual(errors)
   })
 })

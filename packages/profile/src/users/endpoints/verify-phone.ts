@@ -1,14 +1,18 @@
 import type { Endpoint } from 'payload'
 
-import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  createRefusalError,
+  requireUser,
+} from '@pravahaone/shared/payload'
 
 import {
-  findPhoneOwner,
+  getPhoneOwner,
   listPhoneRows,
   normalizePhoneNumber,
   updatePhoneRows,
 } from '../../account/phones'
-import { authOf } from '../../auth/instance'
+import { getAuth } from '../../auth/instance'
 
 /**
  * The `POST /api/users/verify-phone` endpoint, which consumes the one-time
@@ -23,10 +27,10 @@ import { authOf } from '../../auth/instance'
  * remain.
  *
  * The write goes through `updatePhoneRows`, whose context flag is what lets
- * `verified` past `guardPhoneRows` and the field-level access rule. If the
- * profile has no verified primary yet, this number becomes it (the first
+ * `verified` past `setPhoneVerification` and the field-level access rule. If
+ * the profile has no verified primary yet, this number becomes it (the first
  * verified number is primary, as the first verified email is) and
- * `mirrorPrimaryPhone` puts it on `users.phoneNumber` in the same write.
+ * `syncPrimaryPhone` puts it on `users.phoneNumber` in the same write.
  *
  * A number is unique only once verified: one another account has verified is
  * refused here, after the code has proven the phone is in hand. An unverified
@@ -49,7 +53,7 @@ export const verifyPhoneEndpoint: Endpoint = {
     const code = typeof body.code === 'string' ? body.code.trim() : ''
 
     if (!number || !code) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.numberAndCodeNeeded',
         'Enter the number and the code you received.',
@@ -60,7 +64,7 @@ export const verifyPhoneEndpoint: Endpoint = {
     const row = rows.find((candidate) => candidate.number === number)
 
     if (!row) {
-      throw refuse(
+      throw createRefusalError(
         404,
         'profile.refusals.notYourNumber',
         'That number is not on your account.',
@@ -71,23 +75,23 @@ export const verifyPhoneEndpoint: Endpoint = {
       return Response.json({ ok: true, alreadyVerified: true })
     }
 
-    const auth = authOf(payload)
+    const auth = getAuth(payload)
 
     try {
       await auth.api.consumePhoneNumberOTP({
         body: { code, phoneNumber: number },
       })
     } catch {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.codeInvalidOrExpired',
         'That code is not valid or has expired.',
       )
     }
 
-    const holder = await findPhoneOwner({ number, payload, req })
+    const holder = await getPhoneOwner({ number, payload, req })
     if (holder?.row.verified && String(holder.owner.id) !== String(user.id)) {
-      throw refuse(
+      throw createRefusalError(
         409,
         'profile.refusals.phoneVerifiedElsewhere',
         'That number is already verified on another account. If it is yours, contact us.',

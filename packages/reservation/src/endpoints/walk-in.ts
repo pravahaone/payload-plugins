@@ -3,38 +3,42 @@ import type { Endpoint } from 'payload'
 import { normalizeEmail } from '@pravahaone/shared'
 import {
   readJsonBody,
-  refuse,
-  defaultLocaleOf,
+  createRefusalError,
+  getDefaultLocale,
   isSiteLocale,
 } from '@pravahaone/shared/payload'
 
-import { checkInGuestsAnywhere, checkInGuestsAt } from '../access/predicates'
-import { notYourEvent } from '../server/check-in'
-import { checkInAnswer } from '../server/check-in-answer'
+import {
+  canCheckInGuestsAnywhere,
+  canCheckInGuestsAt,
+} from '../access/predicates'
+import { createNotYourEventError } from '../server/check-in'
+import { getCheckInAnswer } from '../server/get-check-in-answer'
 import { validateParty } from '../server/party'
 import { placeRegistration } from '../server/registration-placement'
 import { EVENTS_SLUG } from '../slugs'
 import type { Event } from '../types'
 
 /**
- * `POST /api/registrations/walk-in`. Staff register someone at the desk: `{ eventId, sessionIds, party?, guest }`, a
- * hosted guest (a name, and an email or phone when they have one),
- * whether or not they hold an account. The desk cannot look a member up,
- * so it never names an account: whoever looks after bookings attaches the
- * registration to one in the panel, and a sign-up that verifies the
- * guest's email attaches it by itself. The waiver is accepted at the desk, in the desk's language,
- * with the staff member stamped as the acceptor. Placed under the same
- * capacity rule as a request from the account page: confirmed when the
- * party fits, waitlisted when it does not, for the desk to approve with
- * a reason if the hall can take them. Answers 201 with the desk's view of
- * the registration (`checkInAnswer`), whose `code` opens its desk screen.
+ * The `POST /api/registrations/walk-in` endpoint, where staff register someone
+ * at the check-in desk: `{ eventId, sessionIds, party?, guest }`, the guest as
+ * a hosted guest (a name, and an email or phone when they have one), whether or
+ * not they have an account. Answers 201 with the desk's view of the
+ * registration (`getCheckInAnswer`), whose `code` opens it at the desk.
+ *
+ * The desk cannot look up a member, so it never names an account: staff attach
+ * the registration to one in the admin panel, and a sign-up that verifies the
+ * guest's email attaches it automatically. The waiver is accepted at the desk,
+ * in its language, with the staff member recorded as witness. Capacity is
+ * checked as for any request: confirmed when the party fits, else waitlisted
+ * for staff to approve with a reason.
  */
 export const walkInEndpoint: Endpoint = {
   method: 'post',
   path: '/walk-in',
   handler: async (req) => {
-    if (!checkInGuestsAnywhere(req)) {
-      throw refuse(
+    if (!canCheckInGuestsAnywhere(req)) {
+      throw createRefusalError(
         403,
         'reservation.refusals.checkIn.staffOnly',
         'Only staff may check people in.',
@@ -60,9 +64,9 @@ export const walkInEndpoint: Endpoint = {
       : []
     const locale = isSiteLocale(req.payload, body?.locale)
       ? body.locale
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
     if (!eventId || sessionIds.length === 0) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.sessionNeeded',
         'An event and its sessions must be selected.',
@@ -70,7 +74,7 @@ export const walkInEndpoint: Endpoint = {
     }
     const name = typeof guest?.name === 'string' ? guest.name.trim() : ''
     if (!name) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.checkIn.guestNameNeeded',
         "The guest's name is needed.",
@@ -86,13 +90,13 @@ export const walkInEndpoint: Endpoint = {
       })
       .catch(() => null)) as Event | null
     if (event?._status !== 'published') {
-      throw refuse(
+      throw createRefusalError(
         400,
         'reservation.refusals.eventNotOpen',
         'This event is not open for registration.',
       )
     }
-    if (!(await checkInGuestsAt(req, event))) throw notYourEvent()
+    if (!(await canCheckInGuestsAt(req, event))) throw createNotYourEventError()
 
     const registration = await placeRegistration({
       customerId: null,
@@ -119,7 +123,7 @@ export const walkInEndpoint: Endpoint = {
       sessionIds,
       waiverAccepted: true,
     })
-    return Response.json(await checkInAnswer(req, registration.id), {
+    return Response.json(await getCheckInAnswer(req, registration.id), {
       status: 201,
     })
   },

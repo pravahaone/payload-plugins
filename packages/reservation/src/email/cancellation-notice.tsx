@@ -2,16 +2,16 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   renderEmail,
   type EmailContext,
   type Fact,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
 const Notice = ({
   actionLabel,
@@ -30,7 +30,8 @@ const Notice = ({
   intro: string
   notes: string[]
 }) => {
-  const { ActionButton, Facts, Heading, Layout, Paragraph } = emailKit(context)
+  const { ActionButton, Facts, Heading, Layout, Paragraph } =
+    createEmailKit(context)
   return (
     <Layout preview={intro}>
       <Heading>{heading}</Heading>
@@ -89,7 +90,10 @@ export const sendCancellationNotice = async ({
     })
     return
   }
-  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
+  const context = await buildSiteEmailContext(
+    payload,
+    getDefaultLocale(payload),
+  )
   const { html, text } = await renderEmail(
     <Notice
       actionLabel="Open it in the admin"

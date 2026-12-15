@@ -2,38 +2,36 @@ import { redirectsPlugin } from '@payloadcms/plugin-redirects'
 import type { Field, FieldHook, Plugin, Validate } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { anyone, canRedirects } from '../access'
-import { staffOnlyAuthorshipOf } from '../authorship'
-import { contentSlugsOf } from '../options'
-import { reservedPathOwnerOf } from '../paths'
+import { anyone, canManageRedirects } from '../access'
+import { restrictPluginAuthorshipToStaff } from '../authorship'
+import { getContentSlugMap } from '../options'
+import { getPathOwner } from '../paths'
 import {
   AUTOMATIC_CONTEXT,
-  keepOrigin,
+  setRuleOrigin,
   normalizeFrom,
   REDIRECTS_SLUG,
 } from '../redirects/rules'
 import { registerAfterPlugins } from '../registry'
-import { searchableOf } from '../search/registry'
-import { linkTargetsOf, type ContentSlugs } from '../slugs'
+import { getSearchableRegistrations } from '../search/registry'
+import { getLinkTargets, type ContentSlugMap } from '../slugs'
 import { tr } from '../translations/labels'
 import { revalidateRedirects } from './revalidate-redirects'
 
 /**
- * A `from` is stored once, without a locale prefix, and matched against the
- * path of a request in any language. An editor who
- * types `/en/visit` has written `/visit`.
+ * Stores a rule's `from` without a locale prefix, so it matches a request's
+ * path in any locale: an editor who types `/en/visit` has written `/visit`.
  */
-const storeUnprefixed: FieldHook = ({ req, value }) => {
+const normalizeRedirectPath: FieldHook = ({ req, value }) => {
   if (typeof value !== 'string') return value
   const { localization } = req.payload.config
   return normalizeFrom(value, localization ? localization.localeCodes : [])
 }
 
 /**
- * A rule may send visitors to any collection with an address: the ones
- * registered as searchable, each of which says where a document of it
- * lives. The registry fills as the plugin list runs,
- * so the relationship is widened once every plugin has.
+ * Widens a rule's `to.reference` to every collection registered as
+ * searchable, each of which has a path. The registry fills as the plugins
+ * run, so the relationship is widened once every plugin has run.
  */
 const destinationsFromRegistry: Plugin = (config) => {
   registerAfterPlugins(config, (config) => {
@@ -53,7 +51,7 @@ const destinationsFromRegistry: Plugin = (config) => {
     const known = new Set(
       config.collections?.map((collection) => collection.slug) ?? [],
     )
-    const addressed = searchableOf(config)
+    const addressed = getSearchableRegistrations(config)
       .map((entry) => entry.collection)
       .filter((slug) => known.has(slug))
     const relationTo = [
@@ -69,22 +67,21 @@ const destinationsFromRegistry: Plugin = (config) => {
   return config
 }
 
-/** The plugin, its own collections the pages and posts under the site's slugs. */
-const pluginFor = (slugs: ContentSlugs): Plugin =>
+/** Returns Payload's redirects plugin, pointing at the pages and posts. */
+const pluginFor = (slugs: ContentSlugMap): Plugin =>
   redirectsPlugin({
-    collections: linkTargetsOf(slugs),
+    collections: getLinkTargets(slugs),
     // 307 and 308 only, as Next redirects: both keep the request's method.
     redirectTypes: ['307', '308'],
     overrides: {
-      // The plugin names `read` and nothing else, and what Payload answers for
-      // an operation a collection does not name is "any signed-in user": on
-      // a site whose users are its members, every account holder. A redirect sends visitors
-      // wherever it says, so writing one is an editor's.
+      // The redirects plugin names `read` only, and Payload lets any
+      // signed-in user do what a collection does not name; a redirect sends
+      // visitors wherever it says, so writing one is `manageRedirects`'.
       access: {
-        create: canRedirects,
-        delete: canRedirects,
+        create: canManageRedirects,
+        delete: canManageRedirects,
         read: anyone,
-        update: canRedirects,
+        update: canManageRedirects,
       },
       admin: {
         defaultColumns: ['from', 'to.type', 'origin', 'createdAt'],
@@ -98,20 +95,19 @@ const pluginFor = (slugs: ContentSlugs): Plugin =>
             case 'from':
               return {
                 ...field,
-                // A redirect from a module's path would hijack the module,
-                // when a person writes it. A rule a move leaves behind stands
-                // where the moved document stood, which may be inside its own
-                // module's segment (a post that changed kind); the
-                // route there answers nothing for the old slug and hands the
-                // visitor to the rule.
+                // A person may not redirect a path another plugin serves. A
+                // rule a move leaves behind may: it stands where the moved
+                // document stood, perhaps inside a plugin's segment (a post
+                // that changed kind), where the route finds nothing for the
+                // old slug and leaves the visitor to the rule.
                 validate: ((value, { req }) => {
                   if (!value || req.context?.[AUTOMATIC_CONTEXT]) return true
-                  const owner = reservedPathOwnerOf(req.payload, value)
+                  const owner = getPathOwner(req.payload, value)
                   return owner
                     ? `"${value}" is reserved by the ${owner} module and cannot be used as a site path.`
                     : true
                 }) satisfies Validate<string>,
-                hooks: { beforeValidate: [storeUnprefixed] },
+                hooks: { beforeValidate: [normalizeRedirectPath] },
                 admin: {
                   ...field.admin,
                   description: tr('content:redirects.fromDescription'),
@@ -132,9 +128,9 @@ const pluginFor = (slugs: ContentSlugs): Plugin =>
           defaultValue: true,
         },
         {
-          // Who made it: the plugin, following a
-          // moved page, creates, changes and deletes only its own; a
-          // person's rule is never swept, and refuses a page the address.
+          // Who made the rule: the plugin, following a move, changes and
+          // deletes only its own; a person's rule is never removed, and a
+          // page cannot take its path.
           name: 'origin',
           type: 'select',
           admin: {
@@ -154,21 +150,22 @@ const pluginFor = (slugs: ContentSlugs): Plugin =>
       hooks: {
         afterChange: [revalidateRedirects],
         afterDelete: [revalidateRedirects],
-        beforeChange: [keepOrigin],
+        beforeChange: [setRuleOrigin],
       },
-      // Payload 4 versions every collection unless told otherwise; a
-      // redirect rule has no draft/publish
-      // workflow; nothing here benefits from version history.
+      // Payload versions every collection unless told otherwise; a rule has
+      // no drafts and needs no history.
       versions: false,
     },
   })
 
 export const redirects: Plugin = async (config) => {
   const installed = await destinationsFromRegistry(
-    await pluginFor(contentSlugsOf(config))(config),
+    await pluginFor(getContentSlugMap(config))(config),
   )
   return {
     ...installed,
-    collections: staffOnlyAuthorshipOf(installed.collections, [REDIRECTS_SLUG]),
+    collections: restrictPluginAuthorshipToStaff(installed.collections, [
+      REDIRECTS_SLUG,
+    ]),
   }
 }

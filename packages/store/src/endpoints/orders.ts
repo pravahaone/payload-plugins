@@ -1,12 +1,12 @@
 import { APIError } from 'payload'
 import type { Endpoint, PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { readJsonBody, refuse } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import { readJsonBody, createRefusalError } from '@pravahaone/shared/payload'
 
-import { storeOptions } from '../options'
+import { getStoreOptions } from '../options'
 import { cancelOrder } from '../payments/hold'
-import { confirmPayAgain, openPayAgain } from '../payments/pay-again'
+import { confirmPayAgain, createPayAgainSession } from '../payments/pay-again'
 import { verifyOrderLinkKey } from '../server/order-link'
 import {
   LOCATIONS_SLUG,
@@ -16,16 +16,22 @@ import {
 } from '../slugs'
 import type { Order } from '../types'
 
-/** The link key a guest's request carries: the query's (`?key=`), else the body's. */
+/**
+ * Returns the link key a guest's request carries: the query's (`?key=`),
+ * else the body's.
+ */
 const readOrderKey = async (req: PayloadRequest): Promise<unknown> =>
   req.query?.key ??
   (req.method === 'GET'
     ? undefined
     : (await readJsonBody<{ key?: unknown }>(req).catch(() => null))?.key)
 
-/** Whether a guest's link to an order still opens it (`retention.guestOrderLinkDays`). */
+/**
+ * Returns whether a guest's link to an order still opens it
+ * (`retention.guestOrderLinkDays`).
+ */
 const linkStillOpens = (req: PayloadRequest, order: Order): boolean => {
-  const days = storeOptions(req.payload).retention.guestOrderLinkDays
+  const days = getStoreOptions(req.payload).retention.guestOrderLinkDays
   return (
     days === false ||
     Date.now() < new Date(order.createdAt).getTime() + days * 86_400_000
@@ -33,13 +39,12 @@ const linkStillOpens = (req: PayloadRequest, order: Order): boolean => {
 }
 
 /**
- * The order in the route, which must be the signed-in customer's, or one
- * opened by the key its guest's mail carried, for as long as the site lets a
- * link open it, which
- * still opens it once an account has claimed it: the key proves the mail
- * was received, before a claim and after. Staff act on orders from the
- * admin, under the collection's own access. Anything else is not found,
- * which tells nothing.
+ * Returns the order in the route, which must be the signed-in customer's, or
+ * one opened by the key its guest's email carried, for as long as
+ * `retention.guestOrderLinkDays` lets the link open it. The key still opens
+ * it once an account has claimed it: it proves the email was received. Staff
+ * act on orders in the admin panel, under the collection's own access.
+ * Anything else is not found, which tells nothing.
  */
 const ownOrder = async (req: PayloadRequest): Promise<Order> => {
   const id = req.routeParams?.id as string | undefined
@@ -55,7 +60,7 @@ const ownOrder = async (req: PayloadRequest): Promise<Order> => {
   })) as null | Order
   const owner =
     Boolean(order) &&
-    ((req.user && String(idOf(order?.customer)) === String(req.user.id)) ||
+    ((req.user && String(getId(order?.customer)) === String(req.user.id)) ||
       (verifyOrderLinkKey(
         req.payload,
         String(order?.id),
@@ -63,7 +68,11 @@ const ownOrder = async (req: PayloadRequest): Promise<Order> => {
       ) &&
         linkStillOpens(req, order!)))
   if (!order || !owner) {
-    throw refuse(404, 'store.refusals.orderNotFound', 'Order not found.')
+    throw createRefusalError(
+      404,
+      'store.refusals.orderNotFound',
+      'Order not found.',
+    )
   }
   return order
 }
@@ -159,7 +168,7 @@ export const payAgainEndpoint: Endpoint = {
     const body = await readJsonBody<{ key?: unknown; locale?: unknown }>(req)
     // answer: the Stripe Checkout page's address, for the order's own customer
     return Response.json(
-      await openPayAgain({
+      await createPayAgainSession({
         key: typeof body?.key === 'string' ? body.key : null,
         locale: body?.locale,
         order,

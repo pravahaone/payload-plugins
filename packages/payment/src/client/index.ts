@@ -6,5 +6,5 @@
 export { AllocatePanel } from './allocate-panel'
 export { AmountCell } from './amount-cell'
 export { BankFeedMenu, BankFeedNotice } from './bank-feed'
-export { ReadBankExport } from './read-bank-export'
+export { BankExportMenu } from './bank-export-menu'
 export { ReportPanel } from './report-panel'

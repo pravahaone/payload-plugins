@@ -1,4 +1,4 @@
-import { api } from '@pravahaone/shared'
+import { getApiRoute } from '@pravahaone/shared'
 
 /** What a submission came to: accepted, or refused with the server's body. */
 export type FormSubmissionResult =
@@ -6,11 +6,11 @@ export type FormSubmissionResult =
   | { body: unknown; ok: false; status: number }
 
 /**
- * Sends a form's answers to the form-builder's submissions endpoint, in
- * the page's language, with the challenge token the collection asks a
- * visitor for and the field no person fills (`guardSubmission` reads both). Throws only when the
- * request itself fails; a refusal is returned, with the body the message
- * is taken from.
+ * Sends a form's answers to the form builder's submissions endpoint, in
+ * the page's language, with the captcha token asked of a visitor and the
+ * field no person fills (`assertCanSubmitForm` reads both). Throws only
+ * when the request itself fails; a refusal is returned, with the body the
+ * message is taken from.
  */
 export const submitForm = async ({
   captchaToken,
@@ -21,7 +21,7 @@ export const submitForm = async ({
   locale,
 }: {
   captchaToken?: null | string
-  /** The submissions collection's slug, the site's (`useSite().slugs`). */
+  /** The submissions collection's slug, the app's (`useSite().slugMap`). */
   collection: string
   /** The answers, by field name. */
   data: Record<string, unknown>
@@ -35,7 +35,7 @@ export const submitForm = async ({
   locale?: string
 }): Promise<FormSubmissionResult> => {
   const query = locale ? `?locale=${encodeURIComponent(locale)}` : ''
-  const response = await fetch(`${api()}/${collection}${query}`, {
+  const response = await fetch(`${getApiRoute()}/${collection}${query}`, {
     body: JSON.stringify({
       form,
       submissionData: Object.entries(data).map(([field, value]) => ({

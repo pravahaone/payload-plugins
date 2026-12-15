@@ -13,20 +13,20 @@ import type {
   TypeWithID,
 } from 'payload'
 
-import { sideEffectsDisabled } from '@pravahaone/shared/payload'
+import { hasSideEffectsDisabled } from '@pravahaone/shared/payload'
 
 import { LISTING_TAG } from '../../lib/listing-tag'
-import { contentOptions, contentSlugsOf } from '../../options'
+import { getContentOptions, getContentSlugMap } from '../../options'
 import { registerAfterPlugins } from '../../registry'
 import { tr } from '../../translations/labels'
 import { registerBlocks } from '../sets'
-import { fieldOf, listingBlock, VIEW_NAMES } from './config'
-import { filterGroupName } from './names'
+import { findField, listingBlock, VIEW_NAMES } from './config'
+import { getFilterGroupName } from './get-filter-group-name'
 import {
-  listableOf,
-  listingVariantsOf,
+  getListableRegistrations,
+  getListingVariants,
   registerListingVariants,
-  viewsFor,
+  getOfferedViews,
   type ListableEntry,
   type ListableFilter,
   type ListingVariant,
@@ -90,11 +90,11 @@ export const installListing = (config: Config): Block => {
 }
 
 const purgeListings = (req: PayloadRequest) => {
-  if (sideEffectsDisabled(req.context, 'disableRevalidate')) return
-  contentOptions(req.payload).revalidate?.tag(LISTING_TAG)
+  if (hasSideEffectsDisabled(req.context, 'disableRevalidate')) return
+  getContentOptions(req.payload).revalidate?.tag(LISTING_TAG)
 }
 
-const purgeAfterChange: CollectionAfterChangeHook<TypeWithID> = ({
+const revalidateListingsAfterChange: CollectionAfterChangeHook<TypeWithID> = ({
   doc,
   draft,
   req,
@@ -104,7 +104,7 @@ const purgeAfterChange: CollectionAfterChangeHook<TypeWithID> = ({
   return doc
 }
 
-const purgeAfterDelete: CollectionAfterDeleteHook<TypeWithID> = ({
+const revalidateListingsAfterDelete: CollectionAfterDeleteHook<TypeWithID> = ({
   doc,
   req,
 }) => {
@@ -119,7 +119,9 @@ const purgeAfterDelete: CollectionAfterDeleteHook<TypeWithID> = ({
  * and drops it as soon as it is unpublished.
  */
 const purgeListingsOnChange = (config: Config): void => {
-  const listed = new Set(listableOf(config).map((entry) => entry.collection))
+  const listed = new Set(
+    getListableRegistrations(config).map((entry) => entry.collection),
+  )
   config.collections = (config.collections ?? []).map((collection) =>
     listed.has(collection.slug)
       ? {
@@ -128,11 +130,11 @@ const purgeListingsOnChange = (config: Config): void => {
             ...collection.hooks,
             afterChange: [
               ...(collection.hooks?.afterChange ?? []),
-              purgeAfterChange,
+              revalidateListingsAfterChange,
             ],
             afterDelete: [
               ...(collection.hooks?.afterDelete ?? []),
-              purgeAfterDelete,
+              revalidateListingsAfterDelete,
             ],
           },
         }
@@ -145,17 +147,17 @@ const purgeListingsOnChange = (config: Config): void => {
  * plugin has run. Kept apart from the listing block, since it hooks
  * collections the plugin does not own.
  */
-export const purgeListingsAfterPlugins = (config: Config): void =>
+export const registerListingRevalidation = (config: Config): void =>
   registerAfterPlugins(config, purgeListingsOnChange)
 
-/**
- * A label as the registry select shows it: the panel's own translation
- * where the label is one (`tr`), else the string, else the English of a
- * localized label.
- */
-export { filterGroupName }
+export { getFilterGroupName }
 
-export const selectLabel = (
+/**
+ * Returns a label as the registry select shows it: the panel's own
+ * translation where the label is one (`tr`), else the string, else the
+ * English of a localized label.
+ */
+export const getSelectLabel = (
   label: PanelLabel | undefined,
   fallback: string,
 ): SelectLabel => {
@@ -196,7 +198,7 @@ const filterField = (filter: ListableFilter): Field => {
       }
 }
 
-const clientPropsOf = (field: TextField): RegistrySelectProps => {
+const getClientProps = (field: TextField): RegistrySelectProps => {
   const component = field.admin?.components?.Field
   if (
     !component ||
@@ -224,16 +226,16 @@ export const completeListing = (block: Block, config: Config): void => {
       collection,
     ]),
   )
-  const entries = listableOf(config).filter((entry) =>
+  const entries = getListableRegistrations(config).filter((entry) =>
     known.has(entry.collection),
   )
   const dated = (entry: ListableEntry) =>
     entry.fields.date !== undefined || entry.fields.schedule !== undefined
 
-  const collection = fieldOf<TextField>(block.fields, 'collection')!
-  clientPropsOf(collection).options = {
+  const collection = findField<TextField>(block.fields, 'collection')!
+  getClientProps(collection).options = {
     '': entries.map((entry) => ({
-      label: selectLabel(
+      label: getSelectLabel(
         (known.get(entry.collection) as CollectionConfig).labels?.plural,
         entry.collection,
       ),
@@ -247,43 +249,45 @@ export const completeListing = (block: Block, config: Config): void => {
       value: view,
     }))
   const drawn = VIEW_NAMES.filter(
-    (view) => listingVariantsOf(config, view).length > 0,
+    (view) => getListingVariants(config, view).length > 0,
   )
   const everyEntry = drawn.filter((view) =>
-    entries.every((entry) => viewsFor(config, entry).includes(view)),
+    entries.every((entry) => getOfferedViews(config, entry).includes(view)),
   )
   const pages = entries.find(
-    (entry) => entry.collection === contentSlugsOf(config).pages,
+    (entry) => entry.collection === getContentSlugMap(config).pages,
   )
-  const view = fieldOf<TextField>(block.fields, 'view')!
-  clientPropsOf(view).options = {
-    'children:': viewOptions(pages ? viewsFor(config, pages) : everyEntry),
+  const view = findField<TextField>(block.fields, 'view')!
+  getClientProps(view).options = {
+    'children:': viewOptions(
+      pages ? getOfferedViews(config, pages) : everyEntry,
+    ),
     'selection:': viewOptions(everyEntry),
     ...Object.fromEntries(
       entries.map((entry) => [
         `collection:${entry.collection}`,
-        viewOptions(viewsFor(config, entry)),
+        viewOptions(getOfferedViews(config, entry)),
       ]),
     ),
   }
 
-  const variant = fieldOf<TextField>(block.fields, 'variant')!
-  clientPropsOf(variant).options = Object.fromEntries(
+  const variant = findField<TextField>(block.fields, 'variant')!
+  getClientProps(variant).options = Object.fromEntries(
     drawn.map((view) => [
       view,
-      listingVariantsOf(config, view).map((look) => ({
-        label: selectLabel(look.label, look.name),
+      getListingVariants(config, view).map((look) => ({
+        label: getSelectLabel(look.label, look.name),
         value: look.name,
       })),
     ]),
   )
 
-  const filters = fieldOf<GroupField>(block.fields, 'filters')!
+  const filters = findField<GroupField>(block.fields, 'filters')!
   filters.fields = entries.flatMap((entry) =>
     entry.filters && entry.filters.length > 0
       ? [
           {
-            name: filterGroupName(entry.collection),
+            name: getFilterGroupName(entry.collection),
             type: 'group',
             admin: {
               condition: (_, __, { blockData }) =>
@@ -297,7 +301,7 @@ export const completeListing = (block: Block, config: Config): void => {
       : [],
   )
 
-  const window = fieldOf<GroupField>(block.fields, 'window')!
+  const window = findField<GroupField>(block.fields, 'window')!
   window.admin = {
     ...window.admin,
     condition: (_, __, { blockData }) => {
@@ -309,6 +313,6 @@ export const completeListing = (block: Block, config: Config): void => {
     },
   }
 
-  const selection = fieldOf<RelationshipField>(block.fields, 'selection')!
+  const selection = findField<RelationshipField>(block.fields, 'selection')!
   selection.relationTo = entries.map((entry) => entry.collection) as never
 }

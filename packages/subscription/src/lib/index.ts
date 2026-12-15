@@ -1,1 +1,1 @@
-export { confirmationExpiry, createToken } from './tokens'
+export { getConfirmationExpiry, createToken } from './tokens'

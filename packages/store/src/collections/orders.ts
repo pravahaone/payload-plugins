@@ -1,7 +1,6 @@
 import type { Field, NumberFieldSingleValidation } from 'payload'
-import { fieldAffectsData } from 'payload/shared'
 
-import { refuseStaleSaves } from '@pravahaone/shared/payload'
+import { assertNoStaleSave } from '@pravahaone/shared/payload'
 
 import {
   cancelOrderEndpoint,
@@ -9,8 +8,8 @@ import {
   payAgainEndpoint,
   viewOrderEndpoint,
 } from '../endpoints/orders'
-import { quoteEndpoint } from '../endpoints/quote'
-import { buyerFromCustomer, withBuyer } from '../fields/buyer'
+import { createQuoteEndpoint } from '../endpoints/quote'
+import { setBuyerFromCustomer, addBuyerFields } from '../fields/buyer'
 import {
   fulfillmentChoiceFields,
   fulfillmentFields,
@@ -21,43 +20,43 @@ import { paymentFields } from '../fields/payment'
 import { termsAcceptanceFields } from '../fields/terms'
 import {
   captureOnFulfillment,
-  closeWhenPaidAtPickup,
-  mailOnCollected,
-  mailOnReady,
-  mailOnShipped,
-  paidBeforeCollected,
-  readyOnlyForPickup,
-  requirePhoneForShipping,
-  settleAtPickup,
+  closeTransactionOnPickupPayment,
+  sendCollectedEmailOnChange,
+  sendReadyEmailOnChange,
+  sendShippedEmailOnChange,
+  assertCanFulfillOrder,
+  assertCanMarkOrderReady,
+  assertPhoneForShipping,
+  setPickupPaymentStatus,
   settleReportWhenPaid,
-  stampFulfilledAt,
+  setFulfilledAt,
 } from '../hooks/fulfillment'
 import {
   settleStatusChange,
-  tellStatusCancellation,
+  sendManualCancellationNotice,
 } from '../hooks/status-change'
-import { giveBackStock } from '../hooks/stock'
+import { restoreStock } from '../hooks/stock'
 import type { ResolvedStoreOptions } from '../options'
 import { refundOrderEndpoint } from '../payments/refund'
-import { tr } from '../translations/labels'
 import type { EcommerceOverride } from './products'
 
 /**
- * An order is a record: its status (processing, completed, cancelled,
- * refunded) is a field on the live document, not a draft, so it has no
- * versions. It carries its buyer's address, name and language
- * (`withBuyer`), its account where there is one. The module adds the lines
- * the order was charged by, how it was paid as the customer may see it,
- * and how it is fulfilled; the customer's own routes, a guest's by the
- * link's key, show the order, cancel it while pending and pay again after a
- * decline. When the plugin is `disabled`, a save keeps the order's rules
+ * Returns the override of the ecommerce plugin's `orders` collection. An
+ * order carries its buyer's address, name and language, and its account
+ * where there is one; this plugin adds the lines it was charged by, its
+ * payment as the customer may see it, and its fulfillment. Its endpoints let
+ * the customer, or a guest by the link's key, view the order, cancel it while
+ * pending and pay again after a decline.
+ *
+ * An order keeps no versions: its status is a field of the live document,
+ * not a draft. When the plugin is `disabled`, a save keeps the order's rules
  * but charges, refunds and mails nothing.
  */
 export const ordersOverride =
   ({
     disabled,
     places,
-    slugs,
+    slugMap: slugs,
     weightUnit,
   }: ResolvedStoreOptions): EcommerceOverride =>
   ({ defaultCollection }) => ({
@@ -71,10 +70,7 @@ export const ordersOverride =
       viewOrderEndpoint,
     ],
     fields: [
-      ...withoutAddressGroups(
-        withBuyer(defaultCollection.fields, { required: true }),
-      ),
-      shippingAddressField,
+      ...addBuyerFields(defaultCollection.fields, { required: true }),
       ...termsAcceptanceFields(),
       ...orderLinesFields(weightUnit),
       ...paymentFields(slugs.users),
@@ -86,115 +82,58 @@ export const ordersOverride =
       // A save from a form opened before a payment, a cancellation or a
       // webhook changed the order would write the old order back.
       beforeOperation: [
-        refuseStaleSaves((req) =>
+        assertNoStaleSave((req) =>
           req.t('store:orders.changedSinceOpened' as never),
         ),
         ...(defaultCollection.hooks?.beforeOperation ?? []),
       ],
       beforeValidate: [
         ...(defaultCollection.hooks?.beforeValidate ?? []),
-        buyerFromCustomer,
+        setBuyerFromCustomer,
       ],
       beforeChange: [
         ...(defaultCollection.hooks?.beforeChange ?? []),
-        requirePhoneForShipping,
-        readyOnlyForPickup,
-        settleAtPickup,
-        paidBeforeCollected,
+        assertPhoneForShipping,
+        assertCanMarkOrderReady,
+        setPickupPaymentStatus,
+        assertCanFulfillOrder,
         ...(disabled ? [] : [captureOnFulfillment]),
-        stampFulfilledAt,
+        setFulfilledAt,
         ...(disabled ? [] : [settleStatusChange]),
-        ...(places ? [giveBackStock] : []),
+        ...(places ? [restoreStock] : []),
       ],
       afterChange: [
         ...(defaultCollection.hooks?.afterChange ?? []),
-        closeWhenPaidAtPickup,
+        closeTransactionOnPickupPayment,
         settleReportWhenPaid,
         ...(disabled
           ? []
           : [
-              mailOnShipped,
-              mailOnReady,
-              mailOnCollected,
-              tellStatusCancellation,
+              sendShippedEmailOnChange,
+              sendReadyEmailOnChange,
+              sendCollectedEmailOnChange,
+              sendManualCancellationNotice,
             ]),
       ],
     },
     versions: false,
   })
 
-/** The plugin's address fields, by the key of each one's label in its translations. */
-const ADDRESS_FIELDS = {
-  title: 'addressTitle',
-  firstName: 'addressFirstName',
-  lastName: 'addressLastName',
-  company: 'addressCompany',
-  addressLine1: 'addressLine1',
-  addressLine2: 'addressLine2',
-  city: 'addressCity',
-  state: 'addressState',
-  postalCode: 'addressPostalCode',
-  country: 'addressCountry',
-  phone: 'addressPhone',
-} as const
-
 /**
- * Where an order is shipped, in the plugin's own address fields. The
- * plugin adds them with its address book, which the store turns off
- * (`addresses: false`), so the module adds them to orders and
- * transactions itself.
- */
-const shippingAddressField: Field = {
-  name: 'shippingAddress',
-  type: 'group',
-  fields: Object.entries(ADDRESS_FIELDS).map(([name, key]) => ({
-    name,
-    type: 'text' as const,
-    label: ({ t }) => t(`plugin-ecommerce:${key}` as never),
-  })),
-  label: tr('store:orders.shippingAddress'),
-}
-
-/**
- * The plugin's fields without its address groups (an order's
- * `shippingAddress`, a transaction's `billingAddress`) and the tabs they
- * leave empty: the module adds its own `shippingAddressField`. Payload
- * 4.0.0-beta.14 adds the groups even with `addresses: false`.
- */
-// shortcut: Payload 4.0.0-beta.14's `sanitizePluginConfig` turns `addresses: false` into an object, so the groups are added anyway, remove once Payload honors `false`.
-const withoutAddressGroups = (fields: Field[]): Field[] =>
-  fields.flatMap((field): Field[] => {
-    if (
-      field.type === 'group' &&
-      fieldAffectsData(field) &&
-      (field.name === 'shippingAddress' || field.name === 'billingAddress')
-    ) {
-      return []
-    }
-    if (field.type !== 'tabs') return [field]
-    const tabs = field.tabs
-      .map((tab) => ({ ...tab, fields: withoutAddressGroups(tab.fields) }))
-      .filter((tab) => tab.fields.length > 0)
-    return [{ ...field, tabs }]
-  })
-
-/**
- * A transaction is append-only in the store's own model; version history
- * on top of that is duplication. It carries everything the order it pays
- * for will (the lines, the delivery and the contact), so the order can
- * be written from the transaction alone, whichever of the browser and
- * Stripe's webhook reports the payment first; the money record and the
- * order then agree.
+ * Returns the override of the ecommerce plugin's `transactions` collection,
+ * which keeps no versions. A transaction carries everything its order will
+ * (the lines, the delivery and the contact), so the order can be written
+ * from the transaction alone, whichever of the browser and Stripe's webhook
+ * reports the payment first. The shipping address is its `billingAddress`,
+ * the one address group the ecommerce plugin gives a transaction, which the
+ * order copies to its `shippingAddress`.
  */
 export const transactionsOverride =
   ({ places, weightUnit }: ResolvedStoreOptions): EcommerceOverride =>
   ({ defaultCollection }) => ({
     ...defaultCollection,
     fields: [
-      ...withoutAddressGroups(
-        withBuyer(defaultCollection.fields, { required: false }),
-      ),
-      shippingAddressField,
+      ...addBuyerFields(defaultCollection.fields, { required: false }),
       ...termsAcceptanceFields(),
       ...orderLinesFields(weightUnit),
       ...fulfillmentChoiceFields({ places }),
@@ -202,8 +141,8 @@ export const transactionsOverride =
     versions: false,
   })
 
-/** A cart line's quantity is a whole number of at least one, however it is written. */
-const wholeQuantity: NumberFieldSingleValidation = (value, { req }) =>
+/** Validates a cart line's quantity: a whole number of at least one. */
+const validateQuantity: NumberFieldSingleValidation = (value, { req }) =>
   (typeof value === 'number' && Number.isInteger(value) && value >= 1) ||
   req.t('store:carts.wholeQuantity' as never)
 
@@ -214,7 +153,7 @@ const wholeQuantities = (fields: Field[]): Field[] =>
           ...field,
           fields: field.fields.map((part) =>
             part.type === 'number' && part.name === 'quantity'
-              ? ({ ...part, validate: wholeQuantity } as Field)
+              ? ({ ...part, validate: validateQuantity } as Field)
               : part,
           ),
         }
@@ -222,8 +161,9 @@ const wholeQuantities = (fields: Field[]): Field[] =>
   )
 
 /**
- * A cart is transient and mutated in place; versioning it is churn. The
- * quote endpoint prices the customer's cart for the checkout's estimate.
+ * Returns the override of the ecommerce plugin's `carts` collection: whole
+ * quantities, the quote endpoint that prices the cart for the checkout, and
+ * no versions, since a cart changes in place.
  */
 export const cartsOverride =
   (currencyCode: string): EcommerceOverride =>
@@ -232,7 +172,7 @@ export const cartsOverride =
     fields: wholeQuantities(defaultCollection.fields),
     endpoints: [
       ...(defaultCollection.endpoints || []),
-      quoteEndpoint(currencyCode),
+      createQuoteEndpoint(currencyCode),
     ],
     versions: false,
   })

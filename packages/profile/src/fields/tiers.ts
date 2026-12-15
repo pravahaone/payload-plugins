@@ -1,7 +1,7 @@
 import type { CollectionAfterChangeHook, Field, TypeWithID } from 'payload'
 
-import { updateUsersFieldLevel } from '../access'
-import { withAncestors, type Tier } from '../lib/tiers'
+import { canUpdateUsersField } from '../access'
+import { addAncestorTiers, type Tier } from '../lib/tiers'
 import { tr } from '../translations/labels'
 
 // server-strings: staff — journal entries are read in `/admin`
@@ -22,11 +22,13 @@ export const tiersField = (tiers: readonly Tier[]): Field => ({
   // Generated as `string[]`, not a union of this app's codes, so a
   // package's types and every app's stay assignable.
   jsonSchema: [({ jsonSchema: { enum: _codes, ...schema } }) => schema],
-  access: { create: updateUsersFieldLevel, update: updateUsersFieldLevel },
+  access: { create: canUpdateUsersField, update: canUpdateUsersField },
   hooks: {
     beforeChange: [
       ({ value }) =>
-        Array.isArray(value) ? withAncestors(value as string[], tiers) : value,
+        Array.isArray(value)
+          ? addAncestorTiers(value as string[], tiers)
+          : value,
     ],
   },
   admin: {
@@ -46,7 +48,7 @@ const listed = (values: readonly string[]) =>
  * after the parents were added: who changed it is the entry's author. Written
  * on the request's transaction, so a failure to write it fails the change.
  */
-export const journalTiers: CollectionAfterChangeHook<
+export const recordTierChanges: CollectionAfterChangeHook<
   TypeWithID & { tiers?: null | string[] }
 > = async ({ data, doc, previousDoc, req }) => {
   // Erasure clears the tiers in the write that journals the erasure itself.

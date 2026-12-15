@@ -8,51 +8,55 @@ import {
   type TypeWithID,
 } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
   lockRow,
-  refuse,
+  createRefusalError,
   requireUser,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
 import {
-  allocationTargetsOf,
+  getAllocationTargets,
   type AllocationTarget,
   type IncomingPaymentRow,
   type ReportedPayment,
   type ReportHooks,
 } from '../inbox/registry'
-import { methodsOfferedFor } from '../instructions/read'
+import { getOfferedMethods } from '../instructions/read'
 import type { CurrencyCode } from '../lib/currencies'
 import {
-  checkDetailsOf,
-  checkKeyOf,
+  parseCheckDetails,
+  getCheckKey,
   isReportMethod,
-  referenceKeyOf,
-  zelleNumberOf,
+  getReferenceKey,
+  normalizeZelleNumber,
   type CheckDetails,
   type CheckProblem,
-} from '../lib/reported'
-import { paymentOptions } from '../options'
+} from '../lib/report-details'
+import { getPaymentOptions } from '../options'
 import { INCOMING_PAYMENTS_SLUG, PAYMENT_REPORTS_SLUG } from '../slugs'
 
-/** The source a payment written from a report says it came through: a person, receiving it. */
+/**
+ * The source a payment written from a report names: a person who received
+ * it.
+ */
 export const REPORTED_SOURCE = 'report'
 
 /**
- * Who a ledger entry written for `payment` says wrote it: a person, when it
- * is a report someone received (a later bank row attaches to it as to any
- * entry a person typed), else the inbox.
+ * Returns who a payment entry written for `payment` says wrote it: a person
+ * (`staff`) when it is a report someone received (a later bank payment
+ * attaches to it as to any entry a person typed), else the inbox.
  */
-export const entrySourceOf = (
+export const getEntrySource = (
   payment: Pick<IncomingPaymentRow, 'source'>,
 ): 'inbox' | 'staff' => (payment.source === REPORTED_SOURCE ? 'staff' : 'inbox')
 
 /**
- * Set on the request while a report is being settled through its target, so
- * that the record's own "paid, so the report is done" hook leaves the
- * report to the settlement that names its money.
+ * The `req.context` key set while a report is being settled through its
+ * target, so that the record's own "paid, so the report is done" hook
+ * (`closeReportWhenPaid`) leaves the report to the settlement that names
+ * its money.
  */
 const SETTLING_REPORT = 'pravaha.payment.settlingReport'
 
@@ -61,18 +65,18 @@ type Args = { payload: Payload; req: PayloadRequest }
 /** A target that takes reports, its hooks in hand. */
 export type ReportTarget = AllocationTarget & { reports: ReportHooks }
 
-/** The target a report names, where it takes reports. */
-export const reportTargetOf = (
+/** Returns the target a report names, where it takes reports. */
+export const findReportTarget = (
   payload: Payload,
   key: unknown,
 ): ReportTarget | undefined =>
-  allocationTargetsOf(payload).find(
+  getAllocationTargets(payload).find(
     (target): target is ReportTarget =>
       target.key === key && target.reports !== undefined,
   )
 
 /** Returns a report as stored, read with `overrideAccess`, or `null`. */
-export const readReport = async ({
+export const getReport = async ({
   id,
   payload,
   req,
@@ -135,47 +139,47 @@ const claimed = async ({
 export type ReportInput = {
   amount?: unknown
   check?: unknown
-  /** What the target reads into what it keeps: where a gift is for. */
+  /** What the target reads into what it keeps: where a donation is for. */
   details?: unknown
   doc?: unknown
   method?: unknown
   payerName?: unknown
   reference?: unknown
-  restIsGift?: unknown
+  restIsDonation?: unknown
   target?: unknown
 }
 
 /** Returns the refusal for a number another payment already holds. */
 const numberTaken = () =>
-  refuse(
+  createRefusalError(
     409,
     'payment.refusals.referenceTaken',
     'That number is already recorded against another payment.',
   )
 
 /** Returns the refusal for the part of a check that cannot be right. */
-const checkRefusal = (problem: CheckProblem) => {
+const createCheckError = (problem: CheckProblem) => {
   switch (problem) {
     case 'accountLast4':
-      return refuse(
+      return createRefusalError(
         400,
         'payment.refusals.check.accountLast4',
         'Type the last four digits of the account the check is from.',
       )
     case 'number':
-      return refuse(
+      return createRefusalError(
         400,
         'payment.refusals.check.number',
         'Type the check’s number as printed on it.',
       )
     case 'routing':
-      return refuse(
+      return createRefusalError(
         400,
         'payment.refusals.check.routing',
         'That routing number is not one a bank uses.',
       )
     case 'writtenOn':
-      return refuse(
+      return createRefusalError(
         400,
         'payment.refusals.check.writtenOn',
         'Type the date written on the check.',
@@ -196,9 +200,9 @@ export const writeReport = async ({
 }): Promise<ReportedPayment> => {
   const user = requireUser(req, 'payment.refusals.signInRequired')
   const { payload } = req
-  const target = reportTargetOf(payload, input.target)
+  const target = findReportTarget(payload, input.target)
   if (!target) {
-    throw refuse(
+    throw createRefusalError(
       404,
       'payment.refusals.reportNotFound',
       'There is nothing of yours to pay toward there.',
@@ -207,11 +211,11 @@ export const writeReport = async ({
   const method = input.method
   if (
     !isReportMethod(method) ||
-    !(await methodsOfferedFor(payload, target.reports.purpose, req)).includes(
+    !(await getOfferedMethods(payload, target.reports.purpose, req)).includes(
       method,
     )
   ) {
-    throw refuse(
+    throw createRefusalError(
       400,
       'payment.refusals.methodNotTaken',
       'The organization does not take payments that way here.',
@@ -229,7 +233,7 @@ export const writeReport = async ({
     req,
   })
   if (!record || (doc === null && record.owing !== null)) {
-    throw refuse(
+    throw createRefusalError(
       404,
       'payment.refusals.reportNotFound',
       'There is nothing of yours to pay toward there.',
@@ -237,10 +241,14 @@ export const writeReport = async ({
   }
   const amount = input.amount
   if (typeof amount !== 'number' || !Number.isInteger(amount) || amount <= 0) {
-    throw refuse(400, 'payment.refusals.amount', 'Say how much you sent.')
+    throw createRefusalError(
+      400,
+      'payment.refusals.amount',
+      'Say how much you sent.',
+    )
   }
   if (record.owing !== null && record.owing <= 0) {
-    throw refuse(
+    throw createRefusalError(
       409,
       'payment.refusals.nothingOwing',
       'Nothing is owing there.',
@@ -251,22 +259,22 @@ export const writeReport = async ({
   let reference: string
   let key: string
   if (method === 'zelle') {
-    const number = zelleNumberOf(input.reference)
+    const number = normalizeZelleNumber(input.reference)
     if (!number) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'payment.refusals.zelleNumber',
         'Type the transaction number your bank shows for the payment.',
       )
     }
     reference = number
-    key = referenceKeyOf(number)!
+    key = getReferenceKey(number)!
   } else {
-    const read = checkDetailsOf(input.check ?? {})
-    if ('problem' in read) throw checkRefusal(read.problem)
+    const read = parseCheckDetails(input.check ?? {})
+    if ('problem' in read) throw createCheckError(read.problem)
     check = read.check
     reference = check.number
-    key = checkKeyOf(check)
+    key = getCheckKey(check)
   }
   const payerName =
     method === 'zelle' && typeof input.payerName === 'string'
@@ -278,7 +286,7 @@ export const writeReport = async ({
     // at once run one after the other and the second corrects the first. Two
     // members sending one number at once meet at `claimKey`'s unique index.
     await lockRow(req, {
-      collection: paymentOptions(payload).slugs.users,
+      collection: getPaymentOptions(payload).slugMap.users,
       id: user.id,
     })
     const existing = doc
@@ -325,8 +333,8 @@ export const writeReport = async ({
       reference,
       referenceKey: key,
       // The member's wish for what a payment over the debt leaves: staff's
-      // to confirm when they split it. A gift has no debt to be over.
-      restIsGift: doc !== null && input.restIsGift === true,
+      // to confirm when they split it. A donation has no debt to be over.
+      restIsDonation: doc !== null && input.restIsDonation === true,
       status: 'open' as const,
       target: target.key,
       title: `${method === 'zelle' ? `Zelle ${reference}` : `Check #${reference}`} · ${record.label}`,
@@ -371,31 +379,31 @@ export const writeReport = async ({
  * Returns an open report the request may act on, under its row lock, or
  * throws the refusal.
  */
-export const openReport = async ({
+export const lockOpenReport = async ({
   id,
   mine,
   req,
 }: {
   id: number | string
-  /** The member taking back their own: anyone else's reads as not found. */
+  /** The member withdrawing their own: anyone else's reads as not found. */
   mine?: number | string
   req: PayloadRequest
 }): Promise<ReportedPayment> => {
-  const report = await readReport({ id, payload: req.payload, req })
+  const report = await getReport({ id, payload: req.payload, req })
   if (
     !report ||
-    (mine !== undefined && String(idOf(report.member)) !== String(mine))
+    (mine !== undefined && String(getId(report.member)) !== String(mine))
   ) {
-    throw refuse(
+    throw createRefusalError(
       404,
       'payment.refusals.reportNotFound',
       'There is nothing of yours to pay toward there.',
     )
   }
   await lockRow(req, { collection: PAYMENT_REPORTS_SLUG, id: report.id })
-  const locked = (await readReport({ id, payload: req.payload, req }))!
+  const locked = (await getReport({ id, payload: req.payload, req }))!
   if (locked.status !== 'open') {
-    throw refuse(
+    throw createRefusalError(
       409,
       'payment.refusals.reportNotOpen',
       'That report is no longer open.',
@@ -405,17 +413,17 @@ export const openReport = async ({
 }
 
 /**
- * The record no longer waits for the report's money. Called before the
- * report's own write: that write locks the report's row against the
- * record's foreign key, which a save of the record already holding its
+ * Marks the record as no longer waiting for the report's money. Called
+ * before the report's own write: that write locks the report's row against
+ * the record's foreign key, which a save of the record already holding its
  * row checks.
  */
-export const unmark = async (
+export const clearRecordReport = async (
   report: ReportedPayment,
   { payload, req }: Args,
 ): Promise<void> => {
   if (!report.doc) return
-  await reportTargetOf(payload, report.target)?.reports.mark?.({
+  await findReportTarget(payload, report.target)?.reports.mark?.({
     doc: report.doc,
     payload,
     report: null,
@@ -436,8 +444,8 @@ export const withdrawReport = async ({
 }): Promise<ReportedPayment> => {
   const user = requireUser(req, 'payment.refusals.signInRequired')
   return withTransaction(req, async () => {
-    const report = await openReport({ id, mine: user.id, req })
-    await unmark(report, { payload: req.payload, req })
+    const report = await lockOpenReport({ id, mine: user.id, req })
+    await clearRecordReport(report, { payload: req.payload, req })
     const updated = (await req.payload.update({
       collection: PAYMENT_REPORTS_SLUG,
       data: {
@@ -454,10 +462,10 @@ export const withdrawReport = async ({
 }
 
 /**
- * A report is settled: what its target wrote for it (the entry on the
- * record, or the donation a gift became), the bank's row where one proved
- * it, and who did it: a person, or the rule that allocated without one.
- * The record stops waiting.
+ * Settles a report, recording what its target wrote for it (the entry on
+ * the record, or the donation the report became), the bank's payment where
+ * one proved it, and who did it: a person, or the rule that allocated
+ * without one. The record stops waiting.
  */
 export const settleReport = async ({
   by,
@@ -474,7 +482,7 @@ export const settleReport = async ({
   rule: null | string
   written: { doc: string; entry?: null | string }
 }): Promise<void> => {
-  await unmark(report, { payload, req })
+  await clearRecordReport(report, { payload, req })
   await payload.update({
     collection: PAYMENT_REPORTS_SLUG,
     data: {
@@ -509,12 +517,12 @@ export const allocateForReport = async <T>(
 }
 
 /**
- * A person records a reported payment as received (a check in hand, a
- * Zelle they saw arrive) on what it is for, as though they had typed it
- * there: the record's target writes it as a person's entry (a booking's
- * ledger, a new donation for a gift), and the bank's row attaches to it
- * when the export is read. Only someone who looks after what it is for may,
- * as for an allocation; `amount` corrects what the member said.
+ * Records a reported payment as received (a check in hand, a Zelle a person
+ * saw arrive) on what it is for, as though a person had typed it there: the
+ * record's target writes it as a person's entry (a booking's payment entry,
+ * or a new donation), and the bank's payment attaches to it when the export
+ * is read. Only someone who looks after what it is for may, as for an
+ * allocation; `amount` corrects what the member said.
  */
 export const receiveReport = async ({
   amount,
@@ -528,17 +536,17 @@ export const receiveReport = async ({
   const user = requireUser(req, 'payment.refusals.signInRequired')
   const { payload } = req
   return withTransaction(req, async () => {
-    const report = await openReport({ id, req })
-    const target = reportTargetOf(payload, report.target)
+    const report = await lockOpenReport({ id, req })
+    const target = findReportTarget(payload, report.target)
     if (!target?.allowed(req)) {
-      throw refuse(
+      throw createRefusalError(
         403,
         'payment.refusals.notTheirs',
         'You may not record payments there.',
       )
     }
     const received = amount ?? report.amount
-    const member = idOf(report.member)
+    const member = getId(report.member)
     const payment: IncomingPaymentRow = {
       amount: received,
       currency: report.currency,
@@ -576,7 +584,7 @@ export const receiveReport = async ({
       rule: null,
       written,
     })
-    return (await readReport({ id, payload, req }))!
+    return (await getReport({ id, payload, req }))!
   })
 }
 
@@ -595,8 +603,8 @@ export const closeReport = async ({
 }): Promise<ReportedPayment> => {
   const { payload } = req
   return withTransaction(req, async () => {
-    const report = await openReport({ id, req })
-    await unmark(report, { payload, req })
+    const report = await lockOpenReport({ id, req })
+    await clearRecordReport(report, { payload, req })
     const updated = (await payload.update({
       collection: PAYMENT_REPORTS_SLUG,
       data: {
@@ -638,13 +646,13 @@ export const settlePaidReportTask: TaskConfig<{
   retries: 3,
   handler: async ({ input, req }) => {
     await withTransaction(req, async () => {
-      const found = await readReport({
+      const found = await getReport({
         id: input.report,
         payload: req.payload,
         req,
       })
       if (found?.status !== 'open') return
-      const report = await openReport({ id: found.id, req })
+      const report = await lockOpenReport({ id: found.id, req })
       await settleReport({
         by: input.by ?? null,
         incomingPayment: null,
@@ -667,7 +675,7 @@ export const settlePaidReportTask: TaskConfig<{
  * (`settlePaidReportTask`). A settlement through the report's own target
  * names its money itself and is left to do so.
  */
-export const reportEndsWhenPaid =
+export const closeReportWhenPaid =
   ({
     isPaid,
     reportOf,
@@ -676,7 +684,7 @@ export const reportEndsWhenPaid =
     reportOf: (doc: Record<string, unknown>) => unknown
   }): CollectionAfterChangeHook<TypeWithID> =>
   async ({ doc, req }) => {
-    const id = idOf(reportOf(doc))
+    const id = getId(reportOf(doc))
     if (id === undefined || !isPaid(doc) || req.context[SETTLING_REPORT]) {
       return doc
     }

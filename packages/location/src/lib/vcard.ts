@@ -1,6 +1,6 @@
 import type { PostalAddressRow } from '@pravahaone/payload-fields/address'
 
-import { addressOf } from './address-of'
+import { getAddress } from './get-address'
 
 type Phone = { isPrimary?: boolean | null; number?: null | string }
 
@@ -78,7 +78,7 @@ export const buildVCard = ({
     lines.push(`TEL;TYPE=${type}:${escapeValue(phone.number)}`)
   }
 
-  const written = addressOf({ address })
+  const written = getAddress({ address })
   if (written) {
     // ADR's seven components, in the order the format fixes: post office
     // box, extended address, street, locality, region, postal code, country.
@@ -86,8 +86,8 @@ export const buildVCard = ({
       '',
       written.extendedAddress || '',
       written.streetAddress || '',
-      written.city || '',
-      written.state || '',
+      written.locality || '',
+      written.region || '',
       written.postalCode || '',
       written.country || '',
     ]
@@ -107,5 +107,5 @@ export const buildVCard = ({
  * letters, digits, space, dash and underscore, which need no quoting or
  * encoding; `location.vcf` when nothing of the name survives.
  */
-export const vCardFilename = (name: string): string =>
+export const buildVCardFilename = (name: string): string =>
   `${name.replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'location'}.vcf`

@@ -1,20 +1,20 @@
 import type { Endpoint } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
-import { publishedWhere } from '@pravahaone/shared/payload'
+import { getId } from '@pravahaone/shared'
+import { buildPublishedWhere } from '@pravahaone/shared/payload'
 
-import { stayWithoutCharge } from '../access/predicates'
-import { askedWaiver } from '../lib/waiver'
-import { reservationOptions } from '../options'
-import { housesTakingStays, type StayHouse } from '../server/houses'
+import { canStayWithoutCharge } from '../access/predicates'
+import { resolveWaiver } from '../lib/waiver'
+import { getReservationOptions } from '../options'
+import { getStayHouses, type StayHouse } from '../server/houses'
 import { resolveStayType } from '../server/stay-placement'
 
 /**
- * `GET /api/reservations/pricing?stayType=<id>`: the price of a stay type
- * (the one named when active, else the first active), for the request
- * forms to quote from. Stay types themselves are staff's to read; the
- * price is the one part a guest needs. A signed-in guest who stays without
- * charge is answered no price, as the request will quote them.
+ * The `GET /api/reservations/pricing?stayType=<id>` endpoint: the price of a
+ * stay type (the named one when active, else the first active), for the request
+ * forms to quote from. Only staff read stay types; the price is the one part a
+ * guest needs. A guest who stays without charge gets no price, as the request
+ * will quote them none.
  */
 export const stayPricingEndpoint: Endpoint = {
   method: 'get',
@@ -26,32 +26,31 @@ export const stayPricingEndpoint: Endpoint = {
       typeof preferred === 'string' && preferred ? [preferred] : [],
     )
     return Response.json({
-      pricing: stayWithoutCharge(req) ? null : (stayType.pricing ?? null),
+      pricing: canStayWithoutCharge(req) ? null : (stayType.pricing ?? null),
       stayType: { id: stayType.id, name: stayType.name },
     })
   },
 }
 
 /**
- * `GET /api/reservations/houses`: the houses a guest may ask to stay at,
- * each with the stay types its rooms offer and their prices, for the
- * request form to list and quote from. A house with one type is quoted
- * that price; one with several shows each, and its coordinator settles
- * which when confirming. A signed-in guest who stays without charge is
- * answered no prices, as the request will quote them. Each type says
- * whether a stay of it at the house asks a waiver (`asksWaiver`) and the
- * page it is published at (`waiverSlug`), `null` where it has none.
+ * The `GET /api/reservations/houses` endpoint: the houses a guest may ask to
+ * stay at, each with the stay types its rooms offer and their prices, for the
+ * request form. A house with several types shows each, and its coordinator
+ * chooses when confirming. A guest who stays without charge gets no prices.
+ * Each type says whether a stay of it at the house asks for a waiver
+ * (`asksWaiver`) and the waiver's page (`waiverSlug`), `null` where it has
+ * none.
  */
 export const stayHousesEndpoint: Endpoint = {
   method: 'get',
   path: '/houses',
   handler: async (req) => {
-    const free = stayWithoutCharge(req)
-    const houses = await housesTakingStays(req.payload, { req })
+    const free = canStayWithoutCharge(req)
+    const houses = await getStayHouses(req.payload, { req })
     // The waiver a stay of each type at each house asks for, by its page, so
     // the form can link the one the request accepts.
     const askedAt = (house: StayHouse, type: StayHouse['stayTypes'][number]) =>
-      askedWaiver({
+      resolveWaiver({
         documents: [type.waiver, house.waiver],
         rules: [house.waiverRule, type.waiverRule],
       })
@@ -59,7 +58,7 @@ export const stayHousesEndpoint: Endpoint = {
       ...new Set(
         houses.flatMap((house) =>
           house.stayTypes.flatMap(
-            (type) => idOf(askedAt(house, type)?.document) ?? [],
+            (type) => getId(askedAt(house, type)?.document) ?? [],
           ),
         ),
       ),
@@ -69,7 +68,8 @@ export const stayHousesEndpoint: Endpoint = {
         ? []
         : (
             await req.payload.find({
-              collection: reservationOptions(req.payload).slugs.legalDocuments,
+              collection: getReservationOptions(req.payload).slugMap
+                .legalDocuments,
               depth: 0,
               limit: 0,
               overrideAccess: true,
@@ -80,9 +80,9 @@ export const stayHousesEndpoint: Endpoint = {
               where: {
                 and: [
                   { id: { in: waiverIds } },
-                  publishedWhere(
+                  buildPublishedWhere(
                     req.payload,
-                    reservationOptions(req.payload).slugs.legalDocuments,
+                    getReservationOptions(req.payload).slugMap.legalDocuments,
                     req.locale,
                   ),
                 ],
@@ -94,15 +94,15 @@ export const stayHousesEndpoint: Endpoint = {
     const slugs = new Map(
       waivers.map((doc) => [String(doc.id), (doc as { slug?: unknown }).slug]),
     )
-    const slugOf = (waiver: unknown) => {
-      const slug = slugs.get(String(idOf(waiver)))
+    const getWaiverSlug = (waiver: unknown) => {
+      const slug = slugs.get(String(getId(waiver)))
       return typeof slug === 'string' ? slug : null
     }
     return Response.json({
       docs: houses.map((house) => ({
         id: house.id,
         name: house.name,
-        timeZone: house.timeZone,
+        timezone: house.timezone,
         stayTypes: house.stayTypes.map((type) => {
           const asked = askedAt(house, type)
           return {
@@ -110,7 +110,7 @@ export const stayHousesEndpoint: Endpoint = {
             id: type.id,
             name: type.name,
             pricing: free ? null : (type.pricing ?? null),
-            waiverSlug: asked ? slugOf(asked.document) : null,
+            waiverSlug: asked ? getWaiverSlug(asked.document) : null,
           }
         }),
       })),

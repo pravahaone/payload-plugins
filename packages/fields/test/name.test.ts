@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  composeName,
+  formatFullName,
   HONORIFIC_PREFIX_OPTIONS,
   HONORIFIC_SUFFIX_OPTIONS,
   nameFields,
 } from '../src/name'
 
 /** The options of the two selects `nameFields` returns, in the panel. */
-const selectsOf = (options: Parameters<typeof nameFields>[0] = {}) => {
+const getSelects = (options: Parameters<typeof nameFields>[0] = {}) => {
   const [, second] = nameFields(options)
   const [prefix, , suffix] = (
     second as {
@@ -30,7 +30,7 @@ const selectsOf = (options: Parameters<typeof nameFields>[0] = {}) => {
 describe('a full name', () => {
   it('is the parts in order, titles by their labels', () => {
     expect(
-      composeName({
+      formatFullName({
         additionalName: ' Mary ',
         familyName: 'Doe',
         givenName: 'Jane',
@@ -43,24 +43,24 @@ describe('a full name', () => {
   it('takes a site’s titles, and names nobody without a given or family name', () => {
     const titles = [{ label: 'Capt', value: 'capt' }]
     expect(
-      composeName({ givenName: 'Jane', honorificPrefix: 'capt' }, titles),
+      formatFullName({ givenName: 'Jane', honorificPrefix: 'capt' }, titles),
     ).toBe('Capt Jane')
-    expect(composeName({ additionalName: 'Mary', honorificPrefix: 'dr' })).toBe(
-      '',
-    )
+    expect(
+      formatFullName({ additionalName: 'Mary', honorificPrefix: 'dr' }),
+    ).toBe('')
   })
 
   it('takes a site’s suffixes in place of the built-in ones', () => {
     const suffixes = [{ label: 'MD', value: 'md' }]
     expect(
-      composeName(
+      formatFullName(
         { familyName: 'Doe', givenName: 'Jane', honorificSuffix: 'md' },
         undefined,
         suffixes,
       ),
     ).toBe('Jane Doe MD')
     expect(
-      composeName(
+      formatFullName(
         { familyName: 'Doe', givenName: 'Jane', honorificSuffix: 'phd' },
         undefined,
         suffixes,
@@ -70,7 +70,7 @@ describe('a full name', () => {
 
   it('leaves out a stored title no longer on the site’s list', () => {
     expect(
-      composeName({ givenName: 'Jane', honorificPrefix: 'rev' }, [
+      formatFullName({ givenName: 'Jane', honorificPrefix: 'rev' }, [
         { label: 'Capt', value: 'capt' },
       ]),
     ).toBe('Jane')
@@ -92,7 +92,7 @@ describe('the name fields', () => {
   })
 
   it('offer the built-in titles and suffixes in the panel’s language where the site gives none', () => {
-    const { prefix, suffix } = selectsOf()
+    const { prefix, suffix } = getSelects()
     expect(prefix.map(({ value }) => value)).toEqual(
       HONORIFIC_PREFIX_OPTIONS.map(({ value }) => value),
     )
@@ -108,7 +108,7 @@ describe('the name fields', () => {
   })
 
   it('offer a site’s titles and suffixes in place of the built-in ones', () => {
-    const { prefix, suffix } = selectsOf({
+    const { prefix, suffix } = getSelects({
       honorifics: [{ label: 'Capt', value: 'capt' }],
       honorificSuffixes: [{ label: 'MD', value: 'md' }],
     })
@@ -117,7 +117,7 @@ describe('the name fields', () => {
   })
 
   it('word a built-in entry the site keeps in the panel’s language, and one it relabels as written', () => {
-    const { prefix, suffix } = selectsOf({
+    const { prefix, suffix } = getSelects({
       honorifics: [
         ...HONORIFIC_PREFIX_OPTIONS.filter(({ value }) => value !== 'dr'),
         { label: 'Doctor', value: 'dr' },

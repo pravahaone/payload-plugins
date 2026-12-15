@@ -42,10 +42,10 @@ Your pages use four entry points:
 | ---------------------------------- | -------------------------------------------- | --------------------------------------------------- |
 | `saveAccount(userId, changes)`     | `PATCH /api/users/:id`                       | `{ doc }`, the account as saved                     |
 | `acceptTerms()`                    | `POST /api/users/accept-terms`               | `{ version }`, the terms accepted                   |
-| `dataExportUrl()`                  | `GET /api/users/export-data`                 | The URL of the member's data download               |
-| `pendingEmailsOf(userId)`          | `GET /api/pending-email-links`               | The addresses waiting for their link                |
+| `getDataExportUrl()`                  | `GET /api/users/export-data`                 | The URL of the member's data download               |
+| `fetchPendingEmails(userId)`          | `GET /api/pending-email-links`               | The addresses waiting for their link                |
 | `requestAddEmail(newEmail)`        | `POST /api/users/request-add-email`          | `{ ok }`. The link is emailed                       |
-| `previewAddEmail(token)`           | `POST /api/users/preview-add-email`          | `{ ok, email, requester }`, with the address masked |
+| `fetchAddEmailPreview(token)`           | `POST /api/users/preview-add-email`          | `{ ok, email, requester }`, with the address masked |
 | `confirmAddEmail(token)`           | `POST /api/users/confirm-add-email`          | `{ ok, alreadyAdded? }`                             |
 | `cancelAddEmail(address)`          | `POST /api/users/cancel-add-email`           | `{ ok }`                                            |
 | `promoteEmail(address, password)`  | `POST /api/users/promote-email`              | `{ ok, alreadyPrimary? }`                           |
@@ -54,19 +54,19 @@ Your pages use four entry points:
 | `requestPhoneVerification(number)` | `POST /api/users/request-phone-verification` | `{ ok, alreadyVerified? }`. The code is texted      |
 | `verifyPhone(number, code)`        | `POST /api/users/verify-phone`               | `{ ok, alreadyVerified?, becamePrimary? }`          |
 | `promotePhone(number)`             | `POST /api/users/promote-phone`              | `{ ok, alreadyPrimary? }`                           |
-| `documentsOf(userId)`              | `GET /api/user-documents`                    | The files staff keep for the member, newest first   |
-| `deletionImpact()`                 | `GET /api/users/account-deletion-impact`     | `{ counts }`, what the member holds, by kind        |
+| `fetchUserDocuments(userId)`              | `GET /api/user-documents`                    | The files staff keep for the member, newest first   |
+| `fetchDeletionImpact()`                 | `GET /api/users/account-deletion-impact`     | `{ counts }`, what the member holds, by kind        |
 | `requestAccountDeletion(stepUp)`   | `POST /api/users/request-account-deletion`   | `{ ok }`. The confirmation is emailed               |
 | `confirmAccountDeletion(token)`    | `POST /api/users/confirm-account-deletion`   | `{ ok, alreadyClosed? }`                            |
 | `cancelAccountDeletion()`          | `POST /api/users/cancel-account-deletion`    | `{ ok }`                                            |
 | `confirmMerge(requestId, token)`   | `POST /api/user-merge-requests/:id/confirm`  | `{ ok, bothConfirmed, side, merged? }`              |
 | `requestOwnMerge(email)`           | `POST /api/users/request-own-merge`          | `{ ok }`, the same for every address                |
-| `whichAddress(email, captchaToken?)` | `POST /api/auth/which-address` | `{ ok }`, the same for every address                |
-| `relatedPeopleOf()`                | `GET /api/users/related-people`              | The member's related people, or `null`              |
+| `requestWhichAddress(email, captchaToken?)` | `POST /api/auth/which-address` | `{ ok }`, the same for every address                |
+| `fetchRelatedPeople()`                | `GET /api/users/related-people`              | The member's related people, or `null`              |
 | `endRelationship(id, type)`        | `POST /api/users/end-relationship`           | `{ ok }`. Ended on both people                       |
 | `inviteRelative(type, email?)`     | `POST /api/users/relationship-invitations`   | `{ ok, url, mailed }`: the link to copy, and whether the mail left |
 | `cancelInvitation(id)`             | `POST /api/users/cancel-relationship-invitation` | `{ ok }`                                        |
-| `previewInvitation(token)`         | `POST /api/users/preview-relationship-invitation` | `{ inviter, type, own, newAccount }`           |
+| `fetchInvitationPreview(token)`         | `POST /api/users/preview-relationship-invitation` | `{ inviter, type, own, newAccount }`           |
 | `answerInvitation(token, accept)`  | `POST /api/users/answer-relationship-invitation` | `{ ok, addEmail? }`                            |
 
 ## Handle refusals
@@ -77,7 +77,7 @@ A change returns an `Outcome` from [shared](/docs/shared):
 turns into words. A read returns what it read, or nothing when the server
 did not answer. A network failure throws.
 
-A change to how the account is reached or recovered throws `SignInAgain`
+A change to how the account is reached or recovered throws `RecentSignInRequired`
 when the account has no password and its sign-in is more than ten minutes
 old. This covers adding, promoting or removing an address, promoting a
 phone and asking to close the account. `useSignInAgain` catches it once for
@@ -85,8 +85,8 @@ every form, so your app shows one sign-in dialog.
 
 ## Use the plugin's strings
 
-The pages' strings are `profileMessages(locale)` from `/messages`, under the
+The pages' strings are `getProfileMessages(locale)` from `/messages`, under the
 `profile` namespace. They are also shipped as JSON in `messages/`. Better
-Auth's refusals take their text from their `code`: `authErrorMessage` from
+Auth's refusals take their text from their `code`: `formatAuthErrorMessage` from
 `/lib` returns the message under `profile.authErrors.codes`, or your
 fallback for a code that has none.

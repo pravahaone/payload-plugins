@@ -4,22 +4,26 @@
  * {@link EmailContext}).
  * @packageDocumentation
  */
-export { emailTheme, type MailTheme } from './theme'
+export { resolveEmailTheme, type MailTheme } from './theme'
 export type { EmailContext } from './context'
 export type { AppMessages } from '../options'
-export { emailMessages, formatMessage, withAppMessages } from './messages'
-export { renderEmail, renderEmailTemplate } from './render'
-export { CONTENT_WIDTH, NewsletterFooter } from './components/layout'
+export { getEmailMessages, formatMessage, mergeAppMessages } from './messages'
+export { renderEmail, renderEmailTemplate } from './render-email'
+export { CONTENT_WIDTH, NewsletterFooter } from './components/email-layout'
 export { Heading, Link, Paragraph } from './components/typography'
 export { type Fact } from './components/facts'
-export { emailKit } from './kit'
+export { createEmailKit } from './create-email-kit'
 export {
   EmailUpload,
-  emailImageSource,
+  getEmailImageSource,
   RichText,
-  unrenderedBlockTypes,
+  getUnrenderedBlockTypes,
   type BlockContext,
   type BlockRenderer,
   type RichTextProps,
 } from './rich-text/rich-text'
-export { isRichTextValue, textOf, type UploadDocument } from './rich-text/nodes'
+export {
+  isRichTextValue,
+  getNodeText,
+  type UploadDocument,
+} from './rich-text/nodes'

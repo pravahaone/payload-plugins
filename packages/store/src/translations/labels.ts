@@ -1,26 +1,26 @@
 import type { LabelFunction } from 'payload'
 
-import { labelHelpers } from '@pravahaone/shared/payload'
+import { createLabelHelpers } from '@pravahaone/shared/payload'
 
 import type { WeightUnit } from '../options'
 import { translations, type StoreTranslationKeys } from './index'
 import type { PluginDefaultTranslationsObject } from './types'
 
-const labels = labelHelpers<
+const labels = createLabelHelpers<
   StoreTranslationKeys,
   PluginDefaultTranslationsObject
 >(translations)
 
-/** A label or a description, read at render time. */
+/** Returns a label or description that Payload translates at render time. */
 export const { tr } = labels
 
-/** One string in every language, for a slot Payload takes as a record. */
+/** Returns one string per language, for a setting Payload takes as a record. */
 const { everyLanguage } = labels
 
 type Key = Parameters<typeof tr>[0]
 
-/** A description with a translated value in it: the weight unit a rule uses. */
-export const trWith =
+/** Returns a description that has translated values, such as a unit, in it. */
+export const translateWithValues =
   (key: Key, vars: Record<string, Key>): LabelFunction =>
   ({ t }) =>
     t(
@@ -30,12 +30,12 @@ export const trWith =
       ),
     )
 
-/** The key of a weight unit's name, for a description that names the unit a rule is written in. */
-export const weightUnitKey = (unit: WeightUnit) =>
+/** Returns the translation key of a weight unit's name. */
+export const getWeightUnitKey = (unit: WeightUnit) =>
   `store:weightUnits.${unit}` as const
 
 /**
- * The panel group the module's collections sit under, per language: the one
+ * The admin group the plugin's collections sit under, per language: the one
  * string Payload takes as a record rather than through `t()`.
  */
 export const groupLabel = everyLanguage((file) => file.store.group)

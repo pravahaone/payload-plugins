@@ -4,14 +4,14 @@ import { getPayload, type Payload } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import config, { BOOKS_DOMAIN } from '../../dev/payload.config'
-import { paymentOptions } from '../../src'
+import { getPaymentOptions } from '../../src'
 import {
   registerStripeWebhooks,
   STRIPE_WEBHOOK_PATH,
-  stripeConfigured,
-  stripeOf,
-  stripePublishableKeyOf,
-  stripeWebhooksOf,
+  isStripeConfigured,
+  getStripeClient,
+  getStripePublishableKey,
+  getStripeWebhooks,
 } from '../../src/stripe'
 
 /**
@@ -33,8 +33,8 @@ afterAll(async () => {
 
 describe('paymentPlugin() in its dev app', () => {
   it('holds the options it was given, with defaults for the rest', () => {
-    const options = paymentOptions(payload)
-    expect(options.slugs.users).toBe('users')
+    const options = getPaymentOptions(payload)
+    expect(options.slugMap.users).toBe('users')
     // The site's permissions answer: a bookkeeper works the inbox and keeps
     // no ways to pay; a member does neither.
     const asking = (email: string) => ({
@@ -53,9 +53,9 @@ describe('paymentPlugin() in its dev app', () => {
   })
 
   it('reads the processor off the instance', () => {
-    expect(stripeConfigured(payload)).toBe(true)
-    expect(stripeOf(payload).webhooks).toBeDefined()
-    expect(stripePublishableKeyOf(payload)).toBeUndefined()
+    expect(isStripeConfigured(payload)).toBe(true)
+    expect(getStripeClient(payload).webhooks).toBeDefined()
+    expect(getStripePublishableKey(payload)).toBeUndefined()
   })
 
   it('puts the customer on the auth collection and mounts the route', () => {
@@ -71,10 +71,10 @@ describe('paymentPlugin() in its dev app', () => {
   })
 
   it('keeps the registrations on the config, in any order', () => {
-    const before = stripeWebhooksOf(payload).length
+    const before = getStripeWebhooks(payload).length
     registerStripeWebhooks(payload.config as never, 'test', {
       'charge.refunded': () => undefined,
     })
-    expect(stripeWebhooksOf(payload)).toHaveLength(before + 1)
+    expect(getStripeWebhooks(payload)).toHaveLength(before + 1)
   })
 })

@@ -1,6 +1,6 @@
 import type { BasePayload } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 /**
  * Resets a signing-in user's `preferredLocale` to `defaultLocale` where it is
@@ -40,7 +40,7 @@ export const reconcileLocaleOnSignIn = async (
       depth: 0,
       overrideAccess: true,
       data: {
-        preferredLocale: defaultLocaleOf(payload) as never,
+        preferredLocale: getDefaultLocale(payload) as never,
         localeResetFrom: storedLocale,
       },
     })

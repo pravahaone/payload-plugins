@@ -15,20 +15,18 @@ import {
 import { tr } from '../translations/labels'
 
 /**
- * Everyone accompanying the requester on a booking, one row each: name,
- * adult or minor against the site's age of majority, gender for room
- * allocation, from the site's genders, and the person's account where the
- * member picked someone the site's `relatedPeople` names (`checkPartyLinks`). The requester is the booking's
- * `customer` and never a row here; `deriveGuestCount` counts the rows plus
- * one. Shared by every collection that books people in, so a stay and a
- * registration describe a party the same way. A name is required where `names`
- * says so: a stay always, a registration where its event asks
- * (`eventAsksNames`), which the request checks. `rowFields` are appended
- * to every row for what one booking kind asks of a guest; `overrides`
- * deep-merge over the generated field. `exportWith` reads the bookings a
- * person is linked to as they may see them, for a data export
- * (`custom.exportWith` on the row's `account`): the collection's own read
- * leaves them out.
+ * The `party` field: everyone accompanying the requester on a booking, one
+ * entry each, with a name, adult or minor by the app's age of majority, a
+ * gender for room allocation, and the person's account where the member picked
+ * someone `relatedPeople` returns (`assertValidPartyLinks`). The requester is
+ * the booking's `customer`, never an entry here, so `setGuestCount` counts the
+ * entries plus one.
+ *
+ * A name is required where `names` is set: a stay always, a registration where
+ * its event asks (the request checks). `rowFields` are added to every entry;
+ * `overrides` are deep-merged over the generated field. `exportWith` reads the
+ * bookings a person is linked to, for a data export (`custom.exportWith` on
+ * `account`), since the collection's own read access leaves them out.
  */
 export const guestPartyField = ({
   ageOfMajority,

@@ -1,5 +1,10 @@
 import type { PaymentReportView } from '@pravahaone/payload-payment/api'
-import { docsOf, read, send, type Outcome } from '@pravahaone/shared'
+import {
+  fetchDocuments,
+  fetchJson,
+  postJson,
+  type Outcome,
+} from '@pravahaone/shared'
 
 import type { FulfillmentMethod, FulfillmentStatus } from '../lib/fulfillment'
 import type { PaymentStatus } from '../lib/hold'
@@ -58,87 +63,99 @@ export type OrderRow = {
     method?: null | string
     paidAt?: null | string
     payAgainBy?: null | string
-    /** What has been refunded of the payment, in the smallest unit of the currency. */
+    /** The amount refunded, in the smallest unit of the currency. */
     refundedAmount?: null | number
-    /** The payment the customer says they sent ahead, while it waits for the bank. */
+    /** A payment the customer reports sending ahead, until the bank has it. */
     report?: null | number | PaymentReportView | string
     status?: null | PaymentStatus
   }
   pickupLocation?: null | string | { name?: null | string }
   shippingAddress?: null | {
-    addressLine1?: null | string
-    addressLine2?: null | string
-    city?: null | string
-    company?: null | string
     country?: null | string
-    firstName?: null | string
-    lastName?: null | string
+    dependentLocality?: null | string
+    extendedAddress?: null | string
+    locality?: null | string
+    organization?: null | string
     postalCode?: null | string
-    state?: null | string
+    recipient?: null | string
+    region?: null | string
+    streetAddress?: null | string
   }
   status?: 'cancelled' | 'completed' | 'processing' | 'refunded' | null
 }
 
-/** What a cancellation did with the money: nothing yet taken, a hold released, or a charge refunded. */
+/**
+ * What a cancellation did with the money: nothing taken yet, a hold
+ * released, or a charge refunded.
+ */
 export type CancelledMoney = 'none' | 'refunded' | 'released'
 
-/** The customer's orders, newest first, or nothing where the server did not answer well. */
-export const ordersOf = (userId: number | string): Promise<null | OrderRow[]> =>
-  docsOf<OrderRow>(
+/**
+ * Fetches the customer's orders, newest first, or null when the server did
+ * not answer well.
+ */
+export const fetchOrders = (
+  userId: number | string,
+): Promise<null | OrderRow[]> =>
+  fetchDocuments<OrderRow>(
     `/${ORDERS_SLUG}?where[customer][equals]=${encodeURIComponent(String(userId))}&depth=1&limit=0&sort=-createdAt`,
   )
 
 /**
- * A guest's order, opened by its link's key, as the list reads an order;
- * nothing where the server did not answer well.
+ * Fetches a guest's order, opened by its link's key, as the list reads an
+ * order; null when the server did not answer well.
  */
-export const guestOrderOf = (
+export const fetchGuestOrder = (
   orderId: number | string,
   key: string,
 ): Promise<null | OrderRow> =>
-  read<OrderRow>(
+  fetchJson<OrderRow>(
     `/${ORDERS_SLUG}/${encodeURIComponent(String(orderId))}/view?key=${encodeURIComponent(key)}`,
   )
 
 /**
- * Cancel an order of the customer's that is still pending, a guest's by
- * its link's `key`; the answer says what became of the money.
+ * Cancels an order of the customer's that is still pending, a guest's by its
+ * link's `key`; the answer says what became of the money.
  */
 export const cancelOrder = (
   orderId: number | string,
   key?: string,
 ): Promise<Outcome<{ money: CancelledMoney }>> =>
-  send(`/${ORDERS_SLUG}/${orderId}/cancel`, 'POST', key ? { key } : undefined)
+  postJson(
+    `/${ORDERS_SLUG}/${orderId}/cancel`,
+    'POST',
+    key ? { key } : undefined,
+  )
 
 /**
- * Open the payment a customer makes again after their hold declined, a
+ * Opens the payment a customer makes again after their hold declined, a
  * guest by its link's `key`; the answer is the Stripe page to go to, which
  * returns to the order in `locale`.
  */
-export const payAgain = (
+export const payOrderAgain = (
   orderId: number | string,
   locale: string,
   key?: string,
 ): Promise<Outcome<{ url?: string }>> =>
-  send(`/${ORDERS_SLUG}/${orderId}/pay-again`, 'POST', { key, locale })
+  postJson(`/${ORDERS_SLUG}/${orderId}/pay-again`, 'POST', { key, locale })
 
 /**
- * Record the order a member's Checkout session paid for, by the session
- * Stripe's page returned with; the account finds the transaction, so no
- * cart is needed in the browser.
+ * Records the order a member's Checkout session paid for, by the session
+ * Stripe's page returned with; the server finds the transaction by the
+ * account, so no cart is needed in the browser.
  */
 export const confirmMemberOrder = (
   sessionID: string,
 ): Promise<Outcome<{ orderID?: number | string; orderKey?: string }>> =>
-  send('/payments/stripe/confirm-order', 'POST', { sessionID })
+  postJson('/payments/stripe/confirm-order', 'POST', { sessionID })
 
 /**
  * Reports the payment made again, by the Checkout session Stripe's page
  * returned with; the server checks it with Stripe and records it once.
  */
-export const markPaid = (
+export const confirmOrderPaidAgain = (
   orderId: number | string,
   sessionID: string,
   key?: string,
 ): Promise<Outcome<{ outcome: string }>> =>
-  send(`/${ORDERS_SLUG}/${orderId}/paid`, 'POST', { key, sessionID })
+  postJson(`/${ORDERS_SLUG}/${orderId}/paid`, 'POST', { key, sessionID })

@@ -19,51 +19,58 @@ import type {
 } from '@pravahaone/payload-profile/types'
 import type { Outcome } from '@pravahaone/shared'
 
-import { deletionImpact } from '../../api/deletion'
-import { documentsOf } from '../../api/documents'
+import { fetchDeletionImpact } from '../../api/deletion'
+import { fetchUserDocuments } from '../../api/documents'
 import {
   cancelAddEmail,
   confirmAddEmail,
-  pendingEmailsOf,
-  previewAddEmail,
+  fetchPendingEmails,
+  fetchAddEmailPreview,
   removeEmail,
   requestAddEmail,
   revertEmail,
 } from '../../api/emails'
-import { CURRENT_USER_KEY, useCurrentUser } from './current-user'
+import { CURRENT_USER_KEY, useCurrentUser } from './fetch-current-user'
 
 type UserId = number | string
 
 const PENDING_LINKS = ['/pending-email-links'] as const
 const pendingKey = (userId: UserId) => [...PENDING_LINKS, userId] as const
 
-/** The account's addresses read again: the user's document, and every member's links waiting. */
-const readAddressesAgain = (queryClient: QueryClient) =>
+/**
+ * Invalidates the queries that hold the account's addresses: the user's
+ * document and the links waiting.
+ */
+const invalidateAddressQueries = (queryClient: QueryClient) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: CURRENT_USER_KEY }),
     queryClient.invalidateQueries({ queryKey: PENDING_LINKS }),
   ])
 
-/** The files staff keep for the member; nothing asked while there is no member. */
+/**
+ * Returns the files staff keep for the member; nothing asked while there is no
+ * member.
+ */
 export const useDocuments = (
   userId: undefined | UserId,
 ): UseQueryResult<null | UserDocument[]> =>
   useQuery({
-    queryFn: userId === undefined ? skipToken : () => documentsOf(userId),
+    queryFn:
+      userId === undefined ? skipToken : () => fetchUserDocuments(userId),
     queryKey: ['/user-documents', userId],
   })
 
-/** What closing the member's account would take with it. */
+/** Returns what closing the member's account would take with it. */
 export const useDeletionImpact = (userId: UserId) =>
   useQuery({
-    queryFn: deletionImpact,
+    queryFn: fetchDeletionImpact,
     queryKey: ['/users/account-deletion-impact', userId],
   })
 
 /**
- * The member's linked providers and passkeys, read under better-auth-ui's
- * own keys and fetchers, so the security cards share the reads and their
- * changes read them again; nothing asked while there is no member.
+ * Returns the member's linked providers and passkeys, read under
+ * better-auth-ui's own keys and fetchers, so the security cards share the reads
+ * and their changes read them again; nothing asked while there is no member.
  */
 export const useSignInMethods = (userId: undefined | UserId) => {
   const id = userId === undefined ? undefined : String(userId)
@@ -87,7 +94,7 @@ export const useEmails = (
   const queryClient = useQueryClient()
   const { user } = useCurrentUser()
   const { data: pending } = useQuery({
-    queryFn: () => pendingEmailsOf(userId),
+    queryFn: () => fetchPendingEmails(userId),
     queryKey: pendingKey(userId),
   })
   return {
@@ -97,7 +104,7 @@ export const useEmails = (
         )
       : null,
     pending: pending ?? [],
-    refresh: () => readAddressesAgain(queryClient),
+    refresh: () => invalidateAddressQueries(queryClient),
   }
 }
 
@@ -107,7 +114,7 @@ export const useEmails = (
  */
 export const useAddEmailPreview = (token: null | string) =>
   useQuery({
-    queryFn: token ? () => previewAddEmail(token) : skipToken,
+    queryFn: token ? () => fetchAddEmailPreview(token) : skipToken,
     queryKey: ['/users/preview-add-email', token],
   })
 
@@ -126,7 +133,7 @@ export const useEmailLink = (kind: 'add' | 'revert') => {
       Outcome<{ alreadyAdded?: boolean; alreadyReverted?: boolean }>
     > => (kind === 'add' ? confirmAddEmail(token) : revertEmail(token)),
     onSuccess: async (outcome) => {
-      if (outcome.ok) await readAddressesAgain(queryClient)
+      if (outcome.ok) await invalidateAddressQueries(queryClient)
     },
   })
 }

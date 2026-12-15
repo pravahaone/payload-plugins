@@ -1,19 +1,19 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import { requireUser } from '@pravahaone/shared/payload'
 
-import { readDonations } from '../access/predicates'
-import { receiptingEntityOf } from '../collections/donation-receipt'
-import { isOrganizationsOwn } from '../lib/receipt'
-import { annualGiftsOf } from '../server/annual-gifts'
+import { canReadDonations } from '../access/predicates'
+import { getReceiptingEntity } from '../collections/donation-receipt'
+import { isReceiptedByOrganization } from '../lib/receipt'
+import { getAnnualDonations } from '../server/annual-donations'
 import {
-  readIssuerById,
-  readIssuer,
-  readIssuersByLocation,
-  readSignature,
+  getIssuerById,
+  getIssuer,
+  getIssuersByLocation,
+  getSignatureImage,
 } from '../server/issuer'
-import { acknowledgmentOf } from '../server/places'
+import { getAcknowledgment } from '../server/locations'
 import { renderSignatureStamp } from '../server/signature-stamp'
 import {
   computeAnnualLetterVerificationCode,
@@ -24,19 +24,10 @@ import type { LegalEntity } from '../types.fallback'
 
 // server-strings: unread — the letter download reads only whether the answer is ok
 
-/*
- * The endpoints behind the letter PDFs the donor's browser builds: they hand it the two things it cannot be trusted to invent
- * (the verification code, which proves the server issued the letter, and
- * the signature stamp, the one image that never ships as a bare file),
- * and whose letterhead each letter carries. Config-level, not on a
- * collection: an annual letter is no row anywhere, computed from
- * `donations` on the fly. No PDF is built here; the browser renders it
- * from what it already read of the API and from these answers.
- */
-
 /**
- * What a letter is about, and the legal entity it is from: a receipt's is the entity of its donation's location; an annual
- * letter is per entity per year, and names the one it is for.
+ * What a letter is about, and the legal entity it is from: a receipt's
+ * donation, or an annual letter's donor and year. An annual letter is per
+ * legal entity per year.
  */
 type LetterIdentity =
   | { donationId: string; entity: LegalEntity | null; type: 'donation' }
@@ -47,7 +38,7 @@ type LetterIdentity =
       year: number
     }
 
-/** Returns the letter the request asks for, or throws why it may not have it. */
+/** Returns the letter the request asks for; throws where it may not have it. */
 const resolveLetterIdentity = async (
   req: PayloadRequest,
 ): Promise<LetterIdentity> => {
@@ -71,9 +62,10 @@ const resolveLetterIdentity = async (
     if (!donation) throw new APIError('Donation not found.', 404)
 
     const isOwner =
-      Boolean(req.user) && String(idOf(donation.donor)) === String(req.user?.id)
+      Boolean(req.user) &&
+      String(getId(donation.donor)) === String(req.user?.id)
 
-    if (!isOwner && !readDonations(req)) {
+    if (!isOwner && !canReadDonations(req)) {
       throw new APIError('Not authorized.', 403)
     }
 
@@ -85,14 +77,14 @@ const resolveLetterIdentity = async (
 
     // A donation a giving platform or a donor-advised fund receipts has no
     // receipt of ours to stamp or verify.
-    if (!isOrganizationsOwn(donation)) {
+    if (!isReceiptedByOrganization(donation)) {
       throw new APIError('This donation is receipted by someone else.', 422)
     }
 
     return {
       donationId: String(donation.id),
       // The entity entered on the donation, else its location's.
-      entity: await receiptingEntityOf(req.payload, donation, {
+      entity: await getReceiptingEntity(req.payload, donation, {
         depth: 1,
         req,
       }),
@@ -119,23 +111,23 @@ const resolveLetterIdentity = async (
     const entityParam = params.get('entity')
     let entity: LegalEntity | null
     if (entityParam) {
-      entity = await readIssuerById(req.payload, entityParam, { depth: 1, req })
+      entity = await getIssuerById(req.payload, entityParam, { depth: 1, req })
       if (!entity) {
         throw new APIError('Unknown legal entity.', 400)
       }
     } else {
-      entity = await readIssuer(req.payload, null, { depth: 1, req })
+      entity = await getIssuer(req.payload, null, { depth: 1, req })
     }
 
     // A letter exists only for a year the donor donated in: without this any
     // account could draw the signatory's stamp, and a code that verifies.
-    const gifts = await annualGiftsOf(req, {
+    const donations = await getAnnualDonations(req, {
       donorId: user.id,
       entityId: entity ? String(entity.id) : null,
-      entityIdOf: (await readIssuersByLocation(req.payload, req)).entityIdOf,
+      entityIdOf: (await getIssuersByLocation(req.payload, req)).entityIdOf,
       year,
     })
-    if (gifts.length === 0) {
+    if (donations.length === 0) {
       throw new APIError('No completed donation that year.', 404)
     }
 
@@ -173,7 +165,7 @@ const signatureStampEndpoint: Endpoint = {
     const { entity } = identity
     let signatureBuffer: Buffer = Buffer.alloc(0)
     try {
-      signatureBuffer = await readSignature(req.payload, entity)
+      signatureBuffer = await getSignatureImage(req.payload, entity)
     } catch (error) {
       req.payload.logger.warn({
         err: error,
@@ -188,9 +180,8 @@ const signatureStampEndpoint: Endpoint = {
       signatureBuffer,
     })
 
-    // JSON with the PNG as a data URL, never a raw binary response: a
-    // binary body from a Payload endpoint reaches the browser empty on
-    // this stack, and JSON is the transport every other endpoint uses.
+    // JSON with the PNG as a data URL, not a binary body: a binary body from
+    // a Payload endpoint reaches the browser empty.
     return Response.json(
       { dataUrl: `data:image/png;base64,${png.toString('base64')}` },
       { headers: { 'Cache-Control': 'private, no-store' } },
@@ -201,17 +192,17 @@ const signatureStampEndpoint: Endpoint = {
 }
 
 /**
- * `GET /api/donation-letters/identities`: what the account page needs to
- * print a letter under the right letterhead: every legal entity that issues
- * this site's receipts, and which entity each location's donations are
- * received by, worked out here by the one rule (`readIssuersByLocation`) and not
- * again in the browser. All of it is printed on documents handed to
- * the public; it is asked for signed in because only the account page asks.
+ * The `GET /api/donation-letters/identities` endpoint, which answers what the
+ * account page needs to print a letter under the right letterhead: every legal
+ * entity that issues the app's receipts, and which entity receives each
+ * location's donations (by `getIssuersByLocation`). All of it is printed on
+ * public documents; it asks for a sign-in because only the account page calls
+ * it.
  */
 const letterIdentitiesEndpoint: Endpoint = {
   handler: async (req) => {
     requireUser(req, 'donation.refusals.signInRequired')
-    const { entities, entityIdOf, locations } = await readIssuersByLocation(
+    const { entities, entityIdOf, locations } = await getIssuersByLocation(
       req.payload,
       req,
     )
@@ -221,7 +212,7 @@ const letterIdentitiesEndpoint: Endpoint = {
           // What its letters say of goods or services given in return, in
           // English: the letters are written in English, and a letter is
           // never in two languages.
-          acknowledgment: acknowledgmentOf(entity),
+          acknowledgment: getAcknowledgment(entity),
           taxId: entity.taxId ?? null,
           id: String(entity.id),
           legalName: entity.legalName,

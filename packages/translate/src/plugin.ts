@@ -6,11 +6,11 @@ import {
   warnWithoutTransactions,
 } from '@pravahaone/shared/payload'
 
-import { translationStatusFields } from './fields'
+import { autoTranslateContentTask } from './auto-translate-task'
 import {
   queueAutoTranslate,
   queueAutoTranslateGlobal,
-  trackTranslationSync,
+  setTranslationTimestamps,
 } from './hooks'
 import {
   resolveTranslateOptions,
@@ -18,8 +18,8 @@ import {
   type ResolvedTranslateOptions,
   type TranslateOptions,
 } from './options'
-import { refreshTranslationEndpoint } from './refresh'
-import { autoTranslateContentTask } from './task'
+import { refreshTranslationEndpoint } from './refresh-translation'
+import { translationStatusFields } from './translation-status-fields'
 import { translations } from './translations'
 
 /** The slug the plugin registers under, by which the app finds it. */
@@ -156,7 +156,7 @@ const installTracking = (
         ...collection.hooks,
         beforeChange: [
           ...(collection.hooks?.beforeChange ?? []),
-          trackTranslationSync,
+          setTranslationTimestamps,
         ],
         afterChange: [
           ...(collection.hooks?.afterChange ?? []),
@@ -182,7 +182,7 @@ const installTracking = (
         ...global.hooks,
         beforeChange: [
           ...(global.hooks?.beforeChange ?? []),
-          trackTranslationSync,
+          setTranslationTimestamps,
         ],
         afterChange: [
           ...(global.hooks?.afterChange ?? []),

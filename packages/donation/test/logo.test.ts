@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { logoEndpoint } from '../src/endpoints/logo'
+import { createLogoEndpoint } from '../src/endpoints/logo'
 import { renderBrandLogo } from '../src/server/render-logo'
 
 vi.mock('../src/server/render-logo', () => ({ renderBrandLogo: vi.fn() }))
 
-const ask = (endpoint: ReturnType<typeof logoEndpoint>) =>
+const ask = (endpoint: ReturnType<typeof createLogoEndpoint>) =>
   endpoint.handler({} as never) as Promise<Response>
 
 describe('the letter’s logo', () => {
@@ -19,7 +19,7 @@ describe('the letter’s logo', () => {
       png: Buffer.from('png'),
       width: 480,
     })
-    const endpoint = logoEndpoint('/logo.svg')
+    const endpoint = createLogoEndpoint('/logo.svg')
     const [first, second] = [await ask(endpoint), await ask(endpoint)]
     expect(renderBrandLogo).toHaveBeenCalledOnce()
     expect(await second.json()).toEqual(await first.json())
@@ -30,7 +30,7 @@ describe('the letter’s logo', () => {
     vi.mocked(renderBrandLogo)
       .mockRejectedValueOnce(new Error('no file'))
       .mockResolvedValue({ height: 1, png: Buffer.from('png'), width: 1 })
-    const endpoint = logoEndpoint('/logo.svg')
+    const endpoint = createLogoEndpoint('/logo.svg')
     await expect(ask(endpoint)).rejects.toThrow('no file')
     expect((await ask(endpoint)).status).toBe(200)
   })

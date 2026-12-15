@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { releaseExpiredAddressClaim } from '../src/account/address-claim'
-import { erasureTombstone, reclaimTombstone } from '../src/account/tombstones'
+import {
+  buildErasureTombstone,
+  buildReclaimTombstone,
+} from '../src/account/tombstones'
 import { payloadWith } from './options'
 
 // This is the fix for the address-lockout trap: "I lost my work account and I
@@ -51,7 +54,7 @@ describe('tombstone formats', () => {
     // Retaining the address in the email column is exactly the personal data an
     // Article 17 erasure removes, so the readable form would defeat the
     // erasure it is part of.
-    const tombstone = erasureTombstone(42)
+    const tombstone = buildErasureTombstone(42)
 
     expect(tombstone).toBe('deleted-42@deleted.invalid')
     expect(tombstone).not.toContain('example')
@@ -63,7 +66,7 @@ describe('tombstone formats', () => {
     // would make the DOMAIN `example.com-reclaimed-42`, which Payload's email
     // field would likely reject - and a tombstone that fails validation cannot
     // be written at all.
-    const tombstone = reclaimTombstone(42, 'id1@acme.com')
+    const tombstone = buildReclaimTombstone(42, 'id1@acme.com')
 
     expect(tombstone).toBe('reclaimed-42-id1-at-acme.com@deleted.invalid')
     expect(tombstone.split('@')).toHaveLength(2)
@@ -73,8 +76,8 @@ describe('tombstone formats', () => {
   it('both tombstones use a domain that can never resolve', () => {
     // `.invalid` is reserved by RFC 2606 precisely so it can never be a real
     // mailbox, which is what makes it safe to write into a unique column.
-    expect(erasureTombstone(1).endsWith('.invalid')).toBe(true)
-    expect(reclaimTombstone(1, 'a@b.com').endsWith('.invalid')).toBe(true)
+    expect(buildErasureTombstone(1).endsWith('.invalid')).toBe(true)
+    expect(buildReclaimTombstone(1, 'a@b.com').endsWith('.invalid')).toBe(true)
   })
 })
 

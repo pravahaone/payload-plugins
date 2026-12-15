@@ -1,8 +1,8 @@
 import type { PaginatedDocs, Payload } from 'payload'
 
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
-import { entryTree, flattenTree, type EntryNode } from '../lib/tree'
+import { buildEntryTree, flattenTree, type EntryNode } from '../lib/tree'
 import {
   ENTRIES_SLUG,
   FILES_SLUG,
@@ -27,7 +27,7 @@ export type ReaderContext = {
   user: Parameters<Payload['find']>[0]['user']
 }
 
-export const readerArgs = ({ locale, user }: ReaderContext) => ({
+export const buildReaderArgs = ({ locale, user }: ReaderContext) => ({
   draft: false,
   locale: locale as never,
   overrideAccess: false,
@@ -40,7 +40,7 @@ export const readerArgs = ({ locale, user }: ReaderContext) => ({
  * holds 12 unless `limit` says otherwise; a page past the last has no
  * `docs`.
  */
-export const readPublications = async (
+export const getPublications = async (
   context: ReaderContext,
   {
     kind,
@@ -51,42 +51,43 @@ export const readPublications = async (
   const { payload } = context
   const result = await payload.find({
     collection: PUBLICATIONS_SLUG,
-    ...readerArgs(context),
+    ...buildReaderArgs(context),
     depth: 1,
     limit,
     page,
     sort: '-publishedOn',
     where: kind ? { kind: { equals: kind } } : {},
   })
-  // Read as the module's type: a site with no generated types gets the
+  // Cast to the plugin's type: an app with no generated types gets the
   // fallback rather than Payload's untyped document.
   return result as PaginatedDocs<Publication>
 }
 
-/** One publication by slug, or nothing when there is none the user may read. */
-export const readPublication = async (
+/** Returns a publication by slug, or null where the user may read none. */
+export const getPublication = async (
   context: ReaderContext,
   slug: string,
 ): Promise<null | Publication> => {
   const result = await context.payload.findOne({
     collection: PUBLICATIONS_SLUG,
-    ...readerArgs(context),
+    ...buildReaderArgs(context),
     depth: 1,
     where: { slug: { equals: slug } },
   })
-  // Read as the module's type: a site with no generated types gets the
-  // fallback rather than Payload's untyped document.
   return result as Publication | null
 }
 
-/** The contents tree of a publication: its published entries the user may read. */
-export const readEntries = async (
+/**
+ * Returns the contents tree of a publication: its published entries the
+ * user may read.
+ */
+export const getEntries = async (
   context: ReaderContext,
   publicationId: number | string,
 ): Promise<EntryNode[]> => {
   const result = await context.payload.find({
     collection: ENTRIES_SLUG,
-    ...readerArgs(context),
+    ...buildReaderArgs(context),
     depth: 0,
     limit: 0,
     pagination: false,
@@ -102,20 +103,18 @@ export const readEntries = async (
     sort: ['_order', 'createdAt'],
     where: { publication: { equals: publicationId } },
   })
-  // Read as the module's type: a site with no generated types gets the
-  // fallback rather than Payload's untyped document.
-  return entryTree(result.docs)
+  return buildEntryTree(result.docs)
 }
 
-/** One entry by its path within the publication. */
-export const readEntry = async (
+/** Returns an entry by its path within the publication, or null. */
+export const getEntry = async (
   context: ReaderContext,
   publicationId: number | string,
   path: string,
 ): Promise<null | PublicationEntry> => {
   const result = await context.payload.findOne({
     collection: ENTRIES_SLUG,
-    ...readerArgs(context),
+    ...buildReaderArgs(context),
     depth: 1,
     where: {
       and: [
@@ -124,13 +123,14 @@ export const readEntry = async (
       ],
     },
   })
-  // Read as the module's type: a site with no generated types gets the
-  // fallback rather than Payload's untyped document.
   return result as PublicationEntry | null
 }
 
-/** The entries before and after `path` in reading order, when there are any. */
-export const neighbors = (
+/**
+ * Returns the entries before and after `path` in reading order, where there
+ * are any.
+ */
+export const getNeighborEntries = (
   tree: readonly EntryNode[],
   path: string,
 ): { next?: PublicationEntry; previous?: PublicationEntry } => {
@@ -140,33 +140,32 @@ export const neighbors = (
   return { next: flat[index + 1], previous: flat[index - 1] }
 }
 
-/** The ancestors of an entry, root first, from the contents tree. */
-export const ancestors = (
+/** Returns the ancestors of the entry at `path`, root first. */
+export const getAncestorEntries = (
   tree: readonly EntryNode[],
   path: string,
 ): PublicationEntry[] => {
-  const find = (
+  const findEntryTrail = (
     nodes: readonly EntryNode[],
     trail: PublicationEntry[],
   ): PublicationEntry[] | null => {
     for (const node of nodes) {
       if (node.entry.path === path) return trail
-      const found = find(node.children, [...trail, node.entry])
+      const found = findEntryTrail(node.children, [...trail, node.entry])
       if (found) return found
     }
     return null
   }
-  return find(tree, []) ?? []
+  return findEntryTrail(tree, []) ?? []
 }
 
 /**
- * The file offered as the download: a digitized publication's original, or
- * the generated ePub in the reader's language, else in the site's default
- * language. Nothing while that ePub was built from entries read before the
- * last change, so a reader is never handed a book that lags the site, and
- * nothing the user may not read.
+ * Returns the file offered as the download: a digitized publication's
+ * original, or the generated ePub in the reader's locale, else in the
+ * default locale. Null while that ePub was built from entries read before
+ * the last change, and for a file the user may not read.
  */
-export const readDownload = async (
+export const getDownload = async (
   context: ReaderContext,
   publication: Publication,
 ): Promise<null | PublicationFile> => {
@@ -182,11 +181,9 @@ export const readDownload = async (
       user: context.user,
       where: { id: { equals: original } },
     })
-    // Read as the module's type: a site with no generated types gets the
-    // fallback rather than Payload's untyped document.
     return result as PublicationFile | null
   }
-  const fallback = defaultLocaleOf(payload)
+  const fallback = getDefaultLocale(payload)
   const result = await payload.find({
     collection: FILES_SLUG,
     depth: 0,
@@ -204,13 +201,10 @@ export const readDownload = async (
       ],
     },
   })
-  // Read as the module's type: a site with no generated types gets the
-  // fallback rather than Payload's untyped document.
   const files = result.docs as PublicationFile[]
   const file =
     files.find((each) => each.locale === context.locale) ??
     files.find((each) => each.locale === fallback)
-  // Withheld while it was built from entries read before the last change.
   const current =
     file &&
     (!publication.epubChangedAt ||
@@ -219,38 +213,37 @@ export const readDownload = async (
   return current ? file : null
 }
 
-/** One series by slug, or nothing when there is none. */
-export const readSeries = async (
+/** Returns a series by slug, or null. */
+export const getSeries = async (
   context: ReaderContext,
   slug: string,
 ): Promise<null | Series> => {
   const result = await context.payload.findOne({
     collection: SERIES_SLUG,
-    ...readerArgs(context),
+    ...buildReaderArgs(context),
     depth: 0,
     where: { slug: { equals: slug } },
   })
-  // Read as the module's type: a site with no generated types gets the
-  // fallback rather than Payload's untyped document.
   return result as null | Series
 }
 
-/** The other parts of an entry's series, in part order, that the user may read. */
-export const readSeriesParts = async (
+/**
+ * Returns the entries of a series the user may read, in part order, each
+ * with its publication.
+ */
+export const getSeriesParts = async (
   context: ReaderContext,
   seriesId: number | string,
 ): Promise<(PublicationEntry & { publication: Publication })[]> => {
   const result = await context.payload.find({
     collection: ENTRIES_SLUG,
-    ...readerArgs(context),
+    ...buildReaderArgs(context),
     depth: 1,
     limit: 0,
     pagination: false,
     sort: 'part',
     where: { series: { equals: seriesId } },
   })
-  // Read as the module's type: a site with no generated types gets the
-  // fallback rather than Payload's untyped document.
   return (result.docs as PublicationEntry[]).filter(
     (entry): entry is PublicationEntry & { publication: Publication } =>
       typeof entry.publication === 'object',

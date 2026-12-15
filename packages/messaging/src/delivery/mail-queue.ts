@@ -1,10 +1,10 @@
 import type { BasePayload, PayloadRequest } from 'payload'
 
-import { messagingOptions } from '../options'
+import { getMessagingOptions } from '../options'
 import type { OutboundEmail } from './deliver'
 import type { SentMark } from './sent-mark'
 
-/** The queue a message written inside a write waits on until the write commits. */
+/** The queue a message written inside a write waits on until it commits. */
 const MAIL_QUEUE = 'mail'
 
 /** The task that sends one queued message. */
@@ -16,19 +16,19 @@ const RUN_LIMIT = 50
 /**
  * How long one call sends before it stops after the pass in progress,
  * inside a serverless function's time limit; what is left stays queued for
- * the site's scheduled run of Payload's jobs.
+ * the app's scheduled run of Payload's jobs.
  */
 const WALL_CLOCK_BUDGET_MS = 60_000
 
-/** On a request's context: the ids of the messages it queued, once a run is asked for after its response. */
+/** The `context` key of the ids of the messages a request queued. */
 const QUEUED_HERE = 'pravaha.messaging.mailQueuedHere'
 
 /**
- * Whether a write's mail waits on the queue: wherever the plugin is and is
- * not disabled.
+ * Returns whether a write's mail waits on the queue: wherever the plugin is
+ * installed and not disabled.
  */
-export const mailIsQueued = (payload: BasePayload): boolean =>
-  !messagingOptions(payload).disabled &&
+export const isMailQueued = (payload: BasePayload): boolean =>
+  !getMessagingOptions(payload).disabled &&
   Boolean(
     payload.config.jobs?.tasks?.some(
       (task) => task.slug === DELIVER_EMAIL_TASK,
@@ -36,9 +36,9 @@ export const mailIsQueued = (payload: BasePayload): boolean =>
   )
 
 /**
- * Queue one message in the request's transaction, and ask for the queue to
- * be run once the response is sent, once per request. A `sentMark` rides
- * in the job's input, for the job to set once it has sent the message.
+ * Queues one message in the request's transaction, and asks for the queue to
+ * be run once the response is sent, once per request. A `sentMark` goes in
+ * the job's input, for the job to set once it has sent the message.
  */
 export const queueEmail = async (
   payload: BasePayload,
@@ -70,7 +70,7 @@ const runAfterResponse = (
   req: PayloadRequest,
   id: number | string,
 ): void => {
-  const { afterResponse } = messagingOptions(payload).mail
+  const { afterResponse } = getMessagingOptions(payload).mail
   if (!afterResponse) return
   const asked = req.context?.[QUEUED_HERE] as (number | string)[] | undefined
   if (asked) {

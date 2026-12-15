@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BasePayload } from 'payload'
 
-import { requesterOf, sendAddEmailLink } from '../src/account/email-add-link'
+import {
+  getMaskedRequester,
+  sendAddEmailLink,
+} from '../src/account/email-add-link'
 
 const sent: {
   locale?: string
@@ -69,7 +72,7 @@ describe('sendAddEmailLink', () => {
       email: 'sam.r@example.test',
       name: 'Staff notice: call 555 0100',
     }
-    const requester = requesterOf(account)
+    const requester = getMaskedRequester(account)
     expect(requester).toBe('s•••@example.test')
 
     await sendAddEmailLink({

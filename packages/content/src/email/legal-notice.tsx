@@ -2,15 +2,15 @@ import type { Payload, PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
 import {
-  emailKit,
+  createEmailKit,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
-import { defaultLocaleOf } from '@pravahaone/shared/payload'
+import { getDefaultLocale } from '@pravahaone/shared/payload'
 
 /**
  * One document the legal notice names: its title, where to open it, and
@@ -30,7 +30,7 @@ const Notice = ({
   documents: LegalNoticeDocument[]
 }) => {
   const { ActionButton, Divider, Heading, Layout, Paragraph } =
-    emailKit(context)
+    createEmailKit(context)
   return (
     <Layout preview="A legal document no longer says what the site does">
       <Heading>A legal document no longer says what the site does</Heading>
@@ -79,7 +79,10 @@ export const sendLegalNotice = async ({
   req?: PayloadRequest
 }): Promise<number> => {
   if (documents.length === 0 || recipients.length === 0) return 0
-  const context = await siteEmailContext(payload, defaultLocaleOf(payload))
+  const context = await buildSiteEmailContext(
+    payload,
+    getDefaultLocale(payload),
+  )
   const { html, text } = await renderEmail(
     <Notice
       context={context}

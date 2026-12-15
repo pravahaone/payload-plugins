@@ -1,11 +1,15 @@
 import { APIError, type Endpoint } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
-import { readJsonBody, refuse, requireUser } from '@pravahaone/shared/payload'
+import {
+  readJsonBody,
+  createRefusalError,
+  requireUser,
+} from '@pravahaone/shared/payload'
 
 import { stepUp } from '../../account/step-up'
 import { listEmailRows, updateEmailRows } from '../../account/user-emails'
-import { authOf } from '../../auth/instance'
+import { getAuth } from '../../auth/instance'
 
 // Brand names, the same in every language.
 const PROVIDER_NAMES: Record<string, string> = {
@@ -42,7 +46,7 @@ export const removeEmailEndpoint: Endpoint = {
     const row = rows.find((candidate) => candidate.address === address)
 
     if (!row) {
-      throw refuse(
+      throw createRefusalError(
         404,
         'profile.refusals.notYourEmail',
         'That address is not on your account.',
@@ -50,7 +54,7 @@ export const removeEmailEndpoint: Endpoint = {
     }
 
     if (row.isPrimary) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.primaryEmailStays',
         'That is your primary address - make a different address primary before removing it.',
@@ -62,7 +66,7 @@ export const removeEmailEndpoint: Endpoint = {
       row.revertTokenExpiresAt &&
       new Date(row.revertTokenExpiresAt).getTime() >= Date.now()
     ) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.undoLinkEmailStays',
         'A link to undo a recent email change was sent to that address - it stays on the account until that link expires.',
@@ -70,7 +74,7 @@ export const removeEmailEndpoint: Endpoint = {
     }
 
     // The provider link the row names, where it still stands.
-    const { internalAdapter } = await authOf(payload).$context
+    const { internalAdapter } = await getAuth(payload).$context
     const accounts = row.linkedAccountId
       ? await internalAdapter.findAccounts(String(user.id))
       : []
@@ -80,7 +84,7 @@ export const removeEmailEndpoint: Endpoint = {
 
     // Better Auth's own test of a last connection (`unlinkAccount`).
     if (provider && accounts.length === 1) {
-      throw refuse(
+      throw createRefusalError(
         400,
         'profile.refusals.onlySignInUsesEmail',
         `${provider} sign-in uses this address, and it is your only way to sign in besides an emailed link. Add a password first, then remove this address.`,

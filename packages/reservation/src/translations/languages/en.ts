@@ -173,10 +173,10 @@ export const enTranslations = {
       'Settled on arrival: how the guest said they will pay, if they said. It chooses which payment instructions they are shown and tells staff what to expect; it records no payment.',
     'payment.discountReasonDescription':
       'Why the agreed amount differs from the price: the audit trail of a staff discount.',
-    'payment.giftDescription':
-      'A gift the guest added beside the price, in the smallest currency unit: never part of the agreed amount. Charged with the first online payment and recorded as a donation, with its own receipt.',
-    'payment.giftGivenDescription':
-      'Set when the gift was paid and handed to the donation ledger; it is not charged again.',
+    'payment.donationDescription':
+      'A donation the guest added beside the price, in the smallest currency unit: never part of the agreed amount. Charged with the first online payment and recorded with its own receipt.',
+    'payment.donationPaidDescription':
+      'Set when the donation was paid and handed to the donation ledger; it is not charged again.',
     'payment.entriesDescription':
       'One row per payment: the processor writes its own, the desk and the payments inbox add theirs, and staff may add one by hand. The amount paid is their sum.',
     'payment.groupDescription':
@@ -198,20 +198,20 @@ export const enTranslations = {
     'payment.processorLabel': 'Processor',
     'payment.processorStripe': 'Stripe',
     'pricing.amountDescription':
-      'The fixed amount, or the suggested one for a sliding scale or a donation.',
+      'The fixed amount, or the suggested one where the guest chooses.',
     'pricing.currencyDescription': 'ISO 4217, lowercase, as Stripe spells it.',
     'pricing.maximumDescription': 'The most a guest may choose on the scale.',
     'pricing.minimumDescription':
       'The least a guest may choose; empty allows zero.',
-    'pricing.modes.donation':
-      'Donation: a suggested amount, zero allowed unless a minimum is set',
     'pricing.modes.fixed': 'Fixed amount',
     'pricing.modes.free': 'Free',
     'pricing.modes.inherit': 'Inherit the stay type’s price',
     'pricing.modes.sliding':
       'Sliding scale: the guest chooses between a minimum and a maximum',
-    'pricing.invitesGiftDescription':
-      'Paid now: the guest may add a gift beside the price, charged on the same Stripe page and recorded as a donation to the location, with its own receipt. The price itself stays the booking’s.',
+    'pricing.modes.suggested':
+      'Suggested amount: the guest chooses, zero allowed unless a minimum is set',
+    'pricing.invitesDonationDescription':
+      'Paid now: the guest may add a donation beside the price, charged on the same Stripe page and recorded for the location, with its own receipt. The price itself stays the booking’s.',
     'pricing.paymentReminderDaysDescription':
       'Settled on arrival: how many days before the start a booking still owing is reminded, with how to pay. Empty sends no reminder. Nothing is ever cancelled for being unpaid.',
     'pricing.requiresStaffConfirmationDescription':
@@ -239,7 +239,7 @@ export const enTranslations = {
     'registrations.changedSinceOpened':
       'This registration changed since you opened it. Reload and try again.',
     'registrations.chosenAmountDescription':
-      'The guest’s amount per unit for the bed on a sliding scale or a donation, in the smallest unit; empty for a fixed or free price.',
+      'The guest’s amount per unit for the bed on a sliding scale, in the smallest unit; empty for a fixed or free price.',
     'registrations.collectionDescription':
       'A member’s registration for an event. Its sessions and party change through the change action below, which checks capacity and the price and records a reason when staff go over; confirm one over capacity with the approve action there. A status set to confirmed by hand is refused when the party does not fit, and records nothing; a hand-edited party or sessions is refused, and so is a change of event. Cancel a registration rather than delete it: a deletion tells nobody and lets nobody in from the waitlist.',
     'registrations.confirmOverCapacity':
@@ -319,9 +319,9 @@ export const enTranslations = {
     'stays.staySchedules': 'Stay Schedules',
     'stays.stayType': 'Stay Type',
     'stays.stayTypePricingDescription':
-      'The stay contribution toward costs a stay of this type asks: never a donation. What a guest gives beyond it is a gift, recorded as a donation with its own receipt. Amounts are whole numbers in the smallest unit of the currency. Per night multiplies by the nights booked; per person counts the requester and the party.',
+      'The amount asked to help cover the costs of a stay of this type. It is not a donation; anything a guest pays beyond it is a donation, with its own receipt. Amounts are whole numbers in the smallest unit of the currency. Per night multiplies by the nights booked; per person counts the requester and the party.',
     'stays.nightValueDescription':
-      'The good-faith estimate of what a night of this stay is worth, counted as the price is (per person or per party), in the smallest unit of the price’s currency: 5000 is 50.00. Staff only. A gift paid with a stay says on its receipt what the stay is estimated to be worth. Ask your tax adviser how to set it.',
+      'The good-faith estimate of what a night of this stay is worth, counted as the price is (per person or per party), in the smallest unit of the price’s currency: 5000 is 50.00. Staff only. A donation paid with a stay says on its receipt what the stay is estimated to be worth. Ask your tax adviser how to set it.',
     'stays.stayTypeWaiverDescription':
       'The waiver a guest accepts for a stay of this type, where one is asked; left empty, its location’s. Its wording is frozen onto each stay when it is requested.',
     'stays.stayTypeWaiverRuleDescription':

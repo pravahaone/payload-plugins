@@ -5,14 +5,14 @@ import type {
   PayloadRequest,
 } from 'payload'
 
-import { idOf, normalizeEmail } from '@pravahaone/shared'
+import { getId, normalizeEmail } from '@pravahaone/shared'
 
 import {
-  manageBookings,
-  coordinateStaysAnywhere,
-  coordinateStaysAt,
-  checkInGuestsAnywhere,
-  checkInGuestsAt,
+  canManageBookings,
+  canCoordinateStaysAnywhere,
+  canCoordinateStaysAt,
+  canCheckInGuestsAnywhere,
+  canCheckInGuestsAt,
 } from '../access/predicates'
 import { STAY_ROOMS_SLUG } from '../slugs'
 import type { Reservation, Registration, StayRoom } from '../types'
@@ -42,19 +42,19 @@ const ADDRESS_PARTS = [
   'streetAddress',
   'extendedAddress',
   'dependentLocality',
-  'city',
-  'state',
+  'locality',
+  'region',
   'postalCode',
 ] as const
 
 /** An address with every part cleared. */
 export const NO_ADDRESS = {
-  city: null,
   country: null,
   dependentLocality: null,
   extendedAddress: null,
+  locality: null,
   postalCode: null,
-  state: null,
+  region: null,
   streetAddress: null,
 } satisfies Address
 
@@ -95,7 +95,7 @@ const hasGuest = (guest: null | Guest | undefined): boolean =>
  * came from the plugin's own write with `overrideAccess` (a hosted
  * registration's bed); field access drops one a request sends.
  */
-export const stampBookedBy: CollectionBeforeValidateHook<
+export const setBookedBy: CollectionBeforeValidateHook<
   Reservation | Registration
 > = ({ data, operation, req }) => {
   if (operation !== 'create' || !data || data.bookedBy || !req.user) return data
@@ -103,21 +103,23 @@ export const stampBookedBy: CollectionBeforeValidateHook<
 }
 
 /**
- * Who may book for someone with no account: whoever looks after bookings,
- * anywhere; the desk, for a registration at an event whose desk it works:
- * a walk-in is its job; and a
- * stay coordinator, for a stay in a room at one of their locations.
+ * Returns whether the request's user may book for someone with no account:
+ * whoever manages bookings, anywhere; check-in staff, for a registration at an
+ * event whose desk they work (a walk-in); and a stay coordinator, for a stay in
+ * a room at one of their locations.
  */
-const mayHostGuest = async (
+const canBookHostedGuest = async (
   req: PayloadRequest,
   booking: { event?: unknown; resource?: unknown },
 ): Promise<boolean> => {
-  if (manageBookings(req)) return true
+  if (canManageBookings(req)) return true
   if (booking.event) {
-    return checkInGuestsAnywhere(req) && checkInGuestsAt(req, booking.event)
+    return (
+      canCheckInGuestsAnywhere(req) && canCheckInGuestsAt(req, booking.event)
+    )
   }
-  if (!coordinateStaysAnywhere(req)) return false
-  const roomId = idOf(booking.resource)
+  if (!canCoordinateStaysAnywhere(req)) return false
+  const roomId = getId(booking.resource)
   if (!roomId) return false
   const room = await req.payload
     .findByID({
@@ -128,21 +130,20 @@ const mayHostGuest = async (
       req,
     })
     .catch(() => null)
-  return coordinateStaysAt(req, (room as null | StayRoom)?.location)
+  return canCoordinateStaysAt(req, (room as null | StayRoom)?.location)
 }
 
 /**
- * A booking has one occupant: the member (`customer`) or the hosted guest
- * (`guest`), never both and never neither. Who hosts a guest is
- * `mayHostGuest`'s to say. A booking with an account where a guest was
- * (set by staff in this write, or linked in the database by an account
- * that claimed the guest's address) drops its
- * guest rows in the write, since the account is the person now; a write
- * that brings a different guest beside an account is refused. The guest's
- * email is kept lowercase so a verified account with the same address
+ * Ensures a booking has one occupant: the member (`customer`) or the hosted
+ * guest (`guest`), never both and never neither; `canBookHostedGuest` decides
+ * who may book a hosted guest. A booking that gains an account where a guest
+ * was (set by staff in this write, or by an account that claimed the guest's
+ * address) has its guest fields cleared, since the account is the person now; a
+ * write that sets a different guest beside an account is refused. The guest's
+ * email is stored lowercase, so a verified account with the same address
  * matches it.
  */
-export const enforceOccupant: CollectionBeforeValidateHook<
+export const ensureOneOccupant: CollectionBeforeValidateHook<
   Reservation | Registration
 > = async ({ data, operation, originalDoc, req }) => {
   if (!data) return data
@@ -159,7 +160,7 @@ export const enforceOccupant: CollectionBeforeValidateHook<
   if (
     hasGuest(data.guest) &&
     req.user &&
-    !(await mayHostGuest(req, { ...originalDoc, ...data }))
+    !(await canBookHostedGuest(req, { ...originalDoc, ...data }))
   ) {
     throw new APIError('Only staff may host a guest.', 403)
   }
@@ -191,7 +192,7 @@ export const enforceOccupant: CollectionBeforeValidateHook<
  * Sets `waiverAcceptedBy` to the acting user when the waiver flag turns on, so
  * a hosted stay records the staff member who accepted it on the guest's behalf.
  */
-export const stampWaiverAcceptedBy: CollectionBeforeChangeHook<Reservation> = ({
+export const setWaiverAcceptedBy: CollectionBeforeChangeHook<Reservation> = ({
   data,
   originalDoc,
   req,

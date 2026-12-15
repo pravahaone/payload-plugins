@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest'
 
 import type { Block, Config } from 'payload'
 
-import { blockSet, checkBlockSets, registerBlocks } from '../src/blocks/sets'
-import { contentRegistry } from '../src/registry'
+import {
+  getBlockSet,
+  assertNoUnreadBlockSets,
+  registerBlocks,
+} from '../src/blocks/sets'
+import { getContentRegistry } from '../src/registry'
 
 const build = () => {
   const config = {} as Config
-  return { config, registry: contentRegistry(config) }
+  return { config, registry: getContentRegistry(config) }
 }
 
 const quote: Block = { slug: 'quote', fields: [] }
@@ -21,17 +25,17 @@ describe('the block registry', () => {
       { block: figure, sets: ['page', 'post'] },
     ])
     expect(config.blocks).toEqual([quote, figure])
-    expect(blockSet(config, 'page')).toEqual(['quote', 'figure'])
-    expect(blockSet(config, 'post')).toEqual(['figure'])
+    expect(getBlockSet(config, 'page')).toEqual(['quote', 'figure'])
+    expect(getBlockSet(config, 'post')).toEqual(['figure'])
   })
 
   it('hands a field the list itself, so a module listed later is in it', () => {
     const { config } = build()
-    const layout = blockSet(config, 'page')
+    const layout = getBlockSet(config, 'page')
     expect(layout).toEqual([])
     registerBlocks(config, 'essays', [{ block: quote, sets: ['page'] }])
     expect(layout).toEqual(['quote'])
-    expect(blockSet(config, 'page')).toBe(layout)
+    expect(getBlockSet(config, 'page')).toBe(layout)
   })
 
   it('adds to the sets of a block registered again, and defines it once', () => {
@@ -41,8 +45,8 @@ describe('the block registry', () => {
       { block: quote, sets: ['page', 'post'] },
     ])
     expect(config.blocks).toEqual([quote])
-    expect(blockSet(config, 'page')).toEqual(['quote'])
-    expect(blockSet(config, 'post')).toEqual(['quote'])
+    expect(getBlockSet(config, 'page')).toEqual(['quote'])
+    expect(getBlockSet(config, 'post')).toEqual(['quote'])
   })
 
   it('refuses a second, different block under a slug already taken', () => {
@@ -57,16 +61,16 @@ describe('the block registry', () => {
 
   it('stops the boot on a set no field reads: a misspelled set offers its blocks nowhere', () => {
     const { config, registry } = build()
-    blockSet(config, 'page')
+    getBlockSet(config, 'page')
     registerBlocks(config, 'essays', [{ block: quote, sets: ['pgae'] }])
-    expect(() => checkBlockSets(registry)).toThrow(
+    expect(() => assertNoUnreadBlockSets(registry)).toThrow(
       /sets no field reads: pgae \(quote\).*in use are: page/,
     )
   })
 
   it('lets a set that is read stay empty', () => {
     const { config, registry } = build()
-    blockSet(config, 'footer')
-    expect(() => checkBlockSets(registry)).not.toThrow()
+    getBlockSet(config, 'footer')
+    expect(() => assertNoUnreadBlockSets(registry)).not.toThrow()
   })
 })

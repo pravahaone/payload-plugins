@@ -17,9 +17,9 @@ import { paymentPlugin } from '@pravahaone/payload-payment'
 import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import { storePlugin } from '../../src'
-import { storeOptions, type StoreOptions } from '../../src/options'
+import { getStoreOptions, type StoreOptions } from '../../src/options'
 import { resolveRevenueLocation } from '../../src/payments/revenue-location'
-import { storeServer } from '../../src/server'
+import { createStoreServer } from '../../src/server'
 import { resolveFulfillment } from '../../src/server/fulfillment'
 
 /**
@@ -102,7 +102,7 @@ afterAll(async () => {
   await payload.db.destroy?.()
 })
 
-const collectionOf = (slug: string): CollectionConfig =>
+const getCollection = (slug: string): CollectionConfig =>
   (payload.collections as Record<string, { config: CollectionConfig }>)[slug]!
     .config
 
@@ -115,22 +115,22 @@ const namesIn = (fields: CollectionConfig['fields']): string[] =>
 describe('storePlugin() with payment alone', () => {
   it('boots, and says it has no places', () => {
     expect(payload.collections['locations' as never]).toBeUndefined()
-    expect(storeOptions(payload).places).toBe(false)
+    expect(getStoreOptions(payload).places).toBe(false)
   })
 
   it('gives a product no meta group without plugin-seo', () => {
-    expect(storeOptions(payload).seo).toBe(false)
-    expect(namesIn(collectionOf('products').fields)).not.toContain('meta')
+    expect(getStoreOptions(payload).seo).toBe(false)
+    expect(namesIn(getCollection('products').fields)).not.toContain('meta')
   })
 
   it('keeps no stock count and offers no pickup', () => {
     for (const slug of ['products', 'variants']) {
-      const names = namesIn(collectionOf(slug).fields)
+      const names = namesIn(getCollection(slug).fields)
       expect(names, slug).not.toContain('inventoryByLocation')
       expect(names, slug).not.toContain('inventory')
     }
     for (const slug of ['orders', 'transactions']) {
-      const fields = collectionOf(slug).fields
+      const fields = getCollection(slug).fields
       expect(namesIn(fields), slug).not.toContain('pickupLocation')
       const method = flattenTopLevelFields(fields).find(
         (field) =>
@@ -141,7 +141,7 @@ describe('storePlugin() with payment alone', () => {
   })
 
   it('lists no place to collect at, and refuses a pickup', async () => {
-    const server = storeServer(async () => payload)
+    const server = createStoreServer(async () => payload)
     expect(await server.getPickupLocations({ locale: 'en' })).toEqual([])
     await expect(
       resolveFulfillment({

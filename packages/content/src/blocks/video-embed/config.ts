@@ -1,22 +1,25 @@
 import type { Block, TextFieldSingleValidation } from 'payload'
 
-import { slugOf, type ContentSlugs } from '../../slugs'
+import { getSlug, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
-import { embedOf } from './embed'
+import { parseEmbedUrl } from './embed'
 
-/** The address is one a player is known for; the block refuses the rest, since it cannot draw them. */
-const knownPlayer: TextFieldSingleValidation = (value, { req }) =>
-  !value || embedOf(value)
+/**
+ * Validates that the URL is one of a known player; the block refuses the
+ * rest, since it cannot draw them.
+ */
+const validateEmbedUrl: TextFieldSingleValidation = (value, { req }) =>
+  !value || parseEmbedUrl(value)
     ? true
     : req.t('content:blocks.videoUnknown' as never)
 
 /**
- * A video from a player elsewhere, gated by the visitor's click: nothing of
- * the player loads until then, since an embed sets cookies before playback,
- * and when it loads it is the player's no-tracking address. The poster is
- * what stands in for it; without one, a plain control.
+ * Builds the video embed block: a video from YouTube or Vimeo, loaded only
+ * when the visitor clicks, since an embed sets cookies before playback,
+ * and then from the player's no-tracking address. The poster stands in for
+ * it until then; without one, a plain control.
  */
-export const videoEmbedBlock = (slugs: ContentSlugs): Block => ({
+export const videoEmbedBlock = (slugs: ContentSlugMap): Block => ({
   slug: 'videoEmbed',
   interfaceName: 'VideoEmbedBlock',
   labels: {
@@ -30,7 +33,7 @@ export const videoEmbedBlock = (slugs: ContentSlugs): Block => ({
       admin: { description: tr('content:blocks.videoUrlDescription') },
       label: tr('content:blocks.videoUrl'),
       required: true,
-      validate: knownPlayer,
+      validate: validateEmbedUrl,
     },
     {
       name: 'title',
@@ -45,7 +48,7 @@ export const videoEmbedBlock = (slugs: ContentSlugs): Block => ({
       type: 'upload',
       admin: { description: tr('content:blocks.videoPosterDescription') },
       label: tr('content:blocks.videoPoster'),
-      relationTo: slugOf(slugs, 'media'),
+      relationTo: getSlug(slugs, 'media'),
     },
   ],
 })

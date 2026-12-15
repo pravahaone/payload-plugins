@@ -22,15 +22,20 @@ const ACCOUNT_FIELDS = [
   'swift',
 ] as const
 
-const typed = (value: null | string | undefined): string =>
+const trimText = (value: null | string | undefined): string =>
   typeof value === 'string' ? value.trim() : ''
 
-/** A translated word in the default locale itself, with no fallback. */
-const ownIn = (text: LocalizedLabel | null | undefined, locale: string) =>
-  (typeof text === 'string' ? text : (text?.[locale] ?? '')).trim()
+/** Returns a translated text in `locale` itself, with no fallback. */
+const getTextInLocale = (
+  text: LocalizedLabel | null | undefined,
+  locale: string,
+) => (typeof text === 'string' ? text : (text?.[locale] ?? '')).trim()
 
-/** Refuses a row that is malformed or would say nothing, naming the option and the row. */
-const checkRow = (
+/**
+ * Refuses a row that is malformed or would say nothing, naming the option
+ * and the row.
+ */
+const assertValidWayToPay = (
   row: PaymentInstructionRow,
   index: number,
   defaultLocale: string,
@@ -48,11 +53,11 @@ const checkRow = (
       throw new Error(`${at}.offeredFor holds ${purpose}; use ${known}.`)
     }
   }
-  const link = typed(row.link)
+  const link = trimText(row.link)
   if (link && !/^https:\/\//i.test(link)) {
     throw new Error(`${at}.link must start with https://, not ${link}.`)
   }
-  const qr = typed(row.qr)
+  const qr = trimText(row.qr)
   if (qr && !/^(https:\/\/|\/)/i.test(qr)) {
     throw new Error(`${at}.qr must start with https:// or /, not ${qr}.`)
   }
@@ -63,13 +68,13 @@ const checkRow = (
     )
   }
   // The rows that would say nothing a person could act on.
-  if (method === 'zelle' && !typed(row.handle) && !qr) {
+  if (method === 'zelle' && !trimText(row.handle) && !qr) {
     throw new Error(`${at} is a Zelle row with no handle and no qr.`)
   }
   if (method === 'paypal' && !link) {
     throw new Error(`${at} is a PayPal row with no link.`)
   }
-  if (method === 'other' && !ownIn(row.name, defaultLocale)) {
+  if (method === 'other' && !getTextInLocale(row.name, defaultLocale)) {
     throw new Error(`${at}.name is empty in ${defaultLocale}.`)
   }
 }
@@ -86,7 +91,7 @@ export const resolveWaysToPay = (
 ): PaymentInstructionRow[] => {
   const seen = new Set<string>()
   return (rows ?? []).map((row, index) => {
-    checkRow(row, index, defaultLocale)
+    assertValidWayToPay(row, index, defaultLocale)
     const method = row.method!
     if (method !== 'other' && seen.has(method)) {
       throw new Error(

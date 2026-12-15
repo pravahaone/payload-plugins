@@ -2,7 +2,7 @@ import type { Config, Payload, PayloadRequest, SanitizedConfig } from 'payload'
 
 import {
   CONTENT_SLUGS,
-  type ContentSlugs,
+  type ContentSlugMap,
 } from '@pravahaone/payload-content/lib'
 import type { AddressComponent } from '@pravahaone/payload-fields/address'
 import type { NormalizeDataURL } from '@pravahaone/payload-fields/data-url'
@@ -15,84 +15,152 @@ import {
 export type { CollectionOverride } from '@pravahaone/shared/payload'
 
 /**
- * A permission the site gives: may the request's person do this? Asked
- * with the person and the config alone and answered at once, so a site
- * passes the same function where Payload takes an `Access`.
+ * A permission the app gives: a function that answers whether the request's
+ * person may do something. It is called with the person and the config
+ * alone and answers at once, so the app can pass the same function where
+ * Payload takes an `Access`.
  */
 export type Permission = (args: {
   req: Pick<PayloadRequest, 'payload' | 'user'>
 }) => boolean
 
-/** Who manages the locations: required, as ecommerce's staff access is. */
+/** The permissions for managing locations, legal entities and activities. */
 export type LocationAccess = {
-  /** Corrects a saved location's time zone, which moves the clock of every session there. */
-  updateTimeZones: Permission
-  /** Creates and changes what recurs at each location: its classes, its sessions, who leads them. */
+  /**
+   * Whether the person may change a saved location's time zone, which moves
+   * the time of everything scheduled there.
+   */
+  updateTimezones: Permission
+  /** Whether the person may create, change and delete activities. */
   manageActivities: Permission
-  /** Creates and changes the legal entities receipts and letters print. */
+  /**
+   * Whether the person may create, change and delete legal entities, and read
+   * their signatures.
+   */
   manageLegalEntities: Permission
-  /** Creates and changes locations (name, address, phones, entity, the main one), and reads one that is not active. */
+  /**
+   * Whether the person may create, change and delete locations, and read an
+   * inactive location and a location's `email`.
+   */
   manageLocations: Permission
 }
 
-/** Who renders a location's page at `/locations/<slug>`. */
+/**
+ * What renders a location's page at `/locations/<slug>`: `'module'`, the
+ * plugin, or `'tree'`, an editor's page in the page tree.
+ */
 export type LocationPagesMode = 'module' | 'tree'
 
 /**
- * The plugin's options, set by the site and never read from the environment; the defaults ask nothing of a site.
+ * The location plugin's options, set in the app's config; none is read from
+ * the environment.
  */
 export type LocationOptions = {
-  /** Who keeps the places; anyone reads the active ones. */
+  /**
+   * The permissions for staff work. Anyone reads the active locations, the
+   * legal entities but their signatures, and the activities.
+   */
   access: LocationAccess
   /**
-   * The addresses: the country a location's address and a legal entity's
-   * mailing address start in, whose postal code pattern holds where one names
-   * none (`US` by default), and Google's lookup on a location's address with
-   * the site's browser key; without a key, none. `search` and `check` put
-   * the site's own admin component in place of Google's search above the
-   * address or its check below it, each on its own.
+   * How a location's address and a legal entity's mailing address are
+   * entered.
    */
   address?: {
-    /** The site's own check below a location's address, which records a verdict. */
+    /**
+     * The app's own check below a location's address, in place of Google's,
+     * which records a verdict.
+     */
     check?: AddressComponent
+    /**
+     * The country, as an ISO code, that a location's address and a legal
+     * entity's mailing address start in, whose postal code pattern holds
+     * where an address names none, and that a location's phone number is
+     * read in when it names none.
+     * @default the app's country (`admin.custom.country`), else `'US'`
+     */
     defaultCountry?: string
-    google?: { apiKey?: string; uspsCass?: boolean }
-    /** The site's own search above a location's address, which fills its parts. */
+    /** Google's place search and Address Validation on a location's address. */
+    google?: {
+      /** The browser API key; without it, neither shows. */
+      apiKey?: string
+      /**
+       * Whether Address Validation also runs USPS CASS on a US or Puerto Rico
+       * address.
+       * @default false
+       */
+      uspsCass?: boolean
+    }
+    /**
+     * The app's own search above a location's address, in place of Google's,
+     * which fills its parts.
+     */
     search?: AddressComponent
   }
-  /** Collections given the optional `location` relationship, listed on the location's page where searchable. */
-  collections?: readonly string[]
   /**
-   * The keys a legal entity's signature is encrypted under, never
-   * `PAYLOAD_SECRET`: random secrets, the first writing and every one
-   * reading. Without one, saving a signature throws.
+   * The slugs of the app's collections that get the optional `location`
+   * relationship. Each must already be in the config.
+   * @default []
    */
-  crypto?: { encryptionKeys?: readonly string[] }
+  collections?: readonly string[]
+  /** How a legal entity's signature is encrypted. */
+  crypto?: {
+    /**
+     * The keys a signature is encrypted with: random secrets, never
+     * `PAYLOAD_SECRET`. The first encrypts and every one decrypts. Without
+     * one, saving a signature throws.
+     * @default []
+     */
+    encryptionKeys?: readonly string[]
+  }
   /**
-   * Whether the plugin adds its collections and fields alone, the schema
-   * kept the same, and none of its behavior.
+   * Whether the plugin adds its collections and fields but none of its
+   * start-up warnings, live preview or rule between a location's slug and
+   * its landing page, so the database schema stays the same. Its own
+   * collections keep their hooks.
    * @default false
    */
   disabled?: boolean
-  /** The plugin's collections as the site would have them, slug aside. */
+  /** Changes to the plugin's collections; the slug stays. */
   overrides?: {
+    /** Changes to the `activities` collection. */
     activities?: CollectionOverride
+    /** Changes to the `legal-entities` collection. */
     legalEntities?: CollectionOverride
+    /** Changes to the `locations` collection. */
     locations?: CollectionOverride
   }
-  /** The site's processing of a new signature image (metadata stripped), checked again after it. */
-  signatures?: { normalize?: NormalizeDataURL }
+  /** How a new signature image is processed. */
+  signatures?: {
+    /**
+     * The app's processing of a new signature image, such as stripping its
+     * metadata; the result is checked again.
+     */
+    normalize?: NormalizeDataURL
+  }
   /**
-   * `module` (the default) renders each active location's page and reserves
-   * `/locations`; `tree` leaves them to the page tree under the hub and
-   * reserves only the vCard, with no module page route.
+   * What renders a location's page. `'module'`: the plugin renders each
+   * active location's page and reserves `/locations/*`. `'tree'`: an
+   * editor's page under the `/locations` page does, and the plugin reserves
+   * only each location's vCard path.
+   * @default 'module'
    */
   pages?: LocationPagesMode
-  /** How the site refreshes what it cached of a page that changed, by path and by tag; none purges nothing. */
+  /**
+   * How the app clears its cache of a changed location's pages, by path and
+   * by tag. Without it, nothing is cleared.
+   */
   revalidate?: Revalidate
-  /** The site's collections the plugin reads, each the content plugin's by default. */
-  slugs?: {
+  /** The slugs of the app's collections the plugin reads. */
+  slugMap?: {
+    /**
+     * The collection an activity's leaders come from.
+     * @default the content plugin's `biographies`
+     */
     biographies?: string
+    /**
+     * The collection whose form routes may name a location.
+     * @default the content plugin's `forms`
+     */
     forms?: string
     /**
      * The upload collection of a location's hero image.
@@ -122,18 +190,23 @@ export type ResolvedLocationOptions = {
   pages: LocationPagesMode
   revalidate: Revalidate | undefined
   signatures: { normalize?: NormalizeDataURL }
-  slugs: { biographies: string; forms: string; media: string; pages: string }
+  slugMap: { biographies: string; forms: string; media: string; pages: string }
 }
 
-/** The options as the plugin uses them: each with its default, a slug from the content plugin's map. */
+/**
+ * Returns the options as the plugin uses them: each with its default, a slug
+ * from the content plugin's map, and the app's country (`siteCountry`) where
+ * `address.defaultCountry` is not given.
+ */
 export const resolveLocationOptions = (
   options: LocationOptions,
-  content: ContentSlugs = CONTENT_SLUGS,
+  content: ContentSlugMap = CONTENT_SLUGS,
+  siteCountry?: string,
 ): ResolvedLocationOptions => ({
   access: options.access,
   address: {
     check: options.address?.check,
-    defaultCountry: options.address?.defaultCountry ?? 'US',
+    defaultCountry: options.address?.defaultCountry ?? siteCountry ?? 'US',
     google: {
       apiKey: options.address?.google?.apiKey,
       uspsCass: options.address?.google?.uspsCass ?? false,
@@ -146,11 +219,11 @@ export const resolveLocationOptions = (
   pages: options.pages ?? 'module',
   revalidate: options.revalidate,
   signatures: { normalize: options.signatures?.normalize },
-  slugs: {
-    biographies: options.slugs?.biographies ?? content.biographies,
-    forms: options.slugs?.forms ?? content.forms,
-    media: options.slugs?.media ?? content.media,
-    pages: options.slugs?.pages ?? content.pages,
+  slugMap: {
+    biographies: options.slugMap?.biographies ?? content.biographies,
+    forms: options.slugMap?.forms ?? content.forms,
+    media: options.slugMap?.media ?? content.media,
+    pages: options.slugMap?.pages ?? content.pages,
   },
 })
 
@@ -159,11 +232,11 @@ const KEY = 'pravaha.location'
 /** The resolved options, kept on the config and never on a process global. */
 export const locationOptionsStore = defineOptionsStore<ResolvedLocationOptions>(
   KEY,
-  // Where the plugin is not installed, nobody keeps the places.
+  // Without the plugin installed, every permission answers no.
   () =>
     resolveLocationOptions({
       access: {
-        updateTimeZones: () => false,
+        updateTimezones: () => false,
         manageActivities: () => false,
         manageLegalEntities: () => false,
         manageLocations: () => false,
@@ -171,10 +244,13 @@ export const locationOptionsStore = defineOptionsStore<ResolvedLocationOptions>(
     }),
 )
 
-/** The plugin's options as it resolved them; the defaults where it has not run. */
-export const locationOptions = locationOptionsStore.read
+/**
+ * Returns the plugin's resolved options, or the defaults where it has not
+ * run.
+ */
+export const getLocationOptions = locationOptionsStore.read
 
 /** Returns the app's `pages` option: what renders `/locations/<slug>`. */
-export const locationPagesMode = (
+export const getLocationPagesMode = (
   source: Config | Payload | SanitizedConfig,
-): LocationPagesMode => locationOptions(source).pages
+): LocationPagesMode => getLocationOptions(source).pages

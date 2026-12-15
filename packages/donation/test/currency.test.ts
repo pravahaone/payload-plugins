@@ -47,7 +47,7 @@ const siteIn = async (currency: string): Promise<Config> => {
   return config
 }
 
-const currencyFieldOf = (config: Config, slug: string) =>
+const findCurrencyField = (config: Config, slug: string) =>
   config.collections
     ?.find((collection) => collection.slug === slug)
     ?.fields.find(
@@ -59,7 +59,7 @@ describe('a site in a currency other than the first four', () => {
     for (const currency of ['inr', 'jpy']) {
       const config = await siteIn(currency)
       for (const slug of ['donations', 'recurring-donations']) {
-        const field = currencyFieldOf(config, slug)
+        const field = findCurrencyField(config, slug)
         expect(field.defaultValue).toBe(currency)
         expect(field.options).toContainEqual({
           label: currency.toUpperCase(),

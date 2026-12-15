@@ -10,7 +10,7 @@ import {
 
 import { paymentPlugin, type PaymentOptions } from '../../src'
 import {
-  methodsOfferedFor,
+  getOfferedMethods,
   paymentInstructionsEndpoint,
 } from '../../src/instructions/read'
 
@@ -134,7 +134,7 @@ describe('the ways to pay outside the processor', () => {
     expect(
       (await ask(payload, 'for=bookings')).rows.map((row) => row.method),
     ).toEqual(['check', 'bank-transfer', 'zelle'])
-    expect(await methodsOfferedFor(payload, 'bookings')).toEqual([
+    expect(await getOfferedMethods(payload, 'bookings')).toEqual([
       'check',
       'bank-transfer',
       'zelle',
@@ -160,7 +160,7 @@ describe('the ways to pay outside the processor', () => {
 
   it('are none where the site lists none, and no global holds them', async () => {
     expect((await ask(none, 'locale=en')).rows).toEqual([])
-    expect(await methodsOfferedFor(none, 'donations')).toEqual([])
+    expect(await getOfferedMethods(none, 'donations')).toEqual([])
     expect(payload.globals.config.map(({ slug }) => slug)).not.toContain(
       'payment-instructions',
     )

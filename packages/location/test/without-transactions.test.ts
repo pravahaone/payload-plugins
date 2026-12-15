@@ -11,7 +11,7 @@ describe('a database that opens no transaction', () => {
         manageActivities: () => true,
         manageLegalEntities: () => true,
         manageLocations: () => true,
-        updateTimeZones: () => true,
+        updateTimezones: () => true,
       },
       crypto: { encryptionKeys: ['test-only-field-encryption-key-00001'] },
     })({ collections: [], globals: [] } as unknown as Config)

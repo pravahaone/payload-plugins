@@ -1,4 +1,4 @@
-import { shippedFor } from '@pravahaone/shared'
+import { getForLocale } from '@pravahaone/shared'
 
 /**
  * The plugin's page strings, under the `location` namespace, for the app to
@@ -13,8 +13,8 @@ const MESSAGES: Record<string, () => Promise<{ default: object }>> = {
 }
 
 /** Returns the plugin's page strings for `locale`. */
-export const locationMessages = async (locale: string): Promise<object> =>
-  (await shippedFor(MESSAGES, locale)()).default
+export const getLocationMessages = async (locale: string): Promise<object> =>
+  (await getForLocale(MESSAGES, locale)()).default
 
 /** The shape of the `location` namespace, for the app's typed message keys. */
 export type LocationMessages = typeof import('../messages/en.json', {

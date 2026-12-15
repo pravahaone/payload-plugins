@@ -6,8 +6,15 @@
  *
  * @packageDocumentation
  */
-export { contentOptions, contentSlugsOf, type SiteIdentity } from './options'
+export {
+  getContentOptions,
+  getContentSlugMap,
+  type SiteIdentity,
+} from './options'
 export { CONTENT_PATHS } from './paths'
 export { REDIRECTS_SLUG } from './redirects/rules'
-export { fillLegalFeatures, formRetention } from './legal/features'
+export {
+  completeLegalFeatureOptions,
+  getFormRetentionDays,
+} from './legal/features'
 export { legalNudges } from './legal/nudges'

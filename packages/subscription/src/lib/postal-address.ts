@@ -1,17 +1,17 @@
 import type { BasePayload, PayloadRequest } from 'payload'
 
-import { subscriptionOptions } from '../options'
+import { getSubscriptionOptions } from '../options'
 
 /**
  * Returns the lines an issue's footer prints for its sender: the name, then
  * the address. Empty where the `postalAddress` option is not set, gives no
  * address, or throws; a failed read is logged and never stops a send.
  */
-export const postalAddressLines = async (
+export const getPostalAddressLines = async (
   payload: BasePayload,
   req?: PayloadRequest,
 ): Promise<string[]> => {
-  const read = subscriptionOptions(payload).postalAddress
+  const read = getSubscriptionOptions(payload).postalAddress
   if (!read) return []
   try {
     const found = await read(payload, req)

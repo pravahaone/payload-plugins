@@ -17,18 +17,18 @@ import { stripeAdapter } from '@pravahaone/payload-payment/stripe'
 
 import {
   captureOnFulfillment,
-  mailOnCollected,
-  mailOnReady,
-  mailOnShipped,
+  sendCollectedEmailOnChange,
+  sendReadyEmailOnChange,
+  sendShippedEmailOnChange,
 } from '../src/hooks/fulfillment'
 import {
   settleStatusChange,
-  tellStatusCancellation,
+  sendManualCancellationNotice,
 } from '../src/hooks/status-change'
 import { deleteAbandonedCheckoutsTask } from '../src/jobs/abandoned-checkouts'
 import {
   captureHoldTask,
-  lapseOrderTask,
+  cancelLapsedOrderTask,
   remindStaffTask,
 } from '../src/jobs/hold'
 import { storePlugin } from '../src/plugin'
@@ -40,7 +40,7 @@ vi.setConfig({ testTimeout: 60_000 })
 const allowed = () => true
 
 /** The payment plugin, and the location plugin where `places`. */
-const pluginsOf = (places: boolean): Plugin[] => [
+const getPlugins = (places: boolean): Plugin[] => [
   paymentPlugin({
     access: {
       managePaymentInstructions: allowed,
@@ -57,7 +57,7 @@ const pluginsOf = (places: boolean): Plugin[] => [
             manageActivities: allowed,
             manageLegalEntities: allowed,
             manageLocations: allowed,
-            updateTimeZones: allowed,
+            updateTimezones: allowed,
           },
         }),
       ]
@@ -65,7 +65,7 @@ const pluginsOf = (places: boolean): Plugin[] => [
 ]
 
 /** The store plugin, paid at pickup where there are locations. */
-const storeOf = (places: boolean, disabled?: boolean) =>
+const getStore = (places: boolean, disabled?: boolean) =>
   storePlugin({
     access: {
       manageInventory: allowed,
@@ -79,16 +79,16 @@ const storeOf = (places: boolean, disabled?: boolean) =>
   })
 
 /** The app's own collections, new each time, since sanitizing changes them. */
-const collectionsOf = (): NonNullable<Config['collections']> => [
+const getCollections = (): NonNullable<Config['collections']> => [
   { slug: 'users', auth: true, fields: [{ name: 'name', type: 'text' }] },
   { slug: 'media', fields: [{ name: 'alt', type: 'text' }], upload: true },
 ]
 
 /** An app's config after the plugins before the store, new each call. */
 const app = async (places: boolean): Promise<Config> => {
-  const plugins = pluginsOf(places)
+  const plugins = getPlugins(places)
   let config = {
-    collections: collectionsOf(),
+    collections: getCollections(),
     plugins,
     secret: 'disabled',
   } as Config
@@ -97,7 +97,7 @@ const app = async (places: boolean): Promise<Config> => {
 }
 
 /** A copy two levels deep, since a registry may grow in place. */
-const copyOf = (custom: Config['custom']) =>
+const getCopy = (custom: Config['custom']) =>
   Object.fromEntries(
     Object.entries(custom ?? {}).map(([key, value]) => [
       key,
@@ -118,7 +118,7 @@ const copyOf = (custom: Config['custom']) =>
 const build = async (places: boolean, disabled?: boolean) => {
   const base = await app(places)
   const before = {
-    custom: copyOf(base.custom),
+    custom: getCopy(base.custom),
     endpoints: [...(base.endpoints ?? [])],
     hooks: Object.fromEntries(
       (base.collections ?? []).map(({ hooks, slug }) => [
@@ -128,7 +128,7 @@ const build = async (places: boolean, disabled?: boolean) => {
     ),
     onInit: base.onInit,
   }
-  const plugin = storeOf(places, disabled)
+  const plugin = getStore(places, disabled)
   base.plugins = [...(base.plugins ?? []), plugin]
   const config = await plugin(base)
   return { before, config }
@@ -141,16 +141,16 @@ const build = async (places: boolean, disabled?: boolean) => {
  */
 const sanitized = async (places: boolean, disabled?: boolean) =>
   (await buildConfig({
-    collections: collectionsOf(),
+    collections: getCollections(),
     db: postgresAdapter({
       pool: { connectionString: 'postgresql://localhost:5432/unused' },
     }),
-    plugins: [...pluginsOf(places), storeOf(places, disabled)],
+    plugins: [...getPlugins(places), getStore(places, disabled)],
     secret: 'unused',
   })) as unknown as Config
 
 /** Each field's name at every depth, in order, with a select's values. */
-const namesOf = (fields: readonly Field[]): unknown[] =>
+const getNames = (fields: readonly Field[]): unknown[] =>
   fields.flatMap((field) => [
     ...(fieldAffectsData(field)
       ? [
@@ -164,41 +164,41 @@ const namesOf = (fields: readonly Field[]): unknown[] =>
             : field.name,
         ]
       : []),
-    ...(fieldHasSubFields(field) ? [namesOf(field.fields)] : []),
+    ...(fieldHasSubFields(field) ? [getNames(field.fields)] : []),
     ...(field.type === 'tabs'
       ? field.tabs.map((tab) => [
           tabHasName(tab) ? tab.name : null,
-          namesOf(tab.fields),
+          getNames(tab.fields),
         ])
       : []),
     ...(field.type === 'blocks'
       ? (field.blocks ?? []).map((block) =>
           typeof block === 'string'
             ? block
-            : [block.slug, namesOf(block.fields)],
+            : [block.slug, getNames(block.fields)],
         )
       : []),
   ])
 
 /** The database's shape: each collection's and global's slug and fields. */
-const schemaOf = (config: Config) => ({
+const getSchema = (config: Config) => ({
   collections: (config.collections ?? []).map(({ fields, slug }) => [
     slug,
-    namesOf(fields),
+    getNames(fields),
   ]),
   globals: (config.globals ?? []).map(({ fields, slug }) => [
     slug,
-    namesOf(fields),
+    getNames(fields),
   ]),
 })
 
 /** Every `ui` field at any depth: the admin components a collection shows. */
-const uiFieldsOf = (fields: readonly Field[]): Field[] =>
+const getUiFields = (fields: readonly Field[]): Field[] =>
   fields.flatMap((field) => [
     ...(field.type === 'ui' ? [field] : []),
-    ...(fieldHasSubFields(field) ? uiFieldsOf(field.fields) : []),
+    ...(fieldHasSubFields(field) ? getUiFields(field.fields) : []),
     ...(field.type === 'tabs'
-      ? field.tabs.flatMap((tab) => uiFieldsOf(tab.fields))
+      ? field.tabs.flatMap((tab) => getUiFields(tab.fields))
       : []),
   ])
 
@@ -215,7 +215,7 @@ const ECOMMERCE = [
 
 const STORE_KEY = 'pravaha.store'
 
-const collectionOf = (config: Config, slug: string) =>
+const findCollection = (config: Config, slug: string) =>
   config.collections?.find((collection) => collection.slug === slug) as
     | CollectionConfig
     | undefined
@@ -227,9 +227,9 @@ describe.each([
   it('keeps the same collections, globals and fields', async () => {
     const on = await build(places)
     const off = await build(places, true)
-    expect(schemaOf(off.config)).toEqual(schemaOf(on.config))
+    expect(getSchema(off.config)).toEqual(getSchema(on.config))
     // The payment methods name the values of a transaction's method.
-    const transactions = schemaOf(on.config).collections.find(
+    const transactions = getSchema(on.config).collections.find(
       ([slug]) => slug === 'transactions',
     )
     expect(JSON.stringify(transactions)).toContain(
@@ -242,8 +242,8 @@ describe.each([
   })
 
   it("keeps Payload's own collections and globals, the jobs' task values too", async () => {
-    const on = schemaOf(await sanitized(places))
-    const off = schemaOf(await sanitized(places, true))
+    const on = getSchema(await sanitized(places))
+    const off = getSchema(await sanitized(places, true))
     expect(off).toEqual(on)
     const jobs = JSON.stringify(
       on.collections.find(([slug]) => slug === 'payload-jobs'),
@@ -263,15 +263,15 @@ describe.each([
     expect(config.onInit).toBe(before.onInit)
     expect(config.endpoints ?? []).toEqual(before.endpoints)
     for (const slug of ECOMMERCE) {
-      const collection = collectionOf(config, slug)
+      const collection = findCollection(config, slug)
       expect([slug, collection?.endpoints ?? []]).toEqual([slug, []])
-      for (const field of uiFieldsOf(collection?.fields ?? [])) {
+      for (const field of getUiFields(collection?.fields ?? [])) {
         expect([slug, field.admin?.disabled]).toEqual([slug, true])
       }
     }
     // The site's accounts and locations keep their own hooks alone.
     for (const [slug, hooks] of Object.entries(before.hooks)) {
-      expect(collectionOf(config, slug)?.hooks, slug).toEqual(hooks)
+      expect(findCollection(config, slug)?.hooks, slug).toEqual(hooks)
     }
     // The payment plugin's registries: the Stripe events, refunds and the
     // inbox's targets. Only the options stay, which access reads.
@@ -282,16 +282,16 @@ describe.each([
 
   it('sends no mail and calls no processor from an order when true', async () => {
     const { config } = await build(places, true)
-    const hooks = Object.values(collectionOf(config, 'orders')?.hooks ?? {})
+    const hooks = Object.values(findCollection(config, 'orders')?.hooks ?? {})
       .flat()
       .filter(Boolean)
     for (const outward of [
       captureOnFulfillment,
       settleStatusChange,
-      tellStatusCancellation,
-      mailOnShipped,
-      mailOnReady,
-      mailOnCollected,
+      sendManualCancellationNotice,
+      sendShippedEmailOnChange,
+      sendReadyEmailOnChange,
+      sendCollectedEmailOnChange,
     ]) {
       expect(hooks).not.toContain(outward)
     }
@@ -302,16 +302,16 @@ describe.each([
       const { before, config } = await build(places, disabled)
       expect(config.onInit).not.toBe(before.onInit)
       expect(config.endpoints?.length).toBeGreaterThan(before.endpoints.length)
-      expect(collectionOf(config, 'carts')?.endpoints).not.toEqual([])
-      expect(collectionOf(config, 'orders')?.endpoints).not.toEqual([])
-      const ui = uiFieldsOf(collectionOf(config, 'orders')?.fields ?? [])
+      expect(findCollection(config, 'carts')?.endpoints).not.toEqual([])
+      expect(findCollection(config, 'orders')?.endpoints).not.toEqual([])
+      const ui = getUiFields(findCollection(config, 'orders')?.fields ?? [])
       expect(ui.length).toBeGreaterThan(0)
       expect(ui.every((field) => !field.admin?.disabled)).toBe(true)
-      const hooks = Object.values(collectionOf(config, 'orders')?.hooks ?? {})
+      const hooks = Object.values(findCollection(config, 'orders')?.hooks ?? {})
         .flat()
         .filter(Boolean)
       expect(hooks).toContain(captureOnFulfillment)
-      expect(hooks).toContain(mailOnShipped)
+      expect(hooks).toContain(sendShippedEmailOnChange)
       const { [STORE_KEY]: options, ...custom } = config.custom ?? {}
       expect(options).toMatchObject({ disabled: false })
       expect(custom).not.toEqual(before.custom)
@@ -351,7 +351,7 @@ describe("the store's tasks while the plugin is disabled", () => {
     expect(await run(remindStaffTask, { ...order, day: 3 })).toEqual({
       output: { result: 'disabled' },
     })
-    expect(await run(lapseOrderTask, order)).toEqual({
+    expect(await run(cancelLapsedOrderTask, order)).toEqual({
       output: { result: 'disabled' },
     })
     expect(touched).toEqual([])

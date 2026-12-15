@@ -278,7 +278,7 @@ describe('the catalog as spreadsheets', () => {
       ].join('\n'),
     )
     expect(variants.summary).toMatchObject({ imported: 2, issues: 0 })
-    const productOf = async (sku: string) =>
+    const getProduct = async (sku: string) =>
       (
         await payload.find({
           collection: 'variants',
@@ -287,11 +287,11 @@ describe('the catalog as spreadsheets', () => {
           where: { sku: { equals: sku } },
         })
       ).docs[0]?.product
-    expect(String(await productOf(`KEPT-1-${stamp}`))).toBe(String(named.id))
-    expect(String(await productOf(`KEPT-1-${stamp}`))).not.toBe(
+    expect(String(await getProduct(`KEPT-1-${stamp}`))).toBe(String(named.id))
+    expect(String(await getProduct(`KEPT-1-${stamp}`))).not.toBe(
       String(lookalike.id),
     )
-    expect(String(await productOf(`PIN-1-${stamp}`))).toBe(String(bySku.id))
+    expect(String(await getProduct(`PIN-1-${stamp}`))).toBe(String(bySku.id))
   })
 
   it('exports the orders for the books: a row an order, its amounts in dollars', async () => {

@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
-import { addressBookLinks } from '../../src/server/links'
-import { readEntries } from '../../src/server/read'
+import { getEntries } from '../../src/server/read'
+import { resolvePublicationLinks } from '../../src/server/resolve-publication-links'
 import { body, paragraph } from '../fixtures'
 
 /**
@@ -301,7 +301,7 @@ describe('siblings that share an order key', () => {
         returning: false,
       })
     }
-    const tree = await readEntries(
+    const tree = await getEntries(
       { locale: 'en', payload, user: null },
       book.id,
     )
@@ -338,7 +338,7 @@ describe('a link to an entry in a rich text', () => {
         version: 1,
       },
     }
-    const addressed = (await addressBookLinks(
+    const addressed = (await resolvePublicationLinks(
       { locale: 'en', payload, user: null },
       linked,
     )) as typeof linked
@@ -395,7 +395,7 @@ describe('a link to an entry in a rich text', () => {
         ],
       },
     ]
-    const addressed = (await addressBookLinks(
+    const addressed = (await resolvePublicationLinks(
       { locale: 'en', payload, user: null },
       layout,
     )) as typeof layout
@@ -418,12 +418,12 @@ describe('a link to an entry in a rich text', () => {
 
 describe('a redirect to an entry', () => {
   it('goes to the entry’s address within its publication', async () => {
-    const { addressOfReference } =
+    const { resolveReferencePath } =
       await import('@pravahaone/payload-content/server')
     const book = await publication()
     const target = await entry(book.id, { slug: 'moved-here', title: 'Moved' })
     expect(
-      await addressOfReference(
+      await resolveReferencePath(
         payload,
         { relationTo: 'publication-entries', value: target.id },
         'en',

@@ -6,8 +6,8 @@
  * @packageDocumentation
  */
 export {
-  dayInZone,
-  instantInZone,
-  onZoneClock,
-  sameClockIn,
+  getDayInZone,
+  getInstantInZone,
+  toZonedTime,
+  changeZoneKeepingClock,
 } from './zone-clock'

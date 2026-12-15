@@ -1,24 +1,24 @@
 import type { Block } from 'payload'
 
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 
-import { slugOf, type ContentSlugs } from '../../slugs'
+import { getSlug, type ContentSlugMap } from '../../slugs'
 
 /** Builds the media block: one upload, from the app's upload collection. */
-export const mediaBlock = (slugs: ContentSlugs): Block => ({
+export const mediaBlock = (slugs: ContentSlugMap): Block => ({
   slug: 'mediaBlock',
   interfaceName: 'MediaBlock',
   fields: [
     {
       name: 'media',
       type: 'upload',
-      relationTo: slugOf(slugs, 'media'),
+      relationTo: getSlug(slugs, 'media'),
       required: true,
     },
   ],
   // Written in Markdown as `<mediaBlock media="…"/>`, the upload's id.
   jsx: {
-    export: ({ fields }) => ({ props: { media: idOf(fields.media) } }),
+    export: ({ fields }) => ({ props: { media: getId(fields.media) } }),
     import: ({ props }) => ({ media: props.media }),
   },
 })

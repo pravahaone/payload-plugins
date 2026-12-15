@@ -1,6 +1,6 @@
 import type { DefaultServerCellComponentProps } from 'payload'
 
-import { formattingLocale, siteCountryOf } from '@pravahaone/shared'
+import { getFormattingLocale, getSiteCountry } from '@pravahaone/shared'
 
 import { formatAmount } from '../lib/format-amount'
 
@@ -26,7 +26,7 @@ export function AmountCell({
       {formatAmount(
         cellData,
         currency,
-        formattingLocale(i18n.language, siteCountryOf(payload)),
+        getFormattingLocale(i18n.language, getSiteCountry(payload)),
       )}
     </span>
   )

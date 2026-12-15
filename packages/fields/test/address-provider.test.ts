@@ -17,7 +17,7 @@ const ownSearch = {
 /** A site's own check, as a bare import-map path. */
 const ownCheck = './address-lookup#OwnAddressCheck'
 
-const componentOf = (field: UIField | undefined) =>
+const getAdminComponent = (field: UIField | undefined) =>
   field?.admin?.components?.Field
 
 describe("Google's address lookup", () => {
@@ -77,11 +77,11 @@ describe("Google's address lookup", () => {
 
   it('turns USPS off unless asked, with no key at all', () => {
     const lookup = address.googleAddressValidation({})
-    expect(componentOf(lookup.search)).toEqual({
+    expect(getAdminComponent(lookup.search)).toEqual({
       clientProps: { apiKey: undefined },
       path: `${CLIENT}#AddressSearchField`,
     })
-    expect(componentOf(lookup.check)).toEqual({
+    expect(getAdminComponent(lookup.check)).toEqual({
       clientProps: { apiKey: undefined, uspsCass: false },
       path: `${CLIENT}#AddressValidationField`,
     })
@@ -96,9 +96,9 @@ describe("a site's own address search and check", () => {
       search: ownSearch,
     })
     expect(lookup.search.name).toBe('addressSearch')
-    expect(componentOf(lookup.search)).toEqual(ownSearch)
+    expect(getAdminComponent(lookup.search)).toEqual(ownSearch)
     expect(lookup.check.name).toBe('addressValidationCheck')
-    expect(componentOf(lookup.check)).toBe(ownCheck)
+    expect(getAdminComponent(lookup.check)).toBe(ownCheck)
     expect(
       lookup.columns.map((column) => fieldAffectsData(column) && column.name),
     ).toEqual(['addressValidationStatus', 'addressValidationCheckedAt'])
@@ -118,8 +118,8 @@ describe("a site's own address search and check", () => {
 
   it('place nothing in a slot left empty', () => {
     const lookup = address.addressValidation({})
-    expect(componentOf(lookup.search)).toBeUndefined()
-    expect(componentOf(lookup.check)).toBeUndefined()
+    expect(getAdminComponent(lookup.search)).toBeUndefined()
+    expect(getAdminComponent(lookup.check)).toBeUndefined()
   })
 
   it("can stand in one slot while Google's keeps the other", () => {
@@ -129,7 +129,7 @@ describe("a site's own address search and check", () => {
       check: google.check,
       search: ownSearch,
     })
-    expect(componentOf(lookup.search)).toEqual(ownSearch)
+    expect(getAdminComponent(lookup.search)).toEqual(ownSearch)
     expect(lookup.check).toEqual(
       address.googleAddressValidation({ apiKey: 'key' }).check,
     )
@@ -138,9 +138,9 @@ describe("a site's own address search and check", () => {
 
 describe('recording a verdict from any check', () => {
   it('writes the status and the time beside the address', () => {
-    expect(Object.keys(client)).toContain('recordAddressVerdict')
+    expect(Object.keys(client)).toContain('setAddressVerdict')
     const writes: { path: string; type: string; value: unknown }[] = []
-    const checkedAt = client.recordAddressVerdict({
+    const checkedAt = client.setAddressVerdict({
       dispatchFields: (action) => writes.push(action),
       path: 'addresses.2.addressValidationCheck',
       status: 'needs-review',

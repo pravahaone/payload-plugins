@@ -47,7 +47,7 @@ export const enTranslations = {
       'Unique across every profile - see emailGroup.ts for why this is admin-only even though the whole array already is.',
     emailOnePrimary: 'Only one email address can be primary.',
     emailIsPrimaryDescription:
-      "Mirrors this profile's sign-in email. Exactly one true row - mirrorPrimaryEmail keeps this and users.email in step in the same write.",
+      "Mirrors this profile's sign-in email. Exactly one true row - syncPrimaryEmail keeps this and users.email in step in the same write.",
     emailLinkedAccountIdDescription:
       "The Better Auth `account` row (its own id, not the provider's accountId) that last verified this address - which email belongs to which connected account when several share one provider. Cleared alongside `provider` on disconnect.",
     emailProviderApple: 'Apple',

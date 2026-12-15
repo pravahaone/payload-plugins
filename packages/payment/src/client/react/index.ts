@@ -5,7 +5,7 @@
  * @packageDocumentation
  */
 export {
-  openPaymentReportsKey,
+  getOpenPaymentReportsKey,
   useOpenPaymentReports,
   usePaymentInstructions,
   usePaymentReport,

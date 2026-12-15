@@ -5,42 +5,38 @@ import ical, {
 } from 'ical-generator'
 import { tzlib_get_ical_block } from 'timezones-ical-library'
 
-import { onZoneClock } from '@pravahaone/shared/zones'
-
-/*
- * iCalendar through `ical-generator`, which folds lines by the octets
- * RFC 5545 counts and escapes text: one event for the confirmation a guest
- * receives (`icsEvent`), a calendar of many for a subscription (`icsCalendar`).
- * A time at a place is written on that place's clock, `TZID` naming its
- * zone, so a calendar keeps a session at 7 pm in
- * Lisbon when its clocks change; with no zone, in UTC. Each zone named
- * carries its VTIMEZONE, the rules RFC 5545 asks for beside a `TZID`:
- * Outlook reads no IANA name without them.
- */
+import { toZonedTime } from '@pravahaone/shared/zones'
 
 /** One entry of a calendar: a session of an event. */
 export type CalendarEntry = {
-  /** Said as `STATUS:CANCELLED`, so a subscribed calendar drops it rather than keeping it. */
+  /**
+   * Written as `STATUS:CANCELLED`, so a subscribed calendar drops it rather
+   * than keeping it.
+   */
   cancelled?: boolean
   description?: string
   end: string
   location?: string
-  /** When the entry last changed, for `LAST-MODIFIED`; the calendar's own time where unsaid. */
+  /**
+   * When the entry last changed, for `LAST-MODIFIED`; the calendar's own time
+   * where not given.
+   */
   modified?: string
   start: string
   summary: string
-  /** The zone of the place it happens at, an IANA name. */
-  timeZone?: null | string
+  /** The IANA time zone of the location it happens at. */
+  timezone?: null | string
   uid: string
-  /** Absolute, the event's page. */
+  /** The event page's absolute URL. */
   url?: string
 }
 
 /**
- * Writes each zone's VTIMEZONE (`timezones-ical-library`, current rules)
- * under the name the events give it: the library answers an old alias
- * (`Asia/Calcutta`) with its current name, and a `TZID` must match. No
- * zone of the calendar's own, so an entry without one stays in UTC.
+ * The time zone generator that writes each zone's VTIMEZONE
+ * (`timezones-ical-library`, current rules) under the name the events give it:
+ * the library answers an old alias (`Asia/Calcutta`) with its current name, and
+ * a `TZID` must match. The calendar has no zone of its own, so an entry without
+ * one stays in UTC.
  */
 const ZONES: ICalTimezone = {
   generator: (zone) => {
@@ -52,15 +48,22 @@ const ZONES: ICalTimezone = {
   name: null,
 }
 
-/** An instant as the calendar writes it: on its zone's clock, or in UTC. */
-const at = (instant: string, timeZone?: null | string): Date =>
-  timeZone ? onZoneClock(instant, timeZone) : new Date(instant)
+/**
+ * Returns an instant as the calendar writes it: in its time zone, or in UTC.
+ */
+const at = (instant: string, timezone?: null | string): Date =>
+  timezone ? toZonedTime(instant, timezone) : new Date(instant)
 
 /**
- * A calendar of entries, for a subscription or one event's "Add to
- * calendar". `name` is what the subscriber's calendar shows for it.
+ * Builds an iCalendar file of entries, for a subscription or one event's "Add
+ * to calendar"; `name` is what the subscriber's calendar shows. Built with
+ * `ical-generator`, which folds lines and escapes text as RFC 5545 requires.
+ *
+ * A time is written in its location's zone with `TZID`, so a calendar keeps a
+ * session at 7 pm in Lisbon when the clocks change; with no zone, in UTC. Each
+ * zone named carries its VTIMEZONE, without which Outlook reads no IANA name.
  */
-export const icsCalendar = ({
+export const buildIcsCalendar = ({
   entries,
   name,
   now = new Date().toISOString(),
@@ -78,17 +81,17 @@ export const icsCalendar = ({
   for (const entry of entries) {
     calendar.createEvent({
       description: entry.description,
-      end: at(entry.end, entry.timeZone),
+      end: at(entry.end, entry.timezone),
       id: entry.uid,
       lastModified: entry.modified ? new Date(entry.modified) : null,
       location: entry.location,
       stamp: new Date(now),
-      start: at(entry.start, entry.timeZone),
+      start: at(entry.start, entry.timezone),
       status: entry.cancelled
         ? ICalEventStatus.CANCELLED
         : ICalEventStatus.CONFIRMED,
       summary: entry.summary,
-      timezone: entry.timeZone || null,
+      timezone: entry.timezone || null,
       url: entry.url,
     })
   }
@@ -99,13 +102,13 @@ export const icsCalendar = ({
  * Builds one calendar event as an iCalendar file, for the confirmation a guest
  * receives. Times are written as in {@link buildIcsCalendar}.
  */
-export const icsEvent = ({
+export const buildIcsEvent = ({
   description,
   end,
   location,
   start,
   summary,
-  timeZone,
+  timezone,
   uid,
 }: {
   description?: string
@@ -114,7 +117,7 @@ export const icsEvent = ({
   start: string
   summary: string
   /** The IANA time zone of the location it happens at. */
-  timeZone?: null | string
+  timezone?: null | string
   uid: string
 }): string => {
   const calendar = ical({
@@ -122,12 +125,12 @@ export const icsEvent = ({
   })
   calendar.createEvent({
     description,
-    end: at(end, timeZone),
+    end: at(end, timezone),
     id: uid,
     location,
-    start: at(start, timeZone),
+    start: at(start, timezone),
     summary,
-    timezone: timeZone || null,
+    timezone: timezone || null,
   })
   return calendar.toString()
 }

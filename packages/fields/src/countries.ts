@@ -270,7 +270,7 @@ export type CountryCode = (typeof COUNTRY_CODES)[number]
  * a code outside its data), rather than throwing, since a label lookup must
  * never break the page.
  */
-export const countryLabel = (code: string, locale = 'en'): string => {
+export const getCountryLabel = (code: string, locale = 'en'): string => {
   try {
     return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code
   } catch {
@@ -282,10 +282,10 @@ export const countryLabel = (code: string, locale = 'en'): string => {
  * Returns `{ label, value }` pairs sorted by label in the given locale, for
  * an app's country picker, computed per render in the visitor's locale.
  */
-export const countryOptions = (
+export const getCountryOptions = (
   locale = 'en',
 ): { label: string; value: CountryCode }[] =>
   COUNTRY_CODES.map((code) => ({
-    label: countryLabel(code, locale),
+    label: getCountryLabel(code, locale),
     value: code,
   })).sort((a, b) => a.label.localeCompare(b.label, locale))

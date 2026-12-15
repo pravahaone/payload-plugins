@@ -1,6 +1,6 @@
 import type { NumberField } from 'payload'
 
-import { wholeAmount } from '@pravahaone/payload-payment'
+import { validateWholeAmount } from '@pravahaone/payload-payment'
 
 import { tr } from '../translations/labels'
 
@@ -13,7 +13,7 @@ export const compareAtPriceField = (): NumberField => ({
   name: 'compareAtPrice',
   type: 'number',
   min: 0,
-  validate: wholeAmount,
+  validate: validateWholeAmount,
   label: tr('store:compareAtPrice.label'),
   admin: {
     description: tr('store:compareAtPrice.description'),

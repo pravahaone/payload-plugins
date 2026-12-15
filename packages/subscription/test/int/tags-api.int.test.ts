@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getPayload, handleEndpoints, type Payload } from 'payload'
 
 import config from '../../dev/content.config'
-import { subscribableTags } from '../../src/api/subscriptions'
+import { fetchSubscribableTags } from '../../src/api/subscriptions'
 
 /**
  * The browser's read of the tags people may subscribe to, answered by
@@ -31,7 +31,7 @@ afterAll(async () => {
 
 const stamp = Date.now()
 
-describe('subscribableTags() in the browser', () => {
+describe('fetchSubscribableTags() in the browser', () => {
   it('lists every subscribable tag, past 100', async () => {
     const made: string[] = []
     for (let index = 0; index < 101; index += 1) {
@@ -49,7 +49,9 @@ describe('subscribableTags() in the browser', () => {
     }
 
     const listed = new Set(
-      (await subscribableTags({ locale: 'en' })).map((tag) => String(tag.id)),
+      (await fetchSubscribableTags({ locale: 'en' })).map((tag) =>
+        String(tag.id),
+      ),
     )
 
     expect(made.filter((id) => !listed.has(id))).toEqual([])

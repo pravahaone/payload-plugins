@@ -1,7 +1,7 @@
 export { locationPlugin } from './plugin'
 export {
-  locationOptions,
-  locationPagesMode,
+  getLocationOptions,
+  getLocationPagesMode,
   type Permission,
   type LocationAccess,
   type LocationOptions,
@@ -9,22 +9,22 @@ export {
 } from './options'
 export { locationField } from './fields/location-field'
 export {
-  acknowledgmentOf,
-  legalEntitiesByLocation,
-  legalEntityOf,
-  mainLocationOf,
-  organizationIdentity,
-  revenueLocationSlug,
-  signatureImage,
-  taxStatementOf,
+  getAcknowledgment,
+  getLegalEntitiesByLocation,
+  getLegalEntity,
+  getMainLocation,
+  getOrganizationIdentity,
+  getRevenueLocationSlug,
+  getSignatureImage,
+  getTaxStatement,
 } from './entities'
 export { LOCATION_PERMISSIONS } from './roles'
 export {
   LOCATION_PATHS,
   LOCATION_SEGMENT,
   LOCATION_TREE_PATHS,
-  locationPath,
-  locationSitePath,
+  buildLocationPath,
+  buildLocationSitePath,
   VCARD_SEGMENT,
 } from './lib/routes'
 export type * from './types'

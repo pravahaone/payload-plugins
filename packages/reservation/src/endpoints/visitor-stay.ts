@@ -1,19 +1,18 @@
 import { APIError, isolateObjectProperty } from 'payload'
 import type { Endpoint, PayloadRequest } from 'payload'
 
-import { refuse } from '@pravahaone/shared/payload'
+import { createRefusalError } from '@pravahaone/shared/payload'
 
-import { BY_BOOKING_LINK } from '../hooks/enforce-cancellation-window'
+import { BY_BOOKING_LINK } from '../hooks/assert-within-self-service-window'
 import { verifyStayLinkKey } from '../server/stay-link'
 import { RESERVATIONS_SLUG } from '../slugs'
 import type { Reservation } from '../types'
 
 /**
- * The stay in the route, opened by the key its visitor's mail carried
- * (`?key=`), which still opens it once an account
- * has claimed it: the key proves the mail was received. Only a visitor's
- * own stay is ever mailed one; anything else is not found, which tells
- * nothing.
+ * Returns the stay in the route, opened with the key its visitor's email
+ * carried (`?key=`). The key proves the email was received, so it works also
+ * after an account claimed the stay. Only a visitor's own stay is emailed one;
+ * anything else answers 404, which reveals nothing.
  */
 const resolveVisitorStay = async (
   req: PayloadRequest,
@@ -30,7 +29,7 @@ const resolveVisitorStay = async (
     req,
   })) as null | Reservation
   if (!stay || !verifyStayLinkKey(req.payload, stay.id, req.query?.key)) {
-    throw refuse(
+    throw createRefusalError(
       404,
       'reservation.refusals.bookingNotFound',
       'Booking not found.',
@@ -40,11 +39,12 @@ const resolveVisitorStay = async (
 }
 
 /**
- * A visitor's stay as its page shows it: the nights, the house by name in
- * the request's language with its zone, how many stay, the status and the
- * money; the guest's own details, the room and the staff's notes stay out.
+ * Returns a visitor's stay as its page shows it: the nights, the house by name
+ * in the request's language with its time zone, the number of guests, the
+ * status and the payment. The guest's details, the room and staff notes are
+ * left out.
  */
-const readVisitorView = async (req: PayloadRequest, id: number | string) => {
+const getVisitorStay = async (req: PayloadRequest, id: number | string) => {
   const stay = (await req.payload.findByID({
     collection: RESERVATIONS_SLUG,
     depth: 1,
@@ -57,7 +57,7 @@ const readVisitorView = async (req: PayloadRequest, id: number | string) => {
       ? (stay.location as {
           id: number | string
           name?: string
-          timeZone?: null | string
+          timezone?: null | string
         })
       : null
   const payment = stay.payment
@@ -69,7 +69,7 @@ const readVisitorView = async (req: PayloadRequest, id: number | string) => {
       ? {
           id: house.id,
           name: house.name ?? '',
-          timeZone: house.timeZone ?? null,
+          timezone: house.timezone ?? null,
         }
       : null,
     payment: payment
@@ -96,16 +96,16 @@ export const viewVisitorStayEndpoint: Endpoint = {
   path: '/:id/view',
   handler: async (req) => {
     const { id } = await resolveVisitorStay(req)
-    // answer: a projection of the stay that names no account and none of the guest's details
-    return Response.json(await readVisitorView(req, id))
+    // answer: the stay without an account or the guest's details
+    return Response.json(await getVisitorStay(req, id))
   },
 }
 
 /**
- * `POST /api/reservations/:id/cancel?key=`: a visitor cancels their stay
- * from its link, held to the window a member is (`BY_BOOKING_LINK`); the
- * guest and the coordinators are told as for any cancelled stay. Answers
- * the stay as its page shows it.
+ * The `POST /api/reservations/:id/cancel?key=` endpoint, where a visitor
+ * cancels their stay from its link, held to a member's self-service window
+ * (`BY_BOOKING_LINK`). The guest and the coordinators are told as for any
+ * cancelled stay. Answers the stay as its page shows it.
  */
 export const cancelVisitorStayEndpoint: Endpoint = {
   method: 'post',
@@ -121,7 +121,7 @@ export const cancelVisitorStayEndpoint: Endpoint = {
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
     })
-    // answer: a projection of the stay that names no account and none of the guest's details
-    return Response.json(await readVisitorView(req, id))
+    // answer: the stay without an account or the guest's details
+    return Response.json(await getVisitorStay(req, id))
   },
 }

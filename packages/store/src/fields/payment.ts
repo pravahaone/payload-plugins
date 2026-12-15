@@ -3,12 +3,12 @@ import type { CollectionSlug, Field } from 'payload'
 import {
   paymentEntriesField,
   PAYMENT_REPORTS_SLUG,
-  wholeAmount,
+  validateWholeAmount,
 } from '@pravahaone/payload-payment'
 
-import { ordersFieldLevel } from '../access/predicates'
+import { canManageOrdersField } from '../access/predicates'
 import { tr } from '../translations/labels'
-import { paymentStatusOptions } from './options'
+import { getPaymentStatusOptions } from './options'
 
 /**
  * Field access that lets only the plugin's own code, which skips field
@@ -42,7 +42,7 @@ export const paymentFields = (users: CollectionSlug): Field[] => [
             access: serverOnly,
             type: 'select',
             defaultValue: 'authorized',
-            options: paymentStatusOptions(),
+            options: getPaymentStatusOptions(),
             admin: { width: '40%', readOnly: true },
           },
           {
@@ -73,7 +73,7 @@ export const paymentFields = (users: CollectionSlug): Field[] => [
         name: 'refundedAmount',
         access: serverOnly,
         type: 'number',
-        validate: wholeAmount,
+        validate: validateWholeAmount,
         admin: {
           description: tr('store:payment.refundedAmountDescription'),
           readOnly: true,
@@ -138,8 +138,8 @@ export const paymentFields = (users: CollectionSlug): Field[] => [
       },
       paymentEntriesField({
         description: tr('store:payment.entriesDescription'),
-        internalRead: ordersFieldLevel,
-        update: ordersFieldLevel,
+        internalRead: canManageOrdersField,
+        update: canManageOrdersField,
         users,
       }),
       // The payment the customer says they sent ahead, while it waits for
@@ -148,7 +148,7 @@ export const paymentFields = (users: CollectionSlug): Field[] => [
         name: 'report',
         type: 'relationship',
         relationTo: PAYMENT_REPORTS_SLUG,
-        access: { update: ordersFieldLevel },
+        access: { update: canManageOrdersField },
         admin: {
           description: tr('store:payment.reportDescription'),
           readOnly: true,

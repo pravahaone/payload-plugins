@@ -1,10 +1,10 @@
 import type { Field } from 'payload'
 
-import { manageCredentialsFieldLevel } from '../access'
+import { canManageCredentialsField } from '../access'
 import { MEMBER_RELATIONSHIP_TYPES } from '../lib/relationship-types'
 import { MAX_PENDING_INVITATIONS } from '../lib/row-limits'
 import { tr } from '../translations/labels'
-import { lowerCaseEmail } from './email-group'
+import { normalizeStoredEmail } from './email-group'
 
 const TYPE_LABELS = {
   children: tr('profile:relationshipTypeChildren'),
@@ -30,8 +30,8 @@ export const relationshipInvitationsField = (): Field => ({
     singular: tr('profile:relationshipInvitation'),
   },
   access: {
-    create: manageCredentialsFieldLevel,
-    update: manageCredentialsFieldLevel,
+    create: canManageCredentialsField,
+    update: canManageCredentialsField,
   },
   admin: {
     description: tr('profile:relationshipInvitationsDescription'),
@@ -55,7 +55,7 @@ export const relationshipInvitationsField = (): Field => ({
         {
           name: 'email',
           type: 'email',
-          hooks: { beforeChange: [lowerCaseEmail] },
+          hooks: { beforeChange: [normalizeStoredEmail] },
           admin: { width: '60%' },
         },
       ],
@@ -67,7 +67,7 @@ export const relationshipInvitationsField = (): Field => ({
       type: 'text',
       hidden: true,
       index: true,
-      access: { read: manageCredentialsFieldLevel },
+      access: { read: canManageCredentialsField },
     },
     {
       type: 'row',

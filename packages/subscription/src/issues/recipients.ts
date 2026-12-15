@@ -4,9 +4,9 @@ import { isSubscribedToAnyTag } from '../lib/eligibility'
 import type { ResolvedSubscriptionOptions } from '../options'
 import { SUBSCRIBERS_SLUG, SUPPRESSIONS_SLUG } from '../slugs'
 import {
-  accountsFor,
-  findAccounts,
-  stopsMail,
+  getRowAccounts,
+  getSubscriberAccounts,
+  isMailStopped,
   type Account,
 } from '../subscribers/accounts'
 import type { Subscriber } from '../types'
@@ -26,7 +26,7 @@ export type RecipientCandidate = Pick<
  * `and` array as a union of object types whose absent keys are `undefined`,
  * which `Where`'s index signature does not accept.
  */
-export const candidateSubscribersWhere = (
+export const buildCandidateSubscribersWhere = (
   tagIds: readonly (number | string)[],
   after?: string | null,
 ): Where => {
@@ -61,9 +61,9 @@ export const candidateSubscribersWhere = (
 export const MAIL_READ = 'newsletterMailRead'
 
 /**
- * Who a send leaves out beyond the rules every send keeps: the accounts
- * and addresses an issue names (`except`), and, for a source listed with
- * `readersOnly`, whoever `mayRead` says may not read it.
+ * The people a send leaves out beyond the rules every send keeps: the
+ * accounts and addresses an issue names (`except`), and, for a source listed
+ * with `readersOnly`, whoever `mayRead` says may not read it.
  */
 export type RecipientLimits = {
   except?: { accounts?: string[]; emails?: string[] } | null
@@ -71,11 +71,11 @@ export type RecipientLimits = {
 }
 
 /**
- * Whether a person may read a listed document by its collection's read
- * access: as their account, or as a visitor for `null`. Asked past the
+ * Returns whether a person may read a listed document by its collection's
+ * read access: as their account, or as a visitor for `null`. Asked past the
  * narrowing that hides an email-only document, which its readers get by mail.
  */
-const readsSource = async (
+const canReadSource = async (
   payload: Payload,
   source: { collection: string; id: number | string },
   user: null | Record<string, unknown>,
@@ -91,11 +91,12 @@ const readsSource = async (
   ).totalDocs > 0
 
 /**
- * The `mayRead` of a send from `source`, or none where its collection is
- * not listed with `readersOnly` or a visitor may read the document. An
- * account is read whole, as a signed-in request carries it, and asked once.
+ * Returns the `mayRead` of a send from `source`, or undefined where its
+ * collection is not listed with `readersOnly` or a visitor may read the
+ * document. An account is read whole, as a signed-in request carries it, and
+ * asked once.
  */
-export const readersOf = async ({
+export const createReaderCheck = async ({
   options,
   payload,
   source,
@@ -108,8 +109,8 @@ export const readersOf = async ({
     (entry) => entry.slug === source.collection,
   )
   if (!listed?.readersOnly) return undefined
-  // shortcut: what a visitor may read is taken as readable by every account; ask per account if a site ever narrows reading for members.
-  if (await readsSource(payload, source, null)) return undefined
+  // What a visitor may read is taken as readable by every account.
+  if (await canReadSource(payload, source, null)) return undefined
   const asked = new Map<string, Promise<boolean>>()
   const reads = (id: number | string) => {
     const key = String(id)
@@ -118,15 +119,15 @@ export const readersOf = async ({
         key,
         payload
           .findByID({
-            collection: options.slugs.users,
+            collection: options.slugMap.users,
             depth: 0,
             id,
             overrideAccess: true,
           })
           .then((user) =>
-            readsSource(payload, source, {
+            canReadSource(payload, source, {
               ...user,
-              collection: options.slugs.users,
+              collection: options.slugMap.users,
             }),
           )
           .catch(() => false),
@@ -140,7 +141,10 @@ export const readersOf = async ({
   }
 }
 
-/** Whether a subscriber is one the issue's `except` names, by an account or the address. */
+/**
+ * Returns whether the issue's `except` names a subscriber, by an account or
+ * the address.
+ */
 const excepted = (
   except: RecipientLimits['except'],
   email: string,
@@ -155,13 +159,13 @@ const excepted = (
   )
 
 /**
- * The candidates of a page an issue for `tagIds` mails, each with the
- * accounts that speak for it: subscribed by the row's own decision (and,
- * given `asOf`, before it), not suppressed, and no account memorialized,
- * restricted or closed (`stopsMail`), read in one query for the page;
- * then, given `limits`, none the issue leaves out.
+ * Returns the candidates of a page that an issue for `tagIds` mails, each
+ * with its accounts: subscribed by the row's own check (and, given `asOf`,
+ * before it), not suppressed, with no account memorialized, restricted or
+ * closed (`isMailStopped`), read in one query for the page; then, given
+ * `limits`, none the issue leaves out.
  */
-export const mailableAmong = async <T extends RecipientCandidate>({
+export const getMailableCandidates = async <T extends RecipientCandidate>({
   asOf,
   candidates,
   limits,
@@ -187,17 +191,17 @@ export const mailableAmong = async <T extends RecipientCandidate>({
       subscribed.map((subscriber) => subscriber.email),
       req,
     ),
-    findAccounts(payload, subscribed, req),
+    getSubscriberAccounts(payload, subscribed, req),
   ])
   const mailable = subscribed
     .filter((subscriber) => !suppressed.has(subscriber.email.toLowerCase()))
     .map((subscriber) => ({
-      accounts: accountsFor(accounts, subscriber),
+      accounts: getRowAccounts(accounts, subscriber),
       subscriber,
     }))
     .filter(
       ({ accounts: theirs, subscriber }) =>
-        !theirs.some(stopsMail) &&
+        !theirs.some(isMailStopped) &&
         !excepted(limits?.except, subscriber.email, theirs),
     )
   const mayRead = limits?.mayRead
@@ -240,7 +244,7 @@ export const countRecipientsUntil = async ({
 
     const page = (await payload.find({
       collection: SUBSCRIBERS_SLUG,
-      where: candidateSubscribersWhere(tagIds, after),
+      where: buildCandidateSubscribersWhere(tagIds, after),
       sort: 'id',
       limit: 200,
       pagination: false,
@@ -248,14 +252,14 @@ export const countRecipientsUntil = async ({
       select: { account: true, email: true, subscriptions: true },
       overrideAccess: true,
       req,
-      // The selected fields as the module's type: a site with no generated
+      // The selected fields as the plugin's type: an app with no generated
       // types gets the fallback rather than unknowns.
     })) as { docs: RecipientCandidate[] }
 
     if (page.docs.length === 0) return { after, done: true, total }
 
     total += (
-      await mailableAmong({
+      await getMailableCandidates({
         asOf,
         candidates: page.docs,
         limits,
@@ -269,9 +273,9 @@ export const countRecipientsUntil = async ({
 }
 
 /**
- * The suppressed addresses among `emails`, lowercased. Checked per page
- * rather than joined: suppressions are keyed on the address and live in
- * their own collection so that they survive a subscriber being erased.
+ * Returns the suppressed addresses among `emails`, in lower case. Checked per
+ * page rather than joined, since suppressions live in their own collection,
+ * by address, so that they outlive an erased subscriber.
  */
 const suppressedAmong = async (
   payload: Payload,

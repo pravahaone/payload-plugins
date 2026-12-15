@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { dayInZone } from '@pravahaone/shared/zones'
+import { getDayInZone } from '@pravahaone/shared/zones'
 
-import { eventNights } from '../src/lib'
-import { lodgingFor, lodgingNights } from '../src/server/lodging'
+import { getEventNights } from '../src/lib'
+import { resolveLodging, getLodgingNights } from '../src/server/lodging'
 
 const fixed = { lodging: { nights: 'fixed' } } as never
 
@@ -18,21 +18,21 @@ const evenings = (first: string, second: string, offsetHours: number) =>
     }
   })
 
-describe('lodgingNights', () => {
+describe('getLodgingNights', () => {
   it.each([
     // West of UTC: 19:00 in Chicago is past midnight in UTC.
     ['America/Chicago', -6],
     // East of UTC: noon in Kolkata is the morning in UTC.
     ['Asia/Kolkata', 5.5],
   ])("holds the nights on %s's calendar, noon to noon", (zone, offset) => {
-    const nights = lodgingNights(
+    const nights = getLodgingNights(
       fixed,
       evenings('2026-12-10', '2026-12-11', offset),
       {},
       zone,
     )
-    expect(dayInZone(nights.checkIn, zone)).toBe('2026-12-10')
-    expect(dayInZone(nights.checkOut, zone)).toBe('2026-12-12')
+    expect(getDayInZone(nights.checkIn, zone)).toBe('2026-12-10')
+    expect(getDayInZone(nights.checkOut, zone)).toBe('2026-12-12')
     expect(
       new Intl.DateTimeFormat('en-GB', {
         hour: '2-digit',
@@ -53,24 +53,24 @@ describe('lodgingNights', () => {
   })
 
   it("takes a guest's extended dates as days on the location's calendar", () => {
-    const nights = lodgingNights(
+    const nights = getLodgingNights(
       { lodging: { nights: 'extendable' } } as never,
       evenings('2026-12-10', '2026-12-11', -6),
       { checkIn: '2026-12-09', checkOut: '2026-12-13' },
       'America/Chicago',
     )
-    expect(dayInZone(nights.checkIn, 'America/Chicago')).toBe('2026-12-09')
-    expect(dayInZone(nights.checkOut, 'America/Chicago')).toBe('2026-12-13')
+    expect(getDayInZone(nights.checkIn, 'America/Chicago')).toBe('2026-12-09')
+    expect(getDayInZone(nights.checkOut, 'America/Chicago')).toBe('2026-12-13')
   })
 })
 
-describe('eventNights', () => {
-  it('gives the days lodgingNights books, for the date inputs', () => {
+describe('getEventNights', () => {
+  it('gives the days getLodgingNights books, for the date inputs', () => {
     const sessions = evenings('2026-12-10', '2026-12-11', -6)
-    const nights = lodgingNights(fixed, sessions, {}, 'America/Chicago')
-    expect(eventNights(sessions, 'America/Chicago')).toEqual({
-      checkIn: dayInZone(nights.checkIn, 'America/Chicago'),
-      checkOut: dayInZone(nights.checkOut, 'America/Chicago'),
+    const nights = getLodgingNights(fixed, sessions, {}, 'America/Chicago')
+    expect(getEventNights(sessions, 'America/Chicago')).toEqual({
+      checkIn: getDayInZone(nights.checkIn, 'America/Chicago'),
+      checkOut: getDayInZone(nights.checkOut, 'America/Chicago'),
     })
   })
 
@@ -78,24 +78,24 @@ describe('eventNights', () => {
     // Sessions a week apart, the later listed first, across the change to
     // daylight saving time in Chicago on 14 March 2027.
     const sessions = evenings('2027-03-17', '2027-03-10', -6)
-    expect(eventNights(sessions, 'America/Chicago')).toEqual({
+    expect(getEventNights(sessions, 'America/Chicago')).toEqual({
       checkIn: '2027-03-10',
       checkOut: '2027-03-18',
     })
   })
 
   it('is empty with no session', () => {
-    expect(eventNights([], 'UTC')).toEqual({ checkIn: '', checkOut: '' })
+    expect(getEventNights([], 'UTC')).toEqual({ checkIn: '', checkOut: '' })
   })
 })
 
-describe('lodgingFor', () => {
+describe('resolveLodging', () => {
   const extendable = {
     lodging: { nights: 'extendable', offer: 'optional' },
   } as never
   const sessions = evenings('2030-06-10', '2030-06-11', -6)
   const ask = (checkIn: string, checkOut: string) =>
-    lodgingFor(
+    resolveLodging(
       extendable,
       sessions,
       { checkIn, checkOut, requested: true },
@@ -112,7 +112,7 @@ describe('lodgingFor', () => {
   }
 
   it("takes a guest's own dates within a month", () => {
-    expect(dayInZone(ask('2030-05-20', '2030-06-12').checkIn!, 'UTC')).toBe(
+    expect(getDayInZone(ask('2030-05-20', '2030-06-12').checkIn!, 'UTC')).toBe(
       '2030-05-20',
     )
   })
@@ -134,12 +134,12 @@ describe('lodgingFor', () => {
 
   it("keeps an event's own nights when they run past a month", () => {
     const long = evenings('2030-06-01', '2030-07-20', -6)
-    const nights = lodgingFor(
+    const nights = resolveLodging(
       extendable,
       long,
       { checkIn: '2030-06-01', checkOut: '2030-07-21', requested: true },
       'America/Chicago',
     )
-    expect(dayInZone(nights.checkOut!, 'America/Chicago')).toBe('2030-07-21')
+    expect(getDayInZone(nights.checkOut!, 'America/Chicago')).toBe('2030-07-21')
   })
 })

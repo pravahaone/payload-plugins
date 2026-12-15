@@ -5,4 +5,4 @@
  * @packageDocumentation
  */
 export { COOKIE_DAYS } from './auth/lifetimes'
-export { gendersOf, profileOptions } from './options'
+export { getProfileGenderOptions, getProfileOptions } from './options'

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { refusalMessage, refusalOf } from '../src'
-import { refusalResponse, refuse } from '../src/payload'
+import { formatRefusalMessage, getRefusal } from '../src'
+import { createRefusalResponse, createRefusalError } from '../src/payload'
 
 const messages: Record<string, string> = {
   'demo.refusals.full': 'Only {left} places are left.',
@@ -17,9 +17,14 @@ const t = Object.assign(
 
 describe('a refusal', () => {
   it('travels in an APIError’s data, as Payload returns it', () => {
-    const error = refuse(409, 'demo.refusals.full', 'Only 2 places are left.', {
-      left: 2,
-    })
+    const error = createRefusalError(
+      409,
+      'demo.refusals.full',
+      'Only 2 places are left.',
+      {
+        left: 2,
+      },
+    )
 
     expect(error.status).toBe(409)
     expect(error.message).toBe('Only 2 places are left.')
@@ -27,14 +32,14 @@ describe('a refusal', () => {
     // What Payload's `formatErrors` answers with.
     const body = { errors: [{ data: error.data, message: error.message }] }
 
-    expect(refusalOf(body)).toEqual({
+    expect(getRefusal(body)).toEqual({
       key: 'demo.refusals.full',
       values: { left: 2 },
     })
   })
 
   it('travels beside the sentence in an endpoint’s own JSON', async () => {
-    const response = refusalResponse(429, 'demo.refusals.full', 'Full.', {
+    const response = createRefusalResponse(429, 'demo.refusals.full', 'Full.', {
       extra: { retryAfterMs: 5 },
       field: 'error',
     })
@@ -50,7 +55,7 @@ describe('a refusal', () => {
   it('is worded by its key, with its values', () => {
     const body = { refusal: { key: 'demo.refusals.full', values: { left: 2 } } }
 
-    expect(refusalMessage({ body, fallback: 'Failed.', t })).toBe(
+    expect(formatRefusalMessage({ body, fallback: 'Failed.', t })).toBe(
       'Only 2 places are left.',
     )
   })
@@ -70,7 +75,7 @@ describe('a refusal', () => {
     }
 
     expect(
-      refusalMessage({
+      formatRefusalMessage({
         body,
         fallback: 'Failed.',
         sentences: { 'Invalid phone number': 'demo.refusals.invalidPhone' },
@@ -88,7 +93,9 @@ describe('a refusal', () => {
       null,
       'not json',
     ]) {
-      expect(refusalMessage({ body, fallback: 'Failed.', t })).toBe('Failed.')
+      expect(formatRefusalMessage({ body, fallback: 'Failed.', t })).toBe(
+        'Failed.',
+      )
     }
   })
 })

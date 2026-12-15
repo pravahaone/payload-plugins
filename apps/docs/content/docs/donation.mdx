@@ -138,7 +138,7 @@ Stripe Checkout sends the donor back to your `serverURL`:
 - after paying, to `/<locale>/donation/donate/success?session_id=…`
 - if the donor cancels, to `/<locale>/donation/donate?canceled=1`
 
-On the success page, `checkoutStateOf(payload, sessionId)` from
+On the success page, `getCheckoutState(payload, sessionId)` from
 `@pravahaone/payload-donation/server` returns `paid` for a card and
 `processing` while a bank debit clears. Use it to promise a receipt only
 when one is on its way.
@@ -149,7 +149,7 @@ these pages.
 ## Take a donation online
 
 Your page posts to `POST /api/donations/checkout` and sends the donor to
-the Stripe Checkout URL in the answer. `startCheckout` from
+the Stripe Checkout URL in the answer. `startDonationCheckout` from
 `@pravahaone/payload-donation/api` makes the same request.
 
 | Field       | What it is                                                                                         |
@@ -159,7 +159,7 @@ the Stripe Checkout URL in the answer. `startCheckout` from
 | `location`  | The slug of an active location. Unknown or missing: the main location                              |
 | `coverFee`  | `true` if the donor covers the processing fee                                                      |
 | `locale`    | The locale of the return pages and of a guest's emails. Unknown or missing: your default locale    |
-| `timeZone`  | The donor's IANA time zone. `startCheckout` sends the browser's                                    |
+| `timezone`  | The donor's IANA time zone. `startDonationCheckout` sends the browser's                                    |
 | `currency`  | Optional. Any value other than the plugin's `currency` is refused                                  |
 
 The donate page asks in one currency, the `currency` option: any ISO 4217
@@ -284,14 +284,14 @@ record it as received. Its receipt is then sent at once.
 ## Accept a donation beside another plugin's checkout
 
 Another plugin's checkout, such as a booking's, can carry a donation. Its
-session metadata names `giftAmount`, the donation's part of the charge,
-and `giftFor`, what it came with. `giftForValue` can give the estimated
-value of that. The webhook records only the `giftAmount` as a donation, with
+session metadata names `donationAmount`, the donation's part of the charge,
+and `givenWith`, what it came with. `givenWithValue` can give the estimated
+value of that. The webhook records only the `donationAmount` as a donation, with
 `givenWith` and `givenWithValue`. Its receipt says the price is not part of
 the donation.
 
 A donation taken in person beside another plugin's payment is recorded
-through the payment plugin's gift recorder. Its receipt waits until staff
+through the payment plugin's donation recorder. Its receipt waits until staff
 send it.
 
 ## List the other ways to donate
@@ -362,7 +362,7 @@ drops the global, are in
 `GET /api/donations/ways-to-donate?locale=&for=<location slug>` returns all
 of it to anyone. It adds the payment methods offered for donations, the
 rates of the `processingFee` option when the fee is offered, and the tax
-statement of the location's legal entity. `waysToDonate` from the `api` entry
+statement of the location's legal entity. `fetchWaysToDonate` from the `api` entry
 makes the request.
 
 ## Send receipts and the annual letter
@@ -418,7 +418,7 @@ which `letter.fonts` lists: a name or an address outside Latin-1 needs
 one, since the built-in Helvetica has Latin-1 only.
 
 A donation counts toward the year of its date in the time zone it was
-given in. That is the `timeZone` on the document, read with `giftYearOf`
+donated in. That is the `timezone` on the document, read with `getDonationYear`
 from `./lib`. A donation gets the zone its checkout request sent. Otherwise,
 it gets its location's zone, or your site's. A document stored without a
 zone is read in its location's zone, or your site's, so the receipt, the
@@ -444,7 +444,7 @@ Without the location plugin, every receipt shows `receipt.issuer`:
 | ----------------------- | --------------------------------------------------------------------------------------- |
 | `legalName`             | Required. The organization's legal name                                                 |
 | `taxId`                 | The tax identification number printed on receipts, such as a United States EIN          |
-| `mailingAddress`        | `streetAddress`, `extendedAddress`, `city`, `state`, `postalCode` and `country`         |
+| `mailingAddress`        | `streetAddress`, `extendedAddress`, `locality`, `region`, `postalCode` and `country`    |
 | `taxStatement`          | Your own wording of your tax status. Without it, a 501(c)(3) gets the plugin's          |
 | `acknowledgment`       | What the donor received in return. Without it, a 501(c)(3) gets the plugin's sentence   |
 | `signatoryName`         | Who signs the letter                                                                    |
@@ -482,7 +482,7 @@ does not check these fields: they are what staff enter.
 The plugin registers its donations with the payment plugin's
 [refunds and disputes](/docs/payment/refunds). A
 donation keeps what was charged in `amount` and what was refunded in
-`refundedAmount`. `standingAmountOf` from `./lib` gives the difference. The
+`refundedAmount`. `getNetAmount` from `./lib` gives the difference. The
 receipt, the annual letter and the verify endpoint all show that amount.
 
 - A full refund marks the donation `refunded`. It no longer counts on
@@ -540,13 +540,13 @@ so and link to the donations page.
 | `recurring-donations`         | Each recurring donation's Stripe state, written by the webhook. Same access as `donations`.                            |
 | Endpoints                     | Listed under [Endpoints](#endpoints).                                                                                  |
 | Stripe events                 | On the payment plugin's webhook route, listed under [Subscribe to the Stripe events](#subscribe-to-the-stripe-events). |
-| Payment registrations         | A refund registration, a payments inbox target and a gift recorder.                                                    |
+| Payment registrations         | A refund registration, a payments inbox target and a donation recorder.                                                |
 | Users collection hooks        | Refuse to trash or delete an account with a running recurring donation.                                                |
 | Translations                  | The `donation` namespace, each string can be overridden in `config.i18n.translations`.                                 |
 
 `overrides.donations` and `overrides.recurringDonations` change the
 collections with `({ defaultCollection }) => CollectionConfig`. The slug
-cannot change. `slugs.users` names the auth collection a donation can link
+cannot change. `slugMap.users` names the auth collection a donation can link
 to.
 
 ## Endpoints
@@ -566,21 +566,21 @@ to.
 A refused request is answered as Payload's own endpoints answer one:
 `{ errors: [{ message }] }`, logged, and passed to your `afterError` hooks.
 A refusal a donor or a visitor reads also carries the message key it is
-worded by, at `errors[0].data.refusal`; `refusalMessage` from
+worded by, at `errors[0].data.refusal`; `formatRefusalMessage` from
 `@pravahaone/shared` reads it.
 
 ## Entry points
 
 | Import                         | Runs in | Holds                                                                                                                                                                                                                                                                                         |
 | ------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-donation` | server  | `donationPlugin`, `donationOptions`, `DONATION_PATHS`, `DONATION_PERMISSIONS`, `DONATIONS_SLUG`, `RECURRING_DONATIONS_SLUG`, `DONATION_SEGMENT`, `donationPath`                                                                                                                               |
+| `@pravahaone/payload-donation` | server  | `donationPlugin`, `getDonationOptions`, `DONATION_PATHS`, `DONATION_PERMISSIONS`, `DONATIONS_SLUG`, `RECURRING_DONATIONS_SLUG`, `DONATION_SEGMENT`, `buildDonationPath`                                                                                                                               |
 | `/types`                       | either  | `Donation`, `RecurringDonation`, `User`: your generated types where you have them, the plugin's own otherwise                                                                                                                                                                                 |
-| `/options`                     | server  | `donationOptions` and the option types, without the rest of the plugin                                                                                                                                                                                                                        |
+| `/options`                     | server  | `getDonationOptions` and the option types, without the rest of the plugin                                                                                                                                                                                                                        |
 | `/roles`                       | either  | `DONATION_PERMISSIONS`, the capability a Pravaha site maps to each `access` option                                                                                                                                                                                                            |
-| `/lib`                         | either  | Helpers with no Payload instance: `isRecurringDonationStatus`, `isRecurringDonationRunning`, `standingAmountOf`, `coveredFeeOf`, `giftYearOf`, `giftZoneOf`, `isOrganizationsOwn`, `receiptingEntityIdOf`, `donationPath`, `DONATION_DONATIONS_TARGET`, `STAMP_WIDTH`, `STAMP_HEIGHT` |
-| `/messages`                    | either  | `donationMessages(locale)`, the page strings for next-intl, also shipped as JSON in `messages/`                                                                                                                                                                                               |
-| `/server`                      | server  | `sendDonationReceiptEmail`, `checkoutStateOf`, and the verification-code functions, which take Payload's secret                                                                                                                                                                               |
-| `/api`                         | browser | Plain request functions: `startCheckout`, `waysToDonate`, `donationPlaces`, `openPortal`, `recurringDonations`, `donationsOf`, `latestDonation`, `siteName` and the letter requests                                                                                                           |
+| `/lib`                         | either  | Helpers with no Payload instance: `isRecurringDonationStatus`, `isRecurringDonationRunning`, `getNetAmount`, `getCoveredFee`, `getDonationYear`, `getDonationTimezone`, `isReceiptedByOrganization`, `getReceiptingEntityId`, `buildDonationPath`, `DONATION_DONATIONS_TARGET`, `STAMP_WIDTH`, `STAMP_HEIGHT` |
+| `/messages`                    | either  | `getDonationMessages(locale)`, the page strings for next-intl, also shipped as JSON in `messages/`                                                                                                                                                                                               |
+| `/server`                      | server  | `sendDonationReceiptEmail`, `getCheckoutState`, and the verification-code functions, which take Payload's secret                                                                                                                                                                               |
+| `/api`                         | browser | Plain request functions: `startDonationCheckout`, `fetchWaysToDonate`, `fetchDonationLocations`, `openPortal`, `fetchRecurringDonations`, `fetchDonations`, `fetchLatestDonation`, `fetchSiteName` and the letter requests                                                                                                           |
 | `/client/react`                | browser | TanStack Query hooks over `/api` (`useDonations`, `useRecurringDonations`, `useWaysToDonate`, …), for your app's query client                                                                                                                                                                 |
 | `/translations/languages/all`  | either  | The admin panel strings by language (`translations`), and `DonationTranslations` and `DonationTranslationKeys`                                                                                                                                                                                |
 | `/translations/languages/*`    | either  | One language's strings (`enTranslations`, `esTranslations`, …) and its Payload `Language`                                                                                                                                                                                                     |

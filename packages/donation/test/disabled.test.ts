@@ -17,7 +17,7 @@ vi.setConfig({ testTimeout: 60_000 })
 const allowed = () => true
 
 /** The payment plugin, and the location plugin where `places`. */
-const pluginsOf = (places: boolean): Plugin[] => [
+const getPlugins = (places: boolean): Plugin[] => [
   paymentPlugin({
     access: {
       managePaymentInstructions: allowed,
@@ -34,7 +34,7 @@ const pluginsOf = (places: boolean): Plugin[] => [
             manageActivities: allowed,
             manageLegalEntities: allowed,
             manageLocations: allowed,
-            updateTimeZones: allowed,
+            updateTimezones: allowed,
           },
         }),
       ]
@@ -42,7 +42,7 @@ const pluginsOf = (places: boolean): Plugin[] => [
 ]
 
 /** The donation plugin, with a receipt issuer where there are no locations. */
-const donationOf = (places: boolean, disabled?: boolean) =>
+const buildDonationPlugin = (places: boolean, disabled?: boolean) =>
   donationPlugin({
     access: { manageDonations: allowed, readDonations: allowed },
     ...(disabled === undefined ? {} : { disabled }),
@@ -54,7 +54,7 @@ const donationOf = (places: boolean, disabled?: boolean) =>
   })
 
 /** The app's own collections, new each time, since sanitizing changes them. */
-const collectionsOf = (): NonNullable<Config['collections']> => [
+const getCollections = (): NonNullable<Config['collections']> => [
   { slug: 'users', auth: true, fields: [{ name: 'name', type: 'text' }] },
   { slug: 'media', fields: [{ name: 'alt', type: 'text' }], upload: true },
 ]
@@ -65,9 +65,9 @@ const collectionsOf = (): NonNullable<Config['collections']> => [
  * keeps its targets in an array on it.
  */
 const app = async (places: boolean): Promise<Config> => {
-  const plugins = pluginsOf(places)
+  const plugins = getPlugins(places)
   let config = {
-    collections: collectionsOf(),
+    collections: getCollections(),
     plugins,
     secret: 'disabled',
   } as Config
@@ -76,7 +76,7 @@ const app = async (places: boolean): Promise<Config> => {
 }
 
 /** A copy two levels deep, since a registry may grow in place. */
-const copyOf = (custom: Config['custom']) =>
+const getCopy = (custom: Config['custom']) =>
   Object.fromEntries(
     Object.entries(custom ?? {}).map(([key, value]) => [
       key,
@@ -97,7 +97,7 @@ const copyOf = (custom: Config['custom']) =>
 const build = async (places: boolean, disabled?: boolean) => {
   const base = await app(places)
   const before = {
-    custom: copyOf(base.custom),
+    custom: getCopy(base.custom),
     endpoints: base.endpoints,
     hooks: Object.fromEntries(
       (base.collections ?? []).map(({ hooks, slug }) => [
@@ -108,7 +108,7 @@ const build = async (places: boolean, disabled?: boolean) => {
     jobs: base.jobs,
     onInit: base.onInit,
   }
-  const plugin = donationOf(places, disabled)
+  const plugin = buildDonationPlugin(places, disabled)
   base.plugins = [...(base.plugins ?? []), plugin]
   const config = await plugin(base)
   return { before, config }
@@ -121,16 +121,16 @@ const build = async (places: boolean, disabled?: boolean) => {
  */
 const sanitized = async (places: boolean, disabled?: boolean) =>
   (await buildConfig({
-    collections: collectionsOf(),
+    collections: getCollections(),
     db: postgresAdapter({
       pool: { connectionString: 'postgresql://localhost:5432/unused' },
     }),
-    plugins: [...pluginsOf(places), donationOf(places, disabled)],
+    plugins: [...getPlugins(places), buildDonationPlugin(places, disabled)],
     secret: 'unused',
   })) as unknown as Config
 
 /** Each field's name at every depth, in order, with a select's values. */
-const namesOf = (fields: readonly Field[]): unknown[] =>
+const getNames = (fields: readonly Field[]): unknown[] =>
   fields.flatMap((field) => [
     ...(fieldAffectsData(field)
       ? [
@@ -144,27 +144,30 @@ const namesOf = (fields: readonly Field[]): unknown[] =>
             : field.name,
         ]
       : []),
-    ...(fieldHasSubFields(field) ? [namesOf(field.fields)] : []),
+    ...(fieldHasSubFields(field) ? [getNames(field.fields)] : []),
     ...(field.type === 'tabs'
       ? field.tabs.map((tab) => [
           tabHasName(tab) ? tab.name : null,
-          namesOf(tab.fields),
+          getNames(tab.fields),
         ])
       : []),
     ...(field.type === 'blocks'
-      ? (field.blocks ?? []).map((block) => [block.slug, namesOf(block.fields)])
+      ? (field.blocks ?? []).map((block) => [
+          block.slug,
+          getNames(block.fields),
+        ])
       : []),
   ])
 
 /** The database's shape: each collection's and global's slug and field names. */
-const schemaOf = (config: Config) => ({
+const getSchema = (config: Config) => ({
   collections: (config.collections ?? []).map(({ fields, slug }) => [
     slug,
-    namesOf(fields),
+    getNames(fields),
   ]),
   globals: (config.globals ?? []).map(({ fields, slug }) => [
     slug,
-    namesOf(fields),
+    getNames(fields),
   ]),
 })
 
@@ -177,21 +180,21 @@ describe.each([
   it('keeps the same collections, globals and fields', async () => {
     const on = await build(places)
     const off = await build(places, true)
-    expect(schemaOf(off.config)).toEqual(schemaOf(on.config))
-    expect(schemaOf(on.config).collections.map(([slug]) => slug)).toEqual(
+    expect(getSchema(off.config)).toEqual(getSchema(on.config))
+    expect(getSchema(on.config).collections.map(([slug]) => slug)).toEqual(
       expect.arrayContaining(['donations', 'recurring-donations']),
     )
     // The ways to donate and the fee a donor may cover are options of the
     // plugin, not fields of a global.
-    expect(schemaOf(off.config).globals.map(([slug]) => slug)).not.toContain(
+    expect(getSchema(off.config).globals.map(([slug]) => slug)).not.toContain(
       'payment-instructions',
     )
     expect(off.config.i18n).toEqual(on.config.i18n)
   })
 
   it("keeps Payload's own collections and globals, the jobs' task values too", async () => {
-    const on = schemaOf(await sanitized(places))
-    const off = schemaOf(await sanitized(places, true))
+    const on = getSchema(await sanitized(places))
+    const off = getSchema(await sanitized(places, true))
     expect(off).toEqual(on)
     // The payment plugin's tasks are the values of the jobs' task column.
     const jobs = on.collections.find(([slug]) => slug === 'payload-jobs')
@@ -212,7 +215,7 @@ describe.each([
       expect(collection?.hooks, slug).toEqual(hooks)
     }
     // The payment plugin's registries: the Stripe events, refunds, the
-    // inbox's targets and the gift recorder. Only the options stay, which
+    // inbox's targets and the donation recorder. Only the options stay, which
     // the collections' access reads.
     const { [DONATION_STORE]: options, ...custom } = config.custom ?? {}
     expect(options).toBeDefined()

@@ -1,29 +1,29 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
-  emailKit,
+  createEmailKit,
   formatMessage,
   renderEmail,
   type EmailContext,
 } from '@pravahaone/payload-messaging/email'
 import {
   deliverEmail,
-  siteEmailContext,
+  buildSiteEmailContext,
 } from '@pravahaone/payload-messaging/server'
 import { formatAmount } from '@pravahaone/payload-payment/lib'
 import {
-  formattingLocale,
-  readerZoneOf,
-  siteCountryOf,
+  getFormattingLocale,
+  getReaderTimezone,
+  getSiteCountry,
 } from '@pravahaone/shared'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
-import { giftZoneOf } from '../lib/gift-zone'
-import { standingAmountOf } from '../lib/standing-amount'
+import { getDonationTimezone } from '../lib/donation-zone'
+import { getNetAmount } from '../lib/standing-amount'
 import type { Donation } from '../types'
 import {
-  donationEmailMessages,
-  richMessage,
+  getDonationEmailMessages,
+  formatRichMessage,
   type DonationEmailMessages,
 } from './messages'
 
@@ -36,7 +36,7 @@ const DonationRefunded = ({
   part,
   words,
 }: {
-  /** Where the donor's account lists their gifts; none for a guest's. */
+  /** Where the donor's account lists their donations; none for a guest's. */
   accountUrl?: string
   amountLabel: string
   context: EmailContext
@@ -46,7 +46,7 @@ const DonationRefunded = ({
   part?: { refundedLabel: string; standingLabel: string }
   words: DonationEmailMessages
 }) => {
-  const { Heading, Layout, Link, Paragraph } = emailKit(context)
+  const { Heading, Layout, Link, Paragraph } = createEmailKit(context)
   const locale = context.site.locale
   const copy = part ? words.refund.part : words.refund.full
   const values = {
@@ -62,7 +62,7 @@ const DonationRefunded = ({
         {formatMessage(locale, words.greeting, { name: donorName })}
       </Paragraph>
       <Paragraph>
-        {richMessage(
+        {formatRichMessage(
           locale,
           copy.body,
           { date: datedAtLabel },
@@ -78,7 +78,7 @@ const DonationRefunded = ({
       <Paragraph>
         {accountUrl ? (
           <>
-            {richMessage(
+            {formatRichMessage(
               locale,
               words.refund.account,
               {},
@@ -110,7 +110,7 @@ export const sendDonationRefundEmail = async ({
   donorEmail,
   donorMailLocale,
   donorName,
-  donorTimeZone,
+  donorTimezone,
   payload,
   req,
 }: {
@@ -121,13 +121,16 @@ export const sendDonationRefundEmail = async ({
     | 'donatedAt'
     | 'donor'
     | 'refundedAmount'
-    | 'timeZone'
+    | 'timezone'
   >
   donorEmail: string
   donorMailLocale?: string | null
   donorName: string
-  /** The donor's zone as `readerZoneOf` reads it, a gift's date's where it names none; else the site's. */
-  donorTimeZone?: null | string
+  /**
+   * The donor's time zone, for a donation that names none; without it, the
+   * app's.
+   */
+  donorTimezone?: null | string
   payload: Payload
   /**
    * The request of the write the refund is recorded in: inside its
@@ -137,10 +140,10 @@ export const sendDonationRefundEmail = async ({
 }): Promise<void> => {
   const locale = isSiteLocale(payload, donorMailLocale)
     ? donorMailLocale
-    : defaultLocaleOf(payload)
-  const formatAs = formattingLocale(locale, siteCountryOf(payload))
+    : getDefaultLocale(payload)
+  const formatAs = getFormattingLocale(locale, getSiteCountry(payload))
   const amountLabel = formatAmount(donation.amount, donation.currency, formatAs)
-  const standing = standingAmountOf(donation)
+  const standing = getNetAmount(donation)
   const part = standing
     ? {
         refundedLabel: formatAmount(
@@ -151,16 +154,16 @@ export const sendDonationRefundEmail = async ({
         standingLabel: formatAmount(standing, donation.currency, formatAs),
       }
     : undefined
-  // The gift's day where it was given.
+  // The donation's day where it was made.
   const datedAtLabel = new Intl.DateTimeFormat(formatAs, {
     dateStyle: 'long',
-    timeZone: giftZoneOf(
+    timeZone: getDonationTimezone(
       donation,
-      readerZoneOf(payload, { timezone: donorTimeZone }),
+      getReaderTimezone(payload, { timezone: donorTimezone }),
     ),
   }).format(new Date(donation.donatedAt))
-  const context = await siteEmailContext(payload, locale)
-  const words = donationEmailMessages(locale, context.messages)
+  const context = await buildSiteEmailContext(payload, locale)
+  const words = getDonationEmailMessages(locale, context.messages)
 
   const { html, text } = await renderEmail(
     <DonationRefunded

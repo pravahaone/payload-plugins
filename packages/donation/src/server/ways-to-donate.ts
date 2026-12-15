@@ -2,17 +2,20 @@ import { isolateObjectProperty } from 'payload'
 import type { Endpoint, Payload, PayloadRequest } from 'payload'
 
 import { formatMessage } from '@pravahaone/payload-messaging/server'
-import { paymentInstructionsFor, textIn } from '@pravahaone/payload-payment'
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import {
+  getPaymentInstructions,
+  getLocalizedText,
+} from '@pravahaone/payload-payment'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import type { ProcessingFeeRates } from '../lib/processing-fee'
 import type { PaypalByLocationRow, WayToDonateRow } from '../lib/ways-to-donate'
-import { donationMessages } from '../messages'
-import { donationOptions } from '../options'
+import { getDonationMessages } from '../messages'
+import { getDonationOptions } from '../options'
 import { LOCATIONS_SLUG } from '../slugs'
 import type { LegalEntity, Location } from '../types.fallback'
-import { readIssuer } from './issuer'
-import { readMainLocation, readTaxStatement } from './places'
+import { getIssuer } from './issuer'
+import { getMainLocation, getLocalizedTaxStatement } from './locations'
 
 /**
  * One way to donate, as the donate page shows it: its sentences and, where it
@@ -28,7 +31,7 @@ type WayToDonate = {
   qr?: string
 }
 
-/** What the donate page says round its card form. */
+/** What the donate page shows around its card form. */
 export type WaysToDonate = {
   introduction: null | string
   /**
@@ -36,7 +39,7 @@ export type WaysToDonate = {
    * the plugin's `processingFee` option sets them; `null` where it is `false`.
    */
   processingFee: null | ProcessingFeeRates
-  /** What the legal entity behind the chosen location says of its tax status. */
+  /** What the chosen location's legal entity says of its tax status. */
   statement: null | string
   ways: WayToDonate[]
 }
@@ -47,11 +50,11 @@ const said = (value: null | string | undefined): string | undefined =>
   value?.trim() || undefined
 
 /**
- * What a donor-advised fund is told: to recommend a grant to the legal
- * entity, by its name and tax ID, from a fund at the sponsor where the row
- * names one. `null` where there is no entity to name.
+ * Returns what a donor with a donor-advised fund is told: to recommend a
+ * grant to the legal entity, by its name and tax ID, from a fund at the
+ * sponsor where the row names one. `null` where there is no entity to name.
  */
-const wordDonorAdvisedFund = (
+const formatDonorAdvisedFund = (
   name: string | undefined,
   entity: LegalEntity | null,
   words: Words,
@@ -74,8 +77,11 @@ const wordDonorAdvisedFund = (
   })
 }
 
-/** One of this module's kinds, worded; `null` for a row that says nothing a donor could act on. */
-const wordWayToDonate = (
+/**
+ * Returns a `waysToDonate` row as the donate page shows it; `null` for a row
+ * that gives a donor nothing to act on.
+ */
+const formatWayToDonate = (
   row: WayToDonateRow,
   words: Words,
   locale: string,
@@ -86,7 +92,7 @@ const wordWayToDonate = (
     formatMessage(locale, message, values)
   const label = words.kinds[row.kind]
   const link = said(row.link)
-  const note = textIn(row.note, locale, payload)
+  const note = getLocalizedText(row.note, locale, payload)
   const contact = said(row.contact)
   const name = said(row.name)
   let lines: string[]
@@ -97,7 +103,7 @@ const wordWayToDonate = (
     if (!link || !name) return null
     lines = [say(words.givingPlatform, { name })]
   } else if (row.kind === 'donor-advised-fund') {
-    const line = wordDonorAdvisedFund(name, entity, words, locale)
+    const line = formatDonorAdvisedFund(name, entity, words, locale)
     if (!line) return null
     lines = [line]
   } else if (row.kind === 'securities') {
@@ -155,17 +161,15 @@ const logUnknownSlugs = async (
 }
 
 /**
- * Everything the donate page says round its card form, for a reader and the
- * location their donation is for: the organization's few words, the payment
- * plugin's ways to pay that are offered for donations, the plugin's
- * `waysToDonate` after them, the rates of the plugin's `processingFee` option, and
- * what the legal entity behind the location says of its tax status, so the
- * page cannot disagree with the receipt that follows. Two things a
- * donation's page adds to the payment plugin's rows: where a way to donate
- * cannot carry the donor's choice of location, it says how the choice is
- * made (a check's memo) or that there is none to make (Zelle, whose memo is
- * on no bank statement); and a location with a PayPal button of its own
- * (`paypalByLocation`) gets it.
+ * Returns what the donate page shows around its card form, for a reader's
+ * locale and the location their donation is for: the introduction, the
+ * payment plugin's ways to pay offered for donations, then `waysToDonate`,
+ * the `processingFee` rates, and the legal entity's tax statement, so the page
+ * agrees with the receipt.
+ *
+ * With several locations, a check row says to write the location on the memo,
+ * and a Zelle row that the donation counts for the main location. A
+ * location's `paypalByLocation` link replaces the PayPal row's.
  */
 export const waysToDonate = async (
   payload: Payload,
@@ -174,11 +178,11 @@ export const waysToDonate = async (
   req?: PayloadRequest,
 ): Promise<WaysToDonate> => {
   const words = (
-    (await donationMessages(locale)) as { donation: { ways: Words } }
+    (await getDonationMessages(locale)) as { donation: { ways: Words } }
   ).donation.ways
 
-  // A site without locations has one place to donate to, and no choice.
-  const hasPlaces = donationOptions(payload).places
+  // An app without locations has one place to donate to, and no choice.
+  const hasPlaces = getDonationOptions(payload).places
   const places = hasPlaces
     ? (
         await payload.find({
@@ -193,7 +197,7 @@ export const waysToDonate = async (
         })
       ).docs
     : []
-  const main = hasPlaces ? await readMainLocation(payload, req) : null
+  const main = hasPlaces ? await getMainLocation(payload, req) : null
   const chosen =
     (places as Location[]).find((place) => place.slug === locationSlug) ??
     main ??
@@ -204,7 +208,7 @@ export const waysToDonate = async (
       (place) => String(place.id) === String(main?.id),
     )?.name ?? main?.name
 
-  const options = donationOptions(payload)
+  const options = getDonationOptions(payload)
   if (hasPlaces) await logUnknownSlugs(payload, options.paypalByLocation, req)
   const ownPaypal = said(
     options.paypalByLocation.find(
@@ -213,7 +217,7 @@ export const waysToDonate = async (
   )
 
   const toPay = (
-    await paymentInstructionsFor(payload, locale, req, 'donations')
+    await getPaymentInstructions(payload, locale, req, 'donations')
   ).map((row): WayToDonate => {
     const lines = [...row.lines]
     if (severalPlaces && row.method === 'check') lines.push(words.memo)
@@ -232,17 +236,18 @@ export const waysToDonate = async (
       ...(row.qr ? { qr: row.qr } : {}),
     }
   })
-  const entity = await readIssuer(payload, chosen?.id ?? null, { locale, req })
+  const entity = await getIssuer(payload, chosen?.id ?? null, { locale, req })
   const toDonate = options.waysToDonate.flatMap((row) => {
-    const worded = wordWayToDonate(row, words, locale, entity, payload)
+    const worded = formatWayToDonate(row, words, locale, entity, payload)
     return worded ? [worded] : []
   })
 
   return {
     introduction:
-      textIn(options.waysToDonateIntroduction, locale, payload) ?? null,
+      getLocalizedText(options.waysToDonateIntroduction, locale, payload) ??
+      null,
     processingFee: options.processingFee,
-    statement: await readTaxStatement(entity, locale),
+    statement: await getLocalizedTaxStatement(entity, locale),
     ways: [...toPay, ...toDonate],
   }
 }
@@ -257,7 +262,7 @@ export const waysToDonateEndpoint: Endpoint = {
     const asked = req.searchParams.get('locale')
     const locale = isSiteLocale(req.payload, asked)
       ? asked
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
     // answer: what the organization publishes about donating, built field by field (`WaysToDonate`)
     return Response.json(
       await waysToDonate(req.payload, locale, req.searchParams.get('for'), req),

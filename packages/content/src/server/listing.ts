@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 export {
-  listingContext,
-  listingItems,
-  listingItemsOf,
+  getListingContext,
+  getListingItems,
+  getCollectionListingItems,
 } from '../blocks/listing/items'

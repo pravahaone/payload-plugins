@@ -1,6 +1,6 @@
 import type { Endpoint } from 'payload'
 
-import { defaultLocaleOf, isSiteLocale } from '@pravahaone/shared/payload'
+import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { UNSUBSCRIBE_PATH } from '../../paths'
 
@@ -24,7 +24,7 @@ export const unsubscribeRedirectEndpoint: Endpoint = {
     const localeParam = url.searchParams.get('locale')
     const locale = isSiteLocale(req.payload, localeParam)
       ? localeParam
-      : defaultLocaleOf(req.payload)
+      : getDefaultLocale(req.payload)
 
     // A link that ends one topic's subscription names its tag.
     const tag = url.searchParams.get('tag')

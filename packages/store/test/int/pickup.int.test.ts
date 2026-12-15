@@ -5,11 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
-import { publishedTermsVersion } from '@pravahaone/payload-content'
-import { messagingOptions } from '@pravahaone/payload-messaging/server'
+import { getTermsVersion } from '@pravahaone/payload-content'
+import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
 import {
   allocateIncomingPayment,
-  paymentOptions,
+  getPaymentOptions,
   recordIncomingPayments,
   reportPayment,
   suggestAllocations,
@@ -18,8 +18,8 @@ import {
 } from '@pravahaone/payload-payment'
 
 import config from '../../dev/payload.config'
-import { quoteEndpoint } from '../../src/endpoints/quote'
-import { storeOptions } from '../../src/options'
+import { createQuoteEndpoint } from '../../src/endpoints/quote'
+import { getStoreOptions } from '../../src/options'
 import { cancelOrder } from '../../src/payments/hold'
 import { STORE_ORDERS_TARGET } from '../../src/payments/inbox-target'
 import { pickupAdapter } from '../../src/payments/pickup'
@@ -118,7 +118,7 @@ beforeAll(async () => {
   payload = await getPayload({ config })
   // The suite reads the mail the flows send: the sink is named on the
   // options the plugin holds on the config.
-  messagingOptions(payload).mail.sink = sinkDir
+  getMessagingOptions(payload).mail.sink = sinkDir
   admin = await createUser(['admin'])
   product = await payload.create({
     collection: 'products',
@@ -142,7 +142,7 @@ beforeAll(async () => {
     overrideAccess: true,
   })
   // The ways to pay, as a site lists them in `waysToPay`.
-  Object.assign(paymentOptions(payload), {
+  Object.assign(getPaymentOptions(payload), {
     waysToPay: [{ handle: 'shop@example.test', method: 'zelle' }],
   })
 })
@@ -168,7 +168,9 @@ describe('an order paid when collected', () => {
         payload,
       })
       req.data = { fulfillment }
-      return ((await quoteEndpoint('USD').handler(req)) as Response).json()
+      return (
+        (await createQuoteEndpoint('USD').handler(req)) as Response
+      ).json()
     }
     expect(
       (
@@ -187,13 +189,12 @@ describe('an order paid when collected', () => {
       contactPhone: '+13125550100',
       fulfillment: {
         address: {
-          addressLine1: '1 State St',
-          city: 'Springfield',
           country: 'US',
-          firstName: 'Ada',
-          lastName: 'Customer',
+          locality: 'Springfield',
           postalCode: '60601',
-          state: 'IL',
+          recipient: 'Ada Customer',
+          region: 'IL',
+          streetAddress: '1 State St',
         },
         method: 'ship',
       },
@@ -446,7 +447,7 @@ describe('an order paid when collected', () => {
     const unasked = await place(customer)
     expect(unasked.order.termsAcceptedVersion ?? null).toBeNull()
 
-    const options = storeOptions(payload)
+    const options = getStoreOptions(payload)
     options.currentTermsVersion = () =>
       Promise.resolve({ version: '2026-03', versionId: 41 })
     try {
@@ -524,8 +525,8 @@ describe('an order paid when collected', () => {
       data: { version: null },
       id: terms.id,
     })
-    const options = storeOptions(payload)
-    options.currentTermsVersion = publishedTermsVersion
+    const options = getStoreOptions(payload)
+    options.currentTermsVersion = getTermsVersion
     try {
       const customer = await createUser(['member'])
       await expect(place(customer)).rejects.toMatchObject({
@@ -1164,7 +1165,7 @@ describe('more orders than one read used to hold', () => {
     })) as Order
   }
 
-  const paymentOf = async (key: string, amount: number) => {
+  const getPayment = async (key: string, amount: number) => {
     const req = await createPayloadRequest({ user: admin as never, payload })
     const { created } = await recordIncomingPayments({
       payload,
@@ -1205,7 +1206,7 @@ describe('more orders than one read used to hold', () => {
     // Owes 1263 of 2000; the 50 placed after it owe 2000 each.
     const older = await placeOwing(customer, 737)
     for (let index = 0; index < 50; index += 1) await placeOwing(customer)
-    const { payment, req } = await paymentOf('Stranger', 1263)
+    const { payment, req } = await getPayment('Stranger', 1263)
     const offer = await suggestAllocations({
       member: null,
       payload,
@@ -1238,7 +1239,7 @@ describe('more orders than one read used to hold', () => {
     })) as Order
     made.push(String(order.id))
     expect(order.lines?.total ?? null).toBeNull()
-    const { payment, req } = await paymentOf('Hand', 1471)
+    const { payment, req } = await getPayment('Hand', 1471)
     const offer = await suggestAllocations({
       member: null,
       payload,
@@ -1257,7 +1258,7 @@ describe('more orders than one read used to hold', () => {
     // Staff typed in 911 toward it, which the payment may be.
     const older = await placeOwing(customer, 911)
     for (let index = 0; index < 25; index += 1) await placeOwing(customer)
-    const { payment, req } = await paymentOf('Member', 911)
+    const { payment, req } = await getPayment('Member', 911)
     const offer = await suggestAllocations({
       member: customer.id,
       payload,

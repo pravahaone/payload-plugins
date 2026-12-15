@@ -7,40 +7,40 @@ import {
 import { wait } from 'payload/shared'
 
 import {
-  batchMaxOf,
+  getBatchMax,
   deliverBatch,
-  emailSender,
+  resolveEmailSender,
   formatMailbox,
   hasBulkTransport,
   type BatchMessage,
 } from '@pravahaone/payload-messaging/server'
-import { idOf } from '@pravahaone/shared'
+import { getId } from '@pravahaone/shared'
 import {
-  defaultLocaleOf,
+  getDefaultLocale,
   lockRow,
   withTransaction,
 } from '@pravahaone/shared/payload'
 
 import {
-  issueRenderer,
+  createIssueRenderer,
   takeSnapshot,
   type IssueSnapshot,
   type renderIssueMessage,
-} from '../issues/content'
+} from '../issues/get-issue-content'
 import {
-  candidateSubscribersWhere,
+  buildCandidateSubscribersWhere,
   countRecipientsUntil,
-  mailableAmong,
-  readersOf,
+  getMailableCandidates,
+  createReaderCheck,
   type RecipientCandidate,
   type RecipientLimits,
 } from '../issues/recipients'
 import { isSubscribedToTag } from '../lib/eligibility'
-import { postalAddressLines } from '../lib/postal-address'
-import { unsubscribeToken } from '../lib/tokens'
+import { getPostalAddressLines } from '../lib/postal-address'
+import { createUnsubscribeToken } from '../lib/tokens'
 import type { ResolvedSubscriptionOptions } from '../options'
 import { ISSUES_SLUG, SUBSCRIBERS_SLUG } from '../slugs'
-import { mailLocale } from '../subscribers/accounts'
+import { resolveMailLocale } from '../subscribers/accounts'
 import type { Issue, Subscriber } from '../types'
 
 /** A candidate recipient with the language their mail comes in. */
@@ -242,7 +242,7 @@ export const sendIssueTask = (
       )
     }
 
-    const tagIds = (issue.tags ?? []).flatMap((tag) => idOf(tag) ?? [])
+    const tagIds = (issue.tags ?? []).flatMap((tag) => getId(tag) ?? [])
     if (tagIds.length === 0) return fail('issue has no tags')
 
     // The content is taken once, on the first run.
@@ -282,12 +282,12 @@ export const sendIssueTask = (
     const limits: RecipientLimits = {
       except: issue.except as RecipientLimits['except'],
       mayRead: issue.source
-        ? await readersOf({
+        ? await createReaderCheck({
             options,
             payload,
             source: {
               collection: issue.source.relationTo,
-              id: idOf(issue.source.value)!,
+              id: getId(issue.source.value)!,
             },
           })
         : undefined,
@@ -326,13 +326,13 @@ export const sendIssueTask = (
       return fail('no sender: set EMAIL_FROM_ADDRESS or the site contact email')
     }
 
-    const postalAddress = await postalAddressLines(payload, req)
+    const postalAddress = await getPostalAddressLines(payload, req)
 
     // A mailing's links and its List-Id need the app's address.
     const site = payload.config.serverURL
     if (!site) return fail('no site address: set serverURL')
 
-    const defaultLocale = defaultLocaleOf(payload)
+    const defaultLocale = getDefaultLocale(payload)
     const listId = new URL(site).hostname
 
     // The issue's tags by language, for the footer that names them.
@@ -340,13 +340,13 @@ export const sendIssueTask = (
       string,
       Promise<{ id: number | string; slug?: string; title?: string }[]>
     >()
-    const tagsOf = (locale: string) => {
+    const getTags = (locale: string) => {
       if (!tagsIn.has(locale)) {
         tagsIn.set(
           locale,
           payload
             .find({
-              collection: options.tags,
+              collection: options.slugMap.tags,
               where: { id: { in: tagIds } },
               depth: 0,
               limit: tagIds.length,
@@ -361,7 +361,7 @@ export const sendIssueTask = (
       return tagsIn.get(locale)!
     }
 
-    const renderFor = issueRenderer({ options, payload, postalAddress })
+    const renderFor = createIssueRenderer({ options, payload, postalAddress })
 
     let lastId: string | null = issue.lastRecipientId ?? null
     let sentCount = issue.sentCount ?? 0
@@ -374,10 +374,10 @@ export const sendIssueTask = (
     while (Date.now() - startedAt < WALL_CLOCK_BUDGET_MS) {
       const page = (await payload.find({
         collection: SUBSCRIBERS_SLUG,
-        where: candidateSubscribersWhere(tagIds, lastId),
+        where: buildCandidateSubscribersWhere(tagIds, lastId),
         // `id > lastId` only makes sense against an id-ordered scan.
         sort: 'id',
-        limit: batchMaxOf(payload),
+        limit: getBatchMax(payload),
         pagination: false,
         depth: 0,
         // Only what building a message needs: an issue walks every
@@ -405,7 +405,7 @@ export const sendIssueTask = (
       // the issue was made waits for the next one, a resumed send included.
       // A memorialized account is skipped here as well as by its suppression,
       // which staff may remove without knowing what it was for.
-      const mailable = await mailableAmong({
+      const mailable = await getMailableCandidates({
         asOf: issue.createdAt,
         candidates: page.docs,
         limits,
@@ -418,7 +418,7 @@ export const sendIssueTask = (
 
       for (const { accounts, subscriber } of mailable) {
         // The language chosen for the mailings, else an account's own.
-        const locale = mailLocale(
+        const locale = resolveMailLocale(
           payload,
           subscriber.preferredLocale,
           ...accounts.map((account) => account.preferredLocale),
@@ -428,10 +428,10 @@ export const sendIssueTask = (
 
         const unsubscribeUrl =
           `${payload.config.serverURL}/api/${SUBSCRIBERS_SLUG}/unsubscribe` +
-          `?token=${encodeURIComponent(unsubscribeToken(payload.secret, subscriber.id))}&locale=${locale}`
+          `?token=${encodeURIComponent(createUnsubscribeToken(payload.secret, subscriber.id))}&locale=${locale}`
 
         // The issue's topics they hold, each with the link that ends it.
-        const topics = (await tagsOf(locale)).flatMap((tag) =>
+        const topics = (await getTags(locale)).flatMap((tag) =>
           tag.slug &&
           isSubscribedToTag(subscriber.subscriptions, tag.id, issue.createdAt)
             ? [{ id: tag.id, name: tag.title || tag.slug }]
@@ -557,7 +557,7 @@ const senderIdentity = async (
   payload: Parameters<typeof renderIssueMessage>[0]['payload'],
   replyTo: string,
 ): Promise<{ from: string; replyTo: string } | undefined> => {
-  const { address, name } = await emailSender(payload)
+  const { address, name } = await resolveEmailSender(payload)
 
   if (!address) return undefined
 

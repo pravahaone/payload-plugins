@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  articleJsonLd,
-  breadcrumbJsonLd,
-  organizationJsonLd,
+  buildArticleJsonLd,
+  buildBreadcrumbJsonLd,
+  buildOrganizationJsonLd,
 } from '../src/lib/json-ld'
 
-describe('organizationJsonLd', () => {
+describe('buildOrganizationJsonLd', () => {
   it('names the organization, its site, its logo and its profiles', () => {
     expect(
-      organizationJsonLd({
+      buildOrganizationJsonLd({
         logo: 'https://example.org/icon.png',
         name: 'Example Organization',
         sameAs: ['https://www.youtube.com/@example'],
@@ -27,7 +27,7 @@ describe('organizationJsonLd', () => {
 
   it('is of the schema.org type the site names', () => {
     expect(
-      organizationJsonLd({
+      buildOrganizationJsonLd({
         name: 'Example Organization',
         type: 'NGO',
         url: 'https://example.org/en',
@@ -37,7 +37,7 @@ describe('organizationJsonLd', () => {
 
   it('leaves out profiles it does not have', () => {
     expect(
-      organizationJsonLd({
+      buildOrganizationJsonLd({
         name: 'Example Organization',
         sameAs: [],
         url: 'https://example.org/en',
@@ -46,9 +46,9 @@ describe('organizationJsonLd', () => {
   })
 })
 
-describe('breadcrumbJsonLd', () => {
+describe('buildBreadcrumbJsonLd', () => {
   it('numbers the trail from one, top first', () => {
-    const data = breadcrumbJsonLd([
+    const data = buildBreadcrumbJsonLd([
       { name: 'About', url: 'https://example.org/en/about' },
       { name: 'Team', url: 'https://example.org/en/about/team' },
     ])
@@ -69,9 +69,9 @@ describe('breadcrumbJsonLd', () => {
   })
 })
 
-describe('articleJsonLd', () => {
+describe('buildArticleJsonLd', () => {
   it('gives the headline, dates, authors, image and publisher', () => {
-    const data = articleJsonLd({
+    const data = buildArticleJsonLd({
       authors: ['A. Writer'],
       dateModified: '2026-02-02T00:00:00.000Z',
       datePublished: '2026-02-01T00:00:00.000Z',
@@ -92,7 +92,7 @@ describe('articleJsonLd', () => {
   })
 
   it('has no empty members for what a post lacks', () => {
-    const data = articleJsonLd({
+    const data = buildArticleJsonLd({
       headline: 'Notice',
       publisher: 'Example Organization',
       url: 'https://example.org/en/posts/notice',

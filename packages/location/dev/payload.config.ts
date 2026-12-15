@@ -169,7 +169,7 @@ export default buildConfig({
         encryptionKeys: ['pravaha-dev-only-field-encryption-key-0001'],
       },
       access: {
-        updateTimeZones: holds(),
+        updateTimezones: holds(),
         manageActivities: holds(ADMINISTRATOR),
         manageLegalEntities: holds(ADMINISTRATOR),
         manageLocations: holds(ADMINISTRATOR),

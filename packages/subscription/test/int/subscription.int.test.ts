@@ -9,23 +9,23 @@ import {
 } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
-import { messagingOptions, resendBulk } from '@pravahaone/payload-messaging'
-import { siteZoneOf } from '@pravahaone/shared'
+import { getMessagingOptions, resendBulk } from '@pravahaone/payload-messaging'
+import { getSiteTimezone } from '@pravahaone/shared'
 import { lockRow } from '@pravahaone/shared/payload'
 
 import config, { AUTHOR_DOMAIN, STAFF_DOMAIN } from '../../dev/payload.config'
-import { latestSlot } from '../../src/digests/schedule'
+import { getLatestDigestSlot } from '../../src/digests/digest-schedule'
 import { cancelIssueEndpoint } from '../../src/issues/cancel-endpoint'
 import { scheduleIssue } from '../../src/issues/create-issue'
 import { countRecipientsUntil } from '../../src/issues/recipients'
 import { resumeIssueEndpoint } from '../../src/issues/resume-endpoint'
-import { hardSuppressionOf } from '../../src/lib/suppress'
-import { hashToken, unsubscribeToken } from '../../src/lib/tokens'
-import { subscriptionOptions } from '../../src/options'
+import { getHardSuppression } from '../../src/lib/suppress'
+import { hashToken, createUnsubscribeToken } from '../../src/lib/tokens'
+import { getSubscriptionOptions } from '../../src/options'
 import { CONFIRM_PATH } from '../../src/paths'
 import { sendConfirmationRequest } from '../../src/subscribers/confirmation-request'
+import { getSubscribableTags } from '../../src/subscribers/consent-fields'
 import { unsubscribeRedirectEndpoint } from '../../src/subscribers/endpoints/unsubscribe-redirect'
-import { subscribableTags } from '../../src/subscribers/fields'
 
 /**
  * The plugin with the account model and delivery, in a site that is not
@@ -86,7 +86,7 @@ const catchingMailings = async (
   work: (sent: string[]) => Promise<void>,
   caught: Caught[] = [],
 ): Promise<string[]> => {
-  const mail = messagingOptions(payload).mail as {
+  const mail = getMessagingOptions(payload).mail as {
     bulk?: unknown
     sender: { address?: string }
   }
@@ -146,7 +146,7 @@ const runSubscribes = async () => {
 
 /** Runs `work` with every after-answer task held in `afterAnswers`. */
 const holdingAnswers = async (work: () => Promise<void>) => {
-  const mail = messagingOptions(payload).mail as {
+  const mail = getMessagingOptions(payload).mail as {
     afterResponse?: (task: () => Promise<void>) => void
   }
   const { afterResponse } = mail
@@ -176,11 +176,11 @@ const collectDigests = async () => {
 
 /** Moves a post's first publish to `minutes` before the latest daily digest slot. */
 const publishedBeforeSlot = async (id: string, minutes: number) => {
-  const slot = latestSlot(
+  const slot = getLatestDigestSlot(
     'daily',
     new Date(),
-    subscriptionOptions(payload).digest,
-    siteZoneOf(payload),
+    getSubscriptionOptions(payload).digest,
+    getSiteTimezone(payload),
   )
   await payload.update({
     collection: 'posts',
@@ -562,7 +562,7 @@ describe('subscriptions', () => {
     const email = `no-after-${stamp}@pravaha-int.org`
     const sent = muted()
     try {
-      const mail = messagingOptions(payload).mail as {
+      const mail = getMessagingOptions(payload).mail as {
         afterResponse?: unknown
       }
       expect(mail.afterResponse).toBeUndefined()
@@ -637,7 +637,7 @@ describe('subscriptions', () => {
       'subscribed',
     )
     await call('post', '/unsubscribe', {
-      token: unsubscribeToken(payload.secret, after.id),
+      token: createUnsubscribeToken(payload.secret, after.id),
     })
     expect((await rowAt(address))!.subscriptions?.[0]?.status).toBe(
       'unsubscribed',
@@ -1270,7 +1270,7 @@ describe('sending an issue', () => {
 
     // A mailer that takes the first chunk and then lets the clock run past
     // the job's budget, as a long list would.
-    const mail = messagingOptions(payload).mail as {
+    const mail = getMessagingOptions(payload).mail as {
       bulk?: unknown
       sender: { address?: string }
     }
@@ -1352,7 +1352,7 @@ describe('sending an issue', () => {
       mail.sender.address = address
     }
     expect(links[0]).toContain(
-      `token=${encodeURIComponent(unsubscribeToken(payload.secret, member.id))}`,
+      `token=${encodeURIComponent(createUnsubscribeToken(payload.secret, member.id))}`,
     )
   })
 
@@ -1417,7 +1417,7 @@ describe('sending an issue', () => {
       })
     ).docs[0]!
 
-    const mail = messagingOptions(payload).mail as {
+    const mail = getMessagingOptions(payload).mail as {
       bulk?: unknown
       sender: { address?: string }
     }
@@ -1499,7 +1499,7 @@ describe('sending an issue', () => {
       } as never)
       await payload.jobs.runByID({ id: job.id, overrideAccess: true })
     }
-    const mail = messagingOptions(payload).mail as {
+    const mail = getMessagingOptions(payload).mail as {
       bulk?: unknown
       sender: { address?: string }
     }
@@ -1588,7 +1588,7 @@ describe('sending an issue', () => {
         overrideAccess: true,
       })
     ).docs[0]!
-    const statusOf = async () =>
+    const getStatus = async () =>
       (
         await payload.findByID({
           collection: 'issues',
@@ -1605,7 +1605,7 @@ describe('sending an issue', () => {
       await payload.jobs.runByID({ id: job.id, overrideAccess: true })
     }
 
-    const mail = messagingOptions(payload).mail as {
+    const mail = getMessagingOptions(payload).mail as {
       bulk?: unknown
       sender: { address?: string }
     }
@@ -1644,7 +1644,7 @@ describe('sending an issue', () => {
     try {
       // Thirty pauses so far, but a chunk went through before this one.
       await run(30)
-      expect(await statusOf()).toBe('sending')
+      expect(await getStatus()).toBe('sending')
       const carried = await payload.find({
         collection: 'payload-jobs',
         where: { taskSlug: { equals: 'subscriptionSendIssue' } },
@@ -1669,7 +1669,7 @@ describe('sending an issue', () => {
         },
       }
       await run(0)
-      expect(await statusOf()).toBe('failed')
+      expect(await getStatus()).toBe('failed')
 
       // Resumed by whoever may send again: the member it had not reached is
       // mailed, the one it had is not, nor one who subscribed since.
@@ -1735,7 +1735,7 @@ describe('sending an issue', () => {
           String(issue.id),
       )!
       await payload.jobs.runByID({ id: job.id, overrideAccess: true })
-      expect(await statusOf()).toBe('sent')
+      expect(await getStatus()).toBe('sent')
       expect(sent).toEqual([`second-${mark}@pravaha-int.org`])
       expect(
         await payload.findByID({
@@ -1796,7 +1796,7 @@ describe('sending an issue', () => {
         overrideAccess: true,
       })
 
-    const mail = messagingOptions(payload).mail as {
+    const mail = getMessagingOptions(payload).mail as {
       bulk?: unknown
       sender: { address?: string }
     }
@@ -1958,7 +1958,7 @@ describe('a post unpublished inside its cancel window', () => {
       } as never,
       overrideAccess: true,
     })
-    const issuesOf = async () =>
+    const getIssues = async () =>
       (
         await payload.find({
           collection: 'issues',
@@ -1967,7 +1967,7 @@ describe('a post unpublished inside its cancel window', () => {
           overrideAccess: true,
         })
       ).docs
-    const [issue] = await issuesOf()
+    const [issue] = await getIssues()
     // The panel's Unpublish.
     await payload.update({
       collection: 'posts',
@@ -1977,7 +1977,7 @@ describe('a post unpublished inside its cancel window', () => {
     })
     const sent = await catchingMailings(() => runSend(String(issue!.id)))
     expect(sent).toEqual([])
-    expect(await issuesOf()).toEqual([])
+    expect(await getIssues()).toEqual([])
   })
 
   it('names the sender in quotes when the name holds a comma', async () => {
@@ -2010,7 +2010,7 @@ describe('a post unpublished inside its cancel window', () => {
         where: { 'source.value': { equals: post.id } },
       })
     ).docs[0]!
-    const mail = messagingOptions(payload).mail as {
+    const mail = getMessagingOptions(payload).mail as {
       bulk?: unknown
       sender: { address?: string; name?: string }
     }
@@ -2128,7 +2128,7 @@ describe('an issue’s footer', () => {
     await catchingMailings(() => runSend(String(issue.id)), caught)
     const [mail] = caught
     const all =
-      `/api/subscribers/unsubscribe?token=${encodeURIComponent(unsubscribeToken(payload.secret, reader.id))}` +
+      `/api/subscribers/unsubscribe?token=${encodeURIComponent(createUnsubscribeToken(payload.secret, reader.id))}` +
       '&locale=en'
     expect(mail?.unsubscribeUrl.endsWith(all)).toBe(true)
     expect(mail?.text).toContain(`because you subscribed to int-${mark} tag at`)
@@ -2146,7 +2146,7 @@ describe('an issue’s footer', () => {
       url: `${payload.config.serverURL}${all}&tag=${tag.id}`,
     } as never)) as Response
     expect(redirect.headers.get('location')).toBe(
-      `${payload.config.serverURL}/en/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken(payload.secret, reader.id))}&tag=${tag.id}`,
+      `${payload.config.serverURL}/en/newsletter/unsubscribe?token=${encodeURIComponent(createUnsubscribeToken(payload.secret, reader.id))}&tag=${tag.id}`,
     )
   })
 })
@@ -2328,7 +2328,7 @@ describe('a do-not-mail entry typed by hand', () => {
     })
     expect(entry.email).toBe(`jane-${mark}@example.org`)
     expect(
-      await hardSuppressionOf({ email: `jane-${mark}@example.org`, payload }),
+      await getHardSuppression({ email: `jane-${mark}@example.org`, payload }),
     ).toBe('manual')
   })
 })
@@ -2348,7 +2348,7 @@ describe('an unsubscribe link', () => {
     const previous = payload.encryptionKeyring.all.at(-1)!.legacyKey
     expect(previous).not.toBe(payload.secret)
     await callSubscribers('post', '/unsubscribe', {
-      token: unsubscribeToken(previous, row.id),
+      token: createUnsubscribeToken(previous, row.id),
     })
     const after = await payload.findByID({
       collection: 'subscribers',
@@ -2374,7 +2374,7 @@ describe('an unsubscribe link', () => {
       } as never,
       overrideAccess: true,
     })
-    const token = unsubscribeToken(payload.secret, row.id)
+    const token = createUnsubscribeToken(payload.secret, row.id)
     const statuses = async () =>
       Object.fromEntries(
         (
@@ -2399,7 +2399,7 @@ describe('an unsubscribe link', () => {
       [String(left.id)]: 'subscribed',
     })
     expect(
-      await hardSuppressionOf({
+      await getHardSuppression({
         email: `topic-${mark}@pravaha-int.org`,
         payload,
       }),
@@ -2518,7 +2518,7 @@ describe('a digest slot', () => {
       } as never,
       overrideAccess: true,
     })
-    const digestsOf = async () =>
+    const getDigests = async () =>
       (
         await payload.find({
           collection: 'issues',
@@ -2530,11 +2530,11 @@ describe('a digest slot', () => {
         })
       ).docs
     await collectDigests()
-    expect(await digestsOf()).toEqual([])
+    expect(await getDigests()).toEqual([])
 
     await publishedBeforeSlot(post.id, 1)
     await collectDigests()
-    const [digest] = await digestsOf()
+    const [digest] = await getDigests()
     expect(digest?.items?.map((item) => item.value)).toEqual([post.id])
   })
 })
@@ -3028,7 +3028,7 @@ describe('an account known by more than one address', () => {
       overrideAccess: true,
     })
     const reasons = async (emails: string[]) =>
-      Promise.all(emails.map((email) => hardSuppressionOf({ email, payload })))
+      Promise.all(emails.map((email) => getHardSuppression({ email, payload })))
     expect(await reasons([erased.primary, erased.second])).toEqual([
       'erased',
       'erased',
@@ -3101,7 +3101,7 @@ describe('a site that turns language fallback off', () => {
     const mark = `${Date.now().toString(36)}l`
     const tag = await immediateTag(mark)
     await withoutFallback(async () => {
-      const [listed] = await subscribableTags({
+      const [listed] = await getSubscribableTags({
         locale: 'es',
         payload,
         slugs: [tag.slug],
@@ -3298,7 +3298,7 @@ describe('a reader the provider refuses', () => {
       })
     const warn = vi.spyOn(payload.logger, 'warn')
     const error = vi.spyOn(payload.logger, 'error')
-    const mail = messagingOptions(payload).mail as {
+    const mail = getMessagingOptions(payload).mail as {
       bulk?: unknown
       sender: { address?: string }
     }

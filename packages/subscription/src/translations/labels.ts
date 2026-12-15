@@ -1,9 +1,9 @@
-import { labelHelpers } from '@pravahaone/shared/payload'
+import { createLabelHelpers } from '@pravahaone/shared/payload'
 
 import { translations, type SubscriptionTranslationKeys } from './index'
 import type { PluginDefaultTranslationsObject } from './types'
 
-const labels = labelHelpers<
+const labels = createLabelHelpers<
   SubscriptionTranslationKeys,
   PluginDefaultTranslationsObject
 >(translations)

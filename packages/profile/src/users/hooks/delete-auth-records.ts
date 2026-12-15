@@ -4,7 +4,7 @@ import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
 import { lockAccounts } from '../../account/lock-accounts'
 import type { User } from '../../types'
-import { normalizeRelationships } from './mirror-relationship-inverse'
+import { normalizeRelationships } from './sync-inverse-relationships'
 
 /**
  * Collections with a required `user` relationship; `verifications` is keyed
