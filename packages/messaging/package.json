@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-messaging",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Delivery for a Payload site's messages: Payload's own email adapter with the sender read from the site, a bulk seam for mailings, the SMS plugin over an injected gateway, a development sink for both, and the theme-aware mail kit every module's message is rendered with, so a receipt, a sign-in link and a newsletter issue look like one site.",
   "keywords": [
     "cms",

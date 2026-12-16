@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-reservation",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Booking on the account model for Payload: stays on payload-reserve with coordinator approval per location, events with sessions and capacities, registrations placed under a lock with a waitlist and a ticket, the guest party every booking shares, a booking's money through the payment plugin's processor or settled at the desk, the calendar files, and the member's own view of their bookings for a Next.js host.",
   "keywords": [
     "bookings",

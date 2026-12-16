@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-store",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The storefront on the ecommerce plugin: products with variants, per-location stock and merchandising collections, the cart and checkout on the account model, orders and transactions, and the pages that sell.",
   "keywords": [
     "cms",
