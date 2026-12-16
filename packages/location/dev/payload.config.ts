@@ -160,9 +160,8 @@ export default buildConfig({
       ) as ContentAccess,
       notify: { legal: () => [] },
     }),
-    // `tree` mode, the richer of the two: the landing-slug rule
-    // and the footer's "has a page" are exercised here; `module` mode is
-    // the reference app's and is proved there.
+    // `pages` is `'tree'`, so the rule between a location's slug and its
+    // landing page, and the footer's `hasPage`, are exercised here.
     locationPlugin({
       // A development key, for this database alone.
       crypto: {
@@ -177,15 +176,16 @@ export default buildConfig({
       collections: ['pages', 'posts'],
       pages: 'tree',
     }),
-    // The content module's code reads the index.
+    // The content plugin's code reads the search index.
     searchIndex,
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-location-dev',
   serverURL: 'http://localhost:3000',
+  telemetry: false,
   typescript: {
     // The generated file augments Payload's `GeneratedTypes`, which is how
     // `src/types.ts` resolves document types inside this package. Nothing
-    // under `src/` imports the file, so a site's program never sees it
+    // under `src/` imports the file, so an app's program never sees it
     // and its own augmentation stands alone there.
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },

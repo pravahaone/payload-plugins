@@ -106,6 +106,7 @@ beforeAll(async () => {
         searchIndex,
       ],
       secret: process.env.PAYLOAD_SECRET || 'pravaha-location-fallback',
+      telemetry: false,
       typescript: { autoGenerate: false },
     }),
     key: 'fallback-locale',

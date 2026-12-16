@@ -74,6 +74,7 @@ export default buildConfig({
     }),
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-translate-dev',
+  telemetry: false,
   typescript: {
     // The generated file augments Payload's `GeneratedTypes`; nothing under
     // `src/` imports it, so an app's program never sees it.

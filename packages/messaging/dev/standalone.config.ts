@@ -51,5 +51,6 @@ export default buildConfig({
   ],
   secret: 'standalone',
   serverURL: 'https://example.com',
+  telemetry: false,
   typescript: { outputFile: path.resolve(dirname, 'standalone-types.ts') },
 })

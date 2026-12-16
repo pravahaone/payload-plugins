@@ -100,6 +100,7 @@ beforeAll(async () => {
         notify: { legal: () => [] },
       }),
       secret: process.env.PAYLOAD_SECRET || 'pravaha-content-fallback',
+      telemetry: false,
       typescript: { autoGenerate: false },
     }),
     key: 'fallback-locale',

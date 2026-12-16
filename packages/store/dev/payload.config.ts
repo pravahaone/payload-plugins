@@ -273,6 +273,7 @@ export default buildConfig({
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-store-dev',
   serverURL: 'http://localhost:3000',
+  telemetry: false,
   typescript: {
     // The generated file augments Payload's `GeneratedTypes`, which is how
     // `src/types.ts` resolves document types inside this package. Nothing

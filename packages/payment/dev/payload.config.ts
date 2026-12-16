@@ -95,6 +95,7 @@ export default buildConfig({
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-payment-dev',
   serverURL: 'http://localhost:3000',
+  telemetry: false,
   typescript: {
     // The generated file augments Payload's `GeneratedTypes`, which is how
     // a package's types resolve inside it. Nothing under `src/` imports the

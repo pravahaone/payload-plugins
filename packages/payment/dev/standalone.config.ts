@@ -46,4 +46,5 @@ export default buildConfig({
     }),
   ],
   secret: 'standalone',
+  telemetry: false,
 })

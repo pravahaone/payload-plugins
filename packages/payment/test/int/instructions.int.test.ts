@@ -58,6 +58,7 @@ const siteWith = (schemaName: string, waysToPay: unknown[]) =>
         } as unknown as PaymentOptions),
       ],
       secret: process.env.PAYLOAD_SECRET || 'pravaha-payment-ways',
+      telemetry: false,
       typescript: { autoGenerate: false },
     }),
     key: `ways-${schemaName}`,

@@ -80,6 +80,7 @@ const configWithPlugins = (
     plugins,
     secret: 'pravaha-donation-without-locations',
     serverURL: 'https://example.com',
+    telemetry: false,
   })
 
 const payment = paymentPlugin({

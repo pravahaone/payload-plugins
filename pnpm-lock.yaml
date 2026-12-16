@@ -444,7 +444,6 @@ snapshots:
 				"@pravahaone/payload-messaging": "workspace:^",
 				"@pravahaone/payload-payment": "workspace:^",
 				"@pravahaone/shared": "workspace:^",
-
 			},
 			"devDependencies": {
 				"@payloadcms/db-postgres": "catalog:payload",
@@ -670,7 +669,6 @@ snapshots:
 				"passkit-generator": "3.7.1",
 				"payload-reserve": "catalog:",
 				"qrcode": "catalog:",
-
 				"timezones-ical-library": "catalog:",
 			},
 			"devDependencies": {
@@ -804,7 +802,6 @@ snapshots:
 
 		"packages/translate": {
 			"dependencies": {
-
 				"@pravahaone/shared": "workspace:^",
 				"entities": {
 					"specifier": "^9.0.0",

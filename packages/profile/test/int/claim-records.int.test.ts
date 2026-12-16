@@ -85,6 +85,7 @@ beforeAll(async () => {
         }),
       ],
       secret: 'pravaha-profile-claim-records',
+      telemetry: false,
       typescript: { autoGenerate: false },
     }),
   })

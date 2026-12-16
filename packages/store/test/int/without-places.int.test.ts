@@ -89,6 +89,7 @@ const configWith = (store: Partial<StoreOptions>): Promise<SanitizedConfig> =>
       }),
     ],
     secret: 'pravaha-store-without-places',
+    telemetry: false,
     typescript: { autoGenerate: false },
   })
 

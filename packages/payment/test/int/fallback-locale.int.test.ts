@@ -82,6 +82,7 @@ beforeAll(async () => {
         } as PaymentOptions),
       ],
       secret: process.env.PAYLOAD_SECRET || 'pravaha-payment-fallback',
+      telemetry: false,
       typescript: { autoGenerate: false },
     }),
     key: 'fallback-locale',

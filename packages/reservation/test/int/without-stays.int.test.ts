@@ -158,6 +158,7 @@ beforeAll(async () => {
       secret: 'pravaha-reservation-without-stays',
       // An event's clock where it names no location.
       admin: { timezones: { defaultTimezone: 'America/Chicago' } },
+      telemetry: false,
     }),
   })
 

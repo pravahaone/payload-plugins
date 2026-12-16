@@ -173,6 +173,7 @@ beforeAll(async () => {
       serverURL: 'https://example.com',
       // An event's clock where it names no location.
       admin: { timezones: { defaultTimezone: 'America/Chicago' } },
+      telemetry: false,
       typescript: { autoGenerate: false },
     }),
     key: 'fallback-locale',

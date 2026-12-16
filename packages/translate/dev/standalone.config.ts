@@ -123,5 +123,6 @@ export default buildConfig({
     }),
   ],
   secret: 'standalone',
+  telemetry: false,
   typescript: { outputFile: path.resolve(dirname, 'standalone-types.ts') },
 })

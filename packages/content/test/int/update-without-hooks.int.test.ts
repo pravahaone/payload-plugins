@@ -47,6 +47,7 @@ beforeAll(async () => {
         schemaName: 'quiet',
       }),
       secret: process.env.PAYLOAD_SECRET || 'pravaha-content-quiet',
+      telemetry: false,
       typescript: { autoGenerate: false },
     }),
     key: 'write-quietly',

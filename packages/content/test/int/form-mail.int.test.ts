@@ -69,6 +69,7 @@ const config = buildConfig({
   ],
   secret: 'pravaha-content-form-mail',
   serverURL: 'https://example.com',
+  telemetry: false,
 })
 
 let payload: Payload

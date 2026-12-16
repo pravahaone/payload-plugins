@@ -233,6 +233,7 @@ export default buildConfig({
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-content-dev',
   serverURL: 'http://localhost:3000',
+  telemetry: false,
   upload: {
     transformers: [
       sharpTransformer({

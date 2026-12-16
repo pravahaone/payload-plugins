@@ -66,6 +66,7 @@ const config = buildConfig({
     }),
   ],
   secret: 'ledger',
+  telemetry: false,
 })
 
 type Entry = {

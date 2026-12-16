@@ -145,6 +145,7 @@ export default buildConfig({
     seo,
   ],
   secret: process.env.PAYLOAD_SECRET || 'pravaha-content-standalone',
+  telemetry: false,
   typescript: {
     // Types are generated from `payload.config.ts`; this config is booted by
     // the integration suite and generates nothing.

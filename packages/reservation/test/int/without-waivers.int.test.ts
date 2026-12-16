@@ -99,6 +99,7 @@ beforeAll(async () => {
       ],
       secret: 'pravaha-reservation-without-waivers',
       admin: { timezones: { defaultTimezone: 'America/Chicago' } },
+      telemetry: false,
     }),
   })
 })
