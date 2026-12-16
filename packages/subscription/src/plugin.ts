@@ -13,11 +13,12 @@ import { collectDigestsTask } from './jobs/collect-digests'
 import { deleteUnconfirmedTask } from './jobs/delete-unconfirmed'
 import { scheduleIssueTask } from './jobs/schedule-issue'
 import { sendIssueTask } from './jobs/send-issue'
-import { getPostalAddressLines } from './lib/postal-address'
+import { readPostalAddressLines } from './lib/postal-address'
 import {
+  getSubscriptionOptions,
   resolveSubscriptionOptions,
-  subscriptionOptionsStore,
   type SubscriptionOptions,
+  subscriptionOptionsStore,
 } from './options'
 import { disableUiFields } from './panels'
 import { SUBSCRIPTION_PERMISSIONS } from './roles'
@@ -148,9 +149,13 @@ export const subscriptionPlugin = definePlugin<SubscriptionOptions>({
     payloadConfig.onInit = async (payload) => {
       await earlier?.(payload)
       await warnWithoutTransactions(payload, 'subscription')
-      if ((await getPostalAddressLines(payload)).length === 0) {
+      if (!getSubscriptionOptions(payload).postalAddress) {
         payload.logger.warn(
           'subscription: no postal address is set, so newsletter issues carry none; anti-spam laws ask for one (the `postalAddress` option)',
+        )
+      } else if ((await readPostalAddressLines(payload))?.length === 0) {
+        payload.logger.warn(
+          'subscription: the `postalAddress` option returned no address, so newsletter issues carry none; anti-spam laws ask for one',
         )
       }
     }
