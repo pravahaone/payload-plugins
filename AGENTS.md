@@ -2,8 +2,8 @@
 
 This repository holds plugins for Payload CMS 4, one package each under
 `packages/`, in one pnpm and Turborepo workspace, MIT. A Payload app
-installs a plugin beside its own code, from the tarballs a release carries
-(`README.md`, "Install"). The Pravaha platform is built on these plugins,
+installs a plugin beside its own code, from npm (`README.md`, "Install").
+The Pravaha platform is built on these plugins,
 but no plugin needs that platform.
 
 `README.md` lists the plugins and `CONTRIBUTING.md` has the rules for a pull
@@ -28,6 +28,11 @@ change, the commands you ran and what they printed.
   arithmetic.
 - `packages/fields` (`@pravahaone/payload-fields`): single-value fields any
   Payload config can take, one subpath each.
+- `apps/docs`: the documentation site, one guide per plugin in
+  `content/docs/<name>.mdx` (or a folder `content/docs/<name>/` whose
+  first page is `index.mdx`) and the API reference generated from the
+  sources. A change to what a plugin does changes its guide in the same
+  commit.
 - `tools/oxlint-config`, `tools/typescript-config`: the lint and TypeScript
   configs every package extends. `tools/scripts`: the format check, the
   install check, the generator of a plugin's fallback types and the release
@@ -37,26 +42,29 @@ change, the commands you ran and what they printed.
 
 Run them from the root.
 
-| Command                  | What it does                                                        |
-| ------------------------ | ------------------------------------------------------------------- |
-| `pnpm install`           | Installs the workspace                                              |
-| `pnpm check:types`       | The type check in every package                                     |
-| `pnpm lint`              | oxlint in every package; `pnpm lint:fix` fixes what it can          |
-| `pnpm format:check`      | oxfmt over the files git tracks; `pnpm format` rewrites them        |
-| `pnpm test:unit`         | The unit tests. They need no database                               |
-| `pnpm test:int`          | The integration tests. They need a PostgreSQL server                |
-| `pnpm test`              | `test:unit` and `test:int` in every package                         |
-| `pnpm build`             | Builds every package into its `dist/`                               |
-| `pnpm check:install`     | Packs what publishes and installs it into a bare project; needs npm |
-| `pnpm clean`             | Removes build output and caches                                     |
-| `pnpm release <version>` | Cuts a release; see `CONTRIBUTING.md`. The maintainer's, not yours  |
+| Command                  | What it does                                                               |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `pnpm install`           | Installs the workspace                                                     |
+| `pnpm check`             | Each package's checks: its types, its untyped build and its fallback types |
+| `pnpm check:types`       | The type check in every package                                            |
+| `pnpm lint`              | oxlint in every package; `pnpm lint:fix` fixes what it can                 |
+| `pnpm format:check`      | oxfmt over the files git tracks; `pnpm format` rewrites them               |
+| `pnpm test:unit`         | The unit tests. They need no database                                      |
+| `pnpm test:int`          | The integration tests. They need a PostgreSQL server                       |
+| `pnpm test`              | `test:unit` and `test:int` in every package                                |
+| `pnpm test:scripts`      | The tests of the scripts under `tools/scripts`                             |
+| `pnpm build`             | Builds every package into its `dist/`                                      |
+| `pnpm check:options`     | Each README's options table against its plugin's options type              |
+| `pnpm check:install`     | Packs what publishes and installs it into a bare project; needs npm        |
+| `pnpm clean`             | Removes build output and caches                                            |
+| `pnpm release <version>` | Cuts a release; see `CONTRIBUTING.md`. The maintainer's, not yours         |
 
 For one package, filter by its name:
 `pnpm --filter @pravahaone/payload-location test:unit`. A plugin's own
 `check` script runs every type check it has, and `generate:types` rewrites
 `dev/payload-types.ts` from its `dev/` config.
 
-Before you say a change works, run `pnpm check:types`, `pnpm lint`,
+Before you say a change works, run `pnpm check`, `pnpm lint`,
 `pnpm format:check` and `pnpm test:unit`. `.github/workflows/test.yml` runs
 the same, then `pnpm check:install`.
 
@@ -87,7 +95,7 @@ Design each plugin for a Payload app that has never heard of the platform.
    `({ defaultCollection }) => CollectionConfig`. The README's options
    table names every option and says which are required.
 5. **Refusals.** A server names what it refuses by a message key, with
-   `refuse` and `refusalResponse` from `@pravahaone/shared/payload`, and
+   `createRefusalError` and `createRefusalResponse` from `@pravahaone/shared/payload`, and
    the page words it in the reader's language. Do not return an English
    sentence from an endpoint.
 6. **Translations.** The admin panel's strings are the plugin's namespace
@@ -127,13 +135,30 @@ Design each plugin for a Payload app that has never heard of the platform.
 4. Add `dev/payload.config.ts`, run the package's `generate:types`, and
    write tests in `test/` and `test/int`.
 5. Write the README: what the plugin adds, the options table, the
-   collections and endpoints, and whether the job queue must run.
+   collections and endpoints, and whether the job queue must run. Write its
+   guide in `apps/docs/content/docs/<name>.mdx`, or as a folder `<name>/`
+   with an `index.mdx` and its own `meta.json` when it runs to several
+   pages, and list it in `apps/docs/content/docs/meta.json`.
 6. Add the folder's name to the scopes in `commitlint.config.ts` and a row
    to the table in the root `README.md`.
 7. Run `pnpm install` and commit the lockfile with the package.
 
 Leave `private` and `publishConfig` as the package you copied has them:
 which packages go to npm is the maintainer's decision.
+
+## Comments
+
+Doc and inline comments follow "Comments" in `CONTRIBUTING.md`: the first
+sentence by kind, "the plugin" and "the app" as it defines them, Payload's
+terms, no file headers, no history and no plans, wrapped at 80. The
+platform's `tools/scripts/check-comments.mjs` checks them.
+
+## Names
+
+Names follow "Names" in `CONTRIBUTING.md`: a function is a verb and its
+object, one verb for one meaning from its table, no articles, no
+shorthand, and a file named for its main export in kebab-case.
+The platform's `tools/scripts/check-file-names.mjs` checks the files.
 
 ## Commits
 
