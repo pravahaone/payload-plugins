@@ -66,10 +66,8 @@ List the plugin in your Payload config:
 ```ts
 import { buildConfig } from 'payload'
 
-import {
-  googleCloudTranslate,
-  translatePlugin,
-} from '@pravahaone/payload-translate'
+import { translatePlugin } from '@pravahaone/payload-translate'
+import { googleCloudTranslate } from '@pravahaone/payload-translate/google-cloud'
 
 export default buildConfig({
   // ...

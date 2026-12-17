@@ -224,7 +224,8 @@ The plugin serves iCalendar files of published events:
 - `GET /api/events/<slug>/calendar.ics?locale=<code>` for one event
 
 `buildCalendarPath` and `buildEventCalendarPath` from `/lib` build the paths. A
-session is written in its location's time zone, or in UTC when it has none.
+session is written in its location's time zone. A location with no zone
+uses the app's `admin.timezones.defaultTimezone`, and UTC when that is unset.
 
 ## Show events on your site
 

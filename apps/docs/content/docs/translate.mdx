@@ -24,7 +24,9 @@ pnpm add @pravahaone/payload-translate
 
 `payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are peer
 dependencies. `@google-cloud/translate`, which the Google adapter uses, is
-installed with the plugin. It needs no other plugin from this repository,
+an optional peer dependency: install it beside the plugin to use
+`googleCloudTranslate`, from `@pravahaone/payload-translate/google-cloud`.
+The plugin needs no other plugin from this repository,
 but your config needs Payload's
 [localization](https://payloadcms.com/docs/configuration/localization).
 
