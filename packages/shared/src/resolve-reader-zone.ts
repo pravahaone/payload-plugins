@@ -3,9 +3,10 @@ type ZoneConfigHolder = {
   config: { admin?: { timezones?: { defaultTimezone?: string } } }
 }
 
-/** Returns whether `name` is an IANA zone this runtime can show a time in. */
+/** Returns whether `name` is an IANA zone, never a raw offset (`-23:59`). */
 export const isZoneName = (name: unknown): name is string => {
   if (typeof name !== 'string' || name === '' || name.length > 64) return false
+  if (/^[+-]/.test(name)) return false
   try {
     new Intl.DateTimeFormat('en', { timeZone: name })
     return true

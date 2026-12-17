@@ -19,11 +19,14 @@ export const getFormattingLocale = (
 
 /**
  * Returns the app's country, an ISO 3166-1 alpha-2 code, from
- * `admin.custom.country`, or undefined where it has none.
+ * `admin.custom.country`, or undefined where it has none or the value is not
+ * such a code (`USA`), which `Intl` cannot take as a region.
  */
 export const getSiteCountry = (
   payload: CountryConfigHolder,
 ): string | undefined => {
   const country = payload.config.admin?.custom?.country
-  return typeof country === 'string' && country !== '' ? country : undefined
+  return typeof country === 'string' && /^[A-Z]{2}$/i.test(country)
+    ? country
+    : undefined
 }

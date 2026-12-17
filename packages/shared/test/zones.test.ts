@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveReaderZone, getReaderTimezone, getSiteTimezone } from '../src'
+import {
+  getReaderTimezone,
+  getSiteTimezone,
+  isZoneName,
+  resolveReaderZone,
+} from '../src'
 import {
   getDayInZone,
   getInstantInZone,
@@ -53,6 +58,20 @@ describe('a day and an instant in a zone', () => {
         'America/Chicago',
       ).toISOString(),
     ).toBe('2027-03-14T08:30:00.000Z')
+  })
+})
+
+describe('a raw offset', () => {
+  it.each(['+23:59', '-23:59', '+14:01', '-13:30', '+05:30'])(
+    'is no IANA zone: %s',
+    (offset) => {
+      expect(isZoneName(offset)).toBe(false)
+    },
+  )
+
+  it('leaves the zones named for an offset', () => {
+    expect(isZoneName('Etc/GMT+5')).toBe(true)
+    expect(isZoneName('UTC')).toBe(true)
   })
 })
 

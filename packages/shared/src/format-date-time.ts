@@ -22,12 +22,28 @@ const TIME_PARTS: Record<Style, Intl.DateTimeFormatOptions> = {
   short: { hour: 'numeric', minute: '2-digit' },
 }
 
+/** The options `Intl` refuses beside a `dateStyle`. */
+const COMPONENTS = [
+  'day',
+  'dayPeriod',
+  'era',
+  'fractionalSecondDigits',
+  'hour',
+  'minute',
+  'month',
+  'second',
+  'timeZoneName',
+  'weekday',
+  'year',
+] as const
+
 /**
  * Returns the options as their parts, in the zone, with the zone's short
  * name beside any time: "7:00 PM CDT", or "GMT+5:30" where the zone has no
  * abbreviation. `Intl` refuses a zone name beside a style, hence the parts.
- * A day alone names no zone: it is the day it says. Typed as the options
- * given, which next-intl's narrower type then takes.
+ * A day alone names no zone: it is the day it says, and keeps its style, so
+ * it reads as the language writes that style. Typed as the options given,
+ * which next-intl's narrower type then takes.
  */
 export const buildDateTimeFormatOptions = <
   Options extends Intl.DateTimeFormatOptions,
@@ -35,6 +51,13 @@ export const buildDateTimeFormatOptions = <
   { dateStyle, timeStyle, ...parts }: Options,
   timeZone: string,
 ): Options => {
+  if (
+    dateStyle &&
+    !timeStyle &&
+    COMPONENTS.every((name) => parts[name] === undefined)
+  ) {
+    return { dateStyle, ...parts, timeZone } as Options
+  }
   const options = {
     ...(dateStyle ? DATE_PARTS[dateStyle] : {}),
     ...(timeStyle ? TIME_PARTS[timeStyle] : {}),

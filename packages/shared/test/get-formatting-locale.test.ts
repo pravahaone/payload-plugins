@@ -27,6 +27,12 @@ describe('the formatting locale', () => {
     expect(getFormattingLocale('es', 'US')).toBe('es-US')
   })
 
+  it('is the language alone where the site’s country is not a two-letter code', () => {
+    const payload = { config: { admin: { custom: { country: 'USA' } } } }
+    expect(getSiteCountry(payload)).toBeUndefined()
+    expect(getFormattingLocale('en', getSiteCountry(payload))).toBe('en')
+  })
+
   it('keeps a region the language names itself', () => {
     expect(getFormattingLocale('pt-BR', 'US')).toBe('pt-BR')
   })

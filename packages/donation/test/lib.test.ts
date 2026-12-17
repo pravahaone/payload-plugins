@@ -31,6 +31,13 @@ describe('donation lib', () => {
     )
     expect(getDonationYear({ ...eve, timezone: null })).toBe(2027)
     expect(getDonationYear({ ...eve, timezone: 'Mars/Olympus' })).toBe(2027)
+    // A raw offset is no place's zone: noon UTC on 1 January stays there.
+    expect(
+      getDonationYear({
+        donatedAt: '2027-01-01T12:00:00.000Z',
+        timezone: '-23:59',
+      }),
+    ).toBe(2027)
     expect(getDonationTimezone({ timezone: 'Asia/Tokyo' }, 'UTC')).toBe(
       'Asia/Tokyo',
     )

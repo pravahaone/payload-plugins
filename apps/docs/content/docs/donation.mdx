@@ -419,7 +419,9 @@ one, since the built-in Helvetica has Latin-1 only.
 
 A donation counts toward the year of its date in the time zone it was
 donated in. That is the `timezone` on the document, read with `getDonationYear`
-from `./lib`. A donation gets the zone its checkout request sent. Otherwise,
+from `./lib`. A donation gets the zone its checkout request sent, when that
+is an IANA zone; a raw offset such as `-23:59` is no place's zone and is not
+kept. Otherwise,
 it gets its location's zone, or your site's. A document stored without a
 zone is read in its location's zone, or your site's, so the receipt, the
 letter, the verify page and the account page agree.
