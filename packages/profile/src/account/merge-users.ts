@@ -573,7 +573,7 @@ const merge = async ({
     id: loserId,
     collection: 'users',
     overrideAccess: true,
-    req,
+    req: merging(req),
   })
 
   return {

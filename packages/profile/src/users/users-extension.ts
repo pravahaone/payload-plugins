@@ -74,6 +74,7 @@ import {
   assertCanRestoreAccount,
   recordRestore,
 } from './hooks/assert-can-restore-account'
+import { assertErasedBeforeDelete } from './hooks/assert-erased-before-delete'
 import { assertNameKept } from './hooks/assert-name-kept'
 import { assertNoStaffOnlyHonorific } from './hooks/assert-no-staff-only-honorific'
 import { assertNoUserDocuments } from './hooks/assert-no-user-documents'
@@ -346,7 +347,11 @@ export const usersExtension =
         // Payload emits `ON DELETE set null` on a required relationship's NOT
         // NULL column, so a user's auth rows go first or the delete fails;
         // the documents staff keep are records, so they refuse it instead.
-        beforeDelete: [assertNoUserDocuments, deleteAuthRecords],
+        beforeDelete: [
+          assertErasedBeforeDelete,
+          assertNoUserDocuments,
+          deleteAuthRecords,
+        ],
         // The member's Gravatar for the browser, where `avatars.gravatar` is
         // on and they have no photo; the address is hashed on the server.
         afterMe: [

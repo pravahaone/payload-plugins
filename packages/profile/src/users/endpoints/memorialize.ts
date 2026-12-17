@@ -11,7 +11,9 @@ import { hasAnyPermission } from '../../access'
  * someone who has died. `memorializedAt` blocks sign-in, the open sessions
  * are deleted, and the journal records it; another plugin can act on
  * `memorializedAt` from a `beforeChange` hook. Whoever handles the person's
- * affairs uses their own account and a `handles-affairs` relationship.
+ * affairs uses their own account and a `handles-affairs` relationship. On
+ * an account already memorialized, a call creates the journal entry if it
+ * is missing and deletes the open sessions.
  */
 export const memorializeEndpoint: Endpoint = {
   method: 'post',
@@ -39,39 +41,54 @@ export const memorializeEndpoint: Endpoint = {
     })
     if (!user) throw new APIError('User not found.', 404)
 
-    if (user.memorializedAt) {
-      return Response.json({ ok: true, alreadyMemorialized: true })
-    }
-
-    const now = new Date().toISOString()
+    const already = Boolean(user.memorializedAt)
     const note =
       typeof body.note === 'string' ? body.note.slice(0, 2000) : undefined
 
-    await payload.update({
-      collection: 'users',
-      id: String(id),
-      data: {
-        memorializedAt: now,
-      },
-      depth: 0,
-      overrideAccess: true,
-      req,
-    })
+    if (!already) {
+      await payload.update({
+        collection: 'users',
+        id: String(id),
+        data: {
+          memorializedAt: new Date().toISOString(),
+        },
+        depth: 0,
+        overrideAccess: true,
+        req,
+      })
+    }
 
-    await payload.create({
-      collection: 'user-journal',
-      data: {
-        detail:
-          note ??
-          'Memorialized. Sign-in blocked, mailings suppressed, history retained.',
-        event: 'memorialized',
-        // A relationship takes the numeric id, not the route's string.
-        user: user.id,
-      },
-      depth: 0,
-      overrideAccess: true,
-      req,
-    })
+    const journaled =
+      already &&
+      (
+        await payload.count({
+          collection: 'user-journal',
+          overrideAccess: true,
+          req,
+          where: {
+            and: [
+              { user: { equals: user.id } },
+              { event: { equals: 'memorialized' } },
+            ],
+          },
+        })
+      ).totalDocs > 0
+    if (!journaled) {
+      await payload.create({
+        collection: 'user-journal',
+        data: {
+          detail:
+            note ??
+            'Memorialized. Sign-in blocked, mailings suppressed, history retained.',
+          event: 'memorialized',
+          // A relationship takes the numeric id, not the route's string.
+          user: user.id,
+        },
+        depth: 0,
+        overrideAccess: true,
+        req,
+      })
+    }
 
     // The sign-in block stops only new sessions, so the open ones go.
     try {
@@ -90,6 +107,8 @@ export const memorializeEndpoint: Endpoint = {
         userId: id,
       })
     }
+
+    if (already) return Response.json({ ok: true, alreadyMemorialized: true })
 
     payload.logger.info({ msg: 'Account memorialized', userId: id })
 

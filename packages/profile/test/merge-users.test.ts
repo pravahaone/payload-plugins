@@ -136,7 +136,15 @@ const createFakePayload = (store: Store) => {
     },
   )
 
-  return { count, delete: del, find, findByID, findOne, update }
+  return {
+    collections: {},
+    count,
+    delete: del,
+    find,
+    findByID,
+    findOne,
+    update,
+  }
 }
 
 const makeUser = (

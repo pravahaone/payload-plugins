@@ -255,7 +255,7 @@ describe('a relationship to a person inside a group, an array, a tab or a block'
     }
     const find = vi.fn(() => Promise.resolve({ docs: [doc] }))
     const update = vi.fn(() => Promise.resolve({}))
-    const payload = { find, update } as unknown as Payload
+    const payload = { collections: {}, find, update } as unknown as Payload
 
     expect(
       await reassignRecords(
@@ -291,7 +291,7 @@ describe('a relationship that holds several people', () => {
     const doc = { authors: [7, 8], id: 2 }
     const find = vi.fn(() => Promise.resolve({ docs: [doc] }))
     const update = vi.fn(() => Promise.resolve({}))
-    const payload = { find, update } as unknown as Payload
+    const payload = { collections: {}, find, update } as unknown as Payload
 
     expect(
       await reassignRecords(
@@ -310,7 +310,7 @@ describe('a relationship that holds several people', () => {
     const doc = { authors: [7, 9], id: 3 }
     const find = vi.fn(() => Promise.resolve({ docs: [doc] }))
     const update = vi.fn(() => Promise.resolve({}))
-    const payload = { find, update } as unknown as Payload
+    const payload = { collections: {}, find, update } as unknown as Payload
 
     await reassignRecords(
       payload,

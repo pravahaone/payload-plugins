@@ -220,6 +220,7 @@ describe('profilePlugin({ disabled: true })', () => {
       'syncInverseRelationships',
     )
     expect(names(off, 'users').beforeDelete).toEqual([
+      'assertErasedBeforeDelete',
       'assertNoUserDocuments',
       'deleteAuthRecords',
     ])

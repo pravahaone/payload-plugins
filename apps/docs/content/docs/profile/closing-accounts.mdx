@@ -79,6 +79,11 @@ adds a line to `req.context.erasedAlso`. The journal entry lists those
 lines. The subscription plugin, for example, adds the address to its
 do-not-mail list this way.
 
+A delete for good runs none of those steps, so a person may delete an
+account only once it is erased; the delete is refused before. A merge
+deletes the account it folds in, and a delete with no user, such as a
+seed's, is not refused.
+
 ## Memorialize an account
 
 Memorializing marks the account of someone who has died. `memorializedAt`

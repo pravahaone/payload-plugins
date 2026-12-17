@@ -9,6 +9,7 @@ import { buildMailTurnKeys } from '../auth/mail-turn'
 import { buildWhichAddressKey } from '../auth/which-address'
 import { getProfileOptions } from '../options'
 import type { User } from '../types'
+import { CLAIM_RECORDS_TASK } from './claim-records'
 import { getAuthorshipRecordFields } from './records-registry'
 import { buildErasureTombstone } from './tombstones'
 
@@ -167,6 +168,15 @@ export const eraseAccount = async ({
         overrideAccess: true,
         req,
       })
+      // The encrypted field keeps, on a save, a stored birthdate no current
+      // key opens; the adapter writes past its hook.
+      await payload.db.updateOne({
+        collection: 'users',
+        data: { birthdate: null },
+        id,
+        req,
+        returning: false,
+      })
     }
 
     // Credentials, passkeys, sessions and the second factor's secret and
@@ -257,6 +267,26 @@ export const eraseAccount = async ({
       await payload.kv.delete(buildClosedNoticeKey(id))
       for (const key of buildMailTurnKeys(id)) await payload.kv.delete(key)
     })
+    // A claim job waiting to run holds the addresses it was queued with;
+    // the task exists where the app names records.
+    if (getProfileOptions(payload).records.length > 0) {
+      await step('clearing record claims', async () =>
+        throwOnBulkErrors(
+          await payload.delete({
+            collection: 'payload-jobs',
+            where: {
+              and: [
+                { taskSlug: { equals: CLAIM_RECORDS_TASK } },
+                { 'input.user': { equals: String(id) } },
+              ],
+            },
+            depth: 0,
+            overrideAccess: true,
+            req,
+          }),
+        ),
+      )
+    }
     await step('clearing a merged address', async () =>
       throwOnBulkErrors(
         await payload.update({

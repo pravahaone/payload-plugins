@@ -2995,3 +2995,50 @@ describe("an address's verdict", () => {
     expect(await verdict()).toBeNull()
   })
 })
+
+describe('deleting an account for good', () => {
+  it('is refused to a person until the account is erased, and let through after', async () => {
+    const deleteStamp = Date.now().toString(36)
+    const staff = await payload.create({
+      collection: 'users',
+      data: {
+        email: `deleter-${deleteStamp}${STAFF_DOMAIN}`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `deleted-${deleteStamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const deleteAsStaff = () =>
+      payload.delete({
+        collection: 'users',
+        id: member.id,
+        overrideAccess: true,
+        user: staff,
+      })
+
+    await expect(deleteAsStaff()).rejects.toThrow(/Erase this account/)
+    await payload.db.updateOne({
+      collection: 'users',
+      data: { erasedAt: new Date().toISOString() },
+      id: member.id,
+      returning: false,
+    })
+    await deleteAsStaff()
+    expect(
+      await payload.findByID({
+        collection: 'users',
+        disableErrors: true,
+        id: member.id,
+        overrideAccess: true,
+        trash: true,
+      }),
+    ).toBeNull()
+  })
+})

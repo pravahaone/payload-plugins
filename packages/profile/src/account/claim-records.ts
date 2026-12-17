@@ -10,7 +10,7 @@ import type { User } from '../types'
 import { normalizeEmail } from './user-emails'
 
 /** The task that links the records at an account's newly verified addresses. */
-const CLAIM_RECORDS_TASK = 'profileClaimRecords'
+export const CLAIM_RECORDS_TASK = 'profileClaimRecords'
 
 /** The scheduled task that links new records at addresses accounts hold. */
 const CLAIM_NEW_RECORDS_TASK = 'profileClaimNewRecords'

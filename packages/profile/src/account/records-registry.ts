@@ -308,6 +308,71 @@ const repointed = (
 }
 
 /**
+ * Points `field` at `to` in a collection with drafts, on each live row and
+ * each newest version that names `from`, and returns how many documents
+ * changed. Both are written whole through the database adapter, each from
+ * its own stored content in every language, since a row written in part
+ * loses the languages beside it: an update through the API starts from the
+ * newest version, so it would put a waiting draft on the live page, or save
+ * the published text over the draft. No hook runs and no version is added.
+ */
+const reassignDraftedRecords = async (
+  payload: Payload,
+  collection: CollectionSlug,
+  field: string,
+  from: number | string,
+  to: number | string,
+  req?: PayloadRequest,
+): Promise<number> => {
+  const [top, ...rest] = field.split('.') as [string, ...string[]]
+  const changed = new Set<string>()
+  const { docs: live } = await payload.db.find<Record<string, unknown>>({
+    collection,
+    pagination: false,
+    req,
+    where: { [field]: { equals: from } },
+  })
+  for (const doc of live) {
+    await payload.db.updateOne({
+      collection,
+      data: { ...doc, [top]: repointed(doc[top], rest, String(from), to) },
+      id: doc.id as number | string,
+      req,
+    })
+    changed.add(String(doc.id))
+  }
+  const { docs: newest } = await payload.db.findVersions<
+    Record<string, unknown>
+  >({
+    collection,
+    pagination: false,
+    req,
+    where: {
+      and: [
+        { latest: { equals: true } },
+        { [`version.${field}`]: { equals: from } },
+      ],
+    },
+  })
+  for (const row of newest) {
+    await payload.db.updateVersion({
+      collection,
+      id: row.id,
+      req,
+      versionData: {
+        ...row,
+        version: {
+          ...row.version,
+          [top]: repointed(row.version[top], rest, String(from), to),
+        },
+      } as never,
+    })
+    changed.add(String(row.parent))
+  }
+  return changed.size
+}
+
+/**
  * Points every `field` of `collection` that names `from` at `to` instead, and
  * returns how many documents changed. A top-level field holding one person is
  * one update; a field inside a group, an array or a block, or one holding
@@ -322,6 +387,18 @@ export const reassignRecords = async (
   to: number | string,
   req?: PayloadRequest,
 ): Promise<number> => {
+  if (
+    payload.collections[collection as CollectionSlug]?.config.versions?.drafts
+  ) {
+    return reassignDraftedRecords(
+      payload,
+      collection as CollectionSlug,
+      field,
+      from,
+      to,
+      req,
+    )
+  }
   const where = { [field]: { equals: from } }
   const [top, ...rest] = field.split('.') as [string, ...string[]]
   if (rest.length === 0 && !hasMany) {
