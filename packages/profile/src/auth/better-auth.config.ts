@@ -48,6 +48,7 @@ import {
   getCodeMailKind,
   sendAuthMessage,
 } from './auth-mail'
+import { avatarSourcesPlugin } from './avatar-sources'
 import type { TermsVersionSource } from './build-terms-acceptance'
 import { authDatabaseHooks, type AuthDeps } from './database-hooks'
 import { enrollmentGuardPlugin } from './enrollment-guard'
@@ -155,6 +156,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   // A passkey needs no second step, so it proves its PIN or fingerprint too.
   passkey({ authenticatorSelection: { userVerification: 'required' } }),
   enrollmentGuardPlugin(),
+  avatarSourcesPlugin(deps),
   passwordPolicyPlugin(deps),
   recentSignInPlugin(),
   // Before the wording of refusals, which then words its answer.

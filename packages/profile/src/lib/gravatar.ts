@@ -12,7 +12,7 @@ const GRAVATAR_SIZE = 128
  * without a provider's photo, or nothing without an email. The address is
  * hashed as Gravatar's docs say (trimmed, lower-cased, SHA-256), synchronously,
  * since every caller is a render. `d=404` makes an address with no Gravatar
- * fail to load, so the avatar falls through to the identicon on its own.
+ * fail to load, so the avatar falls through to the generated one on its own.
  */
 export const buildGravatarUrl = (
   email: string | null | undefined,

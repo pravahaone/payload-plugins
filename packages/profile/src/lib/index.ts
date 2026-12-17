@@ -20,6 +20,7 @@ export {
   buildSignUpPath,
 } from './get-auth-view-paths'
 export { formatAuthErrorMessage, type AuthClientError } from './auth-errors'
+export { getAvatarFallback } from './avatar-fallback'
 export { getAvatarImageSrc } from './avatar-src'
 export {
   EARLIEST_BIRTH_YEAR,

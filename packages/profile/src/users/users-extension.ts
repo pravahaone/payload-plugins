@@ -20,6 +20,7 @@ import { restrictAuthorshipToStaff } from '@pravahaone/shared/payload'
 
 import { canManageCredentialsField, canReadUsersField } from '../access'
 import { queueRecordClaims } from '../account/claim-records'
+import { MAX_AVATAR_LENGTH } from '../auth/avatar-sources'
 import type { TermsVersionSource } from '../auth/build-terms-acceptance'
 import { getStrongSecondSteps } from '../auth/second-step'
 import { sessionStrategy } from '../auth/session-strategy'
@@ -30,8 +31,8 @@ import { nameGroup } from '../fields/name-group'
 import { relationshipInvitationsField } from '../fields/relationship-invitations'
 import { relationshipsField } from '../fields/relationships'
 import { recordTierChanges, tiersField } from '../fields/tiers'
+import { isUploadedAvatar } from '../lib/avatar-src'
 import { disableUiFields } from '../lib/disabled'
-import { buildGravatarUrl } from '../lib/gravatar'
 import { MAX_ADDRESSES, MAX_PHONE_NUMBERS } from '../lib/row-limits'
 import type { Tier } from '../lib/tiers'
 import { getProfileOptions } from '../options'
@@ -70,6 +71,7 @@ import { requestPhoneVerificationEndpoint } from './endpoints/request-phone-veri
 import { resendVerificationEndpoint } from './endpoints/resend-verification'
 import { revertEmailEndpoint } from './endpoints/revert-email'
 import { verifyPhoneEndpoint } from './endpoints/verify-phone'
+import { addAvatar } from './hooks/add-avatar'
 import {
   assertCanRestoreAccount,
   recordRestore,
@@ -99,10 +101,14 @@ import { validateBirthdate } from './hooks/validate-birthdate'
 /**
  * Returns whether an avatar may be stored: Google's profile photo, which the
  * sign-in writes, or an image carried in the value itself. Any other URL would
- * have each reader's browser call a server of the member's choosing.
+ * have each reader's browser call a server of the member's choosing. Neither
+ * may be longer than `MAX_AVATAR_LENGTH`, whichever route writes it: a sign-up
+ * can carry a picture too. A longer one the account already holds stays, so
+ * that the account's other fields can still be saved.
  */
-const isAvatarSource = (value: string): boolean => {
-  if (/^data:image\/(?:jpeg|png|webp);base64,/.test(value)) return true
+const isAvatarSource = (value: string, held?: null | string): boolean => {
+  if (value.length > MAX_AVATAR_LENGTH && value !== held) return false
+  if (isUploadedAvatar(value)) return true
   try {
     const url = new URL(value)
     return (
@@ -352,25 +358,8 @@ export const usersExtension =
           assertNoUserDocuments,
           deleteAuthRecords,
         ],
-        // The member's Gravatar for the browser, where `avatars.gravatar` is
-        // on and they have no photo; the address is hashed on the server.
         afterMe: [
-          ({ req, response }) => {
-            const answer = response as {
-              user?: null | { email?: string; image?: null | string }
-            }
-            return answer.user &&
-              !answer.user.image &&
-              getProfileOptions(req.payload).avatars.gravatar
-              ? {
-                  ...answer,
-                  user: {
-                    ...answer.user,
-                    gravatar: buildGravatarUrl(answer.user.email),
-                  },
-                }
-              : response
-          },
+          addAvatar,
           // Whether the member's second step is an authenticator app, and
           // whether `twoFactor.mode` is `'mandatory'`, which the account
           // pages read; the app's row itself is staff's to read.
@@ -536,9 +525,9 @@ export const usersExtension =
         {
           name: 'image',
           type: 'text',
-          validate: ((value, { req }) =>
+          validate: ((value, { previousValue, req }) =>
             !value ||
-            isAvatarSource(value) ||
+            isAvatarSource(value, previousValue) ||
             req.t(
               'profile:imageRefused' as never,
             )) satisfies TextFieldSingleValidation,
@@ -546,7 +535,6 @@ export const usersExtension =
             description: tr('profile:imageDescription'),
           },
         },
-        // The avatar is `image`, then Gravatar, then the identicon.
         ...nameGroup(honorifics, honorificSuffixes),
         // Optional, never required; the app's `genders`, shared with bookings.
         genderField(genders, {

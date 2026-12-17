@@ -36,6 +36,7 @@ import {
   getProfileOptions,
   resolveProfileOptions,
   type ProfileOptions,
+  type ResolvedProfileOptions,
 } from '../../src/options'
 import { profilePlugin } from '../../src/plugin'
 import { getAnswer } from '../answer'
@@ -2348,12 +2349,205 @@ describe("an account's avatar", () => {
     await expect(
       set('http://lh3.googleusercontent.com/a/photo'),
     ).rejects.toThrow()
+    // Longer than the plugin stores, by one character.
+    await expect(
+      set(`data:image/png;base64,${'A'.repeat(8192 - 21)}`),
+    ).rejects.toThrow()
     for (const image of [
       'https://lh3.googleusercontent.com/a/photo=s96-c',
       'data:image/png;base64,iVBORw0KGgo=',
     ]) {
       expect((await set(image)).image).toBe(image)
     }
+  })
+
+  describe('through Better Auth, under the `avatars` options', () => {
+    const UPLOADED = 'data:image/webp;base64,UklGRg=='
+    const FROM_GOOGLE = 'https://lh3.googleusercontent.com/a/photo=s96-c'
+    // The longest `image` the plugin stores, counted in characters.
+    const LIMIT = 8192
+    const password = 'int-test-password-1'
+    let sources: ResolvedProfileOptions['avatars']
+    let saved: ResolvedProfileOptions['avatars']
+
+    beforeAll(() => {
+      sources = getProfileOptions(payload).avatars
+      saved = { ...sources }
+    })
+    afterEach(() => {
+      Object.assign(sources, saved)
+    })
+
+    /** Signs a new member in; returns their id and the session's headers. */
+    const signIn = async () => {
+      const auth = getAuth(payload)
+      const email = `picture-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}@example.test`
+      await auth.api.signUpEmail({
+        body: {
+          email,
+          familyName: 'Example',
+          givenName: 'Pat',
+          name: '',
+          password,
+        },
+      })
+      const found = await payload.find({
+        collection: 'users',
+        depth: 0,
+        overrideAccess: true,
+        where: { email: { equals: email } },
+      })
+      const member = await payload.update({
+        collection: 'users',
+        data: { emailVerified: true } as never,
+        id: found.docs[0]!.id,
+        overrideAccess: true,
+      })
+      const signedIn = await auth.api.signInEmail({
+        body: { email, password },
+        returnHeaders: true,
+      })
+      const headers = new Headers({
+        cookie: signedIn.headers
+          .getSetCookie()
+          .map((each) => each.split(';')[0])
+          .join('; '),
+      })
+      return { auth, headers, id: member.id }
+    }
+    const store = (id: number | string, image: null | string) =>
+      payload.update({
+        collection: 'users',
+        data: { image } as never,
+        id,
+        overrideAccess: true,
+      })
+
+    it('refuses a new uploaded picture where the site shows none, and no other change', async () => {
+      const { auth, headers, id } = await signIn()
+      const updateUser = (body: Record<string, unknown>) =>
+        auth.api.updateUser({ body: body as never, headers })
+      const getStored = async () =>
+        (
+          (await payload.findByID({
+            collection: 'users',
+            depth: 0,
+            id,
+            overrideAccess: true,
+          })) as unknown as { image?: null | string }
+        ).image ?? null
+
+      await expect(updateUser({ image: UPLOADED })).rejects.toMatchObject({
+        body: { code: 'FAILED_TO_UPDATE_USER' },
+      })
+      expect(await getStored()).toBeNull()
+
+      // An account that already holds one still saves its name, sends the
+      // same picture back, and removes it.
+      await store(id, UPLOADED)
+      await updateUser({ name: 'Pat Example' })
+      await updateUser({ image: UPLOADED, name: 'Pat Example' })
+      expect(await getStored()).toBe(UPLOADED)
+      await updateUser({ image: null })
+      expect(await getStored()).toBeNull()
+
+      sources.upload = true
+      await updateUser({ image: UPLOADED })
+      expect(await getStored()).toBe(UPLOADED)
+    })
+
+    it('takes a picture up to the limit and refuses a longer one, at a change and at a sign-up', async () => {
+      const { auth, headers, id } = await signIn()
+      const updateUser = (body: Record<string, unknown>) =>
+        auth.api.updateUser({ body: body as never, headers })
+      const getStored = async () =>
+        (
+          (await payload.findByID({
+            collection: 'users',
+            depth: 0,
+            id,
+            overrideAccess: true,
+          })) as unknown as { image?: null | string }
+        ).image ?? null
+      const sized = (start: string, length: number) =>
+        start + 'A'.repeat(length - start.length)
+      const atLimit = sized('data:image/webp;base64,', LIMIT)
+      const over = sized('data:image/webp;base64,', LIMIT + 1)
+      sources.upload = true
+      sources.social = true
+
+      await expect(updateUser({ image: over })).rejects.toMatchObject({
+        body: { code: 'FAILED_TO_UPDATE_USER' },
+        statusCode: 400,
+      })
+      expect(await getStored()).toBeNull()
+      await updateUser({ image: atLimit })
+      expect(await getStored()).toBe(atLimit)
+
+      // An address is held to the same length, and to Google's own host.
+      await expect(
+        updateUser({ image: sized(`${FROM_GOOGLE}-`, LIMIT + 1) }),
+      ).rejects.toMatchObject({ body: { code: 'FAILED_TO_UPDATE_USER' } })
+      await expect(
+        updateUser({ image: 'https://tracker.example/pixel.gif' }),
+      ).rejects.toThrow('The following field is invalid: Image')
+      expect(await getStored()).toBe(atLimit)
+
+      // A longer picture stored before the limit stays: the account still
+      // saves its name, sends the same picture back, and removes it.
+      const held = sized('data:image/webp;base64,', LIMIT + 2)
+      await payload.db.updateOne({
+        collection: 'users',
+        data: { image: held },
+        id,
+      } as never)
+      await updateUser({ name: 'Pat Example' })
+      await updateUser({ image: held, name: 'Pat Example' })
+      expect(await getStored()).toBe(held)
+      await expect(updateUser({ image: over })).rejects.toMatchObject({
+        body: { code: 'FAILED_TO_UPDATE_USER' },
+      })
+      await updateUser({ image: null })
+      expect(await getStored()).toBeNull()
+
+      // A sign-up can carry a picture too; the field's own validation holds it.
+      const email = `sized-${Date.now().toString(36)}@example.test`
+      await expect(
+        auth.api.signUpEmail({
+          body: {
+            email,
+            familyName: 'Example',
+            givenName: 'Pat',
+            image: over,
+            name: '',
+            password,
+          },
+        }),
+      ).rejects.toMatchObject({ body: { code: 'FAILED_TO_CREATE_USER' } })
+      const made = await payload.find({
+        collection: 'users',
+        depth: 0,
+        overrideAccess: true,
+        where: { email: { equals: email } },
+      })
+      expect(made.totalDocs).toBe(0)
+    })
+
+    it('names in the session only a picture whose source the site turned on', async () => {
+      const { auth, headers, id } = await signIn()
+      const getImage = async () =>
+        (await auth.api.getSession({ headers }))?.user.image
+
+      await store(id, FROM_GOOGLE)
+      expect(await getImage()).toBeNull()
+      sources.social = true
+      expect(await getImage()).toBe(FROM_GOOGLE)
+
+      await store(id, UPLOADED)
+      expect(await getImage()).toBeNull()
+      sources.upload = true
+      expect(await getImage()).toBe(UPLOADED)
+    })
   })
 })
 

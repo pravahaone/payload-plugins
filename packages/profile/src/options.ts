@@ -21,6 +21,7 @@ import {
   type CollectionOverride,
 } from '@pravahaone/shared/payload'
 
+import type { AvatarSources } from './lib/avatar-src'
 import { requireValidTiers, type Tier } from './lib/tiers'
 
 /**
@@ -149,16 +150,33 @@ export type ProfileOptions = {
    * @default false
    */
   disabled?: boolean
-  /** Where a member's picture comes from when they have no linked photo. */
+  /**
+   * Where a member's picture may come from. With every source off, a member
+   * shows the generated avatar: their initials on a color. With several on,
+   * an uploaded picture comes first, then a social sign-in's, then Gravatar.
+   */
   avatars?: {
     /**
-     * Whether a member with no photo shows their Gravatar, which sends a
-     * hash of their address and the viewer's IP address to Gravatar. Where
-     * the app sets no `admin.avatar`, it also sets the admin panel's
-     * account picture.
+     * Whether a member shows their Gravatar, which sends a hash of their
+     * address and the viewer's IP address to Gravatar. Where the app sets no
+     * `admin.avatar`, it also sets the admin panel's account picture.
      * @default false
      */
     gravatar?: boolean
+    /**
+     * Whether a member shows the picture a social sign-in gave, such as
+     * their Google profile photo. The viewer's browser loads it from the
+     * provider, which receives the viewer's IP address.
+     * @default false
+     */
+    social?: boolean
+    /**
+     * Whether a member may upload a picture, and shows it. It is kept on the
+     * account, as a small image in the `image` field. When off, a new one is
+     * refused, and one already stored is kept but not shown.
+     * @default false
+     */
+    upload?: boolean
   }
   /** Better Auth's settings: its URL, secret, origins, messages and checks. */
   auth?: {
@@ -431,7 +449,7 @@ export type RecordsByAddress = {
 export type ResolvedProfileOptions = {
   access: ProfileAccess
   disabled: boolean
-  avatars: { gravatar: boolean }
+  avatars: AvatarSources
   address: {
     check?: AddressComponent
     google: { apiKey?: string; uspsCass: boolean }
@@ -623,7 +641,11 @@ export const resolveProfileOptions = (
   // Only `DEFAULTS` is resolved without it; the app always passes `access`.
   access: options.access ?? NOBODY,
   disabled: options.disabled ?? false,
-  avatars: { gravatar: options.avatars?.gravatar ?? false },
+  avatars: {
+    gravatar: options.avatars?.gravatar ?? false,
+    social: options.avatars?.social ?? false,
+    upload: options.avatars?.upload ?? false,
+  },
   address: {
     check: options.address?.check,
     google: {
