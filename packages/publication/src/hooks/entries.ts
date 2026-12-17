@@ -9,28 +9,21 @@ import { getId } from '@pravahaone/shared'
 import { hasSideEffectsDisabled } from '@pravahaone/shared/payload'
 
 import { queueEpubForPublication } from '../jobs/queue-epub'
+import { hasKindEpub } from '../options'
 import { ENTRIES_SLUG, PUBLICATIONS_SLUG } from '../slugs'
 import type { Publication, PublicationEntry } from '../types'
 
 /**
- * Marks a publication's ePub out of date and queues its generation. The
- * time of the change is stored in `epubChangedAt`, so a file built from
- * entries read before it is withheld until the next generation.
+ * Marks a publication's ePub out of date and queues its generation, where
+ * its kind has an ePub. The time of the change is stored in
+ * `epubChangedAt`, so a file built from entries read before it is withheld
+ * until the next generation. A kind with none is never marked, so its page
+ * never says an ePub is coming.
  */
 const markStaleAndQueue = async (
   publicationId: number | string,
   req: PayloadRequest,
 ): Promise<void> => {
-  // The stored row, through the adapter: Payload's update starts from the
-  // latest version and would publish, or unpublish, an editor's pending
-  // draft of the publication.
-  await req.payload.db.updateOne({
-    collection: PUBLICATIONS_SLUG,
-    data: { epubChangedAt: new Date().toISOString() },
-    id: publicationId,
-    req,
-    returning: false,
-  })
   // Cast to the plugin's type: an app with no generated types gets the
   // fallback rather than Payload's untyped document.
   const publication = (await req.payload.findByID({
@@ -41,6 +34,17 @@ const markStaleAndQueue = async (
     overrideAccess: true,
     req,
   })) as Publication
+  if (!hasKindEpub(req.payload, publication.kind)) return
+  // The stored row, through the adapter: Payload's update starts from the
+  // latest version and would publish, or unpublish, an editor's pending
+  // draft of the publication.
+  await req.payload.db.updateOne({
+    collection: PUBLICATIONS_SLUG,
+    data: { epubChangedAt: new Date().toISOString() },
+    id: publicationId,
+    req,
+    returning: false,
+  })
   await queueEpubForPublication(req.payload, publication, req)
 }
 

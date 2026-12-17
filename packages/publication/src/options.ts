@@ -272,6 +272,20 @@ const epubLocalesFor = (
     : siteLocales
 }
 
+/**
+ * Returns whether a publication of `kind` gets an ePub in any locale,
+ * whatever its status, so a change to its entries can mark the ePub out of
+ * date for when it is published.
+ */
+export const hasKindEpub = (payload: Payload, kind: string): boolean =>
+  epubLocalesFor(
+    getPublicationOptions(payload),
+    kind,
+    payload.config.localization
+      ? payload.config.localization.localeCodes
+      : ['en'],
+  ).length > 0
+
 /** Returns whether the entries of a publication of `kind` are numbered. */
 export const isKindNumbered = (payload: Payload, kind: string): boolean =>
   Boolean(

@@ -210,3 +210,65 @@ describe('publicationPlugin() without pravaha()', () => {
     })
   })
 })
+
+describe('a kind with no ePub', () => {
+  it('stays unmarked as out of date, so the reader page never says the ePub is being prepared', async () => {
+    const stamp = Date.now().toString(36)
+    const book = await payload.create({
+      collection: 'publications',
+      data: {
+        _status: 'published',
+        access: 'public',
+        kind: 'report',
+        slug: `report-${stamp}`,
+        title: `report ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'publication-entries',
+      data: {
+        _status: 'published',
+        publication: book.id,
+        title: `chapter ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const after = await payload.findByID({
+      collection: 'publications',
+      id: book.id,
+      overrideAccess: true,
+    })
+    expect(after.epubChangedAt).toBeFalsy()
+  })
+
+  it('leaves a kind that has one marked out of date when an entry changes', async () => {
+    const stamp = Date.now().toString(36)
+    const course = await payload.create({
+      collection: 'publications',
+      data: {
+        _status: 'published',
+        access: 'public',
+        kind: 'course',
+        slug: `course-${stamp}`,
+        title: `course ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'publication-entries',
+      data: {
+        _status: 'published',
+        publication: course.id,
+        title: `lesson ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const after = await payload.findByID({
+      collection: 'publications',
+      id: course.id,
+      overrideAccess: true,
+    })
+    expect(after.epubChangedAt).toBeTruthy()
+  })
+})
