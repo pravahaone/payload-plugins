@@ -37,7 +37,7 @@ export const sendAddEmailLink = async ({
   token: string
 }): Promise<void> => {
   const locale = resolveEmailLocale(payload, { preferred })
-  const url = `${getSiteOrigin(payload)}/${locale}/account/add-email?token=${encodeURIComponent(token)}`
+  const url = `${getSiteOrigin(payload)}/${locale}/auth/add-email?token=${encodeURIComponent(token)}`
 
   await sendAuthMessage(payload, {
     email: address,

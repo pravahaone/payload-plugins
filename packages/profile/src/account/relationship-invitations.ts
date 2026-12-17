@@ -63,7 +63,7 @@ export const buildInvitationUrl = (
   locale: string,
   token: string,
 ): string =>
-  `${getSiteOrigin(payload)}/${locale}/account/invitation?token=${encodeURIComponent(token)}`
+  `${getSiteOrigin(payload)}/${locale}/auth/invitation?token=${encodeURIComponent(token)}`
 
 /**
  * Emails an invitation to record a relationship to the address the member

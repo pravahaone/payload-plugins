@@ -100,7 +100,7 @@ export const sendEmailChangeRevertNotice = async ({
   const locale = resolveEmailLocale(payload, {
     preferred: await getPreferredLocaleByEmail(payload, newEmail, req),
   })
-  const url = `${getSiteOrigin(payload)}/${locale}/account/revert-email?token=${encodeURIComponent(token)}`
+  const url = `${getSiteOrigin(payload)}/${locale}/auth/revert-email?token=${encodeURIComponent(token)}`
 
   await sendAuthMessage(
     payload,

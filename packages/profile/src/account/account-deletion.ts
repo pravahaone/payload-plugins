@@ -94,7 +94,7 @@ export const sendAccountDeletionConfirmationEmail = async ({
   const locale = resolveEmailLocale(payload, {
     preferred: await getPreferredLocaleByEmail(payload, to),
   })
-  const url = `${getSiteOrigin(payload)}/${locale}/account/delete-account/confirm?token=${encodeURIComponent(token)}`
+  const url = `${getSiteOrigin(payload)}/${locale}/auth/delete-account/confirm?token=${encodeURIComponent(token)}`
 
   await sendAuthMessage(payload, {
     email: to,

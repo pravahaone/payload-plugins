@@ -58,11 +58,11 @@ describe('sendAddEmailLink', () => {
     expect(sent.map(({ locale, url }) => ({ locale, url }))).toEqual([
       {
         locale: 'hi',
-        url: 'https://site.test/hi/account/add-email?token=t%2F1',
+        url: 'https://site.test/hi/auth/add-email?token=t%2F1',
       },
       ...Array.from({ length: 4 }, () => ({
         locale: 'en',
-        url: 'https://site.test/en/account/add-email?token=t2',
+        url: 'https://site.test/en/auth/add-email?token=t2',
       })),
     ])
   })

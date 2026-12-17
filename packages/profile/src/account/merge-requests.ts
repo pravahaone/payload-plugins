@@ -72,7 +72,7 @@ export const sendMergeConfirmationEmail = async ({
     preferred: await getPreferredLocaleByEmail(payload, to),
   })
   // `side` and `by` only choose the page's words; the token decides.
-  const url = `${getSiteOrigin(payload)}/${locale}/account/merge/confirm?${new URLSearchParams(
+  const url = `${getSiteOrigin(payload)}/${locale}/auth/merge/confirm?${new URLSearchParams(
     {
       by: memberStarted ? 'member' : 'staff',
       requestId: String(mergeRequestId),

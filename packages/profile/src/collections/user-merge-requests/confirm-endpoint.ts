@@ -24,7 +24,7 @@ import type { UserMergeRequest } from '../../types'
  * No session is required: holding the token is the proof, and the other
  * account's owner may not be signed in on this device. It is a POST, never
  * a GET, so an email scanner fetching the link cannot confirm a merge; the
- * page at `/account/merge/confirm` asks for a click first.
+ * page at `/auth/merge/confirm` asks for a click first.
  */
 export const confirmMergeRequestEndpoint: Endpoint = {
   method: 'post',
