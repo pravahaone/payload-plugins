@@ -78,9 +78,6 @@ export const createUsersCollection = (
               jsonSchema: [
                 ({ jsonSchema: { enum: _codes, ...schema } }) => schema,
               ],
-              admin: {
-                description: tr('profile:users.preferredLocaleDescription'),
-              },
             },
             {
               name: 'timezone',

@@ -120,18 +120,13 @@
       "account": "Cuenta"
     },
     "preferences": {
-      "trigger": "Preferencias",
       "scheme": "Tema",
       "schemes": {
         "system": "Sistema",
         "light": "Claro",
         "dark": "Oscuro"
       },
-      "language": "Idioma",
-      "languageSaved": "El idioma de tu cuenta ahora es {language}",
-      "languageSavedDescription": "Los correos y los próximos inicios de sesión lo usarán.",
-      "languageNotSaved": "No se pudo guardar el idioma de tu cuenta. Puedes elegirlo en Preferencias.",
-      "undo": "Deshacer"
+      "language": "Idioma"
     },
     "pages": {
       "account": "Tu cuenta",
@@ -648,7 +643,7 @@
     },
     "regional": {
       "title": "Idioma y zona horaria",
-      "description": "Ambos usan Detección automática (el idioma de tu navegador y la zona horaria de tu sistema) hasta que elijas uno. El idioma cambia el sitio a esa versión de inmediato; la zona horaria se usa al mostrar fechas y horas.",
+      "description": "Ambos usan Detección automática (el idioma de tu navegador y la zona horaria de tu sistema) hasta que elijas uno. La zona horaria se usa al mostrar fechas y horas.",
       "language": "Idioma preferido",
       "auto": "Detección automática",
       "detectedLanguage": "Tu idioma detectado es {language}.",
@@ -656,15 +651,6 @@
       "noMatch": "Ninguna zona horaria coincide.",
       "detectedTimezone": "Tu zona horaria detectada es {timezone}.",
       "useCurrent": "Usar mi zona horaria actual ({timezone})",
-      "saved": "Guardado.",
-      "errors": {
-        "saveFailed": "No se pudo guardar ese cambio.",
-        "network": "No se pudo conectar con el servidor. Inténtalo de nuevo."
-      }
-    },
-    "appearance": {
-      "title": "Apariencia",
-      "description": "El tema que usa esta cuenta en todos los lugares donde inicias sesión. El control de preferencias del encabezado guarda la misma elección.",
       "saved": "Guardado.",
       "errors": {
         "saveFailed": "No se pudo guardar ese cambio.",

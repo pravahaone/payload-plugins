@@ -191,8 +191,6 @@ export const enTranslations = {
     'users.deviceTimezoneDescription':
       'The time zone their device last reported, which mails use while their own is unset (auto-detect). Written by the site, not by hand.',
     'users.preferences': 'Preferences',
-    'users.preferredLocaleDescription':
-      'Which language they prefer to browse the site in. Unset means auto-detect from the browser.',
     'users.publicIdDescription':
       'System-derived external reference. Not guaranteed unique. Never editable.',
     'users.timezoneDescription':

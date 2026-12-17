@@ -190,8 +190,6 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'users.deviceTimezoneDescription':
       'La zona horaria que su dispositivo indicó por última vez, que usan los correos mientras la suya no esté definida (detección automática). La escribe el sitio, no se edita a mano.',
     'users.preferences': 'Preferencias',
-    'users.preferredLocaleDescription':
-      'En qué idioma prefiere navegar por el sitio. Sin definir, se detecta automáticamente desde el navegador.',
     'users.publicIdDescription':
       'Referencia externa derivada por el sistema. No se garantiza que sea única. Nunca es editable.',
     'users.timezoneDescription':

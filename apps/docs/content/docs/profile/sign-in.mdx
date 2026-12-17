@@ -266,6 +266,11 @@ cookie, then `Accept-Language`, among `i18n.supportedLanguages`.
 `auth.translations` changes a message, or adds a language Better Auth has
 no messages for, by language code and error code.
 
+A new account keeps the language of the page it signed up from as its
+`preferredLocale`: `Content-Language`, else `Accept-Language`, where it is
+one of `locales`. Mail to the account is written in it. A sign-up that
+names a `preferredLocale` of its own keeps that one.
+
 ## Let a person's AI agent sign in
 
 `agentSessionTokens` from `/agents` gives the two hooks that the

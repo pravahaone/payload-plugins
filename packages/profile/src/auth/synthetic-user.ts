@@ -4,7 +4,7 @@ import { createAuthMiddleware, isAPIError } from 'better-auth/api'
 
 import type { BasePayload } from 'payload'
 
-import { buildTermsAcceptance } from './build-terms-acceptance'
+import { buildTermsAcceptance, getSignUpLocale } from './build-terms-acceptance'
 import type { AuthDeps } from './database-hooks'
 import { getSignupDefaultTimezone } from './default-timezone'
 import { getSignUpNameFallback } from './sign-up-name'
@@ -55,8 +55,8 @@ const getUserDefaults = (payload: BasePayload): Record<string, unknown> => {
  * address that has an account answers with, shaped as a new account is,
  * with the database's kind of id, the fields' defaults, and what the user
  * create hook sets without the request (the name fallback, the default
- * zone). The terms stamp needs the request and is added by
- * {@link syntheticTermsPlugin}.
+ * zone). The terms stamp and the page's language need the request and are
+ * added by {@link syntheticTermsPlugin}.
  */
 export const buildSyntheticUser =
   ({ getPayload, options }: Pick<AuthDeps, 'getPayload' | 'options'>) =>
@@ -75,9 +75,10 @@ export const buildSyntheticUser =
   }
 
 /**
- * Returns a Better Auth plugin that gives the made-up user of a sign-up the
- * terms stamp a new account gets: a sign-up whose user has none, while the
- * site has published terms, answered with a user that no create hook saw.
+ * Returns a Better Auth plugin that gives the made-up user of a sign-up what
+ * the user create hook reads from the request: the terms stamp, while the
+ * app has published terms, and the page's language. A new account already
+ * has them from the hook and is left as it is.
  */
 export const syntheticTermsPlugin = ({
   currentTermsVersion,
@@ -93,15 +94,23 @@ export const syntheticTermsPlugin = ({
             | undefined
             | { user?: Record<string, unknown> }
           const user = returned?.user
-          if (!user || isAPIError(returned) || user.termsAcceptedAt) return
+          if (!user || isAPIError(returned)) return
           const payload = getPayload()
-          const terms = await currentTermsVersion(payload)
-          if (!terms) return
+          const preferredLocale = user.preferredLocale
+            ? null
+            : getSignUpLocale(payload, ctx.headers)
+          const terms = user.termsAcceptedAt
+            ? null
+            : await currentTermsVersion(payload)
+          if (!terms && !preferredLocale) return
           return ctx.json({
             ...returned,
             user: {
               ...user,
-              ...buildTermsAcceptance(payload, terms, ctx.headers),
+              ...(preferredLocale ? { preferredLocale } : {}),
+              ...(terms
+                ? buildTermsAcceptance(payload, terms, ctx.headers)
+                : {}),
             },
           })
         }),

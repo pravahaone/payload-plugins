@@ -120,18 +120,13 @@
       "account": "Account"
     },
     "preferences": {
-      "trigger": "Preferences",
       "scheme": "Theme",
       "schemes": {
         "system": "System",
         "light": "Light",
         "dark": "Dark"
       },
-      "language": "Language",
-      "languageSaved": "Your account language is now {language}",
-      "languageSavedDescription": "Emails and future sign-ins use it.",
-      "languageNotSaved": "Your account language could not be saved. You can set it under Preferences.",
-      "undo": "Undo"
+      "language": "Language"
     },
     "pages": {
       "account": "Your account",
@@ -648,7 +643,7 @@
     },
     "regional": {
       "title": "Language & timezone",
-      "description": "Both default to Auto-detect - your browser's language and system timezone - until you pick one explicitly. Language switches the site to that locale immediately; timezone is used when showing dates and times.",
+      "description": "Both default to Auto-detect - your browser's language and system timezone - until you pick one explicitly. Timezone is used when showing dates and times.",
       "language": "Preferred language",
       "auto": "Auto-detect",
       "detectedLanguage": "Your detected language is {language}.",
@@ -656,15 +651,6 @@
       "noMatch": "No matching timezone.",
       "detectedTimezone": "Your detected timezone is {timezone}.",
       "useCurrent": "Use my current timezone ({timezone})",
-      "saved": "Saved.",
-      "errors": {
-        "saveFailed": "Could not save that change.",
-        "network": "Could not reach the server. Please try again."
-      }
-    },
-    "appearance": {
-      "title": "Appearance",
-      "description": "Which theme this account uses everywhere you sign in. The preferences control in the header saves the same choice.",
       "saved": "Saved.",
       "errors": {
         "saveFailed": "Could not save that change.",

@@ -37,6 +37,26 @@ const getPageLocale = (
   return null
 }
 
+/**
+ * Returns the page's language a sign-up request names, where it is one a
+ * member may choose: the users collection's `preferredLocale` offers it.
+ */
+export const getSignUpLocale = (
+  payload: BasePayload,
+  headers: Headers | null | undefined,
+): null | string => {
+  const locale = getPageLocale(payload, headers)
+  const field = payload.collections?.users?.config.flattenedFields.find(
+    ({ name }) => name === 'preferredLocale',
+  )
+  const options = field && 'options' in field ? field.options : []
+  return options.some((option) =>
+    typeof option === 'string' ? option === locale : option.value === locale,
+  )
+    ? locale
+    : null
+}
+
 /** Returns what an acceptance records, all of it the server's. */
 export const buildTermsAcceptance = (
   payload: BasePayload,

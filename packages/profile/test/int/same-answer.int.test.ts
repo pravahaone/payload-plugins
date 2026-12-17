@@ -90,7 +90,11 @@ afterAll(async () => {
 describe('same answer for every address', () => {
   it('answers a sign-up with a known address as it answers a new one', async () => {
     await signUp(known)
-    expectSameAnswer(await signUp(known), await signUp(unknown))
+    const again = await signUp(known)
+    const fresh = await signUp(unknown)
+    // The page's language, which a new account keeps for its mail.
+    expect(fresh.body.user.preferredLocale).toBe('es')
+    expectSameAnswer(again, fresh)
   })
 
   it('answers alike where the site has terms and a default zone', async () => {

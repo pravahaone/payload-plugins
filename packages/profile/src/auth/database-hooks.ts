@@ -6,6 +6,7 @@ import { releaseExpiredAddressClaim } from '../account/address-claim'
 import type { ResolvedProfileOptions } from '../options'
 import { blockMemorializedSignIn } from './block-memorialized-sign-in'
 import {
+  getSignUpLocale,
   setTermsAcceptance,
   type TermsVersionSource,
 } from './build-terms-acceptance'
@@ -39,6 +40,7 @@ type AccountRow = Parameters<typeof tagLinkedEmailProvider>[0]
  */
 type SignupData = {
   email?: unknown
+  preferredLocale?: unknown
   timezone?: unknown
 }
 
@@ -128,12 +130,18 @@ export const authDatabaseHooks = ({
           const timezone = data.timezone
             ? undefined
             : getSignupDefaultTimezone(options)
+          // The language of the account's mail: the page's, where the
+          // sign-up names none.
+          const preferredLocale = data.preferredLocale
+            ? undefined
+            : getSignUpLocale(getPayload(), route?.headers)
           const name = getSignUpNameFallback(user)
 
           return {
             data: {
               ...terms?.data,
               ...(name ? { name } : {}),
+              ...(preferredLocale ? { preferredLocale } : {}),
               ...(timezone ? { timezone } : {}),
             },
           }
