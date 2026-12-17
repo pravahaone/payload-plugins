@@ -9,7 +9,7 @@ import type { TagFrequency } from '../tags/frequencies'
 export type DigestSchedule = {
   /** The hour, 0–23, in the app's time zone. */
   hour: number
-  /** The day, 0 (Sunday) to 6, for weekly digests. */
+  /** The day, 0 (Sunday) to 6, for weekly digests; 7 is Sunday, as in cron. */
   weekday: number
 }
 
@@ -37,7 +37,7 @@ export const getLatestDigestSlot = (
   for (let day = getDayInZone(at, zone); ; day = dayAfter(day, -1)) {
     if (
       frequency === 'weekly' &&
-      new Date(`${day}T00:00:00Z`).getUTCDay() !== weekday
+      new Date(`${day}T00:00:00Z`).getUTCDay() !== weekday % 7
     ) {
       continue
     }

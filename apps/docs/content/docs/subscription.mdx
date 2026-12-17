@@ -245,7 +245,9 @@ The confirmation page posts the token to
 `POST /api/subscribers/confirm-subscription`. Opening the link confirms
 nothing by itself, because mail scanners open every link. Each subscription
 records when it was asked for and confirmed, the page's language, and the
-privacy notice version from `currentNoticeVersion`.
+privacy notice version from `currentNoticeVersion`. Only the plugin's
+endpoints write these and the confirmation token, so no request, staff
+included, can confirm an address or write its consent evidence.
 
 The unsubscribe page posts `{ token, tag? }` to
 `POST /api/subscribers/unsubscribe` when the reader presses its button,
@@ -254,7 +256,10 @@ succeeds from the caller's side. Without a tag, it unsubscribes from
 everything and adds the address to the do-not-mail list, which is what a
 mailbox's one-click unsubscribe means. `GET` on the same path only
 redirects to the page, so a scanner that follows the link unsubscribes
-nobody.
+nobody. The page says the reader is unsubscribed only once the request has
+succeeded; a link with no token, or a request that does not reach the site,
+says that nothing has changed (`subscription.unsubscribe.linkIncomplete`,
+`subscription.unsubscribe.failed`).
 
 The token is the subscriber's id signed with Payload's `secret`. It is
 never stored, so an old link keeps working until that secret changes. A

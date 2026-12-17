@@ -23,6 +23,8 @@
       "working": "Unsubscribing…",
       "done": "You have been unsubscribed. We are sorry to see you go.",
       "doneTag": "You have been unsubscribed from that mailing. We are sorry to see you go.",
+      "failed": "We could not reach the site, so you are still subscribed. Try again.",
+      "linkIncomplete": "This link is not complete, so nothing has changed. Open the unsubscribe link in the email again.",
       "note": "It may take a little while for anything already being sent to stop."
     },
     "signup": {

@@ -135,140 +135,146 @@ export const collectDigestsTask = (
     })
 
     for (const tag of tags.docs as unknown as DigestTag[]) {
-      const frequency = tag.newsletter?.frequency ?? 'immediate'
-      if (frequency === 'immediate') continue
+      // One tag's fault, such as a post that cannot be read, is logged and
+      // keeps no other tag from its digest.
+      try {
+        const frequency = tag.newsletter?.frequency ?? 'immediate'
+        if (frequency === 'immediate') continue
 
-      const previous = await payload.findOne({
-        collection: ISSUES_SLUG,
-        where: {
-          and: [{ kind: { equals: 'digest' } }, { tags: { equals: tag.id } }],
-        },
-        depth: 0,
-        sort: '-createdAt',
-        overrideAccess: true,
-        req,
-        // A cancelled digest held its slot.
-        trash: true,
-      })
-      const last = previous?.createdAt ? new Date(previous.createdAt) : null
-
-      const window = getDigestWindow(
-        frequency,
-        last,
-        now,
-        options.digest,
-        getSiteTimezone(payload),
-      )
-      if (!window) continue
-
-      const published = await publishedBetween({
-        ...window,
-        options,
-        payload,
-        req,
-        tagId: tag.id,
-      })
-      if (published.length === 0) continue
-
-      const contents: Record<string, IssueContent> = {}
-
-      for (const locale of getSiteLocaleCodes(payload)) {
-        const localizedTag = (await payload.findByID({
-          collection: options.slugMap.tags,
-          id: tag.id,
+        const previous = await payload.findOne({
+          collection: ISSUES_SLUG,
+          where: {
+            and: [{ kind: { equals: 'digest' } }, { tags: { equals: tag.id } }],
+          },
           depth: 0,
-          locale: locale as TypedLocale,
+          sort: '-createdAt',
           overrideAccess: true,
-          req: isolateObjectProperty(req, ['fallbackLocale', 'locale']),
-        })) as unknown as DigestTag
-
-        const items: DigestItem[] = []
-        for (const { collection, id } of published) {
-          const content = await getIssueContent({
-            collection,
-            id,
-            kind: 'digest',
-            locale,
-            options,
-            payload,
-            req,
-          })
-          if (!content?.body) continue
-          items.push({
-            body: content.body,
-            excerpt: content.preheader ?? buildExcerpt(content.body),
-            title: content.subject,
-            url: content.webPath
-              ? `${payload.config.serverURL}/${locale}${content.webPath}`
-              : undefined,
-          })
-        }
-        if (items.length === 0) continue
-
-        const strings = getNewsletterEmailMessages(
-          locale,
-          getMessagingOptions(payload).messages,
-        ).digest
-        const values = {
-          count: items.length,
-          since: window.from,
-          // A tag with no title in the language is named by its slug.
-          tag: localizedTag.title || localizedTag.slug || '',
-        }
-        contents[locale] = buildDigestContent({
-          blocks: options.blocks,
-          items,
-          preheader: formatMessage(locale, strings.preheader, values),
-          readMore: strings.readMore,
-          subject: formatMessage(locale, strings.subject, values),
+          req,
+          // A cancelled digest held its slot.
+          trash: true,
         })
-      }
+        const last = previous?.createdAt ? new Date(previous.createdAt) : null
 
-      const taken = await renderSnapshot({ contents, options, payload })
-      if ('error' in taken) {
-        payload.logger.error({
-          msg: 'Digest not issued',
+        const window = getDigestWindow(
+          frequency,
+          last,
+          now,
+          options.digest,
+          getSiteTimezone(payload),
+        )
+        if (!window) continue
+
+        const published = await publishedBetween({
+          ...window,
+          options,
+          payload,
+          req,
           tagId: tag.id,
-          error: taken.error,
         })
-        continue
+        if (published.length === 0) continue
+
+        const contents: Record<string, IssueContent> = {}
+
+        for (const locale of getSiteLocaleCodes(payload)) {
+          const localizedTag = (await payload.findByID({
+            collection: options.slugMap.tags,
+            id: tag.id,
+            depth: 0,
+            locale: locale as TypedLocale,
+            overrideAccess: true,
+            req: isolateObjectProperty(req, ['fallbackLocale', 'locale']),
+          })) as unknown as DigestTag
+
+          const items: DigestItem[] = []
+          for (const { collection, id } of published) {
+            const content = await getIssueContent({
+              collection,
+              id,
+              kind: 'digest',
+              locale,
+              options,
+              payload,
+              req,
+            })
+            if (!content?.body) continue
+            items.push({
+              body: content.body,
+              excerpt: content.preheader ?? buildExcerpt(content.body),
+              title: content.subject,
+              url: content.webPath
+                ? `${payload.config.serverURL}/${locale}${content.webPath}`
+                : undefined,
+            })
+          }
+          if (items.length === 0) continue
+
+          const strings = getNewsletterEmailMessages(
+            locale,
+            getMessagingOptions(payload).messages,
+          ).digest
+          const values = {
+            count: items.length,
+            since: window.from,
+            // A tag with no title in the language is named by its slug.
+            tag: localizedTag.title || localizedTag.slug || '',
+          }
+          contents[locale] = buildDigestContent({
+            blocks: options.blocks,
+            items,
+            preheader: formatMessage(locale, strings.preheader, values),
+            readMore: strings.readMore,
+            subject: formatMessage(locale, strings.subject, values),
+          })
+        }
+
+        const taken = await renderSnapshot({ contents, options, payload })
+        if ('error' in taken) {
+          payload.logger.error({
+            msg: 'Digest not issued',
+            tagId: tag.id,
+            error: taken.error,
+          })
+          continue
+        }
+
+        const sendAt = new Date(
+          now.getTime() + options.cancelWindowMinutes * 60_000,
+        ).toISOString()
+        const defaultLocale = getDefaultLocale(payload)
+
+        const issue = await payload.create({
+          collection: ISSUES_SLUG,
+          data: {
+            content: taken.snapshot,
+            items: published.map(({ collection, id }) => ({
+              relationTo: collection,
+              value: id,
+            })),
+            kind: 'digest',
+            sendAt,
+            status: 'scheduled',
+            title:
+              contents[defaultLocale]?.subject ??
+              Object.values(contents)[0]?.subject ??
+              String(tag.id),
+            tags: [tag.id],
+          } as never,
+          overrideAccess: true,
+          req,
+        })
+
+        await payload.jobs.queue({
+          input: { issueId: String(issue.id) },
+          req,
+          task: SEND_ISSUE_TASK,
+          waitUntil: new Date(sendAt),
+          overrideAccess: true,
+        })
+
+        issued += 1
+      } catch (error) {
+        payload.logger.error({ msg: 'Digest not issued', tagId: tag.id, error })
       }
-
-      const sendAt = new Date(
-        now.getTime() + options.cancelWindowMinutes * 60_000,
-      ).toISOString()
-      const defaultLocale = getDefaultLocale(payload)
-
-      const issue = await payload.create({
-        collection: ISSUES_SLUG,
-        data: {
-          content: taken.snapshot,
-          items: published.map(({ collection, id }) => ({
-            relationTo: collection,
-            value: id,
-          })),
-          kind: 'digest',
-          sendAt,
-          status: 'scheduled',
-          title:
-            contents[defaultLocale]?.subject ??
-            Object.values(contents)[0]?.subject ??
-            String(tag.id),
-          tags: [tag.id],
-        } as never,
-        overrideAccess: true,
-        req,
-      })
-
-      await payload.jobs.queue({
-        input: { issueId: String(issue.id) },
-        req,
-        task: SEND_ISSUE_TASK,
-        waitUntil: new Date(sendAt),
-        overrideAccess: true,
-      })
-
-      issued += 1
     }
 
     return { output: { issued } }

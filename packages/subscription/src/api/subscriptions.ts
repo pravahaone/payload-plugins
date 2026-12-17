@@ -74,7 +74,9 @@ export const confirmSubscription = async ({
 
 /**
  * Unsubscribes from one tag, or from every tag, by the link's token. The
- * endpoint always answers `200`, so nothing is reported.
+ * endpoint answers `200` for every token, known or not, so the answer says
+ * nothing of the address; any other answer means the request did not reach
+ * it, and throws, since nothing changed.
  */
 export const unsubscribe = async ({
   token,
@@ -83,10 +85,13 @@ export const unsubscribe = async ({
   token: string
   tag?: null | string
 }): Promise<void> => {
-  await fetch(
+  const response = await fetch(
     `${getApiRoute()}/${SUBSCRIBERS_SLUG}/unsubscribe`,
     json({ token, tag: tag ?? undefined }),
   )
+  if (!response.ok) {
+    throw new Error(`The unsubscribe request was answered ${response.status}.`)
+  }
 }
 
 /**

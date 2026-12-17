@@ -23,6 +23,8 @@
       "working": "Dándole de baja…",
       "done": "Se ha dado de baja. Lamentamos que se vaya.",
       "doneTag": "Se ha dado de baja de ese envío. Lamentamos que se vaya.",
+      "failed": "No pudimos conectar con el sitio, así que sigue suscrito. Inténtelo de nuevo.",
+      "linkIncomplete": "Este enlace no está completo, así que no ha cambiado nada. Vuelva a abrir el enlace para darse de baja que viene en el correo.",
       "note": "Lo que ya se esté enviando puede tardar un poco en detenerse."
     },
     "signup": {

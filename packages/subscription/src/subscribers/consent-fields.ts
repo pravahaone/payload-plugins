@@ -75,10 +75,11 @@ const subscriptions = (tags: CollectionSlug): Field => ({
     },
     {
       // When and where the person asked: the rest of the consent evidence,
-      // kept as the row was created. The collection keeps no versions.
+      // written by the endpoints the person asked through. The collection
+      // keeps no versions.
       name: 'requestedAt',
       type: 'date',
-      access: keptFromCreation,
+      access: writtenByEndpoints,
       admin: { date: { pickerAppearance: 'dayAndTime' } },
     },
     {
@@ -99,7 +100,7 @@ const subscriptions = (tags: CollectionSlug): Field => ({
     {
       name: 'source',
       type: 'text',
-      access: keptFromCreation,
+      access: writtenByEndpoints,
       admin: {
         description: tr('subscription:subscribers.sourceDescription'),
       },
@@ -138,8 +139,10 @@ const subscriptions = (tags: CollectionSlug): Field => ({
  * The read access of the confirmation token's fields: only with
  * `manageIssueRecords`. The token is a bearer credential, since a subscriber
  * may have no account: random, stored as its SHA-256 and hidden, as Payload
- * hides its own reset tokens. The endpoint that redeems it reads with
- * `overrideAccess`. An unsubscribe link is signed instead, and not stored.
+ * hides its own reset tokens. Only the endpoints that mail it write it, and
+ * the one that redeems it reads it, each with `overrideAccess`, so no request
+ * can set a token it knows and confirm an address that never asked. An
+ * unsubscribe link is signed instead, and not stored.
  */
 const canReadTokens = canFieldLevel('manageIssueRecords')
 
@@ -152,12 +155,12 @@ const tokens: Field[] = [
         type: 'text',
         hidden: true,
         index: true,
-        access: { read: canReadTokens },
+        access: { ...writtenByEndpoints, read: canReadTokens },
       },
       {
         name: 'confirmationExpiresAt',
         type: 'date',
-        access: { read: canReadTokens },
+        access: { ...writtenByEndpoints, read: canReadTokens },
         admin: {
           date: { pickerAppearance: 'dayAndTime' },
           readOnly: true,

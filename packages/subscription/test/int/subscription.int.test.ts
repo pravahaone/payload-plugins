@@ -644,6 +644,56 @@ describe('subscriptions', () => {
     )
   })
 
+  it('lets no request set a confirmation token, or when and where the person asked', async () => {
+    const staff = await account(`staff-forge-${stamp}${STAFF_DOMAIN}`)
+    const email = `forged-${stamp}@pravaha-int.org`
+    const req = await createPayloadRequest({
+      payload,
+      user: { ...staff, collection: 'users' } as never,
+    })
+    const created = await payload.create({
+      collection: 'subscribers',
+      data: {
+        email,
+        subscriptions: [
+          {
+            requestedAt: '2020-01-01T00:00:00.000Z',
+            source: 'forged',
+            tag: tag.id,
+          },
+        ],
+        confirmationTokenHash: hashToken('chosen-by-staff'),
+        confirmationExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      } as never,
+      overrideAccess: false,
+      req,
+    })
+    expect(created.subscriptions?.[0]).toMatchObject({ status: 'pending' })
+    expect(created.subscriptions?.[0]?.requestedAt ?? null).toBeNull()
+    expect(
+      (created.subscriptions?.[0] as { source?: null | string })?.source ??
+        null,
+    ).toBeNull()
+    await expect(
+      call('post', '/confirm-subscription', { token: 'chosen-by-staff' }),
+    ).rejects.toMatchObject({ status: 400 })
+
+    await payload.update({
+      collection: 'subscribers',
+      data: {
+        confirmationTokenHash: hashToken('set-by-staff'),
+        confirmationExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      } as never,
+      id: created.id,
+      overrideAccess: false,
+      req,
+    })
+    await expect(
+      call('post', '/confirm-subscription', { token: 'set-by-staff' }),
+    ).rejects.toMatchObject({ status: 400 })
+    expect((await rowAt(email))!.subscriptions?.[0]?.status).toBe('pending')
+  })
+
   it('lets no request mark an address subscribed or write its consent evidence', async () => {
     const staff = await account(`staff-consent-${stamp}${STAFF_DOMAIN}`)
     const email = `by-hand-${stamp}@pravaha-int.org`
