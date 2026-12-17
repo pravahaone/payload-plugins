@@ -16,6 +16,7 @@ import {
 } from '../account/step-up'
 import type { AuthEmailKind } from '../email/auth-email'
 import { resolveEmailLocale } from '../email/email-locale'
+import { getSiteOrigin } from '../lib/site-origin'
 import { getProfileOptions } from '../options'
 import { sendAuthMessage } from './auth-mail'
 import { getAuth } from './instance'
@@ -95,7 +96,7 @@ export const sendAuthEmailToEveryAddress = async (
       email,
       kind,
       locale,
-      url: url ?? `${payload.config.serverURL}/${locale}${path}`,
+      url: url ?? `${getSiteOrigin(payload)}/${locale}${path}`,
       ...(values
         ? {
             values:

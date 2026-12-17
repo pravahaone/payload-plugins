@@ -15,6 +15,7 @@ import {
 import { updateEmailRows, type UserEmailRow } from '../../account/user-emails'
 import { getAuth } from '../../auth/instance'
 import { resolveEmailLocale } from '../../email/email-locale'
+import { getSiteOrigin } from '../../lib/site-origin'
 import type { User } from '../../types'
 
 /**
@@ -264,7 +265,7 @@ export const revertEmailEndpoint: Endpoint = {
         auth.api.requestPasswordReset({
           body: {
             email: row.address,
-            redirectTo: `${payload.config.serverURL}/${locale}/login/reset-password`,
+            redirectTo: `${getSiteOrigin(payload)}/${locale}/login/reset-password`,
           },
         }),
       )

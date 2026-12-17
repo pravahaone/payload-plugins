@@ -8,6 +8,7 @@ import {
 import type { BasePayload } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
+import { isSiteLocale } from '@pravahaone/shared/payload'
 
 import { resolveEmailLocale } from '../email/email-locale'
 import { getProfileMessages, type ProfileMessages } from '../messages'
@@ -72,14 +73,19 @@ const secondStepsOffered = (
 }
 
 /**
- * Returns the refusal of a mailbox route to an account with a stronger way in.
+ * Returns the refusal of a mailbox route to an account with a stronger way in,
+ * in the language of the page that asked (`Content-Language`, which the app's
+ * auth client sends), else the account's, else the app's default.
  */
 export const createStrongerMethodRefusal = async (
   payload: BasePayload,
-  preferred: unknown,
+  { headers, preferred }: { headers?: Headers | null; preferred?: unknown },
 ): Promise<APIError> => {
+  const page = headers?.get('content-language')?.split(',')[0]?.trim()
   const messages = (await getProfileMessages(
-    resolveEmailLocale(payload, { preferred }),
+    isSiteLocale(payload, page)
+      ? page
+      : resolveEmailLocale(payload, { preferred }),
   )) as ProfileMessages
   return new APIError('FORBIDDEN', {
     code: TWO_FACTOR_SIGN_IN_CODE,
@@ -232,10 +238,11 @@ export const secondStepPlugin = (
           const payload = getPayload()
           if (!(await isMailboxRefused(payload, userId))) return
           const user = await ctx.context.internalAdapter.findUserById(userId)
-          throw await createStrongerMethodRefusal(
-            payload,
-            (user as { preferredLocale?: unknown } | null)?.preferredLocale,
-          )
+          throw await createStrongerMethodRefusal(payload, {
+            headers: ctx.headers,
+            preferred: (user as { preferredLocale?: unknown } | null)
+              ?.preferredLocale,
+          })
         }),
       },
     ],

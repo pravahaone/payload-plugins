@@ -5,6 +5,7 @@ import {
   resolveEmailLocale,
   getPreferredLocaleByEmail,
 } from '../email/email-locale'
+import { getSiteOrigin } from '../lib/site-origin'
 
 /** The fields `isMergeRequestDead` reads, from a whole document or a subset. */
 type MergeRequestExpiryFields = {
@@ -71,7 +72,7 @@ export const sendMergeConfirmationEmail = async ({
     preferred: await getPreferredLocaleByEmail(payload, to),
   })
   // `side` and `by` only choose the page's words; the token decides.
-  const url = `${payload.config.serverURL}/${locale}/account/merge/confirm?${new URLSearchParams(
+  const url = `${getSiteOrigin(payload)}/${locale}/account/merge/confirm?${new URLSearchParams(
     {
       by: memberStarted ? 'member' : 'staff',
       requestId: String(mergeRequestId),

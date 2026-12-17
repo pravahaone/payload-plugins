@@ -22,7 +22,9 @@ const strong = new Set([withApp.id, staffWithApp.id])
 
 const deps = () => {
   const payload = {
-    config: { localization: { defaultLocale: 'en', localeCodes: ['en'] } },
+    config: {
+      localization: { defaultLocale: 'en', localeCodes: ['en', 'es'] },
+    },
     count: vi.fn(
       async ({
         collection,
@@ -51,12 +53,21 @@ const deps = () => {
   }
 }
 
-const route = (path: string, method: 'GET' | 'POST') => ({
+const route = (
+  path: string,
+  method: 'GET' | 'POST',
+  {
+    headers,
+    query,
+  }: { headers?: Headers; query?: Record<string, string> } = {},
+) => ({
   context: {
     options: { onAPIError: { errorURL: 'https://site.test/auth/error' } },
   },
+  headers,
   method,
   path,
+  query,
   redirect: (url: string) => ({ redirectedTo: url }),
 })
 
@@ -65,8 +76,9 @@ const refusal = (
   path: string,
   method: 'GET' | 'POST',
   given = deps(),
+  page: Parameters<typeof route>[2] = {},
 ) =>
-  assertNoSingleFactorSignIn({ userId }, route(path, method), given).then(
+  assertNoSingleFactorSignIn({ userId }, route(path, method, page), given).then(
     () => undefined,
     (thrown: { body?: { code?: string; message?: string } }) => thrown,
   )
@@ -89,6 +101,32 @@ describe('a session for an account with an authenticator app', () => {
           'This account signs in with its passkey, or with its password and the code from its authenticator app. If it has no password yet, choose "Forgot password?" to set one.',
       })
     }
+  })
+
+  it("is refused on a link asked for from a page, with the error page in that page's language", async () => {
+    for (const path of ['/magic-link/verify', '/verify-email']) {
+      expect(
+        await refusal(withApp.id, path, 'GET', deps(), {
+          query: { callbackURL: '/es/account' },
+        }),
+        path,
+      ).toEqual({
+        redirectedTo: `https://site.test/es/auth/error?error=${TWO_FACTOR_SIGN_IN_CODE}`,
+      })
+    }
+  })
+
+  it("is refused on a code typed on a page, in that page's language", async () => {
+    const thrown = await refusal(
+      withApp.id,
+      '/sign-in/email-otp',
+      'POST',
+      deps(),
+      { headers: new Headers({ 'content-language': 'es' }) },
+    )
+    expect(thrown?.body?.message).toBe(
+      'Esta cuenta inicia sesión con su llave de acceso, o con su contraseña y el código de su aplicación de autenticación. Si aún no tiene contraseña, elige «¿Olvidaste tu contraseña?» para crear una.',
+    )
   })
 
   it('is opened by Google, Apple, its password with its code and its passkey, staff or not, without a look at the account', async () => {

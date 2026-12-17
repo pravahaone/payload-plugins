@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { buildBetterAuthSchemaOptions } from '../src/auth/better-auth.config'
 
 describe("/update-user's rate limit", () => {
-  it('holds every call, a profile save among them, to five an hour', () => {
+  it('leaves a profile save to the general limit', () => {
     expect(
-      buildBetterAuthSchemaOptions().rateLimit?.customRules?.['/update-user'],
-    ).toEqual({ max: 5, window: 3600 })
+      Object.keys(buildBetterAuthSchemaOptions().rateLimit?.customRules ?? {}),
+    ).not.toContain('/update-user')
   })
 })
 

@@ -9,6 +9,7 @@ import { hashToken } from '@pravahaone/shared/payload'
 
 import { sendAuthMessage } from '../auth/auth-mail'
 import { resolveEmailLocale } from '../email/email-locale'
+import { getSiteOrigin } from '../lib/site-origin'
 import type { User } from '../types'
 
 /**
@@ -36,7 +37,7 @@ export const sendAddEmailLink = async ({
   token: string
 }): Promise<void> => {
   const locale = resolveEmailLocale(payload, { preferred })
-  const url = `${payload.config.serverURL}/${locale}/account/add-email?token=${encodeURIComponent(token)}`
+  const url = `${getSiteOrigin(payload)}/${locale}/account/add-email?token=${encodeURIComponent(token)}`
 
   await sendAuthMessage(payload, {
     email: address,

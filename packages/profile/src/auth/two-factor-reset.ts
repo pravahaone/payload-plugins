@@ -17,6 +17,7 @@ import {
 } from '@pravahaone/shared/payload'
 
 import { resolveEmailLocale } from '../email/email-locale'
+import { getSiteOrigin } from '../lib/site-origin'
 import { getProfileOptions } from '../options'
 import { sendAuthMessage } from './auth-mail'
 import { getPendingSignInUser } from './second-step'
@@ -40,7 +41,7 @@ const pageLink = (
   token: string,
   cancel = false,
 ) =>
-  `${payload.config.serverURL}/${locale}/${PAGE}?token=${encodeURIComponent(token)}${cancel ? '&cancel=1' : ''}`
+  `${getSiteOrigin(payload)}/${locale}/${PAGE}?token=${encodeURIComponent(token)}${cancel ? '&cancel=1' : ''}`
 
 /** Where the page that words each outcome lands the reader. */
 const OUTCOMES = {

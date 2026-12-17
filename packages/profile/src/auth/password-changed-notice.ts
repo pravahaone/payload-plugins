@@ -7,6 +7,7 @@ import type {
 import { getId } from '@pravahaone/shared'
 
 import { resolveEmailLocale } from '../email/email-locale'
+import { getSiteOrigin } from '../lib/site-origin'
 import { sendAuthMessage } from './auth-mail'
 
 /** Where a password write leaves the account owner's id for the mail. */
@@ -86,7 +87,7 @@ export const sendPasswordChangedNotice: CollectionAfterChangeHook<
         email: user.email,
         kind: 'passwordChanged',
         locale,
-        url: `${req.payload.config.serverURL}/${locale}/login/forgot-password`,
+        url: `${getSiteOrigin(req.payload)}/${locale}/login/forgot-password`,
       },
       { req },
     )

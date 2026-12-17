@@ -17,6 +17,7 @@ import {
 
 import { resolveEmailLocale } from '../email/email-locale'
 import { getProfileEmailMessages } from '../email/get-profile-email-messages'
+import { getSiteOrigin } from '../lib/site-origin'
 import { sendAuthMessage, type AuthMessage } from './auth-mail'
 
 /**
@@ -97,12 +98,12 @@ export const sendSignInAddedNotice = async (
       added.kind === 'address'
         ? {
             kind: 'addressAdded',
-            url: `${payload.config.serverURL}/${locale}/account`,
+            url: `${getSiteOrigin(payload)}/${locale}/account`,
             values: { address: added.address, when },
           }
         : {
             kind: 'signInAdded',
-            url: `${payload.config.serverURL}/${locale}/account/security`,
+            url: `${getSiteOrigin(payload)}/${locale}/account/security`,
             values: {
               method:
                 added.kind === 'provider'

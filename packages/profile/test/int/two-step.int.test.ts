@@ -93,6 +93,7 @@ const call = (
   body?: object,
   cookie = '',
   method = body ? 'POST' : 'GET',
+  language?: string,
 ): Promise<Response> =>
   getAuth(payload).handler(
     new Request(`${BASE}${path}`, {
@@ -101,6 +102,7 @@ const call = (
         'content-type': 'application/json',
         origin: 'http://localhost:3000',
         ...(cookie ? { cookie } : {}),
+        ...(language ? { 'content-language': language } : {}),
       },
       method,
     }),
@@ -222,6 +224,28 @@ describe('an account with an authenticator app', () => {
       'error=SIGN_IN_NEEDS_TWO_FACTORS',
     )
     expect(opened.headers.getSetCookie().join()).not.toContain('session_token=')
+  })
+
+  it("is refused in the language of the page that asked: a link's error page, and a code's sentence", async () => {
+    const { cookie, email } = await member('app-spanish')
+    await addApp(cookie)
+
+    await call('/sign-in/magic-link', { callbackURL: '/es/account', email })
+    const opened = await open(linkIn(email, '/magic-link/verify'))
+    expect(opened.headers.get('location')).toContain(
+      '/es/auth/error?error=SIGN_IN_NEEDS_TWO_FACTORS',
+    )
+
+    const signedIn = await call('/sign-in/email', { email, password: PASSWORD })
+    const sent = await call(
+      '/two-factor/send-otp',
+      {},
+      getCookies(signedIn),
+      'POST',
+      'es',
+    )
+    expect(sent.status).toBe(403)
+    expect((await sent.json()).message).toMatch(/^Esta cuenta inicia sesión/)
   })
 
   it('is offered the emailed code where it has neither, and the emailed link opens it', async () => {

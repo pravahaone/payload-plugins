@@ -4,9 +4,11 @@ import type { BasePayload } from 'payload'
 
 import { getMaskedRequester } from '../account/email-add-link'
 import { resolveEmailLocale } from '../email/email-locale'
+import { getSiteOrigin } from '../lib/site-origin'
 import type { User } from '../types'
 import { sendAuthMessage } from './auth-mail'
 import { getAuth } from './instance'
+import { takeMailTurn } from './mail-turn'
 import { decodeUnverifiedClaims } from './token-claims'
 
 /** The page a verification mail opens, after the reader's locale. */
@@ -20,7 +22,8 @@ const PAGE = 'auth/verify-email'
  * and `callbackURL`, never to Better Auth's route, which verifies when anything
  * fetches it, a mail scanner included; the page says what confirming does and
  * waits for a press. Whoever reads the mail may not be the one who asked, so a
- * change names who did.
+ * change names who did. A sign-up's link a visitor asks for goes once a minute
+ * for each account; one the site's own code asks for always goes.
  */
 export const sendVerificationMail = async (
   payload: BasePayload,
@@ -32,11 +35,20 @@ export const sendVerificationMail = async (
     token: string
     url: string
     /** The account; for a change, with the new address in place of its own. */
-    user: { email: string; preferredLocale?: unknown }
+    user: { email: string; id?: number | string; preferredLocale?: unknown }
   },
+  { fromVisitor = false }: { fromVisitor?: boolean } = {},
 ): Promise<void> => {
   const claims = decodeUnverifiedClaims(token)
   const changes = typeof claims?.updateTo === 'string'
+  if (
+    fromVisitor &&
+    !changes &&
+    user.id !== undefined &&
+    !(await takeMailTurn(payload, { account: user.id, kind: 'verifySignup' }))
+  ) {
+    return
+  }
   const locale = resolveEmailLocale(payload, {
     preferred: user.preferredLocale,
     url,
@@ -46,7 +58,7 @@ export const sendVerificationMail = async (
     email: user.email,
     kind: changes ? 'verifyChange' : 'verifySignup',
     locale,
-    url: `${payload.config.serverURL}/${locale}/${PAGE}${url.slice(url.indexOf('?'))}`,
+    url: `${getSiteOrigin(payload)}/${locale}/${PAGE}${url.slice(url.indexOf('?'))}`,
     values: {
       email: user.email,
       ...(changes

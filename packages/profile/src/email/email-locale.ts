@@ -53,19 +53,31 @@ export const getPreferredLocaleByEmail = async (
 }
 
 /**
- * Returns the preferred locale of the account a verified number belongs to, for
- * the one sender that holds only a number. Undefined when no account has it.
+ * Returns the preferred locale of the account a number belongs to, for the
+ * one sender that holds only a number. A number being verified is not yet
+ * the account's `phoneNumber`, so it is looked for in `phones` too, where
+ * only one account lists it. Undefined when no account has it.
  */
 export const getPreferredLocaleByPhone = async (
   payload: BasePayload,
   phoneNumber: string,
 ): Promise<string | undefined> => {
-  const user = (await payload.findOne({
+  const verified = (await payload.findOne({
     collection: 'users',
     depth: 0,
     overrideAccess: true,
     select: { preferredLocale: true },
     where: { phoneNumber: { equals: phoneNumber } },
   })) as { preferredLocale?: null | string } | null
-  return user?.preferredLocale ?? undefined
+  if (verified) return verified.preferredLocale ?? undefined
+  const { docs } = (await payload.find({
+    collection: 'users',
+    depth: 0,
+    limit: 2,
+    overrideAccess: true,
+    pagination: false,
+    select: { preferredLocale: true },
+    where: { 'phones.number': { equals: phoneNumber } },
+  })) as { docs: { preferredLocale?: null | string }[] }
+  return docs.length === 1 ? (docs[0]?.preferredLocale ?? undefined) : undefined
 }

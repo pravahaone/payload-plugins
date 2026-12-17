@@ -5,6 +5,7 @@ import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload'
 import { throwOnBulkErrors } from '@pravahaone/shared/payload'
 
 import { buildClosedNoticeKey } from '../auth/closed-account-notice'
+import { buildMailTurnKeys } from '../auth/mail-turn'
 import { buildWhichAddressKey } from '../auth/which-address'
 import { getProfileOptions } from '../options'
 import type { User } from '../types'
@@ -249,11 +250,12 @@ export const eraseAccount = async ({
         ),
       )
     }
-    // The once-a-day limits on emails a signed-out visitor can ask for are
-    // kept by account, so an address given up before erasure is covered too.
+    // The limits on emails a signed-out visitor can ask for are kept by
+    // account, so an address given up before erasure is covered too.
     await step('clearing mail limits', async () => {
       await payload.kv.delete(buildWhichAddressKey(id))
       await payload.kv.delete(buildClosedNoticeKey(id))
+      for (const key of buildMailTurnKeys(id)) await payload.kv.delete(key)
     })
     await step('clearing a merged address', async () =>
       throwOnBulkErrors(

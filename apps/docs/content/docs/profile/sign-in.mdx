@@ -16,7 +16,7 @@ Better Auth's, under `/api/auth`.
 | Apple                      | Signs in and links to an existing account, never creates one, with `social.apple` |
 | Passkey | Signs in once the member has added one, with its PIN or fingerprint; a security key without either is refused |
 | Emailed link | Signs in, and signs up with no password when the request sends `acceptedTerms: true`, the same terms tick as a sign-up by password, through the captcha. Every address gets the same answer |
-| Emailed code | Sign-in only. An unknown address gets the same answer as a known one |
+| Emailed code | Sign-in only. An unknown address gets the same answer as a known one: after three wrong codes, or once the code has expired, the answer is still `INVALID_OTP`, and a new code is needed |
 
 Phone numbers never sign in: Better Auth's phone routes are closed. Only
 the primary email address signs in by password, link or code.
@@ -107,6 +107,16 @@ A change to how the account is reached or recovered needs the account's
 password, or a sign-in in the last ten minutes for an account without one.
 Better Auth's rate limits are counted in the database, so every instance of
 your app shares one allowance.
+
+Each mail a visitor can have sent to an account goes at most once a minute
+for that account, whoever asks: a password reset link, a sign-in link, an
+emailed code of each kind, the notice that the address was used to sign up,
+and a new verification link. A request inside the minute is answered as one
+that sent the mail, and sends nothing, so the link or code mailed first still
+works. A code is held before it is made, since a new code replaces the one
+already mailed. A call from your own code through `auth.api`, such as the
+admin panel's resend of a verification email, is not limited, and neither is
+the password reset mailed when a change of address is undone.
 
 ### Which second step is offered
 

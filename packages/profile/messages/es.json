@@ -61,7 +61,7 @@
         "INVALID_CODE": "Ese código no fue aceptado. Compruébalo e inténtalo de nuevo.",
         "INVALID_EMAIL": "Eso no parece una dirección de correo.",
         "INVALID_EMAIL_OR_PASSWORD": "No se reconoció esa combinación de correo y contraseña.",
-        "INVALID_OTP": "Ese código no fue aceptado. Compruébalo e inténtalo de nuevo.",
+        "INVALID_OTP": "Ese código no fue aceptado. Compruébalo e inténtalo de nuevo, o solicita un código nuevo.",
         "INVALID_PASSWORD": "Esa contraseña no es correcta.",
         "INVALID_PHONE_NUMBER": "Eso no parece un número de teléfono.",
         "INVALID_PHONE_NUMBER_OR_PASSWORD": "No se reconoció esa combinación de número de teléfono y contraseña.",

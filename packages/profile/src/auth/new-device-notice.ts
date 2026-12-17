@@ -19,6 +19,7 @@ import {
 
 import { resolveEmailLocale } from '../email/email-locale'
 import { getProfileEmailMessages } from '../email/get-profile-email-messages'
+import { getSiteOrigin } from '../lib/site-origin'
 import { sendAuthMessage } from './auth-mail'
 import { getCookieLifetimeSeconds } from './lifetimes'
 
@@ -190,7 +191,7 @@ const sendNewDeviceNotice = async (
     email: user.email,
     kind: 'newSignIn',
     locale,
-    url: `${payload.config.serverURL}/${locale}/login/forgot-password`,
+    url: `${getSiteOrigin(payload)}/${locale}/login/forgot-password`,
     values: {
       ...(ipAddress ? { address: ipAddress } : {}),
       device: describeDevice(

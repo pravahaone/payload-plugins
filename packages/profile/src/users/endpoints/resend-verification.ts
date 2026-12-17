@@ -4,6 +4,7 @@ import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { hasAnyPermission } from '../../access'
 import { getAuth } from '../../auth/instance'
+import { getSiteOrigin } from '../../lib/site-origin'
 
 // server-strings: staff — staff resend a verification email from the admin panel
 
@@ -52,7 +53,7 @@ export const resendVerificationEndpoint: Endpoint = {
       await auth.api.sendVerificationEmail({
         body: {
           email: user.email,
-          callbackURL: `${payload.config.serverURL}/${locale}/account`,
+          callbackURL: `${getSiteOrigin(payload)}/${locale}/account`,
         },
       })
     } catch (error) {

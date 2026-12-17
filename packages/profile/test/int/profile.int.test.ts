@@ -1165,6 +1165,72 @@ describe('the sign-in limit', () => {
   })
 })
 
+describe('a profile save', () => {
+  beforeEach(async () => {
+    await payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+  })
+
+  it('is kept the sixth time a member fixes their name in one sitting', async () => {
+    const auth = getAuth(payload)
+    const email = `saves-${Date.now().toString(36)}@example.test`
+    const password = 'int-test-password-1'
+    await auth.api.signUpEmail({
+      body: {
+        email,
+        familyName: 'Smiht',
+        givenName: 'Ana',
+        name: '',
+        password,
+      },
+    })
+    const { docs } = await payload.find({
+      collection: 'users',
+      depth: 0,
+      overrideAccess: true,
+      where: { email: { equals: email } },
+    })
+    const id = docs[0]!.id
+    await payload.update({
+      collection: 'users',
+      data: { emailVerified: true } as never,
+      id,
+      overrideAccess: true,
+    })
+    const signedIn = await auth.api.signInEmail({
+      body: { email, password },
+      returnHeaders: true,
+    })
+    const cookie = signedIn.headers
+      .getSetCookie()
+      .map((each) => each.split(';')[0])
+      .join('; ')
+    const save = (familyName: string) =>
+      auth.handler(
+        new Request('http://localhost:3000/api/auth/update-user', {
+          body: JSON.stringify({ familyName }),
+          headers: {
+            'content-type': 'application/json',
+            cookie,
+            'x-forwarded-for': '198.51.100.23',
+          },
+          method: 'POST',
+        }),
+      )
+
+    for (const familyName of ['Smith', 'Smyth', 'Smith', 'Smith-L', 'Smith']) {
+      expect((await save(familyName)).status).toBe(200)
+    }
+    expect((await save('Smith-Lee')).status).toBe(200)
+    const kept = (await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id,
+      overrideAccess: true,
+    })) as unknown as { familyName?: string }
+    expect(kept.familyName).toBe('Smith-Lee')
+  })
+})
+
 describe('the visitor’s address the limits count by', () => {
   // `/two-factor/send-otp` allows 5 a minute, the lowest limit.
   const LIMIT = 5

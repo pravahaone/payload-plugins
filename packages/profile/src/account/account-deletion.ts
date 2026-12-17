@@ -7,6 +7,7 @@ import {
   resolveEmailLocale,
   getPreferredLocaleByEmail,
 } from '../email/email-locale'
+import { getSiteOrigin } from '../lib/site-origin'
 
 // A day: the member is waiting for the mail, and a link that closes an
 // account does not stay live in an inbox for long.
@@ -93,7 +94,7 @@ export const sendAccountDeletionConfirmationEmail = async ({
   const locale = resolveEmailLocale(payload, {
     preferred: await getPreferredLocaleByEmail(payload, to),
   })
-  const url = `${payload.config.serverURL}/${locale}/account/delete-account/confirm?token=${encodeURIComponent(token)}`
+  const url = `${getSiteOrigin(payload)}/${locale}/account/delete-account/confirm?token=${encodeURIComponent(token)}`
 
   await sendAuthMessage(payload, {
     email: to,

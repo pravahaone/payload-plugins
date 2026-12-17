@@ -1,3 +1,7 @@
+import type { BasePayload } from 'payload'
+
+import { isSiteLocale } from '@pravahaone/shared/payload'
+
 import type { AuthDeps } from './database-hooks'
 import {
   isMailboxRefused,
@@ -18,9 +22,35 @@ const MAILBOX_DOORS = new Set([
 /** What the refusal reads of the route a session is being opened by. */
 type Route = {
   context: { options: { onAPIError?: { errorURL?: string } } }
+  headers?: Headers
   method?: string
   path?: string
+  query?: Record<string, unknown>
   redirect: (url: string) => unknown
+}
+
+/**
+ * Returns the error page in the language of the page a link was asked from,
+ * the first segment of its `callbackURL` (`/{locale}/account`) where that is
+ * one of the app's locales; else the page as configured.
+ */
+const localizeErrorPage = (
+  payload: BasePayload,
+  errorPage: string,
+  callbackURL: unknown,
+): string => {
+  if (typeof callbackURL !== 'string') return errorPage
+  try {
+    const locale = new URL(callbackURL, 'http://relative').pathname.split(
+      '/',
+    )[1]
+    if (!isSiteLocale(payload, locale)) return errorPage
+    const page = new URL(errorPage)
+    page.pathname = `/${locale}${page.pathname}`
+    return page.href
+  } catch {
+    return errorPage
+  }
 }
 
 /**
@@ -58,11 +88,12 @@ export const assertNoSingleFactorSignIn = async (
 
   const errorPage = route.context.options.onAPIError?.errorURL
   if (route.method === 'GET' && errorPage) {
-    throw route.redirect(`${errorPage}?error=${TWO_FACTOR_SIGN_IN_CODE}`)
+    const page = localizeErrorPage(payload, errorPage, route.query?.callbackURL)
+    throw route.redirect(`${page}?error=${TWO_FACTOR_SIGN_IN_CODE}`)
   }
 
-  throw await createStrongerMethodRefusal(
-    payload,
-    (user as { preferredLocale?: unknown }).preferredLocale,
-  )
+  throw await createStrongerMethodRefusal(payload, {
+    headers: route.headers,
+    preferred: (user as { preferredLocale?: unknown }).preferredLocale,
+  })
 }

@@ -5,6 +5,7 @@ import { hashToken } from '@pravahaone/shared/payload'
 import { sendAuthMessage } from '../auth/auth-mail'
 import { resolveEmailLocale } from '../email/email-locale'
 import type { MemberRelationshipType } from '../lib/relationship-types'
+import { getSiteOrigin } from '../lib/site-origin'
 import type { User } from '../types'
 
 /** One waiting invitation, as stored on the inviter. */
@@ -62,7 +63,7 @@ export const buildInvitationUrl = (
   locale: string,
   token: string,
 ): string =>
-  `${payload.config.serverURL}/${locale}/account/invitation?token=${encodeURIComponent(token)}`
+  `${getSiteOrigin(payload)}/${locale}/account/invitation?token=${encodeURIComponent(token)}`
 
 /**
  * Emails an invitation to record a relationship to the address the member
@@ -102,7 +103,7 @@ export const sendInvitation = async ({
 
 /** Returns the account page's section of related people, in `locale`. */
 export const buildRelatedPeopleUrl = (payload: BasePayload, locale: string) =>
-  `${payload.config.serverURL}/${locale}/account#related-people`
+  `${getSiteOrigin(payload)}/${locale}/account#related-people`
 
 /** Tells the inviter who accepted, so a wrong person can be removed at once. */
 export const sendInvitationAccepted = async ({

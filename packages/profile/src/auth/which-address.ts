@@ -10,6 +10,7 @@ import { takeTurn } from '../account/take-turn'
 import { getEmailOwner, normalizeEmail } from '../account/user-emails'
 import { resolveEmailLocale } from '../email/email-locale'
 import { buildSignInPath } from '../lib/get-auth-view-paths'
+import { getSiteOrigin } from '../lib/site-origin'
 import { runTaskAfterResponse, sendAuthMessage } from './auth-mail'
 import { sendHeldAddressNotice } from './closed-account-notice'
 
@@ -54,7 +55,7 @@ const answerAddress = async (payload: BasePayload, address: string) => {
     email: address,
     kind: 'accountHere',
     locale,
-    url: `${payload.config.serverURL}${buildSignInPath(locale)}`,
+    url: `${getSiteOrigin(payload)}${buildSignInPath(locale)}`,
   })
 }
 

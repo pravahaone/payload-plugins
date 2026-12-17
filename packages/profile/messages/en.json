@@ -61,7 +61,7 @@
         "INVALID_CODE": "That code was not accepted. Check it and try again.",
         "INVALID_EMAIL": "That does not look like an email address.",
         "INVALID_EMAIL_OR_PASSWORD": "That email and password combination was not recognized.",
-        "INVALID_OTP": "That code was not accepted. Check it and try again.",
+        "INVALID_OTP": "That code was not accepted. Check it and try again, or ask for a new code.",
         "INVALID_PASSWORD": "That password is not right.",
         "INVALID_PHONE_NUMBER": "That does not look like a phone number.",
         "INVALID_PHONE_NUMBER_OR_PASSWORD": "That phone number and password combination was not recognized.",

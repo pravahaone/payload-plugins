@@ -53,17 +53,20 @@ import { authDatabaseHooks, type AuthDeps } from './database-hooks'
 import { enrollmentGuardPlugin } from './enrollment-guard'
 import { getCookieLifetimeSeconds } from './lifetimes'
 import { assertTermsAccepted } from './magic-link-guard'
+import { findAccountIDByEmail, mailTurnPlugin, takeMailTurn } from './mail-turn'
 import { mapAppleProfileToUser } from './map-apple-profile-to-user'
 import { mapGoogleProfileToUser } from './map-google-profile-to-user'
 import { newDeviceNoticePlugin } from './new-device-notice'
 import { passwordHasher, passwordPolicyPlugin } from './password-policy'
 import { RECENT_SIGN_IN_SECONDS, recentSignInPlugin } from './recent-sign-in'
 import { errorLanguagePlugin } from './resolve-error-language'
+import { sameCodeAnswerPlugin } from './same-code-answer'
 import {
   setCodeNotSentFlag,
   secondStepOnPlugin,
   secondStepPlugin,
 } from './second-step'
+import { buildSyntheticUser, syntheticTermsPlugin } from './synthetic-user'
 import {
   forgetTrustedBrowsers,
   twoFactorChangesPlugin,
@@ -154,6 +157,10 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   enrollmentGuardPlugin(),
   passwordPolicyPlugin(deps),
   recentSignInPlugin(),
+  // Before the wording of refusals, which then words its answer.
+  sameCodeAnswerPlugin(),
+  mailTurnPlugin(deps),
+  syntheticTermsPlugin(deps),
   errorLanguagePlugin(deps),
 
   // Before `twoFactor`, so the flag it turns on holds this sign-in.
@@ -275,14 +282,23 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
     storeToken: 'hashed',
     sendMagicLink: async ({ email, url }) => {
       const payload = deps.getPayload()
-      await runTaskAfterResponse(payload, async () =>
-        sendAuthMessage(payload, {
+      await runTaskAfterResponse(payload, async () => {
+        // A link that signs up an address with no account is held by the
+        // captcha instead.
+        const account = await findAccountIDByEmail(payload, email)
+        if (
+          account !== undefined &&
+          !(await takeMailTurn(payload, { account, kind: 'magicLink' }))
+        ) {
+          return
+        }
+        await sendAuthMessage(payload, {
           email,
           kind: 'magicLink',
           preferred: await getPreferredLocaleByEmail(payload, email),
           url,
-        }),
-      )
+        })
+      })
     },
   }),
 
@@ -400,14 +416,24 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
       minPasswordLength: MIN_PASSWORD_LENGTH,
       // Signing up with an address that has an account answers as a new
       // signup would, and mails the owner instead.
+      customSyntheticUser: buildSyntheticUser(deps),
       onExistingUserSignUp: async ({ user }) => {
-        await runTaskAfterResponse(getPayload(), () =>
-          sendAuthMessage(getPayload(), {
+        await runTaskAfterResponse(getPayload(), async () => {
+          const account = user.id
+          if (
+            !(await takeMailTurn(getPayload(), {
+              account,
+              kind: 'existingAccount',
+            }))
+          ) {
+            return
+          }
+          await sendAuthMessage(getPayload(), {
             email: user.email,
             kind: 'existingAccount',
             preferred: getPreferredLocale(user),
-          }),
-        )
+          })
+        })
       },
       password: passwordHasher(getPayload),
       requireEmailVerification: true,
@@ -418,23 +444,36 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
       },
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ url, user }) => {
-        await runTaskAfterResponse(getPayload(), () =>
-          sendAuthMessage(getPayload(), {
+        // The reset after an address change is undone is the site's own,
+        // and always goes.
+        const kind = getResetMailKind(String(user.id))
+        await runTaskAfterResponse(getPayload(), async () => {
+          if (
+            kind === 'resetPassword' &&
+            !(await takeMailTurn(getPayload(), { account: user.id, kind }))
+          ) {
+            return
+          }
+          await sendAuthMessage(getPayload(), {
             email: user.email,
-            kind: getResetMailKind(String(user.id)),
+            kind,
             preferred: getPreferredLocale(user),
             url,
-          }),
-        )
+          })
+        })
       },
     },
 
     emailVerification: {
       autoSignInAfterVerification: true,
       sendOnSignUp: true,
-      sendVerificationEmail: (data) =>
+      // A request over HTTP is a visitor's; the site's own code calls
+      // `auth.api` with none.
+      sendVerificationEmail: (data, request) =>
         runTaskAfterResponse(getPayload(), () =>
-          sendVerificationMail(getPayload(), data),
+          sendVerificationMail(getPayload(), data, {
+            fromVisitor: request !== undefined,
+          }),
         ),
     },
 
@@ -448,7 +487,8 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
 
     // A window resets after that long without a request, not on a rolling
     // clock, and counts per client IP: the limits leave room for a shared
-    // address doing ordinary work.
+    // address doing ordinary work. A profile save (`/update-user`) has no
+    // rule of its own: it sends nothing and writes only the member's row.
     rateLimit: {
       customRules: {
         '/email-otp/send-verification-otp': { max: 10, window: 60 },
@@ -465,9 +505,6 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
         '/two-factor/reset': { max: 5, window: 600 },
         // Each one can mail an address the caller names.
         '/which-address': { max: 5, window: 600 },
-        // A profile save: Better Auth keeps one counter per address and
-        // path.
-        '/update-user': { max: 5, window: 3600 },
         // Read on every page a member opens, and no guess: counting it would
         // write a row each time.
         '/get-session': false,

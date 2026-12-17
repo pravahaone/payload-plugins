@@ -7,6 +7,7 @@ import {
   resolveEmailLocale,
   getPreferredLocaleByEmail,
 } from '../email/email-locale'
+import { getSiteOrigin } from '../lib/site-origin'
 import type { UserEmailRow } from './user-emails'
 
 // Fourteen days: the person this protects may check the old inbox rarely.
@@ -99,7 +100,7 @@ export const sendEmailChangeRevertNotice = async ({
   const locale = resolveEmailLocale(payload, {
     preferred: await getPreferredLocaleByEmail(payload, newEmail, req),
   })
-  const url = `${payload.config.serverURL}/${locale}/account/revert-email?token=${encodeURIComponent(token)}`
+  const url = `${getSiteOrigin(payload)}/${locale}/account/revert-email?token=${encodeURIComponent(token)}`
 
   await sendAuthMessage(
     payload,
