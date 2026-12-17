@@ -20,6 +20,12 @@ import {
 } from './tag-linked-email-provider'
 import { cancelResetOnSignIn } from './two-factor-reset'
 import { assertNoSingleFactorSignIn } from './two-factor-sign-in'
+import {
+  getJoinedWay,
+  isSignInRoute,
+  queueWelcomeMail,
+  type WelcomeRoute,
+} from './welcome-mail'
 
 /** What the Better Auth options need at run time. */
 export type AuthDeps = {
@@ -43,6 +49,9 @@ type SignupData = {
   preferredLocale?: unknown
   timezone?: unknown
 }
+
+/** The sign-in requests that are confirming an address not yet confirmed. */
+const confirming = new WeakSet<object>()
 
 /**
  * Returns Better Auth's database hooks: what a sign-up, a sign-in and a
@@ -97,6 +106,20 @@ export const authDatabaseHooks = ({
     },
     user: {
       create: {
+        // An account made with its address already confirmed (an emailed
+        // link, a provider) is welcomed at once; any other is welcomed when
+        // its address is confirmed.
+        after: async (user: unknown, route?: WelcomeRoute) => {
+          const created = user as {
+            emailVerified?: boolean
+            id: number | string
+          }
+          if (!created.emailVerified || !isSignInRoute(route)) return
+          await queueWelcomeMail(getPayload(), {
+            userId: created.id,
+            via: getJoinedWay(route),
+          })
+        },
         before: async (
           user: unknown,
           route?: null | { headers?: Headers; path?: string },
@@ -145,6 +168,27 @@ export const authDatabaseHooks = ({
               ...(timezone ? { timezone } : {}),
             },
           }
+        },
+      },
+      // A sign-in by an emailed link or code, or with a provider, confirms
+      // an address not yet confirmed, and only then writes it as confirmed:
+      // the member is welcomed then. The verification link and code have
+      // their own hooks.
+      update: {
+        after: async (user: unknown, route?: WelcomeRoute) => {
+          if (!route || !confirming.delete(route)) return
+          await queueWelcomeMail(getPayload(), {
+            userId: (user as { id: number | string }).id,
+            via: getJoinedWay(route),
+          })
+        },
+        before: (user: unknown, route?: WelcomeRoute) => {
+          const confirmed = (user as { emailVerified?: unknown } | null)
+            ?.emailVerified
+          if (route && confirmed === true && isSignInRoute(route)) {
+            confirming.add(route)
+          }
+          return Promise.resolve()
         },
       },
     },

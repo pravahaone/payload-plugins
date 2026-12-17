@@ -467,5 +467,43 @@
     "password": "A password",
     "passkey": "A passkey",
     "provider": "Sign-in with {provider}"
+  },
+  "noAccount": {
+    "subject": "We did not find an account for this address",
+    "asked": {
+      "signIn": "Someone asked to sign in at {site} with {email}.",
+      "whichAddress": "Someone asked at {site} which email address their account uses."
+    },
+    "none": "We do not have an account under this address.",
+    "otherWays": "If that was you, you may have joined another way, or with a different email address:",
+    "buttons": {
+      "apple": "Sign in with Apple",
+      "google": "Sign in with Google",
+      "email": "Sign in with another email address",
+      "signUp": "Create an account"
+    },
+    "privateAddress": "If you joined with Apple and chose to keep your email address private, use Sign in with Apple.",
+    "newHere": "New here?",
+    "after": "If you did not ask for this, do nothing. Nothing will change."
+  },
+  "welcome": {
+    "subject": "Welcome to {site}",
+    "joined": {
+      "password": "You joined {site} with the address {email} and a password.",
+      "link": "You joined {site} with the address {email}, through a link we emailed to it.",
+      "google": "You joined {site} with Google, as {email}.",
+      "apple": "You joined {site} with Apple, as {email}.",
+      "private": "You chose to keep your email address private, so we know you by the private address and our mail reaches you through Apple. Signing in with Apple always brings you back.",
+      "privateAddress": "The private address is {email}."
+    },
+    "otherWays": "You can also sign in these ways:",
+    "ways": {
+      "mail": "With a link or code we email to {email}",
+      "google": "With Google, once you connect it",
+      "apple": "With Apple, once you connect it",
+      "passkey": "With a passkey, once you add one",
+      "password": "With a password, once you set one"
+    },
+    "account": "Go to your account"
   }
 }

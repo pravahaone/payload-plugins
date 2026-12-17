@@ -10,6 +10,9 @@ import { messagingPlugin } from '@pravahaone/payload-messaging'
 import { getMessagingOptions } from '@pravahaone/payload-messaging/server'
 
 import { profilePlugin } from '../../src'
+import { sendNoAccountNotice } from '../../src/auth/no-account-notice'
+import { sendWelcomeMail } from '../../src/auth/welcome-mail'
+import { getProfileOptions } from '../../src/options'
 
 /**
  * A site that sets `auth.baseUrl` ("the origin of the links in auth
@@ -68,6 +71,27 @@ afterAll(async () => {
   await payload.db.destroy?.()
 })
 
+/** The mails the sink holds for an address. */
+const mailTo = (address: string) =>
+  readdirSync(sink)
+    .map(
+      (file) =>
+        JSON.parse(readFileSync(join(sink, file), 'utf8')) as {
+          html: string
+          to: string
+        },
+    )
+    .filter((mail) => mail.to === address)
+
+/**
+ * The addresses the plugin's own part of a mail links to. The layout's link
+ * to the site is the messaging plugin's, and empty here.
+ */
+const linksIn = (html: string) =>
+  [...html.matchAll(/href="([^"]*)"/g)]
+    .map((match) => match[1] ?? '')
+    .filter((link) => link !== '')
+
 describe('mailed links with auth.baseUrl set and no serverURL', () => {
   it('mails the old address an undo link that starts at the site origin', async () => {
     // Precondition: Payload's serverURL is empty, auth.baseUrl is set.
@@ -111,5 +135,45 @@ describe('mailed links with auth.baseUrl set and no serverURL', () => {
 
     const link = undoMail!.text.match(/\S*revert-email\?token=\S+/)![0]
     expect(link.startsWith(`${ORIGIN}/`), link).toBe(true)
+  })
+
+  it('starts every link of the welcome email at the site origin', async () => {
+    const email = `welcome-${stamp}@example.test`
+    const member = await payload.create({
+      collection: 'users',
+      data: { email, emailVerified: true } as never,
+      overrideAccess: true,
+    })
+    await sendWelcomeMail(payload, { userId: member.id, via: 'link' })
+    await payload.jobs.run({ limit: 1000, overrideAccess: true, queue: 'mail' })
+
+    const [mail] = mailTo(email)
+    // Precondition: the welcome email went out, with links.
+    expect(mail).toBeDefined()
+    const links = linksIn(mail?.html ?? '')
+    expect(links.length).toBeGreaterThan(0)
+    expect(links.filter((link) => !link.startsWith(`${ORIGIN}/`))).toEqual([])
+  })
+
+  it('starts the links of the email to an address with no account at the site origin', async () => {
+    const options = getProfileOptions(payload)
+    const email = `no-account-${stamp}@example.test`
+    options.captcha = {
+      provider: 'cloudflare-turnstile',
+      secretKey: 'a-secret-for-the-stand-in',
+    }
+    try {
+      await sendNoAccountNotice(payload, { asked: 'signIn', email })
+    } finally {
+      options.captcha = undefined
+    }
+    await payload.jobs.run({ limit: 1000, overrideAccess: true, queue: 'mail' })
+
+    const [mail] = mailTo(email)
+    // Precondition: the email went out, with links.
+    expect(mail).toBeDefined()
+    const links = linksIn(mail?.html ?? '')
+    expect(links.length).toBeGreaterThan(0)
+    expect(links.filter((link) => !link.startsWith(`${ORIGIN}/`))).toEqual([])
   })
 })

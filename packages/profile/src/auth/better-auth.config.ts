@@ -58,6 +58,7 @@ import { findAccountIDByEmail, mailTurnPlugin, takeMailTurn } from './mail-turn'
 import { mapAppleProfileToUser } from './map-apple-profile-to-user'
 import { mapGoogleProfileToUser } from './map-google-profile-to-user'
 import { newDeviceNoticePlugin } from './new-device-notice'
+import { hasBotCheckToken, isSignInMailRequest } from './no-account-notice'
 import { passwordHasher, passwordPolicyPlugin } from './password-policy'
 import { RECENT_SIGN_IN_SECONDS, recentSignInPlugin } from './recent-sign-in'
 import { errorLanguagePlugin } from './resolve-error-language'
@@ -74,6 +75,7 @@ import {
 } from './two-factor-changes'
 import { twoFactorResetPlugin } from './two-factor-reset'
 import { sendVerificationMail } from './verification-mail'
+import { queueWelcomeMail } from './welcome-mail'
 import { whichAddressPlugin } from './which-address'
 
 /**
@@ -339,7 +341,10 @@ const buildPlugins = (deps: AuthDeps) => [
  * Returns Better Auth's captcha plugin, on sign-up and on "which address did I
  * use?" by default: the adapter's admin login view sends no token, so sign-in
  * and reset are held by `rateLimit` instead. A link request is a sign-up when
- * it carries the terms checkbox; one without it signs in, and sends no token.
+ * it carries the terms checkbox. One without it, and a request for a sign-in
+ * code, sign in and need no token; where one of them carries a token, the
+ * token is verified and a wrong one refused, since only a verified one lets
+ * the request mail an address that has no account (`sendNoAccountNotice`).
  * `/which-address` is held whatever `endpoints` the app lists: it mails an
  * address it is given, and no staff screen calls it.
  */
@@ -352,15 +357,30 @@ export const signUpCaptcha = (options: CaptchaOptions) => {
     ...options,
     endpoints: [...new Set([...endpoints, '/which-address'])],
   })
+  const signInMail = captcha({
+    ...options,
+    endpoints: ['/sign-in/magic-link', '/email-otp/send-verification-otp'],
+  })
   return {
     ...plugin,
     onRequest: async (request: Request, ctx: AuthContext) => {
-      if (new URL(request.url).pathname.endsWith('/sign-in/magic-link')) {
+      const path = new URL(request.url).pathname
+      if (
+        path.endsWith('/sign-in/magic-link') ||
+        path.endsWith('/email-otp/send-verification-otp')
+      ) {
         const body = (await request
           .clone()
           .json()
-          .catch(() => null)) as { acceptedTerms?: unknown } | null
-        if (body?.acceptedTerms !== true) return undefined
+          .catch(() => null)) as Parameters<typeof isSignInMailRequest>[1]
+        const route = path.endsWith('/sign-in/magic-link')
+          ? '/sign-in/magic-link'
+          : '/email-otp/send-verification-otp'
+        if (isSignInMailRequest(route, body)) {
+          return hasBotCheckToken(request)
+            ? signInMail.onRequest(request, ctx)
+            : undefined
+        }
       }
       return plugin.onRequest(request, ctx)
     },
@@ -376,6 +396,8 @@ export const signUpCaptcha = (options: CaptchaOptions) => {
 const createBetterAuthOptions = (deps: AuthDeps) => {
   const { getPayload } = deps
   const baseURL = deps.options.auth.baseUrl
+  // The requests that confirm an account's address for the first time.
+  const unconfirmed = new WeakSet<Request>()
   return {
     account: {
       accountLinking: {
@@ -467,7 +489,17 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
     },
 
     emailVerification: {
+      // A member is welcomed when their address is first confirmed: the
+      // hook before says whether it was confirmed already.
+      afterEmailVerification: async (user, request) => {
+        if (!request || !unconfirmed.delete(request)) return
+        await queueWelcomeMail(getPayload(), { userId: user.id })
+      },
       autoSignInAfterVerification: true,
+      beforeEmailVerification: (user, request) => {
+        if (request && !user.emailVerified) unconfirmed.add(request)
+        return Promise.resolve()
+      },
       sendOnSignUp: true,
       // A request over HTTP is a visitor's; the site's own code calls
       // `auth.api` with none.

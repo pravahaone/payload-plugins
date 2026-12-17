@@ -22,11 +22,20 @@ Phone numbers never sign in: Better Auth's phone routes are closed. Only
 the primary email address signs in by password, link or code.
 
 The routes that answer the same whatever the address (sign-up, password
-reset, magic link, emailed code and `POST /api/auth/which-address`) mail
-only an address with an account. Where the site passes Next's `after` to
+reset, magic link, emailed code and `POST /api/auth/which-address`) tell
+only the inbox anything. Where the site passes Next's `after` to
 the messaging plugin as `mail.afterResponse`, that mail is sent after the
 answer, so the answer also takes the same time. Without it, the mail is sent
 first.
+
+An address that is asked for and has no account gets one short mail, where
+the site has a bot check: that no account is under it, a button for each
+other way its owner may have joined (each provider the site has on, and
+another email address) and one to create an account. The request's bot
+check must have been verified: "which address did I use?" always carries
+one, and a request for a sign-in link or code causes the mail only when it
+carries a token, which is then verified and refused if wrong. At most one
+such mail goes to an address in a day. A site with no bot check sends none.
 
 The account page's routes that take another address answer the same
 whoever holds it, and do the same: adding an address
@@ -74,6 +83,12 @@ replaced at the next sign-in.
 
 The plugin emails the account's owner when:
 
+- the account's address is first confirmed, whichever way the member
+  joined. This welcome mail says how they joined, naming the address, lists
+  the other ways to sign in, and has one main button: the first open
+  optional step, the same one `GET /api/users/optional-steps` answers, or
+  the account when no step is open. An account that staff or the Local API
+  makes gets none.
 - someone signs up with an address that already has an account. The
   sign-up answers as a new one would.
 - the password is changed. A reset also signs the account out everywhere.
@@ -219,7 +234,9 @@ Google, Apple and a passkey still ask for no second step.
 It covers `/sign-up/email`, and an emailed-link request that sends the terms
 tick, unless you set `endpoints`. It always covers `/which-address`, which
 mails an address it is given. Sign-in sends no token, because the admin
-panel's login cannot. Without it, sign-up has no captcha.
+panel's login cannot; a request for a sign-in link or code that does carry
+one has it verified. Without it, sign-up has no captcha, and an address
+with no account is never mailed.
 
 ## Behind a proxy
 

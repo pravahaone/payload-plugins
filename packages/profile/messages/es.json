@@ -184,6 +184,11 @@
         "isOff": "Los recordatorios de estos pasos están desactivados."
       },
       "items": {
+        "anotherAddress": {
+          "title": "Añade otra dirección tuya",
+          "description": "Si alguna vez inicias sesión con una dirección diferente, también te reconocemos por ella.",
+          "action": "Añadir una dirección"
+        },
         "name": {
           "title": "Añade tu nombre",
           "description": "Para dirigirnos a ti como corresponde y no solo por tu correo.",

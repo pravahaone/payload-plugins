@@ -184,6 +184,11 @@
         "isOff": "Reminders about these steps are off."
       },
       "items": {
+        "anotherAddress": {
+          "title": "Add another address of yours",
+          "description": "If you ever sign in with a different address, we recognize you by it as well.",
+          "action": "Add an address"
+        },
         "name": {
           "title": "Add your name",
           "description": "So we can address you properly instead of just your email.",

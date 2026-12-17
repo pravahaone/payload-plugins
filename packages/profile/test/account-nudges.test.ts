@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   countOutstandingNudges,
+  buildOptionalSteps,
   getProfileEnrichmentChecklist,
   shouldShowReminder,
   needsTermsAcceptance,
@@ -29,10 +30,86 @@ describe('the enrichment checklist', () => {
     })
 
     expect(rows.map((row) => [row.item.id, row.complete])).toEqual([
-      ['name', true],
+      ['another-address', false],
       ['passkey', false],
       ['two-factor', false],
+      ['name', true],
     ])
+  })
+
+  it('keeps one order: another address, the ways in, then the name', () => {
+    const rows = getProfileEnrichmentChecklist({
+      eligibility: { ...canEnroll!, hasPasskey: false },
+      modules: {},
+      user: member({ twoFactorEnabled: true } as Partial<User>),
+    })
+
+    expect(rows.map((row) => row.item.id)).toEqual([
+      'another-address',
+      'passkey',
+      'two-factor',
+      'stronger-second-step',
+      'name',
+    ])
+  })
+
+  it('asks for another address while the member has one', () => {
+    const step = (emails: { address: string }[]) =>
+      getProfileEnrichmentChecklist({
+        eligibility: canEnroll,
+        modules: {},
+        user: member({ emails } as Partial<User>),
+      }).find((row) => row.item.id === 'another-address')?.complete
+
+    expect(step([])).toBe(false)
+    expect(step([{ address: 'a@example.test' }])).toBe(false)
+    expect(
+      step([{ address: 'a@example.test' }, { address: 'b@example.test' }]),
+    ).toBe(true)
+  })
+
+  it('answers each step with where to act, and the first open one', () => {
+    const { firstOpen, steps } = buildOptionalSteps(
+      {
+        eligibility: { ...canEnroll!, hasPasskey: true },
+        modules: {},
+        user: member({
+          emails: [
+            { address: 'a@example.test' },
+            { address: 'b@example.test' },
+          ],
+        } as Partial<User>),
+      },
+      'es',
+    )
+
+    expect(steps.map((step) => [step.id, step.complete, step.href])).toEqual([
+      ['another-address', true, '/es/account#account-emails-add'],
+      ['passkey', true, '/es/account/security#account-passkeys'],
+      ['two-factor', false, '/es/account/security#account-two-factor'],
+      ['name', false, '/es/account#account-name'],
+    ])
+    expect(firstOpen?.id).toBe('two-factor')
+    expect(firstOpen?.actionLabel).toBe('profile.nudges.items.twoFactor.action')
+  })
+
+  it('answers no first open step once every step is done', () => {
+    const { firstOpen } = buildOptionalSteps(
+      {
+        eligibility: null,
+        modules: {},
+        user: member({
+          emails: [
+            { address: 'a@example.test' },
+            { address: 'b@example.test' },
+          ],
+          givenName: 'Asha',
+        } as Partial<User>),
+      },
+      'en',
+    )
+
+    expect(firstOpen).toBeNull()
   })
 
   it('asks a member whose second step is email or text alone for a passkey or an app', () => {
@@ -62,7 +139,7 @@ describe('the enrichment checklist', () => {
       user: member(),
     })
 
-    expect(rows.map((row) => row.item.id)).toEqual(['name'])
+    expect(rows.map((row) => row.item.id)).toEqual(['another-address', 'name'])
   })
 
   it('names its text by message key', () => {

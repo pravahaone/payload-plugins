@@ -27,6 +27,7 @@ export {
   revertEmail,
 } from './emails'
 export { confirmMerge, requestOwnMerge, requestWhichAddress } from './merge'
+export { fetchOptionalSteps } from './optional-steps'
 export {
   answerInvitation,
   cancelInvitation,

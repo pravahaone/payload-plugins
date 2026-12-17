@@ -47,6 +47,7 @@ import { confirmAddEmailEndpoint } from './endpoints/confirm-add-email'
 import { eraseEndpoint } from './endpoints/erase'
 import { exportDataEndpoint } from './endpoints/export-data'
 import { memorializeEndpoint } from './endpoints/memorialize'
+import { optionalStepsEndpoint } from './endpoints/optional-steps'
 import { previewAddEmailEndpoint } from './endpoints/preview-add-email'
 import { promoteEmailEndpoint } from './endpoints/promote-email'
 import { promotePhoneEndpoint } from './endpoints/promote-phone'
@@ -275,6 +276,8 @@ export const usersExtension =
       trash: true,
       endpoints: [
         acceptTermsEndpoint(currentTermsVersion),
+        // The member's optional steps, read once for every surface.
+        optionalStepsEndpoint,
         // Staff: erasure, memorializing, reassigning records, starting a merge.
         eraseEndpoint,
         memorializeEndpoint,

@@ -51,6 +51,15 @@ describe('the sign-up captcha', () => {
     ).toBe(undefined)
   })
 
+  it('lets a request for a sign-in code by when it carries no token', async () => {
+    expect(
+      await post('/email-otp/send-verification-otp', {
+        email: 'known@example.test',
+        type: 'sign-in',
+      }),
+    ).toBe(undefined)
+  })
+
   it('asks a token of "which address did I use?", whatever endpoints the site lists', async () => {
     expect(
       await getStatus(post('/which-address', { email: 'a@example.test' })),

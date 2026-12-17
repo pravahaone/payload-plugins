@@ -40,7 +40,7 @@ Better Auth's are under `/api/auth`.
 | `POST /api/users/:id/reassign-records`      | `reassignUserRecords`                   | Moves the account's records to another account              |
 | `POST /api/users/:id/merge-requests`        | `mergeUsers`, `manageUserRecords`       | Starts a merge                                              |
 | `POST /api/users/request-own-merge`         | The member, after the step-up           | Starts a merge of another account into the member's         |
-| `POST /api/auth/which-address` | Anyone, through the captcha | Mails an address that has an account; answers the same |
+| `POST /api/auth/which-address` | Anyone, through the captcha | Mails the address what a sign-in with it would tell; answers the same |
 | `POST /api/users/:id/resend-verification`   | `writeUserRecords`, `manageUserRecords` | Sends the verification email again                          |
 | `POST /api/user-merge-requests/:id/confirm` | Each account's owner                    | Confirms one side of a merge                                |
 | `POST /api/user-merge-requests/:id/execute` | `mergeUsers`, `manageUserRecords`       | Carries out a merge both sides confirmed                    |
@@ -80,7 +80,7 @@ Each import is under `@pravahaone/payload-profile`.
 | `/client/react`                                            | browser | The hooks over `/api` and Better Auth                                                              |
 | `/client`                                                  | admin   | The admin panel's components                                                                       |
 | `/labels`                                                  | either  | Labels for the account's records                                                                   |
-| `/lib`                                                     | either  | Helpers with no Payload instance: `formatAuthErrorMessage`, `getAvatarImageSrc`, `buildGravatarUrl`              |
+| `/lib`                                                     | either  | Helpers with no Payload instance: `formatAuthErrorMessage`, `getAvatarImageSrc`, `getAvatarFallback`, `buildGravatarUrl`              |
 | `/messages`                                                | either  | `getProfileMessages(locale)`, the page strings for next-intl                                          |
 | `/options`                                                 | server  | `getProfileOptions` and the sign-in cookies' lifetimes (`COOKIE_DAYS`)                                |
 | `/roles`                                                   | either  | `PROFILE_PERMISSIONS`, a capability name for each permission                                       |

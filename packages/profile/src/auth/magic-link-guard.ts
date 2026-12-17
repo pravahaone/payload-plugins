@@ -4,10 +4,17 @@ import type { BasePayload } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 
+import { runTaskAfterResponse } from './auth-mail'
 import {
   HELD_ADDRESS_ROUTES,
   sendHeldAddressNotice,
 } from './closed-account-notice'
+import {
+  getPageLanguage,
+  hasBotCheckToken,
+  isSignInMailRequest,
+  sendNoAccountNotice,
+} from './no-account-notice'
 
 const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
 
@@ -15,8 +22,10 @@ const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
  * Returns Better Auth middleware that requires the terms checkbox
  * (`acceptedTerms: true`) on a sign-up: an email sign-up over HTTP is refused
  * without it, before any lookup. A link to an unknown address is a sign-up
- * too, answered `{ status: true }` with nothing sent unless it carries the
- * checkbox, so no answer says whether an address has an account.
+ * too, answered `{ status: true }` with no link sent unless it carries the
+ * checkbox, so no answer says whether an address has an account. An address
+ * with no account is mailed that instead, where the request passed the
+ * site's bot check (`sendNoAccountNotice`).
  */
 export const assertTermsAccepted = (getPayload: () => BasePayload) =>
   createAuthMiddleware(async (ctx) => {
@@ -34,6 +43,20 @@ export const assertTermsAccepted = (getPayload: () => BasePayload) =>
             msg: 'Failed to mail a held address',
           })
         }),
+      )
+    }
+
+    // A sign-in link or code asked for an address no account holds, by a
+    // request whose bot check was verified: the address is mailed that,
+    // after the answer, which stays what it is for any address.
+    if (
+      email &&
+      isSignInMailRequest(ctx.path, ctx.body) &&
+      hasBotCheckToken(ctx.request)
+    ) {
+      const locale = getPageLanguage(ctx.request)
+      await runTaskAfterResponse(getPayload(), () =>
+        sendNoAccountNotice(getPayload(), { asked: 'signIn', email, locale }),
       )
     }
 

@@ -33,20 +33,23 @@ export type ProfileEnrichmentItem = {
   title: string
 }
 
-/** The plugin's own steps; an app or a plugin may add its own. */
+/**
+ * The plugin's own steps, in the order every surface shows them: another
+ * address, the ways in, then the name. An app or a plugin may add its own,
+ * which follow.
+ */
 export const PROFILE_ENRICHMENT_ITEMS: ProfileEnrichmentItem[] = [
   {
-    id: 'name',
-    title: 'profile.nudges.items.name.title',
-    description: 'profile.nudges.items.name.description',
-    actionLabel: 'profile.nudges.items.name.action',
-    targetId: 'account-name',
-    isComplete: ({ user }) =>
-      Boolean(user.givenName?.trim() || user.familyName?.trim()),
+    // Open while the account holds one address.
+    id: 'another-address',
+    title: 'profile.nudges.items.anotherAddress.title',
+    description: 'profile.nudges.items.anotherAddress.description',
+    actionLabel: 'profile.nudges.items.anotherAddress.action',
+    // The email addresses card's add button.
+    targetId: 'account-emails-add',
+    isComplete: ({ user }) => (user.emails ?? []).length > 1,
     isEligible: () => true,
   },
-  // No avatar step: the avatar comes from a linked account or Gravatar, with
-  // nothing to do here.
   {
     id: 'passkey',
     title: 'profile.nudges.items.passkey.title',
@@ -86,6 +89,18 @@ export const PROFILE_ENRICHMENT_ITEMS: ProfileEnrichmentItem[] = [
         (user as User & { twoFactorEnabled?: boolean }).twoFactorEnabled,
       ),
   },
+  {
+    id: 'name',
+    title: 'profile.nudges.items.name.title',
+    description: 'profile.nudges.items.name.description',
+    actionLabel: 'profile.nudges.items.name.action',
+    targetId: 'account-name',
+    isComplete: ({ user }) =>
+      Boolean(user.givenName?.trim() || user.familyName?.trim()),
+    isEligible: () => true,
+  },
+  // No avatar step: the avatar comes from a linked account or Gravatar, with
+  // nothing to do here.
 ]
 
 /**
@@ -98,3 +113,54 @@ export const getProfileEnrichmentChecklist = (
   items
     .filter((item) => item.isEligible(ctx))
     .map((item) => ({ complete: item.isComplete(ctx), item }))
+
+/**
+ * One optional step as data, for a page, a mail or an app alike: whether it
+ * is done, its text as message keys, and where the member acts on it.
+ */
+export type OptionalStep = Pick<
+  ProfileEnrichmentItem,
+  'actionLabel' | 'description' | 'id' | 'targetId' | 'title'
+> & {
+  complete: boolean
+  /** The page the member acts on, from the app's root, with its fragment. */
+  href: string
+}
+
+/** A member's optional steps in order, and the first one still open. */
+export type OptionalSteps = {
+  firstOpen: null | OptionalStep
+  steps: OptionalStep[]
+}
+
+/** What the server answers about a member's optional steps. */
+export type OptionalStepsAnswer = OptionalSteps & {
+  /** The facts the steps were read from. */
+  eligibility: EnrollmentEligibility
+}
+
+/**
+ * Builds the member's optional steps as data, in the items' order, with the
+ * first open one: the one every surface names. A step on the Profile tab
+ * links there with its target as the fragment.
+ */
+export const buildOptionalSteps = (
+  ctx: ProfileEnrichmentContext,
+  locale: string,
+  items: readonly ProfileEnrichmentItem[] = PROFILE_ENRICHMENT_ITEMS,
+): OptionalSteps => {
+  const steps = getProfileEnrichmentChecklist(ctx, items).map(
+    ({ complete, item }): OptionalStep => ({
+      id: item.id,
+      complete,
+      title: item.title,
+      description: item.description,
+      actionLabel: item.actionLabel,
+      href: item.href
+        ? item.href(locale)
+        : `/${locale}/account#${item.targetId ?? ''}`,
+      ...(item.targetId && !item.href ? { targetId: item.targetId } : {}),
+    }),
+  )
+  return { firstOpen: steps.find((step) => !step.complete) ?? null, steps }
+}

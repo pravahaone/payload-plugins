@@ -477,5 +477,43 @@
     "password": "Una contraseña",
     "passkey": "Una llave de acceso",
     "provider": "Inicio de sesión con {provider}"
+  },
+  "noAccount": {
+    "subject": "No encontramos una cuenta para esta dirección",
+    "asked": {
+      "signIn": "Alguien pidió iniciar sesión en {site} con {email}.",
+      "whichAddress": "Alguien preguntó en {site} qué dirección de correo usa su cuenta."
+    },
+    "none": "No tenemos una cuenta con esta dirección.",
+    "otherWays": "Si fue usted, puede que se haya unido de otra forma, o con una dirección de correo diferente:",
+    "buttons": {
+      "apple": "Iniciar sesión con Apple",
+      "google": "Iniciar sesión con Google",
+      "email": "Iniciar sesión con otra dirección de correo",
+      "signUp": "Crear una cuenta"
+    },
+    "privateAddress": "Si se unió con Apple y eligió mantener privada su dirección de correo, use Iniciar sesión con Apple.",
+    "newHere": "¿Es nuevo aquí?",
+    "after": "Si usted no pidió esto, no haga nada. Nada cambiará."
+  },
+  "welcome": {
+    "subject": "Le damos la bienvenida a {site}",
+    "joined": {
+      "password": "Usted se unió a {site} con la dirección {email} y una contraseña.",
+      "link": "Usted se unió a {site} con la dirección {email}, mediante un enlace que le enviamos por correo.",
+      "google": "Usted se unió a {site} con Google, como {email}.",
+      "apple": "Usted se unió a {site} con Apple, como {email}.",
+      "private": "Usted eligió mantener privada su dirección de correo, así que le conocemos por la dirección privada y nuestro correo le llega a través de Apple. Iniciar sesión con Apple siempre le trae de vuelta.",
+      "privateAddress": "La dirección privada es {email}."
+    },
+    "otherWays": "También puede iniciar sesión de estas formas:",
+    "ways": {
+      "mail": "Con un enlace o código que enviamos por correo a {email}",
+      "google": "Con Google, una vez que lo conecte",
+      "apple": "Con Apple, una vez que lo conecte",
+      "passkey": "Con una llave de acceso, una vez que añada una",
+      "password": "Con una contraseña, una vez que cree una"
+    },
+    "account": "Ir a su cuenta"
   }
 }

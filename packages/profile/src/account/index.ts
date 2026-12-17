@@ -1,5 +1,6 @@
 export { validateUserInfo } from './email-claim'
 export { getMemberPolicy } from './get-member-policy'
+export { getOptionalSteps } from './get-optional-steps'
 export { mergeUsers } from './merge-users'
 export type { PhoneRow } from './phones'
 export {

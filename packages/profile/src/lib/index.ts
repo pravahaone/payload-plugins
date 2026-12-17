@@ -39,8 +39,12 @@ export {
   type ProfileBadgeContext,
 } from './profile-badges'
 export {
+  buildOptionalSteps,
   getProfileEnrichmentChecklist,
   PROFILE_ENRICHMENT_ITEMS,
+  type OptionalStep,
+  type OptionalSteps,
+  type OptionalStepsAnswer,
   type ProfileEnrichmentContext,
   type ProfileEnrichmentItem,
 } from './profile-enrichment'
