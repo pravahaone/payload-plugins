@@ -8,6 +8,8 @@ import { resolveContentSlugs, type ContentSlugMap } from '../../slugs'
 type SiteLocale = { code: string; label: string }
 
 export type Site = {
+  /** The panel's path, `routes.admin`, which takes no language; `/admin`. */
+  adminRoute?: string
   /** The site's country, which dates and amounts are written in. */
   country?: string
   /**
@@ -44,6 +46,7 @@ export const useSite = () => {
   const site = use(SiteContext)
   return {
     ...site,
+    adminRoute: site.adminRoute ?? '/admin',
     localeCodes: site.locales.map((locale) => locale.code),
     slugMap: resolveContentSlugs(site.slugMap),
     isLocale: (value: unknown): value is string =>
