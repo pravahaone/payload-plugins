@@ -56,12 +56,17 @@ export type NameParts = {
   honorificSuffix?: null | string
 }
 
+/** Matches a name written in Chinese, Japanese or Korean script. */
+const FAMILY_FIRST_SCRIPT =
+  /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\s]+$/u
+
 /**
  * Returns the full name the parts make, the title and suffix by their
- * labels in `prefixes` and `suffixes`, in a fixed order (prefix, given,
- * additional, family, suffix). A code not on its list is left out. `''`
- * with neither a given nor a family name, since a title or a middle name
- * alone names nobody.
+ * labels in `prefixes` and `suffixes`, in the order prefix, given,
+ * additional, family, suffix. A name written in Chinese, Japanese or Korean
+ * script puts the family name first, as those languages write it. A code
+ * not on its list is left out. `''` with neither a given nor a family name,
+ * since a title or a middle name alone names nobody.
  */
 export const formatFullName = (
   parts: NameParts,
@@ -71,11 +76,13 @@ export const formatFullName = (
   const given = parts.givenName?.trim() ?? ''
   const family = parts.familyName?.trim() ?? ''
   if (!given && !family) return ''
+  const additional = parts.additionalName?.trim() ?? ''
+  const familyFirst = FAMILY_FIRST_SCRIPT.test(`${family}${given}${additional}`)
   return [
     getHonorificLabel(parts.honorificPrefix, prefixes),
-    given,
-    parts.additionalName?.trim() ?? '',
-    family,
+    ...(familyFirst
+      ? [family, given, additional]
+      : [given, additional, family]),
     getHonorificLabel(parts.honorificSuffix, suffixes),
   ]
     .filter(Boolean)
