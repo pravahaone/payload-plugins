@@ -79,7 +79,10 @@ export default buildConfig({
 ```
 
 `access.manageDonations` decides who may create, update and delete donations
-and send receipts. `access.readDonations` decides who may read every
+and send receipts. On a donation the processor's webhook recorded, what the
+processor reported (the amount, fee, currency, method, status, refunded
+amount, date and time zone) is held for everyone: a refund or a dispute at
+the processor changes it. `access.readDonations` decides who may read every
 donation. A donor can always read their own. `notify.failedPayments` lists
 the email addresses told when a payment fails or a donation is disputed.
 Return `[]` to tell nobody. `receipt.issuer` is only for an app without the

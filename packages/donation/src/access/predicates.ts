@@ -29,6 +29,15 @@ export const canManageDonations = (req: Req): boolean =>
   hasAnyPermission(req, 'manageDonations')
 
 /**
+ * Returns whether the request's person signed in from the collection donors
+ * are kept in (`slugMap.users`): only that person can be a donor, since an id
+ * from another auth collection can equal a donor's.
+ */
+export const isDonorAccount = (req: Req): boolean =>
+  Boolean(req.user) &&
+  req.user?.collection === getDonationOptions(req.payload).slugMap.users
+
+/**
  * Returns the access of the donations and recurring donations collections: a
  * donor reads their own, by `ownerField`; whoever reads or manages donations
  * reads all of them, and only whoever manages donations writes.
@@ -38,7 +47,7 @@ export const createDonationsAccess = (
 ): NonNullable<CollectionConfig['access']> => {
   const canReadDonationsOrOwn: Access = ({ req }) => {
     if (canReadDonations(req)) return true
-    if (!req.user) return false
+    if (!req.user || !isDonorAccount(req)) return false
     const own: Where = { [ownerField]: { equals: req.user.id } }
     return own
   }

@@ -95,8 +95,12 @@ describe('a receipt the webhook queues', () => {
     await giveAsGuest(paymentIntent, `refused-${stamp}@real.tld`)
     expect(await getReceiptSent(paymentIntent)).toBe(false)
 
+    // The queue is shared with the suite's other files: their mail goes
+    // through this stub too, so only this address is counted.
     await deliverQueuedMail(payload)
-    expect(tried).toEqual([`refused-${stamp}@real.tld`])
+    expect(tried.filter((to) => to === `refused-${stamp}@real.tld`)).toEqual([
+      `refused-${stamp}@real.tld`,
+    ])
     expect(await getReceiptSent(paymentIntent)).toBe(false)
   })
 
@@ -110,7 +114,9 @@ describe('a receipt the webhook queues', () => {
     expect(await getReceiptSent(paymentIntent)).toBe(false)
 
     await deliverQueuedMail(payload)
-    expect(sent).toEqual([`sent-${stamp}@real.tld`])
+    expect(sent.filter((to) => to === `sent-${stamp}@real.tld`)).toEqual([
+      `sent-${stamp}@real.tld`,
+    ])
     expect(await getReceiptSent(paymentIntent)).toBe(true)
   })
 })

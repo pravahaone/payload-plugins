@@ -3,6 +3,7 @@ import {
   createCreatedByField,
   type CollectionBeforeDeleteHook,
   type CollectionConfig,
+  type FieldAccess,
   type NumberFieldSingleValidation,
 } from 'payload'
 
@@ -90,6 +91,15 @@ const assertCanDeleteDonation: CollectionBeforeDeleteHook = async ({
 }
 
 /**
+ * Field access for what the processor reported of a charge: its amount,
+ * fee, currency, method, outcome and time. A donation the processor's
+ * webhook recorded keeps them as the processor gave them, and a refund or a
+ * dispute there changes them; staff change them on a donation they entered.
+ */
+const unlessFromProcessor: FieldAccess<Donation> = ({ doc }) =>
+  !doc?.processorReference
+
+/**
  * The `donations` collection: one document per donation, whatever the
  * payment method, never a total. The Stripe webhook records a card donation;
  * staff enter every other one (a check, cash, Zelle, PayPal). The annual
@@ -164,6 +174,7 @@ export const createDonationsCollection = ({
     ...donationReceiptFields(places),
     {
       name: 'amount',
+      access: { update: unlessFromProcessor },
       type: 'number',
       validate: validateWholeAmount,
       required: true,
@@ -175,6 +186,7 @@ export const createDonationsCollection = ({
     },
     {
       name: 'coveredFee',
+      access: { update: unlessFromProcessor },
       type: 'number',
       validate: validateCoveredFee,
       min: 0,
@@ -185,6 +197,7 @@ export const createDonationsCollection = ({
     },
     {
       name: 'currency',
+      access: { update: unlessFromProcessor },
       type: 'select',
       required: true,
       defaultValue: currency,
@@ -195,6 +208,7 @@ export const createDonationsCollection = ({
     },
     {
       name: 'method',
+      access: { update: unlessFromProcessor },
       type: 'select',
       required: true,
       options: PAYMENT_METHOD_OPTIONS,
@@ -204,6 +218,7 @@ export const createDonationsCollection = ({
     },
     {
       name: 'status',
+      access: { update: unlessFromProcessor },
       type: 'select',
       required: true,
       defaultValue: 'completed',
@@ -221,6 +236,7 @@ export const createDonationsCollection = ({
       // Kept beside `amount`, never subtracted from it; `getNetAmount` gives
       // the difference.
       name: 'refundedAmount',
+      access: { update: unlessFromProcessor },
       type: 'number',
       validate: validateWholeAmount,
       min: 0,
@@ -231,6 +247,7 @@ export const createDonationsCollection = ({
     },
     {
       name: 'donatedAt',
+      access: { update: unlessFromProcessor },
       type: 'date',
       required: true,
       admin: {
@@ -240,6 +257,7 @@ export const createDonationsCollection = ({
     },
     {
       name: 'timezone',
+      access: { update: unlessFromProcessor },
       type: 'text',
       hooks: { afterRead: [getTimezoneWhereDonated] },
       admin: {

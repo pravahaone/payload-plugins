@@ -12,6 +12,7 @@ import {
   isSiteLocale,
 } from '@pravahaone/shared/payload'
 
+import { isDonorAccount } from '../access/predicates'
 import { getDonationOptions } from '../options'
 import type { RecurringDonation } from '../types'
 
@@ -55,7 +56,10 @@ export const createPortalEndpoint: Endpoint = {
         },
       })
     ).docs as RecurringDonation[]
-    const recurring = docs.find(({ status }) => status === 'active') ?? docs[0]
+    // An account of another auth collection may share a donor's id.
+    const recurring = isDonorAccount(req)
+      ? (docs.find(({ status }) => status === 'active') ?? docs[0])
+      : undefined
     if (!recurring?.processorReference) {
       throw createRefusalError(
         404,

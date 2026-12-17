@@ -2,6 +2,7 @@ import type {
   CollectionBeforeChangeHook,
   CollectionBeforeDeleteHook,
   CollectionConfig,
+  FieldAccess,
   PayloadRequest,
   TypeWithID,
 } from 'payload'
@@ -20,9 +21,18 @@ import { createPortalEndpoint } from '../endpoints/create-portal'
 import { ENDED_RECURRING_DONATION_STATUSES } from '../lib/recurring-status'
 import type { ResolvedDonationOptions } from '../options'
 import { groupLabel, tr } from '../translations/labels'
+import type { RecurringDonation } from '../types'
 import { validateCoveredFee } from './create-donations-collection'
 import { setDefaultLocation, donationLocationField } from './donation-location'
 import { donationPartyFields, setDonorFromAccount } from './donation-party'
+
+/**
+ * Field access for the processor's id of a recurring donation: once set, it
+ * names the subscription the donor's billing portal opens, and only the
+ * processor's webhook changes it. Staff set it on a row that has none.
+ */
+const unlessFromProcessor: FieldAccess<RecurringDonation> = ({ doc }) =>
+  !doc?.processorReference
 
 /**
  * The `recurring-donations` collection: a recurring donation's state
@@ -89,6 +99,7 @@ export const createRecurringDonationsCollection = ({
     },
     {
       name: 'processorReference',
+      access: { update: unlessFromProcessor },
       type: 'text',
       unique: true,
       index: true,

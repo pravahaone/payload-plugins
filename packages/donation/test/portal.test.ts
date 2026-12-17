@@ -24,7 +24,7 @@ const requestOver = (docs: Record<string, unknown>[], body: object = {}) =>
       find: vi.fn(async () => ({ docs })),
       logger: { error: vi.fn() },
     },
-    user: { id: 7, stripeCustomerId: 'cus_account' },
+    user: { collection: 'users', id: 7, stripeCustomerId: 'cus_account' },
   }) as unknown as PayloadRequest
 
 describe('the billing portal', () => {

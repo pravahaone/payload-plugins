@@ -16,7 +16,7 @@ const requestOver = (donations: Donation[]) =>
       secret: 'a secret',
     },
     searchParams: new URLSearchParams({ type: 'annual', year: '2026' }),
-    user: { id: 7 },
+    user: { collection: 'users', id: 7 },
   }) as unknown as PayloadRequest
 
 const buildDonation = (over: Donation = {}): Donation => ({
@@ -68,7 +68,7 @@ describe('a receipt’s code', () => {
       .handler({
         payload: { config: { custom: {} }, findByID, secret: 'a secret' },
         searchParams: new URLSearchParams({ id: '1', type: 'donation' }),
-        user: { id: 7 },
+        user: { collection: 'users', id: 7 },
       } as unknown as PayloadRequest)
 
   it('is refused for a donation that does not exist', async () => {

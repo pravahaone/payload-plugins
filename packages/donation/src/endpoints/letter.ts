@@ -3,7 +3,7 @@ import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { getId } from '@pravahaone/shared'
 import { requireUser } from '@pravahaone/shared/payload'
 
-import { canReadDonations } from '../access/predicates'
+import { canReadDonations, isDonorAccount } from '../access/predicates'
 import { getReceiptingEntity } from '../collections/donation-receipt'
 import { isReceiptedByOrganization } from '../lib/receipt'
 import { getAnnualDonations } from '../server/annual-donations'
@@ -62,7 +62,7 @@ const resolveLetterIdentity = async (
     if (!donation) throw new APIError('Donation not found.', 404)
 
     const isOwner =
-      Boolean(req.user) &&
+      isDonorAccount(req) &&
       String(getId(donation.donor)) === String(req.user?.id)
 
     if (!isOwner && !canReadDonations(req)) {
@@ -121,12 +121,15 @@ const resolveLetterIdentity = async (
 
     // A letter exists only for a year the donor donated in: without this any
     // account could draw the signatory's stamp, and a code that verifies.
-    const donations = await getAnnualDonations(req, {
-      donorId: user.id,
-      entityId: entity ? String(entity.id) : null,
-      entityIdOf: (await getIssuersByLocation(req.payload, req)).entityIdOf,
-      year,
-    })
+    // An account of another auth collection may share a donor's id.
+    const donations = isDonorAccount(req)
+      ? await getAnnualDonations(req, {
+          donorId: user.id,
+          entityId: entity ? String(entity.id) : null,
+          entityIdOf: (await getIssuersByLocation(req.payload, req)).entityIdOf,
+          year,
+        })
+      : []
     if (donations.length === 0) {
       throw new APIError('No completed donation that year.', 404)
     }
