@@ -257,25 +257,37 @@ const reportCandidates = async ({
       { createdAt: { less_than_equal: new Date(at + 30 * DAY).toISOString() } },
     ],
   }
-  const { docs } = await payload.find({
-    collection: PAYMENT_REPORTS_SLUG,
-    depth: 0,
-    limit: 20,
-    pagination: false,
-    overrideAccess: true,
-    req,
-    sort: '-createdAt',
-    where: {
-      and: [
-        { status: { equals: 'open' } },
-        { method: { equals: payment.method } },
-        { currency: { equals: payment.currency.toLowerCase() } },
-        { or: key ? [{ referenceKey: { equals: key } }, near] : [near] },
-      ],
-    },
-  })
+  // Read apart, so the 20 newest reports of the same amount do not leave
+  // out the report with the payment's number.
+  const find = async (match: Where) =>
+    (
+      await payload.find({
+        collection: PAYMENT_REPORTS_SLUG,
+        depth: 0,
+        limit: 20,
+        pagination: false,
+        overrideAccess: true,
+        req,
+        sort: '-createdAt',
+        where: {
+          and: [
+            { status: { equals: 'open' } },
+            { method: { equals: payment.method } },
+            { currency: { equals: payment.currency.toLowerCase() } },
+            match,
+          ],
+        },
+      })
+    ).docs as unknown as ReportedPayment[]
+  const numbered = key ? await find({ referenceKey: { equals: key } }) : []
+  const docs = [
+    ...numbered,
+    ...(await find(near)).filter(
+      (report) => !numbered.some((other) => other.id === report.id),
+    ),
+  ]
   const candidates: AllocationCandidate[] = []
-  for (const report of docs as unknown as ReportedPayment[]) {
+  for (const report of docs) {
     const target = findReportTarget(payload, report.target)
     if (
       !target ||

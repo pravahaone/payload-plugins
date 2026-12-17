@@ -320,3 +320,39 @@ describe('a bank feed row', () => {
     })
   })
 })
+
+describe('an amount cell', () => {
+  /** Reads one credit row whose amount cell is `amount`. */
+  const readAmount = (amount: string) =>
+    readBankCsv(
+      csv(
+        `CREDIT,09/18/2026,"Zelle payment from JANE Q PUBLIC 2ZK0K9HFGHWB",${amount},P2P_CREDIT,,,`,
+      ),
+      EXAMPLE_BANK,
+    )
+
+  it('is read when it is a plain number, with thousands commas, a sign or a symbol', () => {
+    expect(readAmount('150.00').rows[0]?.amount).toBe(15000)
+    expect(readAmount('"1,250.50"').rows[0]?.amount).toBe(125050)
+    expect(readAmount('"$1,250"').rows[0]?.amount).toBe(125000)
+    expect(readAmount('+20.5').rows[0]?.amount).toBe(2050)
+    expect(readAmount(' 75 ').rows[0]?.amount).toBe(7500)
+  })
+
+  it('is unreadable where its comma could be a decimal one', () => {
+    expect(readAmount('"12,50"')).toMatchObject({ rows: [], unreadable: 1 })
+    expect(readAmount('"1.250,00"')).toMatchObject({ rows: [], unreadable: 1 })
+    expect(readAmount('"1,25"')).toMatchObject({ rows: [], unreadable: 1 })
+  })
+
+  it('is unreadable where it is a debit in brackets, an exponent or a hex number', () => {
+    expect(readAmount('(12.50)')).toMatchObject({ rows: [], unreadable: 1 })
+    expect(readAmount('1e3')).toMatchObject({ rows: [], unreadable: 1 })
+    expect(readAmount('0x10')).toMatchObject({ rows: [], unreadable: 1 })
+    expect(readAmount('12.505')).toMatchObject({ rows: [], unreadable: 1 })
+  })
+
+  it('is a debit, and skipped, where it has a minus sign', () => {
+    expect(readAmount('-12.50')).toMatchObject({ rows: [], unreadable: 0 })
+  })
+})

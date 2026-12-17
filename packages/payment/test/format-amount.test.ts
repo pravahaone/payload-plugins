@@ -93,6 +93,18 @@ describe('an amount typed in the major unit', () => {
     expect(parseAmount('   ', 'usd')).toBeNull()
     expect(parseAmount('12,50', 'usd')).toBeNull()
     expect(parseAmount('Infinity', 'usd')).toBeNull()
+    // A number JavaScript reads that no one types as a sum of money.
+    expect(parseAmount('1e3', 'usd')).toBeNull()
+    expect(parseAmount('0x10', 'usd')).toBeNull()
+    expect(parseAmount('.', 'usd')).toBeNull()
+  })
+
+  it('refuses more decimals than the currency has', () => {
+    expect(parseAmount('10.999', 'usd')).toBeNull()
+    expect(parseAmount('2500.5', 'jpy')).toBeNull()
+    expect(parseAmount('1.2345', 'kwd')).toBeNull()
+    expect(parseAmount('10.', 'usd')).toBe(1000)
+    expect(parseAmount('-12.50', 'usd')).toBe(-1250)
   })
 
   it('reads back as it would be typed', () => {

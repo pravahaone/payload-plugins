@@ -13,6 +13,7 @@ import {
 
 import { getAllocationsByReference, recordRefund } from '../inbox/inbox'
 import { formatAmount } from '../lib/format-amount'
+import { INCOMING_PAYMENTS_SLUG } from '../slugs'
 import { getStripeClient } from '../stripe/client'
 import { getPaymentMethod } from '../stripe/get-payment-method'
 import type { StripeWebhookHandlers } from '../stripe/webhooks'
@@ -176,11 +177,12 @@ const chargeNow = async (stripe: Stripe, id: string) => {
 
 /**
  * Has each plugin mark its record by what Stripe holds of the charge now,
- * where what was refunded of the record is certain: the payment paid for
- * these records and nothing else, and either all of it was refunded, or
- * none of it, or it was one record's alone. A part of a payment two records
- * shared is a person's to place: nothing says whose it was. Returns the
- * records marked, and whether the payment was these records'.
+ * where what was refunded of the record is certain: all of the payment was
+ * refunded, which every record it paid for shares in full, recorded yet or
+ * not; or the payment paid for these records and nothing else, and none of
+ * it was refunded, or it was one record's alone. A part of a payment two
+ * records shared is a person's to place: nothing says whose it was. Returns
+ * the records marked, and whether the payment was these records'.
  */
 const settleRefunds = async (
   req: PayloadRequest,
@@ -193,7 +195,7 @@ const settleRefunds = async (
   const theirs = heldBy(found) === paid
   const hook = whole ? 'markRefunded' : 'markPartRefunded'
   const marked =
-    theirs && (whole || refunded === 0 || found.length === 1)
+    whole || (theirs && (refunded === 0 || found.length === 1))
       ? found.filter(({ registration }) => registration[hook])
       : []
   for (const { record, registration } of marked) {
@@ -548,6 +550,42 @@ const applyDispute = async ({
 }
 
 /**
+ * Returns how much of a charge the inbox's refunds already hold: the running
+ * total the last of them was raised at, which its key ends with.
+ */
+const getRaisedRefundTotal = async (
+  req: PayloadRequest,
+  chargeId: string,
+  paymentIntent: string,
+): Promise<number> => {
+  const { docs } = await req.payload.find({
+    collection: INCOMING_PAYMENTS_SLUG,
+    depth: 0,
+    limit: 0,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    select: { sourceKey: true },
+    where: {
+      and: [
+        { kind: { equals: 'refund' } },
+        { reference: { equals: paymentIntent } },
+        { source: { equals: STRIPE } },
+      ],
+    },
+  })
+  const prefix = `${chargeId}:`
+  return Math.max(
+    0,
+    ...docs.map(({ sourceKey }) =>
+      typeof sourceKey === 'string' && sourceKey.startsWith(prefix)
+        ? Number(sourceKey.slice(prefix.length)) || 0
+        : 0,
+    ),
+  )
+}
+
+/**
  * Applies what the processor holds now of a payment's refunds and disputes
  * to the records it paid for: whole or part refunded, disputed, as the
  * events would have. A plugin calls it in the write that records a
@@ -578,8 +616,11 @@ export const applyRefundsAndDisputes = async ({
   if (found.length === 0) return
   const receivedAt = new Date().toISOString()
   if (charge.amount_refunded) {
+    // What went back since the last refund the inbox holds, as the event for
+    // it would say; all of it where the inbox holds none.
+    const raised = await getRaisedRefundTotal(req, charge.id, paymentId)
     await applyRefund({
-      amount: charge.amount_refunded,
+      amount: charge.amount_refunded - raised || charge.amount_refunded,
       charge,
       found,
       paymentIntent: paymentId,

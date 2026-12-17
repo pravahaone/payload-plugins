@@ -26,15 +26,15 @@ export const formatAmount = (
 
 /**
  * Returns an amount typed in the currency's major unit (`12.50`) in its
- * smallest unit (1250); `null` when blank or not a number. A field's input
- * and its check read it the same way.
+ * smallest unit (1250); `null` unless plain digits with no more decimals
+ * than the currency has. A field's input and its check read it the same way.
  */
 export const parseAmount = (typed: string, currency: string): null | number => {
-  const trimmed = typed.trim()
-  const value = trimmed ? Number(trimmed) : Number.NaN
-  return Number.isFinite(value)
-    ? Math.round(value * getMinorUnits(currency))
-    : null
+  const plain = /^-?(\d*)(?:\.(\d*))?$/.exec(typed.trim())
+  if (!plain || !`${plain[1]}${plain[2] ?? ''}`) return null
+  const units = getMinorUnits(currency)
+  if ((plain[2] ?? '').length > Math.round(Math.log10(units))) return null
+  return Math.round(Number(typed.trim()) * units)
 }
 
 /** Returns a minor-unit amount as typed in the major unit (`12.5`). */

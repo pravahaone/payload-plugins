@@ -79,6 +79,7 @@ an app subscribes its endpoint to them.
 | `CURRENCY_CODES`                         | The ISO 4217 currency codes                                      |
 | `formatAmount(amount, currency, locale)` | An amount in the smallest unit, written for a locale             |
 | `getMinorUnits(currency)`                 | How many of the smallest unit make one whole unit: 100 for `usd` |
+| `parseAmount(typed, currency)` | An amount typed in the whole unit (`12.50`), in the smallest unit; `null` unless it is plain digits with no more decimals than the currency has |
 | `getChargeStep(currency)`                 | Stripe's step for a charge: 100 for `isk` and `ugx`, else 1      |
 | `getStripeMinimum(currency)`              | The smallest amount Stripe charges in a currency                 |
 

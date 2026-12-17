@@ -1562,6 +1562,29 @@ describe('a refund from the admin panel', () => {
     expect(mailsTo(customer.email, now)).toEqual([])
   })
 
+  it('raises each part refunded from the panel in the inbox at its own amount', async () => {
+    const customer = await createUser(['member'])
+    const charged = await paidOrder(customer)
+    expect((await refund(admin, charged.order.id, 900)).status).toBe(200)
+    expect((await refund(admin, charged.order.id, 600)).status).toBe(200)
+    const { docs } = await payload.find({
+      collection: 'incoming-payments',
+      depth: 0,
+      overrideAccess: true,
+      sort: 'createdAt',
+      where: {
+        and: [
+          { reference: { equals: charged.intentId } },
+          { kind: { equals: 'refund' } },
+        ],
+      },
+    })
+    // 15.00 went back in all, in two refunds of 9.00 and 6.00.
+    expect(docs.map((doc) => (doc as { amount: number }).amount)).toEqual([
+      900, 600,
+    ])
+  })
+
   it('is for whoever manages orders, and only for an order whose card was charged', async () => {
     const customer = await createUser(['member'])
     const held = await placeHold(customer)

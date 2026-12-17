@@ -626,9 +626,23 @@ describe('a payment two records shared', () => {
     expect(rows.map((row) => row.sourceKey)).toEqual(['ch_test:1000'])
   })
 
-  it('is left alone by a refund where its records are not the whole of it', async () => {
+  it('is marked by a whole refund where its records are not the whole of it', async () => {
+    // All of it went back, so each record found is refunded; the part paid
+    // for by nothing found is still raised.
     held.set('pi_test', [booking('b1', 1000), donation('g1', 500)])
     await deliver('charge.refunded', charge({}))
+    expect(asked).toEqual(['refunded g1'])
+    expect(rows[0]!.memo).toMatch(
+      /recorded on: Donation g1\. Nothing else was changed here/,
+    )
+  })
+
+  it('is left alone by a part refund where its records are not the whole of it', async () => {
+    held.set('pi_test', [booking('b1', 1000), donation('g1', 500)])
+    await deliver(
+      'charge.refunded',
+      charge({ amount_refunded: 500, refunded: false }),
+    )
     expect(asked).toEqual([])
     expect(rows[0]!.memo).toMatch(/Nothing was changed here/)
   })

@@ -167,16 +167,21 @@ const isoDate = (
 }
 
 /**
- * Returns an amount written `150.00`, `1,250.5` or `$75` in the smallest
- * unit of the currency (`getMinorUnits`); `null` where it does not read.
+ * Returns an amount written `150.00`, `1,250.5`, `-20` or `$75` in the
+ * smallest unit of the currency (`getMinorUnits`); `null` where it does not
+ * read. A comma only groups digits in threes, so an amount written with a
+ * decimal comma (`12,50`) is unreadable rather than a hundred times its
+ * value, as are a debit in brackets and a number in any other notation.
  */
 const minorUnits = (value: string, currency: string): null | number => {
-  const units = getMinorUnits(currency)
-  const cleaned = value.replace(/[^0-9.-]/g, '')
-  const digits = Math.round(Math.log10(units))
-  const pattern = digits ? `^-?\\d+(\\.\\d{1,${digits}})?$` : '^-?\\d+$'
-  return new RegExp(pattern).test(cleaned)
-    ? parseAmount(cleaned, currency)
+  const digits = Math.round(Math.log10(getMinorUnits(currency)))
+  const fraction = digits ? `(?:\\.\\d{1,${digits}})?` : ''
+  const plain = new RegExp(
+    `^\\s*[+-]?\\s*\\p{Sc}?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d+)${fraction}\\s*$`,
+    'u',
+  )
+  return plain.test(value)
+    ? parseAmount(value.replace(/[\s+,\p{Sc}]/gu, ''), currency)
     : null
 }
 

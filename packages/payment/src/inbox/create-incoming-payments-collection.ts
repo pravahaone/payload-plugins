@@ -115,7 +115,10 @@ export const createIncomingPaymentsCollection = ({
       type: 'ui',
       admin: {
         components: {
-          Field: '@pravahaone/payload-payment/client#AllocatePanel',
+          Field: {
+            clientProps: { usersSlug: slugs.users },
+            path: '@pravahaone/payload-payment/client#AllocatePanel',
+          },
         },
       },
     },

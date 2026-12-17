@@ -74,9 +74,11 @@ const formatPartLabel = (doc: Record<string, unknown>, titleField?: string) => {
  * take it up again. Nothing is allocated without the confirm, and the parts
  * add up to the whole payment before it is offered. A refund is only ever
  * set aside. The endpoints decide; the panel shows their refusals as they
- * are worded.
+ * are worded. `usersSlug` is the collection the endpoints look the member
+ * up in, the plugin's `slugMap.users`; Payload's admin collection where it
+ * is not given.
  */
-export function AllocatePanel() {
+export function AllocatePanel({ usersSlug: given }: { usersSlug?: string }) {
   const { i18n, t } = useTranslation<
     PaymentTranslations,
     PaymentTranslationKeys
@@ -100,7 +102,7 @@ export function AllocatePanel() {
     ([fields]) => fields?.ignoredReason?.value as string | undefined,
   )
 
-  const usersSlug = config.admin.user
+  const usersSlug = given ?? config.admin.user
   const titleField = getEntityConfig({ collectionSlug: usersSlug })?.admin
     ?.useAsTitle
   const apiRoute = config.routes.api

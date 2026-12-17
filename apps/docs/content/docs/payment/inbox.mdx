@@ -66,6 +66,12 @@ export const exampleBank: BankProfile = {
 `type` are optional columns, for an export that has them. Amounts are read
 in the profile's currency, so `150.00` in `usd` is 15000 cents.
 
+An amount is read when it is a plain number, with an optional sign or
+currency symbol and commas only between groups of three digits:
+`150.00`, `1,250.50`, `$75`, `-20`. An amount written with a decimal comma
+(`12,50`), in brackets (`(12.50)`) or in any other notation cannot be read,
+and its row is counted with the rows that cannot be read.
+
 Staff read an export from the inbox's list, with "Read a bank export". It
 posts to `POST /api/incoming-payments/import` with `{ profile, csv }`. From
 a shell:
