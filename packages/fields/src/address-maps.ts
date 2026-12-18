@@ -39,7 +39,9 @@ const getLayout = (country: null | string | undefined): string => {
 const STATE_AS_STORED = new Set(['AU', 'BR', 'CA', 'HK', 'IT', 'US'])
 
 /** Returns the state as the post writes it: a listed key becomes its name. */
-const stateLine = (row: PostalAddressRow): null | string | undefined => {
+export const getPostalRegion = (
+  row: PostalAddressRow,
+): null | string | undefined => {
   const country = row.country?.toUpperCase()
   if (!row.region || !country || STATE_AS_STORED.has(country)) {
     return row.region
@@ -62,7 +64,7 @@ const fillLine = (line: string, row: PostalAddressRow): string => {
     D: row.dependentLocality,
     N: row.recipient,
     O: row.organization,
-    S: stateLine(row),
+    S: getPostalRegion(row),
     Z: row.postalCode,
   }
   let out = ''

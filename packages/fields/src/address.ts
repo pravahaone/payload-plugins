@@ -22,6 +22,7 @@ import { buildStaticLabel, translateLabel } from './translations/labels'
 
 export {
   formatPostalAddressLines,
+  getPostalRegion,
   buildAppleMapsUrl,
   formatAddressLine,
   buildGoogleMapsUrl,

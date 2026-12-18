@@ -1,4 +1,7 @@
-import type { PostalAddressRow } from '@pravahaone/payload-fields/address'
+import {
+  getPostalRegion,
+  type PostalAddressRow,
+} from '@pravahaone/payload-fields/address'
 
 import { getAddress } from './get-address'
 
@@ -87,7 +90,7 @@ export const buildVCard = ({
       written.extendedAddress || '',
       written.streetAddress || '',
       written.locality || '',
-      written.region || '',
+      getPostalRegion(written) || '',
       written.postalCode || '',
       written.country || '',
     ]

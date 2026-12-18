@@ -1,5 +1,6 @@
 import {
   buildGoogleMapsUrl,
+  getPostalRegion,
   type PostalAddressRow,
 } from '@pravahaone/payload-fields/address'
 import type { HoursRow } from '@pravahaone/payload-fields/hours'
@@ -88,7 +89,8 @@ export const buildPlaceJsonLd = ({
     if (written.extendedAddress)
       postalAddress.extendedAddress = written.extendedAddress
     if (written.locality) postalAddress.addressLocality = written.locality
-    if (written.region) postalAddress.addressRegion = written.region
+    const region = getPostalRegion(written)
+    if (region) postalAddress.addressRegion = region
     if (written.postalCode) postalAddress.postalCode = written.postalCode
     if (written.country) postalAddress.addressCountry = written.country
     if (Object.keys(postalAddress).length > 0) {

@@ -238,6 +238,8 @@ export const createLocationsCollection = (
         description: tr('location:mainDescription'),
         position: 'sidebar',
       },
+      // A copy is another branch: the location it was copied from stays main.
+      hooks: { beforeDuplicate: [() => false] },
     },
     {
       name: 'mainKey',

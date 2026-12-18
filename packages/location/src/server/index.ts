@@ -4,6 +4,7 @@ import type { CollectionSlug, Payload, TypedLocale, Where } from 'payload'
 
 import { getListableRegistrations } from '@pravahaone/payload-content/registries'
 import { getCollectionListingItems } from '@pravahaone/payload-content/server/listing'
+import { getPostalRegion } from '@pravahaone/payload-fields/address'
 
 import { LOCATIONS_TAG } from '../lib/locations-tag'
 import { LOCATION_SEGMENT } from '../lib/routes'
@@ -21,6 +22,7 @@ export type LocationLink = {
   hasPage: boolean
   locality?: string
   name: string
+  /** The state as the post writes it: a listed code becomes its name. */
   region?: string
   slug: string
 }
@@ -76,7 +78,7 @@ export const createLocationServer = (getPayload: () => Promise<Payload>) => {
         hasPage: withPage.has(slug),
         locality: address?.locality || undefined,
         name,
-        region: address?.region || undefined,
+        region: (address && getPostalRegion(address)) || undefined,
         slug,
       }
     })
