@@ -382,9 +382,13 @@ const NESTED = [1, 2, 3].map(
   (levels) => (field: string) => Array(levels).fill(field).join('.'),
 )
 
-/** Returns whether a stored date is a picked day, kept at 12:00 UTC. */
+/**
+ * Returns whether a stored date is a picked day: Payload's day picker keeps
+ * it at 12:00 UTC, or at 11:30 or 11:15 UTC from a browser on a half- or
+ * quarter-hour zone (it drops the fraction of the hour).
+ */
 const isPickedDay = (value: string): boolean =>
-  /T12:00:00(\.000)?Z$/.test(value)
+  /T(?:12:00|11:30|11:15):00(\.000)?Z$/.test(value)
 
 /**
  * Returns a window an editor picked as days, from the start of its first

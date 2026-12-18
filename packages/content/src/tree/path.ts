@@ -279,7 +279,7 @@ export const syncChildPaths = ({
     // the next hook's save would run under "all" and fail.
     const children = await payload.db.find({
       collection,
-      limit: 500,
+      limit: 0,
       locale: 'all',
       pagination: false,
       req,

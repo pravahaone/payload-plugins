@@ -114,11 +114,28 @@ const breadth = (access: unknown): number =>
 const widens = (before: unknown, after: unknown): boolean =>
   before !== after && (breadth(after) < breadth(before) || breadth(after) === 2)
 
+/** The fields Payload sets from a new file, before the collection's hooks. */
+const FILE_FIELDS = ['filename', 'filesize', 'mimeType', 'width', 'height']
+
+/**
+ * Returns whether the write puts a new picture on the photo: one of the
+ * fields Payload sets from a file differs from the stored row, so an
+ * overwrite under the same name counts too.
+ */
+const replacesFile = (data: object, originalDoc: object): boolean =>
+  FILE_FIELDS.some((field) => {
+    const next = (data as Record<string, unknown>)[field]
+    return (
+      next !== undefined &&
+      next !== (originalDoc as Record<string, unknown>)[field]
+    )
+  })
+
 /**
  * Refuses to show a photo in a published album without `publishContent`
- * and the consent the album asks at its publish: approving a photo, or
- * showing an approved one to more people, while the album's stored row is
- * published. The consent is kept with the review: who, when and the
+ * and the consent the album asks at its publish: approving a photo,
+ * showing an approved one to more people, or putting a new picture on a
+ * shown one, while the album's stored row is published. The consent is kept with the review: who, when and the
  * sentence. A write no person makes (a job, a seed) is not checked.
  */
 export const assertCanPublishPhoto: CollectionBeforeChangeHook<
@@ -134,7 +151,8 @@ export const assertCanPublishPhoto: CollectionBeforeChangeHook<
     getId(originalDoc.album) === album
   if (
     wasShown &&
-    !widens(originalDoc?.access, data.access ?? originalDoc?.access)
+    !widens(originalDoc?.access, data.access ?? originalDoc?.access) &&
+    !replacesFile(data, originalDoc)
   ) {
     return data
   }

@@ -585,6 +585,40 @@ describe('an album and its photos as parent and children', () => {
     expect(await seenBy(null, [moved])).toEqual([])
   })
 
+  it('rule 3: changing the picture of a shown photo is a publish too', async () => {
+    const target = await publishedAlbum()
+    const shown = await photo(target.id, { ...approved, access: 'public' })
+    expect(await seenBy(null, [shown])).toEqual(ids(shown))
+    const buffer = await jpeg('#aa2222')
+    const swap = (user: Doc, data: object) =>
+      payload.update({
+        collection: 'album-photos',
+        data: data as never,
+        file: {
+          data: buffer,
+          mimetype: 'image/jpeg',
+          name: 'swapped.jpg',
+          size: buffer.length,
+        },
+        id: shown.id,
+        ...as(user),
+      })
+    expect(await refusal(swap(albumManager, {}))).toMatch(
+      /not allowed|publish/i,
+    )
+    // Whoever may publish confirms the consent again for the new picture.
+    expect(await refusal(swap(keeper, {}))).toMatch(/Confirm this/)
+    const swapped = await swap(keeper, { confirmConsent: true })
+    expect(swapped.filename).not.toBe(shown.filename)
+    // Saving it again with the same file is no new publish.
+    await payload.update({
+      collection: 'album-photos',
+      data: { access: 'public' } as never,
+      id: shown.id,
+      ...as(albumManager),
+    })
+  })
+
   it('rule 4: a photo is no wider than its album', async () => {
     const target = await publishedAlbum({ access: 'member' })
     const open = await photo(target.id, { ...approved, access: 'public' })

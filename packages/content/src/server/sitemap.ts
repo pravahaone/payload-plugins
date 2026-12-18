@@ -51,22 +51,30 @@ export const createSitemap =
       for (const locale of locales) {
         const { docs } = await payload.find({
           collection: entry.collection as CollectionSlug,
-          depth: 0,
+          // A registration's `toRow` reads relationships, at depth 1 as
+          // the search row's address is read.
+          depth: entry.toRow ? 1 : 0,
           fallbackLocale: false,
           limit: 0,
           locale: locale as TypedLocale,
           overrideAccess: false,
           pagination: false,
-          select: {
-            [addressField]: true,
-            ...(tracked ? { localeSyncedAt: true } : {}),
-            updatedAt: true,
-          } as never,
+          ...(entry.toRow
+            ? {}
+            : {
+                select: {
+                  [addressField]: true,
+                  ...(tracked ? { localeSyncedAt: true } : {}),
+                  updatedAt: true,
+                } as never,
+              }),
           // What a registration says is public beyond being published.
           ...(entry.publicWhere ? { where: entry.publicWhere } : {}),
         })
         for (const doc of docs as unknown as Record<string, unknown>[]) {
-          const address = doc[addressField]
+          // The address the search row links to: the registration's own,
+          // such as an entry's under its publication, else the field's.
+          const address = entry.toRow?.(doc).slug ?? doc[addressField]
           if (typeof address !== 'string' || !address) continue
           if (tracked && locale !== defaultLocale && !doc.localeSyncedAt)
             continue

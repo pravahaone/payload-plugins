@@ -124,7 +124,8 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
 
     // The SEO title, else the document's own (the field its collection names
     // in `admin.useAsTitle`; Payload's default, the id, is no title), then the
-    // site's name; the site's name alone for a page that is no document.
+    // site's name; the site's name alone for a page that is no document, and
+    // for one whose title is the site's name.
     const named = payload.config.collections.find(
       (each) => each.slug === collection,
     )?.admin?.useAsTitle
@@ -134,7 +135,10 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
       : undefined
     const pageTitle =
       doc?.meta?.title || (typeof ownTitle === 'string' ? ownTitle : '')
-    const title = pageTitle ? `${pageTitle} | ${siteName}` : siteName
+    const title =
+      pageTitle && pageTitle.trim() !== siteName
+        ? `${pageTitle} | ${siteName}`
+        : siteName
 
     // A locale the document was never translated into shows the default
     // locale's words, so that page is canonical. The translate plugin's

@@ -25,14 +25,15 @@ export const getStartOfPeriod = (
   if (value === null || value === undefined || value === '') return undefined
   const date = new Date(value as Date | string)
   if (Number.isNaN(date.getTime())) return undefined
-  return new Date(
-    Date.UTC(
-      date.getUTCFullYear(),
-      precision === 'year' ? 0 : date.getUTCMonth(),
-      precision === 'day' ? date.getUTCDate() : 1,
-      12,
-    ),
-  ).toISOString()
+  const start = new Date(0)
+  // `setUTCFullYear`, as `Date.UTC` reads a year from 0 to 99 as 1900 on.
+  start.setUTCFullYear(
+    date.getUTCFullYear(),
+    precision === 'year' ? 0 : date.getUTCMonth(),
+    precision === 'day' ? date.getUTCDate() : 1,
+  )
+  start.setUTCHours(12, 0, 0, 0)
+  return start.toISOString()
 }
 
 /**

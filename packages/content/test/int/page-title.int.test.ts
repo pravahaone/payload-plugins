@@ -89,6 +89,16 @@ describe('a page’s title', () => {
     expect(meta.title).toBe(SITE)
   })
 
+  it('is the site’s name alone where the page’s title is the site’s name', async () => {
+    const page = await createPage(SITE)
+    const meta = await generateMeta({
+      collection: 'pages',
+      doc: page as never,
+      locale: 'en',
+    })
+    expect(meta.title).toBe(SITE)
+  })
+
   it('names the site once when the editor generated the SEO title', async () => {
     const endpoint = payload.config.endpoints.find(
       (each) => each.path === '/plugin-seo/generate-title',
