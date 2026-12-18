@@ -12,7 +12,7 @@ catalog:
   '@types/node': ^26.6.12
   '@types/react': 19.3.3
   '@types/react-dom': 19.3.0
-  next: 16.5.1
+  next: 16.5.2
   '@playwright/test': ^1.66.0
   react: 19.3.1
   react-dom: 19.3.1
@@ -74,7 +74,7 @@ catalog:
   timezones-ical-library: ^3.2.0
   tsx: ^4.23.15
   vitest: ^5.1.2
-  yet-another-react-lightbox: ^3.33.1
+  yet-another-react-lightbox: ^3.33.2
   zod: ^4.6.7
   # Exact: a prerelease on its `next` tag until it releases for Payload 4.
   payload-reserve: 5.0.0-next.1
@@ -100,17 +100,17 @@ catalogs:
     # Only an app that translates through Google installs it.
     '@google-cloud/translate': ^10.4.0
     # Peers, not dependencies: Payload refuses to boot when its packages differ.
-    '@payloadcms/live-preview-react': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-ecommerce': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-form-builder': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-import-export': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-redirects': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-search': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/plugin-seo': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/richtext-lexical': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/transformer-sharp': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/translations': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
-    '@payloadcms/ui': '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/live-preview-react': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-ecommerce': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-form-builder': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-import-export': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-redirects': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-search': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/plugin-seo': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/richtext-lexical': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/transformer-sharp': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/translations': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    '@payloadcms/ui': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@tanstack/react-query': ^5.104.1
     lib-address: ^0.7.0
     libphonenumber-js: ^1.13.14
@@ -118,7 +118,7 @@ catalogs:
     better-auth: ^1.7.7
     next: ^16.4.5
     next-intl: ^4.14.9
-    payload: '>=4.0.0-beta.14 <4.0.0-canary || >=4.0.0-rc.0 <5'
+    payload: '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
     react: ^19.3.1
     react-dom: ^19.3.1
     sharp: ^0.35.5
@@ -126,25 +126,25 @@ catalogs:
     stripe: ^23.3.0
     tailwindcss: ^4.3.3
   payload:
-    payload: 4.0.0-beta.14
-    '@payloadcms/db-postgres': 4.0.0-beta.14
-    '@payloadcms/email-nodemailer': 4.0.0-beta.14
-    '@payloadcms/email-resend': 4.0.0-beta.14
-    '@payloadcms/live-preview-react': 4.0.0-beta.14
-    '@payloadcms/next': 4.0.0-beta.14
-    '@payloadcms/plugin-cloud-storage': 4.0.0-beta.14
-    '@payloadcms/plugin-ecommerce': 4.0.0-beta.14
-    '@payloadcms/plugin-form-builder': 4.0.0-beta.14
-    '@payloadcms/plugin-import-export': 4.0.0-beta.14
-    '@payloadcms/plugin-redirects': 4.0.0-beta.14
-    '@payloadcms/plugin-search': 4.0.0-beta.14
-    '@payloadcms/plugin-seo': 4.0.0-beta.14
-    '@payloadcms/richtext-lexical': 4.0.0-beta.14
-    '@payloadcms/storage-s3': 4.0.0-beta.14
-    '@payloadcms/storage-vercel-blob': 4.0.0-beta.14
-    '@payloadcms/transformer-sharp': 4.0.0-beta.14
-    '@payloadcms/translations': 4.0.0-beta.14
-    '@payloadcms/ui': 4.0.0-beta.14
+    payload: 4.0.0-beta.15
+    '@payloadcms/db-postgres': 4.0.0-beta.15
+    '@payloadcms/email-nodemailer': 4.0.0-beta.15
+    '@payloadcms/email-resend': 4.0.0-beta.15
+    '@payloadcms/live-preview-react': 4.0.0-beta.15
+    '@payloadcms/next': 4.0.0-beta.15
+    '@payloadcms/plugin-cloud-storage': 4.0.0-beta.15
+    '@payloadcms/plugin-ecommerce': 4.0.0-beta.15
+    '@payloadcms/plugin-form-builder': 4.0.0-beta.15
+    '@payloadcms/plugin-import-export': 4.0.0-beta.15
+    '@payloadcms/plugin-redirects': 4.0.0-beta.15
+    '@payloadcms/plugin-search': 4.0.0-beta.15
+    '@payloadcms/plugin-seo': 4.0.0-beta.15
+    '@payloadcms/richtext-lexical': 4.0.0-beta.15
+    '@payloadcms/storage-s3': 4.0.0-beta.15
+    '@payloadcms/storage-vercel-blob': 4.0.0-beta.15
+    '@payloadcms/transformer-sharp': 4.0.0-beta.15
+    '@payloadcms/translations': 4.0.0-beta.15
+    '@payloadcms/ui': 4.0.0-beta.15
   # Exact and moved together, as the adapter peers a Better Auth range; its
   # Payload 4 line is a prerelease on its `next` tag.
   auth:
@@ -182,7 +182,6 @@ minimumReleaseAgeExclude:
   - '@shadcn/*'
   - '@formatjs/fast-memoize@3.1.8'
   - 'intl-messageformat@12.2.1'
-  - 'node-forge@1.4.4'
   - '@eloqnt/extractor@0.1.2'
   - '@eloqnt/icu-minify@4.16.1'
   - '@eloqnt/swc-plugin-extractor@4.15.3'
