@@ -214,51 +214,59 @@ export const autoTranslateContentTask = ({
       }
 
     const translatedLocales: string[] = []
+    // A locale the provider refuses keeps no other from its fill; the job
+    // still fails after the others, so it is retried.
+    let refused: Error | undefined
 
     for (const locale of locales) {
       if (locale === defaultLocale) continue
       if (input.locale && locale !== input.locale) continue
 
-      const known = new Map<string, string>()
-      const ask = (texts: string[]) =>
-        provider.translate(texts, defaultLocale, locale)
-      // Every text the locale needs, asked of the provider at once, with
-      // no row held while it answers.
-      await translateBatched(
-        changesFor(await getStoredDocument(locale, false)),
-        ask,
-        known,
-      )
-      // Then the locale read again with the document's row held, so a
-      // block added or a translation saved meanwhile is kept, and written.
-      // Only a text added in that moment is asked for here.
-      const wrote = await withTransaction(req, async () => {
-        if (kind === 'collection') {
-          await lockRow(req, {
-            collection: slug as CollectionSlug,
-            id: id as string,
-          })
-        }
-        const existing = await getStoredDocument(locale, false)
-        const data = await translateBatched(changesFor(existing), ask, known)
-        if (Object.keys(data).length === 0) return false
-        const draft =
-          mode === 'refresh'
-            ? hasDrafts(entity)
-            : await hasOwnDraft(locale, existing)
-        // A fill publishes its locale: Payload drops a locale that is not
-        // published from the document when the default one is published.
-        await writeUpdate(
-          locale,
-          draft || !hasDrafts(entity)
-            ? data
-            : { ...data, _status: 'published' },
-          draft,
+      try {
+        const known = new Map<string, string>()
+        const ask = (texts: string[]) =>
+          provider.translate(texts, defaultLocale, locale)
+        // Every text the locale needs, asked of the provider at once, with
+        // no row held while it answers.
+        await translateBatched(
+          changesFor(await getStoredDocument(locale, false)),
+          ask,
+          known,
         )
-        return true
-      })
-      if (wrote) translatedLocales.push(locale)
+        // Then the locale read again with the document's row held, so a
+        // block added or a translation saved meanwhile is kept, and written.
+        // Only a text added in that moment is asked for here.
+        const wrote = await withTransaction(req, async () => {
+          if (kind === 'collection') {
+            await lockRow(req, {
+              collection: slug as CollectionSlug,
+              id: id as string,
+            })
+          }
+          const existing = await getStoredDocument(locale, false)
+          const data = await translateBatched(changesFor(existing), ask, known)
+          if (Object.keys(data).length === 0) return false
+          const draft =
+            mode === 'refresh'
+              ? hasDrafts(entity)
+              : await hasOwnDraft(locale, existing)
+          // A fill publishes its locale: Payload drops a locale that is not
+          // published from the document when the default one is published.
+          await writeUpdate(
+            locale,
+            draft || !hasDrafts(entity)
+              ? data
+              : { ...data, _status: 'published' },
+            draft,
+          )
+          return true
+        })
+        if (wrote) translatedLocales.push(locale)
+      } catch (error) {
+        refused ??= error instanceof Error ? error : new Error(String(error))
+      }
     }
+    if (refused !== undefined) throw refused
 
     return { output: { translatedLocales } }
   },
