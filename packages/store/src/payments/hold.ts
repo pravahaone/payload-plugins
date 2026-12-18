@@ -524,24 +524,22 @@ export const remindStaff = async (
 }
 
 /**
- * Cancels an order whose declined hold was never paid again, for the lapse
- * job, and gives back the coupon uses it redeemed. Each payment opened to
- * pay it again is cancelled first, its Checkout session expired, so none
- * can be made after; one already made keeps the order, for its webhook to
- * record. A cancel Stripe refuses is thrown, and the retry reads again.
+ * Cancels each payment opened to pay a declined order again, its Checkout
+ * session expired, so none can be made after, and marks its transaction
+ * cancelled. Returns false, at once, where one was already made: the order
+ * is then its webhook's to record. A cancel Stripe refuses is thrown.
  */
-export const cancelLapsedOrder = async (
+export const closePayAgainPayments = async (
   payload: Payload,
-  orderId: string,
+  order: Order,
   req?: PayloadRequest,
-): Promise<'lapsed' | 'skipped'> => {
-  const order = await getOrder(payload, orderId)
-  if (!canPayAgain(getState(order))) return 'skipped'
+): Promise<boolean> => {
   const { docs: opened } = await payload.find({
     collection: TRANSACTIONS_SLUG,
     depth: 0,
     overrideAccess: true,
     pagination: false,
+    req,
     where: {
       and: [{ order: { equals: order.id } }, { status: { equals: 'pending' } }],
     },
@@ -552,21 +550,39 @@ export const cancelLapsedOrder = async (
     const sessionId = transaction.stripe?.checkoutSessionID
     if (intentId) {
       const intent = await stripe.paymentIntents.retrieve(intentId)
-      if (intent.status === 'succeeded') return 'skipped'
+      if (intent.status === 'succeeded') return false
       if (intent.status !== 'canceled') {
         await stripe.paymentIntents.cancel(intentId)
       }
     } else if (sessionId) {
       const session = await stripe.checkout.sessions.retrieve(sessionId)
-      if (session.status === 'complete') return 'skipped'
+      if (session.status === 'complete') return false
       if (session.status === 'open') {
         await stripe.checkout.sessions.expire(sessionId)
       }
     } else {
       continue
     }
-    await updateTransaction(payload, transaction.id, 'cancelled')
+    await updateTransaction(payload, transaction.id, 'cancelled', req)
   }
+  return true
+}
+
+/**
+ * Cancels an order whose declined hold was never paid again, for the lapse
+ * job, and gives back the coupon uses it redeemed. Its payments opened to
+ * pay again are closed first (`closePayAgainPayments`); one already made
+ * keeps the order, for its webhook to record. A cancel Stripe refuses is
+ * thrown, and the retry reads again.
+ */
+export const cancelLapsedOrder = async (
+  payload: Payload,
+  orderId: string,
+  req?: PayloadRequest,
+): Promise<'lapsed' | 'skipped'> => {
+  const order = await getOrder(payload, orderId)
+  if (!canPayAgain(getState(order))) return 'skipped'
+  if (!(await closePayAgainPayments(payload, order))) return 'skipped'
   const lapsed = await transitionOrder(
     payload,
     order.id,

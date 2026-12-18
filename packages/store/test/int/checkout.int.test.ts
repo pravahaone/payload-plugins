@@ -1596,3 +1596,47 @@ describe("a Spanish customer's mail", () => {
     expect(mail?.text).not.toContain('Item')
   })
 })
+
+describe("an erased account's checkouts", () => {
+  it('deletes the unfinished ones and keeps a paid one', async () => {
+    const customer = await createUser(['member'])
+    const cart = await cartFor(customer, [{ product: product.id, quantity: 1 }])
+    const checkout = (status: string) =>
+      payload.create({
+        collection: 'transactions',
+        data: {
+          amount: 2000,
+          cart: cart.id,
+          contactPhone: '+13125550100',
+          currency: 'USD',
+          customer: customer.id,
+          customerEmail: customer.email,
+          fulfillmentMethod: 'pickup',
+          items: [{ product: product.id, quantity: 1 }],
+          lines: { subtotal: 2000, total: 2000 },
+          paymentMethod: 'stripe',
+          status,
+        } as never,
+        overrideAccess: true,
+      })
+    const pending = await checkout('pending')
+    const failed = await checkout('failed')
+    const paid = await checkout('succeeded')
+
+    await payload.update({
+      collection: 'users',
+      data: { erasedAt: new Date().toISOString() } as never,
+      id: customer.id,
+      overrideAccess: true,
+    })
+
+    const left = await payload.find({
+      collection: 'transactions',
+      depth: 0,
+      overrideAccess: true,
+      pagination: false,
+      where: { id: { in: [pending.id, failed.id, paid.id] } },
+    })
+    expect(left.docs.map(({ id }) => id)).toEqual([paid.id])
+  })
+})

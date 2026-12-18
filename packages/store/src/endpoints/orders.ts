@@ -9,6 +9,7 @@ import { cancelOrder } from '../payments/hold'
 import { confirmPayAgain, createPayAgainSession } from '../payments/pay-again'
 import { verifyOrderLinkKey } from '../server/order-link'
 import {
+  COUPONS_SLUG,
   LOCATIONS_SLUG,
   ORDERS_SLUG,
   PRODUCTS_SLUG,
@@ -125,6 +126,8 @@ export const viewOrderEndpoint: Endpoint = {
       id,
       overrideAccess: true,
       populate: {
+        // A discount line's coupon by its code: its limits are staff's.
+        [COUPONS_SLUG]: { code: true },
         [LOCATIONS_SLUG]: { name: true },
         [PRODUCTS_SLUG]: { title: true },
         [VARIANTS_SLUG]: { title: true },

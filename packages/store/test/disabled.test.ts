@@ -32,6 +32,7 @@ import {
   remindStaffTask,
 } from '../src/jobs/hold'
 import { storePlugin } from '../src/plugin'
+import { deleteCheckoutsOnErasure } from '../src/users/delete-checkouts-on-erasure'
 
 // Each test builds whole configs, which takes longer than vitest's five
 // seconds while the workspace's suites run side by side.
@@ -269,9 +270,20 @@ describe.each([
         expect([slug, field.admin?.disabled]).toEqual([slug, true])
       }
     }
-    // The site's accounts and locations keep their own hooks alone.
+    // The site's accounts and locations keep their own hooks alone, but for
+    // the erasure of an account, which still deletes the checkouts held.
     for (const [slug, hooks] of Object.entries(before.hooks)) {
-      expect(findCollection(config, slug)?.hooks, slug).toEqual(hooks)
+      expect(findCollection(config, slug)?.hooks, slug).toEqual(
+        slug === 'users'
+          ? {
+              ...hooks,
+              beforeChange: [
+                ...(hooks?.beforeChange ?? []),
+                deleteCheckoutsOnErasure,
+              ],
+            }
+          : hooks,
+      )
     }
     // The payment plugin's registries: the Stripe events, refunds and the
     // inbox's targets. Only the options stay, which access reads.

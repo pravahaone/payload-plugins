@@ -108,8 +108,9 @@ ecommerce plugin's, its fields and its four job tasks, so the
 schema stays the same, and none of its behavior: no payment or cart route,
 no admin component and no Stripe event handler. Saving an order then
 charges, refunds and emails nothing, and the hold's tasks do nothing. The
-daily deletion of abandoned checkouts still runs, since the buyers' details
-are still in the database. Stripe's events for the store are acknowledged
+daily deletion of abandoned checkouts still runs, and erasing an account
+still deletes its unfinished checkouts, since the buyers' details are still
+in the database. Stripe's events for the store are acknowledged
 and not recorded.
 
 The full options table is in the
@@ -147,7 +148,7 @@ admin users by default, so a scheduler that calls it needs `jobs.access.run`.
 | `storeCaptureHold`              | On the sixth day after a card is held, if nobody has charged it                           |
 | `storeRemindStaff`              | On the third and fifth days, while the order is still pending                             |
 | `storeCancelLapsedOrder`        | Three days after a declined charge, if the customer has not paid again                    |
-| `storeDeleteAbandonedCheckouts` | Daily at 04:00: deletes checkouts never paid, after `retention.abandonedCheckoutDays`      |
+| `storeDeleteAbandonedCheckouts` | Daily at 04:00: deletes checkouts never paid, after `retention.abandonedCheckoutDays`. Erasing an account deletes its own at once |
 
 All four run on the `default` queue.
 
@@ -166,8 +167,8 @@ customer can always read and change their own carts and orders.
 | --------------------- | ------------------------------------------------------------- |
 | `manageProducts`      | Products, variants, categories and collections; reads drafts  |
 | `manageInventory`     | The stock counts and nothing else of a product; reads drafts  |
-| `manageOrders`        | Reads, fulfills and settles orders                            |
-| `manageStoreSettings` | Coupons and anyone's carts                                    |
+| `manageOrders`        | Reads, fulfills and settles orders, but not what one costs or whose it is |
+| `manageStoreSettings` | Coupons, anyone's carts, and what an order costs and whose it is |
 
 `notify.orders` names the email addresses told of an order to fulfill, a
 hold to charge, a card payment that does not match its order, and a
@@ -510,7 +511,9 @@ ship. The customer is emailed a three-day deadline to pay again, and
 
 Staff who set a pending order's status to `cancelled` in the admin panel do
 the same: the hold is released or the money refunded, and both sides are
-emailed. An order whose money cancelling cannot give back, because it has
+emailed. On a declined order they do what a lapse does: its pages to pay
+again are closed and its coupon use given back, and if the customer paid
+again meanwhile, the cancel is refused. An order whose money cancelling cannot give back, because it has
 shipped, been collected or been partly refunded, or has money taken at the
 counter on its ledger, is not cancelled until the money is given back: a
 card payment from the **Refund** panel, money taken at the counter on the

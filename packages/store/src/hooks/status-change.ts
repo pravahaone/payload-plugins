@@ -7,8 +7,11 @@ import {
 import { sumPaymentEntries } from '@pravahaone/payload-payment/lib'
 
 import type { CancelledMoney } from '../api/orders'
-import { isMoneyTaken } from '../lib/hold'
+import { canPayAgain, isMoneyTaken } from '../lib/hold'
+import { recordCouponRedemptions } from '../payments/coupon-hold'
 import {
+  closePayAgainPayments,
+  getState,
   settleCancellation,
   sendOrderUpdate,
   sendStaffUpdate,
@@ -24,7 +27,8 @@ const CANCELLED_BY_STATUS = 'pravaha.store.cancelledByStatus'
 /**
  * Takes the money steps of a status that staff set by hand in the admin
  * panel, and keeps the status where the money is. `cancelled` releases the
- * hold or refunds the charge (`settleCancellation`); an order whose money a
+ * hold or refunds the charge (`settleCancellation`), and on a declined order
+ * closes its pages to pay again and gives its coupon uses back; an order whose money a
  * person must give back first (a charge, or payments recorded on it) is not
  * cancelled here. `completed` needs the money taken, and `refunded` a
  * payment already refunded. An order cancelled or refunded stays so: its
@@ -53,6 +57,17 @@ export const settleStatusChange: CollectionBeforeChangeHook<Order> = async ({
   }
   const paying = originalDoc.payment?.status
   if (data.payment?.status && data.payment.status !== paying) return data
+  if (data.status === 'cancelled' && canPayAgain(getState(originalDoc))) {
+    // A declined order, as the lapse job cancels it: its pages to pay again
+    // closed, and its coupon uses given back.
+    if (!(await closePayAgainPayments(req.payload, originalDoc, req))) {
+      // server-string: staff saving an order in the panel, worded there by req.t
+      throw new APIError(req.t('store:orders.refundBeforeCancel' as never), 409)
+    }
+    await recordCouponRedemptions(req, originalDoc.lines, -1)
+    req.context[CANCELLED_BY_STATUS] = 'none'
+    return data
+  }
   if (data.status === 'cancelled') {
     const settled = await settleCancellation(req.payload, originalDoc, req)
     if (!settled) {

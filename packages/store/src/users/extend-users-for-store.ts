@@ -2,12 +2,15 @@ import type { CollectionSlug, Config } from 'payload'
 
 import { CARTS_SLUG } from '../slugs'
 import { tr } from '../translations/labels'
+import { deleteCheckoutsOnErasure } from './delete-checkouts-on-erasure'
 
 /**
  * Adds the `cart` join to the users collection. The ecommerce plugin's
  * checkout reads it to find a signed-in customer's cart but leaves it to the
  * app to define; without it, a signed-in checkout finds no cart and fails
- * silently. Throws when the app has no collection with the `users` slug.
+ * silently. Also deletes a person's unfinished checkouts when the account is
+ * erased, while the plugin is `disabled` too, since it still holds them.
+ * Throws when the app has no collection with the `users` slug.
  */
 export const extendUsersForStore = (
   config: Config,
@@ -22,6 +25,13 @@ export const extendUsersForStore = (
     collection.slug === users
       ? {
           ...collection,
+          hooks: {
+            ...collection.hooks,
+            beforeChange: [
+              ...(collection.hooks?.beforeChange ?? []),
+              deleteCheckoutsOnErasure as never,
+            ],
+          },
           fields: [
             ...collection.fields,
             {

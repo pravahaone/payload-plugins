@@ -54,6 +54,7 @@ export const canManageStoreSettings = can('manageStoreSettings')
 const canChangeProducts = can('manageProducts', 'manageInventory')
 
 const canManageProductsField = canFieldLevel('manageProducts')
+const canManageStoreSettingsField = canFieldLevel('manageStoreSettings')
 const canManageInventoryField = canFieldLevel('manageInventory')
 export const canManageOrdersField = canFieldLevel('manageOrders')
 
@@ -276,9 +277,52 @@ export const applyCartAccess =
   }
 
 /**
+ * What an order costs and whose it is: a clerk could otherwise hand it over
+ * as paid for a token entry, or give it and its address to someone else.
+ */
+const ORDER_TERMS_FIELDS: readonly string[] = [
+  'amount',
+  'currency',
+  'customer',
+  'customerEmail',
+]
+
+/**
+ * Returns an order's fields with `ORDER_TERMS_FIELDS` changed only by
+ * whoever holds `manageStoreSettings`; a save by anyone else keeps them as
+ * they were. A rule a field already had stays and only narrows. Walks rows,
+ * collapsibles and unnamed groups, where the ecommerce plugin puts the
+ * amount and currency.
+ */
+const applyOrderFieldAccess = (fields: Field[]): Field[] =>
+  fields.map((field) => {
+    if (
+      field.type === 'row' ||
+      field.type === 'collapsible' ||
+      (field.type === 'group' && !fieldAffectsData(field))
+    ) {
+      return { ...field, fields: applyOrderFieldAccess(field.fields) }
+    }
+    // A join holds nothing of its own to write.
+    if (!fieldAffectsData(field) || field.type === 'join') return field
+    if (!ORDER_TERMS_FIELDS.includes(field.name)) return field
+    const own = field.access?.update
+    return {
+      ...field,
+      access: {
+        ...field.access,
+        update: own
+          ? combineFieldAccess(own, canManageStoreSettingsField)
+          : canManageStoreSettingsField,
+      },
+    }
+  })
+
+/**
  * Wraps the orders override with access: whoever manages orders updates an
- * order and its customer reads it; the ecommerce plugin's own rule leaves
- * creating and deleting one to whoever holds `manageStoreSettings`.
+ * order, but not what it costs or whose it is, and its customer reads it; the ecommerce
+ * plugin's own rule leaves creating and deleting one to whoever holds
+ * `manageStoreSettings`.
  */
 export const applyOrderAccess =
   (override: Override): Override =>
@@ -291,6 +335,7 @@ export const applyOrderAccess =
         read: canReadOrders,
         update: canManageOrders,
       },
+      fields: applyOrderFieldAccess(collection.fields),
     }
   }
 
