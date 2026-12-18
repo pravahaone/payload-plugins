@@ -394,6 +394,40 @@ export type ProfileOptions = {
      */
     defaultCountry?: string
   }
+  /**
+   * The ways in the site offers, each on unless set to `false`. The server
+   * and the sign-in screens read the same resolved values. A way that is off
+   * is not counted for an account that already holds it. Google and Apple
+   * are on when `social` gives their credentials. A set-up nobody could
+   * join is refused at start-up: no password, no emailed link and no
+   * Google, or no password with neither the emailed link nor the code.
+   */
+  signIn?: {
+    /**
+     * Whether a person signs in with a code emailed to them. A code never
+     * makes an account.
+     * @default true
+     */
+    emailCode?: boolean
+    /**
+     * Whether a person signs in, and signs up with no password, by a link
+     * emailed to them.
+     * @default true
+     */
+    emailLink?: boolean
+    /**
+     * Whether a member may add a passkey and sign in with it. Off, the
+     * passkeys already stored stay in the database and are not used.
+     * @default true
+     */
+    passkey?: boolean
+    /**
+     * Whether a person signs up and signs in with a password, and may set
+     * or reset one.
+     * @default true
+     */
+    password?: boolean
+  }
   /** Two-step verification, the same for every account. */
   twoFactor?: {
     /**
@@ -482,6 +516,12 @@ export type ResolvedProfileOptions = {
     defaultPostLoginPath: string
     defaultTimezone: string | undefined
     requireFirstName: boolean
+  }
+  signIn: {
+    emailCode: boolean
+    emailLink: boolean
+    passkey: boolean
+    password: boolean
   }
   site: { defaultCountry: CountryCode }
   sms: { countries: readonly CountryCode[] }
@@ -618,6 +658,36 @@ const supportedCountry = (code: string | undefined): CountryCode => {
  * Returns the countries texts go to, and throws on a code the phone library
  * does not know.
  */
+/**
+ * Returns the ways in, each on unless set off, or throws for a set-up nobody
+ * could join. A password, an emailed link and Google make an account; the
+ * emailed code, a passkey and Apple only open one. With no password, an
+ * account also needs the emailed link or the code: its address is then its
+ * one way back in.
+ */
+const requireJoinableSignIn = (
+  signIn: ProfileOptions['signIn'] = {},
+  social: ProfileOptions['social'] = {},
+): ResolvedProfileOptions['signIn'] => {
+  const ways = {
+    emailCode: signIn.emailCode ?? true,
+    emailLink: signIn.emailLink ?? true,
+    passkey: signIn.passkey ?? true,
+    password: signIn.password ?? true,
+  }
+  if (!ways.password && !ways.emailLink && !social.google) {
+    throw new Error(
+      'signIn: nobody could join; turn on `signIn.password` or `signIn.emailLink`, or give `social.google`',
+    )
+  }
+  if (!ways.password && !ways.emailLink && !ways.emailCode) {
+    throw new Error(
+      'signIn: with `signIn.password` off, turn on `signIn.emailLink` or `signIn.emailCode`; an account needs a way in through its address',
+    )
+  }
+  return ways
+}
+
 const requireValidSmsCountries = (
   countries: readonly string[] | undefined,
   fallback: CountryCode,
@@ -700,6 +770,7 @@ export const resolveProfileOptions = (
     defaultTimezone: options.signup?.defaultTimezone || undefined,
     requireFirstName: options.signup?.requireFirstName ?? false,
   },
+  signIn: requireJoinableSignIn(options.signIn, options.social),
   site: {
     defaultCountry: supportedCountry(
       options.site?.defaultCountry ?? siteCountry,

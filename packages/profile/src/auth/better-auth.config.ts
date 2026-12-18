@@ -349,6 +349,24 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   newDeviceNoticePlugin({ getPayload: deps.getPayload }),
 ]
 
+/** The passkey routes that add a passkey or sign in with one. */
+const PASSKEY_DOORS = [
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+  '/passkey/generate-authenticate-options',
+  '/passkey/verify-authentication',
+]
+
+/** The routes that set, change or reset a password. */
+const PASSWORD_DOORS = [
+  '/request-password-reset',
+  '/reset-password',
+  '/change-password',
+  '/email-otp/request-password-reset',
+  '/email-otp/reset-password',
+  '/forget-password/email-otp',
+]
+
 /** Returns the Better Auth plugins, with the app's captcha where it has one. */
 const buildPlugins = (deps: AuthDeps) => [
   ...alwaysOnPlugins(deps),
@@ -442,6 +460,11 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
 
     // Routes closed to HTTP only; `auth.api` still calls them in-process.
     disabledPaths: [
+      // With `signIn.passkey` off the plugin stays for its table, and the
+      // routes that add a passkey or sign in with one are closed.
+      ...(deps.options.signIn.passkey ? [] : PASSKEY_DOORS),
+      // With `signIn.password` off, nobody asks for a reset or sets one.
+      ...(deps.options.signIn.password ? [] : PASSWORD_DOORS),
       // The phone plugin's every route: phone sign-in is not offered.
       '/sign-in/phone-number',
       '/phone-number/send-otp',
@@ -453,7 +476,7 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
     ],
 
     emailAndPassword: {
-      enabled: true,
+      enabled: deps.options.signIn.password,
       // Checked where a password is set or changed, never at sign-in.
       minPasswordLength: MIN_PASSWORD_LENGTH,
       // Signing up with an address that has an account answers as a new
@@ -627,6 +650,32 @@ export const createAuth = (
     database: payloadAdapter({ payloadClient: payload }),
   })
 
+/** Every way in on: what the schema is derived with, whatever the site set. */
+const EVERY_WAY_IN = {
+  emailCode: true,
+  emailLink: true,
+  passkey: true,
+  password: true,
+}
+
+/**
+ * Returns the options the live instance is built with, before Payload
+ * exists: the site's `signIn` options applied, so a way that is off has no
+ * plugin, or no open route. No callback in them can run.
+ */
+export const buildBetterAuthLiveOptions = (
+  options: ResolvedProfileOptions = resolveProfileOptions(),
+) =>
+  createBetterAuthOptions({
+    currentTermsVersion: () => Promise.resolve(null),
+    getPayload: () => {
+      throw new Error(
+        'Better Auth callbacks need a Payload instance; these options are for reading only.',
+      )
+    },
+    options,
+  })
+
 /**
  * Returns the options before Payload exists: for deriving the schema of the
  * collections the adapter generates, for the admin views, and for tests that
@@ -643,5 +692,6 @@ export const buildBetterAuthSchemaOptions = (
         'Better Auth callbacks need a Payload instance; these options are for schema only.',
       )
     },
-    options,
+    // The schema is the same whichever ways in a site turns on.
+    options: { ...options, signIn: EVERY_WAY_IN },
   })

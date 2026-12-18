@@ -58,6 +58,37 @@ replaces the member's earlier request that has not completed: its links
 stop working on both sides. The daily `profileDeleteExpired` job deletes a
 request that named no other account once it has expired or been replaced.
 
+### Turning a way in off
+
+The password, the emailed link, the emailed code and the passkey are each
+an option, on unless set to `false`: `signIn.password`, `signIn.emailLink`,
+`signIn.emailCode` and `signIn.passkey`. Google and Apple are on when `social` gives their
+credentials. The server and the sign-in screens read the same resolved
+options: a way that is off has no screen, no button and no open route.
+
+```ts
+profilePlugin({
+  // A password and an emailed link, and nothing else.
+  signIn: { emailCode: false, passkey: false },
+})
+```
+
+- With the password off, `/sign-up/email`, `/sign-in/email` and the reset
+  routes are closed. A person joins by the emailed link, or by Google. The
+  sign-up and reset screens send their visitor to sign-in.
+- With the emailed link or the code off, its Better Auth plugin is not
+  registered.
+- With the passkey off, the plugin stays, so the database keeps its table,
+  and the routes that add a passkey or sign in with one are closed.
+- A way that is off is not counted for an account that already holds it: a
+  passkey stored earlier is not asked for at the second step, and neither
+  it nor an old password closes the mailbox to its account.
+
+The plugin stops the start for a set-up nobody could join: no password, no
+emailed link and no Google (a passkey, the emailed code and Apple open an
+account and never make one); or no password with neither the emailed link
+nor the code, since an account's address is then its one way back in.
+
 ## Set the password rules
 
 A new or changed password needs at least 15 characters, and is refused if

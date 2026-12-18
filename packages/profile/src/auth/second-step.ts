@@ -49,7 +49,12 @@ export const getStrongSecondSteps = async (
       },
     }),
   ])
-  return { app: apps.totalDocs > 0, passkey: passkeys.totalDocs > 0 }
+  return {
+    app: apps.totalDocs > 0,
+    // A way the site turned off is not held.
+    passkey:
+      getProfileOptions(payload).signIn.passkey && passkeys.totalDocs > 0,
+  }
 }
 
 /**
@@ -80,9 +85,12 @@ export const isMailboxRefused = async (
   return isMailboxRefusedTo({
     ...steps,
     fallback,
-    password: accounts.some(
-      (row) => row.providerId === 'credential' && Boolean(row.password),
-    ),
+    // A way the site turned off is not held.
+    password:
+      getProfileOptions(payload).signIn.password &&
+      accounts.some(
+        (row) => row.providerId === 'credential' && Boolean(row.password),
+      ),
     provider: accounts.some((row) => row.providerId !== 'credential'),
   })
 }

@@ -10,12 +10,14 @@ import {
   parseNudgeReminders,
   PROFILE_ENRICHMENT_ITEMS,
 } from '../src/lib'
+import { getEnrollmentEligibility } from '../src/lib/enrollment-eligibility'
 import type { User } from '../src/types'
 
 const member = (fields: Partial<User> = {}): User =>
   ({ email: 'a@example.test', id: 1, ...fields }) as User
 
 const canEnroll = {
+  canAddPasskey: true,
   canEnroll: true,
   hasPasskey: false,
   hasPassword: true,
@@ -213,5 +215,33 @@ describe('changed terms', () => {
     expect(
       needsTermsAcceptance(member({ termsAcceptedVersion: '1' }), '2'),
     ).toBe(true)
+  })
+})
+
+describe('the checklist on a site with a way in off', () => {
+  it('offers no passkey step where passkeys are off, and counts no stored one', () => {
+    const eligibility = getEnrollmentEligibility({
+      accounts: [{ providerId: 'credential' }],
+      emailVerified: true,
+      passkeyCount: 1,
+      signIn: { passkey: false },
+    })
+    expect(eligibility).toMatchObject({
+      canAddPasskey: false,
+      canEnroll: true,
+      hasPasskey: false,
+      hasPassword: true,
+    })
+  })
+
+  it('counts no stored password where passwords are off', () => {
+    expect(
+      getEnrollmentEligibility({
+        accounts: [{ providerId: 'credential' }],
+        emailVerified: true,
+        passkeyCount: 0,
+        signIn: { password: false },
+      }),
+    ).toMatchObject({ canAddPasskey: true, hasPassword: false })
   })
 })

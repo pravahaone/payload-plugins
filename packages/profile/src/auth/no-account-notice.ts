@@ -126,7 +126,7 @@ export const sendNoAccountNotice = async (
       ...(google ? (['google'] as const) : []),
     ],
     signInUrl: `${getSiteOrigin(payload)}${buildSignInPath(language)}`,
-    signUpUrl: `${getSiteOrigin(payload)}${buildSignUpPath(language)}`,
+    signUpUrl: `${getSiteOrigin(payload)}${buildSignUpPath(language, undefined, options.signIn)}`,
   })
   await deliverEmail(payload, { to: address, ...rendered })
 }

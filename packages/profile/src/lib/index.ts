@@ -20,6 +20,12 @@ export {
   buildSignInPath,
   buildSignUpPath,
 } from './get-auth-view-paths'
+export {
+  getLibraryStrings,
+  hasLibraryPack,
+  LIBRARY_LOCALE_PACKS,
+  matchLibraryPack,
+} from './library-strings'
 export { formatAuthErrorMessage, type AuthClientError } from './auth-errors'
 export { getAvatarFallback } from './avatar-fallback'
 export { getAvatarImageSrc } from './avatar-src'

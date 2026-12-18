@@ -4,6 +4,8 @@ const PASSWORD_PROVIDER = 'credential'
 export type LinkedAccount = { providerId?: string | null }
 
 export type EnrollmentEligibility = {
+  /** Whether a passkey may be added right now, on a site that has passkeys on. */
+  canAddPasskey: boolean
   /** Whether a second factor or passkey may be enrolled right now. */
   canEnroll: boolean
   hasPasskey: boolean
@@ -19,20 +21,25 @@ export type EnrollmentEligibility = {
  * bind their own credential before its owner arrives (what Better Auth's
  * `requireLocalEmailVerified` stops for linking). No password is needed: an
  * account made by an emailed link may add a passkey or an app, which then
- * closes the mailbox route to it.
+ * closes the mailbox route to it. Given the site's `signIn` options, a
+ * password or passkey of a way that is off is not counted, and no passkey
+ * may be added.
  */
 export const getEnrollmentEligibility = ({
   accounts,
   emailVerified,
   passkeyCount,
+  signIn = {},
 }: {
   accounts: LinkedAccount[]
   emailVerified: boolean
   passkeyCount: number
+  signIn?: { passkey?: boolean; password?: boolean }
 }): EnrollmentEligibility => {
-  const hasPassword = accounts.some(
-    (account) => account.providerId === PASSWORD_PROVIDER,
-  )
+  const { passkey = true, password = true } = signIn
+  const hasPassword =
+    password &&
+    accounts.some((account) => account.providerId === PASSWORD_PROVIDER)
 
   // Anything but the password provider, not a list, so a new provider
   // counts without anyone extending one.
@@ -46,8 +53,9 @@ export const getEnrollmentEligibility = ({
     : 'email-unverified'
 
   return {
+    canAddPasskey: passkey && reason === 'eligible',
     canEnroll: reason === 'eligible',
-    hasPasskey: passkeyCount > 0,
+    hasPasskey: passkey && passkeyCount > 0,
     hasPassword,
     hasSocial,
     reason,

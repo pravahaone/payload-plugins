@@ -57,7 +57,7 @@ export const PROFILE_ENRICHMENT_ITEMS: ProfileEnrichmentItem[] = [
     actionLabel: 'profile.nudges.items.passkey.action',
     href: (locale: string) => `/${locale}/account/security#account-passkeys`,
     isComplete: ({ eligibility }) => Boolean(eligibility?.hasPasskey),
-    isEligible: ({ eligibility }) => Boolean(eligibility?.canEnroll),
+    isEligible: ({ eligibility }) => Boolean(eligibility?.canAddPasskey),
   },
   {
     // Only with a password, the one sign-in the second factor guards.

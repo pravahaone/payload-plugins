@@ -113,16 +113,26 @@ export const sendWelcomeMail = async (
   ])
   const joined = linked.has('credential') ? 'password' : via
   if (!joined) return
-  const { social } = getProfileOptions(payload)
+  const { signIn, social } = getProfileOptions(payload)
   const privateAddress = getPrivateAddressFact(user) === 'private'
   const otherWays: WelcomeEmailProps['otherWays'] = [
     // A link or a code reaches any confirmed address; the member who joined
     // by a link has it already.
-    ...(joined !== 'link' && !privateAddress ? (['mail'] as const) : []),
+    ...(joined !== 'link' &&
+    !privateAddress &&
+    // Its one sentence names both the link and the code.
+    signIn.emailLink &&
+    signIn.emailCode
+      ? (['mail'] as const)
+      : []),
     ...(social.google && !linked.has('google') ? (['google'] as const) : []),
     ...(social.apple && !linked.has('apple') ? (['apple'] as const) : []),
-    ...(steps?.eligibility.hasPasskey ? [] : (['passkey'] as const)),
-    ...(linked.has('credential') ? [] : (['password'] as const)),
+    ...(!signIn.passkey || steps?.eligibility.hasPasskey
+      ? []
+      : (['passkey'] as const)),
+    ...(!signIn.password || linked.has('credential')
+      ? []
+      : (['password'] as const)),
   ]
 
   const site = getSiteOrigin(payload)

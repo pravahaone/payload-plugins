@@ -11,6 +11,7 @@ import {
   buildOptionalSteps,
   type OptionalStepsAnswer,
 } from '../lib/profile-enrichment'
+import { getProfileOptions } from '../options'
 import type { User } from '../types'
 
 /**
@@ -59,6 +60,7 @@ export const getOptionalSteps = async (
     accounts: accounts.docs as LinkedAccount[],
     emailVerified: Boolean(user.emailVerified),
     passkeyCount: passkeys.totalDocs,
+    signIn: getProfileOptions(payload).signIn,
   })
   return {
     eligibility,

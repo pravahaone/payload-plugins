@@ -17,9 +17,13 @@ import { useSignInMethods } from './queries'
  *
  * Takes a nullable `user`, so a caller invokes it on every render, the ones
  * before the session has loaded included; the eligibility is `null` until
- * there is a member and an answer.
+ * there is a member and an answer. `signIn` is the site's ways in, as the
+ * page was given them.
  */
-export const useEnrollmentEligibility = (user: null | undefined | User) => {
+export const useEnrollmentEligibility = (
+  user: null | undefined | User,
+  signIn?: { passkey?: boolean; password?: boolean },
+) => {
   const { accounts, passkeys } = useSignInMethods(user?.id)
 
   return {
@@ -29,6 +33,7 @@ export const useEnrollmentEligibility = (user: null | undefined | User) => {
             accounts,
             emailVerified: Boolean(user.emailVerified),
             passkeyCount: passkeys.length,
+            signIn,
           })
         : null,
   }
