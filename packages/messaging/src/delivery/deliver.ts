@@ -182,7 +182,11 @@ export const sendEmailNow = async (
 ): Promise<void> => {
   writeToMailSink(payload, { html, subject, text, to })
 
-  if (isUndeliverable(to)) {
+  // A reserved address in a list is left out, as `screenEmail` does.
+  const kept = normalizeRecipients(to).filter(
+    (entry) => !isUndeliverable(getRecipientAddress(entry)),
+  )
+  if (kept.length === 0) {
     const development = Boolean(getMessagingOptions(payload).mail.sink)
     const bodyNote = development ? ' Body follows.' : ''
     payload.logger.info(
@@ -203,7 +207,7 @@ export const sendEmailNow = async (
     ...(replyTo ? { replyTo } : {}),
     subject,
     text,
-    to,
+    to: kept.map(getRecipientAddress).join(', '),
   }
   // Copies are screened with the sender, as any other message is.
   if (!bcc && !cc) screened.add(message)
@@ -219,6 +223,9 @@ type Recipient = string | { address: string; name?: string }
 const getRecipientAddress = (entry: Recipient): string =>
   typeof entry === 'string' ? entry : entry.address
 
+/** Matches a comma outside a quoted name, as in `"Doe, John" <j@x.org>`. */
+const UNQUOTED_COMMA = /,(?=(?:[^"]*"[^"]*")*[^"]*$)/
+
 /**
  * Returns the recipients of a `to`, `cc` or `bcc`, with a comma-separated
  * string split into one per address.
@@ -229,7 +236,7 @@ const normalizeRecipients = (field: unknown): Recipient[] =>
   ).flatMap((entry): Recipient[] =>
     typeof entry === 'string'
       ? entry
-          .split(',')
+          .split(UNQUOTED_COMMA)
           .map((address) => address.trim())
           .filter(Boolean)
       : [entry],

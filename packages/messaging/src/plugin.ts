@@ -4,6 +4,7 @@ import { PLUGIN_ORDER } from '@pravahaone/shared/payload'
 
 import { withSender } from './delivery/sender'
 import { deleteFailedMailTask, deliverEmailTask } from './jobs/deliver-email'
+import { redactJobInput } from './jobs/redact-job-input'
 import {
   messagingOptionsStore,
   resolveMessagingOptions,
@@ -25,7 +26,8 @@ declare module 'payload' {
  * plugin wraps so that the sender falls back to the app's name and address.
  * Text messages go through `@elghaied/payload-plugin-sms`'s
  * `payload.sendSMS`; `sendSms` refuses without it. Mail written inside a
- * write waits on the `mail` queue until the write commits.
+ * write waits on the `mail` queue until the write commits. The app's logger
+ * options gain `redact` paths that keep a failed job's input out of the log.
  *
  * @example
  * ```ts
@@ -51,6 +53,8 @@ export const messagingPlugin = definePlugin<MessagingOptions | undefined>({
           : deleteFailedMailTask) as never,
       ],
     }
+    // Jobs queued before the plugin was disabled can still run and fail.
+    redactJobInput(payloadConfig, { warn: !resolved.disabled })
     if (resolved.disabled) return payloadConfig
 
     warnOfNoServerUrl(payloadConfig)

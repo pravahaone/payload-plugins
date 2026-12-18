@@ -1,4 +1,4 @@
-import type { BasePayload } from 'payload'
+import type { BasePayload, PayloadRequest } from 'payload'
 
 import { defineOptionsStore } from '@pravahaone/shared/payload'
 
@@ -7,11 +7,15 @@ import { NEUTRAL_THEME, type MailTheme } from './email/theme'
 
 /**
  * A function that returns the app's name and contact address, as the app
- * keeps them, in a locale where it keeps them in several.
+ * keeps them, in a locale where it keeps them in several. `req` is the
+ * request the message is sent within, where there is one: a read made with
+ * it joins that request's transaction instead of taking a second
+ * connection from the pool while the first one holds a lock.
  */
 export type MailIdentity = (
   payload: BasePayload,
   locale: string | undefined,
+  req?: PayloadRequest,
 ) => Promise<{ address?: null | string; name?: null | string }>
 
 /**

@@ -20,6 +20,9 @@ const RUN_LIMIT = 50
  */
 const WALL_CLOCK_BUDGET_MS = 60_000
 
+/** The waits, in turn, for a message among `ids` whose write is still open. */
+const OPEN_WRITE_WAITS_MS = [50, 150, 400, 1000, 2000]
+
 /** The `context` key of the ids of the messages a request queued. */
 const QUEUED_HERE = 'pravaha.messaging.mailQueuedHere'
 
@@ -98,7 +101,10 @@ const runAfterResponse = (
  * and is tried again by a later run. Safe beside the scheduled run: Payload
  * leases each job to one runner. Delivery is at least once: a run stopped
  * after the provider took a message but before its job was marked done sends
- * it again.
+ * it again. A message among `ids` not yet found is waited for, a few seconds
+ * at most: a task run after the response asks for its mail while its write
+ * is open, since the app's `after` starts a task asked for inside another at
+ * once.
  */
 export const deliverQueuedMail = async (
   payload: BasePayload,
@@ -107,6 +113,7 @@ export const deliverQueuedMail = async (
   // A message tried once in this call waits out its backoff, so a pass that
   // claims only those has nothing new: the queue is done for now.
   const tried = new Set<string>()
+  const waits = [...OPEN_WRITE_WAITS_MS]
   const startedAt = Date.now()
   let sent = 0
   try {
@@ -120,8 +127,16 @@ export const deliverQueuedMail = async (
       })
       const ran = Object.keys(jobStatus ?? {})
       payload.logger.info({ jobIDs: ran, msg: 'messaging: mail run' })
-      if (noJobsRemaining || ran.every((id) => tried.has(id))) break
+      const done = noJobsRemaining || ran.every((id) => tried.has(id))
       for (const id of ran) tried.add(id)
+      if (done) {
+        const wait = ids?.some((id) => !tried.has(String(id)))
+          ? waits.shift()
+          : undefined
+        if (wait === undefined) break
+        await new Promise((resolve) => setTimeout(resolve, wait))
+        continue
+      }
       sent += Object.values(jobStatus ?? {}).filter(
         (result) => result?.status === 'success',
       ).length

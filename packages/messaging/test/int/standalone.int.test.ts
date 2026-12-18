@@ -18,6 +18,7 @@ import {
   deliverEmail,
   deliverQueuedMail,
   resolveEmailSender,
+  runTaskAfterResponse,
   hasBulkTransport,
   sendSms,
   buildSiteEmailContext,
@@ -144,6 +145,25 @@ describe('messagingPlugin() without pravaha()', () => {
     expect(context.theme.colors).toBeDefined()
   })
 
+  it('reads the site’s name with the sending request, inside its transaction', async () => {
+    const { site } = getMessagingOptions(payload)
+    const seen: unknown[] = []
+    const kept = { identity: site.identity, name: site.name }
+    site.name = undefined
+    site.identity = async (_payload, _locale, req) => {
+      seen.push(req)
+      return { name: 'Read Within' }
+    }
+    try {
+      const req = await createPayloadRequest({ payload })
+      const context = await buildSiteEmailContext(payload, 'en', req)
+      expect(context.site.name).toBe('Read Within')
+      expect(seen).toEqual([req])
+    } finally {
+      Object.assign(site, kept)
+    }
+  })
+
   it('lets the sink stand in for a bulk mailer', async () => {
     expect(hasBulkTransport(payload)).toBe(true)
     const result = await deliverBatch(payload, {
@@ -267,6 +287,42 @@ describe('a message written inside a write', () => {
       expect(recorded.mail.map((message) => message.to)).toContain(
         'own@real.tld',
       )
+    } finally {
+      mail.afterResponse = previous
+      await deliverQueuedMail(payload)
+    }
+  })
+
+  it('sends what a task run after the response queued, once its write commits', async () => {
+    recorded.mail.length = 0
+    const mail = getMessagingOptions(payload).mail
+    const previous = mail.afterResponse
+    // As Next's `after` runs them: a task asked for from inside a running
+    // one starts at once, beside it, and not when it ends.
+    const running: Promise<void>[] = []
+    mail.afterResponse = (task) => {
+      running.push(task())
+    }
+    try {
+      await runTaskAfterResponse(
+        payload,
+        async () => {
+          const req = await writing()
+          await deliverEmail(
+            payload,
+            { subject: 'Later', text: 'A line.', to: 'later@real.tld' },
+            { req },
+          )
+          // The mail is asked for here, while the write is still open.
+          await new Promise((resolve) => setTimeout(resolve, 300))
+          await commitTransaction(req)
+        },
+        'the task failed',
+      )
+      while (running.length > 0) await running.shift()
+      expect(recorded.mail.map((message) => message.to)).toEqual([
+        'later@real.tld',
+      ])
     } finally {
       mail.afterResponse = previous
       await deliverQueuedMail(payload)

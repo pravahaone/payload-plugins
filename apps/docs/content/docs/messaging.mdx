@@ -76,7 +76,8 @@ Every link in mail is built on Payload's `serverURL`. The plugin warns at
 start-up when it is not set.
 
 `messagingPlugin({ disabled: true })` keeps the two tasks, so the schema
-stays the same, and adds none of the plugin's behavior: other plugins'
+stays the same, and adds none of the plugin's behavior but keeping a
+failed job's input out of the log: other plugins'
 mail is then sent at once through `config.email`, as without the plugin,
 and the README's
 [Turn it off](https://github.com/pravahaone/payload-plugins/tree/main/packages/messaging#turn-it-off)
@@ -192,7 +193,9 @@ retries included, is sent by your scheduler through Payload's job run.
 `runTaskAfterResponse(payload, task, msg)` from `./server` runs any task the same
 way: after the response with `mail.afterResponse`, before it without. A
 failure is logged with `msg` and never thrown. A route that answers alike
-whatever the address uses it for the work only some addresses cause.
+whatever the address uses it for the work only some addresses cause. Mail
+such a task queues is sent once the task's write commits: the run that
+`mail.afterResponse` starts waits a few seconds for it.
 Payload's run takes 10 jobs a call unless the scheduler's URL carries
 `limit`, and runs them side by side. A site that expects bursts of mail
 gives the `mail` queue a call of its own, `?queue=mail&limit=10`, beside
@@ -211,6 +214,12 @@ A send waits 15 seconds for the provider's answer, then fails, so a stalled
 provider holds no request, transaction or run for longer. A queued message
 that failed this way is tried again later; if the provider took it late, it
 is sent twice.
+
+Payload logs the job each time a try fails. The plugin adds pino `redact`
+paths to your `logger` options (`job.input`, `job.log`, `job.taskStatus`,
+`err.args`), so those lines leave out the message. With no `logger` set,
+Payload's default output gets them. If you pass your own logger instance,
+the plugin warns at start-up: redact those paths in it yourself.
 
 A message that failed twelve times keeps only its recipient and subject. The
 daily `messagingDeleteFailedMail` task, at 03:50, deletes it after
@@ -311,15 +320,18 @@ Without it the look is `NEUTRAL_THEME`.
 
 `EmailContext` is `{ site, theme }`, passed explicitly rather than through
 React context, so the same tree renders on a Next.js server, in tests and
-in the preview server. `buildSiteEmailContext(payload, locale)` builds it. The
-site's name is `site.name`, else `site.identity`'s in that locale, else the
-domain of `serverURL`.
+in the preview server. `buildSiteEmailContext(payload, locale, req?)` builds
+it. The site's name is `site.name`, else `site.identity`'s in that locale,
+else the domain of `serverURL`. A message sent within a request, such as a
+hook's, passes its `req`, so the name is read inside that request's
+transaction: a read on a second connection waits for the pool while the
+request holds the first.
 
 `createEmailKit(context)` binds the components to one message's context:
 
 | Component                             | Role                                                                                                         |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `Layout`                              | The document: a 600px card, the site's name above, an optional `footer`, and a `preview` line for the inbox. |
+| `Layout`                              | The document: a 600px card in which a long link or word breaks rather than widening it, the site's name above, an optional `footer`, and a `preview` line for the inbox. |
 | `AccountFooter`                       | Why the recipient got a message about their account; unless `ignorable` is false, that ignoring it is safe.  |
 | `NewsletterFooter`                    | The reason for an issue, with `unsubscribeUrl` and an optional `preferencesUrl`.                             |
 | `Heading`, `Paragraph`, `Link`        | Type in the theme's faces; `Paragraph` takes `muted`.                                                        |

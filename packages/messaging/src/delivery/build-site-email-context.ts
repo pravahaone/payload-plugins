@@ -1,4 +1,4 @@
-import type { BasePayload } from 'payload'
+import type { BasePayload, PayloadRequest } from 'payload'
 
 import type { EmailContext } from '../email/context'
 import { resolveEmailTheme } from '../email/theme'
@@ -8,18 +8,21 @@ import { getMessagingOptions } from '../options'
  * Returns what every message needs about the app: its name in the message's
  * locale, its origin, and the mail theme. The name is `site.name`, else
  * `site.identity`'s, read at send time so that an editor's rename reaches the
- * next message without a deploy, else the host of `serverURL`.
+ * next message without a deploy, else the host of `serverURL`. A message
+ * sent within a request passes it, so the name is read inside its
+ * transaction.
  */
 export const buildSiteEmailContext = async (
   payload: BasePayload,
   locale: string,
+  req?: PayloadRequest,
 ): Promise<EmailContext> => {
   const { messages, site } = getMessagingOptions(payload)
   const url = payload.config.serverURL
   let name = site.name ?? (url ? new URL(url).host : '')
   if (site.identity && !site.name) {
     try {
-      name = (await site.identity(payload, locale)).name || name
+      name = (await site.identity(payload, locale, req)).name || name
     } catch (err) {
       payload.logger.warn(
         { err },

@@ -68,6 +68,9 @@ export const EmailLayout = ({
       }}
     >
       {preview ? <Preview>{preview}</Preview> : null}
+      {/* A table cell grows to its widest word, so a link or code printed
+          whole would widen the card and every paragraph with it: every text
+          in the card may break anywhere instead. */}
       <Container
         className="email-card"
         style={{
@@ -75,7 +78,9 @@ export const EmailLayout = ({
           borderRadius: theme.radius,
           margin: '24px auto',
           maxWidth: WIDTH,
+          overflowWrap: 'anywhere',
           width: '100%',
+          wordBreak: 'break-word',
         }}
       >
         <Section

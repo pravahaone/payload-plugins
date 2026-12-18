@@ -78,6 +78,7 @@ export const sendSubmissionNotice = async ({
   const context = await buildSiteEmailContext(
     payload,
     getDefaultLocale(payload),
+    req,
   )
   const facts: Fact[] = [
     ...answers.map(({ label, value }) => ({ label, value: value || '-' })),

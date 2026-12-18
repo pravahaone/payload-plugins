@@ -99,6 +99,12 @@ describe('messagingPlugin({ disabled: true })', () => {
     expect(off.email).toBe(adapter)
   })
 
+  it("keeps a failed job's input out of the log", async () => {
+    const off = await build(true)
+    const { options } = off.logger as { options: { redact: { paths: [] } } }
+    expect(options.redact.paths).toContain('job.input')
+  })
+
   it('keeps its options for the mail other plugins render', async () => {
     const off = await build(true)
     expect(getMessagingOptions(off).site.name).toBe('Example Organization')

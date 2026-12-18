@@ -1,3 +1,4 @@
+import { Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { BasePayload } from 'payload'
@@ -165,5 +166,38 @@ describe('every account message', () => {
       )
     }
     expect(getProfileEmailMessages('xx')).toEqual(getProfileEmailMessages('en'))
+  })
+})
+
+describe('a message whose link is long', () => {
+  // A verification token is several hundred characters with nowhere to break.
+  const long = `https://site.example/api/auth/verify-email?token=${'x'.repeat(400)}`
+
+  it('lets the printed link break, so the card keeps its width', async () => {
+    const { html } = await renderEmail(
+      <AuthEmail
+        context={context('en')}
+        email={email}
+        kind="verifySignup"
+        url={long}
+        values={values}
+      />,
+    )
+    const window = new Window()
+    window.document.write(html)
+    const printed = [...window.document.querySelectorAll('a')].find(
+      (anchor) => anchor.textContent === long,
+    )
+    expect(printed).toBeDefined()
+    const breaks: string[] = []
+    for (
+      let node: Element | null = printed as unknown as Element;
+      node;
+      node = node.parentElement
+    ) {
+      breaks.push(node.getAttribute('style') ?? '')
+    }
+    expect(breaks.join(';')).toMatch(/overflow-wrap:\s*anywhere/)
+    await window.happyDOM.close()
   })
 })

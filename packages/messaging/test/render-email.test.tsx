@@ -25,6 +25,12 @@ describe('a rendered message', () => {
     expect(text).toContain('Open your account')
   })
 
+  it('lets a long link or word break inside the card, not widen it', async () => {
+    const { html } = await renderEmail(<AccountNotice url={url} />)
+    const card = html.match(/<table[^>]*class="email-card"[^>]*>/)?.[0] ?? ''
+    expect(card).toMatch(/overflow-wrap:anywhere/)
+  })
+
   it('declares the language and keeps every script the site writes in', async () => {
     const { html, text } = await renderEmail(<AccountNotice url={url} />)
     expect(html).toMatch(/<html[^>]+lang="en"/)
