@@ -10,7 +10,7 @@ import { changeZoneKeepingClock } from '@pravahaone/shared/zones'
 
 import { sendRegistrationEmail } from '../email/registration'
 import { getReservationOptions } from '../options'
-import { syncLinkedStayNights } from '../server/lodging'
+import { getStoredGuestName, syncLinkedStayNights } from '../server/lodging'
 import { lockEvent } from '../server/registration-placement'
 import { queueReminder } from '../server/reminder'
 import { sendBedNeededNotice } from '../server/stay-notifications'
@@ -161,7 +161,7 @@ export const syncRegistrationSessions = async (
       if ((error as { status?: number }).status !== 409) throw error
       await sendBedNeededNotice({
         eventTitle: event.title,
-        guestName: moved.guest?.name ?? 'A guest',
+        guestName: await getStoredGuestName(req, moved),
         locationId: getId(event.location)!,
         payload: req.payload,
         req,

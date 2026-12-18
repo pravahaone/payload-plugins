@@ -57,12 +57,16 @@ export const enTranslations = {
       'Give the session “{{session}}” a capacity: the event takes registrations.',
     'events.capacityHeld':
       'The session “{{session}}” keeps its capacity while registrations ({{count}}) hold or wait for a place at it.',
+    'events.sessionHeld':
+      'Registrations ({{count}}) still name the session “{{session}}”, so it cannot be removed: change or cancel them first.',
     'events.capacityDescription':
       'People, the requester and party counted; minors too unless the event says not to count them. Needed while the event takes registrations.',
     'events.collectionDescription':
       'Something people register for. One row per event, one session per day or slot it runs, each with its own capacity.',
     'events.deleteRefused':
       'This event has registrations ({{count}}), which cannot be kept without it. Call it off instead, which cancels them and tells each guest, or delete its registrations first.',
+    'events.locationDeleteRefused':
+      'Events ({{count}}) are held at this location, so it cannot be deleted: move them to another location or delete them first.',
     'events.locationDescription':
       'Which site organizes it, whose clock its sessions keep. It is held there unless a venue below says where.',
     'events.venueDescription':

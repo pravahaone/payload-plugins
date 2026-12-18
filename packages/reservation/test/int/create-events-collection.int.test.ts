@@ -240,12 +240,14 @@ let counter = 0
 
 /** A published legal document to stand as the waiver every event and stay type names. */
 let waiverCounter = 0
-const createWaiver = async (): Promise<number | string> => {
+const createWaiver = async (
+  status: 'draft' | 'published' = 'published',
+): Promise<number | string> => {
   waiverCounter += 1
   const document = await payload.create({
     collection: 'legal-documents',
     data: {
-      _status: 'published',
+      _status: status,
       body: {
         root: {
           type: 'root',
@@ -285,6 +287,7 @@ const createWaiver = async (): Promise<number | string> => {
       type: 'other',
       version: '1.0',
     } as never,
+    draft: status === 'draft',
     overrideAccess: true,
   })
   return document.id
@@ -2089,6 +2092,33 @@ describe('the endpoints', () => {
     expect(await visitorsRegistrations(event, address)).toEqual([])
   })
 
+  it('refuse a visitor before the answer where the waiver the event asks has no published text', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const document = await createWaiver('draft')
+    await payload.update({
+      collection: 'events',
+      data: { waiver: document, waiverRule: 'ask' } as never,
+      id: event.id,
+      overrideAccess: true,
+    })
+    const address = `draft-waiver-${stamp}@example.test`
+    const answer = await call(requestRegistrationEndpoint, {
+      body: {
+        eventId: event.id,
+        guest: { email: address, name: 'Dana Draft' },
+        party: [],
+        sessionIds: sessionIds(event),
+        waiverAccepted: true,
+      },
+      user: null,
+    })
+    expect([answer.status, answer.refusal?.key]).toEqual([
+      400,
+      'reservation.refusals.notSetUp',
+    ])
+    expect(await visitorsRegistrations(event, address)).toEqual([])
+  })
+
   it('refuse a visitor, new or registered, when Stripe is gone from a paid event', async () => {
     const priced = (await payload.update({
       collection: 'events',
@@ -3240,6 +3270,86 @@ describe('lodging', () => {
           overrideAccess: true,
         })
       }
+    }
+  })
+
+  it("prices a stay by the nights on the house's clock, not by its hours", async () => {
+    const member = await createUser([])
+    const nightly = await payload.create({
+      collection: 'stay-types',
+      data: {
+        active: true,
+        duration: 60,
+        name: `Nightly ${stamp}`,
+        pricing: {
+          amount: 5000,
+          currency: 'usd',
+          mode: 'fixed',
+          settlement: 'on-arrival',
+          unit: 'per-party-per-night',
+        },
+        waiver: waiverId,
+      } as never,
+      overrideAccess: true,
+    })
+    const house = await payload.create({
+      collection: 'locations',
+      data: {
+        active: true,
+        name: `Chicago house ${stamp}`,
+        slug: `chicago-house-${stamp}`,
+        timezone: 'America/Chicago',
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'stay-rooms',
+      data: {
+        active: true,
+        location: house.id,
+        name: `Nightly room ${stamp}`,
+        quantity: 1,
+        services: [nightly.id],
+      } as never,
+      overrideAccess: true,
+    })
+    try {
+      // 22:00 on one day to 08:00 two days on, in Chicago: 34 hours, and
+      // one day apart in UTC, but two nights at the house.
+      const day = getDayInZone(
+        new Date(Date.now() + 2900 * 3_600_000),
+        'America/Chicago',
+      )
+      const startTime = getInstantInZone(day, '22:00', 'America/Chicago')
+      const endTime = getInstantInZone(
+        getDayInZone(
+          new Date(startTime.getTime() + 2 * 86_400_000),
+          'America/Chicago',
+        ),
+        '08:00',
+        'America/Chicago',
+      )
+      const answer = await call(requestReservationEndpoint, {
+        body: {
+          endTime: endTime.toISOString(),
+          locationId: house.id,
+          party: [],
+          startTime: startTime.toISOString(),
+          waiverAccepted: true,
+        },
+        user: member,
+      })
+      expect(answer.status).toBe(201)
+      expect(answer.body).toMatchObject({
+        payment: { amountAgreed: 10000 },
+      })
+    } finally {
+      await payload.update({
+        collection: 'stay-types',
+        data: { active: false } as never,
+        id: nightly.id,
+        overrideAccess: true,
+      })
     }
   })
 
@@ -13262,5 +13372,118 @@ describe('a Stripe account another site shares', () => {
         },
       )
     })
+  })
+})
+
+describe('sessions and locations that registrations name', () => {
+  it('refuses a save that drops or renumbers a session a registration holds', async () => {
+    const event = await createEvent({ capacity: 1, sessions: 1 })
+    const guest = await createUser([])
+    await register(guest, event)
+    const [session] = event.sessions ?? []
+    await expect(
+      payload.update({
+        collection: 'events',
+        id: event.id,
+        data: {
+          sessions: [
+            {
+              capacity: 1,
+              endTime: session!.endTime,
+              label: session!.label,
+              startTime: session!.startTime,
+            },
+          ],
+        } as never,
+        overrideAccess: false,
+        user: admin as never,
+      }),
+    ).rejects.toThrow()
+    const stored = await payload.findByID({
+      collection: 'events',
+      id: event.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(sessionIds(stored as Event)).toEqual(sessionIds(event))
+  })
+
+  it('refuses to publish a draft that dropped a session a registration holds', async () => {
+    const event = await createEvent({ capacity: 1, sessions: 2 })
+    const guest = await createUser([])
+    const [first, second] = event.sessions ?? []
+    await register(guest, event, { ids: [first!.id!] })
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { sessions: [second] } as never,
+      draft: true,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    await expect(
+      payload.update({
+        collection: 'events',
+        id: event.id,
+        data: { _status: 'published' } as never,
+        overrideAccess: false,
+        user: admin as never,
+      }),
+    ).rejects.toThrow()
+    const published = await payload.findByID({
+      collection: 'events',
+      id: event.id,
+      depth: 0,
+      draft: false,
+      overrideAccess: true,
+    })
+    expect(sessionIds(published as Event)).toEqual(sessionIds(event))
+  })
+
+  it('lets a session go once every registration naming it is cancelled', async () => {
+    const event = await createEvent({ capacity: 1, sessions: 2 })
+    const guest = await createUser([])
+    const [first, second] = event.sessions ?? []
+    const registration = await register(guest, event, { ids: [first!.id!] })
+    await payload.update({
+      collection: 'registrations',
+      data: { status: 'cancelled' } as never,
+      id: (registration as { id: number | string }).id,
+      overrideAccess: true,
+    })
+    const saved = await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { sessions: [second] } as never,
+      overrideAccess: false,
+      user: admin as never,
+    })
+    expect(sessionIds(saved as Event)).toEqual([second!.id])
+  })
+  it('refuses to delete a location an event names', async () => {
+    const location = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Far hall ${stamp}`,
+        slug: `far-hall-${stamp}`,
+        timezone: 'Pacific/Honolulu',
+      } as never,
+      overrideAccess: true,
+    })
+    const event = await createEvent({ location: location.id, sessions: 1 })
+    await expect(
+      payload.delete({
+        collection: 'locations',
+        id: location.id,
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow()
+    const stored = await payload.findByID({
+      collection: 'events',
+      id: event.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+    expect(stored.location).toBe(location.id)
   })
 })

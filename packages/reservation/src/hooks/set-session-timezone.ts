@@ -20,7 +20,9 @@ export const setSessionTimezone: FieldHook = async ({
   req,
   siblingData,
 }) => {
-  const location = data?.location ?? originalDoc?.location
+  // A location removed (`null`) is not the stored one.
+  const location =
+    data && 'location' in data ? data.location : originalDoc?.location
   const key = `followPlace:${String(getId(location))}`
   const cached = req.context[key]
   const zone =

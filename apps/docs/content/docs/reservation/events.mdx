@@ -29,6 +29,15 @@ its own `startTime` and `endTime`. An event with both a location and a venue
 is held at the venue and names the location as its organizer.
 `getEventVenue(event)` from `/lib` gives both.
 
+A published save cannot remove a session while a registration that is not
+cancelled names it: change or cancel those registrations first. A session
+sent again without its row `id` counts as removed, since Payload gives it a
+new id. A draft save is not checked, so the refusal comes at publishing.
+
+A location that an event names cannot be deleted: its events would lose
+their place and their next save would move their sessions to the site's
+zone. Move the events to another location, or delete them, first.
+
 Registration is open while the event is published, `registrationOpen` is on and the
 event is not over.
 

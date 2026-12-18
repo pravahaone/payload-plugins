@@ -10,6 +10,7 @@ import {
   type Pricing,
 } from '../lib/pricing'
 import { getCurrency } from '../options'
+import { getEventTimezone } from '../server/time-zone'
 import { STAY_TYPES_SLUG } from '../slugs'
 import type { Reservation, StayType } from '../types'
 
@@ -40,8 +41,13 @@ export const requoteStay: CollectionBeforeChangeHook<Reservation> = async ({
   const endTime = data.endTime ?? originalDoc.endTime
   if (typeId === undefined || !startTime || !endTime || !originalDoc.endTime)
     return data
-  const nights = countNights(startTime, endTime)
-  const before = countNights(originalDoc.startTime, originalDoc.endTime)
+  const zone = await getEventTimezone(
+    req.payload,
+    { location: data.location ?? originalDoc.location },
+    req,
+  )
+  const nights = countNights(startTime, endTime, zone)
+  const before = countNights(originalDoc.startTime, originalDoc.endTime, zone)
   const guestCount = data.guestCount ?? originalDoc.guestCount ?? 1
   const guestsBefore = originalDoc.guestCount ?? 1
   if (!typeChanged && nights === before && guestCount === guestsBefore)

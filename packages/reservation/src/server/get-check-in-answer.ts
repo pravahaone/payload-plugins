@@ -411,9 +411,11 @@ export const getCheckInRows = async ({
         id: String(registration.id),
         name: getRegistrantName(registration),
         // A bank debit in progress is not owed: the line shows `processing`,
-        // and neither "Owing only" nor its total counts it.
+        // and neither "Owing only" nor its total counts it. Nor is the price
+        // of a place a waitlisted registration does not hold.
         owing:
-          registration.payment?.status === 'processing'
+          registration.payment?.status === 'processing' ||
+          registration.status === 'waitlisted'
             ? 0
             : Math.max(
                 0,

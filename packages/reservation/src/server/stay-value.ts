@@ -5,6 +5,7 @@ import { getId } from '@pravahaone/shared'
 import { countNights, getStayValue, type PricingUnit } from '../lib/pricing'
 import { STAY_TYPES_SLUG } from '../slugs'
 import type { Reservation } from '../types'
+import { getEventTimezone } from './time-zone'
 
 /**
  * Returns a stay's fair value, for the receipt of a donation paid with it: its
@@ -13,7 +14,10 @@ import type { Reservation } from '../types'
  */
 export const valueOfStay = async (
   req: PayloadRequest,
-  stay: Pick<Reservation, 'endTime' | 'guestCount' | 'service' | 'startTime'>,
+  stay: Pick<
+    Reservation,
+    'endTime' | 'guestCount' | 'location' | 'service' | 'startTime'
+  >,
 ): Promise<null | number> => {
   const stayTypeId = getId(stay.service)
   if (stayTypeId === undefined) return null
@@ -32,6 +36,10 @@ export const valueOfStay = async (
   }
   return getStayValue(stayType?.nightValue, stayType?.pricing?.unit, {
     guestCount: stay.guestCount ?? 1,
-    nights: countNights(stay.startTime, stay.endTime ?? stay.startTime),
+    nights: countNights(
+      stay.startTime,
+      stay.endTime ?? stay.startTime,
+      await getEventTimezone(req.payload, stay, req),
+    ),
   })
 }

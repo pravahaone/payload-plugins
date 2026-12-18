@@ -336,7 +336,7 @@ export const ensureEventWaiverFrozen = async (
  * Returns the document of the waiver an event asks for (`resolveEventWaiver`);
  * throws as not set up where it names none.
  */
-export const requireWaiverDocument = (asked: {
+const requireWaiverDocument = (asked: {
   document?: unknown
 }): number | string => {
   const documentId = getId(asked.document)
@@ -348,6 +348,21 @@ export const requireWaiverDocument = (asked: {
     )
   }
   return documentId
+}
+
+/**
+ * Refuses as not set up an event whose waiver is not frozen yet and whose
+ * document has no published text, which the first registration would fail to
+ * freeze; read before anything is placed, so every address hears it alike.
+ */
+export const requireWaiverText = async (
+  req: PayloadRequest,
+  event: Pick<Event, 'id'>,
+  asked: { document?: unknown },
+): Promise<void> => {
+  const documentId = requireWaiverDocument(asked)
+  if (await eventWaiverSnapshot(req, event.id)) return
+  await getWaiverContent(req, documentId)
 }
 
 /**

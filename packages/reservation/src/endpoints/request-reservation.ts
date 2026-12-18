@@ -29,6 +29,7 @@ import { assertNamesOnFile } from '../server/names'
 import { getGender, validateParty } from '../server/party'
 import { sendStayRequestedEmails } from '../server/stay-notifications'
 import { placeStay } from '../server/stay-placement'
+import { getEventTimezone } from '../server/time-zone'
 import { resolveVisitorGuest } from '../server/visitor'
 import { freezeWaiver, resolveStayWaiver } from '../server/waiver'
 import { RESERVATIONS_SLUG } from '../slugs'
@@ -117,7 +118,13 @@ export const requestReservationEndpoint: Endpoint = {
         'Check-out must be after check-in.',
       )
     }
-    if (countNights(startTime, endTime) > LONGEST_STAY_NIGHTS) {
+    // Nights are counted on the house's clock.
+    const zone = await getEventTimezone(
+      req.payload,
+      { location: locationId },
+      req,
+    )
+    if (countNights(startTime, endTime, zone) > LONGEST_STAY_NIGHTS) {
       throw createRefusalError(
         400,
         'reservation.refusals.stayTooLong',
@@ -176,7 +183,7 @@ export const requestReservationEndpoint: Endpoint = {
             : null
           : (pricing?.minimum ?? 0),
         guestCount: validatedParty.length + 1,
-        nights: countNights(startTime, endTime),
+        nights: countNights(startTime, endTime, zone),
       })
     } catch (error) {
       if (error instanceof PricingError) throw createPricingRefusal(error)

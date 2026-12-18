@@ -71,6 +71,7 @@ import {
   waiverSnapshotLinkField,
 } from './fields/waiver'
 import { assertCanConfirmStay } from './hooks/assert-can-confirm-stay'
+import { assertNoEventsAtLocation } from './hooks/assert-no-events-at-location'
 import { assertNoUpcomingStays } from './hooks/assert-no-upcoming-stays'
 import { assertValidPartyLinks } from './hooks/assert-valid-party-links'
 import { assertWithinEditWindow } from './hooks/assert-within-edit-window'
@@ -195,10 +196,11 @@ const locationFields = (
 }
 
 /**
- * Adds the hook that moves a location's events when its `timezone` is
- * corrected.
+ * Adds the hooks that keep a location's events: one moves them when its
+ * `timezone` is corrected, one refuses to delete the location while an
+ * event names it.
  */
-const followLocationZones = (payloadConfig: Config): void => {
+const followLocationEvents = (payloadConfig: Config): void => {
   payloadConfig.collections = (payloadConfig.collections ?? []).map(
     (collection) =>
       collection.slug === LOCATIONS_SLUG
@@ -209,6 +211,10 @@ const followLocationZones = (payloadConfig: Config): void => {
               afterChange: [
                 ...(collection.hooks?.afterChange ?? []),
                 queueSessionTimezoneSync,
+              ],
+              beforeDelete: [
+                ...(collection.hooks?.beforeDelete ?? []),
+                assertNoEventsAtLocation,
               ],
             },
           }
@@ -886,7 +892,7 @@ export const reservationPlugin = definePlugin<ReservationOptions>({
       await earlier?.(payload)
       await warnWithoutTransactions(payload, 'reservation')
     }
-    if (places) followLocationZones(config)
+    if (places) followLocationEvents(config)
     // The payment plugin's processor events, refunds, and payments inbox
     // targets for registrations and stays.
     registerStripeWebhooks(config, 'reservation', RESERVATION_STRIPE_WEBHOOKS)

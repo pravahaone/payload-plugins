@@ -24,9 +24,10 @@ import { getBlockingStatuses } from './blocking-statuses'
 type StayData = Record<string, unknown>
 
 /**
- * Returns the stay type a request books: the one asked for when it is active,
- * else the first active one, since `payload-reserve` requires a service on
- * every reservation.
+ * Returns the stay type a request books: the first of `preferred`, in its
+ * order, that is active, else the first active one, since `payload-reserve`
+ * requires a service on every reservation. An event's stay types come in the
+ * order it lists them.
  */
 export const resolveStayType = async (
   req: PayloadRequest,
@@ -41,9 +42,12 @@ export const resolveStayType = async (
     req,
     where: { active: { equals: true } },
   })
-  const service = ((services.docs as StayType[]).find((candidate) =>
-    preferred.some((id) => String(id) === String(candidate.id)),
-  ) ?? services.docs[0]) as StayType | undefined
+  const active = services.docs as StayType[]
+  const service = (preferred
+    .map((id) =>
+      active.find((candidate) => String(candidate.id) === String(id)),
+    )
+    .find(Boolean) ?? active[0]) as StayType | undefined
   if (!service) {
     throw createRefusalError(
       400,

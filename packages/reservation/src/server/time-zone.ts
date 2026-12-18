@@ -24,11 +24,17 @@ export const getLocationTimezone = (
 /**
  * Returns the time zone an event's times are written in: its location's, read
  * when the event holds only the id, else the app's
- * `admin.timezones.defaultTimezone`.
+ * `admin.timezones.defaultTimezone`. A stay, or a location's bare id under
+ * `location`, is read the same way.
  */
 export const getEventTimezone = async (
   payload: Payload,
-  event: null | number | string | undefined | Pick<Event, 'location'>,
+  event:
+    | null
+    | number
+    | string
+    | undefined
+    | { location?: Event['location'] | number | string },
   req?: PayloadRequest,
 ): Promise<string> => {
   const location =

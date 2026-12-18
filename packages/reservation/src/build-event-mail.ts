@@ -61,7 +61,8 @@ const fact = (label: string, value: string) =>
  * with its location populated: the title as subject, then, above the
  * description, when it is (in its location's time zone, named), where, and a
  * link to register while registration is open. A `reminder` starts with a line
- * that says so. Returns `null` for an event that has ended.
+ * that says so. Returns `null` for an event that has ended or is cancelled,
+ * whose mail would read as an invitation.
  *
  * The facts are rich-text paragraphs, which every email renderer of a
  * description can lay out.
@@ -79,6 +80,7 @@ export const buildEventMail = ({
 }): EventMail | null => {
   const over = event.endTime ?? event.startTime
   if (over && new Date(over).getTime() <= Date.now()) return null
+  if (event.cancelled) return null
   const strings = getReservationEmailMessages(
     locale,
     getMessagingOptions(payload).messages,

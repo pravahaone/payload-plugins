@@ -254,6 +254,55 @@ describe('quote', () => {
   })
 })
 
+describe('the nights of a stay asked by clock time', () => {
+  const perNight = {
+    amount: 5000,
+    mode: 'fixed' as const,
+    unit: 'per-person-per-night' as const,
+  }
+
+  it('counts two nights from 22:00 Monday to 08:00 Wednesday, and prices two', () => {
+    const nights = countNights('2027-01-04T22:00:00Z', '2027-01-06T08:00:00Z')
+    expect(nights).toBe(2)
+    expect(quoteBooking(perNight, { guestCount: 1, nights })).toBe(10000)
+  })
+
+  it('counts one night from 08:00 Monday to 22:00 Tuesday, and prices one', () => {
+    const nights = countNights('2027-01-04T08:00:00Z', '2027-01-05T22:00:00Z')
+    expect(nights).toBe(1)
+    expect(quoteBooking(perNight, { guestCount: 1, nights })).toBe(5000)
+  })
+
+  it('counts the days on the house’s clock, not in UTC', () => {
+    // 17:00 Monday to 10:00 Wednesday in Los Angeles is Tuesday to Wednesday in UTC.
+    expect(
+      countNights(
+        '2027-01-05T01:00:00Z',
+        '2027-01-06T18:00:00Z',
+        'America/Los_Angeles',
+      ),
+    ).toBe(2)
+  })
+
+  it('counts two nights across the night the clocks change', () => {
+    // Chicago moves to summer time on 14 March 2027.
+    expect(
+      countNights(
+        '2027-03-14T04:00:00Z',
+        '2027-03-15T13:00:00Z',
+        'America/Chicago',
+      ),
+    ).toBe(2)
+  })
+
+  it('takes a calendar day as it stands, in any zone', () => {
+    expect(countNights('2027-01-04', '2027-01-06', 'Pacific/Kiritimati')).toBe(
+      2,
+    )
+    expect(countNights('2027-01-04', '2027-01-06', 'Pacific/Honolulu')).toBe(2)
+  })
+})
+
 describe('getPaymentStatus', () => {
   it('reads the amounts', () => {
     expect(getPaymentStatus(null)).toBe('none')

@@ -36,7 +36,7 @@ import {
   type Gender,
 } from './party'
 import { getEventTimezone } from './time-zone'
-import { resolveEventWaiver, requireWaiverDocument } from './waiver'
+import { resolveEventWaiver, requireWaiverText } from './waiver'
 
 type PartyRow = NonNullable<Registration['party']>[number]
 
@@ -319,8 +319,9 @@ export const requireRegistrationTerms = async ({
     )
   }
   // Where nothing is frozen yet, the first registration freezes the
-  // waiver, which an event that names none refuses.
-  if (askedWaiver) requireWaiverDocument(askedWaiver)
+  // waiver, which an event that names none, or a document with no
+  // published text, refuses.
+  if (askedWaiver) await requireWaiverText(req, event, askedWaiver)
   await assertPartyNamed(req, event, party)
   if (
     guest?.phone &&
@@ -438,11 +439,22 @@ export const placeRegistration = async (
     }
 
     // A member holds one registration per event, and so does a visitor's
-    // address; each hosted guest's booking is its own.
+    // address; each hosted guest's booking is its own, and a cancelled one
+    // is not reopened as the visitor's at the same address.
     const holder: null | Where = customerId
       ? { customer: { equals: customerId } }
       : !placedByStaff && guest?.email
-        ? { 'guest.email': { equals: guest.email } }
+        ? {
+            and: [
+              { 'guest.email': { equals: guest.email } },
+              {
+                or: [
+                  { bookedBy: { exists: false } },
+                  { status: { not_equals: 'cancelled' } },
+                ],
+              },
+            ],
+          }
         : null
     const previous = holder
       ? await req.payload.findOne({

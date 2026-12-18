@@ -31,7 +31,11 @@ export type TicketPass = {
   /** The app's colors, as hex. */
   colors: { background: string; foreground: string; label: string }
   checkInCode: null | string
-  event: { id: string; title: string }
+  /**
+   * The event, with the start of its first session and the end of its last:
+   * the same for every guest, whichever sessions each holds.
+   */
+  event: { end?: string; id: string; start?: string; title: string }
   /** How many people the ticket admits: its holder and their party. */
   guests: number
   holder: string
@@ -132,6 +136,14 @@ export const buildTicketPass = async ({
         },
       ),
     }))
+  const timed = (event.sessions ?? []).filter(
+    (session) => session.startTime && session.endTime,
+  )
+  const start = timed.map((session) => session.startTime).sort()[0]
+  const end = timed
+    .map((session) => session.endTime)
+    .sort()
+    .at(-1)
   return {
     code,
     colors: {
@@ -140,7 +152,11 @@ export const buildTicketPass = async ({
       label: theme.colors['ink-muted'],
     },
     checkInCode: registration.checkInCode ?? null,
-    event: { id: String(event.id), title: event.title },
+    event: {
+      ...(start && end ? { end, start } : {}),
+      id: String(event.id),
+      title: event.title,
+    },
     guests: 1 + (registration.party ?? []).length,
     holder,
     labels: getReservationEmailMessages(locale, messages).labels,

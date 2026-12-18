@@ -248,20 +248,20 @@ export const requestRegistrationEndpoint: Endpoint = {
       }
     }
 
-    // A visitor's checkout is created after the response, so an app that lost
-    // Stripe after the event was priced is refused here, for every address.
-    if (
-      guest &&
+    // An app that lost Stripe after the event was priced takes no request
+    // that must be paid online: a visitor's is refused here, for every
+    // address, and a member's below, once what it would owe is known.
+    const cannotPayOnline =
       event.pricing?.settlement === 'now' &&
       (event.pricing.mode ?? 'free') !== 'free' &&
       !isStripeConfigured(req.payload)
-    ) {
-      throw createRefusalError(
+    const notSetUp = () =>
+      createRefusalError(
         503,
         'reservation.refusals.notSetUp',
         'Online payment is not configured.',
       )
-    }
+    if (guest && cannotPayOnline) throw notSetUp()
 
     // answer: a visitor's, the same whatever the address
     const sent = () => Response.json({ sent: true }, { status: 201 })
@@ -306,9 +306,16 @@ export const requestRegistrationEndpoint: Endpoint = {
       return sent()
     }
 
+    // A member who would owe is refused before anything is placed or mailed;
+    // one who owes nothing is registered as on any app.
+    const terms = user ? await requireRegistrationTerms(request) : undefined
+    if (cannotPayOnline && (terms?.amountAgreed ?? 0) > 0) throw notSetUp()
+
     let registration: Registration
     try {
-      registration = await placeRegistration(request)
+      registration = await placeRegistration(
+        terms ? { ...request, terms } : request,
+      )
     } catch (error) {
       if (!(error instanceof AlreadyRegisteredError)) throw error
       // After the response, so neither its timing nor a failure tells a

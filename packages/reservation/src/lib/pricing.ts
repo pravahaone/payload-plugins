@@ -2,6 +2,7 @@ import {
   getChargeStep,
   getStripeMinimum,
 } from '@pravahaone/payload-payment/lib'
+import { getDayInZone } from '@pravahaone/shared/zones'
 
 export const PRICING_MODES = [
   { label: 'Free', value: 'free' },
@@ -312,14 +313,28 @@ export const getAcceptedDonationAmount = (
     : 0
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** Returns a calendar day as it stands, an instant as its day in a zone. */
+const toCalendarDay = (value: string, timeZone?: null | string): string =>
+  DAY.test(value) ? value : getDayInZone(value, timeZone)
+
 /**
- * Returns the nights between two instants, rounded to whole days, at least one.
+ * Returns the nights between check-in and check-out, at least one: the
+ * calendar days between them on the place's clock. Each is a day
+ * (`YYYY-MM-DD`) or an instant, read in `timeZone`, in UTC without one;
+ * 22:00 Monday to 08:00 Wednesday is two nights, whatever the hours.
  */
-export const countNights = (checkIn: string, checkOut: string): number =>
+export const countNights = (
+  checkIn: string,
+  checkOut: string,
+  timeZone?: null | string,
+): number =>
   Math.max(
     1,
     Math.round(
-      (new Date(checkOut).getTime() - new Date(checkIn).getTime()) /
+      (Date.parse(`${toCalendarDay(checkOut, timeZone)}T00:00:00Z`) -
+        Date.parse(`${toCalendarDay(checkIn, timeZone)}T00:00:00Z`)) /
         (24 * 60 * 60 * 1000),
     ),
   )

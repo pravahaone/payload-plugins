@@ -64,11 +64,13 @@ const buildGooglePassPayload = (
   return {
     eventTicketClasses: [
       {
-        ...(first && last
+        // The class is the event's, shared by every guest of it, so its
+        // dates are the event's; each guest's own are on their ticket.
+        ...(pass.event.start && pass.event.end
           ? {
               dateTime: {
-                end: atVenue(last.end, pass.timezone),
-                start: atVenue(first.start, pass.timezone),
+                end: atVenue(pass.event.end, pass.timezone),
+                start: atVenue(pass.event.start, pass.timezone),
               },
             }
           : {}),

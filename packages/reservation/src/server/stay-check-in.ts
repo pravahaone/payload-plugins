@@ -49,6 +49,12 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** The pattern of a day as the desk is asked for it: `YYYY-MM-DD`. */
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
+/** Returns whether `day` is a `YYYY-MM-DD` day the calendar has. */
+const isCalendarDay = (day: string): boolean => {
+  const at = DAY.test(day) ? Date.parse(`${day}T00:00:00.000Z`) : Number.NaN
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === day
+}
+
 const userName = (user: unknown): string =>
   typeof user === 'object' && user
     ? (user as User).name || (user as User).email || ''
@@ -235,7 +241,7 @@ export const getHouseDay = async ({
 }): Promise<HouseDay> => {
   const house = await requireHouse(req, houseId)
   const today = getDayInZone(now, house.timezone)
-  const asked = day && DAY.test(day) ? day : today
+  const asked = day && isCalendarDay(day) ? day : today
   // The query's window is the day with two days' margin on each side, which
   // covers every zone; the lists are built in the house's own zone.
   const midnight = Date.parse(`${asked}T00:00:00.000Z`)

@@ -23,7 +23,12 @@ const pass: TicketPass = {
   code,
   colors: { background: '#fbfcfd', foreground: '#1b1d1f', label: '#595b5d' },
   checkInCode: 'K7Q2MX',
-  event: { id: '42', title: 'Morning walk' },
+  event: {
+    end: '2027-10-05T02:30:00.000Z',
+    id: '42',
+    start: '2027-10-04T00:30:00.000Z',
+    title: 'Morning walk',
+  },
   guests: 3,
   holder: 'Mira Rao',
   labels: getReservationEmailMessages('en').labels,

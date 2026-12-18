@@ -6,18 +6,20 @@ import {
   UnorderedListFeature,
 } from '@payloadcms/richtext-lexical'
 import type {
+  ArrayFieldValidation,
   CollectionConfig,
   CollectionSlug,
   Field,
   NumberFieldSingleValidation,
+  PayloadRequest,
   RelationshipFieldSingleValidation,
   SelectField,
   Tab,
 } from 'payload'
-import { number } from 'payload/shared'
+import { array, number } from 'payload/shared'
 
 import { metaTab } from '@pravahaone/payload-fields/seo'
-import { getId } from '@pravahaone/shared'
+import { getId, getSiteTimezone } from '@pravahaone/shared'
 
 import { can, canReadEvents } from '../access/predicates'
 import {
@@ -52,11 +54,15 @@ import type { Event } from '../types'
 
 /**
  * The override of a session time's zone field, which `setSessionTimezone` sets
- * to the event location's zone.
+ * to the event location's zone. A new row starts in the app's zone, as a date
+ * field with no `timezone` object of its own does; with none, the panel would
+ * read the time typed on the staff member's own clock and send no zone.
  */
 const SESSION_TIMEZONE_FIELD = {
   override: ({ baseField }: { baseField: SelectField }) => ({
     ...baseField,
+    defaultValue: ({ req }: { req: PayloadRequest }) =>
+      getSiteTimezone(req.payload),
     hooks: { beforeValidate: [setSessionTimezone] },
   }),
 }
@@ -231,6 +237,58 @@ const validateSessionCapacity: NumberFieldSingleValidation = async (
         'reservation:events.capacityHeld' as never,
         { count: totalDocs, session: name } as never,
       )
+}
+
+/**
+ * Refuses a save that drops a session a registration still names, cancelled
+ * ones aside: the registration would keep a session the event no longer has,
+ * and a session sent again without its row id is such a drop, which would
+ * let its places be taken twice. Staff change or cancel those registrations
+ * first. The sessions kept are held against what the registrations name, not
+ * against the document before the save, which after a draft is the draft:
+ * a draft save is not validated, so the refusal comes at publishing.
+ */
+const validateSessionsKept: ArrayFieldValidation = async (value, args) => {
+  const valid = await array(value, args)
+  if (valid !== true) return valid
+  const { id, previousValue, req } = args
+  if (id === undefined) return true
+  const kept = new Set(
+    (value as { id?: null | string }[] | null | undefined)?.map(
+      (row) => row.id,
+    ),
+  )
+  const { docs } = await req.payload.find({
+    collection: REGISTRATIONS_SLUG,
+    depth: 0,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    select: { sessions: true },
+    where: {
+      and: [{ event: { equals: id } }, { status: { not_equals: 'cancelled' } }],
+    },
+  })
+  const held = new Map<string, number>()
+  for (const registration of docs as {
+    sessions?: null | { session?: null | string }[]
+  }[]) {
+    for (const { session } of registration.sessions ?? []) {
+      if (session && !kept.has(session)) {
+        held.set(session, (held.get(session) ?? 0) + 1)
+      }
+    }
+  }
+  const [first] = held
+  if (!first) return true
+  const [session, count] = first
+  const label = (
+    previousValue as { id?: null | string; label?: null | string }[] | null
+  )?.find((row) => row.id === session)?.label
+  return req.t(
+    'reservation:events.sessionHeld' as never,
+    { count, session: label || session } as never,
+  )
 }
 
 /**
@@ -417,6 +475,7 @@ export const createEventsCollection = ({
               type: 'array',
               required: true,
               minRows: 1,
+              validate: validateSessionsKept,
               admin: {
                 description: tr('reservation:events.sessionsDescription'),
               },

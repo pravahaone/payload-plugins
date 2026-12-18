@@ -202,9 +202,9 @@ export const resolveLodging = (
   const own = getLodgingNights(event, sessions, {}, timeZone)
   const longest = Math.max(
     LONGEST_STAY_NIGHTS,
-    countNights(own.checkIn, own.checkOut),
+    countNights(own.checkIn, own.checkOut, timeZone),
   )
-  if (countNights(nights.checkIn, nights.checkOut) > longest) {
+  if (countNights(nights.checkIn, nights.checkOut, timeZone) > longest) {
     throw createRefusalError(
       400,
       'reservation.refusals.stayTooLong',
@@ -251,11 +251,16 @@ const quoteLinkedStay = (
   event: Pick<Event, 'lodging'>,
   stayType: Pick<StayType, 'pricing'>,
   registration: Pick<Registration, 'lodging' | 'party'>,
+  timeZone: string,
 ): { amountAgreed: number; pricing: null | Pricing | undefined } => {
   const pricing = getLodgingPricing(event, stayType)
   const nights =
     registration.lodging?.checkIn && registration.lodging.checkOut
-      ? countNights(registration.lodging.checkIn, registration.lodging.checkOut)
+      ? countNights(
+          registration.lodging.checkIn,
+          registration.lodging.checkOut,
+          timeZone,
+        )
       : 1
   const guestCount = stayingParty(registration).length + 1
   try {
@@ -309,7 +314,12 @@ export const assertBedFree = async ({
     req,
     (event.lodging?.stayTypes ?? []).map((type) => getId(type)),
   )
-  quoteLinkedStay(event, stayType, { lodging, party })
+  quoteLinkedStay(
+    event,
+    stayType,
+    { lodging, party },
+    await getEventTimezone(req.payload, event, req),
+  )
   await assertRoomFree({
     endTime: lodging.checkOut,
     guestCount: stayingParty({ party }).length + 1,
@@ -361,6 +371,7 @@ export const ensureLinkedStay = async ({
     event,
     stayType,
     registration,
+    await getEventTimezone(req.payload, event, req),
   )
   // A bed booked with an event is under the event's waiver, already frozen by
   // the registration, or none where the event asks for none.
@@ -563,7 +574,7 @@ export const bookLinkedStay = async ({
 }
 
 /** Returns the registration's guest's name, as a staff notice gives it. */
-const getStoredGuestName = async (
+export const getStoredGuestName = async (
   req: PayloadRequest,
   registration: Registration,
 ): Promise<string> => {
@@ -734,10 +745,12 @@ export const syncLinkedStayNights = async ({
     if (!paid) {
       const stayType = await resolveStayType(req, [getId(stay.service)!])
       try {
-        amountAgreed = quoteLinkedStay(event, stayType, {
-          lodging: { ...lodging, ...nights },
-          party: registration.party,
-        }).amountAgreed
+        amountAgreed = quoteLinkedStay(
+          event,
+          stayType,
+          { lodging: { ...lodging, ...nights }, party: registration.party },
+          zone,
+        ).amountAgreed
       } catch {
         amountAgreed = null
       }

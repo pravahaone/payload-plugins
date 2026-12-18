@@ -360,7 +360,10 @@ export const sendRegistrationEmail = async ({
         .filter(Boolean)
         .join(' ')
 
-  const sessions = registration.sessions ?? []
+  // In time order, as a guest may add an earlier session later.
+  const sessions = [...(registration.sessions ?? [])].sort((a, b) =>
+    a.startTime.localeCompare(b.startTime),
+  )
   // A session held somewhere other than the event's location says where.
   const getSessionPlace = (id: string) =>
     event.sessions?.find((each) => each.id === id)?.place

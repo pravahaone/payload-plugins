@@ -46,12 +46,16 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Indique un aforo para la sesión «{{session}}»: el evento admite inscripciones.',
     'events.capacityHeld':
       'La sesión «{{session}}» conserva su aforo mientras haya inscripciones ({{count}}) que ocupen o esperen una plaza en ella.',
+    'events.sessionHeld':
+      'Hay inscripciones ({{count}}) que aún nombran la sesión «{{session}}», así que no se puede quitar: cámbialas o cancélalas primero.',
     'events.capacityDescription':
       'Personas, contando al solicitante y su grupo; también a los menores de edad, salvo que el evento indique no contarlos. Necesario mientras el evento admite inscripciones.',
     'events.collectionDescription':
       'Algo a lo que la gente se inscribe. Una fila por evento, una sesión por cada día o franja en que se celebra, cada una con su propio aforo.',
     'events.deleteRefused':
       'Este evento tiene inscripciones ({{count}}), que no pueden conservarse sin él. Cancélelo en su lugar, lo que las cancela y avisa a cada persona, o elimine antes sus inscripciones.',
+    'events.locationDeleteRefused':
+      'Hay eventos ({{count}}) que se celebran en esta ubicación, así que no se puede eliminar: muévelos a otra ubicación o elimínalos primero.',
     'events.locationDescription':
       'Qué sede lo organiza, cuya hora siguen sus sesiones. Se celebra allí salvo que un lugar más abajo diga dónde.',
     'events.venueDescription':

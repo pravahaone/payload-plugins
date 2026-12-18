@@ -287,6 +287,8 @@ export const createBookingCheckout = async ({
               depth: 0,
               locale: locale as TypedLocale,
               overrideAccess: true,
+              // In the transaction, without writing the locale onto it.
+              req: isolateObjectProperty(req, ['fallbackLocale', 'locale']),
               select: { title: true },
             })
             .catch(() => null)
@@ -325,7 +327,7 @@ export const createBookingCheckout = async ({
                 price_data: {
                   currency: getCurrency(payment, req.payload),
                   product_data: {
-                    name: await donationLine(req.payload, locale),
+                    name: await donationLine(req.payload, locale, req),
                   },
                   unit_amount: donation,
                 },
@@ -367,13 +369,15 @@ export const createBookingCheckout = async ({
 }
 
 /**
- * Returns the donation's line on the Stripe checkout, in the guest's language.
+ * Returns the donation's line on the Stripe checkout, in the guest's
+ * language, the site's name read in the request's transaction.
  */
 const donationLine = async (
   payload: Payload,
   locale: string,
+  req: PayloadRequest,
 ): Promise<string> => {
-  const { site } = await buildSiteEmailContext(payload, locale)
+  const { site } = await buildSiteEmailContext(payload, locale, req)
   const strings = (
     (await getReservationMessages(locale)) as ReservationMessages
   ).reservation.money.donation
@@ -750,14 +754,15 @@ const markProcessing = async (
 /**
  * Clears the `processing` marker when the session that set it reports its
  * payment returned, so the booking owes again. A marker set by a later session
- * is left.
+ * is left. Returns whether a marker was cleared.
  */
 const clearProcessing = async (
   session: Stripe.Checkout.Session,
   booking: { collection: BookingCollection; id: string },
   req: PayloadRequest,
-): Promise<void> => {
+): Promise<boolean> => {
   const paymentIntentId = getPaymentIntentId(session)
+  let cleared = false
   await onLockedBooking(req, booking, async (doc) => {
     const payment = doc?.payment as StoredPayment
     if (
@@ -778,7 +783,40 @@ const clearProcessing = async (
       overrideAccess: true,
       req: isolateObjectProperty(req, 'context'),
     })
+    cleared = true
   })
+  return cleared
+}
+
+/**
+ * Forgets the booking's stored Checkout session when it is the one whose
+ * payment was returned: it takes no payment any more. Returns whether it was
+ * forgotten, which only a first delivery of the failure finds to do.
+ */
+const forgetCheckout = async (
+  session: Stripe.Checkout.Session,
+  booking: { collection: BookingCollection; id: string },
+  req: PayloadRequest,
+): Promise<boolean> => {
+  let forgotten = false
+  await onLockedBooking(req, booking, async (doc) => {
+    const payment = doc?.payment as undefined | { checkoutId?: null | string }
+    if (payment?.checkoutId !== session.id) return
+    await req.payload.update({
+      collection: booking.collection,
+      id: booking.id,
+      context: {
+        skipLinkedStay: true,
+        ...buildSkipHooksContext(booking.collection),
+      },
+      data: { payment: { checkoutId: null } },
+      depth: 0,
+      overrideAccess: true,
+      req: isolateObjectProperty(req, 'context'),
+    })
+    forgotten = true
+  })
+  return forgotten
 }
 
 /**
@@ -897,8 +935,9 @@ const handleAsyncPaymentSucceeded: StripeWebhookHandlers[string] = async ({
  * returned. Nothing was recorded, so nothing is rolled back: the `processing`
  * marker is cleared, and the booking owes again. A registration with nothing
  * paid is cancelled, as for an expired session; a stay keeps its bed and a
- * registration that paid something its seat, and each guest is told the payment
- * did not go through and to pay again. The failure is also logged.
+ * registration that paid something its seat, and each guest is told once that
+ * the payment did not go through and to pay again, whether or not the marker
+ * was ever set. The failure is also logged.
  */
 const handleAsyncPaymentFailed: StripeWebhookHandlers[string] = async ({
   event,
@@ -913,38 +952,46 @@ const handleAsyncPaymentFailed: StripeWebhookHandlers[string] = async ({
     msg: 'reservation webhook: a payment method that settles later failed to clear. Nothing was recorded for this session.',
     sessionId: session.id,
   })
-  await clearProcessing(session, booking, req)
-  if (
-    booking.collection === REGISTRATIONS_SLUG &&
-    (await releaseUnpaidSeat(session, booking.id, req))
-  ) {
-    return
-  }
-  const doc = (await req.payload.findByID({
-    collection: booking.collection,
-    disableErrors: true,
-    id: booking.id,
-    depth: 1,
-    overrideAccess: true,
-    req,
-  })) as null | Reservation | Registration
-  if (!doc || doc.status === 'cancelled' || doc.payment?.status !== 'due')
-    return
-  if (booking.collection === REGISTRATIONS_SLUG) {
-    await sendRegistrationEmail({
-      kind: 'paymentFailed',
-      payload: req.payload,
+  // One transaction: a mail that cannot be queued leaves the marker and the
+  // stored session for Stripe's next delivery to clear and tell.
+  await withTransaction(req, async () => {
+    const cleared = await clearProcessing(session, booking, req)
+    if (
+      booking.collection === REGISTRATIONS_SLUG &&
+      (await releaseUnpaidSeat(session, booking.id, req))
+    ) {
+      return
+    }
+    // Stripe may deliver the event again: the delivery that cleared the
+    // marker or forgot the session has told the guest.
+    const forgotten = await forgetCheckout(session, booking, req)
+    if (!cleared && !forgotten) return
+    const doc = (await req.payload.findByID({
+      collection: booking.collection,
+      disableErrors: true,
+      id: booking.id,
+      depth: 1,
+      overrideAccess: true,
       req,
-      registration: doc as Registration,
-    })
-  } else {
-    await sendStayEmail({
-      kind: 'paymentFailed',
-      payload: req.payload,
-      req,
-      reservation: doc as Reservation,
-    })
-  }
+    })) as null | Reservation | Registration
+    if (!doc || doc.status === 'cancelled' || doc.payment?.status !== 'due')
+      return
+    if (booking.collection === REGISTRATIONS_SLUG) {
+      await sendRegistrationEmail({
+        kind: 'paymentFailed',
+        payload: req.payload,
+        req,
+        registration: doc as Registration,
+      })
+    } else {
+      await sendStayEmail({
+        kind: 'paymentFailed',
+        payload: req.payload,
+        req,
+        reservation: doc as Reservation,
+      })
+    }
+  })
 }
 
 /**
