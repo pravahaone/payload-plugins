@@ -15,6 +15,7 @@ import {
   sendPasswordChangedNotice,
 } from './password-changed-notice'
 import { sendSignInAddedNoticeOnCreate } from './sign-in-added-notice'
+import { syncSecondStepFlagOnPasskeyChange } from './sync-second-step-flag'
 
 /**
  * Adds to a Better Auth collection the indexes its schema asks for, which the
@@ -108,7 +109,8 @@ export const authCollections = (options: ResolvedProfileOptions): Plugin =>
       }
 
       // A changed password, and a way in added, are mailed to the owner,
-      // unless the plugin is disabled.
+      // and a passkey counts as the account's second step, unless the plugin
+      // is disabled.
       const hooks = options.disabled
         ? plain.hooks
         : modelKey === 'account'
@@ -129,6 +131,7 @@ export const authCollections = (options: ResolvedProfileOptions): Plugin =>
                 ...plain.hooks,
                 afterChange: [
                   ...(plain.hooks?.afterChange ?? []),
+                  syncSecondStepFlagOnPasskeyChange,
                   sendSignInAddedNoticeOnCreate,
                 ],
               }

@@ -14,6 +14,7 @@ import {
 } from '../../account/email-change-revert'
 import { updateEmailRows, type UserEmailRow } from '../../account/user-emails'
 import { getAuth } from '../../auth/instance'
+import { isSecondStepOn } from '../../auth/sync-second-step-flag'
 import { resolveEmailLocale } from '../../email/email-locale'
 import { getSiteOrigin } from '../../lib/site-origin'
 import type { User } from '../../types'
@@ -138,12 +139,14 @@ export const revertEmailEndpoint: Endpoint = {
       (account) => account.providerId !== 'credential',
     )
 
-    const passkeys = (
-      await adapter.findMany<{ createdAt?: Date | string; id: string }>({
-        model: 'passkey',
-        where: [{ field: 'userId', value: userId }],
-      })
-    ).filter(since)
+    const everyPasskey = await adapter.findMany<{
+      createdAt?: Date | string
+      id: string
+    }>({
+      model: 'passkey',
+      where: [{ field: 'userId', value: userId }],
+    })
+    const passkeys = everyPasskey.filter(since)
     for (const passkey of passkeys) {
       await adapter.delete({
         model: 'passkey',
@@ -153,7 +156,8 @@ export const revertEmailEndpoint: Endpoint = {
 
     // Two-factor goes whatever its date: with the password, whoever made the
     // change could read an older secret and new backup codes. The owner turns
-    // it on again; `twoFactorEnabled` follows in the address write.
+    // it on again; `twoFactorEnabled` follows in the address write, on where
+    // an older passkey is left.
     await adapter.deleteMany({
       model: 'twoFactor',
       where: [{ field: 'userId', value: userId }],
@@ -193,7 +197,10 @@ export const revertEmailEndpoint: Endpoint = {
       extra: {
         email: row.address,
         emailVerified: true,
-        twoFactorEnabled: false,
+        twoFactorEnabled: isSecondStepOn(payload, {
+          app: false,
+          passkey: everyPasskey.length > passkeys.length,
+        }),
       },
       mutate: (rows) =>
         rows

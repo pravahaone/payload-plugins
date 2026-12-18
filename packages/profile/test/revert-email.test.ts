@@ -123,6 +123,18 @@ describe('POST /api/users/revert-email', () => {
     ])
   })
 
+  it('turns two-step off where no passkey older than the change is left', async () => {
+    adapter.findMany.mockResolvedValue([
+      { id: 'passkey-since', createdAt: at(0) },
+    ])
+    const { payload, req } = makeReq()
+
+    expect((await call(req)).status).toBe(200)
+    expect(payload.update.mock.lastCall?.[0]).toMatchObject({
+      data: { twoFactorEnabled: false },
+    })
+  })
+
   it('restores the old address and leaves whoever changed it no way back in', async () => {
     const { payload, req } = makeReq()
     let kindOfUndoReset: string | undefined
@@ -146,14 +158,15 @@ describe('POST /api/users/revert-email', () => {
       id: 'member-1',
     })
 
-    // The old address is primary and the account's only address.
+    // The old address is primary and the account's only address. An older
+    // passkey is left, so two-step stays on.
     expect(payload.update).toHaveBeenLastCalledWith(
       expect.objectContaining({
         collection: 'users',
         data: {
           email: 'old@example.test',
           emailVerified: true,
-          twoFactorEnabled: false,
+          twoFactorEnabled: true,
           emails: [
             {
               address: 'old@example.test',

@@ -18,9 +18,9 @@ import {
 
 import { resolveEmailLocale } from '../email/email-locale'
 import { getSiteOrigin } from '../lib/site-origin'
-import { getProfileOptions } from '../options'
 import { sendAuthMessage } from './auth-mail'
 import { getPendingSignInUser } from './second-step'
+import { syncSecondStepFlag } from './sync-second-step-flag'
 import {
   forgetTrustedBrowsers,
   sendAuthEmailToEveryAddress,
@@ -271,15 +271,12 @@ export const twoFactorResetPlugin = (
         })
         await payload.db.updateOne({
           collection: 'users',
-          data: {
-            twoFactorEnabled:
-              getProfileOptions(payload).twoFactor.mode === 'mandatory',
-            twoFactorResetAt: null,
-            twoFactorResetTokenHash: null,
-          },
+          data: { twoFactorResetAt: null, twoFactorResetTokenHash: null },
           returning: false,
           where: { id: { equals: found.id } },
         })
+        // Off, unless a passkey or the app's own mode keeps it on.
+        await syncSecondStepFlag(payload, found.id)
         await forgetTrustedBrowsers(payload, found.id)
         await payload.create({
           collection: 'user-journal',

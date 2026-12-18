@@ -31,6 +31,7 @@ export {
 export type { EnrollmentEligibility } from './enrollment-eligibility'
 export { PROFILE_FIELD_REFUSALS } from './field-refusals'
 export { buildGravatarUrl } from './gravatar'
+export { needsSecondStepCode } from './needs-second-step-code'
 export { MIN_PASSWORD_LENGTH } from './password-rules'
 export {
   getEarnedProfileBadges,
@@ -66,3 +67,5 @@ export {
 } from './tiers'
 export { AUTO_TIMEZONE, formatTimezoneOffset, timezones } from './timezones'
 export { parseTypedDate } from './typed-date'
+export { getWaysIn, isMailboxRefusedTo } from './ways-in'
+export type { SignInFacts, WayIn } from './ways-in'

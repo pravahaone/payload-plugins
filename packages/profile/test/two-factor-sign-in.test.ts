@@ -18,7 +18,14 @@ const staffWithApp = {
   twoFactorEnabled: true,
 }
 const withCode = { id: 'with-code', grants: [], twoFactorEnabled: true }
-const strong = new Set([withApp.id, staffWithApp.id])
+// Joined by an emailed link: an app, and no password, passkey or provider.
+const mailboxWithApp = {
+  id: 'mailbox-with-app',
+  grants: [],
+  twoFactorEnabled: true,
+}
+const strong = new Set([withApp.id, staffWithApp.id, mailboxWithApp.id])
+const withPassword = new Set([withApp.id, staffWithApp.id, withCode.id])
 
 const deps = () => {
   const payload = {
@@ -42,8 +49,15 @@ const deps = () => {
         }
       },
     ),
+    find: vi.fn(async ({ where }: { where: { user: { equals: string } } }) => ({
+      docs: withPassword.has(where.user.equals)
+        ? [{ password: 'a-hash', providerId: 'credential' }]
+        : [],
+    })),
     findByID: vi.fn(async ({ id }: { id: string }) =>
-      [withApp, staffWithApp, withCode].find((user) => user.id === id),
+      [withApp, staffWithApp, withCode, mailboxWithApp].find(
+        (user) => user.id === id,
+      ),
     ),
   }
   return {
@@ -82,6 +96,19 @@ const refusal = (
     () => undefined,
     (thrown: { body?: { code?: string; message?: string } }) => thrown,
   )
+
+describe('a session for an account with an app and no first step but its mailbox', () => {
+  it('is opened by its emailed link and code: it has no other way in', async () => {
+    for (const [path, method] of [
+      ['/magic-link/verify', 'GET'],
+      ['/sign-in/email-otp', 'POST'],
+    ] as const) {
+      expect(await refusal(mailboxWithApp.id, path, method), path).toBe(
+        undefined,
+      )
+    }
+  })
+})
 
 describe('a session for an account with an authenticator app', () => {
   it('is refused on an emailed link, with a page that says how to sign in', async () => {

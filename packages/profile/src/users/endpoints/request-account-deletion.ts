@@ -21,6 +21,8 @@ import {
   createTooManyTriesError,
 } from '../../account/step-up'
 import { listEmailRows } from '../../account/user-emails'
+import { getStrongSecondSteps } from '../../auth/second-step'
+import { needsSecondStepCode } from '../../lib/needs-second-step-code'
 
 /**
  * The `POST /api/users/request-account-deletion` endpoint, the first step of
@@ -29,9 +31,9 @@ import { listEmailRows } from '../../account/user-emails'
  * confirmation link is emailed.
  *
  * Step-up (`stepUp`): the password where the account has one, else a recent
- * sign-in, then the second-step code where two-step is on
- * (`checkSecondStepCode`, as turning two-step off asks it). Five wrong
- * passwords or codes lock both for 15 minutes.
+ * sign-in, then the second-step code where two-step is on by an app or by
+ * the emailed code (`checkSecondStepCode`, as turning two-step off asks it).
+ * Five wrong passwords or codes lock both for 15 minutes.
  */
 export const requestAccountDeletionEndpoint: Endpoint = {
   method: 'post',
@@ -62,7 +64,8 @@ export const requestAccountDeletionEndpoint: Endpoint = {
       (user as unknown as { twoFactorEnabled?: boolean }).twoFactorEnabled,
     )
 
-    if (twoFactorEnabled) {
+    const steps = await getStrongSecondSteps(payload, user.id)
+    if (needsSecondStepCode({ ...steps, twoFactorEnabled })) {
       const codeRefused = await checkSecondStepCode(payload, user.id, {
         body,
         headers: req.headers,

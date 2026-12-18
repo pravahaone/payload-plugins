@@ -14,7 +14,7 @@ import { createAuthClient } from 'better-auth/react'
 // Lets the declarations name zod's types that Better Auth's carry (TS2883).
 import type {} from 'zod/v4/core'
 
-import { getConfiguredLanguage, writeStored } from '@pravahaone/shared'
+import { getConfiguredLanguage } from '@pravahaone/shared'
 
 import { USER_ADDITIONAL_FIELDS } from '../lib/additional-fields'
 
@@ -25,40 +25,6 @@ const sendLanguage = (headers: Headers) => {
   headers.set('Accept-Language', language)
   headers.set('Content-Language', language)
 }
-
-/**
- * The session storage key set while a sign-in waits for the account's
- * passkey, which the second-step page reads.
- */
-export const PASSKEY_STEP_KEY = 'pravaha.passkey-step'
-
-/**
- * Remembers whether a password sign-in's answer names a passkey as the
- * account's second step: the library's challenge knows only codes.
- */
-const passkeyStepClient = () =>
-  ({
-    id: 'pravaha-passkey-step',
-    fetchPlugins: [
-      {
-        id: 'pravaha-passkey-step',
-        name: 'pravaha-passkey-step',
-        hooks: {
-          onSuccess: ({ data }: { data: unknown }) => {
-            const methods = (data as { twoFactorMethods?: unknown } | null)
-              ?.twoFactorMethods
-            if (!Array.isArray(methods)) return
-            // Without storage the page shows the codes alone.
-            writeStored(
-              'session',
-              PASSKEY_STEP_KEY,
-              methods.includes('passkey') ? '1' : null,
-            )
-          },
-        },
-      },
-    ],
-  }) satisfies BetterAuthClientPlugin
 
 let newAppCode: null | string = null
 
@@ -113,7 +79,6 @@ export const authClient = createAuthClient({
     emailOTPClient(),
     passkeyClient(),
     lastLoginMethodClient(),
-    passkeyStepClient(),
     newAppSetupClient(),
   ],
 })

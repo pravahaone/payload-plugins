@@ -142,6 +142,22 @@ account with a passkey or an app is never sent a code, and an emailed link
 or emailed code opens no session for it. Google and Apple sign-ins ask for
 no second step, for any account.
 
+The second-step page asks the server what to offer:
+`GET /api/auth/two-factor/methods` answers `{ methods, backupCodes }` for
+the sign-in pending in that browser, read from Better Auth's signed
+second-step cookie. `methods` lists `"passkey"`, `"totp"` and `"otp"` in
+the order to offer them, and `backupCodes` says whether the account has had
+any, which it has only with an app. With no sign-in pending the list is
+empty, so the answer tells a stranger nothing. A client that keeps no page
+state, such as a native app, reads the same list.
+
+An app is only a second step, so an account that has one and no other
+complete way in (no password, no passkey, no linked Google or Apple
+sign-in) keeps its emailed link and code, as it does in Better Auth alone:
+refusing them would leave it with no way in. No change to what an account
+has leaves it with none: `getWaysIn`, from `@pravahaone/payload-profile/lib`,
+names every complete way from what the account has.
+
 An account with a passkey is asked for it at a password sign-in even if
 its owner never turned two-step on: once the password is accepted, the
 sign-in turns it on, so a password reset by mail does not open the account
@@ -207,6 +223,16 @@ whether a reset is pending (`twoFactorResetAt`), and can cancel a reset by
 clearing that field. Nobody can turn two-step off for someone else or
 delete their app from the admin panel or the REST API, whatever their
 permissions.
+
+A passkey counts as a second step. `twoFactorEnabled` turns on when an
+account's first passkey is added, and when a passkey signs the account in.
+Removing a passkey never turns it off. With no passkey and no
+authenticator app left, the emailed code is the second step, and the
+owner turns two-step verification off on the Security tab. While a
+passkey is the account's only second step, `/two-factor/disable` is
+refused with `TOTP_NOT_ENABLED`, and the Security tab offers to add an
+app beside the passkey. Closing the account asks for a code only where
+the second step is an app or the emailed code.
 
 ### Make two-step verification mandatory
 

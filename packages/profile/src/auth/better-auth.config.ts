@@ -535,6 +535,9 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
         '/sign-up/email': { max: 15, window: 60 },
         // A second-factor code by email or text: each one can cost a text.
         '/two-factor/send-otp': { max: 5, window: 60 },
+        // Read on each load of the second-step page. It takes no guess at a
+        // code, so it is not held to the code routes' three in ten seconds.
+        '/two-factor/methods': { max: 60, window: 60 },
         // Each one mails a link.
         '/two-factor/reset': { max: 5, window: 600 },
         // Each one can mail an address the caller names.

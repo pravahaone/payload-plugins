@@ -21,6 +21,7 @@ import { getProfileOptions } from '../options'
 import { sendAuthMessage } from './auth-mail'
 import { getAuth } from './instance'
 import { getStrongSecondSteps } from './second-step'
+import { syncSecondStepFlag } from './sync-second-step-flag'
 
 const CODE_NEEDED = 'TWO_FACTOR_CODE_NEEDED'
 
@@ -197,11 +198,13 @@ export const twoFactorChangesPlugin = (
           const session = await getSessionFromCtx(ctx)
           // No session: the route refuses it itself.
           if (!session) return
-          await assertPasswordAndCode(
-            getPayload() as Payload,
-            ctx,
-            session.user.id,
-          )
+          const payload = getPayload() as Payload
+          // Two-step is on from a passkey alone: there is no app to turn off,
+          // and the passkey keeps it on while the account holds it.
+          const steps = await getStrongSecondSteps(payload, session.user.id)
+          if (steps.passkey && !steps.app)
+            throw refusal('TOTP_NOT_ENABLED', 'BAD_REQUEST')
+          await assertPasswordAndCode(payload, ctx, session.user.id)
         }),
       },
       {
@@ -257,6 +260,8 @@ export const twoFactorChangesPlugin = (
 
           const payload = getPayload()
           if (path === '/two-factor/disable') {
+            // Better Auth has turned the flag off; a passkey keeps it on.
+            await syncSecondStepFlag(payload, userId)
             await forgetTrustedBrowsers(payload, userId)
           }
           await sendAuthEmailToEveryAddress(

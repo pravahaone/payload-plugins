@@ -1,16 +1,18 @@
 import type { BetterAuthPlugin, GenericEndpointContext } from 'better-auth'
 import {
   APIError,
+  createAuthEndpoint,
   createAuthMiddleware,
   getSessionFromCtx,
 } from 'better-auth/api'
 
-import type { BasePayload } from 'payload'
+import type { BasePayload, PayloadRequest } from 'payload'
 
 import { normalizeEmail } from '@pravahaone/shared'
 import { isSiteLocale } from '@pravahaone/shared/payload'
 
 import { resolveEmailLocale } from '../email/email-locale'
+import { isMailboxRefusedTo } from '../lib/ways-in'
 import { getProfileMessages, type ProfileMessages } from '../messages'
 import { getProfileOptions } from '../options'
 
@@ -21,20 +23,24 @@ export const TWO_FACTOR_SIGN_IN_CODE = 'SIGN_IN_NEEDS_TWO_FACTORS'
  * Returns whether an account has a passkey or a confirmed authenticator app: a
  * way in its mailbox alone cannot give. Such an account is never offered or
  * sent an emailed or texted code, and its emailed link and code are refused.
+ * Pass `req` to read inside its transaction.
  */
 export const getStrongSecondSteps = async (
   payload: BasePayload,
   userId: number | string,
+  req?: PayloadRequest,
 ): Promise<{ app: boolean; passkey: boolean }> => {
   const [passkeys, apps] = await Promise.all([
     payload.count({
       collection: 'passkeys',
       overrideAccess: true,
+      req,
       where: { user: { equals: userId } },
     }),
     payload.count({
       collection: 'twoFactors',
       overrideAccess: true,
+      req,
       where: {
         and: [
           { user: { equals: userId } },
@@ -47,16 +53,38 @@ export const getStrongSecondSteps = async (
 }
 
 /**
- * Returns whether the mailbox alone is refused to an account: it has a passkey
- * or an app, and `twoFactor.emailAndTextFallback` is off.
+ * Returns whether the mailbox alone is refused to an account
+ * (`isMailboxRefusedTo`), from what the account has now: its passkey and app,
+ * its password and its linked provider sign-ins.
  */
 export const isMailboxRefused = async (
   payload: BasePayload,
   userId: number | string,
 ): Promise<boolean> => {
-  if (getProfileOptions(payload).twoFactor.emailAndTextFallback) return false
-  const { app, passkey } = await getStrongSecondSteps(payload, userId)
-  return app || passkey
+  const fallback = getProfileOptions(payload).twoFactor.emailAndTextFallback
+  if (fallback) return false
+  const steps = await getStrongSecondSteps(payload, userId)
+  if (!steps.app && !steps.passkey) return false
+  // A passkey is a whole way in; only an app needs the accounts read.
+  if (steps.passkey) return true
+  const accounts = (
+    await payload.find({
+      collection: 'accounts',
+      depth: 0,
+      overrideAccess: true,
+      pagination: false,
+      select: { password: true, providerId: true },
+      where: { user: { equals: userId } },
+    })
+  ).docs as { password?: null | string; providerId?: string }[]
+  return isMailboxRefusedTo({
+    ...steps,
+    fallback,
+    password: accounts.some(
+      (row) => row.providerId === 'credential' && Boolean(row.password),
+    ),
+    provider: accounts.some((row) => row.providerId !== 'credential'),
+  })
 }
 
 /**
@@ -114,7 +142,8 @@ export const getPendingSignInUser = async (
  * password reset by mail must not open a passkey account. It runs after Better
  * Auth has accepted the password, so a wrong one changes nothing, and before
  * the `twoFactor` plugin's own after-hook, which then holds the sign-in to its
- * second step. Registered before `twoFactor` for that reason.
+ * second step. Registered before `twoFactor` for that reason. A sign-in by
+ * passkey turns it on too, and is held to no further step.
  */
 export const secondStepOnPlugin = (
   getPayload: () => BasePayload,
@@ -150,6 +179,26 @@ export const secondStepOnPlugin = (
           ctx.context.setNewSession({
             ...signedIn,
             user: { ...signedIn.user, twoFactorEnabled: true },
+          })
+        }),
+      },
+      {
+        // A passkey that signs the account in is its second step, also
+        // where its row was written past the passkeys collection's hooks.
+        matcher: (ctx) => ctx.path === '/passkey/verify-authentication',
+        handler: createAuthMiddleware(async (ctx) => {
+          const signedIn = ctx.context.newSession
+          if (
+            !signedIn ||
+            (signedIn.user as { twoFactorEnabled?: boolean }).twoFactorEnabled
+          ) {
+            return
+          }
+          await getPayload().db.updateOne({
+            collection: 'users',
+            data: { twoFactorEnabled: true },
+            returning: false,
+            where: { id: { equals: signedIn.user.id } },
           })
         }),
       },
@@ -211,6 +260,30 @@ export const secondStepPlugin = (
       code: CODE_NOT_SENT,
       message: 'The code could not be sent',
     },
+  },
+  endpoints: {
+    // What the second-step page draws from, for the sign-in pending in this
+    // browser: the same list the sign-in's own answer carried, so a page
+    // that lost it, and a client that keeps none, read it here. It is read
+    // by the signed second-step cookie alone, so it tells a stranger nothing.
+    getSecondSteps: createAuthEndpoint(
+      '/two-factor/methods',
+      { method: 'GET' },
+      async (ctx) => {
+        const userId = await getPendingSignInUser(ctx)
+        if (!userId) return ctx.json({ backupCodes: false, methods: [] })
+        const payload = getPayload()
+        const steps = await getStrongSecondSteps(payload, userId)
+        return ctx.json({
+          // Backup codes are made with the app, and only then.
+          backupCodes: steps.app,
+          methods: secondStepsOffered(
+            steps,
+            getProfileOptions(payload).twoFactor.emailAndTextFallback,
+          ),
+        })
+      },
+    ),
   },
   hooks: {
     before: [
