@@ -270,9 +270,13 @@ the export form lists:
 | `paymentMethod`, `fulfillment`   | How it was paid, and whether it shipped or was collected |
 | `currency`                       | The order's currency                                    |
 | `subtotal`, `discounts`          | The goods, and every discount added up                  |
-| `taxRate`, `tax`                 | The tax rate and the tax charged                        |
+| `taxRate`, `tax`                 | The tax rate and the tax on the order                   |
 | `taxIncluded`                    | `yes` where the tax is inside the prices and the total  |
-| `shipping`, `total`, `refunded`  | Shipping, what was charged, and what went back          |
+| `shipping`, `total`, `refunded`  | Shipping, the order's total, and what went back         |
+
+`total` is filled for every order, charged or not. Only the rows whose
+`paymentStatus` is `paid`, `partiallyRefunded` or `refunded` were charged;
+for the books, leave out `due`, `authorized`, `failed` and `released`.
 
 Choose JSON for Payload's own rows instead. Matching
 Stripe's payouts to orders is left to Stripe's payout reconciliation
@@ -403,17 +407,69 @@ Before this version, the shipping rates, `volumeTiers`, `pricesIncludeTax`
 and `taxRates` were fields of a `store-settings` global, which is gone.
 Before you deploy the new version, run this `SELECT` on your database and
 copy what it prints into `storePlugin()`; once the new version runs, those
-rows are not read. It prints each shipping rate's label in every locale:
+rows are not read. It prints each shipping rate's label in every locale, and leaves out
+`pricesIncludeTax` and `taxClass` where your version had no such field:
 
 ```sql
-'''+select+'''
+SELECT json_strip_nulls(json_build_object(
+  'pricesIncludeTax', (
+    SELECT (to_jsonb(s) ->> 'prices_include_tax')::boolean
+    FROM store_settings s
+    LIMIT 1
+  ),
+  'shippingRates', (
+    SELECT coalesce(json_agg(json_build_object(
+      'label', (
+        SELECT json_object_agg(l._locale, l.label)
+        FROM store_settings_shipping_rates_locales l
+        WHERE l._parent_id = r.id
+      ),
+      'countries', (
+        SELECT coalesce(json_agg(c.value ORDER BY c."order"), '[]')
+        FROM store_settings_shipping_rates_countries c
+        WHERE c.parent_id = r.id
+      ),
+      'freeAbove', r.free_above,
+      'bands', (
+        SELECT coalesce(json_agg(json_build_object(
+          'upTo', b.up_to, 'amount', b.amount) ORDER BY b._order), '[]')
+        FROM store_settings_shipping_rates_bands b
+        WHERE b._parent_id = r.id
+      )
+    ) ORDER BY r._order), '[]')
+    FROM store_settings_shipping_rates r
+  ),
+  'taxRates', (
+    SELECT coalesce(json_agg(json_build_object(
+      'country', t.country,
+      'region', t.region,
+      'taxClass', to_jsonb(t) ->> 'tax_class',
+      'percent', t.percent
+    ) ORDER BY t._order), '[]')
+    FROM store_settings_tax_rates t
+  ),
+  'volumeTiers', (
+    SELECT coalesce(json_agg(json_build_object(
+      'threshold', v.threshold, 'percent', v.percent) ORDER BY v._order), '[]')
+    FROM store_settings_volume_tiers v
+  )
+)) AS "storePlugin";
 ```
 
 Then make the migration (`pnpm payload migrate:create`). It drops the
 global's tables and types:
 
 ```sql
-'''+drop+'''
+DROP TABLE "store_settings_volume_tiers" CASCADE;
+DROP TABLE "store_settings_shipping_rates_countries" CASCADE;
+DROP TABLE "store_settings_shipping_rates_bands" CASCADE;
+DROP TABLE "store_settings_shipping_rates_locales" CASCADE;
+DROP TABLE "store_settings_shipping_rates" CASCADE;
+DROP TABLE "store_settings_tax_rates" CASCADE;
+DROP TABLE "store_settings_rels" CASCADE;
+DROP TABLE "store_settings" CASCADE;
+DROP TYPE "public"."enum_store_settings_shipping_rates_countries";
+DROP TYPE "public"."enum_store_settings_tax_rates_country";
 ```
 
 ### Offer a coupon
@@ -421,7 +477,10 @@ global's tables and types:
 A `coupons` document is a `code` worth a percentage or a fixed amount
 (`kind`, `value`). It has `active`, an optional `maxRedemptions`, and a
 `validFrom` and `validUntil` window. `redemptions` is counted when an order
-is placed, and only the server writes it. A coupon with a `customer` belongs to that account: it applies
+is placed, and only the server writes it. An open checkout holds one use of
+a coupon with a limit for an hour. An order whose coupon was used up in the
+meantime is not placed, and its payment is given back, as for an item that
+sold out. A coupon with a `customer` belongs to that account: it applies
 itself at their checkout, and nobody else can use it.
 
 ## Take an order

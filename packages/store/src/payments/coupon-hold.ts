@@ -10,7 +10,7 @@ import {
   type CartQuote,
 } from '../server/quote'
 import { COUPONS_SLUG } from '../slugs'
-import type { Coupon, Order } from '../types'
+import type { Coupon, Order, Transaction } from '../types'
 
 /**
  * Returns the refusal of a coupon code, keyed by the message the checkout
@@ -94,6 +94,45 @@ export const assertCouponApplies = async (
     getSiteTimezone(req.payload),
   )
   if (now) throw createCouponError(now)
+}
+
+/**
+ * Returns whether every limited coupon a transaction's lines redeem still
+ * has a use for its order, the uses other open checkouts hold counted as
+ * spent and this cart's aside. Each such coupon is locked for the request's
+ * transaction (`lockRow`), so two orders cannot both take its last use. Only
+ * the limit is checked again: a checkout keeps the price it showed.
+ */
+export const hasCouponUsesLeft = async (
+  req: PayloadRequest,
+  transaction: Transaction,
+): Promise<boolean> => {
+  for (const discount of transaction.lines?.discounts ?? []) {
+    const couponId = getId(discount.coupon)
+    if (!couponId) continue
+    const read = () =>
+      req.payload.findByID({
+        collection: COUPONS_SLUG,
+        depth: 0,
+        disableErrors: true,
+        id: couponId,
+        overrideAccess: true,
+        req,
+      }) as Promise<Coupon | null>
+    if (typeof (await read())?.maxRedemptions !== 'number') continue
+    await lockRow(req, { collection: COUPONS_SLUG, id: couponId })
+    const coupon = await read()
+    if (!coupon || typeof coupon.maxRedemptions !== 'number') continue
+    const cartId = getId(transaction.cart)
+    const held = await countHeldCouponUses({
+      couponId,
+      exceptCart: cartId === undefined ? undefined : String(cartId),
+      payload: req.payload,
+      req,
+    })
+    if ((coupon.redemptions ?? 0) + held >= coupon.maxRedemptions) return false
+  }
+  return true
 }
 
 /**

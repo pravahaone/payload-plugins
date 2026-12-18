@@ -38,6 +38,32 @@ const refusal = (error: unknown) => {
   throw error
 }
 
+/** The `req.context` key that holds a payment method's refusal. */
+const REFUSED = 'storePaymentRefusal'
+
+/**
+ * Returns the payment method with its `initiatePayment` keeping a refusal it
+ * throws on the request's context, for {@link wrapInitiateEndpoint} to answer:
+ * the ecommerce plugin answers anything its method throws with a generic 500.
+ */
+export const keepPaymentRefusal = <
+  T extends Pick<PaymentAdapter, 'initiatePayment'>,
+>(
+  method: T,
+): T => ({
+  ...method,
+  initiatePayment: async (args) => {
+    try {
+      return await method.initiatePayment(args)
+    } catch (error) {
+      if (error instanceof APIError || error instanceof ValidationError) {
+        args.req.context[REFUSED] = error
+      }
+      throw error
+    }
+  },
+})
+
 /** The captcha action a guest's payment answers, as the checkout names it. */
 const CHECKOUT_CAPTCHA_ACTION = 'checkout'
 
@@ -78,7 +104,9 @@ const admitGuest = async (req: PayloadRequest, body: unknown) => {
  * stack, a refused checkout included. The guard reads the same body first,
  * from a clone so the ecommerce plugin's own parse still runs, and answers a
  * refusal as the 400 it is, with the reason the customer reads, and a
- * guest's failed captcha as a 403. What passes goes on untouched.
+ * guest's failed captcha as a 403. What passes goes on; a refusal the payment
+ * method then throws (`keepPaymentRefusal`), such as an item sold out since,
+ * is answered as its own status and reason in place of the 500.
  */
 const wrapInitiateEndpoint = (config: Config, name: string): Config => {
   const endpoint = (config.endpoints ?? []).find(
@@ -98,7 +126,10 @@ const wrapInitiateEndpoint = (config: Config, name: string): Config => {
     } catch (error) {
       return refusal(error)
     }
-    return inner(req)
+    const response = await inner(req)
+    if (response.status !== 500) return response
+    const refused = req.context[REFUSED]
+    return refused ? refusal(refused) : response
   }
   return config
 }

@@ -16,6 +16,7 @@ import type { Transaction } from '../types'
 import {
   isHeldOrPaid,
   isPaymentMismatch,
+  isCouponUsedUpError,
   isSoldOutError,
   getPaymentSummary,
   recordOrder,
@@ -36,8 +37,8 @@ import { recordPayAgain } from './pay-again'
  * Runs `recordOrder` for a Stripe event. A payment that does not match its
  * transaction is answered as handled: staff have been told and nothing a
  * retry could change will make it match, so Stripe is not asked to send it
- * again. So is one for an order whose item sold out, whose payment was
- * given back.
+ * again. So is one for an order whose item sold out or whose coupon was
+ * spent, whose payment was given back.
  */
 const recordFromWebhook = async (
   args: Parameters<typeof recordOrder>[0],
@@ -45,7 +46,13 @@ const recordFromWebhook = async (
   try {
     await recordOrder(args)
   } catch (error) {
-    if (!isPaymentMismatch(error) && !isSoldOutError(error)) throw error
+    if (
+      !isPaymentMismatch(error) &&
+      !isSoldOutError(error) &&
+      !isCouponUsedUpError(error)
+    ) {
+      throw error
+    }
   }
 }
 

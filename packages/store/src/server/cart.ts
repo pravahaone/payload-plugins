@@ -13,7 +13,9 @@ export const getOpenCartId = async (
   req: PayloadRequest,
   { cartId, secret }: { cartId?: unknown; secret?: unknown },
 ): Promise<string | undefined> => {
-  if (!req.user && (typeof cartId !== 'string' || typeof secret !== 'string')) {
+  // An id is a number where the database gives number ids, Postgres's default.
+  const named = typeof cartId === 'string' || typeof cartId === 'number'
+  if (!req.user && (!named || typeof secret !== 'string')) {
     return undefined
   }
   const found = await req.payload.findOne({
@@ -29,9 +31,7 @@ export const getOpenCartId = async (
         ...(req.user
           ? [
               { customer: { equals: req.user.id } },
-              ...(typeof cartId === 'string' || typeof cartId === 'number'
-                ? [{ id: { equals: cartId } }]
-                : []),
+              ...(named ? [{ id: { equals: cartId } }] : []),
             ]
           : [
               { id: { equals: cartId } },

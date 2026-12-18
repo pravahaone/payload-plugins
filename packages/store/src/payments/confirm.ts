@@ -30,7 +30,7 @@ import { computeOrderLinkKey } from '../server/order-link'
 import { takeStock } from '../server/stock'
 import { CARTS_SLUG, ORDERS_SLUG, TRANSACTIONS_SLUG } from '../slugs'
 import type { Order, Transaction } from '../types'
-import { recordCouponRedemptions } from './coupon-hold'
+import { hasCouponUsesLeft, recordCouponRedemptions } from './coupon-hold'
 import {
   queueHoldJobs,
   getStaffRecipients,
@@ -138,6 +138,18 @@ export const isSoldOutError = (error: unknown): boolean => {
   return (
     key === 'store.refusals.soldOut' ||
     key === 'store.refusals.soldOutWhilePaying'
+  )
+}
+
+/**
+ * Returns whether an error refuses an order because its coupon was used as
+ * many times as it can be.
+ */
+export const isCouponUsedUpError = (error: unknown): boolean => {
+  const key = getRefusalKey(error)
+  return (
+    key === 'store.refusals.couponUsedUp' ||
+    key === 'store.refusals.couponUsedUpWhilePaying'
   )
 }
 
@@ -262,6 +274,8 @@ const cartOrdered = async (
  * An item that tracks stock and has too few left records no order either:
  * the transaction is marked failed, the payment given back, and every
  * caller refused (`isSoldOutError`). The order keeps what it took from stock.
+ * So does a coupon with a limit whose uses are all spent or held by other
+ * checkouts, since a checkout's hold on it lapses (`isCouponUsedUpError`).
  */
 export const recordOrder = async ({
   payment,
@@ -284,7 +298,7 @@ export const recordOrder = async ({
   let order: Order | undefined
   let mismatched = false
   let alreadyOrdered = false
-  let unplaced = false
+  let unplaced: 'couponUsedUp' | 'soldOut' | undefined
   await withTransaction(req, async () => {
     await lockTransaction(req, transaction.id)
     const current = (await req.payload.findByID({
@@ -331,20 +345,26 @@ export const recordOrder = async ({
         overrideAccess: true,
       })) as Order
     } else if (current.status === 'failed') {
-      // Refused once, for a sold-out item: it stays refused.
-      unplaced = true
+      // Refused once, for a sold-out item or a spent coupon: it stays refused.
+      unplaced = (await hasCouponUsesLeft(req, current))
+        ? 'soldOut'
+        : 'couponUsedUp'
     } else {
-      // Each item that tracks stock is taken now, under its document's lock:
-      // of two orders for the last one, the second finds none.
-      const taken = await takeStock(
-        req,
-        current.items ?? [],
-        current.fulfillmentMethod === 'pickup'
-          ? (getId(current.pickupLocation) ?? null)
-          : null,
-      )
+      // A limited coupon is counted again first, and each item that tracks
+      // stock is taken, each under its document's lock: of two orders for
+      // the last use or the last item, the second finds none.
+      const couponUsable = await hasCouponUsesLeft(req, current)
+      const taken = couponUsable
+        ? await takeStock(
+            req,
+            current.items ?? [],
+            current.fulfillmentMethod === 'pickup'
+              ? (getId(current.pickupLocation) ?? null)
+              : null,
+          )
+        : undefined
       if (!taken) {
-        unplaced = true
+        unplaced = couponUsable ? 'soldOut' : 'couponUsedUp'
         await req.payload.update({
           collection: TRANSACTIONS_SLUG,
           data: {
@@ -408,13 +428,15 @@ export const recordOrder = async ({
       }
       const cartId = getId(current.cart)
       if (cartId) {
-        await req.payload.update({
+        // Through the adapter: the ecommerce plugin's cart hook would price
+        // the bought cart again, reading each product outside this
+        // transaction, on a second connection while this one holds a row.
+        await req.payload.db.updateOne({
           collection: CARTS_SLUG,
           data: { purchasedAt: new Date().toISOString() },
-          depth: 0,
           id: cartId,
           req,
-          overrideAccess: true,
+          returning: false,
         })
       }
       await req.payload.update({
@@ -437,15 +459,6 @@ export const recordOrder = async ({
         overrideAccess: true,
       })
       await recordCouponRedemptions(req, current.lines, 1)
-      // A charge refunded or disputed before its order was recorded found
-      // nothing to mark then; it is marked now, in the same transaction.
-      if (paymentIntent.id && order.payment?.status === 'paid') {
-        await applyRefundsAndDisputes({
-          paymentId: paymentIntent.id,
-          processor: 'stripe',
-          req,
-        })
-      }
       // The customer and staff are told in the transaction that records the
       // order: the emails wait on the mail queue for its commit.
       await mailConfirmation(req, order)
@@ -467,6 +480,19 @@ export const recordOrder = async ({
 
   if (unplaced) {
     if (paymentIntent.id) await giveBackUnplaced(req, paymentIntent.id)
+    if (unplaced === 'couponUsedUp') {
+      throw paymentIntent.id
+        ? createRefusalError(
+            409,
+            'store.refusals.couponUsedUpWhilePaying',
+            'That code has been used as many times as it can be, so the order was not placed. The hold on your card is released.',
+          )
+        : createRefusalError(
+            409,
+            'store.refusals.couponUsedUp',
+            'That code has been used as many times as it can be, so the order was not placed.',
+          )
+    }
     throw paymentIntent.id
       ? createRefusalError(
           409,
@@ -495,6 +521,17 @@ export const recordOrder = async ({
       'store.refusals.paymentMismatch',
       'This payment does not match the order, so the order was not placed.',
     )
+  }
+
+  // A charge refunded or disputed before its order was recorded found
+  // nothing to mark then; it is marked now. Stripe is asked after the
+  // commit, so a slow answer holds no row of the order.
+  if (paymentIntent.id && order.payment?.status === 'paid') {
+    await applyRefundsAndDisputes({
+      paymentId: paymentIntent.id,
+      processor: 'stripe',
+      req,
+    })
   }
 
   return order
@@ -556,7 +593,7 @@ const sendPaymentMismatchNotice = async (
       amount: paymentIntent.amount,
       currency: paymentIntent.currency.toUpperCase(),
     },
-    recipients: await getStaffRecipients(req.payload),
+    recipients: await getStaffRecipients(req.payload, req),
     req,
     transactionId: transaction.id,
   })

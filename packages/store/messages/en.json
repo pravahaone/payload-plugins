@@ -272,6 +272,8 @@
       "paymentPageFailed": "Stripe did not return a payment page.",
       "soldOut": "An item in your cart is sold out. Remove it or lower the quantity, and try again.",
       "soldOutWhilePaying": "An item sold out while you were paying, so the order was not placed. The hold on your card is released.",
+      "couponUsedUp": "That code has been used as many times as it can be, so the order was not placed.",
+      "couponUsedUpWhilePaying": "That code has been used as many times as it can be, so the order was not placed. The hold on your card is released.",
       "cartOrdered": "This cart is already an order. Your orders show it."
     }
   }

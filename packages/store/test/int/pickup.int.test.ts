@@ -20,6 +20,7 @@ import {
 import config from '../../dev/payload.config'
 import { createQuoteEndpoint } from '../../src/endpoints/quote'
 import { getStoreOptions } from '../../src/options'
+import { isCouponUsedUpError } from '../../src/payments/confirm'
 import { cancelOrder } from '../../src/payments/hold'
 import { STORE_ORDERS_TARGET } from '../../src/payments/inbox-target'
 import { pickupAdapter } from '../../src/payments/pickup'
@@ -974,6 +975,61 @@ describe('a coupon with a limit, redeemed', () => {
     await expect(open(second, coupon.code)).resolves.toHaveProperty(
       'transactionID',
     )
+  })
+
+  it('refuses the order of a checkout left past the hold when its coupon was used meanwhile', async () => {
+    const coupon = (await payload.create({
+      collection: 'coupons',
+      data: {
+        active: true,
+        code: `LATE-${stamp}`,
+        kind: 'fixed',
+        maxRedemptions: 1,
+        value: 100,
+      } as never,
+      overrideAccess: true,
+    })) as { code: string; id: string }
+    const [first, second] = await Promise.all([createUser([]), createUser([])])
+    const left = await open(first, coupon.code)
+    // The first checkout is left longer than the hold, so its use is given back.
+    await payload.db.updateOne({
+      collection: 'transactions',
+      data: {
+        updatedAt: new Date(Date.now() - COUPON_HOLD_MS - 1000).toISOString(),
+      },
+      id: left.transactionID,
+      returning: false,
+    })
+    const next = await open(second, coupon.code)
+    await adapter.confirmOrder({
+      data: { transactionID: next.transactionID },
+      req: await createPayloadRequest({ user: second as never, payload }),
+    } as never)
+    // The first customer comes back and places the order.
+    const placing = () =>
+      createPayloadRequest({ user: first as never, payload }).then((req) =>
+        adapter.confirmOrder({
+          data: { transactionID: left.transactionID },
+          req,
+        } as never),
+      )
+    await expect(placing()).rejects.toSatisfy(isCouponUsedUpError)
+    // Asked again, as the page and a webhook both may, it says the same.
+    await expect(placing()).rejects.toSatisfy(isCouponUsedUpError)
+    const after = (await payload.findByID({
+      collection: 'coupons',
+      id: coupon.id,
+      overrideAccess: true,
+    })) as { redemptions?: number }
+    expect(after.redemptions).toBe(1)
+    const transaction = (await payload.findByID({
+      collection: 'transactions',
+      depth: 0,
+      id: left.transactionID,
+      overrideAccess: true,
+    })) as { order?: unknown; status?: string }
+    expect(transaction.status).toBe('failed')
+    expect(transaction.order ?? null).toBeNull()
   })
 
   it('keeps its count when a form opened before the order is saved', async () => {

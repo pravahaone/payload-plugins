@@ -272,6 +272,8 @@
       "paymentPageFailed": "Stripe no devolvió una página de pago.",
       "soldOut": "Un artículo de su carrito está agotado. Quítelo o reduzca la cantidad, e inténtelo de nuevo.",
       "soldOutWhilePaying": "Un artículo se agotó mientras usted pagaba, así que el pedido no se realizó. Se libera la retención en su tarjeta.",
+      "couponUsedUp": "Ese código ya se ha usado todas las veces permitidas, así que el pedido no se realizó.",
+      "couponUsedUpWhilePaying": "Ese código ya se ha usado todas las veces permitidas, así que el pedido no se realizó. Se libera la retención en su tarjeta.",
       "cartOrdered": "Este carrito ya es un pedido. Sus pedidos lo muestran."
     }
   }

@@ -174,19 +174,31 @@ const updateTransaction = (
       })
     : Promise.resolve(null)
 
-/** Returns an order's delivery in English: "Collect at North Branch". */
-const staffDelivery = async (payload: Payload, order: Order): Promise<string> =>
-  formatDelivery(order, await getPickupLocationName(payload, order))
+/**
+ * Returns an order's delivery in English: "Collect at North Branch", read in
+ * the request's transaction where there is one.
+ */
+const staffDelivery = async (
+  payload: Payload,
+  order: Order,
+  req?: PayloadRequest,
+): Promise<string> =>
+  formatDelivery(order, await getPickupLocationName(payload, order, req))
 
 /**
  * Returns the addresses `notify.orders` names, each once. None is chosen by
  * where the order is collected: the store's staff work every location.
+ * Given the request, the host reads in its transaction, so a read made
+ * while the transaction holds a row takes no second connection.
  */
 export const getStaffRecipients = async (
   payload: Payload,
+  req?: PayloadRequest,
 ): Promise<string[]> => [
   ...new Set(
-    (await getStoreOptions(payload).notify.orders({ payload })).filter(Boolean),
+    (await getStoreOptions(payload).notify.orders({ payload, req })).filter(
+      Boolean,
+    ),
   ),
 ]
 
@@ -245,7 +257,7 @@ export const sendStaffUpdate = async (
   try {
     await sendStaffOrderEmail({
       currency: getOrderCurrency(order, payload),
-      delivery: await staffDelivery(payload, order),
+      delivery: await staffDelivery(payload, order, req),
       note:
         notice.kind === 'placed' || notice.kind === 'placedUnpaid'
           ? order.note
@@ -254,7 +266,7 @@ export const sendStaffUpdate = async (
       orderId: order.id,
       orderNumber: formatOrderNumber(order.id),
       payload,
-      recipients: await getStaffRecipients(payload),
+      recipients: await getStaffRecipients(payload, req),
       req,
       total: getTotal(order),
     })
@@ -296,13 +308,13 @@ export const sendStaffDisputeNotice = async ({
     const { order } = found
     await sendStaffDisputeEmail({
       currency: getOrderCurrency(order, payload),
-      delivery: await staffDelivery(payload, order),
+      delivery: await staffDelivery(payload, order, req),
       dispute,
       inbox,
       orderId: order.id,
       orderNumber: formatOrderNumber(order.id),
       payload,
-      recipients: await getStaffRecipients(payload),
+      recipients: await getStaffRecipients(payload, req),
       req,
       step,
       total: getTotal(order),

@@ -28,7 +28,12 @@ export const CATALOG_PAGE_SIZE = 24
  * them, or null.
  */
 const normalizeSearch = (query: null | string | undefined): null | string => {
-  const words = query?.trim().replace(/\s+/g, ' ').slice(0, 100)
+  // A control character, such as NUL, which Postgres refuses, is a space.
+  const words = query
+    ?.replace(/\p{Cc}/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 100)
   return words || null
 }
 
@@ -227,7 +232,9 @@ export const createStoreServer = (getPayload: () => Promise<Payload>) => {
         sort: 'title',
         where,
       })
-    const first = Number.isInteger(asked) && asked > 0 ? asked : 1
+    // A safe integer only: 1e20 is an integer, but no offset the database
+    // reads.
+    const first = Number.isSafeInteger(asked) && asked > 0 ? asked : 1
     let result = await getProductPage(first)
     // Past the last page the adapter counts nothing, so the count is asked.
     if (result.docs.length === 0 && first > 1) {

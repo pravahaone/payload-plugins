@@ -99,8 +99,10 @@ export const COUPON_HOLD_MS = 60 * 60 * 1000
 /**
  * Returns the uses of a limited coupon held by checkouts still open: pending
  * transactions carrying it, with no order yet, changed within
- * `COUPON_HOLD_MS`, other than `exceptCart`'s. A checkout left longer gives
- * its use back; one paid after still counts when its order is recorded.
+ * `COUPON_HOLD_MS`, other than `exceptCart`'s. A cart holds one use however
+ * many payments it started, as a switch from card to pickup starts a second.
+ * A checkout left longer gives its use back; one paid after still counts when
+ * its order is recorded.
  */
 export const countHeldCouponUses = async ({
   couponId,
@@ -112,28 +114,38 @@ export const countHeldCouponUses = async ({
   exceptCart?: string
   payload: Payload
   req?: PayloadRequest
-}): Promise<number> =>
-  (
-    await payload.count({
-      collection: TRANSACTIONS_SLUG,
-      overrideAccess: true,
-      req,
-      where: {
-        and: [
-          { status: { equals: 'pending' } },
-          // An order's transaction counts in `redemptions` instead.
-          { order: { exists: false } },
-          { 'lines.discounts.coupon': { equals: couponId } },
-          {
-            updatedAt: {
-              greater_than: new Date(Date.now() - COUPON_HOLD_MS).toISOString(),
-            },
+}): Promise<number> => {
+  const { docs } = await payload.find({
+    collection: TRANSACTIONS_SLUG,
+    depth: 0,
+    overrideAccess: true,
+    pagination: false,
+    req,
+    select: { cart: true },
+    where: {
+      and: [
+        { status: { equals: 'pending' } },
+        // An order's transaction counts in `redemptions` instead.
+        { order: { exists: false } },
+        { 'lines.discounts.coupon': { equals: couponId } },
+        {
+          updatedAt: {
+            greater_than: new Date(Date.now() - COUPON_HOLD_MS).toISOString(),
           },
-          ...(exceptCart ? [{ cart: { not_equals: exceptCart } }] : []),
-        ],
-      },
-    })
-  ).totalDocs
+        },
+        ...(exceptCart ? [{ cart: { not_equals: exceptCart } }] : []),
+      ],
+    },
+  })
+  const carts = new Set<string>()
+  let withoutCart = 0
+  for (const { cart } of docs as { cart?: unknown }[]) {
+    const id = getId(cart as never)
+    if (id === undefined || id === null) withoutCart += 1
+    else carts.add(String(id))
+  }
+  return carts.size + withoutCart
+}
 
 /**
  * Returns why a coupon cannot be applied now, for this customer (null: a

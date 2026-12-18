@@ -62,7 +62,10 @@ import {
   storeOptionsStore,
   type StoreOptions,
 } from './options'
-import { overridePaymentEndpoints } from './payments/endpoints'
+import {
+  keepPaymentRefusal,
+  overridePaymentEndpoints,
+} from './payments/endpoints'
 import { storeOrdersTarget } from './payments/inbox-target'
 import { pickupAdapter } from './payments/pickup'
 import { storeStripeAdapter } from './payments/stripe'
@@ -168,7 +171,7 @@ export const storePlugin = definePlugin<StoreOptions>({
     const paymentMethods = [
       storeStripeAdapter(currency.code),
       ...(payAtPickup ? [pickupAdapter(currency.code)] : []),
-    ]
+    ].map(keepPaymentRefusal)
 
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
