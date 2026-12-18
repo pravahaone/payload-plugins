@@ -15,6 +15,7 @@ and the recipient's locale:
 | Page                                                                | What it does                                                                                                                          |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `/<locale>/auth/verify-email`                                       | Confirms an address: a button that posts the link's token to `/api/auth/verify-email`                                                 |
+| `/<locale>/auth/sign-in-link` | Signs in by an emailed link: says what the link does, and a button that sends the link's token on to `/api/auth/magic-link/verify`. A mail scanner that fetches the link spends nothing |
 | `/<locale>/auth/two-factor-reset`                                   | Starts, finishes or cancels a reset of a lost authenticator app: a button that posts the link's token to `/api/auth/two-factor/reset` |
 | `/<locale>/auth/add-email`                                          | Confirms an added address                                                                                                             |
 | `/<locale>/auth/revert-email`                                       | Undoes a change of primary address                                                                                                    |

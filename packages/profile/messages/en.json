@@ -625,6 +625,12 @@
       "doneDetail": "Everyone has been signed out, and every other address on the account has been removed. You can add your own again from your account page. To set a new password, use the link we sent to your previous address, or choose \"Forgot password?\" on the sign-in page. Passkeys and connected sign-ins added since the change were removed too, along with any connected sign-in that used a removed address.",
       "backToSite": "Back to the site"
     },
+    "signInLink": {
+      "signInPrompt": "You asked to sign in with {email}.",
+      "signUpPrompt": "You asked to sign up with {email}.",
+      "effect": "If you continue, you will be signed in on this device.",
+      "action": "Yes, sign me in"
+    },
     "verifyEmail": {
       "signupPrompt": "An account was just created with {email}.",
       "changePrompt": "The account {requester} asked to make {email} its sign-in address.",

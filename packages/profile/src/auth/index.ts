@@ -17,5 +17,6 @@ export type {
   PublishedTerms,
   TermsVersionSource,
 } from './build-terms-acceptance'
+export { describeSignInLink, SIGN_IN_LINK_PAGE } from './sign-in-link'
 export { describeEmailVerification } from './verification-mail'
 export { describeTwoFactorReset } from './two-factor-reset'

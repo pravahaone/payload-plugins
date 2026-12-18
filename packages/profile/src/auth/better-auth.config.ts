@@ -32,6 +32,7 @@ import {
 } from '../email/email-locale'
 import { USER_ADDITIONAL_FIELDS } from '../lib/additional-fields'
 import { MIN_PASSWORD_LENGTH } from '../lib/password-rules'
+import { getSiteOrigin } from '../lib/site-origin'
 import {
   getProfileOptions,
   resolveProfileOptions,
@@ -68,6 +69,7 @@ import {
   secondStepOnPlugin,
   secondStepPlugin,
 } from './second-step'
+import { hashSignInLinkToken, SIGN_IN_LINK_PAGE } from './sign-in-link'
 import { buildSyntheticUser, syntheticTermsPlugin } from './synthetic-user'
 import {
   forgetTrustedBrowsers,
@@ -282,47 +284,63 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   // Signs up an unknown address only when the request carries the terms
   // checkbox, through the captcha, and answers it as a known one
   // (`assertTermsAccepted`).
-  magicLink({
-    storeToken: 'hashed',
-    sendMagicLink: async ({ email, url }) => {
-      const payload = deps.getPayload()
-      await runTaskAfterResponse(payload, async () => {
-        // A link that signs up an address with no account is held by the
-        // captcha instead.
-        const account = await findAccountIDByEmail(payload, email)
-        if (
-          account !== undefined &&
-          !(await takeMailTurn(payload, { account, kind: 'magicLink' }))
-        ) {
-          return
-        }
-        await sendAuthMessage(payload, {
-          email,
-          kind: 'magicLink',
-          preferred: await getPreferredLocaleByEmail(payload, email),
-          url,
-        })
-      })
-    },
-  }),
-
-  emailOTP({
-    disableSignUp: true,
-    expiresIn: 300,
-    otpLength: 6,
-    storeOTP: 'hashed',
-    async sendVerificationOTP({ email, otp, type }) {
-      const payload = deps.getPayload()
-      await runTaskAfterResponse(payload, async () =>
-        sendAuthMessage(payload, {
-          code: otp,
-          email,
-          kind: getCodeMailKind(type),
-          preferred: await getPreferredLocaleByEmail(payload, email),
+  ...(deps.options.signIn.emailLink
+    ? [
+        magicLink({
+          // Better Auth's own hash, by a function the page shares.
+          storeToken: { type: 'custom-hasher', hash: hashSignInLinkToken },
+          // The mail links to the site's page with the link's own query, never to
+          // Better Auth's route, which signs in when anything fetches it, a mail
+          // scanner included; the page waits for a press.
+          sendMagicLink: async ({ email, url }) => {
+            const payload = deps.getPayload()
+            await runTaskAfterResponse(payload, async () => {
+              // A link that signs up an address with no account is held by the
+              // captcha instead.
+              const account = await findAccountIDByEmail(payload, email)
+              if (
+                account !== undefined &&
+                !(await takeMailTurn(payload, { account, kind: 'magicLink' }))
+              ) {
+                return
+              }
+              const locale = resolveEmailLocale(payload, {
+                preferred: await getPreferredLocaleByEmail(payload, email),
+                url,
+              })
+              await sendAuthMessage(payload, {
+                email,
+                kind: 'magicLink',
+                locale,
+                url: `${getSiteOrigin(payload)}/${locale}/${SIGN_IN_LINK_PAGE}${url.slice(url.indexOf('?'))}`,
+              })
+            })
+          },
         }),
-      )
-    },
-  }),
+      ]
+    : []),
+
+  ...(deps.options.signIn.emailCode
+    ? [
+        emailOTP({
+          disableSignUp: true,
+          expiresIn: 300,
+          otpLength: 6,
+          storeOTP: 'hashed',
+          async sendVerificationOTP({ email, otp, type }) {
+            const payload = deps.getPayload()
+            await runTaskAfterResponse(payload, async () =>
+              sendAuthMessage(payload, {
+                code: otp,
+                email,
+                kind: getCodeMailKind(type),
+                preferred: await getPreferredLocaleByEmail(payload, email),
+              }),
+            )
+          },
+        }),
+      ]
+    : []),
 
   // A cookie the sign-in screens read.
   lastLoginMethod({ maxAge: getCookieLifetimeSeconds('lastSignInMethod') }),

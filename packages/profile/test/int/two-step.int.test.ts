@@ -70,9 +70,19 @@ const linkIn = (to: string, path: string): URL => {
   return new URL(links.find((link) => link.includes(path))!)
 }
 
-/** Opens an emailed link to the auth routes. */
+/** The page a sign-in mail opens, which waits for a press. */
+const SIGN_IN_LINK = '/auth/sign-in-link'
+
+/**
+ * Opens an emailed link to the auth routes. A sign-in link is pressed, as
+ * the button on its page does: its own query, sent to Better Auth's route.
+ */
 const open = (link: URL): Promise<Response> =>
-  call(`${link.pathname.replace('/api/auth', '')}${link.search}`)
+  call(
+    link.pathname.endsWith(SIGN_IN_LINK)
+      ? `/magic-link/verify${link.search}`
+      : `${link.pathname.replace('/api/auth', '')}${link.search}`,
+  )
 
 /** The cookies to send next: `given`, with those the response set replacing theirs. */
 const getCookies = (response: Response, given = ''): string => {
@@ -219,7 +229,7 @@ describe('an account with an authenticator app', () => {
     expect(mailTo(email)).toHaveLength(before)
 
     await call('/sign-in/magic-link', { callbackURL: '/', email })
-    const opened = await open(linkIn(email, '/magic-link/verify'))
+    const opened = await open(linkIn(email, SIGN_IN_LINK))
     expect(opened.status).toBe(302)
     expect(opened.headers.get('location')).toContain(
       'error=SIGN_IN_NEEDS_TWO_FACTORS',
@@ -232,7 +242,7 @@ describe('an account with an authenticator app', () => {
     await addApp(cookie)
 
     await call('/sign-in/magic-link', { callbackURL: '/es/account', email })
-    const opened = await open(linkIn(email, '/magic-link/verify'))
+    const opened = await open(linkIn(email, SIGN_IN_LINK))
     expect(opened.headers.get('location')).toContain(
       '/es/auth/error?error=SIGN_IN_NEEDS_TWO_FACTORS',
     )
@@ -268,7 +278,7 @@ describe('an account with an authenticator app', () => {
     ).toBe(200)
 
     await call('/sign-in/magic-link', { callbackURL: '/', email })
-    const opened = await open(linkIn(email, '/magic-link/verify'))
+    const opened = await open(linkIn(email, SIGN_IN_LINK))
     expect(opened.status).toBe(302)
     expect(opened.headers.getSetCookie().join()).toContain('session_token=')
   })
@@ -352,7 +362,7 @@ describe('an account with an authenticator app', () => {
       ).toBe(200)
 
       await call('/sign-in/magic-link', { callbackURL: '/', email })
-      const opened = await open(linkIn(email, '/magic-link/verify'))
+      const opened = await open(linkIn(email, SIGN_IN_LINK))
       expect(opened.headers.getSetCookie().join()).toContain('session_token=')
     })
   })
@@ -374,7 +384,7 @@ describe('an account whose one first step is its mailbox, with an app', () => {
       callbackURL: '/en/account',
       email,
     })
-    const joined = await open(linkIn(email, '/magic-link/verify'))
+    const joined = await open(linkIn(email, SIGN_IN_LINK))
     const signedIn = getCookies(joined)
     const enabled = await call('/two-factor/enable', {}, signedIn)
     const { totpURI } = (await enabled.json()) as { totpURI: string }
@@ -402,7 +412,7 @@ describe('an account whose one first step is its mailbox, with an app', () => {
     const before = mailTo(email).length
     await call('/sign-in/magic-link', { callbackURL: '/en/account', email })
     expect(mailTo(email)).toHaveLength(before + 1)
-    return open(linkIn(email, '/magic-link/verify'))
+    return open(linkIn(email, SIGN_IN_LINK))
   }
 
   const sessions = async (id: number | string) =>
@@ -680,7 +690,7 @@ describe('signing up', () => {
       callbackURL: '/',
       email,
     })
-    const opened = await open(linkIn(email, '/magic-link/verify'))
+    const opened = await open(linkIn(email, SIGN_IN_LINK))
     expect(opened.status).toBe(302)
     const cookie = getCookies(opened)
     const made = (
@@ -1411,7 +1421,7 @@ describe('closing an account with two-step on', () => {
       callbackURL: '/',
       email,
     })
-    const cookie = getCookies(await open(linkIn(email, '/magic-link/verify')))
+    const cookie = getCookies(await open(linkIn(email, SIGN_IN_LINK)))
     const enabled = await call('/two-factor/enable', { method: 'otp' }, cookie)
     expect(enabled.status).toBe(200)
     const session = getCookies(enabled, cookie)
