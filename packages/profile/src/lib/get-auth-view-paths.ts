@@ -4,14 +4,21 @@ import { magicLinkPlugin } from '@better-auth-ui/core/plugins/magic-link'
 import { twoFactorPlugin } from '@better-auth-ui/core/plugins/two-factor'
 
 /**
+ * The path segment of the sign-up by emailed link, a screen of its own under
+ * `/<locale>/login/`.
+ */
+export const LINK_SIGN_UP_PATH = 'link-sign-up'
+
+/**
  * Returns every path segment the sign-in screens answer under
- * `/<locale>/login/`: the library's own views and those of the Better Auth
+ * `/<locale>/login/`: the library's own views, those of the Better Auth
  * plugins this plugin registers that add one (magic link, email code, the
- * two-factor challenge). The page reads it for its static params and refuses
- * any other segment.
+ * two-factor challenge), and the sign-up by emailed link. The page reads it
+ * for its static params and refuses any other segment.
  */
 export const getAuthViewPaths = (): string[] => [
   ...new Set([
+    LINK_SIGN_UP_PATH,
     ...Object.values(viewPaths.auth),
     ...Object.values(magicLinkPlugin().viewPaths?.auth ?? {}),
     ...Object.values(emailOtpPlugin({ signIn: true }).viewPaths?.auth ?? {}),

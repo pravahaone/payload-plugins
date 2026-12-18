@@ -676,7 +676,7 @@ describe('signing up', () => {
     expect(mailTo(email)).toHaveLength(0)
 
     await call('/sign-in/magic-link', {
-      acceptedTerms: true,
+      metadata: { acceptedTerms: true },
       callbackURL: '/',
       email,
     })
@@ -1407,7 +1407,7 @@ describe('closing an account with two-step on', () => {
   it('locks after five wrong codes for an account with no password, as for one with a password', async () => {
     const email = `no-password-${Date.now().toString(36)}@example.test`
     await call('/sign-in/magic-link', {
-      acceptedTerms: true,
+      metadata: { acceptedTerms: true },
       callbackURL: '/',
       email,
     })

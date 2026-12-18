@@ -102,7 +102,7 @@ describe('the welcome mail', () => {
   it('welcomes a member who joined by an emailed link, naming the address and the first open step', async () => {
     const email = createAddress()
     await post('/sign-in/magic-link', {
-      acceptedTerms: true,
+      metadata: { acceptedTerms: true },
       callbackURL: '/en/account',
       email,
     })
@@ -232,7 +232,7 @@ describe('the welcome mail', () => {
   it('names the next step once the first is done, as the server answers it', async () => {
     const email = createAddress()
     await post('/sign-in/magic-link', {
-      acceptedTerms: true,
+      metadata: { acceptedTerms: true },
       callbackURL: '/en/account',
       email,
     })

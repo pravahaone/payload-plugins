@@ -16,6 +16,7 @@ export {
 } from './account-nudges'
 export {
   getAuthViewPaths,
+  LINK_SIGN_UP_PATH,
   buildSignInPath,
   buildSignUpPath,
 } from './get-auth-view-paths'

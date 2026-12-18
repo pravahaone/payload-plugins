@@ -38,11 +38,20 @@ describe('the sign-up captcha', () => {
     expect(
       await getStatus(
         post('/sign-in/magic-link', {
-          acceptedTerms: true,
           email: 'new@example.test',
+          metadata: { acceptedTerms: true },
         }),
       ),
     ).toBe(400)
+  })
+
+  it('reads the tick of a link from its metadata alone', async () => {
+    expect(
+      await post('/sign-in/magic-link', {
+        acceptedTerms: true,
+        email: 'new@example.test',
+      }),
+    ).toBe(undefined)
   })
 
   it('lets a link that only signs in by', async () => {

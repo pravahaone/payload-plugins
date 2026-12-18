@@ -32,7 +32,8 @@
         "email": "Email",
         "submit": "Email me a sign-up link",
         "sent": "A link is on its way to that address. Open it to continue.",
-        "failed": "The link could not be sent. Try again."
+        "failed": "The link could not be sent. Try again.",
+        "termsNeeded": "Accept the terms of use to sign up."
       },
       "lostSecondStep": {
         "ask": "I cannot use any of these",

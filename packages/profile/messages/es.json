@@ -32,7 +32,8 @@
         "email": "Correo electrónico",
         "submit": "Envíame un enlace de registro",
         "sent": "Va un enlace en camino a esa dirección. Ábrelo para continuar.",
-        "failed": "No se pudo enviar el enlace. Inténtalo de nuevo."
+        "failed": "No se pudo enviar el enlace. Inténtalo de nuevo.",
+        "termsNeeded": "Acepta las condiciones de uso para registrarte."
       },
       "lostSecondStep": {
         "ask": "No puedo usar ninguno de estos",

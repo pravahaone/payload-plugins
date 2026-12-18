@@ -12,6 +12,7 @@ import {
 import {
   getPageLanguage,
   hasBotCheckToken,
+  hasLinkTermsTick,
   isSignInMailRequest,
   sendNoAccountNotice,
 } from './no-account-notice'
@@ -19,11 +20,12 @@ import {
 const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
 
 /**
- * Returns Better Auth middleware that requires the terms checkbox
- * (`acceptedTerms: true`) on a sign-up: an email sign-up over HTTP is refused
- * without it, before any lookup. A link to an unknown address is a sign-up
- * too, answered `{ status: true }` with no link sent unless it carries the
- * checkbox, so no answer says whether an address has an account. An address
+ * Returns Better Auth middleware that requires the terms checkbox on a
+ * sign-up: an email sign-up over HTTP is refused without `acceptedTerms:
+ * true`, before any lookup. A link to an unknown address is a sign-up too,
+ * answered `{ status: true }` with no link sent unless it carries the
+ * checkbox in its `metadata` (`hasLinkTermsTick`), so no answer says whether
+ * an address has an account. An address
  * with no account is mailed that instead, where the request passed the
  * site's bot check (`sendNoAccountNotice`).
  */
@@ -75,7 +77,7 @@ export const assertTermsAccepted = (getPayload: () => BasePayload) =>
 
     const existing = await ctx.context.internalAdapter.findUserByEmail(email)
 
-    if (existing?.user || accepted) return
+    if (existing?.user || hasLinkTermsTick(ctx.body)) return
 
     return ctx.json({ status: true })
   })

@@ -15,7 +15,7 @@ Better Auth's, under `/api/auth`.
 | Google                     | Signs up and signs in, with `social.google` (`clientId`, `clientSecret`)          |
 | Apple                      | Signs in and links to an existing account, never creates one, with `social.apple` |
 | Passkey | Signs in once the member has added one, with its PIN or fingerprint; a security key without either is refused |
-| Emailed link | Signs in, and signs up with no password when the request sends `acceptedTerms: true`, the same terms tick as a sign-up by password, through the captcha. Every address gets the same answer |
+| Emailed link | Signs in, and signs up with no password when the request sends `metadata: { acceptedTerms: true }`, the same terms tick as a sign-up by password, through the captcha. Every address gets the same answer |
 | Emailed code | Sign-in only. An unknown address gets the same answer as a known one: after three wrong codes, or once the code has expired, the answer is still `INVALID_OTP`, and a new code is needed |
 
 Phone numbers never sign in: Better Auth's phone routes are closed. Only

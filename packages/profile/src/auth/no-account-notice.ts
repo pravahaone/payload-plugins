@@ -16,6 +16,11 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 const BOT_CHECK_HEADER = 'x-captcha-response'
 
+/** Returns whether a link request carries the tick, in the route's `metadata`. */
+export const hasLinkTermsTick = (body: unknown): boolean =>
+  (body as { metadata?: { acceptedTerms?: unknown } } | null | undefined)
+    ?.metadata?.acceptedTerms === true
+
 /**
  * Returns whether a request signs in and so needs no bot check token: a
  * link request without the terms tick, or one for a sign-in code. Where it
@@ -24,9 +29,9 @@ const BOT_CHECK_HEADER = 'x-captcha-response'
  */
 export const isSignInMailRequest = (
   path: string | undefined,
-  body: { acceptedTerms?: unknown; type?: unknown } | null | undefined,
+  body: { type?: unknown } | null | undefined,
 ): boolean =>
-  (path === '/sign-in/magic-link' && body?.acceptedTerms !== true) ||
+  (path === '/sign-in/magic-link' && !hasLinkTermsTick(body)) ||
   (path === '/email-otp/send-verification-otp' && body?.type === 'sign-in')
 
 /**
