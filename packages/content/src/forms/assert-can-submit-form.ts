@@ -1,11 +1,13 @@
-import type {
-  CollectionBeforeOperationHook,
-  CollectionBeforeValidateHook,
-  PayloadRequest,
-  Where,
+import {
+  isValidID,
+  type CollectionBeforeOperationHook,
+  type CollectionBeforeValidateHook,
+  type PayloadRequest,
+  type Where,
 } from 'payload'
-import { fieldAffectsData } from 'payload/shared'
+import { email as checkEmail, fieldAffectsData } from 'payload/shared'
 
+import { getAddressRules } from '@pravahaone/payload-fields/address'
 import { getId } from '@pravahaone/shared'
 import { lockRow, createRefusalError } from '@pravahaone/shared/payload'
 
@@ -36,6 +38,37 @@ type FormField = {
 const getAnswerText = (value: unknown): string =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? '')
 
+/** A form's email as the form builder stores it: its address slots. */
+type FormEmail = Partial<
+  Record<'bcc' | 'cc' | 'emailFrom' | 'emailTo' | 'replyTo', null | string>
+>
+
+/**
+ * Returns the names of the fields a form's emails are addressed with: the
+ * form builder puts the answer for `{{name}}` in the address.
+ */
+const getAddressedFields = (emails: FormEmail[]): Set<string> =>
+  new Set(
+    emails.flatMap(({ bcc, cc, emailFrom, emailTo, replyTo }) =>
+      [bcc, cc, emailFrom, emailTo, replyTo].flatMap((slot) =>
+        [...(slot ?? '').matchAll(/\{\{(.+?)\}\}/g)].map(
+          (found) => found[1] ?? '',
+        ),
+      ),
+    ),
+  )
+
+/**
+ * Returns whether an answer is one address, as Payload's own email field
+ * checks it, or empty.
+ */
+const isOneAddress = (req: PayloadRequest, value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  (typeof value === 'string' &&
+    checkEmail(value, { req, required: false } as never) === true)
+
 /** Returns whether an answer fills its field: a ticked box, or any words. */
 const fills = (field: FormField, value: unknown): boolean =>
   field.blockType === 'checkbox'
@@ -60,20 +93,45 @@ const isAnswerList = (value: unknown): boolean =>
     ))
 
 /**
+ * Returns whether a form id posted over the web can name a form: on a
+ * database of number ids a whole number, given as text too, as Payload reads
+ * it.
+ */
+const fitsIdType = (id: unknown, idType: 'number' | 'text'): boolean =>
+  idType === 'number' ? Number.isSafeInteger(Number(id)) : isValidID(id, idType)
+
+/**
  * Refuses a submission over the web whose answers are not a list of
  * `{ field, value }`, with the sentence any failure gets. It runs before
  * Payload's own pass over the fields, which drops a row that is not an
  * object and lets anything that is not a list reach `assertCanSubmitForm`.
+ * A body that is not an object, a form id of the wrong type for the forms
+ * collection, and an answer with a NUL character, which the database
+ * refuses, are refused too.
  */
 export const assertAnswerList: CollectionBeforeOperationHook = (asked) => {
   // Payload's type marks one operation of its union deprecated.
   const { args, operation, req } = asked as unknown as {
-    args: { data?: { submissionData?: unknown } }
+    args: { data?: { form?: unknown; submissionData?: unknown } | null }
     operation: string
     req: PayloadRequest
   }
   if (operation !== 'create' || req.payloadAPI === 'local') return
-  if (!isAnswerList(args.data?.submissionData)) {
+  const { data } = args
+  const forms = getSlug(getContentSlugMap(req.payload), 'forms')
+  const idType =
+    req.payload.collections[forms]?.customIDType ?? req.payload.db.defaultIDType
+  const form = getId(data?.form as never)
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    (form !== undefined && !fitsIdType(form, idType)) ||
+    !isAnswerList(data.submissionData) ||
+    (Array.isArray(data.submissionData) &&
+      data.submissionData.some((answer: { value?: unknown }) =>
+        getAnswerText(answer.value ?? '').includes('\u0000'),
+      ))
+  ) {
     throw createRefusalError(
       400,
       'content.form.refusals.notSent',
@@ -157,8 +215,11 @@ const recentSends = async (
  *   `captcha.verify` nothing is checked.
  * - The answers against the form, which Payload's form builder does not
  *   check: an answer to no field of the form is dropped, a required field
- *   (a consent box included) must be filled, and an answer longer than
- *   `LONGEST_ANSWER` characters is refused. Answers that are not a list
+ *   (a consent box included) must be filled, but not a State field where
+ *   the chosen country's addresses name no state, an answer longer than
+ *   `LONGEST_ANSWER` characters is refused, and so is an answer that is
+ *   not one address where the field is an email field or the form's
+ *   emails are addressed with it (`{{name}}`), since the mail may go there. Answers that are not a list
  *   are refused earlier, by `assertAnswerList`.
  * - A limit on how often one form is sent in a short while, counted from
  *   the submissions themselves, since no IP address is stored. A signed-in
@@ -207,14 +268,18 @@ export const assertCanSubmitForm: CollectionBeforeValidateHook<
   const form = getId(data?.form)
   if (form !== undefined && data) {
     const forms = getSlug(getContentSlugMap(req.payload), 'forms')
-    const { doNotRecordSender, fields } = (await req.payload.findByID({
+    const { doNotRecordSender, emails, fields } = (await req.payload.findByID({
       collection: forms,
       depth: 0,
       id: form,
       overrideAccess: true,
       req,
-      select: { doNotRecordSender: true, fields: true },
-    })) as { doNotRecordSender?: boolean | null; fields?: FormField[] | null }
+      select: { doNotRecordSender: true, emails: true, fields: true },
+    })) as {
+      doNotRecordSender?: boolean | null
+      emails?: FormEmail[] | null
+      fields?: FormField[] | null
+    }
     const byName = new Map(
       (fields ?? []).flatMap((field) =>
         field.name ? [[field.name, field] as const] : [],
@@ -225,9 +290,18 @@ export const assertCanSubmitForm: CollectionBeforeValidateHook<
         byName.has(answer.field) &&
         all.findIndex((other) => other.field === answer.field) === index,
     )
+    // A country whose addresses have no state has no State answer to give.
+    const country = answers.find(
+      (answer) => byName.get(answer.field)?.blockType === 'country',
+    )?.value
+    const asksState =
+      typeof country !== 'string' ||
+      !country ||
+      getAddressRules(country).parts.includes('region')
     const unfilled = [...byName.values()].some(
       (field) =>
         field.required &&
+        (field.blockType !== 'state' || asksState) &&
         !fills(
           field,
           answers.find((answer) => answer.field === field.name)?.value,
@@ -236,14 +310,30 @@ export const assertCanSubmitForm: CollectionBeforeValidateHook<
     const tooLong = answers.some(
       (answer) => getAnswerText(answer.value ?? '').length > LONGEST_ANSWER,
     )
-    if (unfilled || tooLong) {
+    // An answer the form's mail may be sent to is one address.
+    const addressed = getAddressedFields(emails ?? [])
+    const notAnAddress = answers.some(
+      (answer) =>
+        (byName.get(answer.field)?.blockType === 'email' ||
+          addressed.has(answer.field)) &&
+        !isOneAddress(req, answer.value),
+    )
+    if (unfilled || tooLong || notAnAddress) {
       throw createRefusalError(
         400,
         'content.form.refusals.notSent',
         'The form could not be sent.',
       )
     }
-    data.submissionData = answers
+    // Stored as the text that was checked: a list would reach the database
+    // as its own array text.
+    data.submissionData = answers.map((answer) =>
+      answer.value === null ||
+      answer.value === undefined ||
+      typeof answer.value === 'string'
+        ? answer
+        : { ...answer, value: getAnswerText(answer.value) },
+    )
 
     // Locked only inside a transaction; without one (SQLite unless enabled,
     // MongoDB without a replica set) a burst may pass the limit slightly.

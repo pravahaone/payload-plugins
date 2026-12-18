@@ -12,6 +12,7 @@ import config from '../../dev/payload.config'
 
 let payload: Payload
 let form: number | string
+let addressed: number | string
 const stamp = Date.now().toString(36)
 
 beforeAll(async () => {
@@ -36,13 +37,29 @@ beforeAll(async () => {
         },
       },
       confirmationType: 'message',
-      fields: [{ blockType: 'textarea', label: 'Message', name: 'message' }],
+      fields: [
+        { blockType: 'textarea', label: 'Message', name: 'message' },
+        { blockType: 'email', label: 'Your email', name: 'email' },
+      ],
       submitButtonLabel: 'Send',
       title: `Shape ${stamp}`,
     } as never,
     overrideAccess: true,
   })
   form = created.id
+  const second = await payload.create({
+    collection: 'forms',
+    data: {
+      confirmationMessage: created.confirmationMessage,
+      confirmationType: 'message',
+      emails: [{ emailTo: '{{contact}}', subject: `Thank you ${stamp}` }],
+      fields: [{ blockType: 'text', label: 'Contact', name: 'contact' }],
+      submitButtonLabel: 'Send',
+      title: `Addressed ${stamp}`,
+    } as never,
+    overrideAccess: true,
+  })
+  addressed = second.id
 })
 
 afterAll(async () => {
@@ -96,6 +113,37 @@ describe('a submission whose answers are not a list of answers', () => {
 
   it('refuses them with no form named, too', async () => {
     expect(await post({ submissionData: 'x' })).toEqual(NOT_SENT)
+  })
+})
+
+describe("an email field's answer", () => {
+  const send = (address: string) =>
+    post({
+      form,
+      submissionData: [
+        { field: 'message', value: 'Hello' },
+        { field: 'email', value: address },
+      ],
+    })
+
+  it('takes one address, or none where the field is not required', async () => {
+    expect((await send('someone@example.com')).status).toBe(201)
+    expect((await send('')).status).toBe(201)
+  })
+
+  it("holds a field of any kind that the form's email is addressed to", async () => {
+    const answer = (value: string) =>
+      post({ form: addressed, submissionData: [{ field: 'contact', value }] })
+    expect((await answer('someone@example.com')).status).toBe(201)
+    expect(await answer('v1@example.com, v2@example.com')).toEqual(NOT_SENT)
+  })
+
+  it.each([
+    ['a list', 'v1@example.com, v2@example.com,v3@example.org'],
+    ['a second header', 'v1@example.com\r\nBcc: v2@example.com'],
+    ['words', 'not an address'],
+  ])('refuses %s with a 400', async (_, address) => {
+    expect(await send(address)).toEqual(NOT_SENT)
   })
 })
 

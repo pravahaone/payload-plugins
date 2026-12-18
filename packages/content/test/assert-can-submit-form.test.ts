@@ -182,13 +182,26 @@ describe('assertCanSubmitForm', () => {
 describe('assertAnswerList', () => {
   const check = (
     submissionData: unknown,
-    { api = 'REST', operation = 'create' } = {},
+    {
+      api = 'REST',
+      form = 7 as unknown,
+      operation = 'create',
+    }: { api?: string; form?: unknown; operation?: string } = {},
   ) =>
     Promise.resolve().then(() =>
       assertAnswerList({
-        args: { data: { form: 7, submissionData } },
+        args: { data: { form, submissionData } },
         operation,
-        req: { payloadAPI: api },
+        req: {
+          payload: {
+            collections: {},
+            config: {
+              custom: { 'pravaha.content': resolveContentOptions({}) },
+            },
+            db: { defaultIDType: 'number' },
+          },
+          payloadAPI: api,
+        },
       } as never),
     )
 
@@ -199,6 +212,14 @@ describe('assertAnswerList', () => {
         status: 400,
       })
     }
+  })
+
+  it('takes a form id given as text on a database of number ids', async () => {
+    await expect(check([], { form: '7' })).resolves.toBeUndefined()
+    expect(await refusal(check([], { form: 'seven' }))).toEqual({
+      key: 'content.form.refusals.notSent',
+      status: 400,
+    })
   })
 
   it('takes a list of answers, or none', async () => {

@@ -182,6 +182,7 @@
     "@pravahaone/shared": "workspace:^",
     "@tanstack/react-pacer": "catalog:",
     "feed": "^6.0.0",
+    "lib-address": "catalog:",
     "react-email": "catalog:"
   },
   "devDependencies": {

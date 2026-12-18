@@ -405,6 +405,7 @@ snapshots:
 					"specifier": "^6.0.0",
 					"version": "6.0.0",
 				},
+				"lib-address": "catalog:",
 				"react-email": "catalog:",
 			},
 			"devDependencies": {
