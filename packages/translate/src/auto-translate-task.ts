@@ -192,7 +192,7 @@ export const autoTranslateContentTask = ({
       existing: Record<string, unknown>,
     ) =>
       existing._status === 'draft' &&
-      (Boolean(existing.localeSyncedAt) ||
+      (Boolean(existing.localeUpdatedAt) ||
         (await getStoredDocument(locale, false, false))._status === 'published')
 
     // What one locale needs, from what it holds now: the full value of

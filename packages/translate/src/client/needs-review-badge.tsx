@@ -15,7 +15,7 @@ import type {
 
 /**
  * Sidebar notice that a translation may be stale: shown when the selected
- * locale's `localeSyncedAt` predates the default locale's `sourceUpdatedAt`.
+ * locale's `localeUpdatedAt` predates the default locale's `sourceUpdatedAt`.
  * A comparison of two sibling form fields; writes nothing.
  */
 export function NeedsReviewBadge() {
@@ -36,9 +36,9 @@ export function NeedsReviewBadge() {
       ? label
       : (defaultLocale ?? 'default-locale')
   })()
-  const [sourceUpdatedAt, localeSyncedAt] = useFormFields(([fields]) => [
+  const [sourceUpdatedAt, localeUpdatedAt] = useFormFields(([fields]) => [
     fields?.sourceUpdatedAt?.value as string | undefined,
-    fields?.localeSyncedAt?.value as string | undefined,
+    fields?.localeUpdatedAt?.value as string | undefined,
   ])
 
   // Nothing to review in the source locale, and nothing to compare before
@@ -48,7 +48,7 @@ export function NeedsReviewBadge() {
   }
 
   const isStale =
-    !localeSyncedAt || new Date(sourceUpdatedAt) > new Date(localeSyncedAt)
+    !localeUpdatedAt || new Date(sourceUpdatedAt) > new Date(localeUpdatedAt)
 
   if (!isStale) {
     return null

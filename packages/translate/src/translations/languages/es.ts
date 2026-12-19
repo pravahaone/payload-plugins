@@ -5,7 +5,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
   translate: {
     sourceUpdatedAtDescription:
       'Cuándo se guardó este documento por última vez en el idioma predeterminado. Se establece automáticamente; no es editable.',
-    localeSyncedAtDescription:
+    localeUpdatedAtDescription:
       'Cuándo se guardó ESTE idioma por última vez, por una edición humana o por la tarea de traducción automática. Se compara con sourceUpdatedAt para señalar una traducción que puede estar desactualizada. Se establece automáticamente; no es editable.',
     refresh: 'Volver a traducir desde {{source}}',
     refreshConfirm: 'Volver a traducir',

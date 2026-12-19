@@ -10,7 +10,7 @@ export const enTranslations = {
   translate: {
     sourceUpdatedAtDescription:
       'When this document was last saved in the default locale. Set automatically - not editable.',
-    localeSyncedAtDescription:
+    localeUpdatedAtDescription:
       'When THIS locale was last saved - by a human edit or the auto-translate job. Compared against sourceUpdatedAt to flag a possibly-stale translation. Set automatically - not editable.',
     refresh: 'Re-translate from {{source}}',
     refreshConfirm: 'Re-translate',

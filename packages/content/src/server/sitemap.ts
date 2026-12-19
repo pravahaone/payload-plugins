@@ -11,13 +11,13 @@ import { getSearchableEntries } from '../search/searchable-entries'
 
 /**
  * Returns whether a collection keeps the translate plugin's
- * `localeSyncedAt`, which says whether a locale was ever written.
+ * `localeUpdatedAt`, which says whether a locale was ever written.
  */
 const tracksTranslation = (payload: Payload, collection: string): boolean =>
   Boolean(
     payload.collections[
       collection as CollectionSlug
-    ]?.config.flattenedFields.some((field) => field.name === 'localeSyncedAt'),
+    ]?.config.flattenedFields.some((field) => field.name === 'localeUpdatedAt'),
   )
 
 type Row = {
@@ -32,7 +32,7 @@ type Row = {
  * naming all its locales, itself included, and `x-default` for the default
  * locale, since Google ignores a cluster whose members do not all list the
  * same set. A locale a document was never translated into (no
- * `localeSyncedAt` there) is left out, since its page is a duplicate of
+ * `localeUpdatedAt` there) is left out, since its page is a duplicate of
  * the default locale's. Read as a visitor, one query per collection per
  * locale.
  */
@@ -64,7 +64,7 @@ export const createSitemap =
             : {
                 select: {
                   [addressField]: true,
-                  ...(tracked ? { localeSyncedAt: true } : {}),
+                  ...(tracked ? { localeUpdatedAt: true } : {}),
                   updatedAt: true,
                 } as never,
               }),
@@ -76,7 +76,7 @@ export const createSitemap =
           // such as an entry's under its publication, else the field's.
           const address = entry.toRow?.(doc).slug ?? doc[addressField]
           if (typeof address !== 'string' || !address) continue
-          if (tracked && locale !== defaultLocale && !doc.localeSyncedAt)
+          if (tracked && locale !== defaultLocale && !doc.localeUpdatedAt)
             continue
           const href = entry.href(locales, address, locale)
           if (!href) continue

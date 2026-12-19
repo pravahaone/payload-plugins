@@ -92,14 +92,14 @@ Each collection and global you name gets four fields in the sidebar:
 | Field                | What it is                                                                                             |
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
 | `sourceUpdatedAt`    | When a translated text was last changed in the default locale. Not localized                           |
-| `localeSyncedAt`     | When this locale was last written, by a person or by the job. Localized                                |
+| `localeUpdatedAt`    | When this locale was last written, by a person or by the job. Localized                                |
 | `needsReviewNotice`  | A UI field: a badge that compares the two for the locale on screen                                     |
 | `refreshTranslation` | A UI field: the "Re-translate from …" button, shown only with a provider and when the entry translates |
 
 A `beforeChange` hook writes the two dates. A save in the default locale
 that changes a text the job translates updates `sourceUpdatedAt`; a publish
 that changes no text, or a change to a date, does not. A save in any other
-locale updates that locale's `localeSyncedAt`, except the job's own fill of
+locale updates that locale's `localeUpdatedAt`, except the job's own fill of
 empty fields in a locale already written: the rest of that locale is as old
 as it was, so it stays flagged. Whether a locale is out of date is worked
 out from the two, never stored.

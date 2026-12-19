@@ -4,7 +4,7 @@ import { createTranslatedLabel } from './translations/labels'
 
 /**
  * Returns the fields the plugin adds to a document: `sourceUpdatedAt`, when
- * a translated text last changed in the default locale; `localeSyncedAt`,
+ * a translated text last changed in the default locale; `localeUpdatedAt`,
  * when each other locale was last written, by a person or by the job; and
  * the badge that compares the two and the "Re-translate" button. Where the
  * plugin is disabled, the two `ui` fields stay and the admin panel hides them.
@@ -31,14 +31,16 @@ export const translationStatusFields = ({
     },
   },
   {
-    name: 'localeSyncedAt',
+    name: 'localeUpdatedAt',
     type: 'date',
     localized: true,
     admin: {
       date: { pickerAppearance: 'dayAndTime' },
       position: 'sidebar',
       readOnly: true,
-      description: createTranslatedLabel('translate:localeSyncedAtDescription'),
+      description: createTranslatedLabel(
+        'translate:localeUpdatedAtDescription',
+      ),
     },
   },
   {

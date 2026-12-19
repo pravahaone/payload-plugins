@@ -20,7 +20,7 @@ import type { FieldSchema } from './schema'
 /** A translatable document, as far as the sync stamps read it. */
 type Translatable = TypeWithID & {
   _status?: unknown
-  localeSyncedAt?: string
+  localeUpdatedAt?: string
   sourceUpdatedAt?: string
 }
 
@@ -77,7 +77,7 @@ const getTexts = async (
 
 /**
  * Stamps `sourceUpdatedAt` on a default-locale save that changes a text the
- * job translates, and `localeSyncedAt` on a save in any other locale. A save
+ * job translates, and `localeUpdatedAt` on a save in any other locale. A save
  * that changes no such text (a publish as it stands, a new date) leaves the
  * source's stamp, so no locale is flagged for nothing. A person's save in a
  * locale, or a refresh, clears its stale flag; the job's fill of empty
@@ -88,8 +88,8 @@ export const setTranslationTimestamps: CollectionBeforeChangeHook<Translatable> 
   GlobalBeforeChangeHook = async (args) => {
   const { context, data, originalDoc, req } = args
   if (req.locale && req.locale !== getDefaultLocale(req.payload)) {
-    if (context[FILLING_CONTEXT] && originalDoc?.localeSyncedAt) return data
-    return { ...data, localeSyncedAt: new Date().toISOString() }
+    if (context[FILLING_CONTEXT] && originalDoc?.localeUpdatedAt) return data
+    return { ...data, localeUpdatedAt: new Date().toISOString() }
   }
 
   if (originalDoc) {

@@ -86,7 +86,7 @@ describe('translatePlugin() on an app with drafts', () => {
     const i18n = await getLocalI18n({ config: payload.config, language: 'en' })
     const t = i18n.t as (key: string) => string
     expect(t('translate:sourceUpdatedAtDescription')).toMatch(/default locale/)
-    expect(t('translate:localeSyncedAtDescription')).toMatch(/THIS locale/)
+    expect(t('translate:localeUpdatedAtDescription')).toMatch(/THIS locale/)
   })
 
   it('translates a drafted document on publish, not on a draft save', async () => {
@@ -249,7 +249,7 @@ describe('translatePlugin() on an app with drafts', () => {
 
   it('keeps a locale flagged after the job fills a new field in it', async () => {
     type Stamped = {
-      localeSyncedAt?: null | string
+      localeUpdatedAt?: null | string
       sourceUpdatedAt?: null | string
     }
     const note = (await payload.create({
@@ -267,7 +267,7 @@ describe('translatePlugin() on an app with drafts', () => {
         overrideAccess: true,
       })) as Stamped
     const first = await read('es')
-    expect(first.localeSyncedAt).toBeTruthy()
+    expect(first.localeUpdatedAt).toBeTruthy()
 
     // The title changes and a body is added: Spanish gets the body, and
     // its old title stays flagged.
@@ -285,9 +285,9 @@ describe('translatePlugin() on an app with drafts', () => {
     await runAllJobs()
     const es = (await read('es')) as Stamped & { body?: string }
     expect(es.body).toBe('NEW BODY [es]')
-    expect(es.localeSyncedAt).toBe(first.localeSyncedAt)
+    expect(es.localeUpdatedAt).toBe(first.localeUpdatedAt)
     expect(
-      new Date(es.localeSyncedAt!) <
+      new Date(es.localeUpdatedAt!) <
         new Date((await read('en')).sourceUpdatedAt!),
     ).toBe(true)
   })

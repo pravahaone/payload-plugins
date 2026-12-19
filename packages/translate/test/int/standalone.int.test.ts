@@ -59,12 +59,12 @@ describe('translatePlugin() without pravaha()', () => {
     expect(names(payload.collections.articles!.config.fields)).toEqual(
       expect.arrayContaining([
         'sourceUpdatedAt',
-        'localeSyncedAt',
+        'localeUpdatedAt',
         'needsReviewNotice',
       ]),
     )
     expect(names(payload.globals.config[0]!.fields)).toEqual(
-      expect.arrayContaining(['sourceUpdatedAt', 'localeSyncedAt']),
+      expect.arrayContaining(['sourceUpdatedAt', 'localeUpdatedAt']),
     )
   })
 
@@ -157,7 +157,7 @@ describe('translatePlugin() without pravaha()', () => {
       }
       extra?: { note?: string }
       links?: { label?: string; url?: string }[]
-      localeSyncedAt?: string
+      localeUpdatedAt?: string
       meta?: { caption?: string; code?: string }
       reference?: string
       summary?: string
@@ -188,7 +188,7 @@ describe('translatePlugin() without pravaha()', () => {
     expect(block!.fields?.heading).toBe('ASIDE HEADING [fr]')
     expect(block!.fields?.anchor).toBe('top')
     // The job's own write stamps the locale as synced.
-    expect(fr.localeSyncedAt).toBeTruthy()
+    expect(fr.localeUpdatedAt).toBeTruthy()
 
     // A person's edit in that locale is never translated over.
     await payload.update({

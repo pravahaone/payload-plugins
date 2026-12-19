@@ -142,13 +142,13 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
 
     // A locale the document was never translated into shows the default
     // locale's words, so that page is canonical. The translate plugin's
-    // `localeSyncedAt` says which; a document without `sourceUpdatedAt` is
+    // `localeUpdatedAt` says which; a document without `sourceUpdatedAt` is
     // taken as written.
     const record = (doc ?? {}) as Record<string, unknown>
     const untranslated =
       locale !== defaultLocale &&
       'sourceUpdatedAt' in record &&
-      !record.localeSyncedAt
+      !record.localeUpdatedAt
     const canonical = canonicalURL({
       collection,
       locale: untranslated ? defaultLocale : locale,
