@@ -34,6 +34,7 @@ import {
   type RegistrySelectProps,
 } from '../../blocks/listing/select'
 import { bylineFields } from '../../fields/byline'
+import { lowerTopHeading } from '../../fields/lower-top-heading'
 import { setPublishedAt } from '../../fields/set-published-at'
 import { buildPostPath } from '../../lib/build-post-path'
 import type { BylineMode } from '../../lib/format-byline'
@@ -213,7 +214,7 @@ const createTypedPostsCollection = ({
                   features: ({ rootFeatures }) => [
                     ...rootFeatures,
                     HeadingFeature({
-                      enabledHeadingSizes: ['h1', 'h2', 'h3', 'h4'],
+                      enabledHeadingSizes: ['h2', 'h3', 'h4'],
                     }),
                     OrderedListFeature(),
                     UnorderedListFeature(),
@@ -225,6 +226,7 @@ const createTypedPostsCollection = ({
                     BlocksFeature({ blocks }),
                   ],
                 }),
+                hooks: { afterRead: [lowerTopHeading] },
                 label: false,
                 required: true,
               },

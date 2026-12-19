@@ -10,6 +10,7 @@ import { fieldAffectsData } from 'payload/shared'
 
 import { anyone, canManageForms, canManageFormsField } from '../access'
 import { restrictPluginAuthorshipToStaff } from '../authorship'
+import { lowerTopHeading } from '../fields/lower-top-heading'
 import {
   assertCanSubmitForm,
   assertAnswerList,
@@ -96,10 +97,11 @@ const formBuilderFor = (slugs: ContentSlugMap, disabled: boolean): Plugin =>
                 features: ({ rootFeatures }) => [
                   ...rootFeatures,
                   HeadingFeature({
-                    enabledHeadingSizes: ['h1', 'h2', 'h3', 'h4'],
+                    enabledHeadingSizes: ['h2', 'h3', 'h4'],
                   }),
                 ],
               }),
+              hooks: { afterRead: [lowerTopHeading] },
             }
           }
           return field

@@ -2,6 +2,7 @@ import { HeadingFeature, lexicalEditor } from '@payloadcms/richtext-lexical'
 import type { Block } from 'payload'
 
 import { linkGroup } from '../../fields/link-group'
+import { lowerTopHeading } from '../../fields/lower-top-heading'
 import { getLinkTargets, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
 
@@ -20,9 +21,10 @@ export const callToActionBlock = (slugs: ContentSlugMap): Block => ({
       editor: lexicalEditor({
         features: ({ rootFeatures }) => [
           ...rootFeatures,
-          HeadingFeature({ enabledHeadingSizes: ['h1', 'h2', 'h3', 'h4'] }),
+          HeadingFeature({ enabledHeadingSizes: ['h2', 'h3', 'h4'] }),
         ],
       }),
+      hooks: { afterRead: [lowerTopHeading] },
       label: false,
     },
     linkGroup({
