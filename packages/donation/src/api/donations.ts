@@ -282,10 +282,15 @@ export const fetchLatestDonation = async (
   }
 }
 
-/** Fetches the app's name, the `meta` global's `siteName`, for the letters. */
+/**
+ * Fetches the app's name, the `site-identity` global's `siteName`, for the
+ * letters.
+ */
 export const fetchSiteName = async (): Promise<null | string> => {
-  const meta = await fetchJson<{ siteName?: string }>('/globals/meta?depth=0')
-  return meta?.siteName || null
+  const siteIdentity = await fetchJson<{ siteName?: string }>(
+    '/globals/site-identity?depth=0',
+  )
+  return siteIdentity?.siteName || null
 }
 
 /** Fetches whose letterhead each of the donor's letters carries. */

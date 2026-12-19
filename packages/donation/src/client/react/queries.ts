@@ -85,7 +85,10 @@ export const useLetterIdentities = (userId: undefined | UserId) =>
 
 /** Returns the query of the app's name, for the letters' wording. */
 export const useSiteName = () =>
-  useQuery({ queryFn: fetchSiteName, queryKey: ['/globals/meta', 'site-name'] })
+  useQuery({
+    queryFn: fetchSiteName,
+    queryKey: ['/globals/site-identity', 'site-name'],
+  })
 
 /** Returns the query of the server's answer for a code printed on a letter. */
 export const useLetterVerification = (code: string) =>
