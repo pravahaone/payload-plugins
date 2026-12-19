@@ -34,8 +34,8 @@
     "./api": "./src/api/index.ts",
     "./client": "./src/client/index.ts",
     "./client/react": "./src/client/react/index.ts",
+    "./email": "./src/build-event-mail.ts",
     "./lib": "./src/lib/index.ts",
-    "./mail": "./src/build-event-mail.ts",
     "./messages": "./src/messages.ts",
     "./options": "./src/resolved-options.ts",
     "./roles": "./src/roles.ts",
@@ -69,15 +69,15 @@
         "import": "./dist/client/react/index.js",
         "default": "./dist/client/react/index.js"
       },
+      "./email": {
+        "types": "./dist/build-event-mail.d.ts",
+        "import": "./dist/build-event-mail.js",
+        "default": "./dist/build-event-mail.js"
+      },
       "./lib": {
         "types": "./dist/lib/index.d.ts",
         "import": "./dist/lib/index.js",
         "default": "./dist/lib/index.js"
-      },
-      "./mail": {
-        "types": "./dist/build-event-mail.d.ts",
-        "import": "./dist/build-event-mail.js",
-        "default": "./dist/build-event-mail.js"
       },
       "./messages": {
         "types": "./dist/messages.d.ts",
