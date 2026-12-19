@@ -6,9 +6,10 @@ import { getLinkTargets, getSlug, type ContentSlugMap } from '../slugs'
 import { tr } from '../translations/labels'
 
 /**
- * Builds the page hero group: a type, rich text, up to two links, and for
- * the high- and medium-impact types a background (image or video) with an
- * optional poster, from the upload collection `slugs` names.
+ * Builds the page hero group: a type, rich text, up to two links for every
+ * type but the low impact one, and for the high- and medium-impact types a
+ * background (image or video) with an optional poster, from the upload
+ * collection `slugs` names.
  */
 export const hero = (slugs: ContentSlugMap): Field => ({
   name: 'hero',
@@ -53,6 +54,12 @@ export const hero = (slugs: ContentSlugMap): Field => ({
     },
     linkGroup({
       overrides: {
+        admin: {
+          // The low impact hero draws no links, so the panel offers none
+          // there. Links a page already holds are kept, and are offered
+          // again when its hero changes type.
+          condition: (_, { type } = {}) => type !== 'lowImpact',
+        },
         maxRows: 2,
       },
       relationTo: getLinkTargets(slugs),

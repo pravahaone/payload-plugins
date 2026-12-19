@@ -62,22 +62,20 @@ export const viewOfferedTo: {
   view: (value, { req, siblingData }) => {
     const sibling = siblingData as Sibling
     if (!value) return t(req, 'viewRequired')
-    const entry = entryFor(req, sibling)
-    if (entry) {
-      if (
-        !getOfferedViews(req.payload.config, entry).some(
-          (view) => view === value,
-        )
-      ) {
-        return t(req, 'viewNotFed', {
-          collection: entry.collection,
-          view: value,
-        })
-      }
-      return true
-    }
+    // Asked first, whatever the view was to show: a view with no variant is
+    // refused for that, not for what a collection's items lack.
     if (getListingVariants(req.payload.config, value).length === 0) {
       return t(req, 'viewUndrawn', { view: value })
+    }
+    const entry = entryFor(req, sibling)
+    if (
+      entry &&
+      !getOfferedViews(req.payload.config, entry).some((view) => view === value)
+    ) {
+      return t(req, 'viewNotFed', {
+        collection: entry.collection,
+        view: value,
+      })
     }
     return true
   },

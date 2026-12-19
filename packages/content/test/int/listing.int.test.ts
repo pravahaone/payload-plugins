@@ -135,6 +135,56 @@ describe('the listing block', () => {
     ).rejects.toMatchObject({ status: 400 })
   })
 
+  it('says that nothing draws a view, whatever the view was to show', async () => {
+    const refusal = async (layout: Record<string, unknown>) => {
+      try {
+        await payload.create({
+          collection: 'pages',
+          data: {
+            _status: 'published',
+            hero: { type: 'none' },
+            layout: [{ blockType: 'listing', ...layout }],
+            slug: `listing-undrawn-${stamp}-${crypto.randomUUID()}`,
+            title: `Undrawn ${stamp}`,
+          } as never,
+          overrideAccess: true,
+        })
+      } catch (error) {
+        return (
+          error as { data?: { errors?: { message: string }[] } }
+        ).data?.errors?.map(({ message }) => message)
+      }
+      return undefined
+    }
+    // No variant of the carousel is registered here, so nothing draws one. A
+    // post has the picture a carousel needs: what a post carries is not why.
+    const undrawn = ['Nothing draws a carousel yet.']
+    expect(
+      await refusal({
+        collection: 'posts',
+        populateBy: 'collection',
+        view: 'carousel',
+      }),
+    ).toEqual(undrawn)
+    expect(await refusal({ populateBy: 'children', view: 'carousel' })).toEqual(
+      undrawn,
+    )
+    expect(
+      await refusal({ populateBy: 'selection', view: 'carousel' }),
+    ).toEqual(undrawn)
+    // A view that is drawn and that the collection cannot feed keeps its own
+    // reason: a biography has no date for a timeline.
+    expect(
+      await refusal({
+        collection: 'biographies',
+        populateBy: 'collection',
+        view: 'timeline',
+      }),
+    ).toEqual([
+      'A timeline cannot show biographies: its items lack what the view needs.',
+    ])
+  })
+
   it('lists a collection narrowed by a filter, newest first, only what a visitor may read', async () => {
     const tag = await payload.create({
       collection: 'tags',
