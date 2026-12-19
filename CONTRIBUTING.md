@@ -247,30 +247,42 @@ carried by the root manifest and every package.
    changes and a version that is not greater than the current one. It sets
    the version, commits `chore(release): v0.3.0` and tags the commit
    `v0.3.0`. It pushes nothing.
-2. Push the commit and the tag: `git push origin main v0.3.0`.
-3. Run the `release` workflow on the tag, from the Actions tab ("Use
-   workflow from" the tag) or with `gh workflow run release.yml --ref v0.3.0`.
-   A run on a branch releases nothing. It runs every tier of the
-   test workflow on the tag, then builds and packs every package, stages
-   every package on npm unless its `stage` input is unticked, and creates
-   the GitHub release as a draft with generated notes. It then builds the documentation site at
+2. Push the commit and the tag: `git push origin main v0.3.0`. The pushed
+   tag starts the `release` workflow. It runs every tier of the test
+   workflow on the tag, then builds and packs every package, lists what
+   each tarball holds and keeps the tarballs with the run, stages on npm
+   every package that npm already holds, and creates the GitHub release as
+   a draft with generated notes. It then builds the documentation site at
    that tag and publishes it to GitHub Pages; the `docs` workflow publishes
    a tag's guides again by hand.
-4. Approve the staged packages on npmjs.com ("Staged Packages"), or one at
+3. Approve the staged packages on npmjs.com ("Staged Packages"), or one at
    a time with `npm stage approve <stage-id>`. Either asks for your second
    factor. Until then no package of the release can be installed from npm.
-5. Publish the draft release on GitHub.
+4. Publish the draft release on GitHub.
 
-The workflow stages on npm and never publishes. Its release job runs in
-the `release` environment, which admits only `v*` tags, so a branch's own
-copy of the workflow cannot reach npm. The `github-pages` environment must
-admit `v*` tags too, or the release's guides are not published. Each package names `release.yml` of
-this repository and the `release` environment as its trusted publisher on
-npmjs.com, allowed to stage only, and no token is stored. A package that
-is not on npm yet cannot name one, so its first version is staged with a
-granular token, `NPM_TOKEN`, kept in the `release` environment and unable
-to bypass two-factor authentication; it is removed once every package
-names its publisher. If a run fails after staging some packages, reject those
+The workflow stages on npm and never publishes, and it stages only where
+the repository's variable `NPM_PUBLISH` is `true`: without it the run is a
+dry run that names what it would stage. Its release job runs in the
+`release` environment, which admits only `v*` tags, so a branch's own copy
+of the workflow cannot reach npm. The `github-pages` environment must
+admit `v*` tags too, or the release's guides are not published. To run a
+release again, start the workflow by hand on the tag, from the Actions tab
+("Use workflow from" the tag) or with
+`gh workflow run release.yml --ref v0.3.0`. A run on a branch releases
+nothing.
+
+Each package names `release.yml` of this repository and the `release`
+environment as its trusted publisher on npmjs.com, allowed to stage only,
+and no token is stored. A package that is not on npm yet cannot name one,
+so the workflow stages nothing for it and says so. A maintainer publishes
+its first version by hand, from the tarball the run kept
+(`npm publish <tarball> --access public`), and names the publisher on the
+package's page when the next release is due: npm wants a new publisher's
+first publish within two days. A version published by hand carries no
+provenance statement: npm makes one only for a version that a workflow
+publishes from a public repository.
+
+If a run fails after staging some packages, reject those
 (`npm stage reject <stage-id>`) before running it again: npm refuses a
 version that is already staged. A published version is never replaced:
 npm refuses the same version twice, so a mistake is corrected by the next
