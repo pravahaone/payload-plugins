@@ -12,12 +12,13 @@ import {
   viewOfferedTo,
 } from './validate'
 
-/** Where a listing's items come from. */
-const LISTING_SOURCES = ['collection', 'selection', 'children'] as const
+/** The values of `populateBy`: where a listing's items come from. */
+const LISTING_POPULATE_BY = ['collection', 'selection', 'children'] as const
 
 /** How items are ordered; `default` is the registration's own order. */
 const LISTING_SORTS = ['default', 'newest', 'oldest', 'title'] as const
 
+/** The block's slug: one word for every view it draws, a map too. */
 const LISTING_SLUG = 'listing'
 
 /**
@@ -52,13 +53,13 @@ export const listingBlock = (): Block => ({
       }),
     },
     {
-      name: 'source',
+      name: 'populateBy',
       type: 'radio',
       admin: { layout: 'horizontal' },
       defaultValue: 'collection',
-      label: tr('content:listing.source'),
-      options: LISTING_SOURCES.map((value) => ({
-        label: tr(`content:listing.sources.${value}`),
+      label: tr('content:listing.populateBy'),
+      options: LISTING_POPULATE_BY.map((value) => ({
+        label: tr(`content:listing.populateByOptions.${value}`),
         value,
       })),
     },
@@ -66,6 +67,7 @@ export const listingBlock = (): Block => ({
       type: 'row',
       fields: [
         {
+          // Payload's word for a collection's slug, as in the Local API.
           name: 'collection',
           type: 'text',
           admin: {
@@ -77,7 +79,8 @@ export const listingBlock = (): Block => ({
                 path: REGISTRY_SELECT,
               },
             },
-            condition: (_, siblingData) => siblingData?.source === 'collection',
+            condition: (_, siblingData) =>
+              siblingData?.populateBy === 'collection',
             width: '50%',
           },
           label: ({ t }) => t('general:collection'),
@@ -87,7 +90,8 @@ export const listingBlock = (): Block => ({
           name: 'sort',
           type: 'select',
           admin: {
-            condition: (_, siblingData) => siblingData?.source !== 'selection',
+            condition: (_, siblingData) =>
+              siblingData?.populateBy !== 'selection',
             width: '50%',
           },
           defaultValue: 'default',
@@ -103,7 +107,7 @@ export const listingBlock = (): Block => ({
       name: 'filters',
       type: 'group',
       admin: {
-        condition: (_, siblingData) => siblingData?.source === 'collection',
+        condition: (_, siblingData) => siblingData?.populateBy === 'collection',
         hideGutter: true,
       },
       label: false,
@@ -114,7 +118,7 @@ export const listingBlock = (): Block => ({
       name: 'window',
       type: 'group',
       admin: {
-        condition: (_, siblingData) => siblingData?.source === 'collection',
+        condition: (_, siblingData) => siblingData?.populateBy === 'collection',
         hideGutter: true,
       },
       label: false,
@@ -146,14 +150,14 @@ export const listingBlock = (): Block => ({
       ],
     },
     {
-      name: 'selection',
+      name: 'selectedDocs',
       type: 'relationship',
       admin: {
-        condition: (_, siblingData) => siblingData?.source === 'selection',
-        description: tr('content:listing.selectionDescription'),
+        condition: (_, siblingData) => siblingData?.populateBy === 'selection',
+        description: tr('content:listing.selectedDocsDescription'),
       },
       hasMany: true,
-      label: tr('content:listing.selection'),
+      label: tr('content:listing.selectedDocs'),
       // Every listable collection, added by `completeListing`.
       relationTo: [],
     },
@@ -167,7 +171,7 @@ export const listingBlock = (): Block => ({
             components: {
               Field: {
                 clientProps: {
-                  dependsOn: ['source', 'collection'],
+                  dependsOn: ['populateBy', 'collection'],
                   options: { '': [] },
                 } satisfies RegistrySelectProps,
                 path: REGISTRY_SELECT,

@@ -128,7 +128,12 @@ describe('a post’s kind', () => {
     const listed = await post('Listed', { kind: 'report' })
     const items = await getListingItems(
       payload,
-      { collection: 'posts', source: 'collection', sort: 'newest', limit: 50 },
+      {
+        collection: 'posts',
+        populateBy: 'collection',
+        sort: 'newest',
+        limit: 50,
+      },
       { locale: 'en' },
     )
     expect(items.find((item) => item.id === listed.id)?.href).toBe(

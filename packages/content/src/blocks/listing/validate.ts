@@ -19,7 +19,7 @@ import {
 type Sibling = {
   collection?: null | string
   limit?: null | number
-  source?: null | string
+  populateBy?: null | string
   variant?: null | string
   view?: null | string
 }
@@ -31,11 +31,11 @@ const t = (
 ) => req.t(`content:listing.${key}` as never, vars as never)
 
 /**
- * Returns the registration the block's items come from, by its source; the
- * pages' for the children of a page.
+ * Returns the registration the block's items come from, by `populateBy`;
+ * the pages' for the children of a page.
  */
 const entryFor = (req: PayloadRequest, sibling: Sibling) => {
-  if (sibling.source === 'children') {
+  if (sibling.populateBy === 'children') {
     return getListableEntry(
       req.payload.config,
       getContentSlugMap(req.payload).pages,
@@ -52,7 +52,7 @@ export const viewOfferedTo: {
 } = {
   collection: (value, { req, siblingData }) => {
     const sibling = siblingData as Sibling
-    if (sibling.source !== 'collection') return true
+    if (sibling.populateBy !== 'collection') return true
     if (!value) return t(req, 'collectionRequired')
     if (!getListableEntry(req.payload.config, value)) {
       return t(req, 'notListable', { collection: value })
@@ -120,7 +120,7 @@ export const validateThisMonthFilter: CheckboxFieldValidation = (
 ) => {
   if (!value) return true
   const block = (blockData ?? {}) as Sibling
-  if (block.source !== 'collection' || !block.collection) return true
+  if (block.populateBy !== 'collection' || !block.collection) return true
   const entry = getListableEntry(req.payload.config, block.collection)
   return entry && !entry.fields.dated ? t(req, 'thisMonthNotDated') : true
 }

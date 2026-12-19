@@ -75,8 +75,11 @@ describe('the listing block', () => {
       'albums',
       'album-photos',
     ])
-    const selection = findField<RelationshipField>(block!.fields, 'selection')!
-    expect(selection.relationTo).toEqual(registered)
+    const selectedDocs = findField<RelationshipField>(
+      block!.fields,
+      'selectedDocs',
+    )!
+    expect(selectedDocs.relationTo).toEqual(registered)
     const filters = findField<GroupField>(block!.fields, 'filters')!
     expect(
       filters.fields.map((field) =>
@@ -113,7 +116,9 @@ describe('the listing block', () => {
         data: {
           _status: 'published',
           hero: { type: 'none' },
-          layout: [{ blockType: 'listing', source: 'collection', ...layout }],
+          layout: [
+            { blockType: 'listing', populateBy: 'collection', ...layout },
+          ],
           slug: `listing-refused-${stamp}-${crypto.randomUUID()}`,
           title: `Refused ${stamp}`,
         } as never,
@@ -173,7 +178,7 @@ describe('the listing block', () => {
         filters: { posts: { tags: [tag.id] } },
         limit: 6,
         sort: 'newest',
-        source: 'collection',
+        populateBy: 'collection',
       },
       { locale: 'en' },
     )
@@ -189,7 +194,7 @@ describe('the listing block', () => {
       {
         collection: 'posts',
         filters: { posts: { tags: [tag.id] } },
-        source: 'collection',
+        populateBy: 'collection',
         window: { until: '2026-03-01T00:00:00.000Z' },
       },
       { locale: 'en' },
@@ -221,11 +226,11 @@ describe('the listing block', () => {
     const items = await getListingItems(
       payload,
       {
-        selection: [
+        selectedDocs: [
           { relationTo: 'biographies', value: speaker.id },
           { relationTo: 'posts', value: post.id },
         ],
-        source: 'selection',
+        populateBy: 'selection',
       },
       { locale: 'en' },
     )
@@ -261,7 +266,7 @@ describe('the listing block', () => {
     const later = await post('Cal later', day(5))
     const items = await getListingItems(
       payload,
-      { collection: 'posts', source: 'collection', view: 'calendar' },
+      { collection: 'posts', populateBy: 'collection', view: 'calendar' },
       { locale: 'en' },
     )
     const ids = items.map((item) => item.id)
@@ -276,7 +281,9 @@ describe('the listing block', () => {
       data: {
         _status: 'published',
         hero: { type: 'none' },
-        layout: [{ blockType: 'listing', source: 'children', view: 'list' }],
+        layout: [
+          { blockType: 'listing', populateBy: 'children', view: 'list' },
+        ],
         slug: `hub-${stamp}`,
         title: `Hub ${stamp}`,
       } as never,
@@ -298,7 +305,7 @@ describe('the listing block', () => {
     }
     const items = await getListingItems(
       payload,
-      { source: 'children', sort: 'title' },
+      { populateBy: 'children', sort: 'title' },
       {
         document: { collection: 'pages', id: String(parent.id) },
         locale: 'en',
@@ -355,7 +362,7 @@ describe('the listing block', () => {
       titles(
         await getListingItems(
           payload,
-          { source: 'children' },
+          { populateBy: 'children' },
           {
             document: { collection: 'pages', id: String(hub.id) },
             locale: 'en',
@@ -370,7 +377,7 @@ describe('the listing block', () => {
           {
             collection: 'pages',
             filters: { pages: { parent: hub.id } },
-            source: 'collection',
+            populateBy: 'collection',
           },
           { locale: 'en' },
         ),
@@ -413,7 +420,7 @@ describe('the listing block', () => {
       })
       const [item] = await getListingItems(
         payload,
-        { source: 'children' },
+        { populateBy: 'children' },
         {
           document: { collection: 'pages', id: String(parent.id) },
           locale: 'en',
@@ -476,7 +483,11 @@ describe('the listing block', () => {
     const timeline = ours(
       await getListingItems(
         payload,
-        { collection: 'timeline-entries', limit: 100, source: 'collection' },
+        {
+          collection: 'timeline-entries',
+          limit: 100,
+          populateBy: 'collection',
+        },
         { locale: 'en' },
       ),
     )
@@ -495,7 +506,7 @@ describe('the listing block', () => {
       {
         collection: 'timeline-entries',
         filters: { timelineEntries: { biographies: [person.id] } },
-        source: 'collection',
+        populateBy: 'collection',
       },
       { locale: 'en' },
     )
@@ -507,7 +518,7 @@ describe('the listing block', () => {
         {
           collection: 'timeline-entries',
           limit: 100,
-          source: 'collection',
+          populateBy: 'collection',
           window: { thisMonth: true },
         },
         { locale: 'en' },
@@ -527,7 +538,7 @@ describe('the listing block', () => {
             {
               blockType: 'listing',
               collection: 'posts',
-              source: 'collection',
+              populateBy: 'collection',
               view: 'list',
               window: { thisMonth: true },
             },

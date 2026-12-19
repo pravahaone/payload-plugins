@@ -112,8 +112,11 @@ describe('the listing block, completed from the registry', () => {
     ])
     expect(looks.carousel).toBeUndefined()
 
-    const selection = findField<RelationshipField>(block.fields, 'selection')!
-    expect(selection.relationTo).toEqual(['pages', 'posts'])
+    const selectedDocs = findField<RelationshipField>(
+      block.fields,
+      'selectedDocs',
+    )!
+    expect(selectedDocs.relationTo).toEqual(['pages', 'posts'])
   })
 
   it('makes one filter group per collection with filters, conditioned on the chosen collection', () => {

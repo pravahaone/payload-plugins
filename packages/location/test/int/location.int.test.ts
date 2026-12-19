@@ -1299,7 +1299,7 @@ describe('what recurs at a location', () => {
         collection: 'activities',
         filters: { activities: { location: [center.id] } },
         limit: 10,
-        source: 'collection',
+        populateBy: 'collection',
         view: 'schedule',
         window: {
           from: '2026-10-30T17:00:00.000Z',
@@ -1353,7 +1353,7 @@ describe('what recurs at a location', () => {
       {
         collection: 'activities',
         limit: 50,
-        source: 'collection',
+        populateBy: 'collection',
         view: 'schedule',
         window: {
           from: '2026-11-01T12:00:00.000Z',

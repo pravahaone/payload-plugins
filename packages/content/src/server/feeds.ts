@@ -114,7 +114,7 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
           collection: slugs.posts,
           limit: FEED_LIMIT,
           sort: 'newest',
-          source: 'collection',
+          populateBy: 'collection',
         },
       }
     }
@@ -134,7 +134,7 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
           collection: section.collection,
           limit: FEED_LIMIT,
           sort: 'newest',
-          source: 'collection',
+          populateBy: 'collection',
         },
         subject: section.label,
       }
@@ -145,7 +145,7 @@ export const createFeeds = (getPayload: () => Promise<Payload>) => {
       filters: { [getFilterGroupName(slugs.posts)]: filters },
       limit: FEED_LIMIT,
       sort: 'newest',
-      source: 'collection',
+      populateBy: 'collection',
     })
     if (head === 'tags' && slug) {
       const tag = await getDocumentBySlug(payload, slugs.tags, slug, locale)

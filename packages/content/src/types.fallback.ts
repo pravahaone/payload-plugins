@@ -835,7 +835,7 @@ export interface FormBlockUntyped {
 }
 export interface ListingBlockUntyped {
   introContent?: RichText | null
-  source?: ('collection' | 'selection' | 'children') | null
+  populateBy?: ('collection' | 'selection' | 'children') | null
   collection?: string | null
   sort?: ('default' | 'newest' | 'oldest' | 'title') | null
   filters?: {
@@ -875,7 +875,7 @@ export interface ListingBlockUntyped {
     until?: string | null
     thisMonth?: boolean | null
   }
-  selection?:
+  selectedDocs?:
     | (
         | {
             relationTo: 'pages'

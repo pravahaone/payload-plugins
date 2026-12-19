@@ -356,9 +356,9 @@ export type ListingQuery = {
   collection?: null | string
   filters?: null | Record<string, unknown>
   limit?: null | number
-  selection?: null | { relationTo: string; value: unknown }[]
+  populateBy?: null | string
+  selectedDocs?: null | { relationTo: string; value: unknown }[]
   sort?: null | string
-  source?: null | string
   /**
    * The view the items are for: a calendar or schedule lists from today
    * unless the editor set a start.
@@ -491,11 +491,13 @@ export const getListingItems = async (
   }: { document?: { collection: string; id: string }; locale: string },
 ): Promise<ListingItem[]> => {
   const limit = query.limit ?? undefined
-  if (query.source === 'selection') {
-    const picked = (query.selection ?? []).flatMap(({ relationTo, value }) => {
-      const id = getId(value)?.toString()
-      return id ? [{ collection: relationTo, id }] : []
-    })
+  if (query.populateBy === 'selection') {
+    const picked = (query.selectedDocs ?? []).flatMap(
+      ({ relationTo, value }) => {
+        const id = getId(value)?.toString()
+        return id ? [{ collection: relationTo, id }] : []
+      },
+    )
     const byCollection = new Map<string, string[]>()
     for (const { collection, id } of picked) {
       byCollection.set(collection, [
@@ -520,7 +522,7 @@ export const getListingItems = async (
       .flatMap(({ collection, id }) => found.get(`${collection}:${id}`) ?? [])
       .slice(0, limit)
   }
-  if (query.source === 'children') {
+  if (query.populateBy === 'children') {
     const entry = document
       ? getListableEntry(payload, document.collection)
       : undefined
@@ -579,7 +581,7 @@ export const getListingContext = (
   locale: string,
 ): ListingContext => {
   const entry =
-    query.source === 'collection' && query.collection
+    query.populateBy === 'collection' && query.collection
       ? getListableEntry(payload, query.collection)
       : undefined
   const subscribe = entry?.calendarHref?.(

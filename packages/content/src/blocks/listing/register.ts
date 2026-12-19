@@ -305,7 +305,7 @@ export const completeListing = (block: Block, config: Config): void => {
   window.admin = {
     ...window.admin,
     condition: (_, __, { blockData }) => {
-      if (blockData?.source !== 'collection') return false
+      if (blockData?.populateBy !== 'collection') return false
       const entry = entries.find(
         ({ collection }) => collection === blockData.collection,
       )
@@ -313,6 +313,9 @@ export const completeListing = (block: Block, config: Config): void => {
     },
   }
 
-  const selection = findField<RelationshipField>(block.fields, 'selection')!
-  selection.relationTo = entries.map((entry) => entry.collection) as never
+  const selectedDocs = findField<RelationshipField>(
+    block.fields,
+    'selectedDocs',
+  )!
+  selectedDocs.relationTo = entries.map((entry) => entry.collection) as never
 }

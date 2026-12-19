@@ -102,7 +102,7 @@ describe('a panel’s layout', () => {
           collection: 'biographies',
           limit: 10,
           sort: 'title',
-          source: 'collection',
+          populateBy: 'collection',
           view: 'list',
         },
       ],

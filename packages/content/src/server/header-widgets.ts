@@ -49,7 +49,7 @@ export const createHeaderWidgets = (getPayload: () => Promise<Payload>) => {
           { locale },
         )
         const label =
-          widget.source === 'collection' && widget.collection
+          widget.populateBy === 'collection' && widget.collection
             ? getListableRegistrations(payload).find(
                 (entry) => entry.collection === widget.collection,
               )?.label
