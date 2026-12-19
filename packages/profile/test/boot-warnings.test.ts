@@ -30,6 +30,17 @@ describe('what the app is told at boot', () => {
     ])
     expect(at({ crypto: { encryptionKeys: ['k'.repeat(32)] } })).toEqual([])
   })
+
+  it("names Apple's relay until the app says its sending domain is registered", () => {
+    const apple = { clientId: 'id', clientSecret: 'secret' }
+    expect(at({ social: { apple } })).toEqual([
+      expect.stringContaining('social.apple.relayRegistered'),
+    ])
+    expect(
+      at({ social: { apple: { ...apple, relayRegistered: true } } }),
+    ).toEqual([])
+    expect(at({ social: { google: apple } })).toEqual([])
+  })
 })
 
 describe('the ids the app’s database makes', () => {

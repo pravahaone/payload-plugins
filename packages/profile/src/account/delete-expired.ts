@@ -14,18 +14,25 @@ import { updateEmailRows } from './user-emails'
 
 const DELETE_EXPIRED_TASK = 'profileDeleteExpired'
 
+/**
+ * How long an account a provider made is kept while its owner has not
+ * accepted the terms.
+ */
+const UNFINISHED_KEPT_MS = 1000 * 60 * 60 * 24 * 7
+
 /** How long a rate-limit row is kept: past every window (at most an hour). */
 const RATE_LIMIT_KEPT_MS = 1000 * 60 * 60 * 24
 
 /**
  * Deletes what has expired: Better Auth's sessions, verifications and
- * rate-limit rows, the pending address links, and the expired invitations to
- * record a relationship. Clears the hash of every expired closure, undo and
- * merge link; marks expired a merge request a side can no longer confirm, and
- * deletes an expired or cancelled one a member started that names no other
- * account; lifts a minor's restriction once they are of age. Returns how many
- * rows it changed. Better Auth deletes an expired row only when it next
- * reads it.
+ * rate-limit rows, the pending address links, the accounts a provider made
+ * seven days ago whose owners never accepted the terms, and the expired
+ * invitations to record a relationship. Clears the hash of every expired
+ * closure, undo and merge link; marks expired a merge request a side can no
+ * longer confirm, and deletes an expired or cancelled one a member started
+ * that names no other account; lifts a minor's restriction once they are of
+ * age. Returns how many rows it changed. Better Auth deletes an expired row
+ * only when it next reads it.
  */
 export const deleteExpired = async (payload: Payload): Promise<number> => {
   const now = new Date().toISOString()
@@ -37,6 +44,7 @@ export const deleteExpired = async (payload: Payload): Promise<number> => {
       | 'rateLimits'
       | 'sessions'
       | 'user-merge-requests'
+      | 'users'
       | 'verifications',
     where: Where,
   ) => {
@@ -55,6 +63,18 @@ export const deleteExpired = async (payload: Payload): Promise<number> => {
     lastRequest: { less_than: Date.now() - RATE_LIMIT_KEPT_MS },
   })
   await deleted('pending-email-links', { tokenExpiresAt: { less_than: now } })
+  // Through the collection, so its delete hook removes the provider's
+  // row and the sessions with the account.
+  await deleted('users', {
+    and: [
+      { joinUnfinished: { equals: true } },
+      {
+        createdAt: {
+          less_than: new Date(Date.now() - UNFINISHED_KEPT_MS).toISOString(),
+        },
+      },
+    ],
+  })
 
   const closures = await payload.update({
     collection: 'users',

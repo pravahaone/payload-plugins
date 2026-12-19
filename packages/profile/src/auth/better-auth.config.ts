@@ -53,6 +53,7 @@ import { avatarSourcesPlugin } from './avatar-sources'
 import type { TermsVersionSource } from './build-terms-acceptance'
 import { authDatabaseHooks, type AuthDeps } from './database-hooks'
 import { enrollmentGuardPlugin } from './enrollment-guard'
+import { joiningPlugin } from './joining'
 import { getCookieLifetimeSeconds } from './lifetimes'
 import { assertTermsAccepted } from './magic-link-guard'
 import { findAccountIDByEmail, mailTurnPlugin, takeMailTurn } from './mail-turn'
@@ -89,19 +90,32 @@ const getPreferredLocale = (user: object): null | string | undefined =>
 
 /**
  * Whether each social provider may create an account or only sign in and
- * link, read by both the config and the sign-up screen.
+ * link, read by both the config and the sign-up screen. Both may create
+ * one: the account is unfinished until its owner accepts the terms
+ * (`joiningPlugin`).
  */
 const SOCIAL_PROVIDER_DISABLE_SIGN_UP = {
-  apple: true,
+  apple: false,
   google: false,
 } as const
 
 /**
  * Returns whether each social provider's sign-up is disabled, for the sign-in
- * page to pass down: `apple: true` means Apple cannot create an account.
+ * page to pass down: `true` means that provider cannot create an account.
  */
 export const getSocialProviderDisableSignUp = () =>
   SOCIAL_PROVIDER_DISABLE_SIGN_UP
+
+/**
+ * Returns the social providers the options turn on, in the order a screen
+ * offers them: the one list every screen, mail and login takes them from.
+ */
+export const listSocialProviders = ({
+  social: { apple, google },
+}: Pick<ResolvedProfileOptions, 'social'>): Array<'apple' | 'google'> => [
+  ...(google ? (['google'] as const) : []),
+  ...(apple ? (['apple'] as const) : []),
+]
 
 /**
  * Returns the social providers this app configures, for the sign-in page (a
@@ -110,19 +124,12 @@ export const getSocialProviderDisableSignUp = () =>
  */
 export const getConfiguredSocialProviders = (
   source: ProfileOptionsSource,
-): Array<'apple' | 'google'> => {
-  const { apple, google } = getProfileOptions(source).social
-  return [
-    ...(google ? (['google'] as const) : []),
-    ...(apple ? (['apple'] as const) : []),
-  ]
-}
+): Array<'apple' | 'google'> => listSocialProviders(getProfileOptions(source))
 
 /**
- * Returns each provider whose credentials are configured. Apple only signs in
- * and links, with `disableSignUp`, which a client cannot override as it can
- * `disableImplicitSignUp`. Both map a verified secondary address to its
- * profile's primary one, so Better Auth's link-by-email finds the profile.
+ * Returns each provider whose credentials are configured. Both map a
+ * verified secondary address to its profile's primary one, so Better Auth's
+ * link-by-email finds the profile.
  */
 const buildSocialProviders = ({ getPayload, options }: AuthDeps) => {
   const { apple, google } = options.social
@@ -159,6 +166,8 @@ const buildSocialProviders = ({ getPayload, options }: AuthDeps) => {
 const alwaysOnPlugins = (deps: AuthDeps) => [
   // A passkey needs no second step, so it proves its PIN or fingerprint too.
   passkey({ authenticatorSelection: { userVerification: 'required' } }),
+  // First, so an unfinished account is refused before any plugin acts.
+  joiningPlugin(deps),
   enrollmentGuardPlugin(),
   avatarSourcesPlugin(deps),
   passwordPolicyPlugin(deps),
@@ -606,7 +615,8 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
     trustedOrigins: [
       baseURL,
       ...deps.options.auth.trustedOrigins,
-      'https://appleid.apple.com',
+      // Apple posts its answer from its own origin.
+      ...(deps.options.social.apple ? ['https://appleid.apple.com'] : []),
     ].filter((origin): origin is string => Boolean(origin)),
 
     user: {

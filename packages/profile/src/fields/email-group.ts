@@ -108,6 +108,15 @@ export const emailGroup: EmailGroupType = ({ overrides = {} } = {}) => {
           },
         ],
       },
+      // Whether the member keeps this address private with Apple, so mail
+      // to it goes through Apple's relay; only `tagLinkedEmailProvider`
+      // sets it.
+      {
+        name: 'isPrivateRelay',
+        type: 'checkbox',
+        defaultValue: false,
+        admin: { readOnly: true },
+      },
       // The email-change revert, set on the outgoing primary row and
       // emailed to it; redeemed without a session, and never readable by the
       // member, whose session may be the stolen one.

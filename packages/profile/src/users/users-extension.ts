@@ -440,6 +440,19 @@ export const usersExtension =
             ],
           },
         },
+        // On while an account a provider made has not accepted the terms
+        // (`joiningPlugin`): it reaches nothing until its owner finishes
+        // or discards it. Only the server sets and clears it.
+        {
+          name: 'joinUnfinished',
+          type: 'checkbox',
+          defaultValue: false,
+          access: {
+            create: () => false,
+            update: () => false,
+          },
+          admin: { position: 'sidebar', readOnly: true },
+        },
         // A member's reset of a lost authenticator app
         // (`twoFactorResetPlugin`), started by the button on the page its
         // mailed link opens. Staff see it and may cancel it by clearing it,

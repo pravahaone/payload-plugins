@@ -34,6 +34,10 @@ export const USER_ADDITIONAL_FIELDS = {
   termsAcceptedMinimumAge: { type: 'number', input: false, required: false },
   termsAcceptedAt: { type: 'string', input: false, required: false },
 
+  // Set by the server alone, on an account a provider made, until its
+  // owner accepts the terms. Declared so the session's user carries it.
+  joinUnfinished: { type: 'boolean', input: false, required: false },
+
   // The `twoFactor` OTP channel (`email` | `sms`), declared so `sendOTP` in
   // `better-auth.config.ts` sees it on its `user`. `input: false`: written
   // through Payload, whose `validate` wants a verified primary phone, never

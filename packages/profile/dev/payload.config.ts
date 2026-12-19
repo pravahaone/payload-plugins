@@ -9,6 +9,7 @@ import { buildConfig } from 'payload'
 import { messagingPlugin } from '@pravahaone/payload-messaging'
 
 import { profilePlugin } from '../src'
+import { termsInForce } from './terms-in-force'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -52,6 +53,7 @@ export default buildConfig({
       site: { name: 'Example Organization' },
     }),
     profilePlugin({
+      currentTermsVersion: () => Promise.resolve(termsInForce.current),
       documents: {
         staticDir: path.resolve(dirname, 'private-uploads/documents'),
       },

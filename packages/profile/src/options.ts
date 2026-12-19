@@ -458,8 +458,18 @@ export type ProfileOptions = {
   }
   /** Social sign-in providers; a provider with both values is offered. */
   social?: {
-    /** Sign in with Apple: the app's client id and secret. */
-    apple?: { clientId: string; clientSecret: string }
+    /**
+     * Sign in with Apple: the app's client id and secret. A member may keep
+     * their address private with Apple, and mail to such an address goes
+     * through Apple's relay, which refuses a sending domain that is not
+     * registered with Apple. `relayRegistered: true` says the app's sending
+     * domain is registered, and ends the start-up warning.
+     */
+    apple?: {
+      clientId: string
+      clientSecret: string
+      relayRegistered?: boolean
+    }
     /** Sign in with Google: the app's client id and secret. */
     google?: { clientId: string; clientSecret: string }
   }
@@ -660,10 +670,10 @@ const supportedCountry = (code: string | undefined): CountryCode => {
  */
 /**
  * Returns the ways in, each on unless set off, or throws for a set-up nobody
- * could join. A password, an emailed link and Google make an account; the
- * emailed code, a passkey and Apple only open one. With no password, an
- * account also needs the emailed link or the code: its address is then its
- * one way back in.
+ * could join. A password, an emailed link, Google and Apple make an
+ * account; the emailed code and a passkey only open one. With no password,
+ * an account also needs the emailed link or the code: its address is then
+ * its one way back in.
  */
 const requireJoinableSignIn = (
   signIn: ProfileOptions['signIn'] = {},
@@ -675,7 +685,7 @@ const requireJoinableSignIn = (
     passkey: signIn.passkey ?? true,
     password: signIn.password ?? true,
   }
-  if (!ways.password && !ways.emailLink && !social.google) {
+  if (!ways.password && !ways.emailLink && !social.google && !social.apple) {
     throw new Error(
       'signIn: nobody could join; turn on `signIn.password` or `signIn.emailLink`, or give `social.google`',
     )

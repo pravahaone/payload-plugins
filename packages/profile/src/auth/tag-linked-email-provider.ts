@@ -1,6 +1,7 @@
 import type { BasePayload } from 'payload'
 
 import { getEmailOwner, updateEmailRows } from '../account/user-emails'
+import { isKeptPrivate } from '../lib/private-address'
 import { decodeUnverifiedClaims } from './token-claims'
 
 /** An `accounts` row as Better Auth's hooks pass it. */
@@ -18,20 +19,32 @@ type TaggableProvider = (typeof TAGGABLE_PROVIDERS)[number]
 const isTaggableProvider = (value: string): value is TaggableProvider =>
   TAGGABLE_PROVIDERS.some((provider) => provider === value)
 
-/** Returns the address an account's id token names, if it names one. */
-const getEmail = (account: LinkedAccount): string | undefined => {
-  const email = account.idToken
-    ? decodeUnverifiedClaims(account.idToken)?.email
+/**
+ * Returns the address an account's id token names, if it names one, and
+ * whether the member keeps it private, which only Apple's token can say.
+ */
+const getNamedAddress = (
+  account: LinkedAccount,
+): undefined | { email: string; isPrivateRelay: boolean } => {
+  const claims = account.idToken
+    ? decodeUnverifiedClaims(account.idToken)
     : undefined
-  return typeof email === 'string' && email ? email : undefined
+  const email = claims?.email
+  if (typeof email !== 'string' || !email) return undefined
+  return {
+    email,
+    isPrivateRelay:
+      account.providerId === 'apple' &&
+      isKeptPrivate(claims?.is_private_email, email),
+  }
 }
 
 /**
  * Tags, on an account's create and update (so on every sign-in), the
  * `users.emails` row of the address the id token names with the provider and
  * the `accounts` row that last proved it, which the account page's badge and
- * the connected-accounts card read. A failure is logged and never blocks the
- * sign-in.
+ * the connected-accounts card read, and with whether the member keeps the
+ * address private. A failure is logged and never blocks the sign-in.
  */
 export const tagLinkedEmailProvider = async (
   account: LinkedAccount,
@@ -41,8 +54,9 @@ export const tagLinkedEmailProvider = async (
   if (!providerId || !isTaggableProvider(providerId)) return
   if (!account.id || !account.userId || !account.idToken) return
 
-  const email = getEmail(account)
-  if (!email) return
+  const named = getNamedAddress(account)
+  if (!named) return
+  const { email, isPrivateRelay } = named
 
   try {
     const found = await getEmailOwner({ address: email, payload })
@@ -52,7 +66,11 @@ export const tagLinkedEmailProvider = async (
 
     if (String(owner.id) !== String(account.userId)) return
 
-    if (row.provider === providerId && row.linkedAccountId === account.id) {
+    if (
+      row.provider === providerId &&
+      row.linkedAccountId === account.id &&
+      Boolean(row.isPrivateRelay) === isPrivateRelay
+    ) {
       return
     }
 
@@ -64,6 +82,7 @@ export const tagLinkedEmailProvider = async (
                 ...candidate,
                 provider: providerId,
                 linkedAccountId: account.id,
+                isPrivateRelay,
               }
             : candidate,
         ),
@@ -82,7 +101,8 @@ export const tagLinkedEmailProvider = async (
 
 /**
  * Clears, on an account's delete, the tag of the row the disconnected account
- * last proved, and leaves one a later account of the provider has re-tagged.
+ * last proved, with the mark of a private address, and leaves a row a later
+ * account of the provider has tagged again.
  */
 export const untagLinkedEmailProvider = async (
   account: LinkedAccount,
@@ -92,7 +112,7 @@ export const untagLinkedEmailProvider = async (
   if (!providerId || !isTaggableProvider(providerId)) return
   if (!account.id || !account.userId || !account.idToken) return
 
-  const email = getEmail(account)
+  const email = getNamedAddress(account)?.email
   if (!email) return
 
   try {
@@ -109,7 +129,12 @@ export const untagLinkedEmailProvider = async (
       mutate: (rows) =>
         rows.map((candidate) =>
           candidate.address === row.address
-            ? { ...candidate, provider: null, linkedAccountId: null }
+            ? {
+                ...candidate,
+                provider: null,
+                linkedAccountId: null,
+                isPrivateRelay: false,
+              }
             : candidate,
         ),
       payload,

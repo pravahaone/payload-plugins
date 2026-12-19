@@ -26,6 +26,7 @@ export {
   requestAddEmail,
   revertEmail,
 } from './emails'
+export { discardJoining, finishJoining } from './joining'
 export { confirmMerge, requestOwnMerge, requestWhichAddress } from './merge'
 export { fetchOptionalSteps } from './optional-steps'
 export {

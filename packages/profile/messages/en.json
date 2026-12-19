@@ -141,7 +141,8 @@
       "loadingAccount": "Loading your account…",
       "invitation": "Invitation to record a relationship",
       "whichAddress": "Which address did I use?",
-      "twoFactorReset": "Reset two-step verification"
+      "twoFactorReset": "Reset two-step verification",
+      "finishJoining": "Finish joining"
     },
     "menu": {
       "signIn": "Sign in or create an account",
@@ -832,6 +833,16 @@
       "addFailed": "Could not send the link. Try again from your account page.",
       "toAccount": "Go to your account",
       "backToSite": "Back to the site"
+    },
+    "joining": {
+      "signingInWith": "You are signing in with {provider}.",
+      "submit": "Create my account",
+      "duplicate": "Already joined with {ways}, or with another address?",
+      "duplicateOther": "Already joined with another address?",
+      "discard": "Sign in that way instead.",
+      "discardOther": "Sign in to that account instead.",
+      "privateAddress": "You chose to keep your email address private when you signed in with Apple, and that works here.",
+      "privateAddressNote": "We know you by that private address. If you sign in on another device with a different address, or with Google, we cannot tell that it is you, and we would treat you as someone new. Signing in with Apple again always brings you back here."
     },
     "whichAddress": {
       "intro": "Enter an email address you may have used here. If it has an account, we send a message to that address saying so. This page answers the same way for every address.",

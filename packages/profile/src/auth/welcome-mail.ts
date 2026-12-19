@@ -54,13 +54,13 @@ export const getJoinedWay = (route: WelcomeRoute): JoinedWay | undefined => {
 }
 
 /**
- * Returns whether the member kept their address private when they joined
- * with Apple. The account does not record that fact, so the answer is "not
- * known", and the welcome mail then words the address as any other.
+ * Returns whether the member keeps the address the account is known by
+ * private: the mark `tagLinkedEmailProvider` left on that address's row.
  */
-const getPrivateAddressFact = (
-  _user: Pick<User, 'email'>,
-): 'notKnown' | 'private' => 'notKnown'
+const isPrivateAddress = (user: Pick<User, 'email' | 'emails'>): boolean =>
+  Boolean(
+    user.emails?.find((row) => row.address === user.email)?.isPrivateRelay,
+  )
 
 /** Returns the text a page's message key names, from the plugin's catalogue. */
 const getPageMessage = async (locale: string, key: string): Promise<string> => {
@@ -77,7 +77,8 @@ const getPageMessage = async (locale: string, key: string): Promise<string> => {
  * that works once it is connected or added), and the first open optional
  * step as `getOptionalSteps` answers it. A member with a password joined
  * with it; any other joined the way `via` names. Sends nothing for an account
- * whose address is not confirmed, or whose way has no words.
+ * whose address is not confirmed, one that has not finished joining, or one
+ * whose way has no words.
  */
 export const sendWelcomeMail = async (
   payload: BasePayload,
@@ -87,10 +88,19 @@ export const sendWelcomeMail = async (
     collection: 'users',
     depth: 0,
     overrideAccess: true,
-    select: { email: true, emailVerified: true, preferredLocale: true },
+    select: {
+      email: true,
+      emails: true,
+      emailVerified: true,
+      joinUnfinished: true,
+      preferredLocale: true,
+    },
     where: { id: { equals: userId } },
-  })) as null | Pick<User, 'email' | 'emailVerified' | 'preferredLocale'>
-  if (!user?.email || !user.emailVerified) return
+  })) as null | Pick<
+    User,
+    'email' | 'emails' | 'emailVerified' | 'joinUnfinished' | 'preferredLocale'
+  >
+  if (!user?.email || !user.emailVerified || user.joinUnfinished) return
 
   const locale = resolveEmailLocale(payload, {
     preferred: user.preferredLocale,
@@ -114,7 +124,7 @@ export const sendWelcomeMail = async (
   const joined = linked.has('credential') ? 'password' : via
   if (!joined) return
   const { signIn, social } = getProfileOptions(payload)
-  const privateAddress = getPrivateAddressFact(user) === 'private'
+  const privateAddress = isPrivateAddress(user)
   const otherWays: WelcomeEmailProps['otherWays'] = [
     // A link or a code reaches any confirmed address; the member who joined
     // by a link has it already.

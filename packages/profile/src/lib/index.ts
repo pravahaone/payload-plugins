@@ -27,6 +27,7 @@ export {
   matchLibraryPack,
 } from './library-strings'
 export { formatAuthErrorMessage, type AuthClientError } from './auth-errors'
+export { buildFinishJoiningPath } from './build-finish-joining-path'
 export { getAvatarFallback } from './avatar-fallback'
 export { getAvatarImageSrc } from './avatar-src'
 export {

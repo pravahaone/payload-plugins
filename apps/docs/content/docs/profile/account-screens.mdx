@@ -63,6 +63,8 @@ Your pages use four entry points:
 | `confirmMerge(requestId, token)`   | `POST /api/user-merge-requests/:id/confirm`  | `{ ok, bothConfirmed, side, merged? }`              |
 | `requestOwnMerge(email)`           | `POST /api/users/request-own-merge`          | `{ ok }`, the same for every address                |
 | `requestWhichAddress(email, captchaToken?)` | `POST /api/auth/which-address` | `{ ok }`, the same for every address                |
+| `finishJoining(acceptedTerms)` | `POST /api/auth/join/finish` | `{ status }`. The account a provider made is finished |
+| `discardJoining()` | `POST /api/auth/join/discard` | `{ status }`. The unfinished account is deleted |
 | `fetchRelatedPeople()`                | `GET /api/users/related-people`              | The member's related people, or `null`              |
 | `endRelationship(id, type)`        | `POST /api/users/end-relationship`           | `{ ok }`. Ended on both people                       |
 | `inviteRelative(type, email?)`     | `POST /api/users/relationship-invitations`   | `{ ok, url, mailed }`: the link to copy, and whether the mail left |

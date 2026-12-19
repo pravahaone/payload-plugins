@@ -19,6 +19,11 @@ export const getBootWarnings = (options: ResolvedProfileOptions): string[] => [
         'profile: memberPolicy.collectBirthdate is on with no crypto.encryptionKeys, so saving a birthdate throws rather than store plaintext.',
       ]
     : []),
+  ...(options.social.apple && !options.social.apple.relayRegistered
+    ? [
+        "profile: Apple may create accounts here. A member who keeps their address private gets our mail through Apple's relay, which refuses a sending domain that is not registered with Apple. Register the domain, then set social.apple.relayRegistered.",
+      ]
+    : []),
   ...(options.crypto.encryptionKeys.some(
     (key) => key.length < SHORTEST_ENCRYPTION_KEY,
   )

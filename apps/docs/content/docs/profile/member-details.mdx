@@ -37,6 +37,11 @@ to `users.email`, and only the primary signs in.
   link that would take another account's address is refused.
 - Removing an address also removes the Google or Apple sign-in that came
   through it, unless it is the account's only way in.
+- A member who signs in with Apple may keep their address private. The
+  address's row then has `isPrivateRelay` on: Apple's token says so, or,
+  where the token says nothing, the address is on one of Apple's two relay
+  domains. Mail to such an address goes through Apple's relay. The mark
+  goes when Apple is disconnected.
 
 ## Keep phone numbers
 
@@ -194,8 +199,10 @@ published text (`versionId`). The content plugin's `getTermsVersion`
 returns both.
 
 An account made by the email sign-up form is stamped with the current
-terms. An account made through Google or Apple is asked by the terms
-prompt. `acceptTerms()` from `/api` records a newer acceptance. Each
+terms. An account a provider made is stamped when its owner finishes
+joining (`POST /api/auth/join/finish`). Where no terms were published at
+that time, the terms prompt asks later. `acceptTerms()` from `/api` records
+a newer acceptance. Each
 acceptance stores the version, the text's id, the page's language, the
 `minimumAge` the member stated and the time. It also adds a
 `terms-accepted` journal entry, so earlier acceptances stay on record.

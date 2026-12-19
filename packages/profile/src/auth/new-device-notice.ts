@@ -49,7 +49,11 @@ const MAILBOX_PATHS = new Set([
 const cookieFor = (userId: string) =>
   `known-device.${createHash('sha256').update(userId).digest('hex').slice(0, 16)}`
 
-type SessionUser = { createdAt?: Date | string; id: string }
+type SessionUser = {
+  createdAt?: Date | string
+  id: string
+  joinUnfinished?: boolean | null
+}
 
 /**
  * Mails an account's owner when it is signed in from a browser it has not
@@ -99,6 +103,8 @@ export const newDeviceNoticePlugin = ({
             cookie.attributes,
           )
           if (known || MAILBOX_PATHS.has(ctx.path ?? '')) return
+          // An account that has not finished joining gets no mail.
+          if (user.joinUnfinished) return
           const createdAt = user.createdAt ? new Date(user.createdAt) : null
           if (createdAt && Date.now() - createdAt.getTime() < NEW_ACCOUNT_MS) {
             return

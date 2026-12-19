@@ -5,6 +5,7 @@ import type { BasePayload } from 'payload'
 import { sendHeldAddressNotice } from '../auth/closed-account-notice'
 import type { User } from '../types'
 import { releaseExpiredEmailClaim } from './address-claim'
+import { deleteUnfinishedAccount } from './unfinished-account'
 import { getEmailOwner, normalizeEmail, updateEmailRows } from './user-emails'
 
 const CLAIMED_ELSEWHERE_ERROR = 'EMAIL_CLAIMED_BY_ANOTHER_PROFILE'
@@ -100,7 +101,8 @@ type ValidateUserInfo = NonNullable<
  * address is unclaimed or already the same profile's, and a link records a
  * new address as verified and secondary when the provider asserts it
  * verified. A signed-in member's link reaches this before Better Auth checks
- * that assertion.
+ * that assertion. Where the address is held by an account the provider made
+ * and its owner never finished, the link deletes that account and passes.
  *
  * A refusal is returned, never thrown: Better Auth replaces a thrown error
  * with a generic `validation_failed`.
@@ -141,7 +143,16 @@ export const validateUserInfo =
       const targetUserId = data.user.id
       if (targetUserId === undefined || targetUserId === null) return
 
-      const ownerId = await getClaimOwner(email, getPayload())
+      const holderId = await getClaimOwner(email, getPayload())
+      // A member who connects a provider takes the place of the unfinished
+      // account the provider made for that address.
+      const takenOver =
+        action === 'link-account' &&
+        holderId !== undefined &&
+        String(holderId) !== String(targetUserId) &&
+        data.user.emailVerified === true &&
+        (await deleteUnfinishedAccount(getPayload(), holderId))
+      const ownerId = takenOver ? undefined : holderId
 
       if (ownerId !== undefined && String(ownerId) !== String(targetUserId)) {
         return {

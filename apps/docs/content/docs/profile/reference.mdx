@@ -60,7 +60,7 @@ All tasks run on the `default` queue. See
 
 | Task                         | When it runs                                                                                                                                 |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profileDeleteExpired`       | Daily at 03:40. Deletes expired sessions, verifications, rate-limit rows, address links and invitations, and clears expired closing, undo and merge links |
+| `profileDeleteExpired`       | Daily at 03:40. Deletes expired sessions, verifications, rate-limit rows, address links and invitations, and an account a provider made that is still unfinished after seven days, and clears expired closing, undo and merge links |
 | `profileEraseClosedAccounts` | Daily at 03:40. Warns, then erases, closed accounts whose recovery window has ended, with `recovery.eraseAfterWindow` on                     |
 | `profileClaimRecords`        | With `records`: when an account gains a verified address                                                                                     |
 | `profileClaimNewRecords`     | With `records`: every 15 minutes                                                                                                             |

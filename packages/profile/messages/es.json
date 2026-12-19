@@ -141,7 +141,8 @@
       "loadingAccount": "Cargando tu cuenta…",
       "invitation": "Invitación para registrar una relación",
       "whichAddress": "¿Qué dirección usé?",
-      "twoFactorReset": "Restablecer la verificación en dos pasos"
+      "twoFactorReset": "Restablecer la verificación en dos pasos",
+      "finishJoining": "Termina tu registro"
     },
     "menu": {
       "signIn": "Inicia sesión o crea una cuenta",
@@ -832,6 +833,16 @@
       "addFailed": "No se pudo enviar el enlace. Inténtalo de nuevo desde la página de tu cuenta.",
       "toAccount": "Ir a tu cuenta",
       "backToSite": "Volver al sitio"
+    },
+    "joining": {
+      "signingInWith": "Estás iniciando sesión con {provider}.",
+      "submit": "Crear mi cuenta",
+      "duplicate": "¿Ya te registraste con {ways}, o con otra dirección?",
+      "duplicateOther": "¿Ya te registraste con otra dirección?",
+      "discard": "Inicia sesión de esa forma en su lugar.",
+      "discardOther": "Inicia sesión en esa cuenta en su lugar.",
+      "privateAddress": "Elegiste mantener privada tu dirección de correo al iniciar sesión con Apple, y eso funciona aquí.",
+      "privateAddressNote": "Te conocemos por esa dirección privada. Si inicias sesión en otro dispositivo con una dirección distinta, o con Google, no podemos saber que eres tú, y te trataríamos como a alguien nuevo. Iniciar sesión con Apple de nuevo siempre te trae de vuelta aquí."
     },
     "whichAddress": {
       "intro": "Escribe una dirección de correo que quizá usaste aquí. Si tiene una cuenta, enviamos un mensaje a esa dirección para decírtelo. Esta página responde igual para cualquier dirección.",

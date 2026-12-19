@@ -4,7 +4,8 @@ import { authDatabaseHooks } from '../src/auth/database-hooks'
 import { needsTermsAcceptance } from '../src/lib/account-nudges'
 
 // Only the email sign-up form, whose tick is the acceptance, stamps the
-// terms; an account a provider made is asked by the terms prompt.
+// terms; an account a provider made is unfinished until its owner accepts
+// them.
 
 vi.mock('../src/account/address-claim', () => ({
   releaseExpiredAddressClaim: async () => false,
@@ -37,11 +38,17 @@ describe('the terms on a new account', () => {
     expect(data.termsAcceptedMinimumAge).toBe(16)
   })
 
-  it('are left to the prompt for an account a provider made', async () => {
+  it('are not stamped for an account a provider made, which is unfinished', async () => {
     for (const path of ['/callback/:id', '/sign-in/social']) {
       const { data } = await create(path)
       expect(data.termsAcceptedVersion, path).toBeUndefined()
       expect(needsTermsAcceptance(data, 'v3'), path).toBe(true)
+      expect(data.joinUnfinished, path).toBe(true)
     }
+  })
+
+  it('leave an account made by the form finished', async () => {
+    const { data } = await create('/sign-up/email')
+    expect(data.joinUnfinished).toBeUndefined()
   })
 })

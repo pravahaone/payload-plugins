@@ -17,7 +17,7 @@ import {
   sendNoAccountNotice,
 } from './no-account-notice'
 
-const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
+export const TERMS_NOT_ACCEPTED_CODE = 'TERMS_NOT_ACCEPTED'
 
 /**
  * Returns Better Auth middleware that requires the terms checkbox on a

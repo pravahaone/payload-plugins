@@ -8,7 +8,11 @@ import { fieldAffectsData } from 'payload/shared'
 
 import { can, nobody } from '../access'
 import type { ResolvedProfileOptions } from '../options'
-import { buildBetterAuthSchemaOptions, createAuth } from './better-auth.config'
+import {
+  buildBetterAuthSchemaOptions,
+  createAuth,
+  listSocialProviders,
+} from './better-auth.config'
 import type { TermsVersionSource } from './build-terms-acceptance'
 import {
   setPasswordChangedFlag,
@@ -176,7 +180,8 @@ export const betterAuthPlugin = (
         requiredRole: null,
         // Accounts are created on the app's sign-in pages only.
         enableSignUp: false,
-        enableSocial: ['google'],
+        // The adapter draws a button for each of these that is registered.
+        enableSocial: listSocialProviders(options),
         enablePasskey: 'auto',
       },
     },

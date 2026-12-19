@@ -10,16 +10,25 @@ import type { AuthStrategy } from 'payload'
  * `Origin` passes, since a browser sends one with every write and none on a
  * link followed from another site, which the `Sec-Fetch-Site` fallback would
  * sign out. An empty `csrf` enforces nothing, as Payload's does not.
+ *
+ * An account a provider made is no user to Payload until its owner has
+ * accepted the terms (`joiningPlugin`): no collection, endpoint or panel
+ * page sees it.
  */
 export const sessionStrategy = (
   strategy: AuthStrategy = betterAuthStrategy(),
 ): AuthStrategy => ({
   ...strategy,
-  authenticate: (args) => {
+  authenticate: async (args) => {
     const origin = args.headers.get('Origin')
     const { csrf } = args.payload.config
-    return origin && csrf.length > 0 && !csrf.includes(origin)
+    if (origin && csrf.length > 0 && !csrf.includes(origin)) {
+      return { user: null }
+    }
+    const answer = await strategy.authenticate(args)
+    return (answer.user as null | { joinUnfinished?: boolean | null })
+      ?.joinUnfinished
       ? { user: null }
-      : strategy.authenticate(args)
+      : answer
   },
 })

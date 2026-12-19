@@ -13,6 +13,10 @@ export {
 export { getAuth, type Auth } from './instance'
 export { isFirstNameRequiredOnSignup } from './signup-policy'
 export { tagLinkedEmailProvider } from './tag-linked-email-provider'
+export {
+  getUnfinishedJoining,
+  type UnfinishedJoining,
+} from './unfinished-joining'
 export type {
   PublishedTerms,
   TermsVersionSource,

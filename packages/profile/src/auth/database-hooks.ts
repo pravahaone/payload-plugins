@@ -12,6 +12,7 @@ import {
 } from './build-terms-acceptance'
 import { getSignupDefaultTimezone } from './default-timezone'
 import { enrichProfileOnAccountLink } from './enrich-profile-on-account-link'
+import { isProviderRoute } from './joining'
 import { reconcileLocaleOnSignIn } from './reconcile-locale-on-sign-in'
 import { getSignUpNameFallback } from './sign-up-name'
 import {
@@ -106,14 +107,17 @@ export const authDatabaseHooks = ({
     },
     user: {
       create: {
-        // An account made with its address already confirmed (an emailed
-        // link, a provider) is welcomed at once; any other is welcomed when
-        // its address is confirmed.
+        // An account made by an emailed link, its address confirmed by
+        // it, is welcomed at once; one made with a password is welcomed
+        // when its address is confirmed, and one a provider made when its
+        // owner finishes joining.
         after: async (user: unknown, route?: WelcomeRoute) => {
           const created = user as {
             emailVerified?: boolean
             id: number | string
+            joinUnfinished?: boolean
           }
+          if (created.joinUnfinished) return
           if (!created.emailVerified || !isSignInRoute(route)) return
           await queueWelcomeMail(getPayload(), {
             userId: created.id,
@@ -140,7 +144,8 @@ export const authDatabaseHooks = ({
 
           // The email sign-up and a link sent with the terms checkbox are
           // refused without it (`assertTermsAccepted`); an account a provider
-          // made accepts nothing, and the terms prompt asks it.
+          // made has accepted nothing, so it is unfinished until its owner
+          // does (`joiningPlugin`).
           const terms =
             route?.path === '/sign-up/email' ||
             route?.path === '/magic-link/verify'
@@ -163,6 +168,7 @@ export const authDatabaseHooks = ({
           return {
             data: {
               ...terms?.data,
+              ...(isProviderRoute(route) ? { joinUnfinished: true } : {}),
               ...(name ? { name } : {}),
               ...(preferredLocale ? { preferredLocale } : {}),
               ...(timezone ? { timezone } : {}),

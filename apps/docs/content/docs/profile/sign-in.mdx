@@ -12,8 +12,8 @@ Better Auth's, under `/api/auth`.
 | Method                     | Notes                                                                             |
 | -------------------------- | --------------------------------------------------------------------------------- |
 | Email and password         | The address must be verified before the account can sign in                       |
-| Google                     | Signs up and signs in, with `social.google` (`clientId`, `clientSecret`)          |
-| Apple                      | Signs in and links to an existing account, never creates one, with `social.apple` |
+| Google | Signs up and signs in, with `social.google` (`clientId`, `clientSecret`). An account it makes is unfinished until its owner accepts the terms |
+| Apple | Signs up and signs in, with `social.apple` (`clientId`, `clientSecret`). An account it makes is unfinished until its owner accepts the terms |
 | Passkey | Signs in once the member has added one, with its PIN or fingerprint; a security key without either is refused |
 | Emailed link | Signs in, and signs up with no password when the request sends `metadata: { acceptedTerms: true }`, the same terms tick as a sign-up by password, through the captcha. Every address gets the same answer. The mail links to the site's page `/<locale>/auth/sign-in-link`, which reads the link without spending it (`describeSignInLink`) and waits for a press |
 | Emailed code | Sign-in only. An unknown address gets the same answer as a known one: after three wrong codes, or once the code has expired, the answer is still `INVALID_OTP`, and a new code is needed |
@@ -74,8 +74,8 @@ profilePlugin({
 ```
 
 - With the password off, `/sign-up/email`, `/sign-in/email` and the reset
-  routes are closed. A person joins by the emailed link, or by Google. The
-  sign-up and reset screens send their visitor to sign-in.
+  routes are closed. A person joins by the emailed link, or by Google or
+  Apple. The sign-up and reset screens send their visitor to sign-in.
 - With the emailed link or the code off, its Better Auth plugin is not
   registered.
 - With the passkey off, the plugin stays, so the database keeps its table,
@@ -85,9 +85,61 @@ profilePlugin({
   it nor an old password closes the mailbox to its account.
 
 The plugin stops the start for a set-up nobody could join: no password, no
-emailed link and no Google (a passkey, the emailed code and Apple open an
-account and never make one); or no password with neither the emailed link
-nor the code, since an account's address is then its one way back in.
+emailed link, no Google and no Apple (a passkey and the emailed code open
+an account and never make one); or no password with neither the emailed
+link nor the code, since an account's address is then its one way back in.
+
+## Register the sending domain with Apple
+
+A member who signs in with Apple may keep their address private. Mail to
+such an address goes through Apple's relay, and the relay refuses a sending
+domain that is not registered with Apple ("Sign in with Apple for Email
+Communication" in the Apple developer account). Until the site says the
+domain is registered, with `social.apple.relayRegistered: true`, the plugin
+warns at start-up.
+
+## Finish joining through a provider
+
+An account a provider makes is unfinished until its owner accepts the
+terms. The server decides this, so a press on the sign-in page, a press on
+the sign-up page and an app that sends the provider's ID token behave the
+same. While it is unfinished:
+
+- `users.joinUnfinished` is on, and the session's `user` carries it.
+- Payload sees no user for its session, in any collection, endpoint or
+  admin page.
+- Every auth route answers 403 with the code `JOINING_UNFINISHED`, except
+  reading the session, signing out, the two routes below and the routes
+  that start a sign-in or reset a password.
+- The welcome mail waits, and a sign-in from a new browser sends no notice.
+  A sign-in link, a code or a password reset that someone asks for by
+  typing its address is still mailed.
+
+A press in a browser that makes or meets an unfinished account lands on
+`/{locale}/auth/finish-joining`, with the path the press asked for as
+`redirectTo`. The site draws that page, and it calls one of two routes:
+
+| Route                                                   | What it does                                                                                                                                           |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /api/auth/join/finish` with `acceptedTerms: true` | Records the terms as a sign-up does, finishes the account and sends the welcome mail. Without `acceptedTerms` it answers 400 with `TERMS_NOT_ACCEPTED` |
+| `POST /api/auth/join/discard`                           | Deletes the unfinished account with its provider sign-in and its sessions, so its owner can sign in to another account                                |
+
+Both answer 403 with `JOINING_FINISHED` for an account that has finished.
+
+A member who signs in to their own account and connects the provider there
+takes the unfinished account's place: it is deleted, and the provider signs
+in to the member's account from then on.
+
+A sign-up with a password for the address of an unfinished account
+replaces it: the unfinished account is deleted, and the new one confirms
+the address by mail as any sign-up does. A sign-in link or code sent to
+that address signs in to the unfinished account, which then meets the
+finish step.
+
+The daily `profileDeleteExpired` job deletes an account that is still
+unfinished seven days after the provider made it. The same press makes it
+again. Apple gives a name only the first time, so an account made again
+has none.
 
 ## Set the password rules
 

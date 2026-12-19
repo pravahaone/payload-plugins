@@ -1,3 +1,5 @@
+import { betterAuth } from 'better-auth'
+import { getAuthTables } from 'better-auth/db'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { buildSignUpPath, getAuthViewPaths } from '../src/lib'
@@ -44,7 +46,7 @@ describe('the ways in a site turns on', () => {
     })
   })
 
-  it('refuse a site nobody could join: no password, no emailed link and no Google', () => {
+  it('refuse a site nobody could join: no password, no emailed link, no Google and no Apple', () => {
     const words =
       'signIn: nobody could join; turn on `signIn.password` or `signIn.emailLink`, or give `social.google`'
     // A passkey alone: adding one needs an account first.
@@ -53,28 +55,32 @@ describe('the ways in a site turns on', () => {
         signIn: { emailCode: false, emailLink: false, password: false },
       }),
     ).toBe(words)
-    // Apple alone: Apple never makes an account.
-    expect(
-      refusal({
-        signIn: { emailCode: false, emailLink: false, password: false },
-        social: APPLE,
-      }),
-    ).toBe(words)
     // The emailed code signs in and never signs up.
     expect(refusal({ signIn: { emailLink: false, password: false } })).toBe(
       words,
     )
   })
 
-  it('refuse a site with no password and neither the emailed link nor the code, Google or not', () => {
+  it('refuse a site with no password and neither the emailed link nor the code, Google or Apple or not', () => {
+    for (const social of [GOOGLE, APPLE]) {
+      expect(
+        refusal({
+          signIn: { emailCode: false, emailLink: false, password: false },
+          social,
+        }),
+      ).toBe(
+        'signIn: with `signIn.password` off, turn on `signIn.emailLink` or `signIn.emailCode`; an account needs a way in through its address',
+      )
+    }
+  })
+
+  it('let a site start where Apple alone makes the accounts', () => {
     expect(
       refusal({
-        signIn: { emailCode: false, emailLink: false, password: false },
-        social: GOOGLE,
+        signIn: { emailLink: false, password: false },
+        social: APPLE,
       }),
-    ).toBe(
-      'signIn: with `signIn.password` off, turn on `signIn.emailLink` or `signIn.emailCode`; an account needs a way in through its address',
-    )
+    ).toBeUndefined()
   })
 
   it('let every other setting start', () => {
@@ -152,6 +158,68 @@ describe('the Better Auth options of a site', () => {
       expect(schema.emailAndPassword.enabled).toBe(true)
     }
   })
+
+  it('derive one schema whichever provider is on, so turning one on changes no table', () => {
+    const tables = (social: Settings['social']) =>
+      JSON.stringify(
+        getAuthTables(
+          build.buildBetterAuthSchemaOptions(resolveProfileOptions({ social })),
+        ),
+      )
+    const google = tables(GOOGLE)
+
+    expect(google).toContain('providerId')
+    expect(tables({ ...GOOGLE, ...APPLE })).toBe(google)
+    expect(tables(APPLE)).toBe(google)
+  })
+
+  // A site runs with one provider, the other, both or neither, and nothing
+  // names a provider but the list of those that are on.
+  it.each([
+    ['Google only', GOOGLE, ['google']],
+    ['Apple only', APPLE, ['apple']],
+    ['both', { ...GOOGLE, ...APPLE }, ['google', 'apple']],
+    ['neither', {}, []],
+  ] as const)(
+    'offer the providers that are on and no other: %s',
+    async (_, social, on) => {
+      const options = resolveProfileOptions({ social })
+      const live = build.buildBetterAuthLiveOptions(options)
+      expect(build.listSocialProviders(options)).toEqual(on)
+      expect(Object.keys(live.socialProviders).sort()).toEqual([...on].sort())
+      // Apple posts its answer from its own origin, trusted for that alone.
+      expect(live.trustedOrigins.includes('https://appleid.apple.com')).toBe(
+        on.some((id) => id === 'apple'),
+      )
+
+      // A provider that is off begins no sign-in, so it makes no account:
+      // with neither on, nobody has a joining left to finish.
+      const auth = betterAuth(live)
+      for (const provider of ['google', 'apple'] as const) {
+        if (on.some((id) => id === provider)) continue
+        await expect(
+          auth.api.signInSocial({ body: { callbackURL: '/', provider } }),
+        ).rejects.toMatchObject({ body: { code: 'PROVIDER_NOT_FOUND' } })
+      }
+
+      // The admin panel's login offers the same providers.
+      const { betterAuthPlugin } = await import('../src/auth/plugin')
+      const config = await betterAuthPlugin(
+        () => Promise.resolve(null),
+        options,
+      )({
+        admin: { user: 'users' },
+        collections: [
+          { auth: { disableLocalStrategy: true }, fields: [], slug: 'users' },
+        ],
+      } as never)
+      expect(
+        (config.custom as { betterAuth: { login: { enableSocial: unknown } } })
+          .betterAuth.login.enableSocial,
+      ).toEqual(on)
+    },
+    60_000,
+  )
 })
 
 describe('the sign-in screens of a site', () => {

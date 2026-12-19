@@ -28,6 +28,7 @@ export interface UserUntyped {
   email: string
   emailVerified?: boolean | null
   twoFactorEnabled?: boolean | null
+  joinUnfinished?: boolean | null
   twoFactorResetAt?: string | null
   twoFactorResetTokenHash?: string | null
   phoneNumber?: string | null
@@ -88,6 +89,7 @@ export interface UserUntyped {
         isPrimary?: boolean | null
         provider?: ('google' | 'apple') | null
         linkedAccountId?: string | null
+        isPrivateRelay?: boolean | null
         revertTokenHash?: string | null
         revertTokenExpiresAt?: string | null
         id?: string | null
