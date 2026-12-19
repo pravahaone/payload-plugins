@@ -29,7 +29,7 @@
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "tailwindcss": "catalog:",
-    "turbo": "^2.11.14",
+    "turbo": "^2.11.17",
     "typescript": "catalog:",
     "typescript-6": "catalog:"
   },
@@ -37,5 +37,5 @@
     "node": "^24.22.3 || >=26.13.1",
     "pnpm": ">=12.23.0"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.30.1"
 }

@@ -149,7 +149,7 @@
     "@pravahaone/payload-messaging": "workspace:^",
     "@pravahaone/payload-payment": "workspace:^",
     "@pravahaone/shared": "workspace:^",
-    "ical-generator": "^11.1.4",
+    "ical-generator": "^11.1.5",
     "jose": "catalog:",
     "lib-address": "catalog:",
     "libphonenumber-js": "catalog:",

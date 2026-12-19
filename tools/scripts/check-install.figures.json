@@ -1,54 +1,54 @@
 {
   "@pravahaone/payload-fields": {
-    "kb": 760,
+    "kb": 840,
     "packages": 1
   },
   "@pravahaone/payload-messaging": {
-    "kb": 32568,
-    "packages": 85
+    "kb": 32620,
+    "packages": 84
   },
   "@pravahaone/payload-profile": {
-    "kb": 110608,
+    "kb": 114068,
     "packages": 148
   },
   "@pravahaone/shared": {
-    "kb": 528,
+    "kb": 688,
     "packages": 1
   },
   "@pravahaone/payload-content": {
-    "kb": 183448,
-    "packages": 99
+    "kb": 48220,
+    "packages": 95
   },
   "@pravahaone/payload-donation": {
-    "kb": 78672,
-    "packages": 90
+    "kb": 48608,
+    "packages": 91
   },
   "@pravahaone/payload-location": {
-    "kb": 205244,
-    "packages": 103
+    "kb": 61640,
+    "packages": 97
   },
   "@pravahaone/payload-payment": {
-    "kb": 35960,
-    "packages": 87
+    "kb": 37988,
+    "packages": 88
   },
   "@pravahaone/payload-publication": {
-    "kb": 185112,
-    "packages": 101
+    "kb": 49912,
+    "packages": 97
   },
   "@pravahaone/payload-store": {
-    "kb": 87124,
-    "packages": 123
+    "kb": 90292,
+    "packages": 124
   },
   "@pravahaone/payload-subscription": {
-    "kb": 37592,
+    "kb": 37916,
     "packages": 88
   },
   "@pravahaone/payload-translate": {
-    "kb": 38656,
-    "packages": 79
+    "kb": 1712,
+    "packages": 3
   },
   "@pravahaone/payload-reservation": {
-    "kb": 115740,
-    "packages": 136
+    "kb": 76764,
+    "packages": 134
   }
 }

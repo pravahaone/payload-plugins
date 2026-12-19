@@ -14,9 +14,9 @@
     "generate": "node scripts/generate-api-reference.mjs"
   },
   "dependencies": {
-    "fumadocs-core": "16.20.4",
-    "fumadocs-mdx": "16.1.2",
-    "fumadocs-ui": "npm:@fumadocs/base-ui@16.20.4",
+    "fumadocs-core": "16.20.6",
+    "fumadocs-mdx": "16.1.5",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@16.20.6",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
