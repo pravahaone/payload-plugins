@@ -1,4 +1,4 @@
-import { APIError, type Endpoint } from 'payload'
+import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
 import { getId } from '@pravahaone/shared'
 import {
@@ -9,16 +9,56 @@ import {
   withTransaction,
 } from '@pravahaone/shared/payload'
 
+import { getClaimOwner } from '../../account/email-claim'
 import { completeMerge } from '../../account/merge-flow'
 import { isMergeRequestDead } from '../../account/merge-requests'
-import type { UserMergeRequest } from '../../types'
+import type { User, UserMergeRequest } from '../../types'
+
+/**
+ * Marks the sign-in address of the account that stays as confirmed. Its link
+ * was mailed to that address, so whoever holds the link has shown the
+ * mailbox is theirs, as a verification link shows it. Nothing is marked
+ * once the account signs in with another address than the one mailed, or
+ * while another account holds the address as a confirmed one.
+ */
+const confirmMailedAddress = async (
+  req: PayloadRequest,
+  mergeRequest: UserMergeRequest,
+) => {
+  const survivorId = getId(mergeRequest.survivor)
+  if (!survivorId) return
+  const survivor = (await req.payload.findByID({
+    id: survivorId,
+    collection: 'users',
+    depth: 0,
+    disableErrors: true,
+    overrideAccess: true,
+    req,
+    select: { email: true, emailVerified: true },
+  })) as null | Pick<User, 'email' | 'emailVerified'>
+  if (!survivor || survivor.emailVerified) return
+  if (survivor.email !== mergeRequest.survivorEmailSnapshot) return
+  // The index on `emails.address` would refuse the mark, and the link with
+  // it.
+  const holder = await getClaimOwner(survivor.email, req.payload)
+  if (holder !== undefined && holder !== String(survivorId)) return
+  await req.payload.update({
+    id: survivorId,
+    collection: 'users',
+    data: { emailVerified: true },
+    depth: 0,
+    overrideAccess: true,
+    req,
+  })
+}
 
 /**
  * The `POST /api/user-merge-requests/:id/confirm` endpoint, which redeems one
  * side's confirmation link, emailed to each account. It sets that side's
  * `survivorConfirmedAt` or `loserConfirmedAt` and, once both are set,
- * `status: 'confirmed'`. A merge the member started then runs here, since
- * they asked while signed in; one staff started waits for
+ * `status: 'confirmed'`. The link of the account that stays also confirms
+ * that account's sign-in address. A merge the member started then runs
+ * here, since they asked while signed in; one staff started waits for
  * `executeMergeEndpoint`, so staff review it before it runs.
  *
  * No session is required: holding the token is the proof, and the other
@@ -125,6 +165,8 @@ export const confirmMergeRequestEndpoint: Endpoint = {
 
       const bothConfirmed =
         Boolean(survivorConfirmedAt) && Boolean(loserConfirmedAt)
+
+      if (side === 'survivor') await confirmMailedAddress(req, mergeRequest)
 
       if (!alreadyConfirmed) {
         await payload.update({

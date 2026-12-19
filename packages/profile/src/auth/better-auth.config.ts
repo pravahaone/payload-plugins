@@ -55,6 +55,7 @@ import { authDatabaseHooks, type AuthDeps } from './database-hooks'
 import { enrollmentGuardPlugin } from './enrollment-guard'
 import { joiningPlugin } from './joining'
 import { getCookieLifetimeSeconds } from './lifetimes'
+import { nameLinkedAccountAddress } from './linked-account-address'
 import { assertTermsAccepted } from './magic-link-guard'
 import { findAccountIDByEmail, mailTurnPlugin, takeMailTurn } from './mail-turn'
 import { mapAppleProfileToUser } from './map-apple-profile-to-user'
@@ -561,7 +562,10 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
         ),
     },
 
-    hooks: { before: assertTermsAccepted(getPayload) },
+    hooks: {
+      after: nameLinkedAccountAddress(),
+      before: assertTermsAccepted(getPayload),
+    },
 
     ...(baseURL ? { onAPIError: { errorURL: `${baseURL}/auth/error` } } : {}),
 

@@ -37,6 +37,10 @@ to `users.email`, and only the primary signs in.
   link that would take another account's address is refused.
 - Removing an address also removes the Google or Apple sign-in that came
   through it, unless it is the account's only way in.
+- An account can hold two sign-ins of one provider, each through an
+  address of its own, as after a merge. Better Auth's `/account-info`
+  answers for each with the address that provider gave it, and each is
+  removed by its own id.
 - A member who signs in with Apple may keep their address private. The
   address's row then has `isPrivateRelay` on: Apple's token says so, or,
   where the token says nothing, the address is on one of Apple's two relay
