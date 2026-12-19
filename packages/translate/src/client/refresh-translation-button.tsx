@@ -6,6 +6,7 @@ import {
   Button,
   useConfig,
   useDocumentInfo,
+  useFormFields,
   useLocale,
   useTranslation,
 } from '@payloadcms/ui'
@@ -17,16 +18,17 @@ import type {
   TranslateTranslationKeys,
   TranslateTranslations,
 } from '../translations'
+import { getSourceLocaleCode } from './get-source-locale-code'
 
 type State = 'confirming' | 'draft' | 'failed' | 'idle' | 'live' | 'sending'
 
 /**
  * The sidebar's "Re-translate from …" button, in a locale other than the
- * default, which asks for the locale to be translated anew from the default
- * one. Offered to whoever may save the document, where the app has a
- * provider (the field's `admin.custom.available`). Where the document keeps
- * drafts the translation arrives as a draft; where it does not the write is
- * live, and the button asks first.
+ * document's source locale, which asks for the locale to be translated anew
+ * from the source. Offered to whoever may save the document, where the app
+ * has a provider (the field's `admin.custom.available`). Where the document
+ * keeps drafts the translation arrives as a draft; where it does not the
+ * write is live, and the button asks first.
  */
 export function RefreshTranslationButton({
   field,
@@ -43,7 +45,8 @@ export function RefreshTranslationButton({
   const [state, setState] = useState<State>('idle')
 
   const localization = config.localization || undefined
-  const defaultLocale = localization?.defaultLocale
+  const stored = useFormFields(([fields]) => fields?.sourceLocale?.value)
+  const sourceLocale = getSourceLocaleCode(localization, stored)
   const getLocaleLabel = (code: string | undefined) => {
     const label = localization?.locales.find(
       (candidate) => candidate.code === code,
@@ -60,7 +63,7 @@ export function RefreshTranslationButton({
   if (
     !field?.admin?.custom?.available ||
     !locale ||
-    locale.code === defaultLocale ||
+    locale.code === sourceLocale ||
     !docPermissions?.update ||
     (collectionSlug && !id)
   ) {
@@ -99,7 +102,7 @@ export function RefreshTranslationButton({
 
   const values = {
     locale: getLocaleLabel(locale.code),
-    source: getLocaleLabel(defaultLocale),
+    source: getLocaleLabel(sourceLocale),
   }
   return (
     <div style={{ marginBottom: '1rem' }}>

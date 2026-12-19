@@ -21,6 +21,7 @@ import {
 import { refreshTranslationEndpoint } from './refresh-translation'
 import { translationStatusFields } from './translation-status-fields'
 import { translations } from './translations'
+import { warnOfUnknownSourceLocales } from './warn-of-unknown-source-locales'
 
 /** The slug the plugin registers under, by which the app finds it. */
 export const TRANSLATE_PLUGIN_SLUG = '@pravahaone/payload-translate'
@@ -35,7 +36,8 @@ declare module 'payload' {
  * Adds machine translation to a Payload app: sync tracking on every
  * collection and global listed in `collections` and `globals`, and, where a
  * provider is given, a job that fills each locale's empty localized fields
- * from the default locale, for those not marked `translate: false`.
+ * from the locale the document was written in, for those not marked
+ * `translate: false`.
  *
  * Runs after every other plugin, wherever it is listed
  * (`PLUGIN_ORDER.overAll`), so the collections it is given exist. Throws at
@@ -73,6 +75,7 @@ export const translatePlugin = definePlugin<TranslateOptions | undefined>({
     payloadConfig.onInit = async (payload) => {
       await onInit?.(payload)
       await warnWithoutTransactions(payload, 'translate')
+      await warnOfUnknownSourceLocales(payload, used)
     }
     return payloadConfig
   },

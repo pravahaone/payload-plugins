@@ -5,6 +5,7 @@ import type { CollectionSlug, Payload, TypedLocale } from 'payload'
 import {
   getDefaultLocale,
   getSiteLocaleCodes,
+  getSourceLocale,
 } from '@pravahaone/shared/payload'
 
 import { getSearchableEntries } from '../search/searchable-entries'
@@ -24,16 +25,18 @@ type Row = {
   address: string
   languages: Map<string, string>
   lastModified: string
+  sourceLocale: string
 }
 
 /**
  * Returns the sitemap's reader: every published document of every
  * searchable collection, in each locale it is written in, each entry
  * naming all its locales, itself included, and `x-default` for the default
- * locale, since Google ignores a cluster whose members do not all list the
+ * locale, or for the document's source locale where the default was never
+ * written, since Google ignores a cluster whose members do not all list the
  * same set. A locale a document was never translated into (no
  * `localeUpdatedAt` there) is left out, since its page is a duplicate of
- * the default locale's. Read as a visitor, one query per collection per
+ * the source locale's. Read as a visitor, one query per collection per
  * locale.
  */
 export const createSitemap =
@@ -64,7 +67,9 @@ export const createSitemap =
             : {
                 select: {
                   [addressField]: true,
-                  ...(tracked ? { localeUpdatedAt: true } : {}),
+                  ...(tracked
+                    ? { localeUpdatedAt: true, sourceLocale: true }
+                    : {}),
                   updatedAt: true,
                 } as never,
               }),
@@ -76,7 +81,8 @@ export const createSitemap =
           // such as an entry's under its publication, else the field's.
           const address = entry.toRow?.(doc).slug ?? doc[addressField]
           if (typeof address !== 'string' || !address) continue
-          if (tracked && locale !== defaultLocale && !doc.localeUpdatedAt)
+          const sourceLocale = getSourceLocale(payload, doc)
+          if (tracked && locale !== sourceLocale && !doc.localeUpdatedAt)
             continue
           const href = entry.href(locales, address, locale)
           if (!href) continue
@@ -88,6 +94,7 @@ export const createSitemap =
               typeof doc.updatedAt === 'string'
                 ? doc.updatedAt
                 : new Date().toISOString(),
+            sourceLocale,
           }
           row.languages.set(locale, `${origin}${href}`)
           rows.set(key, row)
@@ -95,8 +102,10 @@ export const createSitemap =
       }
     }
 
-    return [...rows.values()].flatMap(({ languages, lastModified }) => {
-      const fallback = languages.get(defaultLocale)
+    return [...rows.values()].flatMap((row) => {
+      const { languages, lastModified } = row
+      const fallback =
+        languages.get(defaultLocale) ?? languages.get(row.sourceLocale)
       const set = Object.fromEntries([
         ...languages.entries(),
         ...(fallback ? [['x-default', fallback] as const] : []),

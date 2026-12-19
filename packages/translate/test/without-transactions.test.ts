@@ -12,6 +12,7 @@ describe('a database that opens no transaction', () => {
     } as unknown as Config)
     const warn = vi.fn()
     await config.onInit?.({
+      config: {},
       db: { beginTransaction: async () => null },
       logger: { warn },
     } as unknown as Payload)

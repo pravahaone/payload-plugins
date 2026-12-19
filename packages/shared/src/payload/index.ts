@@ -21,7 +21,12 @@ export {
   verifyLinkKey,
   type LinkSecrets,
 } from './link-key'
-export { getDefaultLocale, isSiteLocale, getSiteLocaleCodes } from './locales'
+export {
+  getDefaultLocale,
+  getSourceLocale,
+  isSiteLocale,
+  getSiteLocaleCodes,
+} from './locales'
 export { getTransactionKv } from './get-transaction-kv'
 export { lockRow, warnWithoutTransactions } from './lock-row'
 export { mergeTranslations } from './merge-translations'

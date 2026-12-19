@@ -4,9 +4,10 @@ import {
   docAccessOperationGlobal,
   type CollectionSlug,
   type Endpoint,
+  type GlobalSlug,
 } from 'payload'
 
-import { readJsonBody } from '@pravahaone/shared/payload'
+import { getSourceLocale, readJsonBody } from '@pravahaone/shared/payload'
 
 import { hasDrafts } from './has-drafts'
 import { queueTask } from './hooks'
@@ -19,12 +20,12 @@ const REFRESH_PATH = '/translate/refresh'
 
 /**
  * The `POST /api/translate/refresh` endpoint, which queues a new
- * translation of one locale of one document from the default locale, over
+ * translation of one locale of one document from its source locale, over
  * what is there (`{ kind, slug, id?, locale }`). Allowed to whoever may
  * update the document by its own access; the document must be one the
  * plugin translates, and the locale one of the app's other than the
- * default. The job writes a draft where the document keeps drafts, and the
- * answer's `draft` says which.
+ * document's source locale. The job writes a draft where the document
+ * keeps drafts, and the answer's `draft` says which.
  */
 export const refreshTranslationEndpoint: Endpoint = {
   method: 'post',
@@ -50,10 +51,7 @@ export const refreshTranslationEndpoint: Endpoint = {
     if (!options.provider || !localization) {
       throw new APIError('No translation provider is configured.', 503)
     }
-    if (
-      locale === localization.defaultLocale ||
-      !localization.localeCodes.includes(locale)
-    ) {
+    if (!localization.localeCodes.includes(locale)) {
       throw new APIError('Choose a language other than the default.', 400)
     }
     const entry =
@@ -77,6 +75,35 @@ export const refreshTranslationEndpoint: Endpoint = {
           })
     if (!permissions.update) {
       throw new APIError('You may not change this document.', 403)
+    }
+
+    // The source is what a translation is made from, so a refresh of it
+    // would write a machine's text over the original.
+    const stored =
+      kind === 'global'
+        ? await req.payload.findGlobal({
+            slug: slug as GlobalSlug,
+            depth: 0,
+            overrideAccess: true,
+            req,
+            select: { sourceLocale: true } as never,
+          })
+        : await req.payload.findByID({
+            id: id!,
+            collection: slug as CollectionSlug,
+            depth: 0,
+            disableErrors: true,
+            overrideAccess: true,
+            req,
+            select: { sourceLocale: true } as never,
+          })
+    if (locale === getSourceLocale(req.payload, stored)) {
+      throw new APIError(
+        locale === localization.defaultLocale
+          ? 'Choose a language other than the default.'
+          : 'Choose a language other than the one this document was written in.',
+        400,
+      )
     }
 
     const config =

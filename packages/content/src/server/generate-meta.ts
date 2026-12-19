@@ -10,6 +10,7 @@ import {
 
 import { findSearchableEntry } from '../search/searchable-entries'
 import type { LegalDocument, Media, Page, Post } from '../types'
+import { getCanonicalLocale } from './canonical-locale'
 import { buildFeedPath } from './feeds'
 import { mergeOpenGraph } from './merge-open-graph'
 import { createSiteIdentityReaders } from './site-name'
@@ -140,18 +141,9 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
         ? `${pageTitle} | ${siteName}`
         : siteName
 
-    // A locale the document was never translated into shows the default
-    // locale's words, so that page is canonical. The translate plugin's
-    // `localeUpdatedAt` says which; a document without `sourceUpdatedAt` is
-    // taken as written.
-    const record = (doc ?? {}) as Record<string, unknown>
-    const untranslated =
-      locale !== defaultLocale &&
-      'sourceUpdatedAt' in record &&
-      !record.localeUpdatedAt
     const canonical = canonicalURL({
       collection,
-      locale: untranslated ? defaultLocale : locale,
+      locale: await getCanonicalLocale({ collection, doc, locale, payload }),
       locales,
       payload,
       slug,

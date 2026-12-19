@@ -3,10 +3,11 @@ import type { Field } from 'payload'
 import { createTranslatedLabel } from './translations/labels'
 
 /**
- * Returns the fields the plugin adds to a document: `sourceUpdatedAt`, when
- * a translated text last changed in the default locale; `localeUpdatedAt`,
- * when each other locale was last written, by a person or by the job; and
- * the badge that compares the two and the "Re-translate" button. Where the
+ * Returns the fields the plugin adds to a document: `sourceLocale`, the
+ * locale the document was first written in; `sourceUpdatedAt`, when a
+ * translated text last changed in that locale; `localeUpdatedAt`, when each
+ * other locale was last written, by a person or by the job; and the badge
+ * that compares the two dates and the "Re-translate" button. Where the
  * plugin is disabled, the two `ui` fields stay and the admin panel hides them.
  */
 export const translationStatusFields = ({
@@ -18,6 +19,13 @@ export const translationStatusFields = ({
   /** Whether to offer the "Re-translate" button: where there is a provider. */
   refresh?: boolean
 } = {}): Field[] => [
+  {
+    // Text, not a select: a select is a Postgres enum, which an app would
+    // have to migrate for every locale it adds.
+    name: 'sourceLocale',
+    type: 'text',
+    admin: { position: 'sidebar', readOnly: true },
+  },
   {
     name: 'sourceUpdatedAt',
     type: 'date',

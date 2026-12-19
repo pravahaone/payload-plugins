@@ -24,3 +24,17 @@ export const isSiteLocale = (
   code: unknown,
 ): code is string =>
   typeof code === 'string' && getSiteLocaleCodes(payload).includes(code)
+
+/**
+ * Returns the locale a document was first written in: the `sourceLocale`
+ * the translate plugin keeps on it, or the default locale where the
+ * document has none or names a locale the app no longer has.
+ */
+export const getSourceLocale = (
+  payload: Pick<BasePayload, 'config'>,
+  doc: unknown,
+): string => {
+  const code = (doc as null | undefined | { sourceLocale?: unknown })
+    ?.sourceLocale
+  return isSiteLocale(payload, code) ? code : getDefaultLocale(payload)
+}

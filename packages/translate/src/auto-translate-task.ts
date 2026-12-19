@@ -6,7 +6,11 @@ import {
   type TypedLocale,
 } from 'payload'
 
-import { lockRow, withTransaction } from '@pravahaone/shared/payload'
+import {
+  getSourceLocale,
+  lockRow,
+  withTransaction,
+} from '@pravahaone/shared/payload'
 
 import { translateBatched } from './batch'
 import { buildTranslationSchema } from './derive'
@@ -39,10 +43,10 @@ type Output = {
 
 /**
  * Builds the `translateContent` task. For each locale other than the
- * default, it translates the localized fields the published source has and
- * the locale lacks, every text of one locale in one request to the
- * provider, and never overwrites a value a person or an earlier run wrote.
- * Only published text is sent.
+ * document's source locale, it translates the localized fields the
+ * published source has and the locale lacks, every text of one locale in
+ * one request to the provider, and never overwrites a value a person or an
+ * earlier run wrote. Only published text is sent.
  *
  * Where the document keeps drafts, a fill publishes the locale it fills,
  * so a later publish of the default locale alone keeps it; a locale with a
@@ -133,10 +137,18 @@ export const autoTranslateContentTask = ({
             req: isolateObjectProperty(req, ['fallbackLocale', 'locale']),
           })) as unknown as Record<string, unknown>
 
+    // The document says which locale it was written in, and every locale's
+    // read holds that; the default locale's read is the source where the
+    // two are the same.
+    const first = await getStoredDocument(defaultLocale, true, mode === 'fill')
+    const sourceLocale = getSourceLocale(req.payload, first) as Locale
     // Only published text is sent. A document whose latest version in the
-    // default locale is a draft waits: its next publish queues the job again.
+    // source locale is a draft waits: its next publish queues the job again.
     // A refresh is asked once, so it reads what is published instead.
-    const source = await getStoredDocument(defaultLocale, true, mode === 'fill')
+    const source =
+      sourceLocale === defaultLocale
+        ? first
+        : await getStoredDocument(sourceLocale, true, mode === 'fill')
     if (source._status !== undefined && source._status !== 'published') {
       return nothing
     }
@@ -145,10 +157,11 @@ export const autoTranslateContentTask = ({
       locale: Locale,
       data: Record<string, unknown>,
       draft: boolean,
+      written: boolean,
     ) => {
       const context = {
         disableAutoTranslate: true,
-        ...(mode === 'fill' ? { [FILLING_CONTEXT]: true } : {}),
+        ...(mode === 'fill' && written ? { [FILLING_CONTEXT]: true } : {}),
       }
       return kind === 'global'
         ? req.payload.updateGlobal({
@@ -219,13 +232,13 @@ export const autoTranslateContentTask = ({
     let refused: Error | undefined
 
     for (const locale of locales) {
-      if (locale === defaultLocale) continue
+      if (locale === sourceLocale) continue
       if (input.locale && locale !== input.locale) continue
 
       try {
         const known = new Map<string, string>()
         const ask = (texts: string[]) =>
-          provider.translate(texts, defaultLocale, locale)
+          provider.translate(texts, sourceLocale, locale)
         // Every text the locale needs, asked of the provider at once, with
         // no row held while it answers.
         await translateBatched(
@@ -258,6 +271,7 @@ export const autoTranslateContentTask = ({
               ? data
               : { ...data, _status: 'published' },
             draft,
+            Boolean(existing.localeUpdatedAt),
           )
           return true
         })

@@ -12,10 +12,11 @@ import type {
   TranslateTranslationKeys,
   TranslateTranslations,
 } from '../translations'
+import { getSourceLocaleCode } from './get-source-locale-code'
 
 /**
  * Sidebar notice that a translation may be stale: shown when the selected
- * locale's `localeUpdatedAt` predates the default locale's `sourceUpdatedAt`.
+ * locale's `localeUpdatedAt` predates the source locale's `sourceUpdatedAt`.
  * A comparison of two sibling form fields; writes nothing.
  */
 export function NeedsReviewBadge() {
@@ -26,24 +27,27 @@ export function NeedsReviewBadge() {
   const locale = useLocale()
   const { config } = useConfig()
   const localization = config.localization || undefined
-  const defaultLocale = localization?.defaultLocale
+  const [sourceUpdatedAt, localeUpdatedAt, stored] = useFormFields(
+    ([fields]) => [
+      fields?.sourceUpdatedAt?.value as string | undefined,
+      fields?.localeUpdatedAt?.value as string | undefined,
+      fields?.sourceLocale?.value as string | undefined,
+    ],
+  )
+  const sourceLocale = getSourceLocaleCode(localization, stored)
   const sourceLabel = (() => {
     const entry = localization?.locales.find(
-      (candidate) => candidate.code === defaultLocale,
+      (candidate) => candidate.code === sourceLocale,
     )
     const label = entry?.label
     return typeof label === 'string'
       ? label
-      : (defaultLocale ?? 'default-locale')
+      : (sourceLocale ?? 'default-locale')
   })()
-  const [sourceUpdatedAt, localeUpdatedAt] = useFormFields(([fields]) => [
-    fields?.sourceUpdatedAt?.value as string | undefined,
-    fields?.localeUpdatedAt?.value as string | undefined,
-  ])
 
   // Nothing to review in the source locale, and nothing to compare before
-  // the first default-locale save.
-  if (!locale || locale.code === defaultLocale || !sourceUpdatedAt) {
+  // the first save in it.
+  if (!locale || locale.code === sourceLocale || !sourceUpdatedAt) {
     return null
   }
 

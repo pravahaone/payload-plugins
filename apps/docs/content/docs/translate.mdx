@@ -9,9 +9,9 @@ translation may be out of date.
 
 ## Core features
 
-- Two fields on each collection and global you name: when the default locale was last saved, and when each other locale was last written
+- Three fields on each collection and global you name: the locale the document was written in, when it was last saved there, and when each other locale was last written
 - A badge in the admin panel when a locale may be out of date
-- A job that fills empty locales from the default one, never overwriting what is there
+- A job that fills empty locales from the one the document was written in, never overwriting what is there
 - A "Re-translate" button for an editor, after a large edit
 - Reads which fields to translate from your field config: every localized `text`, `textarea` and `richText` field
 - A Google Cloud Translation adapter, or your own
@@ -80,23 +80,33 @@ collections it is given. Each entry takes two optional settings:
   nothing. Use it for text a machine must not reword, such as legal
   documents.
 - `requiresPublished: true` (collections only) queues the job after a
-  publish rather than after every save in the default locale. Use it on
+  publish rather than after every save in the source locale. Use it on
   every collection with drafts: the job sends only published text, so a job
   queued by a draft save does nothing. Globals translate after every save
-  in the default locale.
+  in the source locale.
 
 ## What it adds to a document
 
-Each collection and global you name gets four fields in the sidebar:
+Each collection and global you name gets five fields in the sidebar:
 
 | Field                | What it is                                                                                             |
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
-| `sourceUpdatedAt`    | When a translated text was last changed in the default locale. Not localized                           |
+| `sourceLocale`       | The locale the document was first written in: its source locale. Not localized                         |
+| `sourceUpdatedAt`    | When a translated text was last changed in the source locale. Not localized                            |
 | `localeUpdatedAt`    | When this locale was last written, by a person or by the job. Localized                                |
 | `needsReviewNotice`  | A UI field: a badge that compares the two for the locale on screen                                     |
 | `refreshTranslation` | A UI field: the "Re-translate from …" button, shown only with a provider and when the entry translates |
 
-A `beforeChange` hook writes the two dates. A save in the default locale
+A `beforeChange` hook sets `sourceLocale` once. A new document in a
+collection takes the locale of the save that creates it; a document saved
+before it had the field, and a global, take the default locale. No later
+save changes it, so a document keeps its source when the app's default
+locale changes. A copy keeps its original's. Where a stored value names a
+locale the app no longer has, the document is read as written in the
+default locale, and the plugin warns at start-up with the number of such
+documents.
+
+The same hook writes the two dates. A save in the source locale
 that changes a text the job translates updates `sourceUpdatedAt`; a publish
 that changes no text, or a change to a date, does not. A save in any other
 locale updates that locale's `localeUpdatedAt`, except the job's own fill of
@@ -106,7 +116,7 @@ out from the two, never stored.
 
 With a provider, and unless the entry says `translate: false`, an
 `afterChange` hook queues the `translateContent` job after a save in the
-default locale (after a publish, with `requiresPublished`). A save in
+source locale (after a publish, with `requiresPublished`). A save in
 another locale is a person writing that locale, and is never translated
 over.
 
@@ -114,7 +124,7 @@ A write with `disableSideEffects` (see [conventions](/docs/conventions)) or
 `disableAutoTranslate` in its request context queues nothing. The job's own
 writes set it, and so can a seed script.
 
-`translatePlugin({ disabled: true })` still adds the four fields and the
+`translatePlugin({ disabled: true })` still adds the five fields and the
 `translateContent` task, so the database schema stays the same, and nothing
 that runs: no hooks, no `/translate/refresh` endpoint and no start-up check.
 The badge and the button are hidden, and a job already queued does nothing.
@@ -164,9 +174,9 @@ app runs its job queue, for example with a cron that calls
 `GET /api/payload-jobs/run`. The run endpoint admits only signed-in users of
 the `admin.user` collection by default, so a cron needs `jobs.access.run`.
 
-For each locale other than the default, the job reads the source in the
-default locale and the target with `fallbackLocale: false`. That way, a
-locale never translated is not mistaken for one that shows the default's
+For each locale other than the document's source locale, the job reads the
+source and the target with `fallbackLocale: false`. That way, a locale
+never translated is not mistaken for one that shows the default locale's
 text. It sends the provider every text that locale needs in one batch, each
 text once.
 
@@ -175,7 +185,7 @@ text once.
 - A changed field is written back whole, copied from its current value with
   the new text filled in, so an array's shared data is never dropped.
 - The job sends only published text. When the latest version in the
-  default locale is a draft, the job does nothing, and the next publish
+  source locale is a draft, the job does nothing, and the next publish
   queues it again.
 - On a collection or global with drafts, Payload keeps a status for each
   locale. The job publishes each locale it fills, so a later publish of the
@@ -189,14 +199,15 @@ text once.
 
 ## Re-translate on request
 
-After a large edit in the default locale, an editor viewing another locale
+After a large edit in the source locale, an editor viewing another locale
 can press "Re-translate from …". It calls `POST /api/translate/refresh` with
 `{ kind, slug, id?, locale }`, which anyone who may update the document can
-call. The endpoint exists only with a provider.
+call. The endpoint exists only with a provider, and refuses the document's
+source locale: the original is never translated over.
 
 It queues the job for that locale alone with `mode: 'refresh'`, which
 translates every field the published source has, over what is there, so
-a draft in the default locale does not hold it back. When the document
+a draft in the source locale does not hold it back. When the document
 has drafts, the result is saved as a draft of that locale to compare
 under Versions and publish; publishing the default locale alone leaves it
 a draft. Without drafts, the change is live at once.

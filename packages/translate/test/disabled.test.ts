@@ -197,6 +197,7 @@ describe('translatePlugin({ disabled: true })', () => {
       'notes',
       [
         'title: text localized',
+        'sourceLocale: text',
         'sourceUpdatedAt: date',
         'localeUpdatedAt: date localized',
         'needsReviewNotice: ui',

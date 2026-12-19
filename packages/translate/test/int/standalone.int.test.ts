@@ -58,13 +58,18 @@ describe('translatePlugin() without pravaha()', () => {
       )
     expect(names(payload.collections.articles!.config.fields)).toEqual(
       expect.arrayContaining([
+        'sourceLocale',
         'sourceUpdatedAt',
         'localeUpdatedAt',
         'needsReviewNotice',
       ]),
     )
     expect(names(payload.globals.config[0]!.fields)).toEqual(
-      expect.arrayContaining(['sourceUpdatedAt', 'localeUpdatedAt']),
+      expect.arrayContaining([
+        'sourceLocale',
+        'sourceUpdatedAt',
+        'localeUpdatedAt',
+      ]),
     )
   })
 

@@ -85,7 +85,7 @@ describe('translatePlugin() on an app with drafts', () => {
   it('words the two stamps from its namespace', async () => {
     const i18n = await getLocalI18n({ config: payload.config, language: 'en' })
     const t = i18n.t as (key: string) => string
-    expect(t('translate:sourceUpdatedAtDescription')).toMatch(/default locale/)
+    expect(t('translate:sourceUpdatedAtDescription')).toMatch(/source locale/)
     expect(t('translate:localeUpdatedAtDescription')).toMatch(/THIS locale/)
   })
 
