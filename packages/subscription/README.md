@@ -51,7 +51,7 @@ export default buildConfig({
   plugins: [
     messagingPlugin({
       mail: {
-        bulk: resendBulk({ apiKey: process.env.RESEND_API_KEY! }),
+        bulk: resendBulk({ apiKey: process.env.BULK_EMAIL_RESEND_API_KEY! }),
         sender: {
           address: 'news@example.com',
           name: 'Example Organization',

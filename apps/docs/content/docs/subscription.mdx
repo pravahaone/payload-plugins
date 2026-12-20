@@ -56,7 +56,7 @@ export default buildConfig({
   plugins: [
     messagingPlugin({
       mail: {
-        bulk: resendBulk({ apiKey: process.env.RESEND_API_KEY! }),
+        bulk: resendBulk({ apiKey: process.env.BULK_EMAIL_RESEND_API_KEY! }),
         sender: {
           address: 'news@example.com',
           name: 'Example Organization',
@@ -303,8 +303,8 @@ nobody, and its issue is dropped. A language unpublished on its own is
 left out, and its readers get the default language.
 
 A send that fails leaves the issue `failed` with `lastError`. This happens
-when the provider refuses thirty times in a row, there is no sender, or an
-error occurs. Resume, in the sidebar and on the issue's page, calls
+when the provider refuses thirty times in a row, there is no bulk mailer or
+no sender, or an error occurs. Resume, in the sidebar and on the issue's page, calls
 `POST /api/issues/:id/resume`. It carries on from where the send stopped
 and emails nobody twice.
 
@@ -421,7 +421,8 @@ The job goes through recipients in order, keeping its place in
 `lastRecipientId`. Each run works for up to sixty seconds and pauses
 between batches. A retried batch sends nothing twice. Without a bulk
 mailer or a sender (messaging's `mail.sender`, else your site's identity),
-the job refuses to start.
+the job sends nothing and fails the issue when it first runs, which is when
+the cancel window ends. Nothing checks for either when the issue is made.
 
 ## What it installs
 

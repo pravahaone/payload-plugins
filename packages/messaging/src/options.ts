@@ -53,7 +53,8 @@ export type MessagingOptions = {
     afterResponse?: (task: () => Promise<void>) => void
     /**
      * The mailer that sends a mailing to many at once, `resendBulk({ apiKey })`
-     * or the app's own. Without it, a mailing goes only to the sink.
+     * or the app's own. Without it, a mailing goes only to the sink, and
+     * its send fails where there is no sink either.
      */
     bulk?: BulkMailer
     /**
