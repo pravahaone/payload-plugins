@@ -37,6 +37,10 @@ A title, description or share image falls back to
 `description` and `image`. The SEO title generator writes the name after a
 document's title. Without `site.identity`, the title stands alone.
 
+An uploaded image's address is absolute where Payload has a `serverURL`.
+Where it has none, the address is the upload's own, and the `metadataBase`
+of your layout resolves it.
+
 ## Feeds
 
 A feed has each item's summary, never its body, in one language. It is

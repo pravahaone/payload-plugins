@@ -18,7 +18,9 @@ import { createSiteIdentityReaders } from './site-name'
 /**
  * Returns an uploaded media document's absolute URL, its `og` size first
  * where the app's media has one, for `og:image` and JSON-LD alike; null
- * without an upload.
+ * without an upload. Where Payload holds no `serverURL`, as on a preview
+ * that answers at two addresses, it is the upload's own URL, which the
+ * page's metadata base resolves.
  */
 export const getImageURL = (
   payload: Payload,
@@ -30,10 +32,9 @@ export const getImageURL = (
 
   // The app's media may have no `og` size, so it is read as optional.
   const { variants } = image as { variants?: { og?: { url?: null | string } } }
-  return new URL(
-    variants?.og?.url ?? image.url ?? '',
-    payload.config.serverURL,
-  ).toString()
+  const url = variants?.og?.url ?? image.url ?? ''
+  const { serverURL } = payload.config
+  return serverURL ? new URL(url, serverURL).toString() : url || null
 }
 
 /**
