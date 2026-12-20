@@ -52,6 +52,21 @@ export const normalizeRelationships = (
   })
 }
 
+/** The other person of every edge one list has and the other has not. */
+export const getChangedRelatedUsers = (
+  sent: User['relationships'],
+  stored: User['relationships'],
+): string[] => {
+  const current = normalizeRelationships(sent)
+  const previous = normalizeRelationships(stored)
+  const currentKeys = new Set(current.map(getRelationshipKey))
+  const previousKeys = new Set(previous.map(getRelationshipKey))
+  return [
+    ...current.filter((entry) => !previousKeys.has(getRelationshipKey(entry))),
+    ...previous.filter((entry) => !currentKeys.has(getRelationshipKey(entry))),
+  ].map((entry) => entry.relatedUser)
+}
+
 /**
  * Locks the rows `syncInverseRelationships` writes, before the save writes
  * anything: the other person of every edge added or removed, and on an
@@ -71,16 +86,10 @@ export const lockRelatedRows: CollectionBeforeChangeHook<User> = async ({
 }) => {
   if (context?.skipRelationshipInverseHook) return data
   if (data?.relationships === undefined) return data
-  const current = normalizeRelationships(data.relationships)
-  const previous = normalizeRelationships(originalDoc?.relationships)
-  const currentKeys = new Set(current.map(getRelationshipKey))
-  const previousKeys = new Set(previous.map(getRelationshipKey))
-  const others = [
-    ...current.filter((entry) => !previousKeys.has(getRelationshipKey(entry))),
-    ...previous.filter((entry) => !currentKeys.has(getRelationshipKey(entry))),
-  ]
-    .map((entry) => entry.relatedUser)
-    .filter((id) => id !== originalDoc?.id)
+  const others = getChangedRelatedUsers(
+    data.relationships,
+    originalDoc?.relationships,
+  ).filter((id) => id !== originalDoc?.id)
   if (others.length === 0) return data
   await lockAccounts(
     req,

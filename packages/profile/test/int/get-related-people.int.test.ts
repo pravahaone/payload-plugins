@@ -1935,6 +1935,129 @@ describe('writes to one member’s lists made at once', () => {
     )
     expect(await getEdges(mira.id)).toEqual([`spouse:${survivor.id}`])
   })
+
+  /**
+   * Holds the first plain save of an account between its read and its
+   * write, as a slow server holds it. The lock is a write of one column
+   * and passes.
+   */
+  const holdFirstSave = () => {
+    const write = payload.db.updateOne
+    let reach!: () => void
+    let release!: () => void
+    const reached = new Promise<void>((resolve) => {
+      reach = resolve
+    })
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let first = true
+    payload.db.updateOne = async (args) => {
+      if (
+        first &&
+        args.collection === 'users' &&
+        !(args.options as undefined | { atomic?: boolean })?.atomic
+      ) {
+        first = false
+        reach()
+        await held
+      }
+      return write.call(payload.db, args)
+    }
+    const restore = () => {
+      release()
+      payload.db.updateOne = write
+    }
+    return { reached, release, restore }
+  }
+
+  const saveField = (id: number | string, data: Record<string, unknown>) =>
+    payload.update({
+      collection: 'users',
+      data: data as never,
+      id,
+      overrideAccess: true,
+    })
+
+  const settle = (started: Promise<unknown>) =>
+    Promise.race([started, new Promise((resolve) => setTimeout(resolve, 500))])
+
+  it('keep a new invitation when a save of the account crosses it', async () => {
+    const ana = await account('Ana')
+    // The account page sends such a save by itself on a first visit.
+    const hold = holdFirstSave()
+    try {
+      const save = saveField(ana.id, { deviceTimezone: 'Europe/Madrid' })
+      await hold.reached
+      const invited = invite(ana, 'sibling')
+      await settle(invited)
+      hold.release()
+      await save
+      expect(await opens(await invited)).toBe(200)
+    } finally {
+      hold.restore()
+    }
+    expect(await getWaiting(ana.id)).toHaveLength(1)
+    const saved = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: ana.id,
+      overrideAccess: true,
+    })
+    expect(saved.deviceTimezone).toBe('Europe/Madrid')
+  })
+
+  it('keep both changes of two saves that cross, as from two tabs', async () => {
+    const ana = await account('Ana')
+    const hold = holdFirstSave()
+    try {
+      const first = saveField(ana.id, { deviceTimezone: 'Europe/Madrid' })
+      await hold.reached
+      const second = saveField(ana.id, { timezone: 'America/Chicago' })
+      await settle(second)
+      hold.release()
+      await Promise.all([first, second])
+    } finally {
+      hold.restore()
+    }
+    const saved = await payload.findByID({
+      collection: 'users',
+      depth: 0,
+      id: ana.id,
+      overrideAccess: true,
+    })
+    expect(saved.deviceTimezone).toBe('Europe/Madrid')
+    expect(saved.timezone).toBe('America/Chicago')
+  })
+
+  it('lock the accounts of a save that adds an edge in the order of their ids', async () => {
+    const ana = await account('Ana')
+    const ravi = await account('Ravi')
+    const anaFirst = String(ana.id) < String(ravi.id)
+    const low = anaFirst ? ana : ravi
+    const high = anaFirst ? ravi : ana
+    const write = payload.db.updateOne
+    const locked: string[] = []
+    payload.db.updateOne = async (args) => {
+      if (
+        args.collection === 'users' &&
+        (args.options as undefined | { atomic?: boolean })?.atomic
+      ) {
+        locked.push(JSON.stringify(args.where))
+      }
+      return write.call(payload.db, args)
+    }
+    try {
+      // An answer to an invitation locks both accounts in this order too.
+      await saveField(high.id, {
+        relationships: [{ relatedUser: low.id, type: 'knows' }],
+      })
+    } finally {
+      payload.db.updateOne = write
+    }
+    expect(locked[0]).toBe(JSON.stringify({ id: { equals: low.id } }))
+    expect(await getEdges(low.id)).toEqual([`knows:${high.id}`])
+  })
 })
 
 describe('a limit asked several times at once', () => {

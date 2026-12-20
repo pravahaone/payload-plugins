@@ -72,6 +72,19 @@ Your pages use four entry points:
 | `fetchInvitationPreview(token)`         | `POST /api/users/preview-relationship-invitation` | `{ inviter, type, own, newAccount }`           |
 | `answerInvitation(token, accept)`  | `POST /api/users/answer-relationship-invitation` | `{ ok, addEmail? }`                            |
 
+`saveAccount` sends the saves of one account one after another: a second
+save waits for the answer to the first, also where the first failed. A save
+writes the whole account, so of two that crossed, the later one would take
+back the other's change.
+
+The server holds the same order for every client. An update of one user by
+its id takes that user's row lock before Payload reads the user, so a save
+from another tab or device, or one that crosses a new invitation, waits for
+the write under way and then reads what it stored. An update that adds or
+removes an entry of `relationships` locks the other user with it, in the
+order of the two ids, as the plugin's endpoints do. An update of many users
+by a query takes no lock.
+
 ## Handle refusals
 
 A change returns an `Outcome` from [shared](/docs/shared):

@@ -83,6 +83,7 @@ import { assertNoStaffOnlyHonorific } from './hooks/assert-no-staff-only-honorif
 import { assertNoUserDocuments } from './hooks/assert-no-user-documents'
 import { assertVerifiedPhoneForSms } from './hooks/assert-verified-phone-for-sms'
 import { deleteAuthRecords } from './hooks/delete-auth-records'
+import { lockOwnRow } from './hooks/lock-own-row'
 import { prepareCreatedAccount } from './hooks/prepare-created-account'
 import { recordTermsAcceptance } from './hooks/record-terms-acceptance'
 import { setMinorRestriction } from './hooks/set-minor-restriction'
@@ -361,6 +362,9 @@ export const usersExtension =
           assertNoUserDocuments,
           deleteAuthRecords,
         ],
+        // Before Payload reads the account, so the save reads what a write
+        // under way commits.
+        beforeOperation: [lockOwnRow],
         afterMe: [
           addAvatar,
           // Whether the member's second step is an authenticator app, and
