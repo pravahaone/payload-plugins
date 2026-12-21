@@ -1,0 +1,61 @@
+# What the branch of a pull request may hold, read from its commits alone.
+# CONTRIBUTING.md, "Commit messages", has the rules.
+#
+#   merge-commits:       none. A branch is rebased on `main`, and `main`
+#                        is never merged into it; the one merge commit
+#                        is the pull request's own, made when it is
+#                        merged.
+#   unsquashed-commits:  no commit whose subject starts with `fixup!`,
+#                        `squash!` or `amend!`. Those are squashed into
+#                        the commit they belong to first.
+
+name: pull-request
+
+on:
+  pull_request:
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+env:
+  # The commits of the pull request: what its head has and its base has not.
+  BASE: ${{ github.event.pull_request.base.sha }}
+  HEAD: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  merge-commits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          found=$(git log --merges --format='%h %s' "$BASE..$HEAD")
+          if [ -n "$found" ]; then
+            echo "$found"
+            echo "::error::The pull request holds a merge commit. Rebase the branch on main."
+            exit 1
+          fi
+
+  unsquashed-commits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          found=$(git log --format='%h %s' "$BASE..$HEAD" | grep -E '^[0-9a-f]+ (fixup|squash|amend)! ' || true)
+          if [ -n "$found" ]; then
+            echo "$found"
+            echo "::error::The pull request holds a fixup!, squash! or amend! commit. Squash it first."
+            exit 1
+          fi
