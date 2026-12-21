@@ -18,7 +18,7 @@ catalog:
   react-dom: 19.3.1
   react-email: 6.11.21
   # Exact: the version storage-s3 resolves to, so the workspace has one copy.
-  '@aws-sdk/client-s3': 3.1193.0
+  '@aws-sdk/client-s3': 3.1194.0
   '@base-ui/react': ^1.10.0
   '@google-cloud/translate': ^10.4.2
   '@icons-pack/react-simple-icons': ^13.16.0
@@ -55,7 +55,7 @@ catalog:
   lib-address: 0.7.0
   libphonenumber-js: ^1.13.19
   lucide-react: ^1.94.0
-  maplibre-gl: ^6.22.0
+  maplibre-gl: ^6.23.0
   next-intl: ^4.17.4
   postcss: ^8.5.35
   prism-react-renderer: ^2.4.1
@@ -63,7 +63,7 @@ catalog:
   '@types/qrcode': 1.5.6
   # Exact: two workspaces share it.
   react-day-picker: 10.0.3
-  react-hook-form: ^7.93.0
+  react-hook-form: ^7.94.0
   rimraf: ^6.1.5
   sharp: ^0.35.6
   sonner: ^2.0.8
@@ -187,7 +187,6 @@ minimumReleaseAgeExclude:
   - '@eloqnt/swc-plugin-extractor@4.15.3'
   - 'eslint-plugin-better-tailwindcss@4.12.0'
   - 'jose@6.3.1'
-  - 'passkit-generator@3.7.1'
 
 overrides:
   # One Sharp, the workspace's: transformer-sharp pins its own.

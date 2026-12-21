@@ -154,7 +154,7 @@
     "lib-address": "catalog:",
     "libphonenumber-js": "catalog:",
     "node-forge": "^1.4.5",
-    "passkit-generator": "3.7.1",
+    "passkit-generator": "3.7.2",
     "payload-reserve": "catalog:",
     "qrcode": "catalog:",
     "timezones-ical-library": "catalog:"
