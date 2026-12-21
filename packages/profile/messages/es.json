@@ -633,7 +633,7 @@
       "action": "Sí, iniciar sesión"
     },
     "verifyEmail": {
-      "signupPrompt": "Se acaba de crear una cuenta con {email}.",
+      "signupPrompt": "La cuenta con {email} espera a que se confirme esta dirección.",
       "changePrompt": "La cuenta {requester} pidió que {email} sea su dirección de inicio de sesión.",
       "effect": "Si confirmas, esta dirección será la de inicio de sesión de esa cuenta. Las donaciones, inscripciones y pedidos anteriores hechos con ella aparecerán en esa cuenta.",
       "otherwise": "Si no lo pediste, no hagas nada. Puedes cerrar esta página y nada cambiará.",

@@ -554,12 +554,18 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
         if (request && !user.emailVerified) unconfirmed.add(request)
         return Promise.resolve()
       },
+      // A password sign-in refused because the address is not confirmed
+      // sends the confirmation again, in that mail's turn of once a minute.
+      sendOnSignIn: true,
       sendOnSignUp: true,
       // A request over HTTP is a visitor's; the site's own code calls
       // `auth.api` with none.
       sendVerificationEmail: (data, request) =>
         runTaskAfterResponse(getPayload(), () =>
           sendVerificationMail(getPayload(), data, {
+            atSignIn:
+              request !== undefined &&
+              new URL(request.url).pathname.endsWith('/sign-in/email'),
             fromVisitor: request !== undefined,
           }),
         ),

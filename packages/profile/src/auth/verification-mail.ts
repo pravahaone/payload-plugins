@@ -23,7 +23,9 @@ const PAGE = 'auth/verify-email'
  * fetches it, a mail scanner included; the page says what confirming does and
  * waits for a press. Whoever reads the mail may not be the one who asked, so a
  * change names who did. A sign-up's link a visitor asks for goes once a minute
- * for each account; one the site's own code asks for always goes.
+ * for each account; one the site's own code asks for always goes. One sent
+ * because a sign-in was refused says so, in that same turn: the account may be
+ * weeks old, and the sign-up's words would not be true.
  */
 export const sendVerificationMail = async (
   payload: BasePayload,
@@ -37,7 +39,10 @@ export const sendVerificationMail = async (
     /** The account; for a change, with the new address in place of its own. */
     user: { email: string; id?: number | string; preferredLocale?: unknown }
   },
-  { fromVisitor = false }: { fromVisitor?: boolean } = {},
+  {
+    atSignIn = false,
+    fromVisitor = false,
+  }: { atSignIn?: boolean; fromVisitor?: boolean } = {},
 ): Promise<void> => {
   const claims = decodeUnverifiedClaims(token)
   const changes = typeof claims?.updateTo === 'string'
@@ -56,7 +61,7 @@ export const sendVerificationMail = async (
 
   await sendAuthMessage(payload, {
     email: user.email,
-    kind: changes ? 'verifyChange' : 'verifySignup',
+    kind: changes ? 'verifyChange' : atSignIn ? 'verifySignIn' : 'verifySignup',
     locale,
     url: `${getSiteOrigin(payload)}/${locale}/${PAGE}${url.slice(url.indexOf('?'))}`,
     values: {

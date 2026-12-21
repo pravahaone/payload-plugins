@@ -216,6 +216,12 @@ already mailed. A call from your own code through `auth.api`, such as the
 admin panel's resend of a verification email, is not limited, and neither is
 the password reset mailed when a change of address is undone.
 
+A password sign-in to an account whose address is not verified yet is
+refused with `EMAIL_NOT_VERIFIED`. When the password was right, the
+verification link is mailed again, in its turn of once a minute. That
+mail says that a sign-in is waiting for the address to be confirmed; it
+does not say that an account was just created.
+
 ### Which second step is offered
 
 A password sign-in offers the account's passkey and its authenticator app,

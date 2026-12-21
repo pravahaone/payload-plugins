@@ -1,4 +1,13 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 import { getAuth } from '../../src/auth'
 import { PASSWORD, startSignInSite } from './sign-in-site'
@@ -25,6 +34,10 @@ beforeAll(async () => {
 // Every request here comes from one client, which Better Auth counts.
 beforeEach(async () => {
   await site.payload.db.deleteMany({ collection: 'rateLimits', where: {} })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 afterAll(async () => {
@@ -156,6 +169,36 @@ describe('an account whose address is not confirmed yet', () => {
       code: 'EMAIL_NOT_VERIFIED',
     })
     expect(await isConfirmed(email)).toBe(false)
+  })
+
+  it('is mailed the confirmation again when a password sign-in is refused, once a minute', async () => {
+    const email = await signUp()
+    const confirmations = async (): Promise<number> =>
+      (await site.mailsTo(email)).filter((text) =>
+        text.includes('/auth/verify-email'),
+      ).length
+    const saying = async (words: string): Promise<number> =>
+      (await site.mailsTo(email)).filter((text) => text.includes(words)).length
+    const signIn = async (password = PASSWORD): Promise<number> =>
+      (await site.call('/sign-in/email', { email, password })).status
+
+    // The mail of the sign-up took this minute's turn.
+    expect(await confirmations()).toBe(1)
+    expect(await saying('An account was just created')).toBe(1)
+    expect(await signIn()).toBe(403)
+    expect(await confirmations()).toBe(1)
+
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ['Date'] })
+    // Only a person who knows the password has it sent.
+    expect(await signIn(`${PASSWORD}-wrong`)).toBe(401)
+    expect(await confirmations()).toBe(1)
+    expect(await signIn()).toBe(403)
+    expect(await confirmations()).toBe(2)
+    // It says what happened now; the account may be weeks old.
+    expect(await saying('so the sign-in is waiting')).toBe(1)
+    expect(await saying('An account was just created')).toBe(1)
+    expect(await signIn()).toBe(403)
+    expect(await confirmations()).toBe(2)
   })
 })
 

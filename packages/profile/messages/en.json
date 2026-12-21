@@ -633,7 +633,7 @@
       "action": "Yes, sign me in"
     },
     "verifyEmail": {
-      "signupPrompt": "An account was just created with {email}.",
+      "signupPrompt": "The account with {email} is waiting for this address to be confirmed.",
       "changePrompt": "The account {requester} asked to make {email} its sign-in address.",
       "effect": "If you confirm, this address becomes the sign-in address of that account. Earlier donations, registrations and orders made with it will appear in that account.",
       "otherwise": "If you did not ask for this, do nothing. You can close this page and nothing will change.",

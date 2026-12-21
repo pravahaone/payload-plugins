@@ -15,6 +15,21 @@
         "If you did not create this account, do nothing. Nothing will change."
       ]
     },
+    "verifySignIn": {
+      "subject": "Confirm your email address to sign in",
+      "preview": "A sign-in at {site} is waiting for this address to be confirmed.",
+      "heading": "Confirm your email address",
+      "body": [
+        "Someone tried to sign in at {site} with {email}. This address has not been confirmed yet, so the sign-in is waiting.",
+        "If you confirm, this address becomes the sign-in address of that account. Earlier donations, registrations and orders made with it will appear in that account.",
+        "If it was you, open the page below and confirm there:"
+      ],
+      "button": "Verify email address",
+      "after": [
+        "The link works for a limited time, and nothing changes until you confirm on the page it opens. If it has expired, ask for a new one from the site.",
+        "If you did not try to sign in, do nothing. Nothing will change."
+      ]
+    },
     "verifyChange": {
       "subject": "Confirm your new email address",
       "preview": "The account {requester} at {site} asked to make this its sign-in address.",

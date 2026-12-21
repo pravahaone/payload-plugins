@@ -15,6 +15,21 @@
         "Si usted no creó esta cuenta, no haga nada. Nada cambiará."
       ]
     },
+    "verifySignIn": {
+      "subject": "Confirme su correo electrónico para iniciar sesión",
+      "preview": "Un inicio de sesión en {site} espera a que se confirme esta dirección.",
+      "heading": "Confirme su dirección de correo electrónico",
+      "body": [
+        "Alguien intentó iniciar sesión en {site} con {email}. Esta dirección aún no se ha confirmado, así que el inicio de sesión está en espera.",
+        "Si usted confirma, esta dirección será la de inicio de sesión de esa cuenta. Las donaciones, inscripciones y pedidos anteriores hechos con ella aparecerán en esa cuenta.",
+        "Si fue usted, abra la página siguiente y confirme allí:"
+      ],
+      "button": "Verificar dirección",
+      "after": [
+        "El enlace funciona durante un tiempo limitado y nada cambia hasta que usted confirme en la página que abre. Si ha caducado, solicite uno nuevo desde el sitio.",
+        "Si usted no intentó iniciar sesión, no haga nada. Nada cambiará."
+      ]
+    },
     "verifyChange": {
       "subject": "Confirme su nueva dirección de correo electrónico",
       "preview": "La cuenta {requester} en {site} pidió que esta sea su dirección de inicio de sesión.",

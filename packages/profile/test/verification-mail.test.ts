@@ -76,6 +76,25 @@ describe('a verification mail', () => {
     expect(sent[0]?.url).not.toContain('/api/auth/')
   })
 
+  it('says a sign-in is waiting when it is sent because one was refused', async () => {
+    const token = await signJWT({ email: 'pat@example.test' }, SECRET)
+
+    await sendVerificationMail(
+      payload,
+      { token, url: linkFor(token), user: { email: 'pat@example.test' } },
+      { atSignIn: true },
+    )
+
+    expect(sent[0]).toMatchObject({
+      email: 'pat@example.test',
+      kind: 'verifySignIn',
+      values: { email: 'pat@example.test' },
+    })
+    expect(sent[0]?.url).toMatch(
+      /^https:\/\/site\.test\/es\/auth\/verify-email\?token=/,
+    )
+  })
+
   it('shows who asked for a change of address by their masked address alone', async () => {
     const token = await signJWT(
       { email: member.email, updateTo: 'pat@example.test' },
