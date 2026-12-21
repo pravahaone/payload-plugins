@@ -13,6 +13,7 @@ const plugin = signUpCaptcha({
 })
 
 const ctx = {
+  baseURL: 'http://localhost:3000/api/auth',
   logger: { error: () => {} },
   options: { basePath: '/api/auth' },
 } as never

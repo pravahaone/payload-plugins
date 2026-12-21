@@ -148,9 +148,9 @@ catalogs:
   # Exact and moved together, as the adapter peers a Better Auth range; its
   # Payload 4 line is a prerelease on its `next` tag.
   auth:
-    better-auth: 1.7.30
-    '@better-auth/passkey': 1.7.30
-    '@better-auth/i18n': 1.7.30
+    better-auth: 1.7.31
+    '@better-auth/passkey': 1.7.31
+    '@better-auth/i18n': 1.7.31
     '@delmaredigital/payload-better-auth': 0.40.0-next.7
     # Exact: the items in the binding's `src/profile/better-auth-ui/` are
     # generated against this version.
