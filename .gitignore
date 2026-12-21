@@ -167,8 +167,9 @@ public/sitemap*.xml
 playwright-report/
 test-results/
 
-# The development mail and text-message sinks (`MAIL_SINK_DIR`, `SMS_SINK_DIR`).
-.mail-sink/
+# The development mail and text-message sinks (`EMAIL_SINK_DIR`,
+# `SMS_SINK_DIR`).
+.email-sink/
 .sms-sink/
 
 # Editors

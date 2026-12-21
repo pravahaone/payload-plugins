@@ -1,5 +1,5 @@
 media/
 payload-types.ts
 standalone-types.ts
-.mail-sink/
-.mail-sink-standalone/
+.email-sink/
+.email-sink-standalone/

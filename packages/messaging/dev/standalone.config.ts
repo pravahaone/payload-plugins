@@ -44,7 +44,7 @@ export default buildConfig({
           address: 'notices@example.com',
           name: 'Example Organization',
         },
-        sink: path.resolve(dirname, '.mail-sink-standalone'),
+        sink: path.resolve(dirname, '.email-sink-standalone'),
       },
       site: { name: 'Example Organization' },
     }),

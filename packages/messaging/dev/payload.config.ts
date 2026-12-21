@@ -43,7 +43,7 @@ export default buildConfig({
           address: 'hello@example.com',
           name: 'Example Organization',
         },
-        sink: path.resolve(dirname, '.mail-sink'),
+        sink: path.resolve(dirname, '.email-sink'),
       },
       site: { name: 'Example Organization' },
     }),
