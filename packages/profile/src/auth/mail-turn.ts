@@ -46,14 +46,36 @@ const isMailTurnKind = (value: string): value is MailTurnKind =>
 export const buildMailTurnKeys = (account: number | string): string[] =>
   MAIL_TURN_KINDS.map((kind) => `profile:mail-turn:${kind}:${String(account)}`)
 
+/** Returns whether an account is that of someone who has died. */
+const isMemorial = async (
+  payload: BasePayload,
+  account: number | string,
+): Promise<boolean> =>
+  Boolean(
+    (
+      await payload.findByID({
+        collection: 'users',
+        depth: 0,
+        disableErrors: true,
+        id: account,
+        overrideAccess: true,
+        select: { memorializedAt: true },
+        trash: true,
+      })
+    )?.memorializedAt,
+  )
+
 /**
  * Takes an account's turn at a kind of mail a visitor asked for. Returns
- * whether the mail may go: once a minute for each kind.
+ * whether the mail may go: once a minute for each kind, and never to a
+ * memorial account, whose inbox the family may read and where nobody is
+ * left to sign in.
  */
 export const takeMailTurn = async (
   payload: BasePayload,
   { account, kind }: { account: number | string; kind: MailTurnKind },
 ): Promise<boolean> =>
+  !(await isMemorial(payload, account)) &&
   (await takeTurn(await createPayloadRequest({ payload: payload as Payload }), {
     account,
     everyMs: MAIL_TURN_MS,

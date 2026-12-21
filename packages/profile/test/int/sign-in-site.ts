@@ -3,7 +3,10 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { postgresAdapter } from '@payloadcms/db-postgres'
+import {
+  postgresAdapter,
+  type PostgresAdapterArgs,
+} from '@payloadcms/db-postgres'
 import { buildConfig, getPayload, type Payload } from 'payload'
 
 import { messagingPlugin } from '@pravahaone/payload-messaging'
@@ -20,11 +23,13 @@ export const PASSWORD = 'int-test-password-1'
 /**
  * Starts a site of its own with the given ways in, in a schema of its own:
  * which Better Auth plugins and routes exist is settled when the site
- * starts, so the shared test site cannot stand in for it.
+ * starts, so the shared test site cannot stand in for it. `database` is what
+ * the site sets on its Postgres adapter beside that.
  */
 export const startSignInSite = async (
   schemaName: string,
   signIn: NonNullable<ProfileOptions['signIn']>,
+  database: Pick<PostgresAdapterArgs, 'allowIDOnCreate'> = {},
 ) => {
   const payload: Payload = await getPayload({
     config: buildConfig({
@@ -37,6 +42,7 @@ export const startSignInSite = async (
         },
         push: true,
         schemaName,
+        ...database,
       }),
       plugins: [
         messagingPlugin({ site: { name: 'Example Organization' } }),

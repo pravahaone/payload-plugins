@@ -269,3 +269,50 @@ describe('a mail a visitor asks for', () => {
     expect(await kept()).toHaveLength(0)
   })
 })
+
+describe('a memorial account', () => {
+  /** An account whose owner has died, as staff mark it. */
+  const createMemorial = async (): Promise<string> => {
+    const email = await createAccount()
+    await payload.update({
+      collection: 'users',
+      data: { memorializedAt: new Date().toISOString() } as never,
+      overrideAccess: true,
+      where: { email: { equals: email } },
+    })
+    return email
+  }
+
+  it.each([
+    {
+      body: (email: string) => ({ callbackURL: '/en/account', email }),
+      path: '/sign-in/magic-link',
+    },
+    {
+      body: (email: string) => ({ email, type: 'sign-in' }),
+      path: '/email-otp/send-verification-otp',
+    },
+    {
+      body: (email: string) => ({ email, redirectTo: '/' }),
+      path: '/request-password-reset',
+    },
+    {
+      body: (email: string) => ({ email }),
+      path: '/email-otp/request-password-reset',
+    },
+  ])(
+    'is mailed nothing asked through $path, and is answered as any account',
+    async ({ body, path }) => {
+      const other = await createAccount()
+      const memorial = await createMemorial()
+      const before = mailTo(memorial).length
+
+      const forOther = await call(path, body(other))
+      const forMemorial = await call(path, body(memorial))
+
+      expect(forMemorial.status).toBe(forOther.status)
+      expect(await forMemorial.text()).toBe(await forOther.text())
+      expect(mailTo(memorial)).toHaveLength(before)
+    },
+  )
+})

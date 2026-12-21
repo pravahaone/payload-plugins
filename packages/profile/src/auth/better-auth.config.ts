@@ -459,8 +459,11 @@ const createBetterAuthOptions = (deps: AuthDeps) => {
     },
 
     advanced: {
-      // The literal `false`: the database makes every id, Payload's uuidv7.
-      database: { generateId: false },
+      // Ids are UUIDs, and the database makes every row's (Payload's
+      // uuidv7): under `'uuid'` the adapter drops an id Better Auth derives
+      // itself. Under `false` that id is base64 and reaches Payload, which
+      // hands it to the uuid column on a site with `allowIDOnCreate`.
+      database: { generateId: 'uuid' },
       ipAddress: deps.options.auth.ipAddress,
     },
     baseURL,
