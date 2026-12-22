@@ -26,6 +26,18 @@ const platformImports = {
 }
 
 /**
+ * A plugin's build loads under plain Node, with no bundler, and `next` has no
+ * `exports` map: a module of Next is imported by its file (`next/cache.js`),
+ * as Payload's own build writes it. `next/navigation` is the exception,
+ * which content's `redirects.tsx` imports where it is used.
+ */
+const bareNextImports = {
+  message:
+    'Name the file of a Next module (next/cache.js): next has no exports map, so plain Node does not find next/cache.',
+  regex: '^next/[^.]+$',
+}
+
+/**
  * Configuration for a Pravaha module package (`packages/*`). The same rules
  * as the apps, since a module's views render inside them.
  *
@@ -93,7 +105,7 @@ export const pravahaModule = ({
                     'A package names no database adapter; the app passes one.',
                 },
                 primitiveParts,
-                ...(onThePlatform ? [] : [platformImports]),
+                ...(onThePlatform ? [] : [platformImports, bareNextImports]),
               ],
             },
           ],

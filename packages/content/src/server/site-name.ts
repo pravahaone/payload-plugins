@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+import { unstable_cache } from 'next/cache.js'
 import { getTranslations } from 'next-intl/server'
 
 import type { Payload } from 'payload'

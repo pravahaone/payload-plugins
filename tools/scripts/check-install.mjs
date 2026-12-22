@@ -44,11 +44,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 /**
  * The packages checked, and of each what its manifest cannot say: the
  * optional peers an entry needs to load (`needs`), the entries of types
- * alone, the entries only Next's bundler loads (`bundled`, type-checked
- * but not loaded under Node, since they import Next's modules as Next's
- * guides write them), and what the package does once loaded (`smoke`). Its entries, its
+ * alone, and what the package does once loaded (`smoke`). Its entries, its
  * required peers and the workspace packages packed beside it are its
- * manifest's.
+ * manifest's. Every entry loads under plain Node, with no bundler: one that
+ * imports a module of Next names its file (`next/cache.js`), since `next`
+ * has no `exports` map.
  */
 const PLANS = {
   '@pravahaone/payload-content': {
@@ -56,7 +56,6 @@ const PLANS = {
       './client/react': ['@tanstack/react-query'],
       './server': ['next', 'next-intl'],
     },
-    bundled: ['./server'],
     types: ['./types'],
   },
   '@pravahaone/payload-donation': {
@@ -80,7 +79,6 @@ const PLANS = {
     },
   },
   '@pravahaone/payload-location': {
-    bundled: ['./server'],
     needs: { './server': ['next'] },
     types: ['./types'],
   },
@@ -250,7 +248,7 @@ const getWorkspace = (name, found = new Set()) => {
   return found
 }
 
-const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
+const check = (name, { needs = {}, smoke, types = [] }) => {
   const scratch = mkdtempSync(join(tmpdir(), 'pravaha-install-'))
   try {
     const dir = DIRS[name]
@@ -338,14 +336,13 @@ const check = (name, { bundled = [], needs = {}, smoke, types = [] }) => {
       throw new Error(`optional peers installed with it: ${present.join(', ')}`)
     }
     for (const [entry, needs] of Object.entries(entries)) {
-      if (needs.length === 0 && !bundled.includes(entry))
-        loads(project, specifier(name, entry))
+      if (needs.length === 0) loads(project, specifier(name, entry))
     }
 
     if (peers.length > 0)
       npm(...peers.map((peer) => `${peer}@${builtAgainst(dir, peer)}`))
     for (const entry of Object.keys(entries))
-      if (!bundled.includes(entry)) loads(project, specifier(name, entry))
+      loads(project, specifier(name, entry))
     if (smoke)
       run(process.execPath, ['--input-type=module', '-e', smoke], project)
     // An entry of types alone is held to the type check, having nothing to load.

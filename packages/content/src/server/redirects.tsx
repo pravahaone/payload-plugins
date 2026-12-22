@@ -1,5 +1,3 @@
-import { notFound, permanentRedirect, redirect } from 'next/navigation'
-
 import type { CollectionSlug, Payload } from 'payload'
 
 import { getSiteLocaleCodes } from '@pravahaone/shared/payload'
@@ -75,6 +73,12 @@ export interface RedirectsProps {
  * A rule to a document finds its current path, so a document that moves
  * again is still reached in one hop. A rule of type `308` is a permanent
  * redirect, any other a temporary one (307).
+ *
+ * Next's navigation is imported where it is used, by its bare name. Turbopack
+ * swaps `next/navigation` for its server form by that name alone, and with
+ * the file named (`next/navigation.js`) a route handler that reaches this
+ * module does not build. Plain Node, which does not find the bare name,
+ * still loads the module this way.
  */
 export const createRedirects = (getPayload: () => Promise<Payload>) => {
   const { getCachedRedirects } = createRedirectRules(getPayload)
@@ -84,6 +88,8 @@ export const createRedirects = (getPayload: () => Promise<Payload>) => {
     locale,
     url,
   }: RedirectsProps) {
+    // oxlint-disable-next-line no-restricted-imports -- Next's bundler swaps this module by its bare name
+    const navigation = await import('next/navigation')
     const payload = await getPayload()
     const locales = getSiteLocaleCodes(payload)
     const redirects = await getCachedRedirects()()
@@ -92,7 +98,10 @@ export const createRedirects = (getPayload: () => Promise<Payload>) => {
     const redirectItem = redirects.find((redirect) => redirect.from === path)
 
     if (redirectItem) {
-      const go = redirectItem.type === '308' ? permanentRedirect : redirect
+      const go =
+        redirectItem.type === '308'
+          ? navigation.permanentRedirect
+          : navigation.redirect
       if (redirectItem.to?.type === 'custom' && redirectItem.to.url) {
         go(
           localizeHref(locales, redirectItem.to.url, locale) ??
@@ -113,6 +122,6 @@ export const createRedirects = (getPayload: () => Promise<Payload>) => {
 
     if (disableNotFound) return null
 
-    notFound()
+    return navigation.notFound()
   }
 }
