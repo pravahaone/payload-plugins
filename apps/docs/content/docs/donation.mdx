@@ -363,11 +363,6 @@ message that names it: an unknown kind, a giving platform with no name or
 no link, a link that is not `https://`, a PayPal row with no location, or
 `paypalByLocation` where your app has no locations.
 
-These were fields of the payment plugin's `payment-instructions` global
-before. The `SELECT` that prints them for your config, and the SQL that
-drops the global, are in
-[Upgrade from a version that kept them in the panel](/docs/payment#upgrade-from-a-version-that-kept-them-in-the-panel).
-
 `GET /api/donations/ways-to-donate?locale=&for=<location slug>` returns all
 of it to anyone. It adds the payment methods offered for donations, the
 rates of the `processingFee` option when the fee is offered, and the tax
