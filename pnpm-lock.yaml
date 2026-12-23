@@ -397,9 +397,7 @@ snapshots:
 			"name": "@pravahaone/payload-content",
 			"dependencies": {
 				"@date-fns/tz": "catalog:",
-				"@pravahaone/payload-fields": "workspace:^",
-				"@pravahaone/payload-messaging": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"@tanstack/react-pacer": "catalog:",
 				"feed": {
 					"specifier": "^6.0.0",
@@ -419,6 +417,8 @@ snapshots:
 				"@payloadcms/translations": "catalog:payload",
 				"@payloadcms/ui": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
+				"@pravahaone/payload-fields": "workspace:*",
+				"@pravahaone/payload-messaging": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
 				"@swc/core": "catalog:",
@@ -442,9 +442,7 @@ snapshots:
 		"packages/donation": {
 			"dependencies": {
 				"@date-fns/tz": "catalog:",
-				"@pravahaone/payload-messaging": "workspace:^",
-				"@pravahaone/payload-payment": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 			},
 			"devDependencies": {
 				"@payloadcms/db-postgres": "catalog:payload",
@@ -452,6 +450,8 @@ snapshots:
 				"@payloadcms/translations": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
 				"@pravahaone/payload-location": "workspace:*",
+				"@pravahaone/payload-messaging": "workspace:*",
+				"@pravahaone/payload-payment": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
 				"@swc/core": "catalog:",
@@ -497,9 +497,7 @@ snapshots:
 			"name": "@pravahaone/payload-location",
 			"dependencies": {
 				"@date-fns/tz": "catalog:",
-				"@pravahaone/payload-content": "workspace:^",
-				"@pravahaone/payload-messaging": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"lib-address": "catalog:",
 				"libphonenumber-js": "catalog:",
 			},
@@ -508,7 +506,9 @@ snapshots:
 				"@payloadcms/richtext-lexical": "catalog:payload",
 				"@payloadcms/translations": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
+				"@pravahaone/payload-content": "workspace:*",
 				"@pravahaone/payload-fields": "workspace:*",
+				"@pravahaone/payload-messaging": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
 				"@swc/core": "catalog:",
@@ -524,7 +524,7 @@ snapshots:
 		"packages/messaging": {
 			"name": "@pravahaone/payload-messaging",
 			"dependencies": {
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"intl-messageformat": "catalog:",
 				"react-email": "catalog:",
 			},
@@ -554,8 +554,7 @@ snapshots:
 			"name": "@pravahaone/payload-payment",
 			"dependencies": {
 				"@date-fns/tz": "catalog:",
-				"@pravahaone/payload-messaging": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"@stripe/stripe-js": "catalog:",
 				"croner": "catalog:",
 				"csv-parse": "catalog:",
@@ -566,6 +565,7 @@ snapshots:
 				"@payloadcms/translations": "catalog:payload",
 				"@payloadcms/ui": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
+				"@pravahaone/payload-messaging": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
 				"@swc/core": "catalog:",
@@ -591,8 +591,7 @@ snapshots:
 				"@better-auth/passkey": "catalog:auth",
 				"@delmaredigital/payload-better-auth": "catalog:auth",
 				"@noble/hashes": "catalog:",
-				"@pravahaone/payload-messaging": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"better-auth": "catalog:auth",
 				"bowser": "catalog:",
 				"jose": "catalog:",
@@ -606,6 +605,7 @@ snapshots:
 				"@payloadcms/ui": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
 				"@pravahaone/payload-fields": "workspace:*",
+				"@pravahaone/payload-messaging": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
 				"@swc/core": "catalog:",
@@ -625,8 +625,7 @@ snapshots:
 
 		"packages/publication": {
 			"dependencies": {
-				"@pravahaone/payload-content": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"fflate": "catalog:",
 			},
 			"devDependencies": {
@@ -634,6 +633,7 @@ snapshots:
 				"@payloadcms/richtext-lexical": "catalog:payload",
 				"@payloadcms/translations": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
+				"@pravahaone/payload-content": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
 				"@swc/core": "catalog:",
@@ -652,10 +652,7 @@ snapshots:
 		"packages/reservation": {
 			"dependencies": {
 				"@date-fns/tz": "catalog:",
-				"@pravahaone/payload-fields": "workspace:^",
-				"@pravahaone/payload-messaging": "workspace:^",
-				"@pravahaone/payload-payment": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"ical-generator": {
 					"specifier": "^11.1.5",
 					"version": "11.1.5",
@@ -680,7 +677,10 @@ snapshots:
 				"@payloadcms/ui": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
 				"@pravahaone/payload-content": "workspace:*",
+				"@pravahaone/payload-fields": "workspace:*",
 				"@pravahaone/payload-location": "workspace:*",
+				"@pravahaone/payload-messaging": "workspace:*",
+				"@pravahaone/payload-payment": "workspace:*",
 				"@pravahaone/payload-profile": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
@@ -724,10 +724,7 @@ snapshots:
 
 		"packages/store": {
 			"dependencies": {
-				"@pravahaone/payload-fields": "workspace:^",
-				"@pravahaone/payload-messaging": "workspace:^",
-				"@pravahaone/payload-payment": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"jsbarcode": {
 					"specifier": "^3.12.3",
 					"version": "3.12.3",
@@ -747,7 +744,10 @@ snapshots:
 				"@payloadcms/ui": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
 				"@pravahaone/payload-content": "workspace:*",
+				"@pravahaone/payload-fields": "workspace:*",
 				"@pravahaone/payload-location": "workspace:*",
+				"@pravahaone/payload-messaging": "workspace:*",
+				"@pravahaone/payload-payment": "workspace:*",
 				"@pravahaone/payload-profile": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
@@ -769,8 +769,7 @@ snapshots:
 		"packages/subscription": {
 			"dependencies": {
 				"@date-fns/tz": "catalog:",
-				"@pravahaone/payload-messaging": "workspace:^",
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"react-email": "catalog:",
 				"svix": {
 					"specifier": "^2.11.2",
@@ -783,7 +782,8 @@ snapshots:
 				"@payloadcms/translations": "catalog:payload",
 				"@payloadcms/ui": "catalog:payload",
 				"@pravahaone/oxlint-config": "workspace:*",
-				"@pravahaone/payload-content": "workspace:^",
+				"@pravahaone/payload-content": "workspace:*",
+				"@pravahaone/payload-messaging": "workspace:*",
 				"@pravahaone/payload-profile": "workspace:*",
 				"@pravahaone/typescript-config": "workspace:*",
 				"@swc/cli": "catalog:",
@@ -803,7 +803,7 @@ snapshots:
 
 		"packages/translate": {
 			"dependencies": {
-				"@pravahaone/shared": "workspace:^",
+				"@pravahaone/shared": "workspace:*",
 				"entities": {
 					"specifier": "^9.0.0",
 					"version": "9.0.0",

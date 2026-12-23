@@ -19,7 +19,7 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-reservation @pravahaone/payload-payment
+pnpm add @pravahaone/payload-reservation @pravahaone/payload-payment @pravahaone/payload-fields @pravahaone/payload-messaging
 ```
 
 `payload`, `@payloadcms/plugin-seo`, `@payloadcms/richtext-lexical`,
@@ -29,9 +29,8 @@ Payload's packages at the same version. `@tanstack/react-query` is needed
 only for the `client/react` hooks. `stripe` is a peer too: the plugin
 registers the payment plugin's Stripe webhooks, which load it.
 `@pravahaone/payload-payment`,
-`@pravahaone/payload-messaging` and `@pravahaone/payload-fields` are
-installed with the plugin. Your config imports
-`@pravahaone/payload-payment`, so the line above adds it to your app too.
+`@pravahaone/payload-messaging` and `@pravahaone/payload-fields` are peer
+dependencies too, and the line above adds them to your app.
 
 ## Use
 

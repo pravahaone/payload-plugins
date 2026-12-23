@@ -17,14 +17,15 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-publication @pravahaone/payload-content
+pnpm add @pravahaone/payload-publication @pravahaone/payload-content @pravahaone/payload-fields @pravahaone/payload-messaging @payloadcms/plugin-form-builder@beta @payloadcms/plugin-redirects@beta @payloadcms/plugin-search@beta @payloadcms/plugin-seo@beta
 ```
 
 `payload`, `@payloadcms/richtext-lexical` and `@payloadcms/translations` are
 peer dependencies, so the plugin uses your app's copies. Keep Payload's
-packages at the same version. `@pravahaone/payload-content` is installed
-with the plugin. Your config imports it, so the line above adds it to your
-app too.
+packages at the same version. `@pravahaone/payload-content` is a peer
+dependency too, and `@pravahaone/payload-fields` and
+`@pravahaone/payload-messaging` are peer dependencies of content. The line
+above adds all three to your app.
 
 ## Use
 

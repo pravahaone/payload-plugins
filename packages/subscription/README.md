@@ -24,8 +24,8 @@ pnpm add @pravahaone/payload-subscription @pravahaone/payload-messaging
 `@payloadcms/ui` and `react` are peer dependencies, so the plugin uses your
 app's copies. Keep Payload's packages at the same version.
 `@tanstack/react-query` is needed only for the `client/react` hooks.
-`@pravahaone/payload-messaging` is installed with the plugin. Your config
-imports it, so the line above adds it to your app too.
+`@pravahaone/payload-messaging` is a peer dependency too, and the line
+above adds it to your app.
 
 ## Use
 

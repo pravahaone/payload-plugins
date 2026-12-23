@@ -23,14 +23,14 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-payment stripe
+pnpm add @pravahaone/payload-payment @pravahaone/payload-messaging stripe
 ```
 
 `payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are peer
 dependencies. `stripe` is needed only for the Stripe adapter: an app that
 takes no card payments leaves it out. `@tanstack/react-query` is needed only
-for the `client/react` hooks. `@pravahaone/payload-messaging` is installed with the
-plugin and sends its mail.
+for the `client/react` hooks. `@pravahaone/payload-messaging` is a peer
+dependency too and sends the plugin's mail.
 
 ## Use
 

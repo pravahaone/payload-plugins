@@ -20,7 +20,7 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-location @pravahaone/payload-fields
+pnpm add @pravahaone/payload-location @pravahaone/payload-fields @pravahaone/payload-content @pravahaone/payload-messaging
 ```
 
 `@pravahaone/payload-fields` holds the address, phone, hours and signature
@@ -123,8 +123,8 @@ locationPlugin({
 
 ## With other plugins
 
-- **Content** (`@pravahaone/payload-content`) is installed with the plugin
-  but optional in your config. When `contentPlugin` is there, location takes
+- **Content** (`@pravahaone/payload-content`) is a peer dependency but
+  optional in your config. When `contentPlugin` is there, location takes
   its slugs, adds a location header block to its page builder, and lists
   and indexes locations through it. Each plugin sets its own order, so the
   order of the `plugins` list does not matter.

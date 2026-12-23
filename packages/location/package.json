@@ -108,9 +108,7 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
-    "@pravahaone/payload-content": "workspace:^",
-    "@pravahaone/payload-messaging": "workspace:^",
-    "@pravahaone/shared": "workspace:^",
+    "@pravahaone/shared": "workspace:*",
     "lib-address": "catalog:",
     "libphonenumber-js": "catalog:"
   },
@@ -119,7 +117,9 @@
     "@payloadcms/richtext-lexical": "catalog:payload",
     "@payloadcms/translations": "catalog:payload",
     "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/payload-content": "workspace:*",
     "@pravahaone/payload-fields": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:*",
     "@pravahaone/typescript-config": "workspace:*",
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
@@ -133,7 +133,9 @@
   "peerDependencies": {
     "@payloadcms/richtext-lexical": "catalog:peers",
     "@payloadcms/translations": "catalog:peers",
-    "@pravahaone/payload-fields": "workspace:^",
+    "@pravahaone/payload-content": "workspace:*",
+    "@pravahaone/payload-fields": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:*",
     "next": "catalog:peers",
     "payload": "catalog:peers"
   },

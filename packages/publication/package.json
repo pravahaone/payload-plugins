@@ -110,8 +110,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@pravahaone/payload-content": "workspace:^",
-    "@pravahaone/shared": "workspace:^",
+    "@pravahaone/shared": "workspace:*",
     "fflate": "catalog:"
   },
   "devDependencies": {
@@ -119,6 +118,7 @@
     "@payloadcms/richtext-lexical": "catalog:payload",
     "@payloadcms/translations": "catalog:payload",
     "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/payload-content": "workspace:*",
     "@pravahaone/typescript-config": "workspace:*",
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
@@ -132,6 +132,7 @@
   "peerDependencies": {
     "@payloadcms/richtext-lexical": "catalog:peers",
     "@payloadcms/translations": "catalog:peers",
+    "@pravahaone/payload-content": "workspace:*",
     "payload": "catalog:peers"
   },
   "engines": {

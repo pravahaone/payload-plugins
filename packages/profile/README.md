@@ -19,7 +19,7 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-profile @pravahaone/payload-fields
+pnpm add @pravahaone/payload-profile @pravahaone/payload-fields @pravahaone/payload-messaging
 ```
 
 `payload`, `@payloadcms/translations`, `@payloadcms/ui`, `react`,
@@ -27,8 +27,8 @@ pnpm add @pravahaone/payload-profile @pravahaone/payload-fields
 plugin uses your app's copies. Install `@pravahaone/payload-fields` at the
 plugin's version, because your app's import map loads its admin
 components. `@tanstack/react-query` is needed only for the `client/react`
-hooks. Better Auth and `@pravahaone/payload-messaging` are installed with
-the plugin.
+hooks. Better Auth is installed with the plugin, and
+`@pravahaone/payload-messaging` is a peer dependency too.
 
 The database adapter must make text ids. Set `idType: 'uuidv7'` (or
 `'uuid'`) on Payload's PostgreSQL or SQLite adapter. With number ids, the

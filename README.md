@@ -41,10 +41,10 @@ Each package's README lists its options. The guides are at
 ## Install
 
 Each package is on npm under `@pravahaone`. Add the plugins your site
-uses, and pnpm installs what they depend on:
+uses, and with each one the plugins it names as peer dependencies:
 
 ```sh
-pnpm add @pravahaone/payload-content @pravahaone/payload-payment @pravahaone/payload-profile @pravahaone/payload-fields
+pnpm add @pravahaone/payload-content @pravahaone/payload-payment @pravahaone/payload-profile @pravahaone/payload-fields @pravahaone/payload-messaging @payloadcms/plugin-form-builder@beta @payloadcms/plugin-redirects@beta @payloadcms/plugin-search@beta @payloadcms/plugin-seo@beta
 ```
 
 `payload`, the `@payloadcms/*` packages a plugin uses, `react` and
@@ -58,8 +58,9 @@ allowBuilds:
   esbuild: true
 ```
 
-Every package of a release has the same version. To upgrade, set each
-`@pravahaone/*` package to the new version and run `pnpm install`.
+Every package of a release has the same version, and each names the others
+at exactly that version. To upgrade, set every `@pravahaone/*` package in
+your app to the new version and run `pnpm install`.
 
 ## Use a plugin
 

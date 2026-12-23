@@ -30,13 +30,14 @@ This page covers:
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-store @pravahaone/payload-payment
+pnpm add @pravahaone/payload-store @pravahaone/payload-payment @pravahaone/payload-fields @pravahaone/payload-messaging @payloadcms/plugin-ecommerce@beta
 ```
 
-`@payloadcms/plugin-ecommerce` is a peer dependency: install your app's
-copy at the same version as `payload`. Do not also list `ecommercePlugin`
-in your config, since this plugin installs it. Your config imports
-`@pravahaone/payload-payment`, so the line above adds it to your app too.
+`@payloadcms/plugin-ecommerce` is a peer dependency: the line above adds
+your app's copy. Keep it at the same version as `payload`. Do not also
+list `ecommercePlugin` in your config, since this plugin installs it. Your
+config imports `@pravahaone/payload-payment`, so the line above adds it to
+your app too.
 
 ## Basic usage
 

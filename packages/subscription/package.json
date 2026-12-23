@@ -129,8 +129,7 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
-    "@pravahaone/payload-messaging": "workspace:^",
-    "@pravahaone/shared": "workspace:^",
+    "@pravahaone/shared": "workspace:*",
     "react-email": "catalog:",
     "svix": "^2.11.2"
   },
@@ -140,7 +139,8 @@
     "@payloadcms/translations": "catalog:payload",
     "@payloadcms/ui": "catalog:payload",
     "@pravahaone/oxlint-config": "workspace:*",
-    "@pravahaone/payload-content": "workspace:^",
+    "@pravahaone/payload-content": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:*",
     "@pravahaone/payload-profile": "workspace:*",
     "@pravahaone/typescript-config": "workspace:*",
     "@swc/cli": "catalog:",
@@ -160,6 +160,7 @@
     "@payloadcms/richtext-lexical": "catalog:peers",
     "@payloadcms/translations": "catalog:peers",
     "@payloadcms/ui": "catalog:peers",
+    "@pravahaone/payload-messaging": "workspace:*",
     "@tanstack/react-query": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers"

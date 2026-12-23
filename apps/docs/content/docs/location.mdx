@@ -22,7 +22,7 @@ This page covers:
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-location @pravahaone/payload-fields
+pnpm add @pravahaone/payload-location @pravahaone/payload-fields @pravahaone/payload-content @pravahaone/payload-messaging
 ```
 
 `@pravahaone/payload-fields` (the address, phone, hours and signature
@@ -65,12 +65,12 @@ The four `access` permissions are required. Anyone can read what the
 plugin installs. Every option is in the
 [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/location#options).
 
-The plugin works alone. With [Content](/docs/content) installed, it takes
-content's slugs for `media`, `pages`, `forms` and `biographies`, adds its
-header block to the page builder, and registers what it lists and indexes.
-It sets its own order, so it runs after content wherever you list it.
-Without content, name your upload collection with `slugMap.media` if it is
-not `media`.
+[Content](/docs/content) is a peer dependency but optional in your config.
+When `contentPlugin` is there, the plugin takes content's slugs for `media`,
+`pages`, `forms` and `biographies`, adds its header block to the page
+builder, and registers what it lists and indexes. It sets its own order, so
+it runs after content wherever you list it. Without `contentPlugin`, name
+your upload collection with `slugMap.media` if it is not `media`.
 
 Then generate types and a migration:
 

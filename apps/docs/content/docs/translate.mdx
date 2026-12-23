@@ -19,12 +19,12 @@ admin panel when a translation may be out of date.
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-translate
+pnpm add @pravahaone/payload-translate @google-cloud/translate
 ```
 
 `payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are peer
 dependencies. `@google-cloud/translate`, which the Google adapter uses, is
-an optional peer dependency: install it beside the plugin to use
+an optional peer dependency: the line above adds it so that you can use
 `googleCloudTranslate`, from `@pravahaone/payload-translate/google-cloud`.
 The plugin needs no other plugin from this repository,
 but your config needs Payload's

@@ -17,14 +17,15 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-translate
+pnpm add @pravahaone/payload-translate @google-cloud/translate
 ```
 
 `payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are
 peer dependencies, so the plugin uses your app's copies. Keep Payload's
 packages at the same version. `@google-cloud/translate` is an optional
-peer: install it beside the plugin when you use the Google adapter, which
-`@pravahaone/payload-translate/google-cloud` exports.
+peer that only the Google adapter needs, which
+`@pravahaone/payload-translate/google-cloud` exports. Leave it out of the
+line above when you do not use that adapter.
 
 ## Use
 

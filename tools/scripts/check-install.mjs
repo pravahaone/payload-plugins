@@ -16,8 +16,9 @@
 // It needs the registry, so it is CI's and `pnpm check:install`, not part
 // of `pnpm check`. A package is checked once it has a plan (`PLANS`).
 //
-// Each prints what it brings beyond its required peers, packages and
-// kilobytes, against the figures last recorded beside this script, so
+// Each prints what it brings beyond the peers it requires from outside this
+// repository (a plugin it requires is packed beside it and counted), packages
+// and kilobytes, against the figures last recorded beside this script, so
 // "requires nothing of the platform" is a number.
 //
 // Usage: node tools/scripts/check-install.mjs [package…] [--record]
@@ -235,15 +236,23 @@ const DIRS = Object.fromEntries(
     .map((dir) => [getManifest(`packages/${dir}`).name, `packages/${dir}`]),
 )
 
-/** The workspace packages `name` depends on, and theirs. */
+/**
+ * The workspace packages `name` depends on or requires as peers, and theirs.
+ * A plugin names another plugin as a peer, so the peers are followed too.
+ */
 const getWorkspace = (name, found = new Set()) => {
-  for (const [dependency, range] of Object.entries(
-    getManifest(DIRS[name]).dependencies ?? {},
-  )) {
-    if (!String(range).startsWith('workspace:') || found.has(dependency))
-      continue
-    found.add(dependency)
-    getWorkspace(dependency, found)
+  const {
+    dependencies = {},
+    peerDependencies = {},
+    peerDependenciesMeta = {},
+  } = getManifest(DIRS[name])
+  const required = Object.keys(peerDependencies).filter(
+    (peer) => !peerDependenciesMeta[peer]?.optional,
+  )
+  for (const needed of [...Object.keys(dependencies), ...required]) {
+    if (!DIRS[needed] || found.has(needed)) continue
+    found.add(needed)
+    getWorkspace(needed, found)
   }
   return found
 }
@@ -259,14 +268,7 @@ const check = (name, { needs = {}, smoke, types = [] }) => {
     )
     // A required peer still in the workspace is packed beside it, as one it
     // depends on is, at this commit's version, which npm may not have yet.
-    const workspace = [
-      ...new Set([
-        ...getWorkspace(name),
-        ...requires
-          .filter((peer) => DIRS[peer])
-          .flatMap((peer) => [peer, ...getWorkspace(peer)]),
-      ]),
-    ]
+    const workspace = [...getWorkspace(name)]
     // Every entry it publishes but a pattern; one of types alone has nothing to load.
     const entries = Object.fromEntries(
       Object.keys(manifest.publishConfig?.exports ?? manifest.exports)
@@ -431,7 +433,7 @@ const check = (name, { needs = {}, smoke, types = [] }) => {
     }
     const last = recorded[name]
     console.log(
-      `check-install: ${name} installs, loads and type-checks; it brings ${brings.packages} packages, ${brings.kb} KB beyond its required peers${last ? ` (recorded: ${last.packages}, ${last.kb} KB)` : ''}`,
+      `check-install: ${name} installs, loads and type-checks; it brings ${brings.packages} packages, ${brings.kb} KB beyond its required peers from outside this repository${last ? ` (recorded: ${last.packages}, ${last.kb} KB)` : ''}`,
     )
     figures[name] = brings
     return true

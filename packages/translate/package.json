@@ -82,7 +82,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@pravahaone/shared": "workspace:^",
+    "@pravahaone/shared": "workspace:*",
     "entities": "^9.0.0"
   },
   "devDependencies": {

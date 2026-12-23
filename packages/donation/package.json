@@ -123,9 +123,7 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
-    "@pravahaone/payload-messaging": "workspace:^",
-    "@pravahaone/payload-payment": "workspace:^",
-    "@pravahaone/shared": "workspace:^"
+    "@pravahaone/shared": "workspace:*"
   },
   "devDependencies": {
     "@payloadcms/db-postgres": "catalog:payload",
@@ -133,6 +131,8 @@
     "@payloadcms/translations": "catalog:payload",
     "@pravahaone/oxlint-config": "workspace:*",
     "@pravahaone/payload-location": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:*",
+    "@pravahaone/payload-payment": "workspace:*",
     "@pravahaone/typescript-config": "workspace:*",
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
@@ -151,7 +151,9 @@
   },
   "peerDependencies": {
     "@payloadcms/translations": "catalog:peers",
-    "@pravahaone/payload-location": "workspace:^",
+    "@pravahaone/payload-location": "workspace:*",
+    "@pravahaone/payload-messaging": "workspace:*",
+    "@pravahaone/payload-payment": "workspace:*",
     "@tanstack/react-query": "catalog:peers",
     "payload": "catalog:peers",
     "react": "catalog:peers",

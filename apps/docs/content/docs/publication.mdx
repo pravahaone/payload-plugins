@@ -19,15 +19,16 @@ time, or download an ePub.
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-publication @pravahaone/payload-content
+pnpm add @pravahaone/payload-publication @pravahaone/payload-content @pravahaone/payload-fields @pravahaone/payload-messaging @payloadcms/plugin-form-builder@beta @payloadcms/plugin-redirects@beta @payloadcms/plugin-search@beta @payloadcms/plugin-seo@beta
 ```
 
 `payload`, `@payloadcms/richtext-lexical` and `@payloadcms/translations`
-are peer dependencies. [Content](/docs/content) is installed with the
-plugin, for its tree helpers, SEO tab and biographies. Add content's
-plugins to your config as well: your config imports content, so the line
-above adds it to your app too. Your app brings its upload and auth
-collections.
+are peer dependencies. [Content](/docs/content) is a peer dependency too,
+for its tree helpers, SEO tab and biographies, and
+[fields](/docs/fields) and [messaging](/docs/messaging) are peer
+dependencies of content. The line above adds all three to your app. Add
+content's plugins to your config as well. Your app brings its upload and
+auth collections.
 
 ## Basic usage
 

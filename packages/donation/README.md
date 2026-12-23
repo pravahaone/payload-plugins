@@ -18,7 +18,7 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-donation @pravahaone/payload-payment
+pnpm add @pravahaone/payload-donation @pravahaone/payload-payment @pravahaone/payload-messaging
 ```
 
 `payload`, `@payloadcms/translations`, `react`, `react-dom` and `sharp` are
@@ -27,9 +27,8 @@ logo into an image for the receipt and the letter. Keep `payload` and
 `@payloadcms/translations` at the same version. `@tanstack/react-query` is
 needed only for the `client/react` hooks. `stripe` is a peer too: the
 plugin registers the payment plugin's Stripe webhooks, which load it.
-`@pravahaone/payload-payment` and `@pravahaone/payload-messaging` are
-installed with the plugin. Your config imports
-`@pravahaone/payload-payment`, so the line above adds it to your app too.
+`@pravahaone/payload-payment` and `@pravahaone/payload-messaging` are peer
+dependencies too, and the line above adds them to your app.
 
 ## Use
 

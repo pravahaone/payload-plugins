@@ -19,13 +19,14 @@ This page covers:
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-messaging
+pnpm add @pravahaone/payload-messaging @payloadcms/email-resend@beta
 ```
 
 `payload`, `@payloadcms/richtext-lexical`, `react` and `react-dom` are peer
-dependencies. The email adapter is your app's: install Payload's
-`@payloadcms/email-resend` or `@payloadcms/email-nodemailer` and set
-`config.email` as usual. The plugin chooses and sets up no provider.
+dependencies. The email adapter is your app's: the line above adds
+Payload's `@payloadcms/email-resend`, which the example below uses, and
+`@payloadcms/email-nodemailer` works too. Set `config.email` as usual.
+The plugin chooses and sets up no provider.
 
 ## Basic usage
 

@@ -71,7 +71,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@pravahaone/shared": "workspace:^",
+    "@pravahaone/shared": "workspace:*",
     "intl-messageformat": "catalog:",
     "react-email": "catalog:"
   },

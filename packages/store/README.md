@@ -24,7 +24,7 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-store @pravahaone/payload-payment
+pnpm add @pravahaone/payload-store @pravahaone/payload-payment @pravahaone/payload-fields @pravahaone/payload-messaging @payloadcms/plugin-ecommerce@beta
 ```
 
 `payload`, `@payloadcms/plugin-ecommerce`, `@payloadcms/plugin-seo`,
@@ -33,10 +33,9 @@ pnpm add @pravahaone/payload-store @pravahaone/payload-payment
 your app's copies. Keep all of Payload's packages at the same version.
 `@tanstack/react-query` is needed only for the `client/react` hooks, and
 `@payloadcms/plugin-import-export` only for the `/import-export` entry.
-`@pravahaone/payload-payment`, `@pravahaone/payload-messaging`,
-`@pravahaone/payload-fields` and `@pravahaone/shared` are installed with
-the plugin. Your config imports `@pravahaone/payload-payment`, so the line
-above adds it to your app too.
+`@pravahaone/payload-payment`, `@pravahaone/payload-messaging` and
+`@pravahaone/payload-fields` are peer dependencies too, and the line above
+adds them to your app. `@pravahaone/shared` is installed with the plugin.
 
 ## Use
 

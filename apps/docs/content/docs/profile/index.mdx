@@ -35,9 +35,8 @@ pnpm add @pravahaone/payload-profile @pravahaone/payload-fields @pravahaone/payl
 [Fields](/docs/fields) is a peer dependency. Install it at the plugin's
 version, because your app's import map loads its admin components.
 `payload`, `@payloadcms/translations` and `@payloadcms/ui` are peers too.
-[Messaging](/docs/messaging) and [shared](/docs/shared) are installed with
-the plugin. Your config imports messaging, so the line above adds it to
-your app too.
+[Messaging](/docs/messaging) is a peer dependency too, and the line above
+adds it to your app. [Shared](/docs/shared) is installed with the plugin.
 
 Add `messagingPlugin` to your config as well, so account emails come from
 your sender and are sent only after the change they report is saved. To

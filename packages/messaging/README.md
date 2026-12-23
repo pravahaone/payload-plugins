@@ -20,12 +20,13 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-messaging
+pnpm add @pravahaone/payload-messaging @payloadcms/email-resend@beta
 ```
 
 `payload`, `@payloadcms/richtext-lexical`, `react` and `react-dom` are peer
-dependencies. Install Payload's `@payloadcms/email-resend` or
-`@payloadcms/email-nodemailer` and set `config.email` as usual. To send text
+dependencies. The line above adds Payload's `@payloadcms/email-resend`,
+which the example below uses; `@payloadcms/email-nodemailer` works too.
+Set `config.email` as usual. To send text
 messages, also install `@elghaied/payload-plugin-sms` 0.6.0 or later, the
 first version that supports Payload 4.
 

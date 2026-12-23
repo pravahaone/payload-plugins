@@ -24,7 +24,7 @@ It is for Payload 4, which is in beta; the peer range starts at
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-content
+pnpm add @pravahaone/payload-content @pravahaone/payload-fields @pravahaone/payload-messaging @payloadcms/plugin-form-builder@beta @payloadcms/plugin-redirects@beta @payloadcms/plugin-search@beta @payloadcms/plugin-seo@beta
 ```
 
 `payload`, `react` and `react-dom` are peer dependencies, and so are
@@ -170,10 +170,10 @@ A field you add needs its own migration.
 - **Other `@pravahaone` plugins** add blocks, listings and search entries
   through `./registries`, as location and publication do. Reservation adds
   an `event` field to posts and albums.
-- **Fields** (`@pravahaone/payload-fields`) is installed with the plugin
-  and holds its link, address and SEO fields.
-- **Messaging** (`@pravahaone/payload-messaging`) is installed with the
-  plugin and sends its mail. It also sends the form builder's own emails,
+- **Fields** (`@pravahaone/payload-fields`) is a peer dependency and holds
+  the plugin's link, address and SEO fields.
+- **Messaging** (`@pravahaone/payload-messaging`) is a peer dependency and
+  sends the plugin's mail. It also sends the form builder's own emails,
   with the sender and copies each names, once the submission is saved.
 - **Access plugins.** The plugin's access rules are its collections' and
   fields' own `access`. A plugin that replaces a collection's `access`, as
