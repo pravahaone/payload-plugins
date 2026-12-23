@@ -4,6 +4,9 @@ A Payload plugin for long publications, such as an issue of a periodical,
 a book or a report. Readers read them on the web one entry at a time, or
 download an ePub.
 
+It is for Payload 4, which is in beta; the peer range starts at
+`4.0.0-beta.15`.
+
 - A `publications` collection with a kind, a cover, a summary and a byline
 - A `publication-entries` collection: the text as a tree of articles, chapters or lessons
 - A `series` collection for parts that run across issues
@@ -14,17 +17,14 @@ download an ePub.
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-publication
+pnpm add @pravahaone/payload-publication @pravahaone/payload-content
 ```
-
-Each release on GitHub also carries the package's tarball and checksums.
-The repository's README explains how to
-[install from them](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
 
 `payload`, `@payloadcms/richtext-lexical` and `@payloadcms/translations` are
 peer dependencies, so the plugin uses your app's copies. Keep Payload's
 packages at the same version. `@pravahaone/payload-content` is installed
-with the plugin.
+with the plugin. Your config imports it, so the line above adds it to your
+app too.
 
 ## Use
 
@@ -66,9 +66,8 @@ pnpm payload generate:types
 pnpm payload migrate:create
 ```
 
-No migration ships in the package. When a release also moves data, its
-changelog entry gives the SQL. Add it at the end of the `up` function that
-`migrate:create` writes, with ``db.execute(sql`…`)``.
+No migration ships in the package. `migrate:create` writes yours from the
+collections and fields the plugin adds to your config.
 
 The ePub is made by a Payload job, so your app must run its job queue. See
 [Offer an ePub](https://pravahaone.github.io/payload-plugins/docs/publication#offer-an-epub).
@@ -78,17 +77,17 @@ The ePub is made by a Payload job, so your app must run its job queue. See
 `access` is required. Every other option is optional. The plugin reads
 nothing from the environment.
 
-| Option                                                                                                           | Type                                   | Default                           | Description                                                                                                                                                                                                                                                                                            |
-| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `access.managePublications`, `.managePublicationFiles`, `.deletePublicationFiles`, `.readRestrictedPublications` | `({ req }) => boolean`                 | required                          | Who does the staff work, and who reads restricted publications. Each one is described in [Decide who may read a publication](https://pravahaone.github.io/payload-plugins/docs/publication#decide-who-may-read-a-publication). A Pravaha site passes `createRolePermissions(PUBLICATION_PERMISSIONS)`. |
-| `kinds`                                                                                                          | `PublicationKind[]`                    | `PUBLICATION_KINDS`: `periodical` | The kinds a publication can be, each `{ label, value }`, with `numbered: true` to number its entries (`1`, `1.1`). Replaces the plugin's list. The first is the default for a new publication.                                                                                                         |
-| `epub`                                                                                                           | `Record<kind, boolean \| { locales }>` | every kind, every language        | Which kinds get a generated ePub, by kind `value`: `true` for every language, `false` for none, `{ locales: ['en'] }` for some. A key that names no kind stops the app at start-up.                                                                                                                    |
-| `byline.publications`, `byline.entries`                                                                          | `'linked' \| 'printed' \| 'mixed'`     | `'linked'`                        | How authors are credited: `linked` to biographies (`byline`), `printed` as typed names (`printedByline`), or `mixed`, both. With both set to `printed`, your app needs no biographies collection.                                                                                                      |
-| `basePath`                                                                                                       | `string`                               | `/publications`                   | The path your reader pages are under. Search results and listings link to it.                                                                                                                                                                                                                          |
-| `files.staticDir`                                                                                                | `string`                               | Payload's, `publication-files/`   | Where local storage keeps the downloads. Keep it outside `public/`: files are served only through Payload's file route, which checks who may read them.                                                                                                                                                |
-| `overrides.publications`, `overrides.entries`, `overrides.series`, `overrides.files`                             | `CollectionOverride`                   | none                              | `({ defaultCollection }) => CollectionConfig`, as in Payload's ecommerce plugin. Return the collection with your changes. The slug cannot change.                                                                                                                                                      |
-| `slugMap.media`, `slugMap.users`, `slugMap.biographies`                                                          | `string`                               | `media`, `users`, `biographies`   | Your upload collection for covers, your auth collection for `authors`, and the biographies a byline links to. The biographies collection comes from the content plugin's `editorialRecords`.                                                                                                           |
-| `disabled`                                                                                                       | `boolean`                              | `false`                           | Adds the collections, fields and ePub task alone, so the database schema stays the same, and no ePub is queued or generated. Who may read what, the hooks of the plugin's own collections, and the links to the reader from search, listings, pages and posts still apply.                             |
+| Option                                                                                                           | Type                                   | Default                           | Description                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `access.managePublications`, `.managePublicationFiles`, `.deletePublicationFiles`, `.readRestrictedPublications` | `({ req }) => boolean`                 | required                          | Who does the staff work, and who reads restricted publications. Each one is described in [Decide who may read a publication](https://pravahaone.github.io/payload-plugins/docs/publication#decide-who-may-read-a-publication).                                             |
+| `kinds`                                                                                                          | `PublicationKind[]`                    | `PUBLICATION_KINDS`: `periodical` | The kinds a publication can be, each `{ label, value }`, with `numbered: true` to number its entries (`1`, `1.1`). Replaces the plugin's list. The first is the default for a new publication.                                                                             |
+| `epub`                                                                                                           | `Record<kind, boolean \| { locales }>` | every kind, every language        | Which kinds get a generated ePub, by kind `value`: `true` for every language, `false` for none, `{ locales: ['en'] }` for some. A key that names no kind stops the app at start-up.                                                                                        |
+| `byline.publications`, `byline.entries`                                                                          | `'linked' \| 'printed' \| 'mixed'`     | `'linked'`                        | How authors are credited: `linked` to biographies (`byline`), `printed` as typed names (`printedByline`), or `mixed`, both. With both set to `printed`, your app needs no biographies collection.                                                                          |
+| `basePath`                                                                                                       | `string`                               | `/publications`                   | The path your reader pages are under. Search results and listings link to it.                                                                                                                                                                                              |
+| `files.staticDir`                                                                                                | `string`                               | Payload's, `publication-files/`   | Where local storage keeps the downloads. Keep it outside `public/`: files are served only through Payload's file route, which checks who may read them.                                                                                                                    |
+| `overrides.publications`, `overrides.entries`, `overrides.series`, `overrides.files`                             | `CollectionOverride`                   | none                              | `({ defaultCollection }) => CollectionConfig`, as in Payload's ecommerce plugin. Return the collection with your changes. The slug cannot change.                                                                                                                          |
+| `slugMap.media`, `slugMap.users`, `slugMap.biographies`                                                          | `string`                               | `media`, `users`, `biographies`   | Your upload collection for covers, your auth collection for `authors`, and the biographies a byline links to. The biographies collection comes from the content plugin's `editorialRecords`.                                                                               |
+| `disabled`                                                                                                       | `boolean`                              | `false`                           | Adds the collections, fields and ePub task alone, so the database schema stays the same, and no ePub is queued or generated. Who may read what, the hooks of the plugin's own collections, and the links to the reader from search, listings, pages and posts still apply. |
 
 ## Example
 

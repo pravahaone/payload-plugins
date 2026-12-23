@@ -1,8 +1,11 @@
 # @pravahaone/shared
 
 The helpers the `@pravahaone` Payload plugins have in common. It is not a
-plugin and adds nothing to a Payload config. Each plugin installs it as a
-dependency, so most apps never import it.
+plugin and adds nothing to a Payload config. The plugins that need it install it
+as a dependency, so most apps never import it.
+
+It is for Payload 4, which is in beta; the peer range starts at
+`4.0.0-beta.15`.
 
 - A small request client for the browser, and the refusals it reads
 - Helpers for endpoints and plugins: refusals, transactions, row locks,

@@ -322,7 +322,9 @@ To rotate a key:
 2. Once every instance of your app runs with the new key first, run
    `pnpm payload fields:reencrypt`. `payloadFields()` adds the command.
    Run it again until it writes nothing.
-3. Remove the old key.
+3. Remove the old key, unless versions, globals or fields inside groups or
+   arrays hold encrypted values. The command skips those, so they still need
+   the old key.
 
 `fields:reencrypt` writes every encrypted field at the top level of a
 collection again under the first key, straight to the database. It skips

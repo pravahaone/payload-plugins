@@ -1,7 +1,7 @@
 {
   "name": "@pravahaone/payload-donation",
   "version": "0.4.0",
-  "description": "Donations for Payload, with or without an account: one row per donation as the ledger, card and recurring donations through the payment plugin's processor, receipts, the annual tax-substantiation letter with a verifiable code, the ways to donate as data, and the donor's own view of their donations for a Next.js host.",
+  "description": "A Payload plugin for taking donations, online through Stripe Checkout or entered by staff, with or without an account. It emails a receipt for each online donation, lets staff send one for those they enter, and provides the data for an annual tax letter.",
   "keywords": [
     "cms",
     "donations",

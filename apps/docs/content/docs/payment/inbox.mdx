@@ -224,7 +224,7 @@ With a bank feed, the plugin adds two tasks to the `default` queue:
 | Task                        | When                              | Option                      |
 | --------------------------- | --------------------------------- | --------------------------- |
 | `paymentImportBankFeed`     | Every hour, at seven minutes past | `bank.schedule.read`        |
-| `paymentFlagUnfoundReports` | Every day at 14:45 UTC            | `bank.schedule.flagUnfound` |
+| `paymentFlagUnfoundReports` | Every day at 14:45, server time   | `bank.schedule.flagUnfound` |
 
 Schedules are cron patterns with seconds first. Payload runs the tasks only
 when your app runs its [job queue](https://payloadcms.com/docs/jobs-queue/overview),

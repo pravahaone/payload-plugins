@@ -11,7 +11,7 @@ Checkout or entered by staff. Donors can donate with or without an account.
 - A `donations` collection with one document per donation, whatever the payment method
 - A `recurring-donations` collection that follows each recurring donation's Stripe subscription
 - One-time and monthly donations through Stripe Checkout, recorded by webhook
-- A receipt emailed for each donation
+- A receipt emailed for each online donation; staff send one for a donation they enter
 - The data for a receipt PDF and an annual tax letter, each with a code anyone can verify
 - Refunds and disputes recorded on the donation
 - Other ways to donate besides paying online, set in your config
@@ -19,12 +19,17 @@ Checkout or entered by staff. Donors can donate with or without an account.
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-donation
+pnpm add @pravahaone/payload-donation @pravahaone/payload-payment @pravahaone/payload-messaging
 ```
 
 `payload`, `@payloadcms/translations`, `react`, `react-dom` and `sharp` are
 peer dependencies, so the plugin uses your app's copies on Payload 4.
 `@tanstack/react-query` is needed only for the `client/react` hooks.
+`stripe` is a peer dependency too: the plugin registers the payment
+plugin's Stripe webhooks, which load it. Your
+config imports `@pravahaone/payload-payment` and
+`@pravahaone/payload-messaging`, so the line above adds them to your app
+too.
 
 ## Basic usage
 
@@ -94,8 +99,8 @@ Every option is in the
 [package README](https://github.com/pravahaone/payload-plugins/tree/main/packages/donation#options).
 
 Then generate your types and create a migration. No migration ships in the
-package. When a release also moves data, its changelog entry gives the SQL
-to add at the end of the `up` function that `migrate:create` writes.
+package: `migrate:create` writes yours from the collections and fields the
+plugin adds to your config.
 
 ```sh
 pnpm payload generate:types
@@ -147,7 +152,8 @@ On the success page, `getCheckoutState(payload, sessionId)` from
 when one is on its way.
 
 For a Next.js app, `@pravahaone/next/donation` has ready-made sections for
-these pages.
+these pages. `@pravahaone/next` is the Next.js package of the
+[Pravaha platform](https://github.com/pravahaone/pravaha).
 
 ## Take a donation online
 
@@ -581,7 +587,7 @@ worded by, at `errors[0].data.refusal`; `formatRefusalMessage` from
 | `@pravahaone/payload-donation` | server  | `donationPlugin`, `getDonationOptions`, `DONATION_PATHS`, `DONATION_PERMISSIONS`, `DONATIONS_SLUG`, `RECURRING_DONATIONS_SLUG`, `DONATION_SEGMENT`, `buildDonationPath`                                                                                                                               |
 | `/types`                       | either  | `Donation`, `RecurringDonation`, `User`: your generated types where you have them, the plugin's own otherwise                                                                                                                                                                                 |
 | `/options`                     | server  | `getDonationOptions` and the option types, without the rest of the plugin                                                                                                                                                                                                                        |
-| `/roles`                       | either  | `DONATION_PERMISSIONS`, the capability a Pravaha site maps to each `access` option                                                                                                                                                                                                            |
+| `/roles`                       | either  | `DONATION_PERMISSIONS`, a capability name for each `access` permission                                                                                                                                                                                                                        |
 | `/lib`                         | either  | Helpers with no Payload instance: `isRecurringDonationStatus`, `isRecurringDonationRunning`, `getNetAmount`, `getCoveredFee`, `getDonationYear`, `getDonationTimezone`, `isReceiptedByOrganization`, `getReceiptingEntityId`, `buildDonationPath`, `DONATION_DONATIONS_TARGET`, `STAMP_WIDTH`, `STAMP_HEIGHT` |
 | `/messages`                    | either  | `getDonationMessages(locale)`, the page strings for next-intl, also shipped as JSON in `messages/`                                                                                                                                                                                               |
 | `/server`                      | server  | `sendDonationReceiptEmail`, `getCheckoutState`, and the verification-code functions, which take Payload's secret                                                                                                                                                                               |

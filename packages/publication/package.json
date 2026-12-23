@@ -1,7 +1,7 @@
 {
   "name": "@pravahaone/payload-publication",
   "version": "0.4.0",
-  "description": "Long-form publications for Payload: periodicals and the kinds a site names as trees of entries read on the web, series across issues, a role-gated wall on every document and file, an ePub generated per language on publish, and the reader's sections for a Next.js host.",
+  "description": "A Payload plugin for long publications, such as an issue of a periodical, a book or a report. Readers read them on the web one entry at a time, or download an ePub.",
   "keywords": [
     "cms",
     "epub",

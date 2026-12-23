@@ -1,7 +1,7 @@
 {
   "name": "@pravahaone/payload-payment",
   "version": "0.4.0",
-  "description": "Payments for Payload: the card processor as an adapter a host configures, the account's one processor customer, the webhook route every module's handlers register on, the payments inbox for money that arrives outside the processor, and the ways to pay a site publishes, worded in every language.",
+  "description": "A Payload plugin that holds what plugins that take money share: the Stripe connection, one Stripe customer per account and one webhook route. It also records checks and bank transfers in a payments inbox.",
   "keywords": [
     "cms",
     "payload",

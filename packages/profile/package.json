@@ -1,7 +1,7 @@
 {
   "name": "@pravahaone/payload-profile",
   "version": "0.4.0",
-  "description": "The account model for Payload: Better Auth on the users collection, the profile fields, and the account lifecycle from verification to erasure.",
+  "description": "A Payload plugin for member accounts: sign-in through Better Auth on your users collection, the details a member keeps about themselves, and the account's life from sign-up to erasure.",
   "keywords": [
     "authentication",
     "better-auth",

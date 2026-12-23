@@ -3,10 +3,13 @@
 A Payload plugin for taking donations, online through Stripe Checkout or
 entered by staff. Donors can donate with or without an account.
 
+It is for Payload 4, which is in beta; the peer range starts at
+`4.0.0-beta.15`.
+
 - A `donations` collection with one document per donation, whatever the payment method
 - A `recurring-donations` collection that follows each recurring donation's Stripe subscription
 - One-time and monthly donations through Stripe Checkout, recorded by webhook
-- A receipt emailed for each donation
+- A receipt emailed for each online donation; staff send one for a donation they enter
 - The data for a receipt PDF and an annual tax letter, each with a code anyone can verify
 - Refunds and disputes recorded on the donation
 - Other ways to donate besides paying online, set in your config
@@ -15,7 +18,7 @@ entered by staff. Donors can donate with or without an account.
 ## Install
 
 ```sh
-pnpm add @pravahaone/payload-donation
+pnpm add @pravahaone/payload-donation @pravahaone/payload-payment
 ```
 
 `payload`, `@payloadcms/translations`, `react`, `react-dom` and `sharp` are
@@ -25,7 +28,8 @@ logo into an image for the receipt and the letter. Keep `payload` and
 needed only for the `client/react` hooks. `stripe` is a peer too: the
 plugin registers the payment plugin's Stripe webhooks, which load it.
 `@pravahaone/payload-payment` and `@pravahaone/payload-messaging` are
-installed with the plugin.
+installed with the plugin. Your config imports
+`@pravahaone/payload-payment`, so the line above adds it to your app too.
 
 ## Use
 
@@ -69,9 +73,8 @@ pnpm payload generate:types
 pnpm payload migrate:create
 ```
 
-No migration ships in the package. When a release also moves data, its
-changelog entry gives the SQL. Add it at the end of the `up` function that
-`migrate:create` writes, with ``db.execute(sql`…`)``.
+No migration ships in the package. `migrate:create` writes yours from the
+collections and fields the plugin adds to your config.
 
 To take donations online, subscribe your Stripe webhook endpoint to the
 events in [Subscribe to the Stripe events](https://pravahaone.github.io/payload-plugins/docs/donation#subscribe-to-the-stripe-events),
@@ -84,11 +87,11 @@ plugin reads nothing from the environment.
 
 | Option                                                | Type                                               | Default                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------- | -------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access.manageDonations`, `access.readDonations`      | `({ req }) => boolean`                             | required                | Who may create, update and delete donations and send receipts (`manageDonations`; on a donation the processor recorded, what it reported is held), and who may read every donation (`readDonations`). A donor can always read their own donations. Each must return `true` or `false`, not a promise. A Pravaha site passes `createRolePermissions(DONATION_PERMISSIONS)`.                                                                                                                                                                                            |
+| `access.manageDonations`, `access.readDonations`      | `({ req }) => boolean`                             | required                | Who may create, update and delete donations and send receipts (`manageDonations`; on a donation the processor recorded, what it reported is held), and who may read every donation (`readDonations`). A donor can always read their own donations. Each must return `true` or `false`, not a promise.                                                                                                                                                                                                                                                                 |
 | `currency`                                            | `string`                                           | `usd`                   | The currency donations are taken in: any ISO 4217 code, such as `inr` or `jpy`, in either case. A charge in another currency is recorded in that currency.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `disabled`                                            | `boolean`                                          | `false`                 | When `true`, the plugin adds only its collections and fields, so the database schema stays the same, and none of its endpoints, Stripe event handlers, receipts, payments inbox targets or hooks on your collections. Stripe's events for a donation are then acknowledged, and no donation is recorded.                                                                                                                                                                                                                                                              |
-| `accountPath`                                         | `string`                                           | `/account/donations`    | The path of the account page that lists a donor's donations. The Stripe billing portal returns the donor there, and a Pravaha site links to it from the account menu.                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `captcha.verify`                                      | `(token, action) => Promise<{ ok, reason? }>`      | none                    | Checks a captcha before a visitor's checkout opens. It gets the `x-captcha-response` header and the action `give`, and refuses the checkout with `ok: false`. Signed-in donors are not checked. Without it, there is no captcha check. A Pravaha site passes `turnstileCaptcha(…).verify`.                                                                                                                                                                                                                                                                            |
+| `accountPath`                                         | `string`                                           | `/account/donations`    | The path of the account page that lists a donor's donations. The Stripe billing portal returns the donor there.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `captcha.verify`                                      | `(token, action) => Promise<{ ok, reason? }>`      | none                    | Checks a captcha before a visitor's checkout opens. It gets the `x-captcha-response` header and the action `give`, and refuses the checkout with `ok: false`. Signed-in donors are not checked. Without it, there is no captcha check.                                                                                                                                                                                                                                                                                                                                |
 | `letter.fonts`                                        | `{ family: string; src: string }[]`                | `[]`                    | Typefaces for the receipt and the annual letter, each a family and the URL of a TTF or WOFF file the donor's browser fetches. Each character is drawn in the first family that has it, then Helvetica, which has Latin-1 only. Without a font here, a name or an address outside Western European letters prints as other letters.                                                                                                                                                                                                                                    |
 | `letter.logo`                                         | `string`                                           | `public/logo-light.svg` | The path of an SVG logo for the receipt and the annual letter. The default is relative to the working directory.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `notify.failedPayments`                               | `({ payload, req }) => string[]`                   | required                | The email addresses told when a payment fails or a donation is disputed. Return `[]` to tell nobody. See [Handle a failed payment](https://pravahaone.github.io/payload-plugins/docs/donation#handle-a-failed-payment) and [Handle refunds and disputes](https://pravahaone.github.io/payload-plugins/docs/donation#handle-refunds-and-disputes).                                                                                                                                                                                                                     |

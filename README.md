@@ -2,23 +2,25 @@
 
 Plugins for [Payload CMS](https://payloadcms.com) 4, for sites that take
 members, donations, bookings and orders. Each package is a plugin you add
-to a Payload config on its own. None needs a particular front end.
+to a Payload config, except `@pravahaone/shared`, which holds the helpers
+the plugins have in common. Each plugin's README says under "With other
+plugins" which others it needs. None needs a particular front end.
 
-| Package        | What it adds                                              |
-| -------------- | --------------------------------------------------------- |
-| `shared`       | Helpers the plugins share; not a plugin itself            |
-| `fields`       | Name, phone, address, opening hours and other fields      |
-| `messaging`    | Email and text messages for every plugin                  |
-| `translate`    | Machine translation of localized content                  |
-| `content`      | Pages from blocks, posts, search, forms, redirects        |
-| `location`     | The places an organization works from                     |
-| `publication`  | Periodicals and other long reads, with an ePub            |
-| `profile`      | Accounts on Better Auth, from sign-up to erasure          |
-| `payment`      | Stripe payments, and a payments inbox                     |
-| `subscription` | Subscribers, consent per tag, and mailings                |
-| `donation`     | One-time and recurring donations, receipts, annual letter |
-| `reservation`  | Events, registrations, tickets and stays                  |
-| `store`        | A shop on Payload's ecommerce plugin                      |
+| Package                                                     | What it adds                                              |
+| ----------------------------------------------------------- | --------------------------------------------------------- |
+| [`@pravahaone/shared`](packages/shared)                     | Helpers the plugins share; not a plugin itself            |
+| [`@pravahaone/payload-fields`](packages/fields)             | Name, phone, address, opening hours and other fields      |
+| [`@pravahaone/payload-messaging`](packages/messaging)       | Email and text messages for every plugin                  |
+| [`@pravahaone/payload-translate`](packages/translate)       | Machine translation of localized content                  |
+| [`@pravahaone/payload-content`](packages/content)           | Pages from blocks, posts, search, forms, redirects        |
+| [`@pravahaone/payload-location`](packages/location)         | The places an organization works from                     |
+| [`@pravahaone/payload-publication`](packages/publication)   | Periodicals and other long reads, with an ePub            |
+| [`@pravahaone/payload-profile`](packages/profile)           | Accounts on Better Auth, from sign-up to erasure          |
+| [`@pravahaone/payload-payment`](packages/payment)           | Stripe payments, and a payments inbox                     |
+| [`@pravahaone/payload-subscription`](packages/subscription) | Subscribers, consent per tag, and mailings                |
+| [`@pravahaone/payload-donation`](packages/donation)         | One-time and recurring donations, receipts, annual letter |
+| [`@pravahaone/payload-reservation`](packages/reservation)   | Events, registrations, tickets and stays                  |
+| [`@pravahaone/payload-store`](packages/store)               | A shop on Payload's ecommerce plugin                      |
 
 Each package's README lists its options. The guides are at
 <https://pravahaone.github.io/payload-plugins/>, for the latest release.
@@ -61,7 +63,13 @@ Every package of a release has the same version. To upgrade, set each
 
 ## Use a plugin
 
-List the plugin in your Payload config:
+List the plugin in your Payload config. This example uses
+`@pravahaone/payload-translate` with its Google adapter, which needs
+`@google-cloud/translate`. Add both:
+
+```sh
+pnpm add @pravahaone/payload-translate @google-cloud/translate
+```
 
 ```ts
 import { buildConfig } from 'payload'

@@ -1,7 +1,7 @@
 {
   "name": "@pravahaone/payload-location",
   "version": "0.4.0",
-  "description": "The places an organization operates from: a public locations collection with an address, phone numbers and a landing page each, a relationship field other modules attach to their content, and the footer listing.",
+  "description": "A Payload plugin for the places an organization works from, and the legal entities those places belong to. Other collections can say which place a document is about.",
   "keywords": [
     "cms",
     "legal-entities",

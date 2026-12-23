@@ -31,13 +31,17 @@ The guide has these pages:
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-reservation
+pnpm add @pravahaone/payload-reservation @pravahaone/payload-payment
 ```
 
 `payload`, `@payloadcms/plugin-seo`, `@payloadcms/richtext-lexical`,
 `@payloadcms/translations`, `@payloadcms/ui`, `react`, `react-dom` and
 `sharp` are peer dependencies, so the plugin uses your app's copies.
 `@tanstack/react-query` is needed only for the `client/react` hooks.
+`stripe` is a peer dependency too: the plugin registers the payment
+plugin's Stripe webhooks, which load it. Your
+config imports `@pravahaone/payload-payment`, so the line above adds it to
+your app too.
 
 The plugin needs [payment](/docs/payment), which holds the Stripe adapter,
 the webhook route and the payments inbox. It refuses to start without it.

@@ -20,12 +20,14 @@ emails. The rest stays in Payload.
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-subscription
+pnpm add @pravahaone/payload-subscription @pravahaone/payload-messaging
 ```
 
 `payload`, `@payloadcms/richtext-lexical`, `@payloadcms/translations`,
 `@payloadcms/ui` and `react` are peer dependencies.
-`@tanstack/react-query` is needed only for the `client/react` hooks.
+`@tanstack/react-query` is needed only for the `client/react` hooks. Your
+config imports `@pravahaone/payload-messaging`, so the line above adds it to
+your app too.
 
 ## Basic usage
 
@@ -111,7 +113,8 @@ The plugin's emails link to pages your app builds, on Payload's
 
 `accountPath` is `/account/notifications` by default. For a Next.js app,
 `@pravahaone/next/subscription` has ready-made sections for these pages and
-the sign-up form.
+the sign-up form. `@pravahaone/next` is the Next.js package of the
+[Pravaha platform](https://github.com/pravahaone/pravaha).
 
 ## Connect Resend's delivery events
 
@@ -139,7 +142,7 @@ default, so a cron needs `jobs.access.run`.
 | ------------------------------- | ---------------------------------------------------------- |
 | `subscriptionSendIssue`         | When an issue is made or resumed, and again for each batch |
 | `subscriptionCollectDigests`    | Every hour, on the hour                                    |
-| `subscriptionDeleteUnconfirmed` | Every day at 04:40 UTC                                     |
+| `subscriptionDeleteUnconfirmed` | Every day at 04:40, server time                            |
 
 A cron that runs once a day makes the cancel window a day.
 

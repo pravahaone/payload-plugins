@@ -1,7 +1,7 @@
 {
   "name": "@pravahaone/payload-content",
   "version": "0.4.0",
-  "description": "Editorial content for Payload: pages built from blocks, posts and their tags, legal documents, the header and footer, search, redirects and SEO, with a site tier for a Next.js host.",
+  "description": "A Payload plugin for a site's editorial content: pages built from blocks, posts, legal documents, the header and footer, photo albums, forms, search, redirects and SEO.",
   "keywords": [
     "blocks",
     "cms",

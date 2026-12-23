@@ -4,6 +4,9 @@ Reusable fields for Payload: functions that return plain field config, each
 at its own import path. A path that needs a library has it as an optional
 peer dependency, so you install only what you use.
 
+It is for Payload 4, which is in beta; the peer range starts at
+`4.0.0-beta.15`.
+
 - A person's name in parts, with titles and suffixes
 - A gender select over your own list
 - A phone number stored as E.164
@@ -110,7 +113,8 @@ const signature = encryptedField(dataURLField({ name: 'signature' }), {
 
 To rotate the key, put the new key first and run
 `pnpm payload fields:reencrypt` until it writes nothing. Then remove the old
-key.
+key, unless versions, globals or fields inside groups or arrays hold
+encrypted values: the command skips those, and they still need the old key.
 
 ## With other plugins
 

@@ -1,7 +1,7 @@
 {
   "name": "@pravahaone/payload-store",
   "version": "0.4.0",
-  "description": "The storefront on the ecommerce plugin: products with variants, per-location stock and merchandising collections, the cart and checkout on the account model, orders and transactions, and the pages that sell.",
+  "description": "A Payload plugin for selling online. It installs Payload's ecommerce plugin and adds pricing on the server, a card hold charged when the order ships, pickup at a location, and the customer's orders.",
   "keywords": [
     "cms",
     "ecommerce",

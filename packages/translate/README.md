@@ -1,8 +1,11 @@
 # @pravahaone/payload-translate
 
 A Payload plugin that machine-translates your localized content. It fills
-each empty locale from the default one, and shows in the admin panel when a
-translation may be out of date.
+each empty locale from the one the document was written in, and shows in the
+admin panel when a translation may be out of date.
+
+It is for Payload 4, which is in beta; the peer range starts at
+`4.0.0-beta.15`.
 
 - Three fields on each collection and global you name: the locale the document was written in, when it was last saved there, and when each other locale was last written
 - A badge in the admin panel when a locale may be out of date
@@ -16,10 +19,6 @@ translation may be out of date.
 ```sh
 pnpm add @pravahaone/payload-translate
 ```
-
-Each release on GitHub also carries the package's tarball and checksums.
-The repository's README explains how to
-[install from them](https://github.com/pravahaone/payload-plugins/blob/main/README.md#install).
 
 `payload`, `@payloadcms/translations`, `@payloadcms/ui` and `react` are
 peer dependencies, so the plugin uses your app's copies. Keep Payload's
@@ -65,9 +64,8 @@ pnpm payload generate:types
 pnpm payload migrate:create
 ```
 
-No migration ships in the package. When a release also moves data, its
-changelog entry gives the SQL. Add it at the end of the `up` function that
-`migrate:create` writes, with ``db.execute(sql`…`)``.
+No migration ships in the package. `migrate:create` writes yours from the
+fields and the job task the plugin adds to your config.
 
 Translations are made by a Payload job, so your app must run its job queue.
 See [Run the job](https://pravahaone.github.io/payload-plugins/docs/translate#run-the-job).
@@ -78,7 +76,7 @@ Every option is optional. The plugin reads nothing from the environment.
 
 | Option        | Type                                                                                                 | Default | Description                                                                                                                                                                                                                                                                                                           |
 | ------------- | ---------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `collections` | `Record<slug, { requiresPublished?, translate? }>`                                                   | none    | The collections to track. `requiresPublished: true` queues the job after a publish rather than every save, for a collection with drafts; the job sends only published text either way. `translate: false` tracks the locales and shows the badge, but translates nothing. A Pravaha site adds the modules' own lists. |
+| `collections` | `Record<slug, { requiresPublished?, translate? }>`                                                   | none    | The collections to track. `requiresPublished: true` queues the job after a publish rather than every save, for a collection with drafts; the job sends only published text either way. `translate: false` tracks the locales and shows the badge, but translates nothing.                                             |
 | `disabled`    | `boolean`                                                                                            | `false` | `true` adds the fields and the job's task, so the database schema stays the same, and nothing that runs: no hooks, endpoint or start-up check, the badge and button hidden, and the job does nothing. A save made while the plugin is disabled stamps no date, so it is not flagged once the plugin is enabled again. |
 | `globals`     | `Record<slug, { translate? }>`                                                                       | none    | The globals to track, in the same way.                                                                                                                                                                                                                                                                                |
 | `provider`    | `TranslationProvider` = `{ name, translate(texts, from, to) }`, a batch in and out in the same order | none    | The translation service: `googleCloudTranslate({ projectId, credentials? })` for Google Cloud Translation, or your own adapter. Without one, the plugin tracks the locales and translates nothing.                                                                                                                    |

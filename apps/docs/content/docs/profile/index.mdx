@@ -29,14 +29,15 @@ The guide has these pages:
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-profile @pravahaone/payload-fields
+pnpm add @pravahaone/payload-profile @pravahaone/payload-fields @pravahaone/payload-messaging
 ```
 
 [Fields](/docs/fields) is a peer dependency. Install it at the plugin's
 version, because your app's import map loads its admin components.
 `payload`, `@payloadcms/translations` and `@payloadcms/ui` are peers too.
 [Messaging](/docs/messaging) and [shared](/docs/shared) are installed with
-the plugin.
+the plugin. Your config imports messaging, so the line above adds it to
+your app too.
 
 Add `messagingPlugin` to your config as well, so account emails come from
 your sender and are sent only after the change they report is saved. To
@@ -136,8 +137,10 @@ one: a display name, `publicId`, `preferredLocale`, `timezone` and
 
 Your collection's own `read`, `create` and `update` access also stay yours.
 The `access` permissions you pass cover the plugin's fields and actions.
-With the platform's core, its rules for the collection apply beside
-yours: a request must pass both, so each can only narrow the other.
+With the core package of the
+[Pravaha platform](https://github.com/pravahaone/pravaha), its rules for the
+collection apply beside yours: a request must pass both, so each can only
+narrow the other.
 
 With `disabled: true`, the plugin adds only what shapes the database, so the
 schema and its migrations stay the same, as Payload's plugin template does:

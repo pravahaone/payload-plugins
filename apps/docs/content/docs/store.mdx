@@ -30,27 +30,29 @@ This page covers:
 ## Installation
 
 ```sh
-pnpm add @pravahaone/payload-store
+pnpm add @pravahaone/payload-store @pravahaone/payload-payment
 ```
 
 `@payloadcms/plugin-ecommerce` is a peer dependency: install your app's
 copy at the same version as `payload`. Do not also list `ecommercePlugin`
-in your config, since this plugin installs it.
+in your config, since this plugin installs it. Your config imports
+`@pravahaone/payload-payment`, so the line above adds it to your app too.
 
 ## Basic usage
 
-The plugin needs [payment](/docs/payment), listed before it. Payment holds
+The plugin needs [payment](/docs/payment). Payment holds
 the Stripe adapter, each account's Stripe customer, the webhook route and
 the payments inbox. The plugin refuses to start without it. Your auth
 collection (`users`) and upload collection (`media`) must be in the config
 too, or be named in `slugMap`. The auth collection becomes the ecommerce
-plugin's customers.
+plugin's customers. Each plugin sets its own place in the order, so the
+order of the `plugins` list does not matter.
 
 These plugins are optional:
 
 - [Location](/docs/location): stock is kept per location and an order can
   be collected at one. Without it, every order ships and no stock is
-  counted. List it before this plugin.
+  counted.
 - [Profile](/docs/profile): the addresses on a customer's account are their
   saved addresses at checkout.
 - [Messaging](/docs/messaging): emails are sent only after the change they
@@ -161,7 +163,10 @@ All four run on the `default` queue.
 
 `access` holds your app's staff permissions, each `({ req }) => boolean`.
 The store's rules and the ecommerce plugin's `access` both ask them. A
-customer can always read and change their own carts and orders.
+customer can always read their own orders, and read and change their own
+carts. A customer can cancel their own pending order, unless its payment
+failed or was partly refunded, or it is to be paid at pickup and money
+toward it is recorded or reported.
 
 | Permission            | What it allows                                                |
 | --------------------- | ------------------------------------------------------------- |

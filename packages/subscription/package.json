@@ -1,7 +1,7 @@
 {
   "name": "@pravahaone/payload-subscription",
   "version": "0.4.0",
-  "description": "Subscriptions for Payload: subscribers with per-tag double opt-in consent, linked to an account where there is one, the do-not-mail list, issues that record every send and the job that delivers them in bulk, the provider webhook, and the subscriber pages for a Next.js host.",
+  "description": "A Payload plugin for email newsletters. People subscribe to your tags, and a document published under a tag is emailed to its subscribers.",
   "keywords": [
     "cms",
     "email",
