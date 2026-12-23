@@ -365,7 +365,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Permitir que el visitante lo cierre. El cierre se recuerda por navegador para este aviso y su texto, así que editar el mensaje vuelve a mostrarlo a todos.',
     'header.noticeInfo': 'Información',
     'header.noticeToneDescription':
-      'Información para noticias, urgente para un cierre o un aviso de seguridad. Urgente es deliberadamente sobrio en lugar de rojo sobre blanco. Consulte las notas del sistema de diseño sobre el contraste.',
+      'Información para noticias, urgente para un cierre o un aviso de seguridad. Urgente es deliberadamente sobrio en lugar de rojo sobre blanco.',
     'header.noticeUrgent': 'Urgente',
     'header.noticesDescription':
       'Franjas sobre la cabecera, apiladas en este orden. Arrastre para reordenar: la primera fila aparece arriba. Para un cierre, una campaña o un evento; no para contenido permanente, que va en una página.',

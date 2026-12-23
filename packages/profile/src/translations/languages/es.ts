@@ -39,10 +39,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     documentUploadedByDescription:
       'Se toma automáticamente del miembro del personal con la sesión iniciada.',
     emailAddressDescription:
-      'Única en todos los perfiles; consulte emailGroup.ts para saber por qué es solo para administradores aunque toda la lista ya lo sea.',
+      'Una dirección que tiene el perfil, única en todos los perfiles. Los miembros cambian sus direcciones en la página de su cuenta.',
     emailOnePrimary: 'Solo una dirección de correo puede ser la principal.',
     emailIsPrimaryDescription:
-      'Refleja el correo de inicio de sesión de este perfil. Exactamente una fila verdadera: syncPrimaryEmail mantiene esto y users.email sincronizados en la misma escritura.',
+      'Refleja el correo de inicio de sesión de este perfil. Exactamente una fila es verdadera.',
     emailLinkedAccountIdDescription:
       'La fila `account` de Better Auth (su propio id, no el accountId del proveedor) que verificó por última vez esta dirección: qué correo pertenece a qué cuenta conectada cuando varias comparten un proveedor. Se borra junto con `provider` al desconectar.',
     emailProviderApple: 'Apple',
@@ -104,17 +104,17 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     memorializedAtDescription:
       'Se establece mediante POST /api/users/:id/memorialize. Bloquea el inicio de sesión y detiene los envíos, conservando intactos la cuenta y su historial. Registre quién gestiona ahora sus asuntos como una relación “Gestiona los asuntos de” en la cuenta de ESA persona; nunca con credenciales compartidas.',
     mergeDescription:
-      'Registro del proceso de un intento de fusión de cuentas. Consulte mergeUsers.ts y el comentario de cabecera de esta colección.',
+      'El registro de un intento de fusionar dos cuentas: la cuenta que se conserva, la cuenta que se absorbe y el estado del intento.',
     mergeLoserConfirmedAtDescription:
       'Cuándo se pulsó el enlace de la cuenta absorbida.',
     mergeLoserDescription:
-      'La cuenta que se absorbe y luego se elimina definitivamente. Se vacía automáticamente cuando se produce esa eliminación; consulte el comentario de cabecera de la colección.',
+      'La cuenta que se absorbe y luego se elimina definitivamente. Se vacía automáticamente cuando se produce esa eliminación.',
     mergeLoserEmailSnapshotDescription:
-      'La dirección principal de la cuenta absorbida en el momento de la solicitud: el único rastro duradero de la identidad de esa cuenta una vez eliminada. Consulte el comentario de cabecera de la colección.',
+      'La dirección principal de la cuenta absorbida en el momento de la solicitud.',
     mergeMemberStartedDescription:
       'Iniciada por el miembro desde su cuenta, que se conserva. Se ejecuta cuando el miembro confirma la fusión desde las dos cuentas, sin un paso del personal.',
     mergeNoteDescription:
-      'Contexto opcional del personal registrado al hacer la solicitud (cómo se detectó el duplicado, etc.). Texto libre: se revela en una solicitud de acceso del interesado, con la misma cautela que UserJournal.detail.',
+      'Contexto opcional del personal registrado al hacer la solicitud (cómo se detectó el duplicado, etc.). Texto libre: se revela en una solicitud de acceso del interesado.',
     mergeRequestedByDescription:
       'El miembro del personal que inició esta solicitud de fusión.',
     mergeStatusCancelled: 'Cancelada',

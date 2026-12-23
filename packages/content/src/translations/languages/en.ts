@@ -365,7 +365,7 @@ export const enTranslations = {
       'Let a visitor close it. Dismissal is remembered per browser against this notice and its text, so editing the message shows it again to everyone.',
     'header.noticeInfo': 'Info',
     'header.noticeToneDescription':
-      'Info for news, urgent for a closure or a safety notice. Urgent is deliberately plain rather than red-on-white. See the design system notes on contrast.',
+      'Info for news, urgent for a closure or a safety notice. Urgent is deliberately plain rather than red-on-white.',
     'header.noticeUrgent': 'Urgent',
     'header.noticesDescription':
       'Strips above the header, stacked in this order. Drag to reorder: the first row renders on top. For a closure, an appeal, or an event; not for permanent content, which belongs on a page.',

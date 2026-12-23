@@ -44,10 +44,10 @@ export const enTranslations = {
     documentUploadedByDescription:
       'Set automatically from the signed-in staff member.',
     emailAddressDescription:
-      'Unique across every profile - see emailGroup.ts for why this is admin-only even though the whole array already is.',
+      'An address the profile holds, unique across every profile. Members change their addresses on their account page.',
     emailOnePrimary: 'Only one email address can be primary.',
     emailIsPrimaryDescription:
-      "Mirrors this profile's sign-in email. Exactly one true row - syncPrimaryEmail keeps this and users.email in step in the same write.",
+      "Mirrors this profile's sign-in email. Exactly one row is true.",
     emailLinkedAccountIdDescription:
       "The Better Auth `account` row (its own id, not the provider's accountId) that last verified this address - which email belongs to which connected account when several share one provider. Cleared alongside `provider` on disconnect.",
     emailProviderApple: 'Apple',
@@ -107,16 +107,16 @@ export const enTranslations = {
     memorializedAtDescription:
       'Set via POST /api/users/:id/memorialize. Blocks sign-in and stops mailings while keeping the account and its history intact. Record who now handles affairs as a "Handles affairs for" relationship on THEIR account, never shared credentials.',
     mergeDescription:
-      'Process record for one account-merge attempt. See mergeUsers.ts and this collection’s own header comment.',
+      'The record of one attempt to merge two accounts: the account that is kept, the account that is absorbed, and the status of the attempt.',
     mergeLoserConfirmedAtDescription: 'When the loser-side link was clicked.',
     mergeLoserDescription:
-      'The account that is absorbed and then hard-deleted. Nulled automatically once that delete happens - see the collection header comment.',
+      'The account that is absorbed and then hard-deleted. Nulled automatically once that delete happens.',
     mergeLoserEmailSnapshotDescription:
-      "The loser's primary address at request time - the one durable trace of that account's identity once it is deleted. See the collection header comment.",
+      "The loser's primary address at request time.",
     mergeMemberStartedDescription:
       'Started by the member from their account, which stays. It runs once the member confirms the merge from both accounts, without a staff step.',
     mergeNoteDescription:
-      'Optional staff context captured at request time (how the duplicate was noticed, etc). Free text - disclosable on a subject access request, same caution as UserJournal.detail.',
+      'Optional staff context captured at request time (how the duplicate was noticed, etc). Free text - disclosable on a subject access request.',
     mergeRequestedByDescription:
       'The staff member who initiated this merge request.',
     mergeStatusCancelled: 'Cancelled',
