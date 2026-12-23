@@ -15,7 +15,7 @@ catalog:
   react-email: 6.11.21
   '@google-cloud/translate': ^10.4.2
   '@swc/cli': ^0.8.2
-  '@swc/core': ^1.16.31
+  '@swc/core': ^1.16.32
   '@tailwindcss/postcss': ^4.3.5
   '@tanstack/react-pacer': ^0.24.1
   '@tanstack/react-query': ^5.108.9
@@ -31,17 +31,17 @@ catalog:
   '@noble/hashes': 2.5.1
   fflate: ^0.8.4
   happy-dom: ^21.0.4
-  intl-messageformat: ^12.2.1
+  intl-messageformat: ^13.0.0
   jose: ^6.3.1
   # Exact: a 0.x package with one maintainer, so a bump is read first.
   lib-address: 0.7.0
   libphonenumber-js: ^1.13.19
-  lucide-react: ^1.94.0
+  lucide-react: ^1.95.0
   next-intl: ^4.17.4
   postcss: ^8.5.35
   qrcode: 1.5.4
   '@types/qrcode': 1.5.6
-  rimraf: ^6.1.5
+  rimraf: ^6.1.6
   sharp: ^0.35.6
   stripe: ^23.4.0
   '@stripe/stripe-js': ^10.5.1
@@ -54,19 +54,19 @@ catalog:
   # Exact: a 0.x package.
   '@elghaied/payload-plugin-sms': 0.6.0
   # Exact: a 0.x formatter whose output a bump can change across the tree.
-  oxfmt: 0.83.0
+  oxfmt: 0.84.0
   eslint-plugin-boundaries: 7.4.5
   # Exact: its rules read Tailwind's internals, so a bump is read first.
   eslint-plugin-better-tailwindcss: 4.12.0
   # Exact, as the formatter: a bump can change what the tree is held to.
-  oxlint: 1.98.0
-  oxlint-tsgolint: 7.0.2009
+  oxlint: 1.99.0
+  oxlint-tsgolint: 7.1.2000
 
 catalogs:
-  # TypeDoc reads the compiler API as `typescript`, where TypeScript 7 exports
-  # none; this goes when TypeDoc runs on 7.
+  # TypeDoc has no release for TypeScript 7 yet (TypeStrong/typedoc#3163).
+  # Payload's own repository keeps TypeScript 6 beside 7 for the same reason.
   typedoc:
-    typescript: 6.0.3
+    typescript: npm:@typescript/typescript6@6.0.2
   # Payload's ranges stop below `canary`, which semver sorts above every beta.
   peers:
     '@date-fns/tz': ^1.5.0
@@ -174,6 +174,10 @@ trustPolicyIgnoreAfter: 43200
 trustPolicyExcludePrune: true
 
 update:
+  # croner and csv-parse stay at the versions Payload pins.
+  ignoreDeps:
+    - croner
+    - csv-parse
   # `pnpm outdated` also reports a stale action the workflows pin.
   githubActions: true
 
