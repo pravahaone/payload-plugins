@@ -196,7 +196,7 @@ async function raiseUnaddressed(
   const whatToDo =
     'Record it by hand, or refund it in Stripe, and set this aside saying which.'
   const monthlyNote = subscription
-    ? ' It is monthly: Stripe keeps charging until the subscription is cancelled there, and each charge is raised here.'
+    ? ' It is monthly: Stripe keeps charging until the subscription is canceled there, and each charge is raised here.'
     : ''
   await recordIncomingPayments({
     payload: req.payload,

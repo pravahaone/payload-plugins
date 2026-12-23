@@ -50,7 +50,7 @@ export const cancelIssueEndpoint: Endpoint = {
 
       if (issue.status !== 'scheduled') {
         throw new APIError(
-          'This issue has already started sending and cannot be cancelled; what has gone out has gone out.',
+          'This issue has already started sending and cannot be canceled; what has gone out has gone out.',
           409,
         )
       }

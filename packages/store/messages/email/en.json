@@ -64,11 +64,11 @@
       ]
     },
     "cancelled": {
-      "subject": "Order {number} cancelled",
-      "heading": "Your order has been cancelled",
-      "none": "Order {number} is cancelled. It was to be paid when collected, so nothing was charged.",
-      "released": "Order {number} is cancelled. Your card was never charged: the hold of {total} has been released, and it disappears from your statement within a few days.",
-      "refunded": "Order {number} is cancelled and {total} has been refunded to the card you paid with. It reaches your statement within five to ten days."
+      "subject": "Order {number} canceled",
+      "heading": "Your order has been canceled",
+      "none": "Order {number} is canceled. It was to be paid when collected, so nothing was charged.",
+      "released": "Order {number} is canceled. Your card was never charged: the hold of {total} has been released, and it disappears from your statement within a few days.",
+      "refunded": "Order {number} is canceled and {total} has been refunded to the card you paid with. It reaches your statement within five to ten days."
     },
     "refunded": {
       "subject": "Order {number} refunded",
@@ -88,7 +88,7 @@
       "subject": "Order {number} has lapsed",
       "heading": "Your order has lapsed",
       "body": [
-        "Order {number} was not paid again after your card declined, so it has been cancelled and nothing has been charged. You are welcome to order again at any time."
+        "Order {number} was not paid again after your card declined, so it has been canceled and nothing has been charged. You are welcome to order again at any time."
       ]
     },
     "paid": {

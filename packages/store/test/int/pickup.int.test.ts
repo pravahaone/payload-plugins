@@ -787,7 +787,7 @@ describe('an order paid when collected', () => {
     // not cancelled here while the report is open.
     await expect(
       cancelOrder({ order: await readOrder(order.id), payload }),
-    ).rejects.toThrow(/no longer be cancelled/)
+    ).rejects.toThrow(/no longer be canceled/)
     expect((await readOrder(order.id)).status).toBe('processing')
     // A check is not among the ways this store takes.
     await expect(
@@ -868,7 +868,7 @@ describe('an order paid when collected', () => {
     })
     await expect(
       cancelOrder({ order: await readOrder(part.order.id), payload }),
-    ).rejects.toThrow(/can no longer be cancelled here/)
+    ).rejects.toThrow(/can no longer be canceled here/)
   })
 })
 

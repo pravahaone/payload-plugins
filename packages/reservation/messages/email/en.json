@@ -28,7 +28,7 @@
     "donateLink": "make a donation",
     "stayPending": "Your stay is requested and will be confirmed by a coordinator.",
     "stayNone": "No bed was free at the time; a coordinator will be in touch.",
-    "stayCancelled": "Your stay was cancelled with this registration.",
+    "stayCancelled": "Your stay was canceled with this registration.",
     "payment_none": "Nothing to pay",
     "payment_due": "Due",
     "payment_processing": "Processing",
@@ -86,22 +86,22 @@
       "after": ["We look forward to welcoming you."]
     },
     "cancelled": {
-      "subject": "Your registration for {event} is cancelled",
-      "preview": "Your registration for {event} has been cancelled.",
-      "heading": "Your registration is cancelled",
+      "subject": "Your registration for {event} is canceled",
+      "preview": "Your registration for {event} has been canceled.",
+      "heading": "Your registration is canceled",
       "body": [
-        "Dear {name}, your registration for {event} has been cancelled, and any place it held has been released."
+        "Dear {name}, your registration for {event} has been canceled, and any place it held has been released."
       ],
       "after": [
         "If this was not you, or you would like to register again, please contact us."
       ]
     },
     "eventCancelled": {
-      "subject": "{event} is cancelled",
-      "preview": "{event} will not take place, and your registration is cancelled with it.",
-      "heading": "The event is cancelled",
+      "subject": "{event} is canceled",
+      "preview": "{event} will not take place, and your registration is canceled with it.",
+      "heading": "The event is canceled",
       "body": [
-        "Dear {name}, we are sorry to tell you that {event} will not take place. Your registration is cancelled with it, and you need do nothing."
+        "Dear {name}, we are sorry to tell you that {event} will not take place. Your registration is canceled with it, and you need do nothing."
       ],
       "after": [
         "If you have any questions, or paid for this registration, please contact us."
@@ -243,11 +243,11 @@
         "after": ["If you think this is a mistake, please contact us."]
       },
       "cancelled": {
-        "subject": "Your stay at {location} is cancelled",
-        "preview": "Your stay at {location} has been cancelled.",
-        "heading": "Your stay is cancelled",
+        "subject": "Your stay at {location} is canceled",
+        "preview": "Your stay at {location} has been canceled.",
+        "heading": "Your stay is canceled",
         "body": [
-          "Dear {name}, your stay at {location} has been cancelled, and the room it held has been released."
+          "Dear {name}, your stay at {location} has been canceled, and the room it held has been released."
         ],
         "after": [
           "If this was not you, or you would like to stay with us another time, please contact us."

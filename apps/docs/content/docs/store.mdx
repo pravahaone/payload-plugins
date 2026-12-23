@@ -129,7 +129,7 @@ endpoint described in [Connect Stripe](/docs/payment#connect-stripe):
 - `payment_intent.succeeded`: a hold was charged, or a payment made again
   went through
 - `payment_intent.canceled`: a hold was released, in the Stripe Dashboard
-  or when it expired, so the order is cancelled
+  or when it expired, so the order is canceled
 
 The payment plugin handles refunds and disputes. Subscribe the endpoint to
 its events as well: `charge.refunded`, `refund.failed`,
@@ -310,7 +310,7 @@ its counts. With it on:
 - A placed order takes its items from the counts. A shipment takes from the
   locations in the order they are listed. The order's `stock.taken` keeps
   what came from where.
-- A cancelled order gives its items back once, whoever cancels it: the
+- A canceled order gives its items back once, whoever cancels it: the
   customer, a lapse, Stripe's release of the hold, or staff in the admin
   panel. So does an order refunded whole before it is shipped or
   collected. `stock.returnedAt` records when.
@@ -507,12 +507,12 @@ Staff who set a pending order's status to `cancelled` in the admin panel do
 the same: the hold is released or the money refunded, and both sides are
 emailed. On a declined order they do what a lapse does: its pages to pay
 again are closed and its coupon use given back, and if the customer paid
-again meanwhile, the cancel is refused. An order whose money cancelling cannot give back, because it has
+again meanwhile, the cancel is refused. An order whose money canceling cannot give back, because it has
 shipped, been collected or been partly refunded, or has money taken at the
-counter on its ledger, is not cancelled until the money is given back: a
+counter on its ledger, is not canceled until the money is given back: a
 card payment from the **Refund** panel, money taken at the counter on the
 order's ledger. An order can be set to `completed` only once its money is
-taken, and to `refunded` only once its payment is refunded. A cancelled or
+taken, and to `refunded` only once its payment is refunded. A canceled or
 refunded order stays so: staff cannot set it back to `processing`. Goods
 are marked shipped or collected only against a payment held on the card or
 taken.

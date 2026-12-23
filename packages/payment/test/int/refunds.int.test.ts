@@ -593,7 +593,7 @@ describe('a refund in the inbox', () => {
     const done = await setIncomingPaymentAside({
       id: row!.id,
       payload,
-      reason: 'Booking cancelled at the guest’s request',
+      reason: 'Booking canceled at the guest’s request',
       req,
     })
     expect(done).toMatchObject({ status: 'ignored' })

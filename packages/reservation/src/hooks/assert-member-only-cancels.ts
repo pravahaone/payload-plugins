@@ -75,7 +75,7 @@ export const assertMemberOnlyCancels: CollectionBeforeChangeHook<
     throw createRefusalError(
       400,
       'reservation.refusals.cancelOnlyHere',
-      'A registration can only be cancelled from here.',
+      'A registration can only be canceled from here.',
     )
   }
   return data

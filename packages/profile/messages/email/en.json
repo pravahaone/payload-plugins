@@ -463,7 +463,7 @@
       "preview": "The authenticator app on your account at {site} will be removed on {date}.",
       "heading": "A reset of two-step verification was started",
       "body": [
-        "A reset of two-step verification was started for your account at {site}. Unless it is cancelled, the authenticator app can be removed on {date}.",
+        "A reset of two-step verification was started for your account at {site}. Unless it is canceled, the authenticator app can be removed on {date}.",
         "If you started it, nothing more is needed.",
         "If you did not, open the link below and press its button to cancel it, then change your password. Signing in with the app or a backup code cancels it too."
       ],

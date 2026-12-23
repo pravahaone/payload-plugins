@@ -217,7 +217,7 @@ export const sendIssueTask = (
 
     const cancelled = (): { output: SendIssueOutput } => {
       payload.logger.info({
-        msg: 'Issue send skipped - the issue was cancelled',
+        msg: 'Issue send skipped - the issue was canceled',
         issueId: input.issueId,
       })
       return { output: { attempted: 0, failed: 0, status: 'cancelled' } }

@@ -1104,7 +1104,7 @@ describe('a registration', () => {
         data: { status: 'attended' } as never,
         ...asMember,
       }),
-    ).rejects.toThrow(/only be cancelled/)
+    ).rejects.toThrow(/only be canceled/)
     await expect(
       payload.update({
         collection: 'registrations',
@@ -1689,7 +1689,7 @@ describe('the endpoints', () => {
     expect(cancelled.status).toBe(200)
     // Staff are told it was the guest, by their link.
     const notice = (await mailTo(sinkDir, admin.email)).find((told) =>
-      told.subject.startsWith('Registration cancelled'),
+      told.subject.startsWith('Registration canceled'),
     )
     expect(notice?.text).toContain('The guest, by the link in their mail')
     expect(String(cancelled.body.id)).toBe(far.id)
@@ -2450,7 +2450,7 @@ describe('the endpoints', () => {
       user: admin,
     })
     expect(refused.status).toBe(409)
-    expect(refused.message).toMatch(/cancelled/)
+    expect(refused.message).toMatch(/canceled/)
   })
 
   it('keeps a registration cancelled while staff approve it', async () => {
@@ -2493,7 +2493,7 @@ describe('the endpoints', () => {
     expect(cancelled).toBe(true)
     expect((await storedRegistration(waitlisted.id)).status).toBe('cancelled')
     expect(approved.status).toBe(409)
-    expect(approved.message).toMatch(/is cancelled/)
+    expect(approved.message).toMatch(/is canceled/)
   })
 
   it('takes the event before the registration when staff save a cancellation during an approval', async () => {
@@ -7468,11 +7468,11 @@ describe('a cancelled hosted registration', () => {
 
       // Besides the review request for the stay: one notice, for both.
       const notices = (await mailTo(sinkDir, colleague.email)).filter(
-        (notice) => /cancelled/i.test(notice.subject),
+        (notice) => /canceled/i.test(notice.subject),
       )
       expect(notices).toHaveLength(1)
-      expect(notices[0]!.subject).toMatch(/^Registration cancelled/)
-      expect(notices[0]!.text).toContain('was cancelled with it')
+      expect(notices[0]!.subject).toMatch(/^Registration canceled/)
+      expect(notices[0]!.text).toContain('was canceled with it')
       expect(notices[0]!.text).toContain('$20.00')
       expect(
         (await mailTo(sinkDir, admin.email)).filter((notice) =>
@@ -7589,7 +7589,7 @@ describe('an event called off', () => {
       // they are in.
       for (const guest of [holder, waiting]) {
         const told = await mailTo(sinkDir, guest.email)
-        expect(told.at(-1)!.subject).toBe(`${event.title} is cancelled`)
+        expect(told.at(-1)!.subject).toBe(`${event.title} is canceled`)
         expect(told.at(-1)!.text).toContain('will not take place')
         expect(told.some((m) => /liberado|opened up/i.test(m.subject))).toBe(
           false,
@@ -7598,7 +7598,7 @@ describe('an event called off', () => {
       // Staff called it off; they are not told once per registration.
       expect(
         (await mailTo(sinkDir, colleague.email)).filter((notice) =>
-          notice.subject.startsWith('Registration cancelled'),
+          notice.subject.startsWith('Registration canceled'),
         ),
       ).toHaveLength(0)
       expect(
@@ -8225,13 +8225,13 @@ describe('the waiver, the ticket and the messages', () => {
       })
       const cancelledMail = await mailTo(sinkDir, first.email)
       expect(cancelledMail).toHaveLength(2)
-      expect(cancelledMail[1]!.subject).toMatch(/cancelled/)
+      expect(cancelledMail[1]!.subject).toMatch(/canceled/)
       // Staff are told once, with where the place went.
       const notice = (await mailTo(sinkDir, admin.email)).filter((told) =>
         told.subject.includes(event.title),
       )
       expect(notice).toHaveLength(1)
-      expect(notice[0]!.subject).toMatch(/^Registration cancelled/)
+      expect(notice[0]!.subject).toMatch(/^Registration canceled/)
       expect(notice[0]!.text).toContain('The guest')
       expect(notice[0]!.text).toContain('1 registration was let in')
 
@@ -8958,7 +8958,7 @@ describe('the waiver, the ticket and the messages', () => {
       await commitTransaction(kept)
       const told = await mailTo(sinkDir, member.email)
       expect(told).toHaveLength(2)
-      expect(told[1]!.subject).toMatch(/cancelled/)
+      expect(told[1]!.subject).toMatch(/canceled/)
     } finally {
       mail.sink = previousSink
     }
@@ -10560,7 +10560,7 @@ describe('changing a registration', () => {
         user: member as never,
       })
       const notice = (await mailTo(sinkDir, admin.email)).filter((told) =>
-        told.subject.startsWith('Registration cancelled'),
+        told.subject.startsWith('Registration canceled'),
       )
       expect(notice).toHaveLength(1)
       expect(notice[0]!.text).toContain('$30.00')

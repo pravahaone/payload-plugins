@@ -130,7 +130,7 @@ export const sendStayCancelledNotice: CollectionAfterChangeHook<
         ? [{ label: 'Travel notes', value: stay.travelNotes }]
         : []),
       {
-        label: 'Cancelled by',
+        label: 'Canceled by',
         value: getCancellerName(req, getId(stay.customer), context),
       },
     ]
@@ -138,12 +138,12 @@ export const sendStayCancelledNotice: CollectionAfterChangeHook<
     await sendCancellationNotice({
       collection: RESERVATIONS_SLUG,
       facts,
-      heading: 'A stay was cancelled',
+      heading: 'A stay was canceled',
       id: stay.id,
       intro:
         previousDoc.status === 'pending'
-          ? `${guestName}'s stay request at ${where} was cancelled before it was confirmed; it needs no review.`
-          : `${guestName}'s stay at ${where} was cancelled, and its room is free for those dates.`,
+          ? `${guestName}'s stay request at ${where} was canceled before it was confirmed; it needs no review.`
+          : `${guestName}'s stay at ${where} was canceled, and its room is free for those dates.`,
       payload: req.payload,
       recipients: await getStaffRecipients({
         about: 'stays',
@@ -152,12 +152,12 @@ export const sendStayCancelledNotice: CollectionAfterChangeHook<
         req,
       }),
       req,
-      subject: `Stay cancelled: ${guestName} at ${where}`,
+      subject: `Stay canceled: ${guestName} at ${where}`,
     })
   } catch (error) {
     req.payload.logger.error({
       err: error,
-      msg: 'reservation: failed to tell of a cancelled stay',
+      msg: 'reservation: failed to tell of a canceled stay',
       reservationId: String(doc.id),
     })
   }

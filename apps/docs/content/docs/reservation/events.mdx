@@ -30,7 +30,7 @@ is held at the venue and names the location as its organizer.
 `getEventVenue(event)` from `/lib` gives both.
 
 A published save cannot remove a session while a registration that is not
-cancelled names it: change or cancel those registrations first. A session
+canceled names it: change or cancel those registrations first. A session
 sent again without its row `id` counts as removed, since Payload gives it a
 new id. A draft save is not checked, so the refusal comes at publishing.
 
@@ -73,7 +73,7 @@ the other. A session's seats taken are the people of every `confirmed` or
 on.
 
 A member holds one registration per event. A new request reopens a
-cancelled one. A party larger than the event's `largestParty`, or the
+canceled one. A party larger than the event's `largestParty`, or the
 plugin's (10 unless set), is refused, the registrant counted. No request may
 send more than 100 guest rows.
 
@@ -116,7 +116,7 @@ cancel the booking.
 
 ## Move people off the waitlist
 
-When a registration that holds seats is cancelled, the waitlist moves in the
+When a registration that holds seats is canceled, the waitlist moves in the
 same transaction. Waitlisted registrations are confirmed in the order they
 arrived, each one if it fits, and each is emailed. Publishing a change to
 the event does the same, so raising a capacity or adding a session lets
@@ -196,7 +196,7 @@ is the location's, else `deadlines.selfServiceHours`. Staff are never held
 to it. `isWithinSelfServiceWindow` from `/lib` is the same check.
 
 A cancellation emails the guest and the `notify.bookings` or `notify.stays`
-addresses for the location, except the person who cancelled. The staff
+addresses for the location, except the person who canceled. The staff
 email says what the booking had paid.
 
 ## Call off an event
@@ -257,7 +257,7 @@ collections and use two functions from `/email`:
 - `buildEventMail` writes an event as an email. It returns `null` once the event
   has ended, which sends nothing.
 - `getEventRegistrants` returns the accounts and guest addresses of every
-  registration that is not cancelled.
+  registration that is not canceled.
 
 Give events a tags field first, for example through `overrides.events`.
 

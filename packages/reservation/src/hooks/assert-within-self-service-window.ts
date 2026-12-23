@@ -81,13 +81,13 @@ export const assertWithinSelfServiceWindow = ({
         ? createRefusalError(
             400,
             'reservation.refusals.tooLateToCancelRegistration',
-            `This registration cannot be cancelled without at least ${period} hours notice before the event starts (${left} hours remain). Contact us if this needs to change.`,
+            `This registration cannot be canceled without at least ${period} hours notice before the event starts (${left} hours remain). Contact us if this needs to change.`,
             { hours: period, left },
           )
         : createRefusalError(
             400,
             'reservation.refusals.tooLateToCancel',
-            `This booking cannot be cancelled without at least ${period} hours notice before check-in (${left} hours remain). Contact a coordinator if this needs to change.`,
+            `This booking cannot be canceled without at least ${period} hours notice before check-in (${left} hours remain). Contact a coordinator if this needs to change.`,
             { hours: period, left },
           )
     }

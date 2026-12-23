@@ -62,7 +62,7 @@ const cancelledAlready = () =>
   createRefusalError(
     409,
     'reservation.refusals.registrationCancelled',
-    'This registration is cancelled; register again instead.',
+    'This registration is canceled; register again instead.',
   )
 
 /**

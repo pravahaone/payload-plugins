@@ -35,7 +35,7 @@ export const enTranslations = {
     'issues.recipientCountDescription':
       'Counted when the send started: those subscribed when the issue was made, less any it may not mail.',
     'issues.sendAtDescription':
-      'When the job may start. Until then the issue can be cancelled from the document.',
+      'When the job may start. Until then the issue can be canceled from the document.',
     'issues.sentAtDescription': 'When the send completed.',
     'issues.sentCountDescription': 'Recipients attempted so far.',
     'issues.sourceDescription': 'The document this issue is a copy of.',
@@ -50,7 +50,7 @@ export const enTranslations = {
     'issues.titleDescription':
       'The subject in the site’s default language, when the issue was created.',
     /** The newsletter panel's strings on a listed document. */
-    'status.cancelled': 'Cancelled. Nothing will be sent.',
+    'status.cancelled': 'Canceled. Nothing will be sent.',
     'status.counting': 'Sending: counting who it goes to…',
     'status.couldNotCancel': 'Could not cancel.',
     'status.couldNotLookUp': 'Could not look up the recipients.',
@@ -70,7 +70,7 @@ export const enTranslations = {
     'status.resume': 'Resume',
     'status.resumed': 'Resumed. It carries on to those it had not reached.',
     'status.scheduled':
-      'Scheduled. It mails at {{when}} unless cancelled before then.',
+      'Scheduled. It mails at {{when}} unless canceled before then.',
     'status.sendAgain': 'Send again',
     'status.sendAgainAsk': 'Send again…',
     'status.sendAgainTo':

@@ -552,7 +552,7 @@ const getUnappliedOutcome = ({
   paidIn: string
 }): string => {
   if (deleted) return 'which was deleted: nothing was recorded on it'
-  if (cancelled) return 'already cancelled: nothing was recorded on it'
+  if (cancelled) return 'already canceled: nothing was recorded on it'
   if (foreign) {
     const paidCurrency = paidIn.toUpperCase()
     const owedCurrency = owedIn.toUpperCase()

@@ -47,7 +47,7 @@
         "ACCOUNT_NOT_FOUND": "That connected account could not be found.",
         "ACCOUNT_TEMPORARILY_LOCKED": "Too many attempts. This account is locked for a short while; try again later.",
         "AUTHENTICATION_FAILED": "That passkey was not accepted.",
-        "AUTH_CANCELLED": "Signing in with a passkey was cancelled.",
+        "AUTH_CANCELLED": "Signing in with a passkey was canceled.",
         "BACKUP_CODES_NOT_ENABLED": "Backup codes are not set up for this account.",
         "CHALLENGE_NOT_FOUND": "That took too long. Try again.",
         "CREDENTIAL_ACCOUNT_NOT_FOUND": "This account has no password. Sign in another way, or set a password first.",
@@ -83,7 +83,7 @@
         "PHONE_NUMBER_NOT_EXIST": "That phone number is not on any account.",
         "PHONE_NUMBER_NOT_VERIFIED": "This phone number has not been verified yet.",
         "PREVIOUSLY_REGISTERED": "This passkey is already on your account.",
-        "REGISTRATION_CANCELLED": "Adding the passkey was cancelled.",
+        "REGISTRATION_CANCELLED": "Adding the passkey was canceled.",
         "SESSION_EXPIRED": "Your session has expired. Sign in again to continue.",
         "SESSION_NOT_FRESH": "For your security, this needs a recent sign-in. Sign out and back in, then try again.",
         "SESSION_REQUIRED": "Sign in before adding a passkey.",
@@ -98,9 +98,9 @@
         "TWO_FACTOR_CODE_NOT_SENT": "The code could not be sent just now. Try again in a minute, or use another way to sign in.",
         "TWO_FACTOR_NOT_ENABLED": "Two-step verification is not turned on for this account.",
         "TWO_FACTOR_REQUIRED": "This site keeps two-step verification on for every account. You can add a passkey or an authenticator app, but you cannot turn it off.",
-        "TWO_FACTOR_RESET_CANCELLED": "The reset of two-step verification was cancelled. Nothing changed.",
+        "TWO_FACTOR_RESET_CANCELLED": "The reset of two-step verification was canceled. Nothing changed.",
         "TWO_FACTOR_RESET_DONE": "The authenticator app was removed from your account. Sign in again with your password.",
-        "TWO_FACTOR_RESET_INVALID": "This reset link is no longer valid. A newer one may have been sent, or the reset was cancelled.",
+        "TWO_FACTOR_RESET_INVALID": "This reset link is no longer valid. A newer one may have been sent, or the reset was canceled.",
         "TWO_FACTOR_RESET_SIGN_IN": "The wait is over. Sign in with your password, and when the code is asked, open this link again.",
         "TWO_FACTOR_RESET_STARTED": "The reset has started. Every address on the account was told. After 7 days, sign in with your password and open the link again.",
         "TWO_FACTOR_RESET_WAITING": "The reset is waiting. Open the link again when 7 days have passed since it started.",
@@ -332,7 +332,7 @@
         "description": "Removing this address also disconnects {provider} sign-in."
       },
       "removed": "Removed {address}.",
-      "cancelled": "Cancelled the request to add {address}.",
+      "cancelled": "Canceled the request to add {address}.",
       "resendFailed": "Could not resend that link.",
       "resent": "If that address can be added, we just sent it a new link.",
       "add": {
@@ -564,7 +564,7 @@
         "title": "Confirm closing your account",
         "description": "We sent a confirmation link to your email address.",
         "body": "Check your inbox and follow the link to finish closing your account. The link works for 24 hours. If you did not mean to request this, you can cancel it below instead.",
-        "cancelling": "Cancelling…",
+        "cancelling": "Canceling…",
         "cancel": "Cancel this request"
       },
       "form": {
@@ -651,7 +651,7 @@
       "cancelPrompt": "This cancels the reset of two-step verification for your account. The authenticator app stays on it.",
       "cancelAction": "Cancel the reset",
       "otherwise": "If you did not ask for this, do nothing. You can close this page and nothing will change.",
-      "invalid": "This reset link is no longer valid. A newer one may have been sent, or the reset was cancelled.",
+      "invalid": "This reset link is no longer valid. A newer one may have been sent, or the reset was canceled.",
       "backToSite": "Back to the site"
     },
     "regional": {

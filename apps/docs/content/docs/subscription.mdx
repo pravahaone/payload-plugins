@@ -357,7 +357,7 @@ await scheduleIssue({
   sent and to how many.
 - It returns `null` for a document that is unpublished or under no
   subscribable tag. A document gets one `reminder`: a second one returns
-  `null`, even after staff cancelled the first.
+  `null`, even after staff canceled the first.
 
 Code that should not import the plugin can queue the same work as a task,
 named by `SCHEDULE_ISSUE_TASK` from `/options`. Its input is `collection`,

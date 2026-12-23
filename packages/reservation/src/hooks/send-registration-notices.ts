@@ -271,7 +271,7 @@ export const sendStaffCancellationNotice: CollectionAfterChangeHook<
           ]
         : []),
       {
-        label: 'Cancelled by',
+        label: 'Canceled by',
         value: getCancellerName(req, getId(registration.customer), context),
       },
     ]
@@ -280,7 +280,7 @@ export const sendStaffCancellationNotice: CollectionAfterChangeHook<
     const notes = [
       ...(stay?.status === 'cancelled'
         ? [
-            `Its stay (${when(stay.startTime)} to ${when(stay.endTime ?? stay.startTime)}) was cancelled with it, and the room is free for those dates.`,
+            `Its stay (${when(stay.startTime)} to ${when(stay.endTime ?? stay.startTime)}) was canceled with it, and the room is free for those dates.`,
           ]
         : []),
       ...(previousDoc.status === 'pending'
@@ -294,9 +294,9 @@ export const sendStaffCancellationNotice: CollectionAfterChangeHook<
     await sendCancellationNotice({
       collection: REGISTRATIONS_SLUG,
       facts,
-      heading: 'A registration was cancelled',
+      heading: 'A registration was canceled',
       id: registration.id,
-      intro: `${guestName}'s registration for ${event.title} was cancelled.`,
+      intro: `${guestName}'s registration for ${event.title} was canceled.`,
       notes,
       payload: req.payload,
       recipients: await getStaffRecipients({
@@ -306,12 +306,12 @@ export const sendStaffCancellationNotice: CollectionAfterChangeHook<
         req,
       }),
       req,
-      subject: `Registration cancelled: ${guestName}, ${event.title}`,
+      subject: `Registration canceled: ${guestName}, ${event.title}`,
     })
   } catch (error) {
     req.payload.logger.error({
       err: error,
-      msg: 'reservation: failed to tell staff of a cancelled registration',
+      msg: 'reservation: failed to tell staff of a canceled registration',
       registrationId: String(doc.id),
     })
   }

@@ -172,7 +172,7 @@ describe('a refused staff request', () => {
         errors: [
           {
             message:
-              'This issue has already started sending and cannot be cancelled; what has gone out has gone out.',
+              'This issue has already started sending and cannot be canceled; what has gone out has gone out.',
           },
         ],
       },

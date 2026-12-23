@@ -1211,7 +1211,7 @@ describe("the customer's cancel", () => {
     )
     await runMail()
     expect(mailsTo(customer.email, before)[0]?.text).toMatch(/released/)
-    expect(mailsTo(admin.email, before)[0]?.subject).toMatch(/cancelled/)
+    expect(mailsTo(admin.email, before)[0]?.subject).toMatch(/canceled/)
     // Stripe's report of the cancel finds the order already cancelled.
     await STORE_STRIPE_WEBHOOKS['payment_intent.canceled']!({
       event: { data: { object: { id: held.intentId } } } as never,
@@ -1331,7 +1331,7 @@ describe("Stripe's word", () => {
     expect(cancelled.status).toBe('cancelled')
     expect(cancelled.payment?.status).toBe('released')
     await runMail()
-    expect(mailsTo(customer.email, before)[0]?.subject).toMatch(/cancelled/)
+    expect(mailsTo(customer.email, before)[0]?.subject).toMatch(/canceled/)
 
     const charged = await placeHold(customer)
     await captureHoldFromJob(payload, String(charged.order.id))
@@ -2798,7 +2798,7 @@ describe('mail about an order waits on the mail queue with its write', () => {
     expect(staffSubjects(placed.order.id, at)).toEqual(
       expect.arrayContaining([
         expect.stringMatching(/^New order/),
-        expect.stringMatching(/cancelled by the customer/),
+        expect.stringMatching(/canceled by the customer/),
       ]),
     )
   })
@@ -2831,7 +2831,7 @@ describe('mail about an order waits on the mail queue with its write', () => {
     await runMail()
     expect(subjectsTo(customer.email, at)).toHaveLength(3)
     expect(staffSubjects(released.order.id, at)).toEqual([
-      expect.stringMatching(/cancelled/),
+      expect.stringMatching(/canceled/),
     ])
   })
 
@@ -2921,7 +2921,7 @@ describe('mail about an order waits on the mail queue with its write', () => {
     expect(staffSubjects(held.order.id, at)).toEqual([])
     await runMail()
     expect(staffSubjects(held.order.id, at)).toEqual([
-      expect.stringMatching(/cancelled/),
+      expect.stringMatching(/canceled/),
     ])
   })
 })

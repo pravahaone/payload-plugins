@@ -708,7 +708,7 @@ export const cancelOrder = async ({
         throw createRefusalError(
           409,
           'store.refusals.cannotCancelHere',
-          'This order can no longer be cancelled here.',
+          'This order can no longer be canceled here.',
         )
       }
       money = settled.money

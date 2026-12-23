@@ -67,9 +67,9 @@ export const enTranslations = {
       'Stock on hand at each pickup-enabled location. A location left out of this list is not tracked here at all - treat that as unavailable for pickup there, not as zero stock.',
     'stock.trackStock': 'Track stock',
     'stock.trackStockDescription':
-      'When ticked, a checkout is refused for more than the locations below hold, and a placed order lowers their counts. A cancelled or lapsed order gives its items back. When not ticked, the counts are a record only.',
+      'When ticked, a checkout is refused for more than the locations below hold, and a placed order lowers their counts. A canceled or lapsed order gives its items back. When not ticked, the counts are a record only.',
     'stock.orderDescription':
-      'What this order took from stock when it was placed, by location. It is given back once if the order is cancelled or lapses.',
+      'What this order took from stock when it was placed, by location. It is given back once if the order is canceled or lapses.',
     'stock.returnedAtDescription':
       'When the stock was given back. Empty while the order holds it.',
     'productCollections.descriptionDescription':
@@ -124,9 +124,9 @@ export const enTranslations = {
     'orders.refundFirst':
       'An order is marked refunded when its payment is refunded, and this one’s is not. Refund it from the Refund panel, which marks the order, or cancel the order while it is pending.',
     'orders.refundBeforeCancel':
-      'Money was taken for this order, and cancelling it here would keep the money. Give it back first: a card payment from the Refund panel, where a whole refund marks the order refunded, and money taken at the counter by taking the payment back on the order’s ledger.',
+      'Money was taken for this order, and canceling it here would keep the money. Give it back first: a card payment from the Refund panel, where a whole refund marks the order refunded, and money taken at the counter by taking the payment back on the order’s ledger.',
     'orders.statusEnded':
-      'This order was cancelled or refunded, and that cannot be undone: set going again, it would be handed over unpaid. Place a new order instead.',
+      'This order was canceled or refunded, and that cannot be undone: set going again, it would be handed over unpaid. Place a new order instead.',
     'orders.noMoneyBehind':
       'No payment is held or taken for this order, so it cannot be marked shipped or collected.',
     'orders.customerEmailDescription':
@@ -152,7 +152,7 @@ export const enTranslations = {
     'payment.statuses.authorized': 'Authorized: held, not yet charged',
     'payment.statuses.paid': 'Paid',
     'payment.statuses.failed': 'Failed: the hold declined at capture',
-    'payment.statuses.released': 'Released: the hold was cancelled',
+    'payment.statuses.released': 'Released: the hold was canceled',
     'payment.statuses.refunded': 'Refunded',
     'payment.statuses.partiallyRefunded': 'Partially refunded',
     'payment.refundedAmountDescription':

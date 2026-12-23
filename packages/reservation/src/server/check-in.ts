@@ -395,7 +395,7 @@ export const recordCheckInPayment = async ({
         throw createRefusalError(
           409,
           'reservation.refusals.checkIn.noMoneyHere',
-          'No payment can be recorded for a registration that is cancelled or waitlisted.',
+          'No payment can be recorded for a registration that is canceled or waitlisted.',
         )
       }
       const agreed = registration.payment?.amountAgreed ?? 0
@@ -496,7 +496,7 @@ export const recordCheckInWaiver = async ({
     throw createRefusalError(
       409,
       'reservation.refusals.checkIn.registrationCancelled',
-      'This registration is cancelled; register the guest again instead.',
+      'This registration is canceled; register the guest again instead.',
     )
   }
   return (await req.payload.update({

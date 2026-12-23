@@ -2795,7 +2795,7 @@ describe('an issue cancelled as its send starts', () => {
       data: {
         title: `int-${mark} post`,
         slug: `int-${mark}-post`,
-        content: body('Cancelled late.'),
+        content: body('Canceled late.'),
         tags: [tag.id],
         _status: 'published',
       } as never,

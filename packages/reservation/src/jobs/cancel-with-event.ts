@@ -81,7 +81,7 @@ const cancelEventRegistrations = async ({
       failed += 1
       req.payload.logger.error({
         err: error,
-        msg: 'reservation: a registration of an event called off could not be cancelled',
+        msg: 'reservation: a registration of an event called off could not be canceled',
         registrationId: registration.id,
       })
     }

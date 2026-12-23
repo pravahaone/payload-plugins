@@ -217,7 +217,7 @@ export const enTranslations = {
     'pricing.invitesDonationDescription':
       'Paid now: the guest may add a donation beside the price, charged on the same Stripe page and recorded for the location, with its own receipt. The price itself stays the booking’s.',
     'pricing.paymentReminderDaysDescription':
-      'Settled on arrival: how many days before the start a booking still owing is reminded, with how to pay. Empty sends no reminder. Nothing is ever cancelled for being unpaid.',
+      'Settled on arrival: how many days before the start a booking still owing is reminded, with how to pay. Empty sends no reminder. Nothing is ever canceled for being unpaid.',
     'pricing.requiresStaffConfirmationDescription':
       'Settled on arrival: a registration that owes something waits, holding no place, until a member of staff confirms it or its payment arrives. For an event whose places are scarce. Off, a registration that fits is confirmed at once.',
     'pricing.onlineNotConfigured':
@@ -238,7 +238,7 @@ export const enTranslations = {
     'purposes.personalRetreat': 'Personal retreat',
     'purposes.volunteerWork': 'Volunteering / work visit',
     'registrations.approveCancelled':
-      'This registration is cancelled; the guest registers again instead.',
+      'This registration is canceled; the guest registers again instead.',
     'registrations.approveConfirmed': 'This registration is already confirmed.',
     'registrations.changedSinceOpened':
       'This registration changed since you opened it. Reload and try again.',
@@ -287,7 +287,7 @@ export const enTranslations = {
     'registrations.vouchDescription':
       'Set when a registration that waited for staff confirmation was confirmed: by a person’s word, or by the payment that settled it.',
     'statuses.attended': 'Attended',
-    'statuses.cancelled': 'Cancelled',
+    'statuses.cancelled': 'Canceled',
     'statuses.confirmed': 'Confirmed',
     'statuses.pending': 'Pending',
     'statuses.waitlisted': 'Waitlisted',
@@ -316,7 +316,7 @@ export const enTranslations = {
       'Which site this room belongs to. Decides who may confirm a reservation here.',
     'stays.rooms': 'Rooms',
     'stays.registrationDescription':
-      'The event registration this stay was booked with, when it was. Its self-service deadline is then the event’s; cancelling the registration cancels this stay, cancelling this stay alone leaves the registration as attendance without a bed.',
+      'The event registration this stay was booked with, when it was. Its self-service deadline is then the event’s; canceling the registration cancels this stay, canceling this stay alone leaves the registration as attendance without a bed.',
     'stays.stayLocationDescription':
       'The location of the room assigned, kept on the stay so its guest can read where it is. Follows the room.',
     'stays.staySchedule': 'Stay Schedule',

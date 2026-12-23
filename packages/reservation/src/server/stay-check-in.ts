@@ -584,7 +584,7 @@ export const recordStayPayment = async ({
       throw createRefusalError(
         409,
         'reservation.refusals.house.noMoneyHere',
-        'No payment can be recorded for a stay that was cancelled or missed.',
+        'No payment can be recorded for a stay that was canceled or missed.',
       )
     }
     if (!Number.isInteger(amount) || amount <= 0) {

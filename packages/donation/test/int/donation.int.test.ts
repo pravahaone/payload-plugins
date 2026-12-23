@@ -3297,7 +3297,7 @@ describe('a Stripe donation whose donor is in doubt', () => {
     const memoOf = (key: string) =>
       raised.docs.find((row) => row.sourceKey === key)?.memo
     expect(memoOf(`sub_nobody_${stamp}:no-donor`)).toBe(
-      'A payment through Stripe for a donation came with no email the ledger takes, so it was not recorded and no receipt was sent. Record it by hand, or refund it in Stripe, and set this aside saying which. It is monthly: Stripe keeps charging until the subscription is cancelled there, and each charge is raised here.',
+      'A payment through Stripe for a donation came with no email the ledger takes, so it was not recorded and no receipt was sent. Record it by hand, or refund it in Stripe, and set this aside saying which. It is monthly: Stripe keeps charging until the subscription is canceled there, and each charge is raised here.',
     )
     expect(memoOf(`in_next_${stamp}:unrecorded`)).toBe(
       'A monthly charge through Stripe belongs to a donation whose first payment was raised here and never recorded, so this charge was not recorded and no receipt was sent. Record it by hand, or refund it in Stripe, and set this aside saying which; cancel the subscription in Stripe to stop the charges.',

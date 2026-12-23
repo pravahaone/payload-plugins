@@ -26,7 +26,7 @@
       "status_pending": "Pending",
       "status_confirmed": "Confirmed",
       "status_waitlisted": "Waitlisted",
-      "status_cancelled": "Cancelled",
+      "status_cancelled": "Canceled",
       "status_attended": "Attended",
       "payment_none": "Nothing to pay",
       "payment_due": "Due",
@@ -34,7 +34,7 @@
       "payment_reported": "Reported, not yet received",
       "payment_paid": "Paid",
       "notHeld": "This registration does not hold a place; the ticket applies once it is confirmed.",
-      "cancelled": "This registration was cancelled.",
+      "cancelled": "This registration was canceled.",
       "change": "Change your guests or sessions",
       "addToAppleWallet": "Add to Apple Wallet",
       "addToGoogleWallet": "Add to Google Wallet",
@@ -172,7 +172,7 @@
         "pending": "Awaiting confirmation",
         "confirmed": "Confirmed",
         "completed": "Checked out",
-        "cancelled": "Cancelled",
+        "cancelled": "Canceled",
         "no-show": "Did not come"
       },
       "free": "No charge",
@@ -244,7 +244,7 @@
       "saveChanges": "Save changes",
       "submitting": "Submitting…",
       "cancel": "Cancel",
-      "cancelling": "Cancelling…",
+      "cancelling": "Canceling…",
       "confirmYes": "Yes, cancel it",
       "keep": "Keep it",
       "guests": "{count, plural, one {# guest} other {# guests}}"
@@ -307,7 +307,7 @@
     },
     "stays": {
       "status": {
-        "cancelled": "Cancelled",
+        "cancelled": "Canceled",
         "completed": "Past reservation",
         "confirmed": "Confirmed",
         "pending": "Awaiting approval"
@@ -315,7 +315,7 @@
       "notices": {
         "paymentNotCompleted": "Payment was not completed; pay from the list below when ready.",
         "cancelFailed": "Could not cancel this reservation.",
-        "cancelled": "Reservation cancelled",
+        "cancelled": "Reservation canceled",
         "profileUpdated": "Profile updated",
         "nameSaved": "Your name has been saved.",
         "addressSaved": "Your address has been saved.",
@@ -396,13 +396,13 @@
     "registrations": {
       "status": {
         "attended": "Attended",
-        "cancelled": "Cancelled",
+        "cancelled": "Canceled",
         "confirmed": "Confirmed",
         "pending": "Awaiting confirmation",
         "waitlisted": "Waitlisted"
       },
       "stay": {
-        "cancelled": "stay cancelled",
+        "cancelled": "stay canceled",
         "completed": "stay completed",
         "confirmed": "stay confirmed",
         "pending": "stay not yet confirmed",
@@ -550,8 +550,8 @@
         "notATicket": "That code is not a ticket this site issued.",
         "partyReasonNeeded": "This party is larger than the event allows. Give a reason; it is recorded on the registration.",
         "notYourEvent": "You may not check people in at this event.",
-        "noMoneyHere": "No payment can be recorded for a registration that is cancelled or waitlisted.",
-        "registrationCancelled": "This registration is cancelled; register the guest again instead."
+        "noMoneyHere": "No payment can be recorded for a registration that is canceled or waitlisted.",
+        "registrationCancelled": "This registration is canceled; register the guest again instead."
       },
       "eventNotOpen": "This event is not open for registration.",
       "full": "There is no room for one more. Ask at the desk.",
@@ -571,7 +571,7 @@
       "paymentProcessing": "A payment for this booking is still being processed by the bank. Nothing more is taken until it clears or is returned.",
       "phoneInvalid": "That phone number is not valid. A number from another country starts with + and its country code.",
       "purposeNeeded": "Choose a purpose of visit.",
-      "registrationCancelled": "This registration is cancelled. Register again instead.",
+      "registrationCancelled": "This registration is canceled. Register again instead.",
       "registrationNotFound": "That registration could not be found.",
       "registrationPaidOnceConfirmed": "A registration is paid for once it is confirmed.",
       "sessionGone": "One of the sessions you chose is no longer part of this event. Reload the page and choose again.",
@@ -580,8 +580,8 @@
       "stayDetailsNeeded": "Choose a location, an arrival date and a departure date.",
       "stayTooLong": "A stay can be booked for up to {nights, plural, one {# night} other {# nights}}.",
       "stayPaidOnceConfirmed": "A stay is paid for once a coordinator has confirmed it.",
-      "tooLateToCancel": "This booking can be cancelled up to {hours, plural, one {# hour} other {# hours}} before arrival, and {left, plural, one {# hour remains} other {# hours remain}}. Get in touch with a coordinator if it needs to change.",
-      "tooLateToCancelRegistration": "This registration can be cancelled up to {hours, plural, one {# hour} other {# hours}} before the event starts, and {left, plural, one {# hour remains} other {# hours remain}}. Please contact us if it needs to change.",
+      "tooLateToCancel": "This booking can be canceled up to {hours, plural, one {# hour} other {# hours}} before arrival, and {left, plural, one {# hour remains} other {# hours remain}}. Get in touch with a coordinator if it needs to change.",
+      "tooLateToCancelRegistration": "This registration can be canceled up to {hours, plural, one {# hour} other {# hours}} before the event starts, and {left, plural, one {# hour remains} other {# hours remain}}. Please contact us if it needs to change.",
       "tooLateToEdit": "These details can be changed up to {hours, plural, one {# hour} other {# hours}} before arrival, so it is too late to edit this one yourself. Get in touch with a coordinator if it needs to change.",
       "tooLateToReschedule": "The dates of this booking can be changed up to {hours, plural, one {# hour} other {# hours}} before arrival.",
       "tooLateToChangeRegistration": "This registration can be changed up to {hours, plural, one {# hour} other {# hours}} before the event starts. Please contact us if it needs to change.",
@@ -596,7 +596,7 @@
         "notIn": "This guest is not checked in. Reload the page.",
         "notMissable": "Only a confirmed stay whose guest has not come can be marked as missed.",
         "notDueYet": "This stay has not begun, so its guest cannot have missed it.",
-        "noMoneyHere": "No payment can be recorded for a stay that was cancelled or missed.",
+        "noMoneyHere": "No payment can be recorded for a stay that was canceled or missed.",
         "nothingOwing": "Nothing is owing on this stay.",
         "moreThanOwing": "That is more than is owing on this stay. Record no more than what is owing.",
         "donationNeedsAccount": "This guest has no account, so a donation cannot be recorded with their stay. Record what is owing here, and the donation in the panel."

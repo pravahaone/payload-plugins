@@ -119,7 +119,7 @@ export const enTranslations = {
       'Optional staff context captured at request time (how the duplicate was noticed, etc). Free text - disclosable on a subject access request.',
     mergeRequestedByDescription:
       'The staff member who initiated this merge request.',
-    mergeStatusCancelled: 'Cancelled',
+    mergeStatusCancelled: 'Canceled',
     mergeStatusCompleted: 'Completed',
     mergeStatusConfirmed: 'Confirmed, ready to execute',
     mergeStatusExpired: 'Expired',
@@ -202,8 +202,8 @@ export const enTranslations = {
     /** The account's admin panel controls, worded by the client components. */
     'panel.merge.cancel': 'Cancel this request',
     'panel.merge.cancelled':
-      'Cancelled. Reload this page to see the new status.',
-    'panel.merge.cancelling': 'Cancelling…',
+      'Canceled. Reload this page to see the new status.',
+    'panel.merge.cancelling': 'Canceling…',
     'panel.merge.couldNotCancel': 'Could not cancel this request. Try again.',
     'panel.merge.couldNotStart': 'Could not start the merge.',
     'panel.merge.discarded': 'Discarded: {{items}}.',

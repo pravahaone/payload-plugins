@@ -1370,13 +1370,13 @@ describe('a cancelled stay', () => {
 
       const told = await mailTo(guest.email)
       expect(told).toHaveLength(1)
-      expect(told[0]!.subject).toBe(`Your stay at House ${stamp} is cancelled`)
+      expect(told[0]!.subject).toBe(`Your stay at House ${stamp} is canceled`)
       expect(told[0]!.text).not.toContain(`Room ${stamp}`)
 
       for (const staff of [coordinator, admin]) {
         const notice = await mailTo(staff.email)
         expect(notice, staff.email).toHaveLength(1)
-        expect(notice[0]!.subject).toContain('Stay cancelled')
+        expect(notice[0]!.subject).toContain('Stay canceled')
         expect(notice[0]!.text).toContain(`Room ${stamp}`)
         expect(notice[0]!.text).toContain('Arriving by the evening bus')
         expect(notice[0]!.text).toContain('The guest')
@@ -1465,7 +1465,7 @@ describe('a cancelled stay', () => {
         user: coordinator as never,
       })
       const notice = (await mailTo(admin.email)).filter((told) =>
-        told.subject.startsWith('Stay cancelled'),
+        told.subject.startsWith('Stay canceled'),
       )
       expect(notice).toHaveLength(1)
       expect(notice[0]!.text).toContain('$45.00')

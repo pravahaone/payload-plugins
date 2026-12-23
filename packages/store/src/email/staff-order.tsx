@@ -101,7 +101,7 @@ const wording = (
         subject: `Order ${orderNumber} lapsed unpaid`,
         heading: 'An order lapsed',
         body: [
-          `Order ${orderNumber} (${total}) was not paid again after its card declined, and has been cancelled. Nothing to do; the items were never shipped.`,
+          `Order ${orderNumber} (${total}) was not paid again after its card declined, and has been canceled. Nothing to do; the items were never shipped.`,
         ],
       }
     case 'paid':
@@ -114,10 +114,10 @@ const wording = (
       }
     case 'cancelled':
       return {
-        subject: `Order ${orderNumber} cancelled by the customer`,
-        heading: 'The customer cancelled an order',
+        subject: `Order ${orderNumber} canceled by the customer`,
+        heading: 'The customer canceled an order',
         body: [
-          `Order ${orderNumber} (${total}) was cancelled by the customer before it shipped. ${
+          `Order ${orderNumber} (${total}) was canceled by the customer before it shipped. ${
             notice.money === 'none'
               ? 'It was to be paid at pickup and nothing had been paid.'
               : notice.money === 'released'
