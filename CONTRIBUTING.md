@@ -64,10 +64,9 @@ its file beside the English one and register it where the English one is:
   `es.ts`, under the code Payload gives the language, imported and added
   to `translations` in `src/translations/index.ts`.
 
-Nothing else names a language. `node tools/scripts/check-locales.mjs` in
-the platform holds every language present to the English file: the same
-keys, the same placeholders, messages that compile, and no copy of
-English.
+Nothing else names a language. Every language present keeps to the English
+file: the same keys, the same placeholders, messages that compile, and no
+copy of English.
 
 ## Comments
 
@@ -126,11 +125,9 @@ line differs from the default or the latest version, and what would let
 it go, with a link where an upstream issue exists; the rules it departs
 from are under [Dependencies](#dependencies).
 
-The platform's `tools/scripts/check-comments.mjs`, which its `pnpm check`
-runs over this repository too, reports a
-comment that carries history (an issue number, a date, a path into a
-`docs` folder) and a file of 50 lines or more whose comment lines are
-more than 30 % of its non-blank lines. `options.ts` and `types.ts` are
+A comment does not carry history (an issue number, a date, a path into a
+`docs` folder), and in a file of 50 lines or more the comment lines are at
+most 30 % of its non-blank lines. `options.ts` and `types.ts` are
 not counted: each of their properties carries a doc comment.
 
 Write comments, test titles and docs with plain punctuation: commas, colons
@@ -187,9 +184,7 @@ A test's title is a sentence, not a name.
 A field factory keeps its noun, and a permission's key in an `access`
 option is not a function's name: both stay as they are.
 
-The platform's `tools/scripts/check-file-names.mjs`, which its `pnpm check`
-runs over this repository too, holds every file and directory a package
-ships to kebab-case.
+Every file and directory a package ships is kebab-case.
 
 ## Commit messages
 
@@ -273,6 +268,13 @@ line differs from them.
   linters (a bump changes what the tree is held to), a library Payload
   also depends on (at Payload's version, so the workspace has one copy),
   and a library two workspaces share.
+- **This repository's own packages.** A package names another at
+  `workspace:*`, which a release publishes as that exact version: a plugin
+  under `peerDependencies`, with a `devDependencies` entry for its own
+  tests, and `@pravahaone/shared` under `dependencies`.
+  `tools/scripts/sibling-plugins.test.mjs` holds the range of every
+  package and the place of a plugin. No test holds the place of
+  `@pravahaone/shared`.
 - **Payload and Better Auth.** Payload and its packages are pinned to one
   prerelease build: a beta, or an `internal` build of `main` when one
   carries a fix needed before the next beta. Better Auth and its Payload
@@ -541,11 +543,11 @@ Elsewhere:
 A release is the maintainer's to cut. The repository has one version,
 carried by the root manifest and every package.
 
-1. Run `pnpm release 0.3.0`. The script refuses a working tree with
+1. Run `pnpm release <version>`. The script refuses a working tree with
    changes and a version that is not greater than the current one. It sets
-   the version, commits `chore(release): v0.3.0` and tags the commit
-   `v0.3.0`. It pushes nothing.
-2. Push the commit and the tag: `git push origin main v0.3.0`. The pushed
+   the version, commits `chore(release): v<version>` and tags the commit
+   `v<version>`. It pushes nothing.
+2. Push the commit and the tag: `git push origin main v<version>`. The pushed
    tag starts the `release` workflow. It runs every tier of the test
    workflow on the tag, then builds and packs every package, lists what
    each tarball holds and keeps the tarballs with the run, stages on npm
@@ -566,7 +568,7 @@ of the workflow cannot reach npm. The `github-pages` environment must
 admit `v*` tags too, or the release's guides are not published. To run a
 release again, start the workflow by hand on the tag, from the Actions tab
 ("Use workflow from" the tag) or with
-`gh workflow run release.yml --ref v0.3.0`. A run on a branch releases
+`gh workflow run release.yml --ref v<version>`. A run on a branch releases
 nothing.
 
 Each package names `release.yml` of this repository and the `release`

@@ -124,22 +124,6 @@ Design each plugin for a Payload app that has never heard of the platform.
     is used (`await import`), since Turbopack swaps it by that name.
 11. **Names and comments.** Files and folders are kebab-case. A comment
     states the rule the code follows, never its history.
-12. **Interactive parts come from the registry, whole.** A menu, dialog,
-    popover, sheet, tabs, combobox, tooltip, accordion, or anything else
-    that opens, closes, holds focus or answers keys is the generated
-    component in `packages/ui/src/components/ui/`, used with all of its
-    parts: its trigger, its content, its link, its close. Do not put your
-    own element in the place of one part, do not import `@base-ui/react`
-    outside that folder, and do not set `role`, `aria-expanded` or key
-    handlers by hand. The sign-in and security screens are better-auth-ui's
-    in the same way: a step of ours never reads or steers the library's form
-    from outside. When the generated component cannot do what is needed,
-    stop and ask the maintainer before writing; the answer is usually a
-    newer registry item, an option on a part, or a smaller design. A
-    departure he accepts carries a comment with his reason and a browser
-    test of the component's standard behavior: it opens, it closes on an
-    outside press, on Escape and when a link in it is followed, and focus
-    returns.
 
 ## Add a plugin
 
@@ -183,8 +167,7 @@ alone uses; read it when you work there.
 
 Doc and inline comments follow "Comments" in `CONTRIBUTING.md`: the first
 sentence by kind, "the plugin" and "the app" as it defines them, Payload's
-terms, no file headers, no history and no plans, wrapped at 80. The
-platform's `tools/scripts/check-comments.mjs` checks them.
+terms, no file headers, no history and no plans, wrapped at 80.
 
 Write comments, test titles and docs with plain punctuation: commas, colons
 and full stops.
@@ -194,7 +177,6 @@ and full stops.
 Names follow "Names" in `CONTRIBUTING.md`: a function is a verb and its
 object, one verb for one meaning from its table, no articles, no
 shorthand, and a file named for its main export in kebab-case.
-The platform's `tools/scripts/check-file-names.mjs` checks the files.
 
 ## Commits
 
