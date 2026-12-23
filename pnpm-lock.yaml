@@ -307,7 +307,6 @@ snapshots:
 					"version": "3.2.0",
 				},
 				"typescript": "7.1.2",
-				"typescript-6": "npm:typescript@6.0.3",
 				"vitest": {
 					"specifier": "^5.1.2",
 					"version": "5.1.2",
@@ -355,7 +354,6 @@ snapshots:
 					"version": "2.11.17",
 				},
 				"typescript": "catalog:",
-				"typescript-6": "catalog:",
 			},
 		},
 

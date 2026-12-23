@@ -5,11 +5,7 @@ packages:
 
 # The rules this file follows: "Dependencies" in CONTRIBUTING.md.
 catalog:
-  # 7.1.2 exports no compiler API as `typescript`: its interface is under
-  # `typescript/sync` and `typescript/ast`. The script that still uses 6.0's
-  # imports it as `typescript-6`.
   typescript: 7.1.2
-  typescript-6: npm:typescript@6.0.3
   '@types/node': ^26.6.12
   '@types/react': 19.3.4
   '@types/react-dom': 19.3.0

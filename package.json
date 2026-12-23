@@ -30,8 +30,7 @@
     "oxlint-tsgolint": "catalog:",
     "tailwindcss": "catalog:",
     "turbo": "^2.11.17",
-    "typescript": "catalog:",
-    "typescript-6": "catalog:"
+    "typescript": "catalog:"
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",

@@ -13,10 +13,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-// TypeScript 6.0's compiler API. 7.1.2 exports none as `typescript`: it
-// ships its interface under `typescript/sync` and `typescript/ast`, and this
-// script has not moved to it.
-import ts from 'typescript-6'
+
+import * as ts from './lib/typescript.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -58,7 +56,7 @@ const getKeys = (file, name) => {
   visit(program.getSourceFile(file))
   if (!argument) throw new Error(`${file}: no definePlugin<${name}>`)
   const type = checker.getNonNullableType(checker.getTypeFromTypeNode(argument))
-  const shapes = type.isUnion() ? type.types : [type]
+  const shapes = type.isUnionType() ? type.getTypes() : [type]
   const keys = new Map()
   for (const shape of shapes) {
     for (const key of checker.getPropertiesOfType(shape)) {
