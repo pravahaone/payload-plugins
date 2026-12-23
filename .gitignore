@@ -147,8 +147,7 @@ dist
 
 # Avatar uploads - deliberately OUTSIDE public/, so they are only ever
 # served through Payload's access-controlled /api/avatar-uploads/file/…
-# route rather than Next's ungated static-asset serving. See
-# AvatarUploads/index.ts's header comment.
+# route rather than Next's ungated static-asset serving.
 **/private-uploads/
 
 public/robots.txt

@@ -14,10 +14,6 @@
     "check:types": {
       "dependsOn": ["^build"]
     },
-    "check:css": {},
-    "check:colors": {},
-    "check:fonts": {},
-    "check:rtl": {},
     "lint": {
       "dependsOn": ["^build", "check:types"]
     },
@@ -32,10 +28,6 @@
       "cache": false,
       "dependsOn": ["^build"],
       "passThroughEnv": ["PG*", "PRAVAHA_*_DATABASE_URL"]
-    },
-    "test:e2e": {
-      "cache": false,
-      "dependsOn": ["build"]
     },
     "dev": {
       "cache": false,

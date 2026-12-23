@@ -9,8 +9,8 @@
 //           it.
 //   latest  `pnpm update --latest` of everything but what Payload pins
 //           (croner, graphql, sharp through transformer-sharp), Payload
-//           itself, TypeScript (a release candidate already, and the 6.0
-//           some tools read) and the patched alt-text plugin; then vitest
+//           itself, TypeScript (the pinned 7.1 and the 6.0 one script
+//           reads) and the patched alt-text plugin; then vitest
 //           to its prerelease line where that is newer than its release.
 //
 // Usage: node tools/scripts/upstream.mjs canary|latest
@@ -19,8 +19,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// The repository it runs in: the plugins' own, or the platform that mounts
-// them, from its own root.
+// The repository it runs in: the plugins' own.
 const ROOT = process.cwd()
 const FILE = join(ROOT, 'pnpm-workspace.yaml')
 

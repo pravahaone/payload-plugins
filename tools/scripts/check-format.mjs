@@ -11,7 +11,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 
-// The repository it runs in: the plugins' own, or the platform that mounts them.
+// The repository it runs in: the plugins' own.
 const ROOT = process.cwd()
 const OXFMT = join(ROOT, 'node_modules/.bin/oxfmt')
 // Paths per run, well under any platform's argument limit.

@@ -17,29 +17,22 @@ const types = [
 
 const scopes = [
   'content',
-  'core',
-  'create',
   'deps',
   'docs',
   'donation',
   'fields',
-  'infra',
   'location',
   'messaging',
-  'next',
   'payment',
   'profile',
   'publication',
   'release',
   'reservation',
   'shared',
-  'starter',
   'store',
   'subscription',
-  'theme',
   'tools',
   'translate',
-  'ui',
 ]
 
 const config = {

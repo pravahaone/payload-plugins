@@ -135,10 +135,10 @@ export const tierSettings = {
  * - `page` (`src/server`) is the sections' server half, the queries and
  *   server components a page mounts. A package with no section has no
  *   `src/server`: its server code is the plugin's.
- * - `admin` (`src/rsc`, and core's `src/admin`) is the admin components the
- *   panel renders on the server; it and `email` (`src/email`) are React by
- *   nature. The admin components the panel renders in the browser sit in
- *   `src/client`, typed `view`.
+ * - `admin` (`src/rsc`, and `src/admin`, which no package here has) is the
+ *   admin components the panel renders on the server; it and `email`
+ *   (`src/email`) are React by nature. The admin components the panel
+ *   renders in the browser sit in `src/client`, typed `view`.
  * - `plugin` is everything else: the server plugin, framework-free.
  *
  * Only the view tier imports `@pravahaone/ui`; only it and `page` import `next` or

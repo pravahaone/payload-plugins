@@ -53,7 +53,7 @@ describe('category paths', () => {
     expect(read._h_titlePath).toBe('Paths books/Paths guides/Paths walking')
   })
 
-  it('⚠️ a create that asks for the paths names its parent by id (Payload 4.0.0-beta.14)', async () => {
+  it('⚠️ a create that asks for the paths names its parent by id (Payload 4.0.0-beta.15)', async () => {
     // Payload's parent check reads the parent with only `parent` selected and
     // caches that read's paths, so the answer names the parent by its id.
     // When this fails Payload has fixed it: drop this test and the

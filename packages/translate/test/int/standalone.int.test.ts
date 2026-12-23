@@ -10,9 +10,9 @@ import { getTranslateOptions } from '../../src/options'
 /**
  * The plugin in a site that is not Pravaha: it keeps
  * the site's own collection and global in sync between locales, fills an
- * empty locale from the default one through the site's vendor, leaves what
- * is already there alone, and registers nothing with a platform that is
- * not there.
+ * empty locale from the one the document was written in through the
+ * site's vendor, leaves what is already there alone, and registers
+ * nothing with a platform that is not there.
  */
 
 let payload: Payload

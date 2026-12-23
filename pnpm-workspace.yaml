@@ -5,36 +5,25 @@ packages:
 
 # The rules this file follows: "Dependencies" in CONTRIBUTING.md.
 catalog:
-  # 7.1 exports no compiler API as `typescript`, so scripts that use it import
-  # 6.0 as `typescript-6`.
+  # 7.1.2 exports no compiler API as `typescript`: its interface is under
+  # `typescript/sync` and `typescript/ast`. The script that still uses 6.0's
+  # imports it as `typescript-6`.
   typescript: 7.1.2
   typescript-6: npm:typescript@6.0.3
   '@types/node': ^26.6.12
   '@types/react': 19.3.4
   '@types/react-dom': 19.3.0
   next: 16.5.3
-  '@playwright/test': ^1.66.1
   react: 19.3.1
   react-dom: 19.3.1
   react-email: 6.11.21
-  # Exact: the version storage-s3 resolves to, so the workspace has one copy.
-  '@aws-sdk/client-s3': 3.1194.0
-  '@base-ui/react': ^1.10.0
   '@google-cloud/translate': ^10.4.2
-  '@icons-pack/react-simple-icons': ^13.16.0
-  '@marsidev/react-turnstile': ^1.7.0
   '@swc/cli': ^0.8.2
   '@swc/core': ^1.16.31
   '@tailwindcss/postcss': ^4.3.5
-  '@tanstack/react-form': ^1.33.6
   '@tanstack/react-pacer': ^0.24.1
   '@tanstack/react-query': ^5.108.9
-  '@vis.gl/react-maplibre': ^8.1.3
-  # Exact: what it compiles changes with each version, so a bump is read first.
-  babel-plugin-react-compiler: 1.0.0
   bowser: ^2.15.1
-  class-variance-authority: ^0.7.1
-  cn: ^0.5.2
   # Exact: the version Payload depends on, so the workspace has one copy.
   croner: 10.0.1
   # Exact: the version Payload's import-export plugin depends on (one copy).
@@ -44,37 +33,25 @@ catalog:
   '@date-fns/tz': 1.5.0
   # Exact: two workspaces share it.
   '@noble/hashes': 2.5.1
-  embla-carousel-react: ^8.6.0
   fflate: ^0.8.4
-  graphql: ^16.14.2
   happy-dom: ^21.0.4
-  input-otp: ^1.5.0
   intl-messageformat: ^12.2.1
   jose: ^6.3.1
   # Exact: a 0.x package with one maintainer, so a bump is read first.
   lib-address: 0.7.0
   libphonenumber-js: ^1.13.19
   lucide-react: ^1.94.0
-  maplibre-gl: ^6.23.0
   next-intl: ^4.17.4
   postcss: ^8.5.35
-  prism-react-renderer: ^2.4.1
   qrcode: 1.5.4
   '@types/qrcode': 1.5.6
-  # Exact: two workspaces share it.
-  react-day-picker: 10.0.3
-  react-hook-form: ^7.94.0
   rimraf: ^6.1.5
   sharp: ^0.35.6
-  sonner: ^2.0.8
   stripe: ^23.4.0
   '@stripe/stripe-js': ^10.5.1
-  twilio: ^6.4.1
   tailwindcss: ^4.3.5
   timezones-ical-library: ^3.2.0
-  tsx: ^4.23.15
   vitest: ^5.1.2
-  yet-another-react-lightbox: ^3.33.2
   zod: ^4.6.7
   # Exact: a prerelease on its `next` tag until it releases for Payload 4.
   payload-reserve: 5.0.0-next.2
@@ -90,8 +67,8 @@ catalog:
   oxlint-tsgolint: 7.0.2009
 
 catalogs:
-  # TypeDoc reads the compiler API, which TypeScript 7 does not export; this
-  # goes when TypeDoc runs on 7.
+  # TypeDoc reads the compiler API as `typescript`, where TypeScript 7 exports
+  # none; this goes when TypeDoc runs on 7.
   typedoc:
     typescript: 6.0.3
   # Payload's ranges stop below `canary`, which semver sorts above every beta.
@@ -100,7 +77,6 @@ catalogs:
     # Only an app that translates through Google installs it.
     '@google-cloud/translate': ^10.4.0
     # Peers, not dependencies: Payload refuses to boot when its packages differ.
-    '@payloadcms/live-preview-react': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@payloadcms/plugin-ecommerce': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@payloadcms/plugin-form-builder': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
     '@payloadcms/plugin-import-export': '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
@@ -114,8 +90,6 @@ catalogs:
     '@tanstack/react-query': ^5.104.1
     lib-address: ^0.7.0
     libphonenumber-js: ^1.13.14
-    # Types only, for the better-auth-ui copies; a site has it beside profile.
-    better-auth: ^1.7.7
     next: ^16.4.5
     next-intl: ^4.14.9
     payload: '>=4.0.0-beta.15 <4.0.0-canary || >=4.0.0-rc.0 <5'
@@ -124,15 +98,11 @@ catalogs:
     sharp: ^0.35.5
     # Only an app that charges through Stripe installs it.
     stripe: ^23.3.0
-    tailwindcss: ^4.3.3
   payload:
     payload: 4.0.0-beta.15
     '@payloadcms/db-postgres': 4.0.0-beta.15
     '@payloadcms/email-nodemailer': 4.0.0-beta.15
     '@payloadcms/email-resend': 4.0.0-beta.15
-    '@payloadcms/live-preview-react': 4.0.0-beta.15
-    '@payloadcms/next': 4.0.0-beta.15
-    '@payloadcms/plugin-cloud-storage': 4.0.0-beta.15
     '@payloadcms/plugin-ecommerce': 4.0.0-beta.15
     '@payloadcms/plugin-form-builder': 4.0.0-beta.15
     '@payloadcms/plugin-import-export': 4.0.0-beta.15
@@ -140,8 +110,6 @@ catalogs:
     '@payloadcms/plugin-search': 4.0.0-beta.15
     '@payloadcms/plugin-seo': 4.0.0-beta.15
     '@payloadcms/richtext-lexical': 4.0.0-beta.15
-    '@payloadcms/storage-s3': 4.0.0-beta.15
-    '@payloadcms/storage-vercel-blob': 4.0.0-beta.15
     '@payloadcms/transformer-sharp': 4.0.0-beta.15
     '@payloadcms/translations': 4.0.0-beta.15
     '@payloadcms/ui': 4.0.0-beta.15
@@ -152,10 +120,10 @@ catalogs:
     '@better-auth/passkey': 1.7.31
     '@better-auth/i18n': 1.7.31
     '@delmaredigital/payload-better-auth': 0.40.0-next.7
-    # Exact: the items in the binding's `src/profile/better-auth-ui/` are
-    # generated against this version.
+    # Exact: the platform's copies of better-auth-ui's items, in its
+    # `packages/next/src/profile/better-auth-ui/`, are generated against this
+    # version.
     '@better-auth-ui/core': 1.7.35
-    '@better-auth-ui/react': 1.7.35
 
 permissions:
   '@better-auth-ui/core':
@@ -179,7 +147,6 @@ minimumReleaseAgeExclude:
   - '@delmaredigital/payload-better-auth'
   - '@elghaied/payload-plugin-sms'
   - payload-reserve
-  - '@shadcn/*'
   - '@formatjs/fast-memoize@3.1.8'
   - 'intl-messageformat@12.2.1'
   - '@eloqnt/extractor@0.1.2'
@@ -211,9 +178,6 @@ trustPolicyIgnoreAfter: 43200
 trustPolicyExcludePrune: true
 
 update:
-  # graphql 17 waits on Payload, whose peer is ^16.8.1.
-  ignoreDeps:
-    - graphql
   # `pnpm outdated` also reports a stale action the workflows pin.
   githubActions: true
 
