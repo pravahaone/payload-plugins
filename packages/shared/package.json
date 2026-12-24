@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/shared",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "The helpers the @pravahaone Payload plugins have in common, which the plugins that need it install as a dependency. It is not a plugin and adds nothing to a Payload config.",
   "keywords": [
     "cms",

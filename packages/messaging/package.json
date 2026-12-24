@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-messaging",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A Payload plugin that sends your app's email and text messages. It wraps the email adapter in your Payload config and gives other plugins one way to send.",
   "keywords": [
     "cms",

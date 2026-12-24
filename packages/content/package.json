@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-content",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A Payload plugin for a site's editorial content: pages built from blocks, posts, legal documents, the header and footer, photo albums, forms, search, redirects and SEO.",
   "keywords": [
     "blocks",

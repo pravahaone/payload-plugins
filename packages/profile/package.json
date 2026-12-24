@@ -1,6 +1,6 @@
 {
   "name": "@pravahaone/payload-profile",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A Payload plugin for member accounts: sign-in through Better Auth on your users collection, the details a member keeps about themselves, and the account's life from sign-up to erasure.",
   "keywords": [
     "authentication",
