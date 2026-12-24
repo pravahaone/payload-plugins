@@ -222,7 +222,9 @@ describe('profilePlugin({ disabled: true })', () => {
     expect(names(off, 'users').beforeDelete).toEqual([
       'assertErasedBeforeDelete',
       'assertNoUserDocuments',
-      'deleteAuthRecords',
+      'deleteUserRows',
+      // The auth adapter's own check of what still requires the user.
+      'hook',
     ])
     expect(names(on, 'accounts').afterChange?.length).toBeGreaterThan(0)
     for (const slug of ['accounts', 'passkeys']) {

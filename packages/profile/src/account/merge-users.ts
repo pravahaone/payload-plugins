@@ -566,9 +566,9 @@ const merge = async ({
     })
   }
 
-  // Deleted last, through Payload, so the `beforeDelete` hook on `users`
-  // deletes what still points at the loser: its sessions, and what was
-  // discarded.
+  // Deleted last, through Payload, so the hooks on `users` and the auth
+  // adapter delete what still points at the loser: its sessions, and what
+  // was discarded.
   await payload.delete({
     id: loserId,
     collection: 'users',

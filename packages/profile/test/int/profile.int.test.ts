@@ -389,6 +389,109 @@ describe('deleting an account another profile relates to', () => {
   })
 })
 
+describe("Better Auth's rows of an account", () => {
+  const AUTH_COLLECTIONS = [
+    'accounts',
+    'passkeys',
+    'sessions',
+    'twoFactors',
+  ] as const
+
+  const countRows = async (user: number | string) =>
+    Object.fromEntries(
+      await Promise.all(
+        AUTH_COLLECTIONS.map(async (collection) => {
+          const { totalDocs } = await payload.count({
+            collection,
+            overrideAccess: true,
+            where: { user: { equals: user } },
+          })
+          return [collection, totalDocs] as const
+        }),
+      ),
+    )
+
+  const NONE = { accounts: 0, passkeys: 0, sessions: 0, twoFactors: 0 }
+
+  /** An account with a session, a provider link, a passkey and an app. */
+  const createSignedInAccount = async (tag: string) => {
+    const stamp = `${tag}-${Date.now()}`
+    const { id } = await payload.create({
+      collection: 'users',
+      data: {
+        email: `auth-rows-${stamp}@example.test`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const rows = {
+      accounts: { accountId: `google-${stamp}`, providerId: 'google' },
+      passkeys: {
+        backedUp: false,
+        counter: 0,
+        credentialID: `credential-${stamp}`,
+        deviceType: 'singleDevice',
+        publicKey: 'not-a-key',
+      },
+      sessions: {
+        expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+        token: `session-${stamp}`,
+      },
+      twoFactors: { backupCodes: 'codes', secret: 'secret' },
+    }
+    for (const collection of AUTH_COLLECTIONS) {
+      await payload.create({
+        collection,
+        data: { ...rows[collection], user: id } as never,
+        overrideAccess: true,
+      })
+    }
+    for (const [collection, total] of Object.entries(await countRows(id))) {
+      expect(total, collection).toBeGreaterThan(0)
+    }
+    return id
+  }
+
+  it('are deleted with an account that is deleted for good', async () => {
+    const id = await createSignedInAccount('deleted')
+
+    await payload.delete({ collection: 'users', id, overrideAccess: true })
+
+    expect(await countRows(id)).toEqual(NONE)
+  })
+
+  it('are deleted when the account is erased, which keeps its row', async () => {
+    const id = await createSignedInAccount('erased')
+    const eraser = await payload.create({
+      collection: 'users',
+      data: {
+        email: `auth-rows-eraser-${Date.now()}${STAFF_DOMAIN}`,
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+
+    const { eraseEndpoint } = await import('../../src/users/endpoints/erase')
+    const req = await createPayloadRequest({
+      payload,
+      user: { ...eraser, collection: 'users' } as never,
+    })
+    req.routeParams = { id: String(id) }
+    expect((await getAnswer(eraseEndpoint.handler(req))).status).toBe(200)
+
+    expect(await countRows(id)).toEqual(NONE)
+    expect(
+      await payload.findByID({
+        collection: 'users',
+        depth: 0,
+        id,
+        overrideAccess: true,
+        trash: true,
+      }),
+    ).toMatchObject({ erasedAt: expect.any(String) })
+  })
+})
+
 describe("a closed account's secondary address", () => {
   const closedLongAgo = new Date(
     Date.now() - 400 * 24 * 60 * 60 * 1000,

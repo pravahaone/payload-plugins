@@ -187,11 +187,11 @@ snapshots:
 		"linkWorkspacePackages": false,
 		"catalogs": {
 			"auth": {
-				"@better-auth-ui/core": "1.7.35",
-				"@better-auth/i18n": "1.7.31",
-				"@better-auth/passkey": "1.7.31",
-				"@delmaredigital/payload-better-auth": "0.40.0-next.7",
-				"better-auth": "1.7.31",
+				"@better-auth-ui/core": "1.7.36",
+				"@better-auth/i18n": "1.7.32",
+				"@better-auth/passkey": "1.7.32",
+				"@delmaredigital/payload-better-auth": "0.41.0",
+				"better-auth": "1.7.32",
 			},
 			"default": {
 				"@date-fns/tz": "1.5.0",
@@ -266,13 +266,13 @@ snapshots:
 					"version": "1.13.19",
 				},
 				"lucide-react": {
-					"specifier": "^1.95.0",
-					"version": "1.95.0",
+					"specifier": "^1.96.0",
+					"version": "1.96.0",
 				},
 				"next": "16.5.3",
 				"next-intl": {
-					"specifier": "^4.17.4",
-					"version": "4.17.4",
+					"specifier": "^4.17.5",
+					"version": "4.17.5",
 				},
 				"oxfmt": "0.84.0",
 				"oxlint": "1.99.0",
@@ -285,7 +285,7 @@ snapshots:
 				"qrcode": "1.5.4",
 				"react": "19.3.1",
 				"react-dom": "19.3.1",
-				"react-email": "6.11.21",
+				"react-email": "6.11.23",
 				"rimraf": {
 					"specifier": "^6.1.6",
 					"version": "6.1.6",
@@ -359,9 +359,9 @@ snapshots:
 
 		"apps/docs": {
 			"dependencies": {
-				"fumadocs-core": "17.0.4",
+				"fumadocs-core": "17.0.6",
 				"fumadocs-mdx": "16.1.6",
-				"fumadocs-ui": "17.0.4",
+				"fumadocs-ui": "17.0.6",
 				"lucide-react": "catalog:",
 				"next": "catalog:",
 				"react": "catalog:",
@@ -637,8 +637,8 @@ snapshots:
 				"@swc/core": "catalog:",
 				"@types/node": "catalog:",
 				"fast-xml-parser": {
-					"specifier": "^5.12.1",
-					"version": "5.12.1",
+					"specifier": "^5.12.2",
+					"version": "5.12.2",
 				},
 				"payload": "catalog:payload",
 				"rimraf": "catalog:",
@@ -1057,8 +1057,8 @@ snapshots:
 			},
 		},
 
-		"@better-auth-ui/core@1.7.35": {
-			"integrity": "sha512-TVRzaDi+pdb6qE1Y0DWoqiV9M2m5TcAurGV5x9xIkeeUfxKgTo3lrqnyr8VS2rZsqjL2z0pDQg7ZfeGh07Vnaw==",
+		"@better-auth-ui/core@1.7.36": {
+			"integrity": "sha512-gIFHQi3wlHNs54z02ek6ZrlO/qvRocUzno4TVpjdRK3zTx75aVaJ4gv+1JomEcL0uJpftAlPxk+6kZ0rbUm61g==",
 			"peerDependencies": {
 				"@better-auth/agent-auth": {
 					"specifier": ">=0.6.2",
@@ -1078,7 +1078,7 @@ snapshots:
 				},
 				"@better-auth/passkey": {
 					"specifier": ">=1.7.0",
-					"version": "1.7.31",
+					"version": "1.7.32",
 					"optional": true,
 				},
 				"@better-auth/sso": {
@@ -1119,7 +1119,7 @@ snapshots:
 				},
 				"better-auth": {
 					"specifier": ">=1.7.0",
-					"version": "1.7.31",
+					"version": "1.7.32",
 				},
 			},
 			"dependencies": {
@@ -1133,11 +1133,11 @@ snapshots:
 			"peerDependencies": {
 				"@better-auth/core": {
 					"specifier": ">=1.4.0",
-					"version": "1.7.31",
+					"version": "1.7.32",
 				},
 				"better-auth": {
 					"specifier": ">=1.4.0",
-					"version": "1.7.31",
+					"version": "1.7.32",
 				},
 			},
 			"dependencies": {
@@ -1148,8 +1148,8 @@ snapshots:
 			},
 		},
 
-		"@better-auth/core@1.7.31": {
-			"integrity": "sha512-CaviFqhCgLB4gBqxFMwE41nxh1AULmtCaddDyZsppAGMm0NDYiLVIQNoLpN80X8qO9CfXheEZth4t1PCX0LAVg==",
+		"@better-auth/core@1.7.32": {
+			"integrity": "sha512-1aEr9VCeYOO1ol1ckz+PKGgCaF5sNiKqfoiEKJ0eXKuYFTQOo+J06v9vxyL0FwG/eR3enSnbtxJyY5ptH+YiCw==",
 			"peerDependencies": {
 				"@better-auth/utils": {
 					"specifier": "^0.4.2 || ^0.5.0",
@@ -1187,12 +1187,12 @@ snapshots:
 			},
 		},
 
-		"@better-auth/drizzle-adapter@1.7.31": {
-			"integrity": "sha512-UyqcnIVP2lFqMxKsCJBjs0KWYiVhXu7pF6iYBHdVgn2r5ID9CizpOhf5IciMncph+rGkLrl/w33wNPWiLaSxwg==",
+		"@better-auth/drizzle-adapter@1.7.32": {
+			"integrity": "sha512-BhZw9Vhxgup3wkpVuRa0QU/3L+HzcukNw01dvIfg5rThd2WgcEEtNnwIPYet+6F+quAQSLg1d9NcnzpEtfOmwg==",
 			"peerDependencies": {
 				"@better-auth/core": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"@better-auth/utils": {
 					"specifier": "^0.4.2 || ^0.5.0",
@@ -1206,16 +1206,16 @@ snapshots:
 			},
 		},
 
-		"@better-auth/i18n@1.7.31": {
-			"integrity": "sha512-YwpLXRn7bghVtS3nV0sE4Lqw8SNhUBrW1z2CUmLtYegvmvB4JN5WnBvif+NiG1W3iAYh07hpVEtNymFd2UUPzg==",
+		"@better-auth/i18n@1.7.32": {
+			"integrity": "sha512-6zP57Tsc69LSZtexLsfAXQ7a83aJTq5PtoGrQgx2/I+HbPD9K08gy9O7mBwywGpNp/NSjuHqS86BPVWsf8PTXg==",
 			"peerDependencies": {
 				"@better-auth/core": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"better-auth": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"better-call": {
 					"specifier": "~1.4.5",
@@ -1224,12 +1224,12 @@ snapshots:
 			},
 		},
 
-		"@better-auth/kysely-adapter@1.7.31": {
-			"integrity": "sha512-n4W1oA5781PsQ4bIn2GFDENYDRUVIG4J31NGiQzYUvsWRhoobFXyJD6y1/KcIi0GYPp+9DTSfYJATavTawgATw==",
+		"@better-auth/kysely-adapter@1.7.32": {
+			"integrity": "sha512-TJSFIn8XjJMEGHjkt5/N3J5O0ecvPZgc7u/5tWUe24ocRVEke/6Bcb5l+2XHczNhmaNo+XXIrNMMA6uEfvz7yA==",
 			"peerDependencies": {
 				"@better-auth/core": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"@better-auth/utils": {
 					"specifier": "^0.4.2 || ^0.5.0",
@@ -1243,12 +1243,12 @@ snapshots:
 			},
 		},
 
-		"@better-auth/memory-adapter@1.7.31": {
-			"integrity": "sha512-G21P3oW3WPKsPnA+gMWWWuRTUYPuq/gG6R2/ih24I0dJuXQ3Gy6MRG5N4owez2zEMXcHPBuFo8Ci9Ij8ltwgKA==",
+		"@better-auth/memory-adapter@1.7.32": {
+			"integrity": "sha512-pYJ7r5xkwH27cukjw+k7QXha4P4c/kJyQF/3v6xqrl/0tjtZBHFrLY1XuY+vxdVJVozt3tPeSpn1aytbB9pang==",
 			"peerDependencies": {
 				"@better-auth/core": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"@better-auth/utils": {
 					"specifier": "^0.4.2 || ^0.5.0",
@@ -1257,12 +1257,12 @@ snapshots:
 			},
 		},
 
-		"@better-auth/mongo-adapter@1.7.31": {
-			"integrity": "sha512-n+/2quaeF/4Y6Zl9ydxnZ9IShBafnZxjYJ+FJTvd6IF6L8ZWB7NJoomc5gjdglYqunNEjRoKScPSyCZ4DJLlwg==",
+		"@better-auth/mongo-adapter@1.7.32": {
+			"integrity": "sha512-eBPNJbN/ymgYJLixUKy28C79FohWMdtxhDuGsOswZ+2Y/FI9SyI49oEN1HHjnLWzebr83j6gKgoJhw4olaR+rQ==",
 			"peerDependencies": {
 				"@better-auth/core": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"@better-auth/utils": {
 					"specifier": "^0.4.2 || ^0.5.0",
@@ -1275,12 +1275,12 @@ snapshots:
 			},
 		},
 
-		"@better-auth/passkey@1.7.31": {
-			"integrity": "sha512-zasTNajTxMCXpCwZeL3ERsxtZEBD/KvgZ6KkjwCQS3cXi8vIObVndySxYtiT89El6U3LLLm4YAeNJdPC6IlddA==",
+		"@better-auth/passkey@1.7.32": {
+			"integrity": "sha512-GFLEt1rphFqyCnYbmKLsl1WrM4QiouXgH0Ht+Mz6xKRPVD4ZbwKVIHureTk4w1PrvXjVCrPtVufXZAtKVwq1fg==",
 			"peerDependencies": {
 				"@better-auth/core": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"@better-auth/utils": {
 					"specifier": "^0.4.2 || ^0.5.0",
@@ -1291,8 +1291,8 @@ snapshots:
 					"version": "1.3.3",
 				},
 				"better-auth": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"better-call": {
 					"specifier": "~1.4.5",
@@ -1310,12 +1310,12 @@ snapshots:
 			},
 		},
 
-		"@better-auth/prisma-adapter@1.7.31": {
-			"integrity": "sha512-1t5hg4R6ALmtk905vUSdW/L/scPONvFDpZ+Cq5TEIhNu3U/FGlhfD5TSOdD+IoYuRr9pSr7FgEKbllLbg/q3OQ==",
+		"@better-auth/prisma-adapter@1.7.32": {
+			"integrity": "sha512-aG64RlRJ+kkfeRcYq7MGbf7k6bSrdcfMx9U0bWeoDHPygHdDKdgflyp/7OavjN+N4dcVwoi26QVQl4ENPKDQSw==",
 			"peerDependencies": {
 				"@better-auth/core": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"@better-auth/utils": {
 					"specifier": "^0.4.2 || ^0.5.0",
@@ -1332,12 +1332,12 @@ snapshots:
 			},
 		},
 
-		"@better-auth/telemetry@1.7.31": {
-			"integrity": "sha512-FF3sZjJpBwfU7WQTHpfuvFLALz1Z3H6jvH+heqkwXWQQ8EoLDxJ6Xcw1hyeOkQ4skhvTfqWAMq34CZOQqG0WRQ==",
+		"@better-auth/telemetry@1.7.32": {
+			"integrity": "sha512-CfoKEPAZ++WlSfYhpzYbJEA6XK7P7amaMktMXLF3w6mnFotYiCC/Muy+VclBm0zg48dRmZKe9D0z4XBsab3fxA==",
 			"peerDependencies": {
 				"@better-auth/core": {
-					"specifier": "^1.7.31",
-					"version": "1.7.31",
+					"specifier": "^1.7.32",
+					"version": "1.7.32",
 				},
 				"@better-auth/utils": {
 					"specifier": "^0.4.2 || ^0.5.0",
@@ -1424,9 +1424,9 @@ snapshots:
 			"integrity": "sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==",
 		},
 
-		"@delmaredigital/payload-better-auth@0.40.0-next.7": {
-			"integrity": "sha512-oypTFmj3zyqHsrHkwo4j5dvC3HnIDCnrz3dXNjY68lnieM3k4zXaxg5/vOmkZvfkQ17mr0Be2orCIFA7z7+niA==",
-			"engines": {"node": "^24.22.3 || >=26.13.1"},
+		"@delmaredigital/payload-better-auth@0.41.0": {
+			"integrity": "sha512-zQGWmYGh3AFYEMdKGDi62V+k2PEojALje41/qQNH7dLRhRSKyCw3m6DTTiIaT3e0OUkaZTS/kPfM8SF9U815kw==",
+			"engines": {"node": "^22.23.5 || ^24.22.3 || >=26.13.1"},
 			"peerDependencies": {
 				"@better-auth/api-key": {
 					"specifier": ">=1.7.7 <2",
@@ -1434,7 +1434,7 @@ snapshots:
 				},
 				"@better-auth/passkey": {
 					"specifier": ">=1.7.7 <2",
-					"version": "1.7.31",
+					"version": "1.7.32",
 					"optional": true,
 				},
 				"@opentelemetry/api": {
@@ -1442,17 +1442,17 @@ snapshots:
 					"below": true,
 				},
 				"@payloadcms/db-postgres": {
-					"specifier": ">=4.0.0-beta.13 <4.0.0-canary.0 || >=4.0.0-rc.0 <5",
+					"specifier": ">=3.95.0 <4 || >=4.0.0-beta.15 <4.0.0-canary.0 || >=4.0.0-rc.0 <5",
 					"version": "4.0.0-beta.15",
 					"optional": true,
 				},
 				"@payloadcms/next": {
-					"specifier": ">=4.0.0-beta.13 <4.0.0-canary.0 || >=4.0.0-rc.0 <5",
+					"specifier": ">=3.95.0 <4 || >=4.0.0-beta.15 <4.0.0-canary.0 || >=4.0.0-rc.0 <5",
 					"version": "4.0.0-beta.15",
 					"optional": true,
 				},
 				"@payloadcms/ui": {
-					"specifier": ">=4.0.0-beta.13 <4.0.0-canary.0 || >=4.0.0-rc.0 <5",
+					"specifier": ">=3.95.0 <4 || >=4.0.0-beta.15 <4.0.0-canary.0 || >=4.0.0-rc.0 <5",
 					"version": "4.0.0-beta.15",
 				},
 				"@types/pg": {
@@ -1461,7 +1461,7 @@ snapshots:
 				},
 				"better-auth": {
 					"specifier": ">=1.7.7 <2",
-					"version": "1.7.31",
+					"version": "1.7.32",
 				},
 				"kysely": {
 					"version": "0.29.6",
@@ -1473,7 +1473,7 @@ snapshots:
 					"optional": true,
 				},
 				"payload": {
-					"specifier": ">=4.0.0-beta.13 <4.0.0-canary.0 || >=4.0.0-rc.0 <5",
+					"specifier": ">=3.95.0 <4 || >=4.0.0-beta.15 <4.0.0-canary.0 || >=4.0.0-rc.0 <5",
 					"version": "4.0.0-beta.15",
 				},
 				"pg": {
@@ -1481,7 +1481,7 @@ snapshots:
 					"below": true,
 				},
 				"react": {
-					"specifier": ">=19.3.1 <20",
+					"specifier": "~19.2.9 || ^19.3.1",
 					"version": "19.3.1",
 				},
 			},
@@ -2639,8 +2639,8 @@ snapshots:
 			},
 		},
 
-		"@fumari/image-size@0.1.1": {
-			"integrity": "sha512-iaiV2wyzJ4mW358NX4CX3yGit+WjKYzpaQ+rldK9BjL/5jFpeV6ruWnZVq7MEyMn3Gd0DLi8g/79NZAAQaGscw==",
+		"@fumari/image-size@0.1.2": {
+			"integrity": "sha512-tYDM/vebf9S7A+Mr7HluNzo8IBF8dYzZYv34A5l6DS6YC7tMQPQhlHzBH2IyO6gojYL7KMdM1XE1LqWNZzs6JA==",
 		},
 
 		"@fumari/oxc-wasm@0.1.0": {
@@ -6718,8 +6718,8 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"better-auth@1.7.31": {
-			"integrity": "sha512-TfrkmNSNjK+EqOr3yyul66CpYbuNo9mjQdjcZLkbwKugdgWQTX8v39QOpSrL/awmMGgFJ5K8P+qPZumqv8qR6g==",
+		"better-auth@1.7.32": {
+			"integrity": "sha512-Q6hhVIxlKfYshK029peN9xjOes9UNfTaJvMQQW+4cYCbKoIvaFJDWRlWUAEowzJq6E8RclTR0KSIcCCOVedZPg==",
 			"peerDependencies": {
 				"@lynx-js/react": {
 					"specifier": "*",
@@ -6743,6 +6743,11 @@ snapshots:
 				},
 				"@tanstack/solid-start": {
 					"specifier": "^1.0.0",
+					"optional": true,
+				},
+				"@types/react": {
+					"specifier": "^18.0.0 || ^19.0.0",
+					"version": "19.3.4",
 					"optional": true,
 				},
 				"drizzle-kit": {
@@ -6806,13 +6811,13 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@better-auth/core": "1.7.31",
-				"@better-auth/drizzle-adapter": "1.7.31",
-				"@better-auth/kysely-adapter": "1.7.31",
-				"@better-auth/memory-adapter": "1.7.31",
-				"@better-auth/mongo-adapter": "1.7.31",
-				"@better-auth/prisma-adapter": "1.7.31",
-				"@better-auth/telemetry": "1.7.31",
+				"@better-auth/core": "1.7.32",
+				"@better-auth/drizzle-adapter": "1.7.32",
+				"@better-auth/kysely-adapter": "1.7.32",
+				"@better-auth/memory-adapter": "1.7.32",
+				"@better-auth/mongo-adapter": "1.7.32",
+				"@better-auth/prisma-adapter": "1.7.32",
+				"@better-auth/telemetry": "1.7.32",
 				"@better-auth/utils": "0.5.3",
 				"@better-fetch/fetch": "1.3.3",
 				"@noble/ciphers": "2.4.0",
@@ -8230,24 +8235,24 @@ snapshots:
 			"integrity": "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==",
 		},
 
-		"fast-xml-builder@1.3.2": {
-			"integrity": "sha512-OX91VSlShLPDgRZV7tk/YQ4l8tT75QziF5Ixg8g4PFbCVPjuTWwN+yQfAxLJ0dufJpprdOd6HlM74Jhd39TcBQ==",
+		"fast-xml-builder@1.3.4": {
+			"integrity": "sha512-BKUAe8H4sxOXpBILAojILqaAyQnqHvBRajhRAO+in9Qojq/4Moq4X3r8e29XcU+0rbyohDkflx7K4QZHtB9gpg==",
 			"dependencies": {
 				"path-expression-matcher": "1.6.2",
-				"xml-naming": "0.3.0",
+				"xml-naming": "0.3.1",
 			},
 		},
 
-		"fast-xml-parser@5.12.1": {
-			"integrity": "sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ==",
+		"fast-xml-parser@5.12.2": {
+			"integrity": "sha512-41m7UgssYJpDLS/25I6IS+4ESRp3Qc4MJUKhTKM/nRw9mBvSvu+/VkwAFW7rSrpMNF9ZrEZC3zcZMf7wsgd65Q==",
 			"hasBin": true,
 			"dependencies": {
 				"@nodable/entities": "3.1.0",
-				"fast-xml-builder": "1.3.2",
-				"is-unsafe": "2.0.3",
+				"fast-xml-builder": "1.3.4",
+				"is-unsafe": "2.0.4",
 				"path-expression-matcher": "1.6.2",
 				"strnum": "2.5.1",
-				"xml-naming": "0.3.0",
+				"xml-naming": "0.3.1",
 			},
 		},
 
@@ -8425,8 +8430,8 @@ snapshots:
 			"optional": true,
 		},
 
-		"fumadocs-core@17.0.4": {
-			"integrity": "sha512-iKLwcGJBa/LJTsgUtxCQg8DcAWVkLcrRCD/cNcU/WCcdtVVCHY94Gtlq0o9hOWY9Ckm2sOl7+N4bEQDD37nWgA==",
+		"fumadocs-core@17.0.6": {
+			"integrity": "sha512-PY/0TytecDbMqwiIRDau2M+m1OGrsMo7eacqu5mfuZ+geTVhktcs6b+SDzPYaHEecAOfl4arv77aKSHPcn1YJw==",
 			"peerDependencies": {
 				"@fumari/oxc-wasm": {
 					"specifier": "0.x.x",
@@ -8488,7 +8493,7 @@ snapshots:
 				},
 				"lucide-react": {
 					"specifier": "*",
-					"version": "1.95.0",
+					"version": "1.96.0",
 					"optional": true,
 				},
 				"meilisearch": {
@@ -8533,7 +8538,7 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@fumari/image-size": "0.1.1",
+				"@fumari/image-size": "0.1.2",
 				"@pierre/highlights": "0.7.0",
 				"@shikijs/types": "4.6.1",
 				"acorn": "8.19.0",
@@ -8591,7 +8596,7 @@ snapshots:
 				},
 				"fumadocs-core": {
 					"specifier": "^16.18.3 || ^17.0.0",
-					"version": "17.0.4",
+					"version": "17.0.6",
 				},
 				"mdast-util-directive": {
 					"specifier": "*",
@@ -8644,8 +8649,8 @@ snapshots:
 			},
 		},
 
-		"fumadocs-ui@17.0.4": {
-			"integrity": "sha512-vSb+Z9OK+fRFsnQjNWJ+MUM3lWJK9JeoZE4wokuA3qSBr5WeoP+WoMAeIpt4HpBT+u5z6rD+eF1l2/BvEjliaA==",
+		"fumadocs-ui@17.0.6": {
+			"integrity": "sha512-V2IiaEPw6nchgvxcDzlthd9mRtJAabVao1LtvabjrQ6RrQ8B2L1dhCGjv+Wb/6aZRoc/4BmvI1wyY7uKx7eXQw==",
 			"peerDependencies": {
 				"@date-fns/tz": {
 					"version": "1.5.0",
@@ -8666,8 +8671,8 @@ snapshots:
 					"below": true,
 				},
 				"fumadocs-core": {
-					"specifier": "17.0.4",
-					"version": "17.0.4",
+					"specifier": "17.0.6",
+					"version": "17.0.6",
 				},
 				"next": {
 					"specifier": "16.x.x",
@@ -9378,8 +9383,8 @@ snapshots:
 			"engines": {"node": ">=18"},
 		},
 
-		"is-unsafe@2.0.3": {
-			"integrity": "sha512-ZBllczCCO267vgdFb6Tq3pv+LhHaCiGMdr+ZsuL+OopruAg7S+3ZDs1vD0RPC0uSrkjzbraxaGjtX1YBxjPeFQ==",
+		"is-unsafe@2.0.4": {
+			"integrity": "sha512-H9vAIRrT2wGRwuNu3aj9L7RbsMfNT5tFa0UdnXs+hEedXa6Ai8WiXlqdeRsp6KMrH111S+NwyBlYEwDpSgXhlQ==",
 		},
 
 		"isexe@2.0.0": {
@@ -9771,8 +9776,8 @@ snapshots:
 			"engines": {"node": "^12.20.0 || ^14.13.1 || >=16.0.0"},
 		},
 
-		"lucide-react@1.95.0": {
-			"integrity": "sha512-fPg1dm4dSJH0dxfjPSm08KfAXWxOm4p/uUJABiN4usg3fYueVD7pMkp7ndtHigv84aKGSTQFnpdN41f8cP0Bfg==",
+		"lucide-react@1.96.0": {
+			"integrity": "sha512-ctA7nWIg+xWPGZZDZbvoQuwelmaE0jFLu4NDujKRCLvIH49gV7K/IC0ed+B45YeKo3Gxkd7cEnbups/9k07hhw==",
 			"peerDependencies": {
 				"@types/react": {
 					"specifier": "*",
@@ -10038,7 +10043,7 @@ snapshots:
 				"@types/unist": "3.0.3",
 				"ccount": "2.0.1",
 				"devlop": "1.1.0",
-				"mdast-util-from-markdown": "2.1.0",
+				"mdast-util-from-markdown": "2.0.3",
 				"mdast-util-to-markdown": "2.1.3",
 				"parse-entities": "4.0.2",
 				"stringify-entities": "4.0.4",
@@ -10649,8 +10654,8 @@ snapshots:
 			"integrity": "sha512-Yd3UES5mWCSqR+qNT93S3UoYUkqAZ9lLg8a7g9rimsWmYGK8cVToA4/sF3RrshdyV3sAGMXVUmpMYOw+dLpOuw==",
 		},
 
-		"next-intl@4.17.4": {
-			"integrity": "sha512-JgC3W+ll4/zdQoHY/J9V1AE2Wkj4wc9vFxJPKzG0I4ZP8UG1bUfu9/ghLYrIpGJU5jptNIvbtCRv9YAVZY/4kQ==",
+		"next-intl@4.17.5": {
+			"integrity": "sha512-W4SNURAA3Z6Y3T44EyAbwijM4qrPO/UmjkoKw9yfcPxFrmiqwQAq0jHFRId3HxigNF8c3HpZpHcCl+tEZEMIGw==",
 			"peerDependencies": {
 				"@swc/helpers": {
 					"version": "0.5.24",
@@ -11602,8 +11607,8 @@ snapshots:
 			},
 		},
 
-		"react-email@6.11.21": {
-			"integrity": "sha512-QtBVpSK8HG/vj5oOYpufHGHvO5MEFaarYKxzPWVnaATm/5EzhooeWknWkeW7neyDCdPINilfnNY2VEje+CJO7A==",
+		"react-email@6.11.23": {
+			"integrity": "sha512-gFHc3FDxXlOzLeF2r4sjIoWDEgd6cSIdOu2F2LByNcRhzySiXBJlKkB4P0y07krXkbj/wdRVcZsJ5Np4Kk4gSQ==",
 			"engines": {"node": ">=20.19.0"},
 			"hasBin": true,
 			"peerDependencies": {
@@ -13395,8 +13400,8 @@ snapshots:
 			},
 		},
 
-		"xml-naming@0.3.0": {
-			"integrity": "sha512-ghig2TBE/H11aOVgmahA3MhimvkBr6JIYknH/Dhdk10nXwdbIqBJsbfMxpvFPG8bAw77gN29aQWvKpmVoPlvPQ==",
+		"xml-naming@0.3.1": {
+			"integrity": "sha512-EJ9yNAfjrIz2z7chbVlj4CD3HkPxXNPD6U6LzhKEfIFlRmEHtl7CN6C0qdPGL4hplTuj2wePPgIZN8aklE/2Og==",
 			"engines": {"node": ">=16.0.0"},
 		},
 

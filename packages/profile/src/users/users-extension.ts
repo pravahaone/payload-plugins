@@ -86,7 +86,7 @@ import { assertNameKept } from './hooks/assert-name-kept'
 import { assertNoStaffOnlyHonorific } from './hooks/assert-no-staff-only-honorific'
 import { assertNoUserDocuments } from './hooks/assert-no-user-documents'
 import { assertVerifiedPhoneForSms } from './hooks/assert-verified-phone-for-sms'
-import { deleteAuthRecords } from './hooks/delete-auth-records'
+import { deleteUserRows } from './hooks/delete-user-rows'
 import { lockOwnRow } from './hooks/lock-own-row'
 import { prepareCreatedAccount } from './hooks/prepare-created-account'
 import { recordTermsAcceptance } from './hooks/record-terms-acceptance'
@@ -358,13 +358,13 @@ export const usersExtension =
           // Last, once nothing before it can refuse the save.
           lockRelatedRows,
         ],
-        // Payload emits `ON DELETE set null` on a required relationship's NOT
-        // NULL column, so a user's auth rows go first or the delete fails;
-        // the documents staff keep are records, so they refuse it instead.
+        // The auth adapter rejects the delete while a row still requires the
+        // user, so the plugin's own rows go first; the documents staff keep
+        // are records, so they refuse it instead.
         beforeDelete: [
           assertErasedBeforeDelete,
           assertNoUserDocuments,
-          deleteAuthRecords,
+          deleteUserRows,
         ],
         // Before Payload reads the account, so the save reads what a write
         // under way commits.

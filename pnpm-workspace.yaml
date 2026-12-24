@@ -12,7 +12,7 @@ catalog:
   next: 16.5.3
   react: 19.3.1
   react-dom: 19.3.1
-  react-email: 6.11.21
+  react-email: 6.11.23
   '@google-cloud/translate': ^10.4.2
   '@swc/cli': ^0.8.2
   '@swc/core': ^1.16.32
@@ -36,8 +36,8 @@ catalog:
   # Exact: a 0.x package with one maintainer, so a bump is read first.
   lib-address: 0.7.0
   libphonenumber-js: ^1.13.19
-  lucide-react: ^1.95.0
-  next-intl: ^4.17.4
+  lucide-react: ^1.96.0
+  next-intl: ^4.17.5
   postcss: ^8.5.35
   qrcode: 1.5.4
   '@types/qrcode': 1.5.6
@@ -109,17 +109,16 @@ catalogs:
     '@payloadcms/transformer-sharp': 4.0.0-beta.15
     '@payloadcms/translations': 4.0.0-beta.15
     '@payloadcms/ui': 4.0.0-beta.15
-  # Exact and moved together, as the adapter peers a Better Auth range; its
-  # Payload 4 line is a prerelease on its `next` tag.
+  # Exact and moved together, as the adapter peers a Better Auth range.
   auth:
-    better-auth: 1.7.31
-    '@better-auth/passkey': 1.7.31
-    '@better-auth/i18n': 1.7.31
-    '@delmaredigital/payload-better-auth': 0.40.0-next.7
+    better-auth: 1.7.32
+    '@better-auth/passkey': 1.7.32
+    '@better-auth/i18n': 1.7.32
+    '@delmaredigital/payload-better-auth': 0.41.0
     # Exact: the platform's copies of better-auth-ui's items, in its
     # `packages/next/src/profile/better-auth-ui/`, are generated against this
     # version.
-    '@better-auth-ui/core': 1.7.35
+    '@better-auth-ui/core': 1.7.36
 
 permissions:
   '@better-auth-ui/core':

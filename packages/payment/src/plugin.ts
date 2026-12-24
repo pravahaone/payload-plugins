@@ -171,9 +171,11 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
                 ...(collection.hooks?.afterChange ?? []),
                 deleteCustomerOfErased,
               ],
+              // The reports go first: the auth adapter's own hook refuses to
+              // delete a user whom another table still requires.
               beforeDelete: [
-                ...(collection.hooks?.beforeDelete ?? []),
                 deleteMemberReports,
+                ...(collection.hooks?.beforeDelete ?? []),
                 deletePayerRecordsWithMember,
               ],
               afterDelete: [

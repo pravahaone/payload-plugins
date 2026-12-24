@@ -123,7 +123,7 @@
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
-    "fast-xml-parser": "^5.12.1",
+    "fast-xml-parser": "^5.12.2",
     "payload": "catalog:payload",
     "rimraf": "catalog:",
     "typescript": "catalog:",

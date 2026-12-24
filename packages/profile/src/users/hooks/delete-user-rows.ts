@@ -7,20 +7,10 @@ import type { User } from '../../types'
 import { normalizeRelationships } from './sync-inverse-relationships'
 
 /**
- * Collections with a required `user` relationship; `verifications` is keyed
- * by identifier, not user.
+ * The plugin's collections with a required `user` relationship. Better
+ * Auth's are not listed: its adapter deletes their rows with the user.
  */
-const USER_OWNED_AUTH_COLLECTIONS = [
-  'accounts',
-  'sessions',
-  'passkeys',
-  // Better Auth's two-factor table, under its Payload slug.
-  'twoFactors',
-  // Reached only by a hard delete: closure is a soft delete and erasure
-  // keeps the row.
-  'user-journal',
-  'user-notes',
-] as const
+const USER_OWNED_COLLECTIONS = ['user-journal', 'user-notes'] as const
 
 /**
  * Collections whose required relationship to `users` is named `owner`;
@@ -29,17 +19,17 @@ const USER_OWNED_AUTH_COLLECTIONS = [
 const OWNER_OWNED_COLLECTIONS = ['pending-email-links'] as const
 
 /**
- * Deletes the rows that hold a required relationship to a user, and other
- * profiles' `relationships` edges to it, before the user goes: Payload emits
- * `ON DELETE set null` on that NOT NULL column, so the delete fails otherwise.
- * Every new collection with a required relationship to `users` joins a list
- * above. Passing `req` keeps these in the delete's transaction.
+ * Deletes the plugin's rows that hold a required relationship to a user, and
+ * other profiles' `relationships` edges to it, before the user goes: the auth
+ * adapter's check, which runs next, rejects the delete while one is left.
+ * Every new collection of the plugin with a required relationship to `users`
+ * joins a list above. Passing `req` keeps these in the delete's transaction.
  */
-export const deleteAuthRecords: CollectionBeforeDeleteHook = async ({
+export const deleteUserRows: CollectionBeforeDeleteHook = async ({
   id,
   req,
 }) => {
-  for (const collection of USER_OWNED_AUTH_COLLECTIONS) {
+  for (const collection of USER_OWNED_COLLECTIONS) {
     throwOnBulkErrors(
       await req.payload.delete({
         collection,

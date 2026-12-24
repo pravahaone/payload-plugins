@@ -177,8 +177,8 @@ export const joiningPlugin = ({
             message: JOINING_FINISHED_CODE,
           })
         }
-        // Through Payload, so the `beforeDelete` hook on `users` deletes
-        // the provider row and the sessions with it.
+        // Through Payload, so the hooks on `users` run; the auth adapter
+        // deletes the provider row and the sessions with it.
         await getPayload().delete({
           id: user.id,
           collection: 'users',

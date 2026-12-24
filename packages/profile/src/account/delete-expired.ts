@@ -63,8 +63,8 @@ export const deleteExpired = async (payload: Payload): Promise<number> => {
     lastRequest: { less_than: Date.now() - RATE_LIMIT_KEPT_MS },
   })
   await deleted('pending-email-links', { tokenExpiresAt: { less_than: now } })
-  // Through the collection, so its delete hook removes the provider's
-  // row and the sessions with the account.
+  // The auth adapter deletes the provider's row and the sessions with the
+  // account.
   await deleted('users', {
     and: [
       { joinUnfinished: { equals: true } },

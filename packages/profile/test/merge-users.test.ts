@@ -384,7 +384,7 @@ describe('mergeUsers, twoFactors: conditional, survivor wins if it already has o
 
     const { result } = await run(store, 's', 'l')
 
-    // Left on the loser, for `deleteAuthRecords` to remove with it.
+    // Left on the loser, for the auth adapter to delete with it.
     expect(store.twoFactors!.find((doc) => doc.id === 't-loser')!.user).toBe(
       'l',
     )
