@@ -294,6 +294,40 @@ describe('the listing block', () => {
     })
   })
 
+  it('shows every document of a selection, past the limit stored with it', async () => {
+    const chosen = []
+    for (const at of [1, 2, 3, 4, 5, 6, 7]) {
+      chosen.push(
+        await payload.create({
+          collection: 'posts',
+          data: {
+            _status: 'published',
+            content: body('Chosen'),
+            slug: `chosen-${stamp}-${at}`,
+            title: `Chosen ${stamp} ${at}`,
+          } as never,
+          overrideAccess: true,
+        }),
+      )
+    }
+    chosen.reverse()
+    const items = await getListingItems(
+      payload,
+      {
+        limit: 6,
+        populateBy: 'selection',
+        selectedDocs: chosen.map(({ id }) => ({
+          relationTo: 'posts',
+          value: id,
+        })),
+      },
+      { locale: 'en' },
+    )
+    expect(items.map((item) => item.title)).toEqual(
+      chosen.map(({ title }) => title),
+    )
+  })
+
   it('lists what is coming for a calendar, from today, soonest first', async () => {
     const day = (offset: number) =>
       new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toISOString()

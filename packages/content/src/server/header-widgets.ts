@@ -37,7 +37,7 @@ export const createHeaderWidgets = (getPayload: () => Promise<Payload>) => {
           | (ListingQuery & { blockType: string })
           | undefined
         if (widget?.blockType !== 'listing') return item
-        const items = await getListingItems(
+        const read = await getListingItems(
           payload,
           {
             ...widget,
@@ -48,6 +48,8 @@ export const createHeaderWidgets = (getPayload: () => Promise<Payload>) => {
           },
           { locale },
         )
+        // A selection is read whole, so the panel keeps its own measure.
+        const items = read.slice(0, PANEL_WIDGET_LIMIT)
         const label =
           widget.populateBy === 'collection' && widget.collection
             ? getListableRegistrations(payload).find(

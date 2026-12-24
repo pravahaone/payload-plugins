@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
+import { AUTOMATIC_CONTEXT } from '../../src/redirects/rules'
 import { createRedirects } from '../../src/server/redirects'
 
 // Outside a Next request there is no cache to keep the rules in.
@@ -21,6 +22,7 @@ vi.mock('next/cache', async (importOriginal) => ({
  */
 
 let payload: Payload
+const stamp = Date.now().toString(36)
 
 const block = { blockType: 'content', columns: [] }
 
@@ -276,6 +278,59 @@ describe('redirects follow a moved page', () => {
     expect((await rulesFrom('/claimed'))[0]?.type).toBe('308')
   })
 
+  it('lets a person save a rule the plugin left under a module’s path, and no new one there', async () => {
+    // A move leaves such a rule: a post that changed kind left its old path.
+    const left = (await payload.create({
+      collection: 'redirects',
+      context: { [AUTOMATIC_CONTEXT]: true },
+      data: {
+        from: `/posts/left-${stamp}`,
+        origin: 'automatic',
+        to: { type: 'custom', url: 'https://example.org/moved' },
+        type: '307',
+      } as never,
+      overrideAccess: true,
+    })) as unknown as Rule
+    expect(left.origin).toBe('automatic')
+
+    const kept = (await payload.update({
+      collection: 'redirects',
+      data: { type: '308' } as never,
+      id: left.id,
+      overrideAccess: true,
+    })) as unknown as Rule
+    expect(kept).toMatchObject({ origin: 'editor', type: '308' })
+
+    const refusal = (data: Record<string, unknown>, id?: number | string) =>
+      (id
+        ? payload.update({
+            collection: 'redirects',
+            data,
+            id,
+            overrideAccess: true,
+          } as never)
+        : payload.create({
+            collection: 'redirects',
+            data,
+            overrideAccess: true,
+          } as never)
+      ).then(
+        () => 'saved',
+        (error: { data?: { errors?: { message: string }[] } }) =>
+          error.data?.errors?.[0]?.message,
+      )
+    expect(await refusal({ from: `/posts/other-${stamp}` }, left.id)).toMatch(
+      /reserved by the content module/,
+    )
+    expect(
+      await refusal({
+        from: `/posts/new-${stamp}`,
+        to: { type: 'custom', url: 'https://example.org/new' },
+        type: '307',
+      }),
+    ).toMatch(/reserved by the content module/)
+  })
+
   it('stores a hand-made rule without its locale prefix', async () => {
     const rule = (await payload.create({
       collection: 'redirects',
@@ -293,9 +348,14 @@ describe('redirects follow a moved page', () => {
 
 describe('a rule is served', () => {
   /** The status and address Next's `redirect` or `permanentRedirect` threw. */
-  const served = async (url: string) => {
+  /** `shown` as a page or post that is found asks: it reads its rules too. */
+  const served = async (url: string, shown = false) => {
     const Redirects = createRedirects(async () => payload)
-    const thrown = await Redirects({ locale: 'en', url }).then(
+    const thrown = await Redirects({
+      disableNotFound: shown,
+      locale: 'en',
+      url,
+    }).then(
       () => undefined,
       (error: { digest?: string }) => error.digest,
     )
@@ -323,6 +383,71 @@ describe('a rule is served', () => {
       status: 307,
       to: '/en/hours',
     })
+  })
+
+  it('never back to the path asked for, with a query, a last slash or the site’s address', async () => {
+    const mark = Date.now().toString(36)
+    // A page at `/spring-fair-…` and a rule from its own path that adds a
+    // query to count a flyer's visits: the page is shown, not sent round.
+    const fair = await page({ title: `Spring Fair ${mark}` })
+    const at = `/${fair.slug}`
+    for (const [from, url] of [
+      [at, `${at}?ref=flyer`],
+      [`/old-slash-${mark}`, `/old-slash-${mark}/`],
+      [`/old-full-${mark}`, `${payload.config.serverURL}/old-full-${mark}`],
+      [`/old-same-${mark}`, `/old-same-${mark}`],
+    ] as const) {
+      await rule(from, '307', { type: 'custom', url })
+      expect((await served(`/en${from}`, true)).to).toBeUndefined()
+      expect((await served(`/en${from}`)).to).toBeUndefined()
+    }
+    // A rule to the page itself, by reference, is the same.
+    const self = await page({ slug: `self-${mark}`, title: `Self ${mark}` })
+    await rule(`/self-${mark}`, '308', {
+      type: 'reference',
+      reference: { relationTo: 'pages', value: self.id },
+    })
+    expect((await served(`/en/self-${mark}`, true)).to).toBeUndefined()
+
+    // A rule from another path still sends the visitor on.
+    await rule(`/fair-flyer-${mark}`, '307', {
+      type: 'custom',
+      url: `${at}?ref=flyer`,
+    })
+    expect(await served(`/en/fair-flyer-${mark}`)).toEqual({
+      status: 307,
+      to: `/en${at}?ref=flyer`,
+    })
+  })
+
+  it('never into a circle of rules', async () => {
+    const mark = Date.now().toString(36)
+    const at = (name: string) => `/${name}-${mark}`
+    const to = (name: string) => ({ type: 'custom', url: at(name) })
+    await rule(at('ring-a'), '307', to('ring-b'))
+    await rule(at('ring-b'), '307', to('ring-c'))
+    await rule(at('ring-c'), '307', to('ring-a'))
+    for (const name of ['ring-a', 'ring-b', 'ring-c']) {
+      expect((await served(`/en${at(name)}`)).to, name).toBeUndefined()
+      expect((await served(`/en${at(name)}`, true)).to, name).toBeUndefined()
+    }
+
+    // By way of a document, whose own address has a rule back.
+    const doc = await page({ slug: `ring-doc-${mark}`, title: `Ring ${mark}` })
+    await rule(at('ring-in'), '307', {
+      type: 'reference',
+      reference: { relationTo: 'pages', value: doc.id },
+    })
+    await rule(at('ring-doc'), '307', to('ring-in'))
+    expect((await served(`/en${at('ring-in')}`)).to).toBeUndefined()
+
+    // A chain that ends still sends the visitor on, and so does a rule into
+    // a circle it is not part of, which ends there.
+    await rule(at('chain-a'), '307', to('chain-b'))
+    await rule(at('chain-b'), '307', to('chain-c'))
+    expect((await served(`/en${at('chain-a')}`)).to).toBe(`/en${at('chain-b')}`)
+    await rule(at('ring-to'), '307', to('ring-b'))
+    expect((await served(`/en${at('ring-to')}`)).to).toBe(`/en${at('ring-b')}`)
   })
 
   it('with the status its type names, to a document', async () => {

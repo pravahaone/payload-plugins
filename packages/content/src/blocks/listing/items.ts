@@ -478,9 +478,10 @@ export const buildListingWhere = (
 
 /**
  * Returns the items a listing block shows: a collection narrowed by the
- * editor's filters, a hand-picked selection in its order, or the children
- * of the page the block is on. A hand-picked document is read again rather
- * than trusted as populated, so its access and locale are the page's.
+ * editor's filters, every document of a hand-picked selection in its order,
+ * or the children of the page the block is on. A hand-picked document is read
+ * again rather than trusted as populated, so its access and locale are the
+ * page's.
  */
 export const getListingItems = async (
   payload: Payload,
@@ -518,9 +519,9 @@ export const getListingItems = async (
         for (const item of items) found.set(`${collection}:${item.id}`, item)
       }),
     )
-    return picked
-      .flatMap(({ collection, id }) => found.get(`${collection}:${id}`) ?? [])
-      .slice(0, limit)
+    return picked.flatMap(
+      ({ collection, id }) => found.get(`${collection}:${id}`) ?? [],
+    )
   }
   if (query.populateBy === 'children') {
     const entry = document

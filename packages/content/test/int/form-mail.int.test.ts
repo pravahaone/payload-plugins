@@ -1,3 +1,5 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -6,7 +8,10 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig, getPayload, handleEndpoints, type Payload } from 'payload'
 
-import { messagingPlugin } from '@pravahaone/payload-messaging'
+import {
+  getMessagingOptions,
+  messagingPlugin,
+} from '@pravahaone/payload-messaging'
 import { deliverQueuedMail } from '@pravahaone/payload-messaging/server'
 
 import { content } from '../../src'
@@ -115,13 +120,19 @@ const text = (value: string) => ({
 })
 
 /** Posts a submission as a visitor's browser does; resolves to the status. */
-const post = async (form: number | string, email: string) => {
+const post = async (
+  form: number | string,
+  email: string,
+  answers: Record<string, string> = {},
+) => {
   const response = await handleEndpoints({
     config,
     request: new Request('https://example.com/api/form-submissions', {
       body: JSON.stringify({
         form,
-        submissionData: [{ field: 'email', value: email }],
+        submissionData: Object.entries({ email, ...answers }).map(
+          ([field, value]) => ({ field, value }),
+        ),
       }),
       headers: { 'Content-Type': 'application/json' },
       method: 'POST',
@@ -224,5 +235,67 @@ describe('the mail a form sends', () => {
     expect(sent.map((mail) => [mail.to, mail.subject])).toEqual([
       [`third-${stamp}@real.tld`, `No message ${stamp}`],
     ])
+  })
+
+  it('keeps the lines of a message, and the characters of a name and an address', async () => {
+    const sink = mkdtempSync(path.join(tmpdir(), 'pravaha-form-mail-'))
+    const { mail } = getMessagingOptions(payload)
+    const previousSink = mail.sink
+    mail.sink = sink
+    try {
+      const form = await payload.create({
+        collection: 'forms',
+        data: {
+          confirmationMessage: text('Thank you.'),
+          confirmationType: 'message',
+          emails: [
+            {
+              emailFrom: `forms-${stamp}@real.tld`,
+              emailTo: `office-${stamp}@real.tld`,
+              message: text('{{name}} writes: {{message}}'),
+              replyTo: '{{email}}',
+              subject: 'A message from {{name}}',
+            },
+          ],
+          fields: [
+            { blockType: 'email', label: 'Your email', name: 'email' },
+            { blockType: 'text', label: 'Your name', name: 'name' },
+            { blockType: 'textarea', label: 'Message', name: 'message' },
+          ],
+          submitButtonLabel: 'Send',
+          title: `Lines ${stamp}`,
+        } as never,
+        overrideAccess: true,
+      })
+      sent = []
+      const from = `o'brien&co-${stamp}@real.tld`
+      expect(
+        await post(form.id, from, {
+          message: 'First line.\r\nSecond line.\n\nA <b>third</b> &amp; last.',
+          name: 'O\'Brien & "Sons" <b>',
+        }),
+      ).toBe(201)
+      await deliverQueuedMail(payload)
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toMatchObject({
+        replyTo: from,
+        subject: 'A message from O\'Brien & "Sons" <b>',
+      })
+      // What a visitor wrote stays text in the page of the mail.
+      expect(sent[0]!.html).toContain(
+        'First line.<br>Second line.<br><br>A &lt;b&gt;third&lt;/b&gt; &amp;amp; last.',
+      )
+      expect(sent[0]!.text).toContain(
+        'First line.\nSecond line.\n\nA <b>third</b> &amp; last.',
+      )
+      // The sink says who it is from and where a reply goes.
+      const [file] = readdirSync(sink)
+      expect(
+        JSON.parse(readFileSync(path.join(sink, file!), 'utf8')),
+      ).toMatchObject({ from: `forms-${stamp}@real.tld`, replyTo: from })
+    } finally {
+      mail.sink = previousSink
+      rmSync(sink, { force: true, recursive: true })
+    }
   })
 })

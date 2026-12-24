@@ -77,6 +77,46 @@ describe('a post’s kind', () => {
     expect(report.path).toBe(`reports/told-${stamp}`)
   })
 
+  it('sets the address of a post published in its first save with no slug given', async () => {
+    const bare = { slug: undefined }
+    const article = await post('First save', bare)
+    expect(article.slug).toBe(`first-save-${stamp}`)
+    expect(article.path).toBe(`articles/first-save-${stamp}`)
+    const report = await post('First report', { ...bare, kind: 'report' })
+    expect(report.path).toBe(`reports/${report.slug}`)
+    const script = await post('আমাদের কথা', bare)
+    expect(script.slug).toBeTruthy()
+    expect(script.path).toBe(`articles/${script.slug}`)
+    expect(
+      (
+        await payload.findByID({
+          collection: 'posts',
+          id: article.id,
+          overrideAccess: true,
+        })
+      ).path,
+    ).toBe(article.path)
+
+    // A draft keeps no address until it has a slug of its own.
+    const draft = await payload.create({
+      collection: 'posts',
+      data: {
+        _status: 'draft',
+        content: body('Draft'),
+        title: `Working title ${stamp}`,
+      } as never,
+      draft: true,
+      overrideAccess: true,
+    })
+    const published = await payload.update({
+      collection: 'posts',
+      data: { _status: 'published', title: `Final title ${stamp}` } as never,
+      id: draft.id,
+      overrideAccess: true,
+    })
+    expect(published.path).toBe(`articles/${published.slug}`)
+  })
+
   it('is refused when nobody offers it', async () => {
     await expect(post('Odd', { kind: 'bulletin' })).rejects.toMatchObject({
       status: 400,

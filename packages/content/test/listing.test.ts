@@ -4,6 +4,7 @@ import type {
   Config,
   GroupField,
   NamedGroupField,
+  NumberField,
   RelationshipField,
   TextField,
 } from 'payload'
@@ -26,6 +27,7 @@ import {
   registerListingVariants,
   type ListableEntry,
 } from '../src/blocks/listing/registry'
+import { validateListingLimit } from '../src/blocks/listing/validate'
 import { POST_KINDS } from '../src/collections/posts/kinds'
 import { pagesListable, postsListable } from '../src/listable'
 import {
@@ -165,6 +167,33 @@ describe('the listing block, completed from the registry', () => {
       'feature',
     ])
     expect(looks.carousel!.map(({ value }) => value)).toEqual(['strip'])
+  })
+
+  it('asks no limit of a selection, which shows every document chosen', () => {
+    const config = build()
+    const block = installListing(config)
+    registerListable(config, [...pageEntries, posts])
+    registerListingVariants(config, 'cards', [
+      { counts: [3], label: 'Feature', name: 'feature' },
+    ])
+    completeListing(block, config)
+    const limit = findField<NumberField>(block.fields, 'limit')!
+    const shows = (populateBy: string) =>
+      limit.admin!.condition!({}, { populateBy }, {} as never)
+    expect(['collection', 'children', 'selection'].map(shows)).toEqual([
+      true,
+      true,
+      false,
+    ])
+    // A limit stored before, hidden now, never stops a save.
+    const req = { payload: { config }, t: (key: string) => key }
+    const check = (populateBy: string) =>
+      validateListingLimit(6, {
+        req,
+        siblingData: { populateBy, variant: 'feature', view: 'cards' },
+      } as never)
+    expect(check('selection')).toBe(true)
+    expect(check('collection')).toBe('content:listing.limitNotTaken')
   })
 
   it('names a filter group and a select label the panel can carry', () => {

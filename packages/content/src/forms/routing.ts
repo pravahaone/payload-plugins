@@ -2,6 +2,7 @@ import {
   createCreatedByField,
   type CollectionAfterChangeHook,
   type CollectionBeforeChangeHook,
+  type CollectionSlug,
   type Field,
   type FieldHook,
   type PayloadRequest,
@@ -44,7 +45,9 @@ type Answer = { field: string; value: unknown }
 /**
  * What a form carries for its submissions beyond the form builder's fields:
  * the routes that write to staff by what the visitor chose, and how long a
- * submission is kept. Both are staff's to read, like `emails`.
+ * submission is kept. Both are staff's to read, like `emails`. Whether the
+ * sender is recorded is anyone's to read, since the page tells a signed-in
+ * member.
  */
 export const formRoutingFields: Field[] = [
   {
@@ -87,7 +90,6 @@ export const formRoutingFields: Field[] = [
     name: 'doNotRecordSender',
     type: 'checkbox',
     defaultValue: false,
-    access: { read: canManageFormsField },
     label: tr('content:formRoutes.doNotRecordSender'),
     admin: {
       description: tr('content:formRoutes.doNotRecordSenderDescription'),
@@ -191,6 +193,26 @@ const getAnswerText = (value: unknown): string | undefined =>
 const findAnswer = (answers: Answer[], field: string): string | undefined =>
   getAnswerText(answers.find((answer) => answer.field === field)?.value)
 
+/** Returns the address of the account a submission records as its sender. */
+const getSenderAddress = async (
+  req: PayloadRequest,
+  sender: unknown,
+): Promise<string | undefined> => {
+  const { relationTo, value } = (sender ?? {}) as Record<string, unknown>
+  const id = getId(value)
+  if (typeof relationTo !== 'string' || id === undefined) return undefined
+  const account = (await req.payload.findByID({
+    collection: relationTo as CollectionSlug,
+    depth: 0,
+    disableErrors: true,
+    id,
+    overrideAccess: true,
+    req,
+    select: { email: true } as never,
+  })) as { email?: unknown } | null
+  return typeof account?.email === 'string' ? account.email : undefined
+}
+
 /**
  * Returns the addresses a route writes to: its own, and its place's where
  * a plugin added one.
@@ -211,7 +233,7 @@ const getAddresses = (route: Route): string[] =>
  * `routes`): every route whose field's answer equals its value, or that
  * names no field, adds its addresses, each written to once, with every
  * answer and replies going to the visitor's address where the form asks for
- * one. Runs after the form builder has handled the form's `emails`. The
+ * one, else to a signed-in sender's account where the form records it. Runs after the form builder has handled the form's `emails`. The
  * notices are queued with the submission and sent once it is committed; a
  * failed send is logged and never fails the submission.
  */
@@ -251,9 +273,14 @@ export const sendRoutedSubmissionEmails: CollectionAfterChangeHook<
       locale: doc.locale ?? null,
       payload: req.payload,
       recipients: [...recipients],
+      // The address the form asks for, which a sender may leave empty; where
+      // it asks for none, the account it records as sending.
       replyTo: emailField?.name
-        ? findAnswer(answers, emailField.name)
-        : undefined,
+        ? findAnswer(answers, emailField.name) || undefined
+        : await getSenderAddress(
+            req,
+            (doc as { createdBy?: unknown }).createdBy,
+          ),
       req,
       submissionId: doc.id,
     })

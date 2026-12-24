@@ -98,8 +98,8 @@ export const validateListingLimit: NumberFieldSingleValidation = (
   value,
   { req, siblingData },
 ) => {
-  const { variant: chosen, view } = siblingData as Sibling
-  if (!value || !view) return true
+  const { populateBy, variant: chosen, view } = siblingData as Sibling
+  if (!value || !view || populateBy === 'selection') return true
   const variants = getListingVariants(req.payload.config, view)
   const variant = variants.find(({ name }) => name === chosen) ?? variants[0]
   if (variant?.counts && !variant.counts.includes(value)) {

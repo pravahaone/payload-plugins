@@ -99,9 +99,11 @@ const pluginFor = (slugs: ContentSlugMap): Plugin =>
                 // rule a move leaves behind may: it stands where the moved
                 // document stood, perhaps inside a plugin's segment (a post
                 // that changed kind), where the route finds nothing for the
-                // old slug and leaves the visitor to the rule.
-                validate: ((value, { req }) => {
+                // old slug and leaves the visitor to the rule. So a person
+                // may save such a rule again with its path unchanged.
+                validate: ((value, { previousValue, req }) => {
                   if (!value || req.context?.[AUTOMATIC_CONTEXT]) return true
+                  if (value === previousValue) return true
                   const owner = getPathOwner(req.payload, value)
                   return owner
                     ? `"${value}" is reserved by the ${owner} module and cannot be used as a site path.`

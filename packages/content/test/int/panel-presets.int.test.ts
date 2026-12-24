@@ -121,4 +121,48 @@ describe('a panel’s layout', () => {
     expect(widget.items).toHaveLength(4)
     expect(widget.label).toBe('content.listing.groups.biographies')
   })
+
+  it('reads at most four of a listing widget’s selection', async () => {
+    const chosen = []
+    for (const at of [1, 2, 3, 4, 5]) {
+      chosen.push(
+        await payload.create({
+          collection: 'biographies',
+          data: {
+            _status: 'published',
+            name: `Chosen ${stamp} ${at}`,
+          } as never,
+          overrideAccess: true,
+        }),
+      )
+    }
+    await saveHeader({
+      groups: [group('A', 2)],
+      layout: 'feature',
+      widget: [
+        {
+          blockType: 'listing',
+          populateBy: 'selection',
+          selectedDocs: chosen.map(({ id }) => ({
+            relationTo: 'biographies',
+            value: id,
+          })),
+          view: 'list',
+        },
+      ],
+    })
+    const header = await payload.findGlobal({
+      slug: 'header',
+      depth: 1,
+      overrideAccess: true,
+    })
+    const { resolveWidgets } = createHeaderWidgets(async () => payload)
+    const resolved = await resolveWidgets(header, 'en')
+    const widget = resolved.navItems?.[0]?.panel?.widget?.[0] as unknown as {
+      items: { title: string }[]
+    }
+    expect(widget.items.map((item) => item.title)).toEqual(
+      chosen.slice(0, 4).map(({ name }) => name),
+    )
+  })
 })

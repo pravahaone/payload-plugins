@@ -123,6 +123,75 @@ describe('a contact form', () => {
     ).toEqual([`office-${stamp}@pravaha.org`])
   })
 
+  it('replies to a signed-in sender’s account where the form asks no address, unless it records no sender', async () => {
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `member-${stamp}@example.org`,
+        name: 'A Member',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const asked = (doNotRecordSender: boolean) =>
+      contactForm({
+        doNotRecordSender,
+        fields: [{ blockType: 'textarea', label: 'Message', name: 'message' }],
+        routes: [{ to: [{ email: `office-${stamp}@pravaha.org` }] }],
+      })
+    const send = async (form: number | string) => {
+      sent = []
+      await payload.create({
+        collection: 'form-submissions',
+        data: {
+          form,
+          submissionData: [{ field: 'message', value: 'Is the hall free?' }],
+        } as never,
+        overrideAccess: true,
+        user: { ...member, collection: 'users' } as never,
+      })
+      return sent.filter((mail) => mail.subject.startsWith('Form sent'))
+    }
+
+    const [notice] = await send((await asked(false)).id)
+    expect(notice!.replyTo).toBe(`member-${stamp}@example.org`)
+    const [unrecorded] = await send((await asked(true)).id)
+    expect(unrecorded!.replyTo).toBeUndefined()
+  })
+
+  it('gives no reply address where a signed-in sender left the form’s own email field empty', async () => {
+    const member = await payload.create({
+      collection: 'users',
+      data: {
+        email: `silent-${stamp}@example.org`,
+        name: 'A Silent Member',
+        password: 'int-test-password-1',
+      } as never,
+      overrideAccess: true,
+    })
+    const form = await contactForm({ doNotRecordSender: false })
+    for (const answers of [[{ field: 'email', value: '' }], []]) {
+      sent = []
+      await payload.create({
+        collection: 'form-submissions',
+        data: {
+          form: form.id,
+          submissionData: [
+            ...answers,
+            { field: 'message', value: 'Please do not write back.' },
+          ],
+        } as never,
+        overrideAccess: true,
+        user: { ...member, collection: 'users' } as never,
+      })
+      const [notice] = sent.filter((mail) =>
+        mail.subject.startsWith('Form sent'),
+      )
+      expect(notice!.to).toBe(`office-${stamp}@pravaha.org`)
+      expect(notice!.replyTo).toBeUndefined()
+    }
+  })
+
   it('keeps a submission as long as its form says, and one kept for ever for ever', async () => {
     const brief = await contactForm({ keepFor: '30', routes: [] })
     const lasting = await contactForm({ keepFor: 'forever', routes: [] })
@@ -165,6 +234,57 @@ describe('a contact form', () => {
       id: form.id,
       overrideAccess: true,
     })
+  })
+})
+
+describe('what the public may read of a form', () => {
+  it('leaves out its routes and the addresses its mail goes to', async () => {
+    const form = await contactForm({
+      emails: [
+        {
+          emailTo: `staff-${stamp}@pravaha.org`,
+          message: text('A new message.'),
+          subject: 'Contact',
+        },
+      ],
+    })
+    const holder = await payload.create({
+      collection: 'pages',
+      data: {
+        _status: 'published',
+        hero: { type: 'none' },
+        layout: [{ blockType: 'formBlock', form: form.id }],
+        title: `Contact page ${stamp}`,
+      } as never,
+      overrideAccess: true,
+    })
+    const asPublic = { depth: 1, overrideAccess: false } as const
+    const read = [
+      await payload.findByID({ collection: 'forms', id: form.id, ...asPublic }),
+      ...(
+        (await payload.findByID({
+          collection: 'pages',
+          id: holder.id,
+          ...asPublic,
+        })) as unknown as { layout: { form: unknown }[] }
+      ).layout.map((block) => block.form),
+    ]
+    expect(read).toHaveLength(2)
+    for (const shown of read) {
+      expect(shown).toMatchObject({ id: form.id })
+      // Payload gives a list the reader may not see as empty, or leaves it out.
+      const { emails, routes } = shown as { emails?: unknown; routes?: unknown }
+      expect([routes ?? [], emails ?? []]).toEqual([[], []])
+      expect(JSON.stringify(shown)).not.toContain('@pravaha.org')
+    }
+    // Staff see both, so the test reads what the public is denied.
+    const staff = await payload.findByID({
+      collection: 'forms',
+      id: form.id,
+      overrideAccess: true,
+    })
+    expect(staff.routes).toHaveLength(2)
+    expect(staff.emails).toHaveLength(1)
   })
 })
 
@@ -213,6 +333,22 @@ describe('who sent a submission', () => {
     expect(
       (anonymous.submission as { updatedBy?: unknown }).updatedBy ?? null,
     ).toBeNull()
+  })
+
+  it('lets the page that draws a form read that it records no sender', async () => {
+    const unrecorded = await contactForm({
+      doNotRecordSender: true,
+      routes: [],
+    })
+    // As the page reads it: the public, with no account.
+    const drawn = (await payload.findByID({
+      collection: 'forms',
+      id: unrecorded.id,
+      overrideAccess: false,
+    })) as { doNotRecordSender?: boolean | null; keepFor?: unknown }
+    expect(drawn.doNotRecordSender).toBe(true)
+    // What staff alone decide stays theirs.
+    expect(drawn.keepFor).toBeUndefined()
   })
 })
 
@@ -366,6 +502,25 @@ describe('a submission sent over the web', () => {
         { field: 'message', value: 'x'.repeat(20_001) },
       ]),
     ).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('takes a select answer only as one of its options’ values, or empty', async () => {
+    const form = await contactForm()
+    const asking = (topic: string) => [
+      { field: 'name', value: 'A Visitor' },
+      { field: 'email', value: `visitor-${stamp}@pravaha.org` },
+      { field: 'topic', value: topic },
+    ]
+    await expect(post(form.id, asking('lottery'))).rejects.toMatchObject({
+      status: 400,
+    })
+    await expect(post(form.id, asking('Books'))).rejects.toMatchObject({
+      status: 400,
+    })
+    for (const topic of ['books', '']) {
+      const kept = await post(form.id, asking(topic))
+      expect(kept.submissionData.map(({ field }) => field)).toContain('topic')
+    }
   })
 
   it('holds the limit of submissions per form against a burst of parallel posts', async () => {

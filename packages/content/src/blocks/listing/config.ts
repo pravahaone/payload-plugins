@@ -206,7 +206,13 @@ export const listingBlock = (): Block => ({
         {
           name: 'limit',
           type: 'number',
-          admin: { step: 1, width: '33%' },
+          admin: {
+            // A selection shows every document chosen, as the editor chose.
+            condition: (_, siblingData) =>
+              siblingData?.populateBy !== 'selection',
+            step: 1,
+            width: '33%',
+          },
           defaultValue: 6,
           label: tr('content:listing.limit'),
           min: 1,

@@ -26,6 +26,7 @@ program posting to `/api/form-submissions` cannot skip it:
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | Answers (`submissionData`) that are not a list of `{ field, value }` | 400 |
 | An answer that is not one address, as Payload's email field checks it, where the field is an `email` field or a form's email is addressed with it (`{{name}}` in its to, cc, bcc, reply-to or from). The form's emails may be sent to it | 400 |
+| A select answer that is none of the select's option values. An empty answer to a select that is not required is taken | 400 |
 | A hidden field named `website`. A submission that fills it is refused                                                                                                                        | 400     |
 | A captcha for a visitor who is not signed in. The token comes in the `x-captcha-response` header, and `captcha.verify(token, 'form')` checks it. Without `captcha.verify`, there is no check | 403     |
 | At most 30 submissions to one form in ten minutes from one account, and 30 from all visitors who are not signed in together. On a form with `doNotRecordSender`, accounts count with the visitors                                                                                                                                            | 429     |
@@ -43,6 +44,10 @@ limit by a few.
 A submission from a signed-in person keeps Payload's `createdBy`, shown to
 staff as "Signed in as". Turn on a form's "Do not record who sent it"
 (`doNotRecordSender`) to keep its submissions unlinked from any account.
+Whoever can read the form can read this setting, so the page that draws the
+form can tell a signed-in person which of the two applies.
+Where a form asks no address and the submission keeps `createdBy`, a
+routed notice to staff replies to that account's address.
 
 ### Where it goes
 

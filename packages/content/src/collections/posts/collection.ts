@@ -17,9 +17,10 @@ import type {
   CollectionConfig,
   TextFieldSingleValidation,
 } from 'payload'
+import { slugify } from 'payload/shared'
 
 import { metaTab } from '@pravahaone/payload-fields/seo'
-import { revalidateAddressed } from '@pravahaone/shared/payload'
+import { isPublished, revalidateAddressed } from '@pravahaone/shared/payload'
 
 import {
   canFieldLevel,
@@ -72,11 +73,21 @@ const revalidatePost = revalidateAddressed<Post>({
 /**
  * Sets the stored path from the kind's segment and the slug at every save,
  * so a post is found by one indexed field, as a page is. Null where there
- * is no slug yet, since null never collides in the unique index.
+ * is no slug yet, since null never collides in the unique index. A post
+ * published in its first save is given its slug here, from its title, since
+ * the slug field makes one only after this hook.
  */
 const setKindPath =
   (kinds: readonly PostKind[]): CollectionBeforeChangeHook<Post> =>
-  ({ data }) => {
+  ({ data, operation }) => {
+    if (
+      operation === 'create' &&
+      isPublished(data._status) &&
+      !data.slug &&
+      typeof data.title === 'string'
+    ) {
+      data.slug = slugify(data.title)
+    }
     const slug = typeof data.slug === 'string' ? data.slug : ''
     const kind = findPostKind(kinds, data.kind) ?? kinds[0]!
     data.path = slug ? getPostStoredPath(kind, slug) : null

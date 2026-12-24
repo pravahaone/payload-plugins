@@ -36,6 +36,8 @@ A page cannot take a path another plugin serves, at any depth. The
 plugin's own paths are `CONTENT_PATHS`. Pass
 `findReservedPathOwner(config, path)` to name the plugin that owns any other
 path. A page or a redirect is then refused that path, with that name.
+An automatic rule the plugin left there, for a document that changed
+kind, can still be saved while its `from` stays the same.
 
 ### Moving and renaming
 
@@ -132,7 +134,9 @@ rule stands on is refused.
 `createMoveRedirectHooks` from the main entry gives any collection with a stored path
 the same hooks (`beforeChange`, `afterChange`, `beforeDelete` and
 `onMoved`). `createContentServer(…).Redirects` is the server component that
-applies the rules.
+applies the rules. It passes over a rule that leads back to the path asked
+for, with a query, a last slash or the site's own address, so such a rule
+never sends a visitor round.
 
 ## Preview drafts
 

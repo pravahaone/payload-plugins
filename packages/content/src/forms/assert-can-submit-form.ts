@@ -31,8 +31,16 @@ const LONGEST_ANSWER = 10_000
 type FormField = {
   blockType?: string
   name?: string
+  options?: { value?: null | string }[] | null
   required?: boolean | null
 }
+
+/** Returns whether a select's answer is empty or one of its options' values. */
+const isOffered = (field: FormField, value: unknown): boolean =>
+  field.blockType !== 'select' ||
+  value === '' ||
+  value == null ||
+  (field.options ?? []).some((option) => option.value === value)
 
 /** Returns an answer as text: a string as given, anything else as JSON. */
 const getAnswerText = (value: unknown): string =>
@@ -318,7 +326,10 @@ export const assertCanSubmitForm: CollectionBeforeValidateHook<
           addressed.has(answer.field)) &&
         !isOneAddress(req, answer.value),
     )
-    if (unfilled || tooLong || notAnAddress) {
+    const notOffered = answers.some(
+      (answer) => !isOffered(byName.get(answer.field)!, answer.value),
+    )
+    if (unfilled || tooLong || notAnAddress || notOffered) {
       throw createRefusalError(
         400,
         'content.form.refusals.notSent',
