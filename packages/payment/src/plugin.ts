@@ -2,6 +2,7 @@ import { definePlugin, type CollectionConfig } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import {
+  assertNoDeleteRefused,
   mergeTranslations,
   PLUGIN_ORDER,
   assertCollectionsPresent,
@@ -19,7 +20,7 @@ import { createIncomingPaymentsCollection } from './inbox/create-incoming-paymen
 import { createPayerPairingsCollection } from './inbox/create-payer-pairings-collection'
 import {
   deleteCustomerOfErased,
-  deleteCustomerWithMember,
+  deleteCustomersWithMembers,
   deletePayerRecordsWithMember,
   erasePayerRecords,
 } from './inbox/erase-with-member'
@@ -178,9 +179,10 @@ export const paymentPlugin = definePlugin<PaymentOptions>({
                 ...(collection.hooks?.beforeDelete ?? []),
                 deletePayerRecordsWithMember,
               ],
-              afterDelete: [
-                ...(collection.hooks?.afterDelete ?? []),
-                deleteCustomerWithMember,
+              afterOperation: [
+                ...(collection.hooks?.afterOperation ?? []),
+                assertNoDeleteRefused,
+                deleteCustomersWithMembers,
               ],
             },
             fields: [

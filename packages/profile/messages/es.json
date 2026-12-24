@@ -69,6 +69,7 @@
         "INVALID_TOKEN": "Este enlace no es válido. Solicita uno nuevo.",
         "INVALID_TWO_FACTOR_COOKIE": "Eso tardó demasiado. Inicia sesión de nuevo desde el principio.",
         "INVALID_USER": "Este enlace pertenece a una cuenta distinta de la que tiene la sesión iniciada. Cierra sesión y ábrelo de nuevo.",
+        "JOINING_UNFINISHED": "Por favor, termina tu registro primero.",
         "LINKED_ACCOUNT_ALREADY_EXISTS": "Esa cuenta ya está vinculada.",
         "MISSING_RESPONSE": "Completa la verificación de seguridad.",
         "OTP_EXPIRED": "Ese código ha caducado. Solicita uno nuevo.",
@@ -537,10 +538,13 @@
           "codeSent": "Enviar otro código",
           "code": "Código",
           "password": "Contraseña",
+          "appRemoved": "Se eliminó la aplicación de autenticación. Cuando inicies sesión con tu contraseña, seguirás necesitando tu llave de acceso.",
           "failed": "No se pudo desactivar la verificación en dos pasos. Inténtalo de nuevo.",
           "submit": "Desactivar"
         },
         "mandatory": "Este sitio mantiene la verificación en dos pasos activada en todas las cuentas, así que aquí no se puede desactivar.",
+        "addApp": "Añadir una aplicación de autenticación",
+        "passkeyKeepsOn": "La verificación en dos pasos está activada porque tienes una llave de acceso. Para desactivarla, elimina la llave de acceso y luego desactiva la verificación aquí.",
         "newApp": {
           "start": "Configurar la aplicación en un teléfono nuevo",
           "description": "Escribe un código de la aplicación que usas ahora. Después confirma tu contraseña y escanea el nuevo código QR con la aplicación de tu teléfono nuevo. La aplicación anterior deja de funcionar. Hasta que escribas el primer código de la aplicación nueva, tu código llega por correo electrónico.",
@@ -617,7 +621,7 @@
       "merged": "Gracias. Has confirmado la unión desde las dos cuentas, y ya se han unido en una. Por favor, inicia sesión con la dirección de correo de tu cuenta activa."
     },
     "revertEmail": {
-      "prompt": "¿Deshacer el cambio reciente de dirección de correo de esta cuenta? Tu dirección anterior volverá a ser la de inicio de sesión y todas las demás direcciones de la cuenta se quitarán. Podrás volver a añadir las tuyas después. Se cerrarán todas las sesiones y la contraseña dejará de funcionar hasta que crees una nueva. También se quitarán las llaves de acceso y los inicios de sesión vinculados añadidos desde el cambio, así como cualquier inicio de sesión vinculado que usara una dirección quitada. La autenticación de dos factores se desactivará; puedes volver a activarla después.",
+      "prompt": "¿Deshacer el cambio reciente de dirección de correo de esta cuenta? Tu dirección anterior volverá a ser la de inicio de sesión y todas las demás direcciones de la cuenta se quitarán. Podrás volver a añadir las tuyas después. Se cerrarán todas las sesiones y la contraseña dejará de funcionar hasta que crees una nueva. También se quitarán las llaves de acceso y los inicios de sesión vinculados añadidos desde el cambio, así como cualquier inicio de sesión vinculado que usara una dirección quitada. Tu aplicación de autenticación se quitará; podrás volver a añadirla después.",
       "action": "Sí, deshacer este cambio",
       "working": "Deshaciendo el cambio…",
       "invalid": "Ese enlace ya no es válido. Puede que ya se haya usado o que haya caducado.",
@@ -842,7 +846,8 @@
       "discard": "Inicia sesión de esa forma en su lugar.",
       "discardOther": "Inicia sesión en esa cuenta en su lugar.",
       "privateAddress": "Elegiste mantener privada tu dirección de correo al iniciar sesión con Apple, y eso funciona aquí.",
-      "privateAddressNote": "Te conocemos por esa dirección privada. Si inicias sesión en otro dispositivo con una dirección distinta, o con Google, no podemos saber que eres tú, y te trataríamos como a alguien nuevo. Iniciar sesión con Apple de nuevo siempre te trae de vuelta aquí."
+      "privateAddressNote": "Esta cuenta usa la dirección privada que Apple nos dio para ti. Si más adelante inicias sesión con otra dirección, o con Google, no tenemos forma de relacionarla con esta cuenta y empezarías una nueva. Si vuelves a iniciar sesión con Apple, siempre volverás a esta cuenta.",
+      "privateAddressOnly": "Esta cuenta usa la dirección privada que Apple nos dio para ti. Si más adelante inicias sesión con otra dirección, no tenemos forma de relacionarla con esta cuenta y empezarías una nueva. Si vuelves a iniciar sesión con Apple, siempre volverás a esta cuenta."
     },
     "whichAddress": {
       "intro": "Escribe una dirección de correo que quizá usaste aquí. Si tiene una cuenta, enviamos un mensaje a esa dirección para decírtelo. Esta página responde igual para cualquier dirección.",

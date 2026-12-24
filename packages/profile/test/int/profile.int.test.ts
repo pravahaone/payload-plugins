@@ -12,6 +12,7 @@ import {
 } from 'vitest'
 
 import {
+  APIError,
   createPayloadRequest,
   getPayload,
   initTransaction,
@@ -458,6 +459,55 @@ describe("Better Auth's rows of an account", () => {
     await payload.delete({ collection: 'users', id, overrideAccess: true })
 
     expect(await countRows(id)).toEqual(NONE)
+  })
+
+  it('stay, with the journal, when a later check refuses the delete', async () => {
+    const id = await createSignedInAccount('refused')
+    const other = await createSignedInAccount('among-refused')
+    const before = await countRows(id)
+    await payload.create({
+      collection: 'user-journal',
+      data: { detail: 'Kept.', event: 'sms-consent-ended', user: id } as never,
+      overrideAccess: true,
+    })
+    const countJournal = async () =>
+      (
+        await payload.count({
+          collection: 'user-journal',
+          overrideAccess: true,
+          where: { user: { equals: id } },
+        })
+      ).totalDocs
+
+    const entries = await countJournal()
+    const hooks = payload.collections.users.config.hooks
+      .beforeDelete as unknown[]
+    const refuse = (args: { id: number | string }) => {
+      if (args.id === id) throw new APIError('A stay is under way.', 409)
+    }
+    hooks.push(refuse)
+    try {
+      await expect(
+        payload.delete({ collection: 'users', id, overrideAccess: true }),
+      ).rejects.toThrow('A stay is under way.')
+      expect(await countJournal()).toBe(entries)
+      const bulk = await payload
+        .delete({
+          collection: 'users',
+          overrideAccess: true,
+          where: { id: { in: [id, other] } },
+        })
+        .catch((error: unknown) => error)
+      expect(await countJournal()).toBe(entries)
+      expect(await countRows(id)).toEqual(before)
+      expect(bulk).toMatchObject({
+        message: 'No account was deleted. A stay is under way.',
+        status: 409,
+      })
+      expect(await countRows(other)).toEqual(before)
+    } finally {
+      hooks.splice(hooks.indexOf(refuse), 1)
+    }
   })
 
   it('are deleted when the account is erased, which keeps its row', async () => {
@@ -2458,14 +2508,15 @@ describe("an account's avatar", () => {
     ).rejects.toThrow()
     for (const image of [
       'https://lh3.googleusercontent.com/a/photo=s96-c',
-      'data:image/png;base64,iVBORw0KGgo=',
+      'data:image/png;base64,iVBORw0KGgoAAAAN',
     ]) {
       expect((await set(image)).image).toBe(image)
     }
   })
 
   describe('through Better Auth, under the `avatars` options', () => {
-    const UPLOADED = 'data:image/webp;base64,UklGRg=='
+    // The head of a WebP file: `RIFF`, four bytes of length, `WEBP`.
+    const UPLOADED = 'data:image/webp;base64,UklGRiQAAABXRUJQ'
     const FROM_GOOGLE = 'https://lh3.googleusercontent.com/a/photo=s96-c'
     // The longest `image` the plugin stores, counted in characters.
     const LIMIT = 8192
@@ -2574,8 +2625,10 @@ describe("an account's avatar", () => {
         ).image ?? null
       const sized = (start: string, length: number) =>
         start + 'A'.repeat(length - start.length)
-      const atLimit = sized('data:image/webp;base64,', LIMIT)
-      const over = sized('data:image/webp;base64,', LIMIT + 1)
+      // A picture's text comes in fours, so no picture is exactly at the
+      // limit: the longest that fits is one character short of it.
+      const atLimit = sized(UPLOADED, LIMIT - 1)
+      const over = sized(UPLOADED, LIMIT + 3)
       sources.upload = true
       sources.social = true
 
@@ -2587,10 +2640,14 @@ describe("an account's avatar", () => {
       await updateUser({ image: atLimit })
       expect(await getStored()).toBe(atLimit)
 
-      // An address is held to the same length, and to Google's own host.
+      // An address is held to the same length, to the character, and to
+      // Google's own host.
       await expect(
         updateUser({ image: sized(`${FROM_GOOGLE}-`, LIMIT + 1) }),
       ).rejects.toMatchObject({ body: { code: 'FAILED_TO_UPDATE_USER' } })
+      await updateUser({ image: sized(`${FROM_GOOGLE}-`, LIMIT) })
+      expect(await getStored()).toBe(sized(`${FROM_GOOGLE}-`, LIMIT))
+      await updateUser({ image: atLimit })
       await expect(
         updateUser({ image: 'https://tracker.example/pixel.gif' }),
       ).rejects.toThrow('The following field is invalid: Image')
@@ -2598,7 +2655,7 @@ describe("an account's avatar", () => {
 
       // A longer picture stored before the limit stays: the account still
       // saves its name, sends the same picture back, and removes it.
-      const held = sized('data:image/webp;base64,', LIMIT + 2)
+      const held = sized(UPLOADED, LIMIT + 7)
       await payload.db.updateOne({
         collection: 'users',
         data: { image: held },
@@ -2634,6 +2691,65 @@ describe("an account's avatar", () => {
         where: { email: { equals: email } },
       })
       expect(made.totalDocs).toBe(0)
+    })
+
+    it('takes an uploaded picture only when its first bytes are those of the type it names', async () => {
+      const { auth, headers, id } = await signIn()
+      const updateUser = (body: Record<string, unknown>) =>
+        auth.api.updateUser({ body: body as never, headers })
+      const getStored = async () =>
+        (
+          (await payload.findByID({
+            collection: 'users',
+            depth: 0,
+            id,
+            overrideAccess: true,
+          })) as unknown as { image?: null | string }
+        ).image ?? null
+      const encode = (bytes: number[]) => Buffer.from(bytes).toString('base64')
+      const png = encode([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13,
+      ])
+      const jpeg = encode([
+        0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1,
+      ])
+      const webp = encode([
+        0x52, 0x49, 0x46, 0x46, 36, 0, 0, 0, 0x57, 0x45, 0x42, 0x50,
+      ])
+      const text = Buffer.from('<script>alert(1)</script>').toString('base64')
+      sources.upload = true
+
+      for (const image of [
+        `data:image/png;base64,${text}`,
+        `data:image/png;base64,${jpeg}`,
+        `data:image/webp;base64,${png}`,
+        `data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}`,
+        `data:image/gif;base64,${Buffer.from('GIF89a').toString('base64')}`,
+      ]) {
+        await expect(updateUser({ image }), image).rejects.toThrow(
+          'The following field is invalid: Image',
+        )
+        expect(await getStored()).toBeNull()
+      }
+      for (const image of [
+        `data:image/png;base64,${png}`,
+        `data:image/jpeg;base64,${jpeg}`,
+        `data:image/webp;base64,${webp}`,
+      ]) {
+        await updateUser({ image })
+        expect(await getStored()).toBe(image)
+      }
+
+      // One stored before the bytes were checked stays: the account still
+      // saves its name and sends the same picture back.
+      const held = `data:image/png;base64,${text}`
+      await payload.db.updateOne({
+        collection: 'users',
+        data: { image: held },
+        id,
+      } as never)
+      await updateUser({ image: held, name: 'Pat Example' })
+      expect(await getStored()).toBe(held)
     })
 
     it('names in the session only a picture whose source the site turned on', async () => {

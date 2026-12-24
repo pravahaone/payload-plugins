@@ -868,16 +868,49 @@ describe('a member whose delete a later check refuses', () => {
     const kept = await memberWithCustomer('refused-bulk')
     const del = await withStripeStub(() =>
       withLaterHook('beforeDelete', refuseDelete, async () => {
-        const { errors } = await payload.delete({
-          collection: 'users',
-          overrideAccess: true,
-          where: { id: { equals: kept.id } },
-        })
-        expect(errors).toHaveLength(1)
+        await expect(
+          payload.delete({
+            collection: 'users',
+            overrideAccess: true,
+            where: { id: { equals: kept.id } },
+          }),
+        ).rejects.toThrow('Cancel the recurring donation first.')
       }),
     )
     expect(del).not.toHaveBeenCalled()
     expect((await getLeft(kept)).customer).toBe('cus_refused-bulk')
+  })
+
+  it('keeps the customers of the accounts it is deleted among, which go together once none is refused', async () => {
+    const kept = await memberWithCustomer('refused-among')
+    const other = await memberWithCustomer('deleted-among')
+    const deleteBoth = () =>
+      payload.delete({
+        collection: 'users',
+        overrideAccess: true,
+        where: { id: { in: [kept.id, other.id] } },
+      })
+    const refuseKept = ({ id }: { id: string }) => {
+      if (id === kept.id) refuseDelete()
+    }
+    const refused = await withStripeStub(() =>
+      withLaterHook('beforeDelete', refuseKept, () =>
+        deleteBoth().catch(() => undefined),
+      ),
+    )
+    expect(refused).not.toHaveBeenCalled()
+    expect(await getLeft(kept)).toEqual({
+      customer: 'cus_refused-among',
+      pairings: 1,
+    })
+    expect(await getLeft(other)).toEqual({
+      customer: 'cus_deleted-among',
+      pairings: 1,
+    })
+
+    const deleted = await withStripeStub(deleteBoth)
+    expect(deleted).toHaveBeenCalledTimes(2)
+    expect(await getLeft(other)).toEqual({ customer: undefined, pairings: 0 })
   })
 })
 

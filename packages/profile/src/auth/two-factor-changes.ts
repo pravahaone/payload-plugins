@@ -259,20 +259,18 @@ export const twoFactorChangesPlugin = (
           if (!done || !userId) return
 
           const payload = getPayload()
+          let kind: AuthEmailKind =
+            path === '/passkey/delete-passkey'
+              ? 'passkeyRemoved'
+              : 'backupCodesRenewed'
           if (path === '/two-factor/disable') {
             // Better Auth has turned the flag off; a passkey keeps it on.
             await syncSecondStepFlag(payload, userId)
             await forgetTrustedBrowsers(payload, userId)
+            const { passkey } = await getStrongSecondSteps(payload, userId)
+            kind = passkey ? 'authenticatorAppRemoved' : 'twoFactorOff'
           }
-          await sendAuthEmailToEveryAddress(
-            payload,
-            userId,
-            path === '/two-factor/disable'
-              ? 'twoFactorOff'
-              : path === '/passkey/delete-passkey'
-                ? 'passkeyRemoved'
-                : 'backupCodesRenewed',
-          )
+          await sendAuthEmailToEveryAddress(payload, userId, kind)
         }),
       },
     ],

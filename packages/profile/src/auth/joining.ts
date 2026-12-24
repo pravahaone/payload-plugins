@@ -21,7 +21,10 @@ import { TERMS_NOT_ACCEPTED_CODE } from './magic-link-guard'
 import { queueWelcomeMail, type JoinedWay } from './welcome-mail'
 
 /** The refusal an unfinished account meets on any other endpoint. */
-const JOINING_UNFINISHED_CODE = 'JOINING_UNFINISHED'
+const JOINING_UNFINISHED = {
+  code: 'JOINING_UNFINISHED',
+  message: 'Please finish joining first.',
+}
 
 /** The refusal a finished account meets on the two joining endpoints. */
 const JOINING_FINISHED_CODE = 'JOINING_FINISHED'
@@ -163,6 +166,7 @@ export const joiningPlugin = ({
   options,
 }: AuthDeps): BetterAuthPlugin => ({
   id: 'pravaha-joining',
+  $ERROR_CODES: { JOINING_UNFINISHED },
   endpoints: {
     discardJoining: createAuthEndpoint(
       '/join/discard',
@@ -337,10 +341,7 @@ export const joiningPlugin = ({
           if (!(session?.user as JoiningUser | undefined)?.joinUnfinished) {
             return
           }
-          throw new APIError('FORBIDDEN', {
-            code: JOINING_UNFINISHED_CODE,
-            message: JOINING_UNFINISHED_CODE,
-          })
+          throw new APIError('FORBIDDEN', JOINING_UNFINISHED)
         }),
       },
     ],

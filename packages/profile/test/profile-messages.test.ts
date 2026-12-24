@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { getProfileEmailMessages } from '../src/email/get-profile-email-messages'
 import { getProfileMessages, type ProfileMessages } from '../src/messages'
 
 const authUIOf = async (locale: string) =>
@@ -20,4 +21,31 @@ describe("the account screens' strings", () => {
         .title,
     )
   })
+})
+
+describe('the removal of an authenticator app', () => {
+  it.each([
+    [
+      'en',
+      'When you sign in with your password, you will still need your passkey.',
+    ],
+    [
+      'es',
+      'Cuando inicies sesión con tu contraseña, seguirás necesitando tu llave de acceso.',
+    ],
+  ])(
+    'is told in the same words on the page and by email, in %s',
+    async (locale, words) => {
+      const { profile } = (await getProfileMessages(locale)) as ProfileMessages
+      const { authenticatorAppRemoved } =
+        getProfileEmailMessages(locale).messages
+      expect(profile.security.twoFactor.turnOff).toHaveProperty(
+        'appRemoved',
+        expect.stringMatching(new RegExp(`\\. ${words}$`)),
+      )
+      expect(authenticatorAppRemoved.body[0]).toMatch(
+        new RegExp(`\\. ${words}$`),
+      )
+    },
+  )
 })

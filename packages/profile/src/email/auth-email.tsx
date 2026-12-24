@@ -22,6 +22,7 @@ export type AuthEmailKind = keyof ProfileEmailMessages['messages']
  * unless they act.
  */
 const NOT_IGNORABLE: readonly AuthEmailKind[] = [
+  'authenticatorAppRemoved',
   'backupCodesRenewed',
   'erasureWarning',
   'passkeyRemoved',

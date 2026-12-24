@@ -13,6 +13,7 @@ export {
   restrictAuthorshipToStaff,
   restrictPluginAuthorshipToStaff,
 } from './authorship'
+export { assertNoDeleteRefused } from './assert-no-delete-refused'
 export { throwOnBulkErrors } from './throw-on-bulk-errors'
 export {
   createLinkKey,

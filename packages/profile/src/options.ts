@@ -687,7 +687,7 @@ const requireJoinableSignIn = (
   }
   if (!ways.password && !ways.emailLink && !social.google && !social.apple) {
     throw new Error(
-      'signIn: nobody could join; turn on `signIn.password` or `signIn.emailLink`, or give `social.google`',
+      'signIn: nobody could join; turn on `signIn.password` or `signIn.emailLink`, or give `social.google` or `social.apple`',
     )
   }
   if (!ways.password && !ways.emailLink && !ways.emailCode) {

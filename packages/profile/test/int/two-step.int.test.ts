@@ -2066,6 +2066,9 @@ describe('an account whose second step is a passkey', () => {
       cookie,
     )
     expect(turnedOff.status).toBe(200)
+    expect(mailTo(email).at(-1)?.subject).toBe(
+      'The authenticator app was removed from your account',
+    )
     expect(await twoStepOn(id)).toBe(true)
     const pending = await call('/sign-in/email', { email, password: PASSWORD })
     expect(await pending.json()).toMatchObject({

@@ -1,6 +1,6 @@
 import type {
   CollectionAfterChangeHook,
-  CollectionAfterDeleteHook,
+  CollectionAfterOperationHook,
   CollectionBeforeChangeHook,
   CollectionBeforeDeleteHook,
   PayloadRequest,
@@ -155,8 +155,8 @@ export const deleteCustomerOfErased: CollectionAfterChangeHook<{
 /**
  * Deletes the pairings of the person's name with an account deleted
  * outright, as an erasure does, and notes its Stripe customer for
- * `deleteCustomerWithMember`. The customer id is read here with full
- * access, since the deleted document an `afterDelete` hook receives shows
+ * `deleteCustomersWithMembers`. The customer id is read here with full
+ * access, since the deleted document a hook after it receives shows
  * only what the caller may read.
  */
 export const deletePayerRecordsWithMember: CollectionBeforeDeleteHook = async ({
@@ -178,14 +178,20 @@ export const deletePayerRecordsWithMember: CollectionBeforeDeleteHook = async ({
 }
 
 /**
- * Deletes the customer Stripe keeps for the person after the account's
- * delete. A plugin listed later may refuse the delete in its own
- * `beforeDelete` (a running monthly donation, a stay under way); by now every
- * such check has passed.
+ * Deletes the customer Stripe keeps for each person once their accounts are
+ * deleted. A plugin listed later may refuse a delete in its own
+ * `beforeDelete` (a running monthly donation, a stay under way), and a delete
+ * of several accounts with one refused is rolled back
+ * (`assertNoDeleteRefused`, which runs first); by now every check has passed.
  */
-export const deleteCustomerWithMember: CollectionAfterDeleteHook<
-  Account
-> = async ({ collection, doc, id, req }) => {
-  await deleteNotedCustomer(req, collection.slug, id)
-  return doc
+export const deleteCustomersWithMembers: CollectionAfterOperationHook = async (
+  args,
+) => {
+  const { collection, operation, req, result } = args
+  if (operation !== 'delete' && operation !== 'deleteByID') return result
+  const deleted = (operation === 'delete' ? result.docs : [result]) as Account[]
+  for (const { id } of deleted) {
+    await deleteNotedCustomer(req, collection.slug, id)
+  }
+  return result
 }

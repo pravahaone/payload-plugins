@@ -421,6 +421,18 @@
       "button": "Reset password",
       "after": ["This message went to every verified address on the account."]
     },
+    "authenticatorAppRemoved": {
+      "subject": "The authenticator app was removed from your account",
+      "preview": "The authenticator app was removed from your account at {site}.",
+      "heading": "The authenticator app was removed",
+      "body": [
+        "The authenticator app was removed from your account at {site}. When you sign in with your password, you will still need your passkey.",
+        "If you did this, nothing more is needed.",
+        "If you did not, reset your password now, then check the sign-in methods on the Security tab of your account:"
+      ],
+      "button": "Reset password",
+      "after": ["This message went to every verified address on the account."]
+    },
     "passkeyRemoved": {
       "subject": "A passkey was removed from your account",
       "preview": "A passkey was removed from your account at {site}.",

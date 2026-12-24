@@ -43,6 +43,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     emailOnePrimary: 'Solo una dirección de correo puede ser la principal.',
     emailIsPrimaryDescription:
       'Refleja el correo de inicio de sesión de este perfil. Exactamente una fila es verdadera.',
+    emailIsPrivateRelay: 'Privada con Apple',
     emailLinkedAccountIdDescription:
       'La fila `account` de Better Auth (su propio id, no el accountId del proveedor) que verificó por última vez esta dirección: qué correo pertenece a qué cuenta conectada cuando varias comparten un proveedor. Se borra junto con `provider` al desconectar.',
     emailProviderApple: 'Apple',
@@ -189,6 +190,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     twoFactorOtpChannelSms: 'Mensaje de texto (SMS) al teléfono principal',
     'users.deviceTimezoneDescription':
       'La zona horaria que su dispositivo indicó por última vez, que usan los correos mientras la suya no esté definida (detección automática). La escribe el sitio, no se edita a mano.',
+    'users.joinUnfinished': 'Registro sin terminar',
     'users.preferences': 'Preferencias',
     'users.publicIdDescription':
       'Referencia externa derivada por el sistema. No se garantiza que sea única. Nunca es editable.',

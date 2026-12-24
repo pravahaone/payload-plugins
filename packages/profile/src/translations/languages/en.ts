@@ -48,6 +48,7 @@ export const enTranslations = {
     emailOnePrimary: 'Only one email address can be primary.',
     emailIsPrimaryDescription:
       "Mirrors this profile's sign-in email. Exactly one row is true.",
+    emailIsPrivateRelay: 'Kept private with Apple',
     emailLinkedAccountIdDescription:
       "The Better Auth `account` row (its own id, not the provider's accountId) that last verified this address - which email belongs to which connected account when several share one provider. Cleared alongside `provider` on disconnect.",
     emailProviderApple: 'Apple',
@@ -190,6 +191,7 @@ export const enTranslations = {
     /** The fields the plugin adds to the users collection in every app. */
     'users.deviceTimezoneDescription':
       'The time zone their device last reported, which mails use while their own is unset (auto-detect). Written by the site, not by hand.',
+    'users.joinUnfinished': 'Joining not finished',
     'users.preferences': 'Preferences',
     'users.publicIdDescription':
       'System-derived external reference. Not guaranteed unique. Never editable.',

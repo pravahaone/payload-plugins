@@ -115,6 +115,7 @@ export const emailGroup: EmailGroupType = ({ overrides = {} } = {}) => {
         name: 'isPrivateRelay',
         type: 'checkbox',
         defaultValue: false,
+        label: tr('profile:emailIsPrivateRelay'),
         admin: { readOnly: true },
       },
       // The email-change revert, set on the outgoing primary row and

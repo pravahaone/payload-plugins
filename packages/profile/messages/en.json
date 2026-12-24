@@ -69,6 +69,7 @@
         "INVALID_TOKEN": "This link is not valid. Ask for a new one.",
         "INVALID_TWO_FACTOR_COOKIE": "That took too long. Sign in again from the start.",
         "INVALID_USER": "This link belongs to a different account from the one signed in. Sign out, then open it again.",
+        "JOINING_UNFINISHED": "Please finish joining first.",
         "LINKED_ACCOUNT_ALREADY_EXISTS": "That account is already connected.",
         "MISSING_RESPONSE": "Please complete the verification challenge.",
         "OTP_EXPIRED": "That code has expired. Ask for a new one.",
@@ -537,10 +538,13 @@
           "codeSent": "Send another code",
           "code": "Code",
           "password": "Password",
+          "appRemoved": "The authenticator app was removed. When you sign in with your password, you will still need your passkey.",
           "failed": "Two-step verification could not be turned off. Try again.",
           "submit": "Turn off"
         },
         "mandatory": "This site keeps two-step verification on for every account, so it cannot be turned off here.",
+        "addApp": "Add an authenticator app",
+        "passkeyKeepsOn": "Two-step verification is on because you have a passkey. To turn it off, remove the passkey, then turn it off here.",
         "newApp": {
           "start": "Set up the app on a new phone",
           "description": "Enter a code from the app you use now. Then confirm your password and scan the new QR code with the app on your new phone. The old app stops working. Until you enter the first code from the new app, your code comes by email.",
@@ -617,7 +621,7 @@
       "merged": "Thank you. You have confirmed the merge from both accounts, and they are now merged into one. Please sign in with the email address of your active account."
     },
     "revertEmail": {
-      "prompt": "Undo the recent email address change on this account? Your previous address will be the sign-in address again, and every other address on the account will be removed. You can add your own again afterward. Everyone will be signed out, and the password will stop working until you set a new one. Passkeys and connected sign-ins added since the change will be removed too, along with any connected sign-in that used a removed address. Two-factor authentication will be turned off; you can turn it on again afterward.",
+      "prompt": "Undo the recent email address change on this account? Your previous address will be the sign-in address again, and every other address on the account will be removed. You can add your own again afterward. Everyone will be signed out, and the password will stop working until you set a new one. Passkeys and connected sign-ins added since the change will be removed too, along with any connected sign-in that used a removed address. Your authenticator app will be removed; you can add it again afterward.",
       "action": "Yes, undo this change",
       "working": "Undoing the change…",
       "invalid": "That link is no longer valid. It may have already been used, or it may have expired.",
@@ -842,7 +846,8 @@
       "discard": "Sign in that way instead.",
       "discardOther": "Sign in to that account instead.",
       "privateAddress": "You chose to keep your email address private when you signed in with Apple, and that works here.",
-      "privateAddressNote": "We know you by that private address. If you sign in on another device with a different address, or with Google, we cannot tell that it is you, and we would treat you as someone new. Signing in with Apple again always brings you back here."
+      "privateAddressNote": "This account uses the private address Apple gave us for you. If you sign in later with a different address, or with Google, we have no way to match it to this account, and you would start a new one. Signing in with Apple again always brings you back to this account.",
+      "privateAddressOnly": "This account uses the private address Apple gave us for you. If you sign in later with a different address, we have no way to match it to this account, and you would start a new one. Signing in with Apple again always brings you back to this account."
     },
     "whichAddress": {
       "intro": "Enter an email address you may have used here. If it has an account, we send a message to that address saying so. This page answers the same way for every address.",

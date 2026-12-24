@@ -425,6 +425,20 @@
         "Este mensaje se envió a todas las direcciones verificadas de la cuenta."
       ]
     },
+    "authenticatorAppRemoved": {
+      "subject": "Se eliminó la aplicación de autenticación de tu cuenta",
+      "preview": "Se eliminó la aplicación de autenticación de tu cuenta en {site}.",
+      "heading": "Se eliminó la aplicación de autenticación",
+      "body": [
+        "Se eliminó la aplicación de autenticación de tu cuenta en {site}. Cuando inicies sesión con tu contraseña, seguirás necesitando tu llave de acceso.",
+        "Si lo hiciste tú, no tienes que hacer nada más.",
+        "Si no lo hiciste, restablece tu contraseña ahora y revisa los métodos de inicio de sesión en la pestaña Seguridad de tu cuenta:"
+      ],
+      "button": "Restablecer contraseña",
+      "after": [
+        "Este mensaje se envió a todas las direcciones verificadas de la cuenta."
+      ]
+    },
     "passkeyRemoved": {
       "subject": "Se eliminó una llave de acceso de tu cuenta",
       "preview": "Se eliminó una llave de acceso de tu cuenta en {site}.",

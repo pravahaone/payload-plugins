@@ -48,7 +48,7 @@ describe('the ways in a site turns on', () => {
 
   it('refuse a site nobody could join: no password, no emailed link, no Google and no Apple', () => {
     const words =
-      'signIn: nobody could join; turn on `signIn.password` or `signIn.emailLink`, or give `social.google`'
+      'signIn: nobody could join; turn on `signIn.password` or `signIn.emailLink`, or give `social.google` or `social.apple`'
     // A passkey alone: adding one needs an account first.
     expect(
       refusal({

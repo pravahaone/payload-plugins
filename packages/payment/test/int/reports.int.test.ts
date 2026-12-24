@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import {
+  APIError,
   commitTransaction,
   createPayloadRequest,
   getPayload,
@@ -511,6 +512,65 @@ describe('an account deleted for good', () => {
       where: { id: { equals: report.id } },
     })
     expect(left.totalDocs).toBe(0)
+  })
+})
+
+describe('an account whose delete is refused', () => {
+  it('keeps its payment reports, alone or among others', async () => {
+    const [kept, other] = (await Promise.all(
+      ['reports-refused', 'reports-beside-refused'].map((name) =>
+        payload.create({
+          collection: 'users',
+          data: {
+            email: `${name}@example.org`,
+            password: 'reports-password-1',
+          },
+          overrideAccess: true,
+        }),
+      ),
+    )) as unknown as [{ id: string }, { id: string }]
+    bills.set('b10', { member: String(kept.id), owing: 10000 })
+    const report = await zelle(kept.id, 'b10', 'CTIkept01')
+
+    // As a plugin listed later, or the sign-in adapter, refuses one of them.
+    const hooks = payload.collections.users.config.hooks
+      .beforeDelete as unknown[]
+    const refuse = ({ id }: { id: string }) => {
+      if (id !== kept.id) return
+      throw new APIError('Cancel the recurring donation first.', 409)
+    }
+    hooks.push(refuse)
+    try {
+      await expect(
+        payload.delete({
+          collection: 'users',
+          id: kept.id,
+          overrideAccess: true,
+        }),
+      ).rejects.toThrow('Cancel the recurring donation first.')
+      expect((await getReport(report.id)).id).toBe(report.id)
+
+      const bulk = await payload
+        .delete({
+          collection: 'users',
+          overrideAccess: true,
+          where: { id: { in: [other.id, kept.id] } },
+        })
+        .catch((error: unknown) => error)
+      expect((await getReport(report.id)).id).toBe(report.id)
+      expect(bulk).toMatchObject({
+        message: 'No account was deleted. Cancel the recurring donation first.',
+        status: 409,
+      })
+      const { totalDocs } = await payload.count({
+        collection: 'users',
+        overrideAccess: true,
+        where: { id: { in: [other.id, kept.id] } },
+      })
+      expect(totalDocs).toBe(2)
+    } finally {
+      hooks.splice(hooks.indexOf(refuse), 1)
+    }
   })
 })
 

@@ -18,6 +18,7 @@ const lastSaves = new Map<string, Promise<unknown>>()
  *
  * An account's saves go one after another. A save writes the whole account,
  * so of two that cross, the later write would take back the other's change.
+ * One not answered in 30 seconds throws, so that it does not hold the next.
  */
 export const saveAccount = (
   userId: number | string,
@@ -25,7 +26,9 @@ export const saveAccount = (
 ): Promise<Outcome<{ doc: User }>> => {
   const account = String(userId)
   const send = (): Promise<Outcome<{ doc: User }>> =>
-    postJson(`/users/${encodeURIComponent(account)}`, 'PATCH', changes)
+    postJson(`/users/${encodeURIComponent(account)}`, 'PATCH', changes, {
+      signal: AbortSignal.timeout(30_000),
+    })
   const save = (lastSaves.get(account) ?? Promise.resolve()).then(send, send)
   lastSaves.set(account, save)
   return save

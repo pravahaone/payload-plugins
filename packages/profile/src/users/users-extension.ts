@@ -11,12 +11,16 @@ import {
 } from 'payload/shared'
 
 import type { AddressComponent } from '@pravahaone/payload-fields/address'
+import { decodeDataURL } from '@pravahaone/payload-fields/data-url'
 import {
   genderField,
   type GenderOption,
 } from '@pravahaone/payload-fields/gender'
 import type { HonorificOption } from '@pravahaone/payload-fields/name'
-import { restrictAuthorshipToStaff } from '@pravahaone/shared/payload'
+import {
+  assertNoDeleteRefused,
+  restrictAuthorshipToStaff,
+} from '@pravahaone/shared/payload'
 
 import {
   canManageCredentialsField,
@@ -106,15 +110,19 @@ import { validateBirthdate } from './hooks/validate-birthdate'
 
 /**
  * Returns whether an avatar may be stored: Google's profile photo, which the
- * sign-in writes, or an image carried in the value itself. Any other URL would
- * have each reader's browser call a server of the member's choosing. Neither
- * may be longer than `MAX_AVATAR_LENGTH`, whichever route writes it: a sign-up
- * can carry a picture too. A longer one the account already holds stays, so
- * that the account's other fields can still be saved.
+ * sign-in writes, or an image carried in the value itself, whose bytes are
+ * of the type it names (`decodeDataURL`). Any other URL would have each
+ * reader's browser call a server of the member's choosing. Neither may be
+ * longer than `MAX_AVATAR_LENGTH`, whichever route writes it: a sign-up can
+ * carry a picture too. A longer one the account already holds stays, and so
+ * does an uploaded one whatever its bytes, so that the account's other fields
+ * can still be saved.
  */
 const isAvatarSource = (value: string, held?: null | string): boolean => {
   if (value.length > MAX_AVATAR_LENGTH && value !== held) return false
-  if (isUploadedAvatar(value)) return true
+  if (isUploadedAvatar(value)) {
+    return value === held || decodeDataURL(value) !== undefined
+  }
   try {
     const url = new URL(value)
     return (
@@ -366,6 +374,8 @@ export const usersExtension =
           assertNoUserDocuments,
           deleteUserRows,
         ],
+        // A refused account keeps its rows, deleted with others too.
+        afterOperation: [assertNoDeleteRefused],
         // Before Payload reads the account, so the save reads what a write
         // under way commits.
         beforeOperation: [lockOwnRow],
@@ -454,6 +464,7 @@ export const usersExtension =
         {
           name: 'joinUnfinished',
           type: 'checkbox',
+          label: tr('profile:users.joinUnfinished'),
           defaultValue: false,
           access: {
             create: () => false,

@@ -193,6 +193,13 @@ export const profilePlugin = definePlugin<ProfileOptions>({
       avatar:
         result.admin?.avatar ??
         (resolved.avatars.gravatar ? 'gravatar' : 'default'),
+      components: {
+        ...result.admin?.components,
+        providers: [
+          ...(result.admin?.components?.providers ?? []),
+          '@pravahaone/payload-profile/client#AdminUserSync',
+        ],
+      },
     }
     const { onInit } = result
     result.onInit = async (payload) => {
