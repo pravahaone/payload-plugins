@@ -209,6 +209,10 @@ Payload `4.0.0-beta.15`. The peer range is
   signs in through Better Auth.
 - The plugin makes nobody an administrator. Who can open the admin panel
   is still your `users` collection's `access.admin`.
+- Where your `users` collection sets no `access` for an operation, a
+  member reads and updates only their own account. `readUsers` reads
+  everyone's, `updateUsers` adds and updates them, and `eraseUsers`
+  deletes them.
 - Phone numbers are verified, never used to sign in. Without an SMS
   gateway, they cannot be verified.
 - Texts go only to the countries in `sms.countries`. A phone verification

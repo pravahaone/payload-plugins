@@ -18,7 +18,11 @@ import {
 import type { HonorificOption } from '@pravahaone/payload-fields/name'
 import { restrictAuthorshipToStaff } from '@pravahaone/shared/payload'
 
-import { canManageCredentialsField, canReadUsersField } from '../access'
+import {
+  canManageCredentialsField,
+  canReadUsersField,
+  defaultUsersAccess,
+} from '../access'
 import { queueRecordClaims } from '../account/claim-records'
 import { MAX_AVATAR_LENGTH } from '../auth/avatar-sources'
 import type { TermsVersionSource } from '../auth/build-terms-acceptance'
@@ -737,6 +741,18 @@ export const usersExtension =
       return restrictAuthorshipToStaff(
         {
           ...collection,
+          // An operation the app sets no rule for is not left to Payload's own.
+          access: {
+            ...collection.access,
+            create: collection.access?.create ?? defaultUsersAccess.create,
+            delete: collection.access?.delete ?? defaultUsersAccess.delete,
+            read: collection.access?.read ?? defaultUsersAccess.read,
+            readVersions:
+              collection.access?.readVersions ??
+              defaultUsersAccess.readVersions,
+            unlock: collection.access?.unlock ?? defaultUsersAccess.unlock,
+            update: collection.access?.update ?? defaultUsersAccess.update,
+          },
           // The app's auth settings stand; Better Auth's session signs in,
           // from the app's origins, ahead of any strategy the app adds, and
           // Payload's password sign-in is off, disabled or not: its columns

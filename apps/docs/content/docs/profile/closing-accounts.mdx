@@ -84,6 +84,13 @@ account only once it is erased; the delete is refused before. A merge
 deletes the account it folds in, and a delete with no user, such as a
 seed's, is not refused.
 
+**Keeping every account's row.** If your records must never lose an
+account's id, refuse deletes on your `users` collection: set its `delete`
+access rule to return `false`. Accounts can still be erased, which empties
+an account and keeps its row. Two things still remove a row: a merge
+deletes the account it folds in, and a sign-up that was never finished is
+cleaned up.
+
 ## Memorialize an account
 
 Memorializing marks the account of someone who has died. `memorializedAt`

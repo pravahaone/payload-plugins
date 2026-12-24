@@ -124,6 +124,10 @@ one: a display name, `publicId`, `preferredLocale`, `timezone` and
   birthdate, `gender`, `relationships`, the terms acceptance, the account's
   dates (`memorializedAt`, `deathDate`, `erasedAt`,
   `deletionRequestedAt`) and some hidden fields.
+- **Access.** A rule you set in the collection's `access` stays. Where you
+  set none, a member reads and updates only their own account.
+  `readUsers` reads everyone's, `updateUsers` adds and updates them, and
+  `eraseUsers` deletes them.
 - **Trash.** `trash` is set to `true`. Closing an account moves it to the
   trash.
 - **Hooks and endpoints.** The plugin's hooks run after yours. An account

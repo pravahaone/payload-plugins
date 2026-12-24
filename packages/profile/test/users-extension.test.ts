@@ -38,6 +38,25 @@ describe('usersExtension', () => {
     ])
   })
 
+  it('leaves no operation on accounts to Payload’s own rule', async () => {
+    const { access } = (await extend(true)).collections![0]!
+    const asks = async (
+      operation: 'readVersions' | 'unlock',
+      user: null | object,
+    ) =>
+      access?.[operation]?.({
+        req: { payload: { config: {} }, user },
+      } as never)
+    for (const operation of ['readVersions', 'unlock'] as const) {
+      expect(access?.[operation], operation).toBeTypeOf('function')
+      expect(await asks(operation, null), operation).toBe(false)
+      expect(
+        await asks(operation, { collection: 'users', id: 7 }),
+        operation,
+      ).toBe(false)
+    }
+  })
+
   it('takes an app’s `auth: true` as no settings of its own', async () => {
     const config = await extend(true)
     const auth = config.collections![0]!.auth as Exclude<

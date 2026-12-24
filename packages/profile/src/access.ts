@@ -7,6 +7,7 @@ import {
   type Permission,
   type ProfileAccess,
 } from './options'
+import { USERS_SLUG } from './users/base'
 
 /** One of the permissions an app gives for the plugin. */
 type PermissionName = keyof ProfileAccess
@@ -47,3 +48,26 @@ export const canManageCredentialsField = canFieldLevel('manageCredentials')
 
 /** Refuses everyone: closed to HTTP, so only the Local API performs it. */
 export const nobody: Access = () => false
+
+/** Returns a rule for a holder of `name`, and for others on their own account. */
+const ownAccountOr =
+  (name: PermissionName): Access =>
+  ({ req }) => {
+    if (hasAnyPermission(req, name)) return true
+    return req.user?.collection === USERS_SLUG
+      ? { id: { equals: req.user.id } }
+      : false
+  }
+
+/**
+ * The `users` collection's rule for each operation the app sets none for.
+ * Payload's own would let every signed-in user in.
+ */
+export const defaultUsersAccess = {
+  create: can('updateUsers'),
+  delete: can('eraseUsers'),
+  read: ownAccountOr('readUsers'),
+  readVersions: can('readUsers'),
+  unlock: can('manageCredentials'),
+  update: ownAccountOr('updateUsers'),
+}
