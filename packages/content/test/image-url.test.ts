@@ -32,4 +32,23 @@ describe('getImageURL', () => {
     expect(getImageURL(at(''), null)).toBeNull()
     expect(getImageURL(at('https://example.org'), 'an-id')).toBeNull()
   })
+
+  it('is null for an upload that is not a picture, and as before where its type is not read', () => {
+    const site = at('https://example.org')
+    expect(
+      getImageURL(site, {
+        mimeType: 'video/mp4',
+        url: '/api/media/file/clip.mp4',
+      } as never),
+    ).toBeNull()
+    expect(
+      getImageURL(site, {
+        mimeType: 'image/webp',
+        url: '/api/media/file/hero.webp',
+      } as never),
+    ).toBe('https://example.org/api/media/file/hero.webp')
+    expect(getImageURL(site, image)).toBe(
+      'https://example.org/api/media/file/hero.webp',
+    )
+  })
 })

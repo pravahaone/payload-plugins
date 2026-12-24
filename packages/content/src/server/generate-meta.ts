@@ -18,15 +18,21 @@ import { createSiteIdentityReaders } from './site-name'
 /**
  * Returns an uploaded media document's absolute URL, its `og` size first
  * where the app's media has one, for `og:image` and JSON-LD alike; null
- * without an upload. Where Payload holds no `serverURL`, as on a preview
- * that answers at two addresses, it is the upload's own URL, which the
- * page's metadata base resolves.
+ * without an upload. An upload whose `mimeType` says it is no image, such as
+ * a video, counts as none; one read without its `mimeType` is taken as an
+ * image. Where Payload holds no `serverURL`, as on a preview that answers at
+ * two addresses, it is the upload's own URL, which the page's metadata base
+ * resolves.
  */
 export const getImageURL = (
   payload: Payload,
   image?: Media | DefaultDocumentIDType | null,
 ) => {
   if (!image || typeof image !== 'object' || !('url' in image)) {
+    return null
+  }
+  const { mimeType } = image as { mimeType?: null | string }
+  if (mimeType && !mimeType.startsWith('image/')) {
     return null
   }
 

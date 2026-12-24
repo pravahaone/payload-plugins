@@ -31,7 +31,17 @@ const metaFields = ({
   }),
   MetaTitleField({ hasGenerateFn: true }),
   // Without `image` the column does not exist, so flipping it is a migration.
-  ...(image ? [MetaImageField({ relationTo: media })] : []),
+  // The upload collection may hold videos and files too, so the field offers
+  // images only, and Payload refuses another kind when the document is
+  // published.
+  ...(image
+    ? [
+        MetaImageField({
+          overrides: { filterOptions: { mimeType: { contains: 'image/' } } },
+          relationTo: media,
+        }),
+      ]
+    : []),
   MetaDescriptionField({}),
   // `hasGenerateFn` needs the plugin's `generateURL`, or the preview has no
   // URL.

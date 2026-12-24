@@ -290,7 +290,9 @@ fields of Payload's [SEO plugin](https://payloadcms.com/docs/plugins/seo)
 under `meta`, as a tab or a named group, where your collection wants them:
 the overview, title, image, description and preview. The image is an upload
 to `media` unless you pass another collection, and `image: false` leaves it
-out. The SEO plugin finds the fields and generates their values.
+out. The image field offers images only: Payload refuses to publish a
+document whose image is another kind of upload, such as a video. The SEO
+plugin finds the fields and generates their values.
 
 ## Encrypt a field
 
