@@ -11,16 +11,22 @@ vi.mock('@pravahaone/payload-payment/stripe', async (original) => ({
   getStripeClient: vi.fn(),
 }))
 
-const create = vi.fn(async (_: { customer: string; return_url: string }) => ({
-  url: 'https://billing.example/session',
-}))
+const create = vi.fn(
+  async (_: { customer: string; locale?: string; return_url: string }) => ({
+    url: 'https://billing.example/session',
+  }),
+)
 
 /** A member whose account has its own customer, asking over these plans. */
 const requestOver = (docs: Record<string, unknown>[], body: object = {}) =>
   ({
     data: { locale: 'en', ...body },
     payload: {
-      config: { custom: {}, serverURL: 'https://site.example' },
+      config: {
+        custom: {},
+        localization: { defaultLocale: 'en', localeCodes: ['en', 'es', 'bn'] },
+        serverURL: 'https://site.example',
+      },
       find: vi.fn(async () => ({ docs })),
       logger: { error: vi.fn() },
     },
@@ -45,8 +51,19 @@ describe('the billing portal', () => {
     })
     expect(create).toHaveBeenCalledWith({
       customer: 'cus_guest',
+      locale: 'en',
       return_url: 'https://site.example/en/account/donations',
     })
+  })
+
+  it("speaks the page's language, or the default one where Stripe lacks it", async () => {
+    const plan = { status: 'active', processorReference: 'sub_1' }
+    for (const locale of ['es', 'bn'])
+      await createPortalEndpoint.handler(requestOver([plan], { locale }))
+    expect(create.mock.calls.map(([params]) => params.locale)).toEqual([
+      'es',
+      'en',
+    ])
   })
 
   it('asks for the plan the page names, among the donor’s own', async () => {

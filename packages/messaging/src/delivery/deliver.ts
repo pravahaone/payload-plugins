@@ -180,7 +180,7 @@ export const sendEmailNow = async (
     to,
   }: OutboundEmail,
 ): Promise<void> => {
-  writeToMailSink(payload, { html, subject, text, to })
+  writeToMailSink(payload, { from, html, replyTo, subject, text, to })
 
   // A reserved address in a list is left out, as `screenEmail` does.
   const kept = normalizeRecipients(to).filter(
@@ -261,7 +261,9 @@ export const screenEmail = (
   const cc = kept(message.cc)
   const bcc = kept(message.bcc)
   writeToMailSink(payload, {
+    from: typeof message.from === 'string' ? message.from : undefined,
     html: typeof message.html === 'string' ? message.html : undefined,
+    replyTo: typeof message.replyTo === 'string' ? message.replyTo : undefined,
     subject: message.subject ?? '',
     text: typeof message.text === 'string' ? message.text : '',
     to: normalizeRecipients(message.to).map(getRecipientAddress).join(', '),
@@ -307,7 +309,7 @@ export const deliverBatch = async (
   payload: BasePayload,
   request: BatchRequest,
 ): Promise<BatchResult> => {
-  const { messages } = request
+  const { from, messages, replyTo } = request
   if (messages.length === 0) return { accepted: [] }
 
   const { bulk, sink } = getMessagingOptions(payload).mail
@@ -320,7 +322,9 @@ export const deliverBatch = async (
     }
   }
 
-  for (const message of messages) writeToMailSink(payload, message)
+  for (const message of messages) {
+    writeToMailSink(payload, { ...message, from, replyTo })
+  }
 
   const deliverable = messages.filter((message) => !isUndeliverable(message.to))
   const notSent = messages

@@ -117,11 +117,19 @@ class Images {
   }
 }
 
-const stripMissingImages = (body: string, present: Set<string>): string =>
-  body.replace(
-    /<figure><img src="([^"]+)"[^>]*\/><\/figure>/g,
-    (match, href: string) => (present.has(href) ? match : ''),
-  )
+/**
+ * Returns a chapter's body without the images that are not in the ePub. The
+ * caption of such an image is text of the entry, so it stays.
+ */
+export const stripMissingImages = (
+  body: string,
+  present: Set<string>,
+): string =>
+  body
+    .replace(/<img src="([^"]+)"[^>]*\/>/g, (match, href: string) =>
+      present.has(href) ? match : '',
+    )
+    .replaceAll('<figure></figure>', '')
 
 const buildChapters = (
   nodes: readonly EntryNode[],

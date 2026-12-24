@@ -815,6 +815,61 @@ describe('a stay settled outside the processor', () => {
     expect(after.payment).toMatchObject({ amountPaid: 6000, status: 'paid' })
     expect(after.payment?.entries).toHaveLength(1)
   })
+
+  it('is not marked as reminded while its hosted guest has a phone and no address', async () => {
+    const created = await payload.create({
+      collection: 'reservations',
+      data: stay({
+        customer: null,
+        endTime: new Date(Date.now() + 3524 * HOUR).toISOString(),
+        guest: { name: 'No Address', phone: '+13125550176' },
+        payment: {
+          amountAgreed: 6000,
+          currency: 'usd',
+          settlement: 'on-arrival',
+        },
+        startTime: new Date(Date.now() + 3500 * HOUR).toISOString(),
+        status: 'confirmed',
+      }) as never,
+      depth: 0,
+      overrideAccess: true,
+      user: coordinator as never,
+    })
+    expect(created.payment).toMatchObject({ status: 'due' })
+    const remind = () =>
+      remindPayment({
+        collection: 'reservations',
+        id: String(created.id),
+        links: {},
+        payload,
+      })
+    const stored = () =>
+      payload.findByID({
+        collection: 'reservations',
+        id: created.id,
+        depth: 0,
+        overrideAccess: true,
+      })
+    expect(await remind()).toBe('skipped')
+    expect((await stored()).payment?.reminderSentAt ?? null).toBeNull()
+
+    // Given an address later, it is reminded, once.
+    await payload.update({
+      collection: 'reservations',
+      id: created.id,
+      data: {
+        guest: {
+          email: `no-address-${stamp}@example.test`,
+          name: 'No Address',
+        },
+      } as never,
+      overrideAccess: true,
+      user: coordinator as never,
+    })
+    expect(await remind()).toBe('sent')
+    expect((await stored()).payment?.reminderSentAt).toBeTruthy()
+    expect(await remind()).toBe('skipped')
+  })
 })
 
 describe('a hosted guest', () => {

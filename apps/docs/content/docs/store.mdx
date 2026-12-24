@@ -441,7 +441,9 @@ The checkout runs on the ecommerce plugin's React client
 4. `POST /api/payments/stripe/initiate` prices the cart again and opens a
    [Stripe Checkout](https://docs.stripe.com/payments/checkout) session for
    the total, as a hold (`capture_method: 'manual'`). It answers `url`,
-   the page to send the customer to, and `sessionID`.
+   the page to send the customer to, and `sessionID`. Stripe's page is in
+   the language of `locale` where Stripe has it, else in your default
+   locale's.
 5. The customer enters their card on Stripe's page. Stripe returns them to
    the checkout with `session_id` in the query.
 6. `POST /api/payments/stripe/confirm-order` with that `sessionID` asks

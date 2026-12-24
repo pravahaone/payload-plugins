@@ -2,6 +2,7 @@ import type { Endpoint } from 'payload'
 
 import {
   getStripeClient,
+  getStripePortalLocale,
   sanitizeError,
 } from '@pravahaone/payload-payment/stripe'
 import {
@@ -79,6 +80,7 @@ export const createPortalEndpoint: Endpoint = {
       )
       const session = await stripe.billingPortal.sessions.create({
         customer: typeof customer === 'string' ? customer : customer.id,
+        locale: getStripePortalLocale(req.payload, locale),
         return_url: `${req.payload.config.serverURL}/${locale}${getDonationOptions(req.payload).accountPath}`,
       })
 

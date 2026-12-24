@@ -140,6 +140,24 @@ const isCode = (node: LexicalNode): boolean =>
   typeof node.format === 'number' &&
   (node.format & IS_CODE) !== 0
 
+/**
+ * Returns whether an editor marked a run of text with a language of its
+ * own: Payload's text state keeps it as `"$": { "lang": "<tag>" }`. Such a
+ * piece is already in the language it is meant to be read in, so its words
+ * are kept and never sent.
+ */
+const isMarkedWithLanguage = (node: LexicalNode): boolean => {
+  const state = node.$
+  return (
+    node.type === 'text' &&
+    typeof state === 'object' &&
+    state !== null &&
+    'lang' in state &&
+    typeof state.lang === 'string' &&
+    state.lang !== ''
+  )
+}
+
 const hasWords = (node: TextNode): boolean => node.text.trim().length > 0
 
 /** Returns a piece's own spaces before and after its words. */
@@ -161,34 +179,48 @@ const keepingEdges = async (
 /**
  * Translates a run of text nodes in place: whole where the markers come
  * back, piece by piece where they do not.
+ *
+ * A piece marked with a language keeps its words. It goes with the run as
+ * its marker and its own spaces, an empty place, so the sentence around it
+ * is translated whole. Words that come back in that place would be lost
+ * when the piece's own are kept, so such a translation is not used either.
  */
 async function translateRun(
   run: TextNode[],
   translate: Translate,
 ): Promise<void> {
   const pieces = run.filter(hasWords)
-  if (pieces.length === 0) return
+  const open = pieces.filter((node) => !isMarkedWithLanguage(node))
+  if (open.length === 0) return
   if (pieces.length === 1) {
-    pieces[0]!.text = await keepingEdges(pieces[0]!.text, translate)
+    open[0]!.text = await keepingEdges(open[0]!.text, translate)
     return
   }
   const joined = run
-    .map((node) =>
-      hasWords(node)
-        ? buildRunMarker(pieces.indexOf(node)) + node.text
-        : node.text,
-    )
+    .map((node) => {
+      if (!hasWords(node)) return node.text
+      const marker = buildRunMarker(pieces.indexOf(node))
+      if (!isMarkedWithLanguage(node)) return marker + node.text
+      const { lead, trail } = edges(node.text)
+      return marker + lead + trail
+    })
     .join('')
   const translated = splitRun(await translate(joined), pieces.length)
-  if (translated) {
-    pieces.forEach((node, index) => {
+  const whole =
+    translated &&
+    pieces.every(
+      (node, index) =>
+        !isMarkedWithLanguage(node) || translated[index]!.trim() === '',
+    )
+  if (whole) {
+    for (const node of open) {
       const { lead, trail } = edges(node.text)
-      node.text = lead + translated[index]!.trim() + trail
-    })
+      node.text = lead + translated[pieces.indexOf(node)]!.trim() + trail
+    }
     return
   }
   await Promise.all(
-    pieces.map(async (node) => {
+    open.map(async (node) => {
       node.text = await keepingEdges(node.text, translate)
     }),
   )
@@ -268,6 +300,8 @@ async function translateElement(
  * where a marker comes back lost or doubled, the pieces are translated one
  * by one. Each piece stays where it stands in the tree and keeps its own
  * leading and trailing spaces, which keep a bold word apart from the next.
+ * A piece an editor marked with a language is a piece of its run whose
+ * words stay as written.
  */
 export async function translateLexicalDoc(
   doc: unknown,

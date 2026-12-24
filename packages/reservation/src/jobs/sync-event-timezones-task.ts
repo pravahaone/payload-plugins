@@ -159,6 +159,7 @@ export const syncRegistrationSessions = async (
       })
     } catch (error) {
       if ((error as { status?: number }).status !== 409) throw error
+      if (moved.status === 'cancelled') continue
       await sendBedNeededNotice({
         eventTitle: event.title,
         guestName: await getStoredGuestName(req, moved),

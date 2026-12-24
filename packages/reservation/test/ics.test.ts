@@ -72,6 +72,53 @@ describe('buildIcsEvent', () => {
 })
 
 describe('buildIcsCalendar', () => {
+  it.each(['America/Chicago', 'UTC', 'Asia/Calcutta'])(
+    'holds the zone %s where it has no entry, since a calendar holds one part at least',
+    (timezone) => {
+      const ics = buildIcsCalendar({
+        entries: [],
+        name: 'Example Organization',
+        timezone,
+      } as never)
+      expect(ics.split('BEGIN:VTIMEZONE')).toHaveLength(2)
+      expect(ics).toContain(`\r\nTZID:${timezone}\r\n`)
+      expect(ics).toMatch(/BEGIN:(STANDARD|DAYLIGHT)\r\n/)
+      expect(ics).not.toContain('BEGIN:VEVENT')
+    },
+  )
+
+  it('names no zone of its own beside an entry', () => {
+    const entry = {
+      end: '2026-10-02T09:00:00.000Z',
+      start: '2026-10-01T15:30:00.000Z',
+      summary: 'A talk',
+      uid: 'talk@site',
+    }
+    const now = '2026-09-01T00:00:00.000Z'
+    expect(
+      buildIcsCalendar({
+        entries: [entry],
+        now,
+        timezone: 'America/Chicago',
+      } as never),
+    ).toBe(buildIcsCalendar({ entries: [entry], now }))
+  })
+
+  it('is the same file at every reading while its entries stay the same', () => {
+    const entries = [
+      {
+        end: '2026-10-01T17:00:00.000Z',
+        modified: '2026-09-01T00:00:00.000Z',
+        start: '2026-10-01T15:00:00.000Z',
+        summary: 'A talk',
+        uid: 'event-1-session-1@site',
+      },
+    ]
+    expect(buildIcsCalendar({ entries, now: '2026-09-23T00:00:00.000Z' })).toBe(
+      buildIcsCalendar({ entries, now: '2026-09-24T00:00:00.000Z' }),
+    )
+  })
+
   it('renders a named calendar of entries, a cancelled one said so, long lines folded', () => {
     const ics = buildIcsCalendar({
       entries: [
@@ -95,9 +142,17 @@ describe('buildIcsCalendar', () => {
       name: 'Example Organization: events',
       now: '2026-09-23T00:00:00.000Z',
     })
-    expect(ics).toContain('METHOD:PUBLISH')
+    // Without an organizer, a file may name no method (RFC 5546, 3.2.1).
+    expect(ics).not.toContain('METHOD')
     expect(ics).toContain('X-WR-CALNAME:Example Organization: events')
-    expect(ics).toContain('DTSTAMP:20260923T000000Z')
+    // How often a subscriber's calendar is asked to read it again.
+    expect(ics).toContain('REFRESH-INTERVAL;VALUE=DURATION:PT1H')
+    expect(ics).toContain('X-PUBLISHED-TTL:PT1H')
+    // Dated by its last change, and by the reading where that is not known.
+    expect(ics.match(/^DTSTAMP:.*$/gm)).toEqual([
+      'DTSTAMP:20260901T000000Z',
+      'DTSTAMP:20260923T000000Z',
+    ])
     expect(ics).toContain('LAST-MODIFIED:20260901T000000Z')
     expect(ics).toMatch(
       /^URL[^:\r\n]*:https:\/\/site\.example\/en\/events\/a-talk$/m,

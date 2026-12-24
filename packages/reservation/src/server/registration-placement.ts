@@ -182,6 +182,32 @@ export const selectSessions = (
   return selected
 }
 
+/**
+ * Refuses a guest a session that is over, other than one the registration
+ * already has (`held`). An event attended as a whole takes every session, so
+ * one that is over stops nobody.
+ */
+export const assertSessionsNotOver = (
+  event: Pick<Event, 'attendance'>,
+  selected: readonly EventSession[],
+  held: readonly string[] = [],
+): void => {
+  if (event.attendance === 'whole-event') return
+  const now = Date.now()
+  if (
+    selected.some(
+      (session) =>
+        Date.parse(session.endTime) <= now && !held.includes(session.id ?? ''),
+    )
+  ) {
+    throw createRefusalError(
+      400,
+      'reservation.refusals.sessionOver',
+      'That session is over. Choose another.',
+    )
+  }
+}
+
 /** Refuses a registration at a cancelled event. */
 export const assertEventNotCancelled = async (
   req: PayloadRequest,
@@ -341,6 +367,8 @@ export const requireRegistrationTerms = async ({
     throw new APIError('A registration needs a member or a named guest.', 400)
   }
   const selected = selectSessions(event, sessionIds)
+  // Staff may still register someone for one that is over.
+  if (!placedByStaff) assertSessionsNotOver(event, selected)
   const lodgingData = resolveLodging(
     event,
     selected,

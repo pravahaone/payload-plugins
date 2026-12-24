@@ -73,7 +73,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'events.pricingDescription':
       'Lo que cuesta una inscripción. Los importes son números enteros en la unidad más pequeña de la moneda: 2500 es 25.00. Por persona cuenta al solicitante y a su grupo.',
     'events.registrationOpenDescription':
-      'Si los miembros pueden inscribirse. Cerrado, la página sigue publicada y no se aceptan inscripciones nuevas; las existentes se mantienen.',
+      'Márquela para admitir inscripciones. Cuando no está marcada, la página sigue publicada y no se aceptan inscripciones nuevas; las existentes se mantienen.',
     'events.checkInStaffLabel': 'Personal de recepción',
     'events.checkInStaffDescription':
       'Quién registra la llegada de las personas a este evento, por nombre, entre quienes tienen el rol de recepción en su sede. Vacío: todos ellos. Los coordinadores de eventos de la sede y el personal que gestiona las reservas registran llegadas diga lo que diga esta lista.',
@@ -111,6 +111,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Dirección de contacto, tal como la dio el invitado. Se introduce aquí y no se consulta en ningún otro sitio.',
     'hostedGuest.bookedByDescription':
       'Se registra al hacer la reserva; nunca se edita.',
+    'hostedGuest.emailDescription':
+      'Sin dirección de correo electrónico, este huésped no recibe ningún correo: ni entrada, ni recordatorio, ni recordatorio de pago.',
     'hostedGuest.groupDescription':
       'Un invitado que aloja el personal, sin cuenta: indique este o el miembro, nunca ambos. El invitado recibe una confirmación con los detalles y un archivo de calendario, sin enlace; el personal gestiona cualquier cambio.',
     'hostedGuest.honorificDescription':

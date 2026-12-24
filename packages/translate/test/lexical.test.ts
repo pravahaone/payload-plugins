@@ -158,3 +158,191 @@ describe('rich text, translated a sentence at a time', () => {
     expect(texts(result)).toEqual(['RUN ', 'npm install', ' FIRST.'])
   })
 })
+
+/** A text node an editor marked as another language. */
+const marked = (value: string, lang = 'fr', format = 0) => ({
+  ...text(value, format),
+  $: { lang },
+})
+
+describe('a run of rich text marked with a language of its own', () => {
+  it('is left as it is, in a sentence sent whole with an empty place for it', async () => {
+    const asked: string[] = []
+    const translate = async (value: string) => {
+      asked.push(value)
+      return value.toUpperCase()
+    }
+    const source = paragraph(
+      text('She said '),
+      marked('bonjour'),
+      text(' to everyone.'),
+    )
+    const result = await translateLexicalDoc(source, {}, translate)
+
+    // The marked word's marker goes, its words do not.
+    expect(asked).toEqual(['⟦0⟧She said ⟦1⟧⟦2⟧ to everyone.'])
+    expect(texts(result)).toEqual(['SHE SAID ', 'bonjour', ' TO EVERYONE.'])
+    const kept = (result as ReturnType<typeof paragraph>).root.children[0]!
+      .children[1]
+    expect(kept).toMatchObject({ $: { lang: 'fr' } })
+  })
+
+  it('goes with its sentence where it is inside a link, bold, or beside a second marked word', async () => {
+    const asked: string[] = []
+    const translate = async (value: string) => {
+      asked.push(value)
+      return value.toUpperCase()
+    }
+    const result = await translateLexicalDoc(
+      paragraph(
+        text('Read '),
+        {
+          type: 'link',
+          children: [text('the '), marked('Petit Prince', 'fr', 1)],
+          fields: { url: '/b' },
+        },
+        text(' and say '),
+        marked('merci'),
+        text('.'),
+      ),
+      {},
+      translate,
+    )
+    expect(asked).toEqual(['⟦0⟧Read ⟦1⟧the ⟦2⟧⟦3⟧ and say ⟦4⟧⟦5⟧.'])
+    expect(texts(result)).toEqual([
+      'READ ',
+      'THE ',
+      'Petit Prince',
+      ' AND SAY ',
+      'merci',
+      '.',
+    ])
+  })
+
+  it('sends the one piece beside it with its marker too, so the piece is read as part of a sentence', async () => {
+    const asked: string[] = []
+    const translate = async (value: string) => {
+      asked.push(value)
+      return value.replace('is one word.', 'est un mot.')
+    }
+    const result = await translateLexicalDoc(
+      paragraph(marked('Bonjour'), text(' is one word.')),
+      {},
+      translate,
+    )
+    expect(asked).toEqual(['⟦0⟧⟦1⟧ is one word.'])
+    expect(texts(result)).toEqual(['Bonjour', ' est un mot.'])
+  })
+
+  it('sends nothing for a run of marked words and spaces alone', async () => {
+    const asked: string[] = []
+    const translate = async (value: string) => {
+      asked.push(value)
+      return value.toUpperCase()
+    }
+    const result = await translateLexicalDoc(
+      paragraph(text(' '), marked('bonne'), text(' '), marked('nuit')),
+      {},
+      translate,
+    )
+    expect(asked).toEqual([])
+    expect(texts(result)).toEqual([' ', 'bonne', ' ', 'nuit'])
+  })
+
+  it('keeps the spaces an editor marked with the word, and takes spaces in its place for none', async () => {
+    const translate = async (value: string) =>
+      // The provider puts a space of its own between the two markers.
+      value.replace('⟦1⟧ ⟦2⟧', '⟦1⟧  ⟦2⟧').replace('to all.', 'à tous.')
+    const result = await translateLexicalDoc(
+      paragraph(text('She said'), marked(' bonjour'), text(' to all.')),
+      {},
+      translate,
+    )
+    expect(texts(result)).toEqual(['She said', ' bonjour', ' à tous.'])
+  })
+
+  it('translates the other pieces one by one where the provider put words in its place, and loses none', async () => {
+    const asked: string[] = []
+    const translate = async (value: string) => {
+      asked.push(value)
+      // The words of the first piece come back in the marked word's place.
+      return value.includes('⟦') ? '⟦0⟧⟦1⟧Elle a dit ⟦2⟧ à tous.' : `[${value}]`
+    }
+    const result = await translateLexicalDoc(
+      paragraph(text('She said '), marked('bonjour'), text(' to everyone.')),
+      {},
+      translate,
+    )
+    expect(asked).toEqual([
+      '⟦0⟧She said ⟦1⟧⟦2⟧ to everyone.',
+      'She said',
+      'to everyone.',
+    ])
+    expect(texts(result)).toEqual(['[She said] ', 'bonjour', ' [to everyone.]'])
+  })
+
+  it('translates the other pieces one by one where its marker does not come back', async () => {
+    const asked: string[] = []
+    const translate = async (value: string) => {
+      asked.push(value)
+      return value.includes('⟦') ? '⟦0⟧Elle a dit ⟦2⟧ à tous.' : `[${value}]`
+    }
+    const result = await translateLexicalDoc(
+      paragraph(text('She said '), marked('bonjour'), text(' to everyone.')),
+      {},
+      translate,
+    )
+    expect(asked).toEqual([
+      '⟦0⟧She said ⟦1⟧⟦2⟧ to everyone.',
+      'She said',
+      'to everyone.',
+    ])
+    expect(texts(result)).toEqual(['[She said] ', 'bonjour', ' [to everyone.]'])
+  })
+
+  it('stays where it stands in the tree, wherever the translation moved its place', async () => {
+    const translate = async () => '⟦1⟧⟦0⟧Elle a dit ⟦2⟧ à tous.'
+    const result = await translateLexicalDoc(
+      paragraph(text('She said '), marked('bonjour'), text(' to everyone.')),
+      {},
+      translate,
+    )
+    expect(texts(result)).toEqual(['Elle a dit ', 'bonjour', ' à tous.'])
+  })
+
+  it('is kept whatever language its mark names, the one translated into among them', async () => {
+    const translate = async (value: string) => value.toUpperCase()
+    const result = await translateLexicalDoc(
+      paragraph(text('He said '), marked('buenos días', 'es'), text(' twice.')),
+      {},
+      translate,
+    )
+    expect(texts(result)).toEqual(['HE SAID ', 'buenos días', ' TWICE.'])
+  })
+
+  it('is translated like any text where the mark names no language, or is another text state', async () => {
+    const asked: string[] = []
+    const translate = async (value: string) => {
+      asked.push(value)
+      return value.toUpperCase()
+    }
+    const result = await translateLexicalDoc(
+      {
+        root: {
+          type: 'root',
+          children: [
+            { type: 'paragraph', children: [marked('unmarked', '')] },
+            {
+              type: 'paragraph',
+              children: [{ ...text('colored'), $: { color: 'red' } }],
+            },
+          ],
+        },
+      },
+      {},
+      translate,
+    )
+    expect(asked).toEqual(['unmarked', 'colored'])
+    expect(texts(result)).toEqual(['UNMARKED', 'COLORED'])
+  })
+})

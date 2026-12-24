@@ -9,6 +9,7 @@ import {
 import { getMinorUnits } from '@pravahaone/payload-payment/lib'
 import {
   ensureStripeCustomer,
+  getStripeCheckoutLocale,
   getStripeClient,
   getStripeSiteMark,
 } from '@pravahaone/payload-payment/stripe'
@@ -216,6 +217,7 @@ export const createCheckoutEndpoint: Endpoint = {
         cancel_url: `${donateUrl}?canceled=1`,
         ...signedIn,
         line_items: lineItems,
+        locale: getStripeCheckoutLocale(req.payload, locale),
         metadata: {
           // The language the donation's mail is in where no account says.
           locale,

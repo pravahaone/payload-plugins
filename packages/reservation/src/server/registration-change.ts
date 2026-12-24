@@ -42,6 +42,7 @@ import {
 } from './party'
 import { promoteWaitlistFor, PROMOTION_REASONS } from './promotion'
 import {
+  assertSessionsNotOver,
   canSeatPartyAtEvent,
   getHeldSeats,
   lockEvent,
@@ -179,6 +180,13 @@ export const changeRegistration = async ({
       )
       const nextParty = party ?? (registration.party ?? []).map(bareRow)
       const guestCount = nextParty.length + 1
+      if (!desk) {
+        assertSessionsNotOver(
+          event,
+          selected,
+          (registration.sessions ?? []).map((row) => row.session),
+        )
+      }
       if (party) await assertPartyNamed(req, event, party)
 
       // Nothing that has a check-in can be removed.

@@ -1,8 +1,4 @@
-import ical, {
-  ICalCalendarMethod,
-  ICalEventStatus,
-  type ICalTimezone,
-} from 'ical-generator'
+import ical, { ICalEventStatus, type ICalTimezone } from 'ical-generator'
 import { tzlib_get_ical_block } from 'timezones-ical-library'
 
 import { toZonedTime } from '@pravahaone/shared/zones'
@@ -10,16 +6,16 @@ import { toZonedTime } from '@pravahaone/shared/zones'
 /** One entry of a calendar: a session of an event. */
 export type CalendarEntry = {
   /**
-   * Written as `STATUS:CANCELLED`, so a subscribed calendar drops it rather
-   * than keeping it.
+   * Written as `STATUS:CANCELLED`. A calendar may strike the entry through,
+   * hide it or show no sign of it.
    */
   cancelled?: boolean
   description?: string
   end: string
   location?: string
   /**
-   * When the entry last changed, for `LAST-MODIFIED`; the calendar's own time
-   * where not given.
+   * When the entry last changed, for `LAST-MODIFIED` and `DTSTAMP`; `DTSTAMP`
+   * is `now` where not given.
    */
   modified?: string
   start: string
@@ -55,9 +51,11 @@ const at = (instant: string, timezone?: null | string): Date =>
   timezone ? toZonedTime(instant, timezone) : new Date(instant)
 
 /**
- * Builds an iCalendar file of entries, for a subscription or one event's "Add
- * to calendar"; `name` is what the subscriber's calendar shows. Built with
- * `ical-generator`, which folds lines and escapes text as RFC 5545 requires.
+ * Builds an iCalendar file of entries, for a subscription, one event's "Add
+ * to calendar" or a registration's email; `name` is what the subscriber's calendar shows, and one
+ * event's file has none. A named calendar asks to be read again every hour.
+ * Built with `ical-generator`, which folds lines and escapes text as RFC 5545
+ * requires.
  *
  * A time is written in its location's zone with `TZID`, so a calendar keeps a
  * session at 7 pm in Lisbon when the clocks change; with no zone, in UTC. Each
@@ -67,16 +65,19 @@ export const buildIcsCalendar = ({
   entries,
   name,
   now = new Date().toISOString(),
+  timezone,
 }: {
   entries: readonly CalendarEntry[]
-  name: string
+  name?: string
   now?: string
+  /** The zone a calendar without entries names, since it may not be empty. */
+  timezone?: string
 }): string => {
   const calendar = ical({
-    method: ICalCalendarMethod.PUBLISH,
-    name,
+    ...(name ? { name, ttl: 60 * 60 } : {}),
     scale: 'GREGORIAN',
-    timezone: ZONES,
+    timezone:
+      entries.length === 0 && timezone ? { ...ZONES, name: timezone } : ZONES,
   })
   for (const entry of entries) {
     calendar.createEvent({
@@ -85,7 +86,7 @@ export const buildIcsCalendar = ({
       id: entry.uid,
       lastModified: entry.modified ? new Date(entry.modified) : null,
       location: entry.location,
-      stamp: new Date(now),
+      stamp: new Date(entry.modified ?? now),
       start: at(entry.start, entry.timezone),
       status: entry.cancelled
         ? ICalEventStatus.CANCELLED
@@ -99,8 +100,8 @@ export const buildIcsCalendar = ({
 }
 
 /**
- * Builds one calendar event as an iCalendar file, for the confirmation a guest
- * receives. Times are written as in {@link buildIcsCalendar}.
+ * Builds one calendar event as an iCalendar file, for the confirmation of a
+ * stay. Times are written as in {@link buildIcsCalendar}.
  */
 export const buildIcsEvent = ({
   description,

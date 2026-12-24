@@ -20,6 +20,7 @@ import {
   linkStripeCustomer,
   ensureStripeCustomer,
   isStripeConfigured,
+  getStripeCheckoutLocale,
   getStripeClient,
   getStripePaidWith,
   getStripeSiteMark,
@@ -336,6 +337,7 @@ export const createBookingCheckout = async ({
             ]
           : []),
       ],
+      locale: getStripeCheckoutLocale(req.payload, locale),
       metadata: bookingMetadata,
       mode: 'payment',
       payment_intent_data: { metadata: bookingMetadata },

@@ -28,9 +28,10 @@ import {
 } from '@pravahaone/shared'
 
 import { getEventVenue } from '../lib/get-event-venue'
-import { buildIcsEvent } from '../lib/ics'
+import { buildIcsCalendar } from '../lib/ics'
 import {
   REGISTRATIONS_PATH,
+  buildEventPath,
   buildScanPath,
   buildTicketLinkPath,
   buildWalletBadgePath,
@@ -38,6 +39,7 @@ import {
 } from '../lib/routes'
 import { getCurrency, type RegistrationLinks } from '../options'
 import { getBooker, type Booker } from '../server/booker'
+import { buildSessionEntry } from '../server/events'
 import { getGuestLocale } from '../server/get-guest-locale'
 import {
   computeTicketCode,
@@ -291,6 +293,20 @@ const RegistrationEmail = ({
 }
 
 /**
+ * Returns the address a registration's emails go to: the member's, else the
+ * guest's; `null` where neither has one. Read at depth 1, so the member is
+ * there.
+ */
+export const getRegistrationRecipient = (
+  registration: Registration,
+): null | string =>
+  (typeof registration.customer === 'object' && registration.customer
+    ? registration.customer.email
+    : null) ??
+  registration.guest?.email ??
+  null
+
+/**
  * Sends one registration email to its guest: the member, or the hosted guest in
  * the language on the booking. It reads the event and the frozen waiver's title
  * in the guest's language and attaches a calendar file of the sessions
@@ -323,7 +339,7 @@ export const sendRegistrationEmail = async ({
       ? registration.customer
       : null
   const booker = getBooker(registration)
-  const to = member?.email ?? registration.guest?.email
+  const to = getRegistrationRecipient(registration)
   if (!to) return
   const locale = getGuestLocale(payload, registration)
   const context = await buildSiteEmailContext(payload, locale)
@@ -599,14 +615,27 @@ export const sendRegistrationEmail = async ({
     })
   }
   if (!CANCELLED.includes(kind) && sessions.length > 0) {
+    const page = {
+      locale,
+      url: `${payload.config.serverURL}${buildEventPath(locale, event.slug)}`,
+    }
     attachments.push({
-      content: buildIcsEvent({
-        end: sessions[sessions.length - 1]!.endTime,
-        location: locationName,
-        start: sessions[0]!.startTime,
-        summary: event.title,
-        timezone,
-        uid: `registration-${registration.id}@${context.site.name.replace(/\s+/g, '-').toLowerCase()}`,
+      content: buildIcsCalendar({
+        // The times are the registration's own, as in the email's text.
+        entries: sessions.map(({ endTime, label, session: id, startTime }) => ({
+          ...buildSessionEntry(
+            payload,
+            event,
+            {
+              label,
+              ...event.sessions?.find((each) => each.id === id),
+              endTime,
+              id,
+              startTime,
+            },
+            page,
+          ),
+        })),
       }),
       contentType: 'text/calendar',
       filename: 'event.ics',

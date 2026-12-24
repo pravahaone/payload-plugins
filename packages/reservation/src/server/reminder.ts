@@ -9,6 +9,7 @@ import { deliverQueuedMail } from '@pravahaone/payload-messaging/server'
 import { withTransaction } from '@pravahaone/shared/payload'
 
 import {
+  getRegistrationRecipient,
   sendRegistrationEmail,
   type RegistrationLinks,
 } from '../email/registration'
@@ -185,9 +186,9 @@ export const requeueReminders: CollectionAfterChangeHook<Event> = async ({
 
 /**
  * Emails a registration its reminder, unless it is no longer confirmed, has
- * already been reminded, or its event is over or cancelled. Sets
- * `reminderSentAt` with the email queued in the same transaction, then sends
- * it, so a job that runs twice sends once.
+ * already been reminded, has no address to write to, or its event is over or
+ * cancelled. Sets `reminderSentAt` with the email queued in the same
+ * transaction, then sends it, so a job that runs twice sends once.
  */
 export const remindRegistration = async ({
   id,
@@ -208,6 +209,7 @@ export const remindRegistration = async ({
     registration.status !== 'confirmed' ||
     (typeof registration.event === 'object' && registration.event?.cancelled) ||
     registration.reminderSentAt ||
+    !getRegistrationRecipient(registration) ||
     (registration.endTime &&
       new Date(registration.endTime).getTime() < Date.now())
   ) {

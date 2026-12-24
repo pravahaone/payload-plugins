@@ -188,10 +188,12 @@ ePub in every language. A key that names no kind stops the app at
 start-up.
 
 The job renders the published entries in tree order with Payload's
-`convertLexicalToHTML`, embeds the images, and stores the file with its
-publication's `access`. The book's contents list each chapter and, under
-it, the chapter's `h2` headings. One run per publication and language goes at a
-time, and a newer one replaces a pending one. The ePub embeds no fonts.
+`convertLexicalToHTML`, embeds the images with their captions, and stores
+the file with its publication's `access`. A caption is the rich-text
+`caption` of the image's document. The book's contents list each chapter
+and, under it, the chapter's `h2` headings. One run per publication and
+language goes at a time, and a newer one replaces a pending one. The ePub
+embeds no fonts.
 
 After an entry changes, a publication whose kind has an ePub keeps the
 time in `epubChangedAt`; a kind set to `false` is never marked, so its

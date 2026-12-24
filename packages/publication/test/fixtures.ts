@@ -1,6 +1,6 @@
 /** Lexical fixtures small enough to read: a body with headings, a list and a quote. */
 
-const text = (value: string, format = 0) => ({
+export const text = (value: string, format = 0) => ({
   format,
   text: value,
   type: 'text',

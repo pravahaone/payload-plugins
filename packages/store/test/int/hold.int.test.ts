@@ -639,6 +639,7 @@ describe('the capture', () => {
       (session.line_items as { price_data: { product_data: object } }[])[0]!
         .price_data.product_data,
     ).toEqual({ name: `Order ${formatOrderNumber(order.id)}` })
+    expect(session.locale).toBe('en')
     expect(session.success_url).toBe(
       `${payload.config.serverURL}/en/account/orders?pay-again=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
     )
@@ -1637,6 +1638,7 @@ describe("the checkout's payment", () => {
     expect(first.url).toBe(session.url)
     expect(session).toMatchObject({
       customer_email: buyer,
+      locale: 'es',
       mode: 'payment',
       payment_intent_data: { capture_method: 'manual' },
       success_url: `${payload.config.serverURL}/es/store/checkout?session_id={CHECKOUT_SESSION_ID}`,

@@ -39,6 +39,10 @@ named.
 An email that cannot be sent is logged, and the change it reports still
 stands.
 
+A booking with no email address, such as a hosted guest with only a name or
+a phone number, gets no email. Its reminder and its payment reminder are skipped, and
+`reminderSentAt` and `payment.reminderSentAt` stay empty.
+
 ## Add a ticket to a phone's wallet
 
 Pass `wallet.apple`, `wallet.google` or both to offer a ticket that holds a

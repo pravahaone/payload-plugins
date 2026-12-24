@@ -180,6 +180,7 @@ registration and register them there.
   `reason`.
 - A session or party row that has a check-in cannot be removed until the
   check-in is undone.
+- A member or visitor cannot choose a session that is over.
 
 The price follows the head count. The people and sessions already booked
 keep the amount agreed for them, even after the event's price changed. A
@@ -229,7 +230,7 @@ email, phone and address of these guests once their booking ended
 The plugin serves iCalendar files of published events:
 
 - `GET /api/events/calendar.ics?locale=<code>`, with `&location=<slug>` for
-  one location
+  one location, or a 404 where no active location has that slug
 - `GET /api/events/<slug>/calendar.ics?locale=<code>` for one event
 
 `buildCalendarPath` and `buildEventCalendarPath` from `/lib` build the paths. A

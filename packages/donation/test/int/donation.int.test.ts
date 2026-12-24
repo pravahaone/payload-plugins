@@ -2232,6 +2232,7 @@ describe('a donor may cover the processor’s fee', () => {
           unit_amount: number
         }
       }[]
+      locale?: string
       metadata: Record<string, string>
       submit_type?: string
       payment_intent_data?: { metadata: Record<string, string> }
@@ -2299,7 +2300,7 @@ describe('a donor may cover the processor’s fee', () => {
       // Stripe offers `donate` in payment mode only.
       expect(monthly.submit_type).toBeUndefined()
 
-      // In Spanish, the lines are the plugin's Spanish.
+      // In Spanish, the lines are the plugin's Spanish, and so is the page.
       await checkout({
         amount: 5000,
         coverFee: true,
@@ -2311,6 +2312,7 @@ describe('a donor may cover the processor’s fee', () => {
           .at(-1)!
           .line_items.map((item) => item.price_data.product_data.name),
       ).toEqual(['Donación', 'Para las comisiones de pago'])
+      expect(asked.at(-1)!.locale).toBe('es')
       await checkout({ amount: 5000, frequency: 'monthly', locale: 'es' })
       expect(asked.at(-1)!.line_items[0]!.price_data.product_data.name).toBe(
         'Donación mensual',

@@ -6,10 +6,11 @@ import { getId } from '@pravahaone/shared'
 import { withTransaction } from '@pravahaone/shared/payload'
 
 import {
+  getRegistrationRecipient,
   sendRegistrationEmail,
   type RegistrationLinks,
 } from '../email/registration'
-import { sendStayEmail } from '../email/stay'
+import { getStayRecipient, sendStayEmail } from '../email/stay'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG, STAY_TYPES_SLUG } from '../slugs'
 import type { Event, Reservation, Registration, StayType } from '../types'
 import type { BookingCollection } from './checkout'
@@ -138,11 +139,12 @@ export const queuePaymentReminder = async ({
 /**
  * Emails a booking what it owes and how to pay, unless it no longer holds or
  * awaits its place, owes nothing now (a payment in progress included), has been
- * reminded, or is over. A stay is reminded only once confirmed, since a
- * coordinator may still decline a pending one. A booking paid online is sent to
- * its account page (`paymentDueOnline`), one paid on arrival the organization's
- * instructions. Sets `payment.reminderSentAt` with the email queued in the same
- * transaction, then sends it, so a job that runs twice sends once.
+ * reminded, has no address to write to, or is over. A stay is reminded only
+ * once confirmed, since a coordinator may still decline a pending one. A
+ * booking paid online is sent to its account page (`paymentDueOnline`), one
+ * paid on arrival the organization's instructions. Sets
+ * `payment.reminderSentAt` with the email queued in the same transaction, then
+ * sends it, so a job that runs twice sends once.
  */
 export const remindPayment = async ({
   collection,
@@ -165,11 +167,16 @@ export const remindPayment = async ({
     collection === REGISTRATIONS_SLUG
       ? booking.status === 'confirmed' || booking.status === 'pending'
       : booking.status === 'confirmed'
+  const to =
+    collection === REGISTRATIONS_SLUG
+      ? getRegistrationRecipient(booking as Registration)
+      : getStayRecipient(booking as Reservation)
   if (
     !waiting ||
     booking.payment?.status !== 'due' ||
     !REMINDED.includes(booking.payment.settlement) ||
     booking.payment.reminderSentAt ||
+    !to ||
     (booking.endTime && new Date(booking.endTime).getTime() < Date.now())
   ) {
     return 'skipped'

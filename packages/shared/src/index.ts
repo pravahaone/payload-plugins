@@ -39,4 +39,5 @@ export {
 export { getFormattingLocale, getSiteCountry } from './get-formatting-locale'
 export { readStored, writeStored, type StorageKind } from './web-storage'
 export { getForLocale } from './get-for-locale'
+export { findSupportedLocale } from './find-supported-locale'
 export { getLocalizedLabel, type LocalizedLabel } from './get-localized-label'

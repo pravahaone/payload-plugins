@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createPayloadRequest, getPayload, type Payload } from 'payload'
 
 import config from '../../dev/payload.config'
+import { getCalendar } from '../../src/server/calendar'
 import { placeRegistration } from '../../src/server/registration-placement'
 import type { Event } from '../../src/types'
 
@@ -125,60 +126,129 @@ const register = async (user: User, event: Event, ids?: string[]) =>
   })
 
 /**
- * The calendar file in a registration mail runs from the earliest session
- * start to the latest session end, whatever order the registration's rows
- * are in. The builder is wrapped to see what the mail asks of it; the mail
- * sink keeps no attachment.
+ * The files a registration mail carries: the mail sink keeps no attachment,
+ * so the delivery is wrapped to see them.
  */
-
-const icsCalls = vi.hoisted(
-  () => [] as { end: string; start: string; uid: string }[],
-)
-vi.mock('../../src/lib/ics', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/lib/ics')>()
+type Mail = {
+  attachments?: { content: string; filename: string }[]
+  subject: string
+  to: string
+}
+const mails = vi.hoisted(() => [] as unknown[])
+vi.mock('@pravahaone/payload-messaging/server', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@pravahaone/payload-messaging/server')
+    >()
   return {
     ...actual,
-    buildIcsEvent: (args: Parameters<typeof actual.buildIcsEvent>[0]) => {
-      icsCalls.push({
-        end: new Date(args.end as never).toISOString(),
-        start: new Date(args.start as never).toISOString(),
-        uid: String(args.uid),
-      })
-      return actual.buildIcsEvent(args)
+    deliverEmail: (...args: Parameters<typeof actual.deliverEmail>) => {
+      mails.push(args[1])
+      return actual.deliverEmail(...args)
     },
   }
 })
+
+const getMails = (user: User) =>
+  (mails as Mail[]).filter(({ to }) => to === user.email)
+
+/** The calendar file of a mail, its folded lines made whole. */
+const getCalendarFile = (mail: Mail | undefined) =>
+  mail?.attachments
+    ?.find(({ filename }) => filename === 'event.ics')
+    ?.content.replace(/\r\n /g, '')
+
+/** The lines of one property over the entries of a file, in their order. */
+const getLines = (ics: string | undefined, property: string) =>
+  (ics ?? '')
+    .split('BEGIN:VEVENT')
+    .slice(1)
+    .map((entry) =>
+      entry.split('\r\n').find((line) => line.startsWith(property)),
+    )
 
 beforeAll(setUp)
 afterAll(async () => {
   await payload.db.destroy?.()
 })
 
-describe('the calendar file of a registration mail', () => {
-  it('spans the earliest start to the latest end', async () => {
-    const day1 = new Date('2027-06-01T10:00:00.000Z')
-    const day2 = new Date('2027-06-02T10:00:00.000Z')
-    const event = await createEvent([
-      { capacity: 5, end: new Date(day1.getTime() + 2 * HOUR), start: day1 },
-      { capacity: 5, end: new Date(day2.getTime() + 2 * HOUR), start: day2 },
-    ])
-    const [one, two] = (event.sessions ?? []).map((session) => session.id ?? '')
-    // Asked in the order Day 2, Day 1.
-    const registration = await register(await createUser(), event, [two!, one!])
-    const stored = (registration.sessions ?? []).map((row) => row.session)
-    // Precondition: the rows are kept in the order asked.
-    expect(stored).toEqual([two, one])
-    const { deliverQueuedMail } =
-      await import('@pravahaone/payload-messaging/server')
-    await deliverQueuedMail(payload)
+const at = (iso: string) => {
+  const start = new Date(iso)
+  return { capacity: 5, end: new Date(start.getTime() + 2 * HOUR), start }
+}
 
-    const mine = icsCalls.filter((call) =>
-      call.uid.startsWith(`registration-${registration.id}@`),
-    )
-    expect(mine.length, 'the mail carried a calendar file').toBeGreaterThan(0)
-    expect.soft(mine[0]?.start, 'calendar DTSTART').toBe(day1.toISOString())
-    expect
-      .soft(mine[0]?.end, 'calendar DTEND')
-      .toBe(new Date(day2.getTime() + 2 * HOUR).toISOString())
+describe('the calendar file of a registration mail', () => {
+  it('has an entry for each session registered for, as the calendar has it, in time order', async () => {
+    const event = await createEvent([
+      at('2027-06-01T10:00:00.000Z'),
+      at('2027-06-02T10:00:00.000Z'),
+      at('2027-06-03T10:00:00.000Z'),
+    ])
+    const [one, , three] = (event.sessions ?? []).map(({ id }) => id ?? '')
+    const member = await createUser()
+    // Asked in the order Day 3, Day 1.
+    const registration = await register(member, event, [three!, one!])
+    expect((registration.sessions ?? []).map((row) => row.session)).toEqual([
+      three,
+      one,
+    ])
+
+    const ics = getCalendarFile(getMails(member)[0])
+    const feed = (
+      await getCalendar(payload, { event: event.slug, locale: 'en' })
+    ).ics.replace(/\r\n /g, '')
+    expect(getLines(ics, 'UID')).toEqual([
+      `UID:event-${event.id}-${one}@pravaha`,
+      `UID:event-${event.id}-${three}@pravaha`,
+    ])
+    for (const property of [
+      'DTEND',
+      'DTSTART',
+      'LOCATION',
+      'DESCRIPTION',
+      'SUMMARY',
+      'UID',
+      'URL',
+    ]) {
+      const [first, , last] = getLines(feed, property)
+      expect(first, property).toBeDefined()
+      expect(getLines(ics, property), property).toEqual([first, last])
+    }
+    expect(ics).not.toContain('METHOD')
+    expect(ics).not.toContain('X-WR-CALNAME')
+  })
+
+  it('keeps the identity of a session that moves, and a canceled registration has no file', async () => {
+    const event = await createEvent([at('2027-08-01T10:00:00.000Z')])
+    const member = await createUser()
+    const registration = await register(member, event)
+    const before = getCalendarFile(getMails(member)[0])
+    const moved = at('2027-08-08T12:00:00.000Z')
+    await payload.update({
+      collection: 'events',
+      data: {
+        sessions: event.sessions!.map((session) => ({
+          ...session,
+          endTime: moved.end.toISOString(),
+          startTime: moved.start.toISOString(),
+        })),
+      } as never,
+      id: event.id,
+      overrideAccess: true,
+    })
+    const after = getCalendarFile(getMails(member).at(-1))
+    expect(getMails(member)).toHaveLength(2)
+    expect(getLines(after, 'UID')).toEqual(getLines(before, 'UID'))
+    expect(getLines(after, 'DTSTART')).not.toEqual(getLines(before, 'DTSTART'))
+    expect(getLines(after, 'DTSTART')[0]).toContain('20270808')
+
+    await payload.update({
+      collection: 'registrations',
+      data: { status: 'cancelled' } as never,
+      id: registration.id,
+      overrideAccess: true,
+    })
+    expect(getMails(member)).toHaveLength(3)
+    expect(getCalendarFile(getMails(member).at(-1))).toBeUndefined()
   })
 })

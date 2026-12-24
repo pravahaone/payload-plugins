@@ -482,7 +482,22 @@ const stays = (
                   ...field.admin,
                   description: tr('reservation:stays.guestDescription'),
                 },
-                fields: [...field.fields, ...hostedGuestRows(() => country)],
+                fields: [
+                  ...field.fields.map((guestField) =>
+                    fieldAffectsData(guestField) && guestField.name === 'email'
+                      ? ({
+                          ...guestField,
+                          admin: {
+                            ...guestField.admin,
+                            description: tr(
+                              'reservation:hostedGuest.emailDescription',
+                            ),
+                          },
+                        } as Field)
+                      : guestField,
+                  ),
+                  ...hostedGuestRows(() => country),
+                ],
               }
             }
             return field

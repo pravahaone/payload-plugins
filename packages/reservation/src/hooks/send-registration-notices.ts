@@ -93,7 +93,7 @@ const tellStaff = async (
  * the last at once), promoted from the waitlist, cancelled from a status that
  * held or awaited a place, or the event cancelled. A confirmed registration
  * has its reminder queued, and its payment reminder when it owes something
- * paid on arrival.
+ * paid on arrival; one given an address later has its reminder queued then.
  *
  * Runs on every path that changes the status (a request, a reopening, an
  * approval, a promotion, an expired checkout), since it reads the change, not
@@ -110,7 +110,18 @@ export const sendRegistrationNotices = (
     // visitor who booked themselves hears all a member does.
     const hosted = getBooker(doc) === 'hosted'
     const before = operation === 'create' ? null : (previousDoc?.status ?? null)
-    if (doc.status === before) return doc
+    if (doc.status === before) {
+      // Confirmed with no address, its reminder had nobody to write to.
+      if (
+        doc.status === 'confirmed' &&
+        !doc.reminderSentAt &&
+        doc.guest?.email &&
+        !previousDoc?.guest?.email
+      ) {
+        await queueReminder({ payload: req.payload, req, registration: doc })
+      }
+      return doc
+    }
     // A check-in undone at the desk: the guest is there and already confirmed.
     if (before === 'attended') return doc
 

@@ -167,7 +167,7 @@ the Stripe Checkout URL in the answer. `startDonationCheckout` from
 | `frequency` | `monthly` for a recurring donation. Anything else is one-time                                      |
 | `location`  | The slug of an active location. Unknown or missing: the main location                              |
 | `coverFee`  | `true` if the donor covers the processing fee                                                      |
-| `locale`    | The locale of the return pages and of a guest's emails. Unknown or missing: your default locale    |
+| `locale`    | The locale of Stripe's page, the return pages and a guest's emails. Unknown or missing: your default locale |
 | `timezone`  | The donor's IANA time zone. `startDonationCheckout` sends the browser's                                    |
 | `currency`  | Optional. Any value other than the plugin's `currency` is refused                                  |
 
@@ -208,7 +208,10 @@ A recurring donation is a Stripe subscription. Each paid invoice becomes
 one more document in `donations`. The subscription's status is kept on its
 `recurring-donations` document. `POST /api/recurring-donations/portal`
 opens the signed-in donor's Stripe billing portal, where they can change or
-cancel it.
+cancel it. It takes `locale` too.
+
+Stripe's pages are in the page's language where Stripe has it, else in your
+default locale's. Where Stripe has neither, they follow the browser.
 
 ## Let donors cover the processing fee
 

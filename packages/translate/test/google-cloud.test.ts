@@ -73,6 +73,21 @@ describe('the Cloud Translation adapter', () => {
     expect(out).toBe('⟦0⟧Fish & frites ⟦1⟧<b>')
   })
 
+  it('sends two markers with nothing between them, the place of a word kept as written, and gives both back', async () => {
+    // The service may put a space of its own between the two spans.
+    answer = (text) =>
+      text.replace('</span><span', '</span> <span').replace('to all', 'à tous')
+    const [out] = await provider.translate(
+      ['⟦0⟧She said ⟦1⟧⟦2⟧ to all'],
+      'en',
+      'fr',
+    )
+    expect(requests[0]!.contents).toEqual([
+      '<span translate="no">⟦0⟧</span>She said <span translate="no">⟦1⟧</span><span translate="no">⟦2⟧</span> to all',
+    ])
+    expect(out).toBe('⟦0⟧She said ⟦1⟧ ⟦2⟧ à tous')
+  })
+
   it('keeps a request under the API’s limits: 1024 texts and 30,000 code points', async () => {
     answer = (text) => text
     await provider.translate(

@@ -196,6 +196,12 @@ text once.
   held; the locale is then read again with the document's row locked and
   written, so a row or a translation saved in the meantime is kept.
 - Inline code in rich text is left as it is.
+- A piece of rich text marked with a language of its own keeps its
+  words: a text node whose state names a language, `"$": { "lang": "fr" }`,
+  as Payload's `TextStateFeature` stores it under a state named `lang`.
+  Its sentence is still sent whole, with the piece's marker and no words
+  in its place, such as `⟦0⟧She said ⟦1⟧⟦2⟧ to everyone.` Where words come
+  back in that place, the other pieces are asked for one by one.
 
 ## Re-translate on request
 

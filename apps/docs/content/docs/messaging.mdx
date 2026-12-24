@@ -301,7 +301,8 @@ takes:
 ## Test without sending
 
 `mail.sink` is a directory every outbound message is also written to, one
-JSON file each, so a test can read the link or code it carries.
+JSON file each, so a test can read the link or code it carries, its sender
+and its reply address.
 `sinkSmsAdapter(dir)` does the same for texts, as the SMS plugin's gateway
 (`.sms-sink` unless given).
 

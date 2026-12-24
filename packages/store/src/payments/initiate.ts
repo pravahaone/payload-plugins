@@ -4,6 +4,7 @@ import { email as checkEmail } from 'payload/shared'
 
 import {
   ensureStripeCustomer,
+  getStripeCheckoutLocale,
   getStripeSiteMark,
 } from '@pravahaone/payload-payment/stripe'
 import { isZoneName } from '@pravahaone/shared'
@@ -574,6 +575,7 @@ export const initiateStorePayment =
             quantity: 1,
           },
         ],
+        locale: getStripeCheckoutLocale(req.payload, locale),
         metadata,
         mode: 'payment',
         // A hold, not a charge: captured when the order ships or is

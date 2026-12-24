@@ -59,7 +59,11 @@ export const hostedGuestField = (defaultCountry: () => string): Field => ({
   },
   fields: [
     { name: 'name', type: 'text', maxLength: 200 },
-    { name: 'email', type: 'email' },
+    {
+      name: 'email',
+      type: 'email',
+      admin: { description: tr('reservation:hostedGuest.emailDescription') },
+    },
     phoneNumberField({ defaultCountry, name: 'phone' }),
     ...hostedGuestRows(defaultCountry),
   ],

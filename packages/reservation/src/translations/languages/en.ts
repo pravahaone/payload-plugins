@@ -83,7 +83,7 @@ export const enTranslations = {
     'events.pricingDescription':
       'What a registration costs. Amounts are whole numbers in the smallest unit of the currency: 2500 is 25.00. Per person counts the requester and the party.',
     'events.registrationOpenDescription':
-      'Whether members may register. Closed, the page stays up and no new registration is taken; existing ones stand.',
+      'Tick to take registrations. When it is not ticked, the page stays up and no new registration is taken; existing ones stand.',
     'events.checkInStaffLabel': 'Front desk staff',
     'events.checkInStaffDescription':
       'Who checks people in at this event, by name, among those who have the Front desk role at its location. Empty: all of them. The location’s event coordinators and staff who manage bookings check people in whatever this list says.',
@@ -120,6 +120,8 @@ export const enTranslations = {
       'Contact address, as the guest gave it. Entered here, looked up nowhere.',
     'hostedGuest.bookedByDescription':
       'Stamped when the booking is made; never edited.',
+    'hostedGuest.emailDescription':
+      'With no email address, this guest gets no email: no ticket, no reminder and no payment reminder.',
     'hostedGuest.groupDescription':
       'A guest staff host, with no account: set this or the member, never both. The guest gets one confirmation with the details and a calendar file, and no link; staff handle every change.',
     'hostedGuest.honorificDescription':

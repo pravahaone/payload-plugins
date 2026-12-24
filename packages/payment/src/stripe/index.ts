@@ -19,6 +19,7 @@ export {
 } from './client'
 export { linkStripeCustomer, ensureStripeCustomer } from './customer'
 export { getPaymentMethod } from './get-payment-method'
+export { getStripeCheckoutLocale, getStripePortalLocale } from './page-locale'
 export { getStripePaidWith, type StripePaidWith } from './paid-with'
 export { getStripeSiteMark } from './site-mark'
 export {

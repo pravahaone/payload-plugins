@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest'
 
 import { buildEpub, type EpubBook } from '../src/epub/build-epub'
 import { richTextToXhtml } from '../src/epub/rich-text-to-xhtml'
-import { body, heading, SAMPLE_BODY } from './fixtures'
+import { stripMissingImages } from '../src/jobs/generate-epub'
+import { body, heading, paragraph, SAMPLE_BODY, text } from './fixtures'
 
 const book = (): EpubBook => ({
   authors: ['A. Writer', 'B. Editor'],
@@ -87,6 +88,56 @@ describe('richTextToXhtml', () => {
     )
     expect(xhtml).not.toContain('Missing')
     expect(XMLValidator.validate(`<body>${xhtml}</body>`)).toBe(true)
+  })
+
+  it('writes a marked passage with its language', () => {
+    const xhtml = richTextToXhtml(
+      body(
+        paragraph(text('He says '), {
+          ...text('سلام & শান্তি', 1),
+          $: { lang: 'ar' },
+        }),
+      ),
+    )
+    expect(xhtml).toContain(
+      '<span lang="ar" xml:lang="ar" dir="auto"><strong>سلام &amp; শান্তি</strong></span>',
+    )
+    expect(xhtml).toContain('<p>He says <span')
+    expect(XMLValidator.validate(`<body>${xhtml}</body>`)).toBe(true)
+  })
+
+  it('puts the caption of an image under it', () => {
+    const image = (caption: unknown) =>
+      richTextToXhtml(
+        body({
+          fields: null,
+          format: '',
+          relationTo: 'media',
+          type: 'upload',
+          value: { id: 'm1', alt: 'A figure', caption, filename: 'f.png' },
+          version: 3,
+        }),
+        { image: () => ({ alt: 'A figure', href: 'images/1.png' }) },
+      )
+    const img = '<img src="images/1.png" alt="A figure"/>'
+
+    const xhtml = image(body(paragraph(text('Salt & light, 1912'))))
+    expect(xhtml).toBe(
+      `<figure>${img}<figcaption><p>Salt &amp; light, 1912</p></figcaption></figure>`,
+    )
+    expect(XMLValidator.validate(`<body>${xhtml}</body>`)).toBe(true)
+
+    // A picture that could not be fetched leaves its caption's words.
+    expect(stripMissingImages(xhtml, new Set(['images/1.png']))).toBe(xhtml)
+    expect(stripMissingImages(xhtml, new Set())).toBe(
+      '<figure><figcaption><p>Salt &amp; light, 1912</p></figcaption></figure>',
+    )
+    expect(stripMissingImages(`<figure>${img}</figure>`, new Set())).toBe('')
+
+    // No caption, or one an editor left empty, draws none.
+    for (const none of [undefined, null, body(), body(paragraph())]) {
+      expect(image(none)).toBe(`<figure>${img}</figure>`)
+    }
   })
 })
 

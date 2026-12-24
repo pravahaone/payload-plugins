@@ -56,7 +56,9 @@ When a registration paid `now` is confirmed, its answer carries
 `checkoutUrl`, a Stripe Checkout page that expires after 30 minutes. A stay
 paid `now` is paid once a coordinator has confirmed it, and so is a
 registration that moves off the waitlist. `POST /api/registrations/:id/checkout` and
-`POST /api/reservations/:id/checkout` open the page for what is due.
+`POST /api/reservations/:id/checkout` open the page for what is due. The
+page is in the language of the `locale` they take where Stripe has it, else
+in your default locale's.
 
 Subscribe the webhook endpoint described in
 [Connect Stripe](/docs/payment#connect-stripe) to these events:

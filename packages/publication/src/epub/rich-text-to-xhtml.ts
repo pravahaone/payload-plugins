@@ -2,6 +2,7 @@ import type { DefaultNodeTypes } from '@payloadcms/richtext-lexical'
 import {
   convertLexicalToHTML,
   LinkHTMLConverter,
+  TextHTMLConverter,
   type HTMLConvertersFunction,
 } from '@payloadcms/richtext-lexical/html'
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
@@ -44,11 +45,12 @@ const drawLink =
 
 /**
  * Returns Payload's own HTML converters, which write well-formed, escaped
- * markup with void elements closed, with three replaced: a heading carries
+ * markup with void elements closed, with four replaced: a heading carries
  * the anchor the app's pages derive from its text (`createHeadingAnchors`,
- * one per body), an upload becomes an image inside the ePub, and a link to
- * a document goes to its chapter, or is rendered as its text where the ePub
- * has no such chapter.
+ * one per body), an upload becomes an image inside the ePub with its rich-text
+ * `caption` under it, a link to a document goes to its chapter, or is rendered
+ * as its text where the ePub has no such chapter, and a passage marked with its
+ * language carries it.
  */
 const converters =
   (options: XhtmlOptions): HTMLConvertersFunction<DefaultNodeTypes> =>
@@ -73,7 +75,17 @@ const converters =
         if (!href) return nodesToHTML({ nodes: node.children }).join('')
         return drawLink({ internalDocToHref: () => href })(args)
       },
-      upload: ({ node }) => {
+      text: (args) => {
+        const text = (TextHTMLConverter.text as (args: never) => string)(
+          args as never,
+        )
+        // Payload's text state keeps the mark; `dir` as the app's pages set it.
+        const lang = (args.node as { $?: { lang?: unknown } }).$?.lang
+        if (typeof lang !== 'string' || !lang) return text
+        const code = escapeXml(lang)
+        return `<span lang="${code}" xml:lang="${code}" dir="auto">${text}</span>`
+      },
+      upload: ({ node, nodesToHTML }) => {
         const { value } = node
         const upload =
           value && typeof value === 'object'
@@ -82,7 +94,12 @@ const converters =
         const image =
           upload && options.image ? options.image(upload) : undefined
         if (!image) return ''
-        return `<figure><img src="${escapeXml(image.href)}" alt="${escapeXml(image.alt)}"/></figure>`
+        const caption = (upload?.caption as null | SerializedEditorState)?.root
+        const figcaption =
+          caption && getHeadingText(caption)
+            ? `<figcaption>${nodesToHTML({ nodes: caption.children }).join('')}</figcaption>`
+            : ''
+        return `<figure><img src="${escapeXml(image.href)}" alt="${escapeXml(image.alt)}"/>${figcaption}</figure>`
       },
     }
   }

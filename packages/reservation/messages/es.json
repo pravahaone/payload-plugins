@@ -527,8 +527,8 @@
       "bookingNotFound": "No se pudo encontrar esa reserva.",
       "cancelOnlyHere": "Aquí solo se puede cancelar. Cambia tus acompañantes o tus sesiones desde tu página de inscripciones.",
       "checkInAfterFirstSession": "Llega a más tardar el día de la primera sesión a la que asistas.",
-      "checkInPast": "La fecha de llegada no puede ser en el pasado.",
-      "checkOutBeforeCheckIn": "La fecha de salida debe ser posterior a la de llegada.",
+      "checkInPast": "La entrada no puede ser en el pasado.",
+      "checkOutBeforeCheckIn": "La salida debe ser posterior a la entrada.",
       "checkOutBeforeLastSession": "Sal como pronto el día siguiente a la última sesión a la que asistas.",
       "checkedInAlready": "{name} ya tiene registrada su llegada a una sesión que este cambio eliminaría. Pide en recepción que lo deshagan primero.",
       "checkIn": {
@@ -576,8 +576,9 @@
       "registrationPaidOnceConfirmed": "Una inscripción se paga una vez confirmada.",
       "sessionGone": "Una de las sesiones que elegiste ya no forma parte de este evento. Recarga la página y vuelve a elegir.",
       "sessionNeeded": "Elige al menos una sesión.",
+      "sessionOver": "Esa sesión ya terminó. Elige otra.",
       "signInRequired": "Inicia sesión para hacer esto.",
-      "stayDetailsNeeded": "Elige un lugar, una fecha de llegada y una fecha de salida.",
+      "stayDetailsNeeded": "Elige un lugar, una fecha de entrada y una fecha de salida.",
       "stayTooLong": "Una estancia puede reservarse por {nights, plural, one {# noche} other {# noches}} como máximo.",
       "stayPaidOnceConfirmed": "Una estancia se paga una vez que un coordinador la ha confirmado.",
       "tooLateToCancel": "Esta reserva se puede cancelar hasta {hours, plural, one {# hora} other {# horas}} antes de la llegada, y {left, plural, one {queda # hora} other {quedan # horas}}. Ponte en contacto con un coordinador si hay que cambiarla.",
@@ -610,6 +611,7 @@
       "group": "Eventos"
     },
     "calendar": {
+      "cancelled": "Cancelado: {event}",
       "subscribe": "Suscribirse al calendario",
       "name": "{site}: eventos",
       "nameLocation": "{site}: eventos en {location}"

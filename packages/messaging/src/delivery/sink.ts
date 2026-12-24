@@ -9,11 +9,15 @@ import { getMessagingOptions } from '../options'
 /** One message, as written to disk. */
 export type SunkMail = {
   at: string
+  /** The sender, when the message names one. */
+  from?: string
   /**
    * The HTML part, when the message has one; the text part is always
    * present.
    */
   html?: string
+  /** Where replies go, when the message says. */
+  replyTo?: string
   subject: string
   text: string
   to: string

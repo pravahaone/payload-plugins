@@ -527,8 +527,8 @@
       "bookingNotFound": "That booking could not be found.",
       "cancelOnlyHere": "Only a cancellation can be made here. Change your party or your sessions from your registrations page.",
       "checkInAfterFirstSession": "Arrive no later than the day of the first session you attend.",
-      "checkInPast": "The arrival date cannot be in the past.",
-      "checkOutBeforeCheckIn": "The departure date must be after the arrival date.",
+      "checkInPast": "Check-in cannot be in the past.",
+      "checkOutBeforeCheckIn": "Check-out must be after check-in.",
       "checkOutBeforeLastSession": "Leave no earlier than the day after the last session you attend.",
       "checkedInAlready": "{name} is already checked in for a session this change would drop. Ask at the desk to undo that first.",
       "checkIn": {
@@ -576,8 +576,9 @@
       "registrationPaidOnceConfirmed": "A registration is paid for once it is confirmed.",
       "sessionGone": "One of the sessions you chose is no longer part of this event. Reload the page and choose again.",
       "sessionNeeded": "Choose at least one session.",
+      "sessionOver": "That session is over. Choose another.",
       "signInRequired": "Sign in to do this.",
-      "stayDetailsNeeded": "Choose a location, an arrival date and a departure date.",
+      "stayDetailsNeeded": "Choose a location, a check-in date and a check-out date.",
       "stayTooLong": "A stay can be booked for up to {nights, plural, one {# night} other {# nights}}.",
       "stayPaidOnceConfirmed": "A stay is paid for once a coordinator has confirmed it.",
       "tooLateToCancel": "This booking can be canceled up to {hours, plural, one {# hour} other {# hours}} before arrival, and {left, plural, one {# hour remains} other {# hours remain}}. Get in touch with a coordinator if it needs to change.",
@@ -610,6 +611,7 @@
       "group": "Events"
     },
     "calendar": {
+      "cancelled": "Canceled: {event}",
       "subscribe": "Subscribe to the calendar",
       "name": "{site}: events",
       "nameLocation": "{site}: events at {location}"

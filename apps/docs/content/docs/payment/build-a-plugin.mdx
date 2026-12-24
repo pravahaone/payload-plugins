@@ -19,6 +19,11 @@ installed. The webhook functions below come from there too.
   with.
 - `ensureStripeCustomer` and `linkStripeCustomer` keep the account's one
   customer in `stripeCustomerId` on the auth collection.
+- `getStripeCheckoutLocale(payload, locale)` and
+  `getStripePortalLocale(payload, locale)` return the `locale` to open a
+  Checkout session or a billing portal session with: the page's language
+  where Stripe has it, else your default locale's. Where Stripe has neither,
+  they return `undefined` and Stripe follows the browser.
 - `getStripePaidWith(stripe, intent)` reads what actually paid: the method,
   the card's brand and last four digits, and the charge.
   `getPaymentMethod` maps a card or wallet to `card`, a bank debit to

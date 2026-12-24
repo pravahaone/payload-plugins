@@ -1,10 +1,39 @@
 import type { Payload, TypedLocale, Where } from 'payload'
 
+import { buildEntryDescription } from '../lib/entry-description'
 import { getEventVenue } from '../lib/get-event-venue'
 import type { CalendarEntry } from '../lib/ics'
 import { EVENTS_SLUG } from '../slugs'
-import type { Event } from '../types'
+import type { Event, EventSession } from '../types'
 import { getLocationTimezone } from './time-zone'
+
+/**
+ * Builds the calendar entry of one session of an event, for the published
+ * calendars and for the file in a registration's email. Its `uid` stays the
+ * same when the session moves, so a calendar updates the entry it has.
+ */
+export const buildSessionEntry = (
+  payload: Payload,
+  event: Event,
+  session: Pick<
+    EventSession,
+    'endTime' | 'id' | 'label' | 'place' | 'startTime'
+  >,
+  { locale, url }: { locale: string; url: string },
+): CalendarEntry => ({
+  cancelled: Boolean(event.cancelled),
+  description: buildEntryDescription(event.description as never, url, locale),
+  end: session.endTime,
+  location:
+    [session.place, getEventVenue(event).heldAt].filter(Boolean).join(', ') ||
+    undefined,
+  modified: event.updatedAt,
+  start: session.startTime,
+  summary: session.label ? `${event.title}: ${session.label}` : event.title,
+  timezone: getLocationTimezone(payload, event.location),
+  uid: `event-${event.id}-${session.id ?? session.startTime}@pravaha`,
+  url,
+})
 
 /**
  * Creates the public event readers, bound once to the app's Payload. Every
@@ -58,8 +87,8 @@ export const createEventServer = (getPayload: () => Promise<Payload>) => {
    * Returns the calendar entries a phone or a computer subscribes to: every
    * published event with a session still to come or ended within the last
    * month, or one location's, or one event's for "Add to calendar". Each
-   * session is an entry; a cancelled event's sessions are sent as cancelled,
-   * not dropped, or the subscriber's calendar keeps them.
+   * session is an entry; a cancelled event's sessions are sent as cancelled
+   * (`STATUS:CANCELLED`), which each calendar shows in its own way.
    */
   const getCalendarEntries = async ({
     event,
@@ -91,21 +120,14 @@ export const createEventServer = (getPayload: () => Promise<Payload>) => {
       sort: 'startTime',
       where: { and: conditions },
     })
-    return (result.docs as Event[]).flatMap((doc) => {
-      const where = getEventVenue(doc).heldAt
-      return (doc.sessions ?? []).map((session) => ({
-        cancelled: Boolean(doc.cancelled),
-        end: session.endTime,
-        location:
-          [session.place, where].filter(Boolean).join(', ') || undefined,
-        modified: doc.updatedAt,
-        start: session.startTime,
-        summary: session.label ? `${doc.title}: ${session.label}` : doc.title,
-        timezone: getLocationTimezone(payload, doc.location),
-        uid: `event-${doc.id}-${session.id ?? session.startTime}@pravaha`,
-        url: pageUrl(doc.slug),
-      }))
-    })
+    return (result.docs as Event[]).flatMap((doc) =>
+      (doc.sessions ?? []).map((session) =>
+        buildSessionEntry(payload, doc, session, {
+          locale,
+          url: pageUrl(doc.slug),
+        }),
+      ),
+    )
   }
 
   return {

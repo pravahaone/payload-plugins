@@ -3,6 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { applyRefundsAndDisputes } from '@pravahaone/payload-payment'
 import {
   ensureStripeCustomer,
+  getStripeCheckoutLocale,
   getStripeSiteMark,
 } from '@pravahaone/payload-payment/stripe'
 import { getId } from '@pravahaone/shared'
@@ -222,6 +223,7 @@ const openOn = async (
         quantity: 1,
       },
     ],
+    locale: getStripeCheckoutLocale(req.payload, pageLocale),
     metadata,
     mode: 'payment',
     payment_intent_data: { metadata },

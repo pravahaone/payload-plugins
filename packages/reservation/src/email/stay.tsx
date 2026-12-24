@@ -196,6 +196,19 @@ const getGuestContact = async ({
 }
 
 /**
+ * Returns the address a stay's emails go to: the member's, else that of the
+ * hosted guest named on it; `null` where there is none. Read at depth 1, so
+ * the member is there.
+ */
+export const getStayRecipient = (reservation: Reservation): null | string => {
+  if (typeof reservation.customer === 'object' && reservation.customer) {
+    return reservation.customer.email ?? null
+  }
+  const guest = reservation.guest
+  return (guest?.name ? guest.email : null) ?? null
+}
+
+/**
  * Sends one email about a stay to its guest, in their language: the member, or
  * the hosted guest named on it (whose confirmation has its own text). Nothing
  * is sent to a stay with no address.
@@ -221,7 +234,7 @@ export const sendStayEmail = async ({
       ? reservation.customer
       : null
   const guest = member ? null : reservation.guest
-  const to = member?.email ?? (guest?.name ? guest.email : null)
+  const to = getStayRecipient(reservation)
   if (!to) return
   const guestName = member
     ? member.name || member.email
