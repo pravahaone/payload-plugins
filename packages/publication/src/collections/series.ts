@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { slugifyValue } from '@pravahaone/shared/payload'
+
 import { anyone, canManagePublications } from '../access'
 import { SERIES_SLUG } from '../slugs'
 import { groupLabel, tr } from '../translations/labels'
@@ -26,7 +28,7 @@ export const series: CollectionConfig = {
   },
   fields: [
     { name: 'title', type: 'text', required: true, localized: true },
-    { name: 'slug', type: 'slug', useAsSlug: 'title' },
+    { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'title' },
     {
       name: 'description',
       type: 'richText',

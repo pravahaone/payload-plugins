@@ -11,7 +11,9 @@ describe('createHeadingAnchors', () => {
     expect(anchorOf('Opening Words')).toBe('opening-words')
     expect(anchorOf('Notes')).toBe('notes')
     expect(anchorOf('Notes')).toBe('notes-2')
-    expect(anchorOf('প্রথম')).toBe('heading-4')
+    expect(anchorOf('প্রথম')).toBe('প্রথম')
+    expect(anchorOf('Über uns')).toBe('über-uns')
+    expect(anchorOf('— … !')).toBe('heading-6')
   })
 })
 

@@ -17,10 +17,13 @@ import type {
   CollectionConfig,
   TextFieldSingleValidation,
 } from 'payload'
-import { slugify } from 'payload/shared'
 
 import { metaTab } from '@pravahaone/payload-fields/seo'
-import { isPublished, revalidateAddressed } from '@pravahaone/shared/payload'
+import {
+  isPublished,
+  revalidateAddressed,
+  slugifyValue,
+} from '@pravahaone/shared/payload'
 
 import {
   canFieldLevel,
@@ -81,14 +84,14 @@ const revalidatePost = revalidateAddressed<Post>({
  */
 const setKindPath =
   (kinds: readonly PostKind[]): CollectionBeforeChangeHook<Post> =>
-  ({ data, operation }) => {
+  async ({ data, operation, req }) => {
     if (
       operation === 'create' &&
       isPublished(data._status) &&
       !data.slug &&
       typeof data.title === 'string'
     ) {
-      data.slug = slugify(data.title)
+      data.slug = await slugifyValue({ data, req, valueToSlugify: data.title })
     }
     const slug = typeof data.slug === 'string' ? data.slug : ''
     const kind = findPostKind(kinds, data.kind) ?? kinds[0]!
@@ -320,7 +323,7 @@ const createTypedPostsCollection = ({
         position: 'sidebar',
         relationTo: getSlug(slugs, 'biographies') as CollectionSlug,
       }),
-      { name: 'slug', type: 'slug', useAsSlug: 'title' },
+      { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'title' },
       {
         name: 'path',
         type: 'text',

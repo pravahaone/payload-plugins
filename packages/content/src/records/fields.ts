@@ -7,6 +7,8 @@ import type {
   UploadField,
 } from 'payload'
 
+import { slugifyValue } from '@pravahaone/shared/payload'
+
 import { tr } from '../translations/labels'
 import type { MarkedLanguageOption } from './languages'
 import type { RecordKind } from './options'
@@ -20,7 +22,7 @@ export const nameFields = (): Field[] => [
     localized: true,
     required: true,
   },
-  { name: 'slug', type: 'slug', useAsSlug: 'name' },
+  { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'name' },
 ]
 
 /** Builds a picture field, from the app's upload collection. */

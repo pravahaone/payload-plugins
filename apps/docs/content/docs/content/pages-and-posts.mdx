@@ -24,6 +24,10 @@ field.
 
 - A slug is unique among its siblings only, so every location can have its
   own `history` page.
+- A slug made from a title in the site's default language keeps the letters
+  of every script, so `আমাদের কথা` gives `আমাদের-কথা`. Next hands a page such a segment
+  percent-encoded: call `decodeURIComponent` on it before you look the
+  document up.
 - Slugs and paths are not localized. One address serves every language,
   and only the content falls back.
 - The home page is served at the locale root and has nothing beneath it.

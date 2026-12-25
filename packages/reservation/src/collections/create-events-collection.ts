@@ -23,6 +23,7 @@ import { array, date, number } from 'payload/shared'
 import { DAY } from '@pravahaone/payload-fields/day'
 import { metaTab } from '@pravahaone/payload-fields/seo'
 import { getId, getSiteTimezone } from '@pravahaone/shared'
+import { slugifyValue } from '@pravahaone/shared/payload'
 
 import { can, canReadEvents } from '../access/predicates'
 import {
@@ -398,7 +399,7 @@ export const createEventsCollection = ({
   },
   fields: [
     { name: 'title', type: 'text', required: true, localized: true },
-    { name: 'slug', type: 'slug', useAsSlug: 'title' },
+    { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'title' },
     // With both a location and a venue, the event is held at the venue and
     // organized by the location (`getEventVenue`).
     ...(places

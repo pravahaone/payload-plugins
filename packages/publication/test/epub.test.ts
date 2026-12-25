@@ -10,7 +10,15 @@ import { buildEpub, type EpubBook } from '../src/epub/build-epub'
 import { getGlossaryUrl } from '../src/epub/get-glossary-url'
 import { richTextToXhtml } from '../src/epub/rich-text-to-xhtml'
 import { stripMissingImages } from '../src/jobs/generate-epub'
+import { extractHeadings } from '../src/lib/headings'
 import { body, heading, paragraph, SAMPLE_BODY, text } from './fixtures'
+
+/** Headings in other scripts, and a passage marked with its language. */
+const OTHER_SCRIPTS = body(
+  heading('h2', 'প্রথম অধ্যায়'),
+  heading('h2', 'الفصل الأول'),
+  paragraph({ ...text('سلام'), $: { lang: 'ar' } }),
+)
 
 const book = (): EpubBook => ({
   authors: ['A. Writer', 'B. Editor'],
@@ -30,7 +38,16 @@ const book = (): EpubBook => ({
       title: 'Chapter 1 & more',
     },
     { body: '<p>Deeper.</p>', depth: 2, id: '3', title: 'Section' },
-    { body: '<p>Back up.</p>', depth: 0, id: '4', title: 'Part two' },
+    {
+      body: richTextToXhtml(OTHER_SCRIPTS),
+      depth: 0,
+      id: '4',
+      sections: extractHeadings(OTHER_SCRIPTS).map((section) => ({
+        id: section.id,
+        title: section.text,
+      })),
+      title: 'Part two',
+    },
   ],
   description: 'A test book',
   identifier: 'urn:pravaha:test:1',
@@ -168,7 +185,7 @@ describe('buildEpub', () => {
       expect(opf).toContain(`<itemref idref="chapter-${index}"/>`)
     }
     expect(nav).toContain('Chapter 1 &amp; more')
-    expect(nav.match(/<ol>/g)).toHaveLength(3)
+    expect(nav.match(/<ol>/g)).toHaveLength(4)
   })
 
   it('lists a chapter’s sections in the navigation, before its child chapters', () => {
@@ -179,6 +196,15 @@ describe('buildEpub', () => {
     expect(strFromU8(files['OEBPS/chapter-002.xhtml']!)).toContain(
       '<p class="byline">By C.</p>',
     )
+  })
+
+  it('links to a heading in any script', () => {
+    const nav = strFromU8(files['OEBPS/nav.xhtml']!)
+    const chapter = strFromU8(files['OEBPS/chapter-004.xhtml']!)
+    for (const id of ['প্রথম-অধ্যায়', 'الفصل-الأول']) {
+      expect(nav).toContain(`href="chapter-004.xhtml#${id}"`)
+      expect(chapter).toContain(`<h2 id="${id}">`)
+    }
   })
 
   /*

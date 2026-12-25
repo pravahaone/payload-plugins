@@ -5,6 +5,7 @@ import {
   REGISTRY_SELECT,
   type RegistrySelectProps,
 } from '@pravahaone/payload-content/registries'
+import { slugifyValue } from '@pravahaone/shared/payload'
 
 import {
   accessField,
@@ -88,6 +89,7 @@ export const createPublicationsCollection = ({
     {
       name: 'slug',
       type: 'slug',
+      slugify: slugifyValue,
       useAsSlug: 'title',
       validate: validateSeriesSlug,
     },

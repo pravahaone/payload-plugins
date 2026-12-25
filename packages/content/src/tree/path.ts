@@ -12,8 +12,12 @@ import {
 } from 'payload'
 import { slugify } from 'payload/shared'
 
-import { getId } from '@pravahaone/shared'
-import { isPublished, throwOnBulkErrors } from '@pravahaone/shared/payload'
+import { getId, slugifyUnicode } from '@pravahaone/shared'
+import {
+  isDefaultLocale,
+  isPublished,
+  throwOnBulkErrors,
+} from '@pravahaone/shared/payload'
 
 import { updateWithoutHooks } from '../lib/update-without-hooks'
 import { getSearchableRegistrations } from '../search/registry'
@@ -27,17 +31,22 @@ type TreeNode = TypeWithID & {
 }
 
 /**
- * Returns Payload's `slugify` of the text, which keeps Latin letters and
- * digits only; for text with none, its words in any script, hyphenated.
+ * Returns the text as a slug, or nothing where it has no letter or number.
+ * In the site's default language it keeps the letters of every script; in
+ * another it keeps the Latin ones, and all of them where it has no Latin one.
  */
-const slugOfText = (text: string): string => {
-  const latin = slugify(text) ?? ''
-  if (/[a-z0-9]/i.test(latin)) return latin
-  return text
-    .toLocaleLowerCase()
-    .split(/[^\p{L}\p{M}\p{N}]+/u)
-    .filter(Boolean)
-    .join('-')
+const slugOfText = (text: string, req: PayloadRequest): string => {
+  if (!isDefaultLocale(req)) {
+    const latin = slugify(text) ?? ''
+    if (/[a-z0-9]/i.test(latin)) return latin
+    return text
+      .toLocaleLowerCase()
+      .split(/[^\p{L}\p{M}\p{N}]+/u)
+      .filter(Boolean)
+      .join('-')
+  }
+  const slug = slugifyUnicode(text)
+  return /[\p{L}\p{N}]/u.test(slug) ? slug : ''
 }
 
 /**
@@ -48,13 +57,16 @@ const slugOfText = (text: string): string => {
 export const setSlugFromTitle: CollectionBeforeValidateHook<TreeNode> = ({
   data,
   originalDoc,
+  req,
 }) => {
   if (!data) return data
   const current = typeof data.slug === 'string' ? data.slug.trim() : ''
   if (current) {
-    data.slug = slugOfText(current)
+    // A slug it already has serves every language, whichever is saved.
+    data.slug =
+      current === originalDoc?.slug ? current : slugOfText(current, req)
   } else if (!originalDoc?.slug && typeof data.title === 'string') {
-    data.slug = slugOfText(data.title)
+    data.slug = slugOfText(data.title, req)
   }
   return data
 }

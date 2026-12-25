@@ -14,6 +14,7 @@ export {
   restrictPluginAuthorshipToStaff,
 } from './authorship'
 export { assertNoDeleteRefused } from './assert-no-delete-refused'
+export { isDefaultLocale, slugifyValue } from './slugify-value'
 export { throwOnBulkErrors } from './throw-on-bulk-errors'
 export {
   createLinkKey,

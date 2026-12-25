@@ -23,7 +23,7 @@ import {
 } from '@pravahaone/payload-fields/address'
 import { hoursField } from '@pravahaone/payload-fields/hours'
 import { phoneFields } from '@pravahaone/payload-fields/phone'
-import { revalidateAddressed } from '@pravahaone/shared/payload'
+import { revalidateAddressed, slugifyValue } from '@pravahaone/shared/payload'
 
 import { can, canFieldLevel } from '../access'
 import { timezoneField } from '../fields/time-zone'
@@ -294,7 +294,7 @@ export const createLocationsCollection = (
       admin: { description: tr('location:emailDescription') },
     },
     ...PLACE_FIELDS,
-    { name: 'slug', type: 'slug', useAsSlug: 'name' },
+    { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'name' },
     ...(collections.includes(slugs.pages)
       ? [
           {

@@ -30,10 +30,10 @@ describe('extractHeadings', () => {
 
   it('falls back to the heading’s position where the text slugifies to nothing', () => {
     expect(
-      extractHeadings(body(heading('h2', 'প্রথম'), heading('h2', 'Two'))),
+      extractHeadings(body(heading('h2', '…'), heading('h2', 'প্রথম'))),
     ).toEqual([
-      { id: 'heading-1', level: 2, text: 'প্রথম' },
-      { id: 'two', level: 2, text: 'Two' },
+      { id: 'heading-1', level: 2, text: '…' },
+      { id: 'প্রথম', level: 2, text: 'প্রথম' },
     ])
   })
 

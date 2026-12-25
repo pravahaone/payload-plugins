@@ -13,6 +13,7 @@ import { getId } from '@pravahaone/shared'
 import {
   getDefaultLocale,
   revalidateAddressed,
+  slugifyValue,
 } from '@pravahaone/shared/payload'
 
 import { canManageRecords, createPublishingAccess, published } from '../access'
@@ -233,7 +234,7 @@ export const createGlossaryCollection = (
         hooks: { afterRead: [readPagePath] },
         virtual: true,
       },
-      { name: 'slug', type: 'slug', useAsSlug: 'term' },
+      { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'term' },
       // The language `term`, `expansion` and `meaning` were read in, which
       // `setLanguage` sets. Never stored.
       {

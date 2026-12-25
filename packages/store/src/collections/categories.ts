@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { slugifyValue } from '@pravahaone/shared/payload'
+
 import { anyone, canManageProducts } from '../access/predicates'
 import { CATEGORIES_SLUG } from '../slugs'
 import { groupLabel } from '../translations/labels'
@@ -35,7 +37,7 @@ export const categories: CollectionConfig = {
       required: true,
       localized: true,
     },
-    { name: 'slug', type: 'slug', useAsSlug: 'title' },
+    { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'title' },
   ],
   versions: false,
 }

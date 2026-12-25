@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { slugifyValue } from '@pravahaone/shared/payload'
+
 import { anyone, canManageProducts } from '../access/predicates'
 import type { ResolvedStoreOptions } from '../options'
 import { PRODUCT_COLLECTIONS_SLUG } from '../slugs'
@@ -48,7 +50,7 @@ export const createProductCollectionsCollection = ({
         description: tr('store:productCollections.heroImageDescription'),
       },
     },
-    { name: 'slug', type: 'slug', useAsSlug: 'title' },
+    { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'title' },
   ],
   versions: false,
 })

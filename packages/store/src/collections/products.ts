@@ -3,7 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { fieldAffectsData } from 'payload/shared'
 
 import { metaGroup } from '@pravahaone/payload-fields/seo'
-import { revalidateAddressed } from '@pravahaone/shared/payload'
+import { revalidateAddressed, slugifyValue } from '@pravahaone/shared/payload'
 
 import { compareAtPriceField } from '../fields/compare-at-price'
 import {
@@ -88,7 +88,7 @@ export const productsOverride =
         required: true,
         localized: true,
       },
-      { name: 'slug', type: 'slug', useAsSlug: 'title' },
+      { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'title' },
       skuField(),
       {
         name: 'description',

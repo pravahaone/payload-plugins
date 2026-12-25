@@ -96,7 +96,11 @@ export const createSitemap =
                 : new Date().toISOString(),
             sourceLocale,
           }
-          row.languages.set(locale, `${origin}${href}`)
+          row.languages.set(
+            locale,
+            // A sitemap's addresses are percent-encoded, as a URL writes them.
+            origin ? new URL(href, origin).toString() : href,
+          )
           rows.set(key, row)
         }
       }

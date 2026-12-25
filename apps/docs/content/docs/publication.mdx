@@ -246,8 +246,9 @@ addresses never belong to a publication.
 `getChildEntries` gives the entries beneath an entry, from the tree
 `getEntries` returns, for an entry that has no text of its own.
 
-Heading anchors come from the heading text (content's `getHeadingText` and
-`createHeadingAnchors`), so the page, its table of contents and the ePub agree. The plugin adds
+Heading anchors come from the heading text, in any script (content's
+`getHeadingText` and `createHeadingAnchors`), so the page, its table of
+contents and the ePub agree. The plugin adds
 publications and entries to content's search, and publications to its
 listing block. `publicationSearchable(basePath)` and
 `publicationListable(basePath)` are those entries, for an app that runs its

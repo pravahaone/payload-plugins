@@ -8,6 +8,7 @@ import type {
 } from 'payload'
 
 import { getId } from '@pravahaone/shared'
+import { slugifyValue } from '@pravahaone/shared/payload'
 
 import { createPublishingAccess } from '../../access'
 import type { ContentSlugMap } from '../../slugs'
@@ -282,7 +283,7 @@ export const createAlbumsCollection = (
       hasMany: true,
       relationTo: getSlug(slugs, 'tags'),
     },
-    { name: 'slug', type: 'slug', useAsSlug: 'title' },
+    { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'title' },
   ],
   versions: {
     drafts: true,

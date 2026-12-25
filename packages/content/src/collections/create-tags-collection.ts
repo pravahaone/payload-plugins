@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { slugifyValue } from '@pravahaone/shared/payload'
+
 import { anyone, canAddTags, canManageTags } from '../access'
 import type { ContentSlugMap } from '../slugs'
 
@@ -32,7 +34,7 @@ export const createTagsCollection = (
       required: true,
       localized: true,
     },
-    { name: 'slug', type: 'slug', useAsSlug: 'title' },
+    { name: 'slug', type: 'slug', slugify: slugifyValue, useAsSlug: 'title' },
   ],
   versions: false,
 })
