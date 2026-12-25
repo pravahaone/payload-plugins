@@ -19,6 +19,7 @@ import type {
   FacilityUntyped,
   FooterUntyped,
   FormUntyped,
+  GlossaryUntyped,
   HeaderUntyped,
   LegalDocumentUntyped,
   MediaUntyped,
@@ -55,6 +56,8 @@ export type TimelineEntry = ResolveDocument<
   'timeline-entries',
   TimelineEntryUntyped
 >
+/** A glossary entry: a term, its meaning and the language they are read in. */
+export type GlossaryEntry = ResolveDocument<'glossary', GlossaryUntyped>
 /** An album: a published set of photos under one `access` value. */
 export type Album = ResolveDocument<'albums', AlbumUntyped>
 /** One photo of an album, a private upload. */

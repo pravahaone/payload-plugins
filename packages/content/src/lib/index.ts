@@ -18,10 +18,12 @@ export { parseEmbedUrl } from '../blocks/video-embed/embed'
 export { groupHits, type QuickSearchHit, type SearchView } from './search'
 export {
   resolveBylineMode,
+  getBylineLinks,
   getBylineNames,
   formatByline,
   type Bylined,
   type BylineEntry,
+  type BylineLink,
   type BylineMode,
 } from './format-byline'
 export { createHeadingAnchors, getHeadingText } from './create-heading-anchors'

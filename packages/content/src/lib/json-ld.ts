@@ -53,7 +53,8 @@ export const buildArticleJsonLd = ({
   publisher,
   url,
 }: {
-  authors?: readonly string[]
+  /** Each a name, or a name with the absolute URL of the author's page. */
+  authors?: readonly ({ name: string; url?: string } | string)[]
   dateModified?: null | string
   datePublished?: null | string
   headline: string
@@ -70,7 +71,13 @@ export const buildArticleJsonLd = ({
   ...(datePublished ? { datePublished } : {}),
   ...(dateModified ? { dateModified } : {}),
   ...(authors && authors.length > 0
-    ? { author: authors.map((name) => ({ '@type': 'Person', name })) }
+    ? {
+        author: authors.map((author) =>
+          typeof author === 'string'
+            ? { '@type': 'Person', name: author }
+            : { '@type': 'Person', ...author },
+        ),
+      }
     : {}),
 })
 

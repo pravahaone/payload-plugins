@@ -4,6 +4,7 @@ import { buildAlbumPath } from '../lib/build-album-path'
 import { buildPagePath } from '../lib/build-page-path'
 import { buildPostPath } from '../lib/build-post-path'
 import { localizeHref } from '../lib/localize-href'
+import type { EditorialRecordsConfig } from '../records/options'
 import type { ContentSlugMap } from '../slugs'
 import { getSearchableRegistrations, type SearchableEntry } from './registry'
 
@@ -56,6 +57,42 @@ export const contentSearchable = (
     }),
   },
 ]
+
+/**
+ * Returns the biographies as searchable, each at its page, so search and
+ * the sitemap list it; none where the site gives them no page. A biography
+ * whose link leads to a page is left out, since that page is the one to
+ * find.
+ */
+export const biographiesSearchable = ({
+  biographyPath,
+  slugMap,
+}: Pick<
+  EditorialRecordsConfig,
+  'biographyPath' | 'slugMap'
+>): readonly SearchableEntry[] =>
+  biographyPath === false
+    ? []
+    : [
+        {
+          collection: slugMap.biographies,
+          href: (locales, slug, locale) =>
+            localizeHref(locales, `${biographyPath}/${slug}`, locale),
+          label: 'content.search.groups.people',
+          priority: 50,
+          publicWhere: {
+            or: [
+              { 'link.type': { not_equals: 'page' } },
+              { 'link.page': { exists: false } },
+            ],
+          },
+          titleField: 'name',
+          toRow: (person) => ({
+            bodyText:
+              typeof person.biography === 'string' ? person.biography : '',
+          }),
+        },
+      ]
 
 /**
  * Returns every searchable collection, in display order (by priority, then

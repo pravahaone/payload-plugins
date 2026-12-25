@@ -6,7 +6,11 @@ import type {
 } from 'payload'
 
 import { hoursField } from '@pravahaone/payload-fields/hours'
+import { revalidateAddressed } from '@pravahaone/shared/payload'
 
+import { SITEMAP_TAG } from '../lib/sitemap-tag'
+import { getContentOptions } from '../options'
+import { createMoveRedirectHooks } from '../redirects/create-move-redirect-hooks'
 import { tr } from '../translations/labels'
 import { dateWithPrecisionField } from './dates'
 import {
@@ -71,11 +75,16 @@ const createRecordCollection = (
   versions: { drafts: true },
 })
 
-/** Builds the biographies collection: public records of people, never users. */
+/**
+ * Builds the biographies collection: public records of people, never users.
+ * Where a biography has a page, a change purges it and the sitemap, and a
+ * new slug leaves a redirect from the old address.
+ */
 export const createBiographiesCollection = (
   config: EditorialRecordsConfig,
-): CollectionConfig =>
-  createRecordCollection(
+): CollectionConfig => {
+  const { biographyPath } = config
+  const collection = createRecordCollection(
     {
       slug: config.slugMap.biographies,
       admin: {
@@ -144,6 +153,30 @@ export const createBiographiesCollection = (
     },
     config,
   )
+  if (biographyPath === false) return collection
+  const { afterChange, afterDelete, beforeChange } = revalidateAddressed<{
+    id: number | string
+    slug?: null | string
+  }>({
+    pathOf: ({ slug }) => (slug ? `${biographyPath}/${slug}` : undefined),
+    revalidate: (req) => getContentOptions(req.payload).revalidate,
+    tags: [SITEMAP_TAG],
+  })
+  const moves = createMoveRedirectHooks({
+    address: (slug) => `${biographyPath}/${slug}`,
+    addressField: 'slug',
+    collection: config.slugMap.biographies as CollectionSlug,
+  })
+  return {
+    ...collection,
+    hooks: {
+      afterChange: [moves.afterChange as never, afterChange as never],
+      afterDelete: [afterDelete as never],
+      beforeChange: [moves.beforeChange as never, beforeChange as never],
+      beforeDelete: [moves.beforeDelete],
+    },
+  }
+}
 
 /** Builds the places collection: places the content mentions, as a tree. */
 export const createPlacesCollection = (

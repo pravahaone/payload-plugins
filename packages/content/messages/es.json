@@ -39,7 +39,8 @@
         "pages": "Páginas",
         "posts": "Entradas",
         "legal": "Documentos legales",
-        "albums": "Álbumes"
+        "albums": "Álbumes",
+        "people": "Personas"
       }
     },
     "posts": {
@@ -161,6 +162,13 @@
       "play": "Reproducir {title}",
       "copy": "Copiar",
       "copied": "Copiado"
+    },
+    "glossary": {
+      "title": "Glosario",
+      "intro": "Lo que significan los términos de este sitio.",
+      "empty": "Aún no hay términos aquí.",
+      "readMore": "Leer más",
+      "readMoreAbout": "Leer más sobre {term}"
     },
     "albums": {
       "title": "Álbumes de fotos",

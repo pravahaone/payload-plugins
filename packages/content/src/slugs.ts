@@ -13,6 +13,7 @@ export const CONTENT_SLUGS = {
   footer: 'footer',
   formSubmissions: 'form-submissions',
   forms: 'forms',
+  glossary: 'glossary',
   header: 'header',
   legalDocuments: 'legal-documents',
   media: 'media',

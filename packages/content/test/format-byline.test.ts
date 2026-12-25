@@ -5,6 +5,7 @@ import { fieldAffectsData } from 'payload/shared'
 import { bylineFields } from '../src/fields/byline'
 import {
   resolveBylineMode,
+  getBylineLinks,
   getBylineNames,
   formatByline,
   type BylineMode,
@@ -24,6 +25,26 @@ describe('getBylineNames', () => {
     expect(
       getBylineNames({ printedByline: [{ name: 'Guest Writer' }] }),
     ).toEqual(['Guest Writer'])
+  })
+})
+
+describe('getBylineLinks', () => {
+  it('links a biography to its page where it has one, and a printed name to nothing', () => {
+    const ana = { name: 'Ana Ortiz', slug: 'ana-ortiz' }
+    expect(
+      getBylineLinks(
+        {
+          byline: [ana, 7, { name: null }],
+          printedByline: [{ name: 'Guest Writer' }],
+        },
+        (biography) => `/en/people/${(biography as typeof ana).slug}`,
+      ),
+    ).toEqual([
+      { href: '/en/people/ana-ortiz', name: 'Ana Ortiz' },
+      { name: 'Guest Writer' },
+    ])
+    // A site without biography pages: the names alone.
+    expect(getBylineLinks({ byline: [ana] })).toEqual([{ name: 'Ana Ortiz' }])
   })
 })
 

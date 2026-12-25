@@ -91,6 +91,26 @@ describe('buildArticleJsonLd', () => {
     })
   })
 
+  it('names an author’s page, where the author has one', () => {
+    const data = buildArticleJsonLd({
+      authors: [
+        { name: 'Ana Ortiz', url: 'https://example.org/en/people/ana-ortiz' },
+        { name: 'Guest Writer' },
+      ],
+      headline: 'Spring fair',
+      publisher: 'Example Organization',
+      url: 'https://example.org/en/posts/spring-fair',
+    })
+    expect(data.author).toEqual([
+      {
+        '@type': 'Person',
+        name: 'Ana Ortiz',
+        url: 'https://example.org/en/people/ana-ortiz',
+      },
+      { '@type': 'Person', name: 'Guest Writer' },
+    ])
+  })
+
   it('has no empty members for what a post lacks', () => {
     const data = buildArticleJsonLd({
       headline: 'Notice',

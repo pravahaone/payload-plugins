@@ -19,16 +19,25 @@ import {
   deleteAutomaticRulesFrom,
 } from './rules'
 
-/** A document with a path. */
-type Movable = TypeWithID & { _status?: unknown; path?: unknown }
+/** A document with a path, or with a slug it is served by. */
+type Movable = TypeWithID & {
+  _status?: unknown
+  path?: unknown
+  slug?: unknown
+}
 
 /** The options of `createMoveRedirectHooks`. */
 export type FollowMovesOptions = {
   /**
-   * Returns a document's path from its stored path, with its leading slash:
-   * `/centers/north`.
+   * Returns a document's path from its `addressField`, with its leading
+   * slash: `/centers/north`.
    */
   address: (path: string) => string
+  /**
+   * The field `address` reads: `path` by default, or `slug` for a
+   * collection that stores no path, whose documents have none beneath them.
+   */
+  addressField?: 'path' | 'slug'
   collection: CollectionSlug
 }
 
@@ -47,7 +56,7 @@ const CONTEXT = 'pravaha.redirects.live'
  * draft's own where nothing was ever published.
  */
 const getLiveAddress = async (
-  { address, collection }: FollowMovesOptions,
+  { address, addressField = 'path', collection }: FollowMovesOptions,
   id: number | string,
   req: PayloadRequest,
 ): Promise<Live | null> => {
@@ -56,11 +65,16 @@ const getLiveAddress = async (
     locale: 'all',
     req,
     where: { id: { equals: id } },
-  })) as null | { _status?: unknown; path?: null | string }
-  if (!row?.path) return null
+  })) as null | {
+    _status?: unknown
+    path?: null | string
+    slug?: null | string
+  }
+  const path = row?.[addressField]
+  if (!row || !path) return null
   return {
-    address: address(row.path),
-    path: row.path,
+    address: address(path),
+    path,
     published: isPublished(row._status),
   }
 }
@@ -84,11 +98,12 @@ const key = (collection: string, id: number | string): string =>
  * standing on.
  */
 const addressesAfterMove = async (
-  { address, collection }: FollowMovesOptions,
+  { address, addressField, collection }: FollowMovesOptions,
   path: string,
   next: string,
   req: PayloadRequest,
 ): Promise<string[]> => {
+  if (addressField === 'slug') return [address(next)]
   const { docs } = await req.payload.find({
     collection,
     depth: 0,
@@ -137,7 +152,7 @@ export const createMoveRedirectHooks = (
   beforeDelete: CollectionBeforeDeleteHook
   onMoved: (moved: Moved, req: PayloadRequest) => Promise<void>
 } => {
-  const { address, collection } = options
+  const { address, addressField = 'path', collection } = options
 
   const beforeChange: CollectionBeforeChangeHook<Movable> = async ({
     data,
@@ -150,7 +165,8 @@ export const createMoveRedirectHooks = (
       id === undefined ? null : await getLiveAddress(options, id, req)
     if (id !== undefined) remembered(req).set(key(collection, id), live)
 
-    const path = typeof data.path === 'string' ? data.path : null
+    const value = data[addressField]
+    const path = typeof value === 'string' ? value : null
     const publishing = data._status === 'published'
     if (!path || !publishing || live?.address === address(path)) return data
 

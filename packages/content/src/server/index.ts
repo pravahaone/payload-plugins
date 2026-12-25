@@ -16,6 +16,7 @@ export {
   getAlbum,
   getAlbums,
 } from './albums'
+export { getBiographyHref } from './biographies'
 export { resolveReferencePath } from './redirects'
 export { getImageURL } from './generate-meta'
 export { mergeOpenGraph } from './merge-open-graph'

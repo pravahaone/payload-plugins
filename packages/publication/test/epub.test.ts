@@ -7,6 +7,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 
 import { buildEpub, type EpubBook } from '../src/epub/build-epub'
+import { getGlossaryUrl } from '../src/epub/get-glossary-url'
 import { richTextToXhtml } from '../src/epub/rich-text-to-xhtml'
 import { stripMissingImages } from '../src/jobs/generate-epub'
 import { body, heading, paragraph, SAMPLE_BODY, text } from './fixtures'
@@ -245,6 +246,32 @@ describe('links between entries in the book', () => {
     const elsewhere = richTextToXhtml(linkTo('gone'), { href })
     expect(elsewhere).toContain('chapter two')
     expect(elsewhere).not.toContain('<a')
+  })
+})
+
+describe('a link to a glossary entry in the book', () => {
+  const urlOf = (
+    doc: { relationTo?: string; value?: unknown },
+    serverURL = 'https://example.com',
+  ) => getGlossaryUrl({ config: { serverURL } } as never, doc, 'es')
+  const entry = { path: 'glossary#icmp' }
+
+  it('goes to the glossary page at its full address, in the book’s language', () => {
+    expect(urlOf({ relationTo: 'glossary', value: entry })).toBe(
+      'https://example.com/es/glossary#icmp',
+    )
+  })
+
+  it('is drawn as its word without the app’s address or a published entry', () => {
+    expect(urlOf({ relationTo: 'glossary', value: entry }, '')).toBeUndefined()
+    expect(
+      urlOf({
+        relationTo: 'glossary',
+        value: { path: null },
+      }),
+    ).toBeUndefined()
+    expect(urlOf({ relationTo: 'glossary', value: 'an-id' })).toBeUndefined()
+    expect(urlOf({ relationTo: 'pages', value: entry })).toBeUndefined()
   })
 })
 

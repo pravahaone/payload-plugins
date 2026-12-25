@@ -29,8 +29,8 @@ export type EmbeddedImage = {
 
 export type XhtmlOptions = {
   /**
-   * Returns the href of a linked document inside the ePub, or nothing to
-   * render the link's text alone.
+   * Returns the href of a linked document, a file inside the ePub or a full
+   * address, or nothing to render the link's text alone.
    */
   href?: (doc: { relationTo?: string; value?: unknown }) => string | undefined
   /** Resolves an upload node to an embedded image, or nothing to omit it. */
@@ -48,9 +48,9 @@ const drawLink =
  * markup with void elements closed, with four replaced: a heading carries
  * the anchor the app's pages derive from its text (`createHeadingAnchors`,
  * one per body), an upload becomes an image inside the ePub with its rich-text
- * `caption` under it, a link to a document goes to its chapter, or is rendered
- * as its text where the ePub has no such chapter, and a passage marked with its
- * language carries it.
+ * `caption` under it, and a link to a document goes where `options.href` says,
+ * or is rendered as its text where that says nothing, and a passage marked
+ * with its language carries it.
  */
 const converters =
   (options: XhtmlOptions): HTMLConvertersFunction<DefaultNodeTypes> =>

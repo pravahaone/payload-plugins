@@ -10,7 +10,9 @@ import {
   createQuotesCollection,
 } from '../src/records/collections'
 import { FACILITY_KINDS, findKindIcon, PLACE_KINDS } from '../src/records/kinds'
+import { resolveBiographyPath } from '../src/records/options'
 import { sanitizeOptions } from '../src/records/plugin'
+import { biographiesSearchable } from '../src/search/searchable-entries'
 import { enTranslations } from '../src/translations/languages/en'
 
 describe('the kinds of place and facility', () => {
@@ -60,6 +62,33 @@ describe('the options', () => {
     expect(own.slugMap.places).toBe('sites')
     expect(own.slugMap.media).toBe('uploads')
     expect(own.slugMap.biographies).toBe('biographies')
+  })
+
+  it('give each biography a page under /people, the app’s path, or none', () => {
+    const write = () => false
+    expect(sanitizeOptions({ access: { write } }).biographyPath).toBe('/people')
+    expect(
+      sanitizeOptions({ access: { write }, biographyPath: '/team/' })
+        .biographyPath,
+    ).toBe('/team')
+    expect(
+      sanitizeOptions({ access: { write }, biographyPath: false })
+        .biographyPath,
+    ).toBe(false)
+  })
+
+  it('register the biographies for search and the sitemap only with their pages', () => {
+    const write = () => false
+    const on = biographiesSearchable(sanitizeOptions({ access: { write } }))
+    expect(on.map((entry) => entry.collection)).toEqual(['biographies'])
+    expect(on[0]!.href(['en', 'es'], 'ana-ortiz', 'es')).toBe(
+      '/es/people/ana-ortiz',
+    )
+    expect(
+      biographiesSearchable(
+        sanitizeOptions({ access: { write }, biographyPath: false }),
+      ),
+    ).toEqual([])
   })
 
   it('offer the plugin’s kinds, or the app’s in their place', () => {
@@ -150,5 +179,18 @@ describe('the marked-language fields', () => {
         '"name":"originalLanguage"',
       ]),
     )
+  })
+})
+
+describe('the path of the biographies’ pages', () => {
+  it('is `/people` unless said, and has no last slash', () => {
+    expect(resolveBiographyPath(undefined)).toBe('/people')
+    expect(resolveBiographyPath('/team/')).toBe('/team')
+    expect(resolveBiographyPath('/about/team')).toBe('/about/team')
+    expect(resolveBiographyPath(false)).toBe(false)
+  })
+
+  it.each(['/', '', '//', 'people'])('stops the start for %j', (path) => {
+    expect(() => resolveBiographyPath(path)).toThrow(/biographyPath/)
   })
 })

@@ -38,7 +38,30 @@ const page = (slug: string, status: 'draft' | 'published') =>
     overrideAccess: true,
   })
 
+const biography = (slug: string, status: 'draft' | 'published') =>
+  payload.create({
+    collection: 'biographies',
+    data: { _status: status, name: slug, slug } as never,
+    draft: status === 'draft',
+    overrideAccess: true,
+  })
+
 describe('the sitemap', () => {
+  it('lists a published biography at its page, in every language', async () => {
+    await biography(`person-${stamp}`, 'published')
+    await biography(`unready-${stamp}`, 'draft')
+    const entries = await createSitemap(async () => payload)()
+    expect(
+      entries
+        .filter((entry) => entry.url.endsWith(`/person-${stamp}`))
+        .map((entry) => new URL(entry.url).pathname)
+        .sort(),
+    ).toEqual([`/en/people/person-${stamp}`, `/es/people/person-${stamp}`])
+    expect(
+      entries.some((entry) => entry.url.includes(`unready-${stamp}`)),
+    ).toBe(false)
+  })
+
   it('lists a published page in every language, each naming the whole set', async () => {
     await page(`listed-${stamp}`, 'published')
     await page(`drafted-${stamp}`, 'draft')

@@ -540,6 +540,36 @@ export interface LegalDocumentUntyped {
   createdAt: string
   _status?: ('draft' | 'published') | null
 }
+export interface GlossaryUntyped {
+  id: number | string
+  term: string
+  expansion?: string | null
+  meaning: string
+  page?:
+    | ({
+        relationTo: 'pages'
+        value: number | string | PageUntyped
+      } | null)
+    | ({
+        relationTo: 'posts'
+        value: number | string | PostUntyped
+      } | null)
+  pagePath?: string | null
+  slug: string
+  language?: string | null
+  path?: string | null
+  createdBy?: {
+    relationTo: 'users'
+    value: number | string | UntypedDocument
+  } | null
+  updatedBy?: {
+    relationTo: 'users'
+    value: number | string | UntypedDocument
+  } | null
+  updatedAt: string
+  createdAt: string
+  _status?: ('draft' | 'published') | null
+}
 export interface FormUntyped {
   id: number | string
   title: string

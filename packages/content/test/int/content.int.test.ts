@@ -547,6 +547,7 @@ describe('who reaches the content module’s records', () => {
       'albums',
       'biographies',
       'facilities',
+      'glossary',
       'legal-documents',
       'pages',
       'places',

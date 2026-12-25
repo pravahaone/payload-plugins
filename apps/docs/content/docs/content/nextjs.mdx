@@ -9,6 +9,7 @@ documents:
 - [Read with the cached readers](#read-with-the-cached-readers)
 - [Titles, descriptions and share images](#titles-descriptions-and-share-images)
 - [Feeds](#feeds)
+- [The language of a shared page](#the-language-of-a-shared-page)
 - [Structured data](#structured-data)
 - [Refresh cached pages](#refresh-cached-pages)
 - [Client providers and hooks](#client-providers-and-hooks)
@@ -30,19 +31,34 @@ hour for writes made with no server running.
 | `getSiteName(locale)`                                                             | The site's name for titles and feeds                                  |
 | `resolveFeed`, `feedResponse`                                                    | RSS 2.0 for `/feeds/...`                                              |
 
+`generateMeta` shares a post as an Open Graph `article`, with the time it
+was published and the time it last changed. Every other document is shared
+as a `website`.
+
 ## Titles, descriptions and share images
+
+`generateMeta` names a shared image with its width, its height and its alt
+text. They are the upload's own, of its `og` size where your media has one.
 
 A title, description or share image falls back to
 `site.identity(payload, locale)`, which returns the site's `name`,
 `description` and `image`. The SEO title generator writes the name after a
 document's title. Without `site.identity`, the title stands alone.
 
+A document's share image is the first it has of:
+
+1. The meta image its editor chose.
+2. Its own lead picture. For a page, that is the image its hero shows, or the
+   poster of the hero's video. A hero type that shows no media gives none. For
+   any other document, it is its `heroImage`, or its `cover`.
+3. The site's image.
+
 An uploaded image's address is absolute where Payload has a `serverURL`.
 Where it has none, the address is the upload's own, and the `metadataBase`
 of your layout resolves it.
 
-An upload that is not an image, such as a video, is not shared as a
-document's image: the document shares the site's image.
+An upload that is not an image, such as a video, is passed over. So is a
+picture read as an id alone: read the document with a `depth` of at least 1.
 
 ## Feeds
 
@@ -54,6 +70,17 @@ read as a visitor would read it. The feeds are:
 - `tags/<slug>`: a tag and every tag beneath it
 - `locations/<slug>`, where posts have a location
 - any segment a listable registration names as its `feed`
+
+## The language of a shared page
+
+`generateMeta` writes `og:locale` as Open Graph does, `language_TERRITORY`:
+the territory the locale's code names (`pt-BR` is `pt_BR`), else your
+app's country, read from `admin.custom.country` (`es` in `US` is `es_US`).
+With neither it is the language alone. It is the locale of the page's
+words: a page shown in a locale it was never written in names the locale
+it falls back to. Each other locale a visitor can read the document in is
+an `og:locale:alternate`: a locale it is published in and, with the
+translate plugin, written in.
 
 ## Structured data
 

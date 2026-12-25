@@ -123,7 +123,8 @@ reached at the address it has now, so chains never form.
 What creates and removes `automatic` rules:
 
 - A published page or post that moves leaves a 307 rule from where it was.
-  Its published descendants leave theirs. A draft leaves nothing.
+  Its published descendants leave theirs. A draft leaves nothing. A published
+  biography whose slug changes leaves one too.
 - When a document's address becomes `P`, every automatic rule from `P` is
   deleted, since a rule from a live address is a loop.
 - A document deleted or unpublished takes its automatic rules with it.

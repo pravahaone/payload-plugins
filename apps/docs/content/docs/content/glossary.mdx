@@ -1,0 +1,115 @@
+---
+title: "Glossary"
+description: "Explain a term where it is used: entries with a short meaning in every language, marked in a text as a link"
+---
+
+A glossary entry holds a term and its meaning in a sentence or two. An
+author marks a word in a text by linking it to its entry, and your front
+end shows the meaning beside the word. The entry is written once, so every
+text that uses the term says the same.
+
+## Turn it on
+
+```ts
+content({
+  // …
+  glossary: true,
+})
+```
+
+This adds the `glossary` collection, so generate your types and create a
+migration. It is off by default.
+
+Then let an internal link point at it. An editor whose `LinkFeature` lists
+its collections needs the glossary in that list:
+
+```ts
+LinkFeature({ enabledCollections: ['pages', 'posts', 'glossary'] })
+```
+
+A post's editor takes the features of your config's own editor, and so do
+the text blocks of a page. A `LinkFeature` with no list offers every
+collection already.
+
+The glossary page is yours to mount, at `/glossary` under each language. No
+page or redirect can take that path while the option is on. If your site
+already has a page there, choose another path:
+`glossary: { path: '/words' }`.
+
+## What an entry holds
+
+| Field       | What it is                                                                       |
+| ----------- | -------------------------------------------------------------------------------- |
+| `term`      | The word as a text uses it. In each language                                     |
+| `expansion` | What an abbreviation stands for. In each language, and empty for any other term  |
+| `meaning`   | Plain text, 240 characters at most where a person writes it. In each language    |
+| `page`      | A page or a post that says more. Optional                                        |
+| `slug`      | Made from the term, and the same in every language, so an address holds in each  |
+
+Entries have drafts. Whoever works on pages or posts writes them, and
+`publishContent` publishes them. Add fields of your own with
+`overrides.glossary`.
+
+## Mark a term
+
+1. Select the word in the text.
+2. Press Link, and choose an internal link.
+3. Pick the entry.
+
+Three rules for authors:
+
+- Mark a term at its first use on a page, not every time.
+- Do not mark one in a heading, a button, a menu or a quotation's own words,
+  or inside another link.
+- If a reader must know the meaning to follow the sentence, say it in the
+  sentence. The glossary is for help, not for what everyone needs.
+
+## In each language
+
+An entry is read whole in one language: the reader's, where the meaning is
+written in it, else the language Payload falls back to. `language` on the
+entry says which one, so your page can set `lang` on what it shows. It is
+never stored. A read with `fallbackLocale: false`, as the admin panel makes,
+shows what a language lacks.
+
+To keep a term out of one language, unpublish its entry in that language.
+Its readers then see the plain word, also after you publish the default
+language again.
+
+To have a machine write the other languages, list the collection with the
+[translate plugin](/docs/translate):
+
+```ts
+translatePlugin({
+  collections: { glossary: { requiresPublished: true } },
+  // …
+})
+```
+
+A machine translation may be longer than 240 characters.
+
+## Show a term
+
+A link to an entry brings these at any depth above 0:
+
+- `term`, `expansion`, `meaning` and `language`
+- `path`: the entry's place on the glossary page, without its language, such
+  as `glossary#icmp`. Give each entry on that page its `slug` as the
+  element's `id`.
+- `pagePath`: the path of `page`, without its language, or `null` where the
+  reader may not open that page
+
+A visitor's read brings only the id of an entry that is missing or not
+published, and `path` is `null` while an entry is not published. Show the
+plain word then.
+
+## Outside a page
+
+| Where                                                  | What a marked term is                                                           |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Email, from [Messaging](/docs/messaging)               | A link to the entry on the glossary page, in the email's language                |
+| A digest of posts, from [Subscription](/docs/subscription) | The same link, where the digest holds a post's text                          |
+| An ePub, from [Publication](/docs/publication)         | The same link, or the plain word where `serverURL` is not set                   |
+| A feed and the search index                            | The plain word: both hold text without links                                    |
+
+An entry that is not published is the plain word in all of them.

@@ -68,8 +68,8 @@ export type RichTextProps = {
    * Where an internal link points. The default is the document's stored
    * `path` under the locale, else a path from its slug: a document of
    * `pages` at the locale root, any other collection's under the
-   * collection's slug. A link whose document was not populated cannot be
-   * resolved and renders as its text.
+   * collection's slug. A link whose document was not populated, or whose
+   * `path` is `null`, cannot be resolved and renders as its text.
    */
   hrefFor?: (link: InternalLink, site: EmailSite) => string | undefined
   /** Renderers for blocks the editor allows, by block slug. */
@@ -105,7 +105,8 @@ const defaultHrefFor = (
   if (typeof stored === 'string' && stored) {
     return `${site.url}/${site.locale}/${stored}`
   }
-  if (typeof slug !== 'string') return undefined
+  // A `null` path is a document that has no address yet.
+  if (stored === null || typeof slug !== 'string') return undefined
   const path = relationTo === 'pages' ? `/${slug}` : `/${relationTo}/${slug}`
   return `${site.url}/${site.locale}${path}`
 }

@@ -37,6 +37,32 @@ export const getBylineNames = (doc: Bylined | null | undefined): string[] =>
       : [],
   )
 
+/** A name of a byline, with its biography's page where it has one. */
+export type BylineLink = { href?: string; name: string }
+
+/**
+ * Returns the names a document credits, as `getBylineNames`, each linked
+ * biography with the address `hrefOf` gives it; a printed name links
+ * nowhere.
+ */
+export const getBylineLinks = (
+  doc: Bylined | null | undefined,
+  hrefOf?: (biography: BylineEntry) => string | undefined,
+): BylineLink[] => {
+  const named = (entry: unknown): entry is BylineEntry & { name: string } =>
+    Boolean(entry) &&
+    typeof entry === 'object' &&
+    typeof (entry as BylineEntry).name === 'string'
+  const linked = (doc?.byline ?? []).filter(named).map((entry) => {
+    const href = hrefOf?.(entry)
+    return href ? { href, name: entry.name } : { name: entry.name }
+  })
+  const printed = (doc?.printedByline ?? [])
+    .filter(named)
+    .map((entry) => ({ name: entry.name }))
+  return [...linked, ...printed]
+}
+
 /** Returns the names as one phrase in the page's language ("A, B and C"). */
 export const formatByline = (
   doc: Bylined | null | undefined,

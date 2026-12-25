@@ -101,6 +101,70 @@ afterAll(async () => {
   await payload.db.destroy?.()
 })
 
+describe('redirects follow a renamed biography', () => {
+  const person = (slug: string, status: 'draft' | 'published') =>
+    payload.create({
+      collection: 'biographies',
+      data: { _status: status, name: slug, slug } as never,
+      draft: status === 'draft',
+      overrideAccess: true,
+    })
+  const save = (id: number | string, data: Record<string, unknown>) =>
+    payload.update({
+      collection: 'biographies',
+      data: data as never,
+      id,
+      overrideAccess: true,
+    })
+
+  it('leads from the address it left to its own, and clears the rule when it moves back', async () => {
+    const [before, after] = [`ana-${stamp}`, `ana-ruiz-${stamp}`]
+    const doc = await person(before, 'published')
+    await save(doc.id, { _status: 'published', slug: after })
+
+    const [rule] = await rulesFrom(`/people/${before}`)
+    expect(rule).toMatchObject({ origin: 'automatic', type: '307' })
+    expect(rule?.to.reference?.relationTo).toBe('biographies')
+    expect(target(rule!)).toBe(doc.id)
+
+    // A change of anything else leaves the rule alone.
+    await save(doc.id, { _status: 'published', name: 'Ana Ruiz' })
+    expect(await rulesTo(doc.id)).toHaveLength(1)
+
+    await save(doc.id, { _status: 'published', slug: before })
+    expect(await rulesFrom(`/people/${before}`)).toHaveLength(0)
+    expect(await rulesFrom(`/people/${after}`)).toHaveLength(1)
+  })
+
+  it('leaves nothing for a draft, nor for one unpublished or deleted', async () => {
+    const draft = await person(`draft-${stamp}`, 'draft')
+    await payload.update({
+      collection: 'biographies',
+      data: { slug: `draft-2-${stamp}` } as never,
+      draft: true,
+      id: draft.id,
+      overrideAccess: true,
+    })
+    expect(await rulesTo(draft.id)).toHaveLength(0)
+
+    const hidden = await person(`hidden-${stamp}`, 'published')
+    await save(hidden.id, { _status: 'published', slug: `hidden-2-${stamp}` })
+    expect(await rulesTo(hidden.id)).toHaveLength(1)
+    await save(hidden.id, { _status: 'draft' })
+    expect(await rulesTo(hidden.id)).toHaveLength(0)
+
+    const gone = await person(`gone-${stamp}`, 'published')
+    await save(gone.id, { _status: 'published', slug: `gone-2-${stamp}` })
+    expect(await rulesTo(gone.id)).toHaveLength(1)
+    await payload.delete({
+      collection: 'biographies',
+      id: gone.id,
+      overrideAccess: true,
+    })
+    expect(await rulesFrom(`/people/gone-${stamp}`)).toHaveLength(0)
+  })
+})
+
 describe('redirects follow a moved page', () => {
   it('leaves nothing when a page moves away and back', async () => {
     const hub = await page({ title: 'Loop Hub' })

@@ -49,6 +49,14 @@ export type EditorialRecordsOptions = {
   /** Who may read and write the records. */
   access: RecordsAccess
   /**
+   * The path the app mounts a biography's page under, `<path>/<slug>`,
+   * which a byline, search and the sitemap link to; `false` for a site
+   * that gives biographies no page. A trailing slash is dropped. Changing
+   * from or to `false` takes a migration, then a reindex of search.
+   * @default '/people'
+   */
+  biographyPath?: false | string
+  /**
    * The kinds the panel offers, in place of the plugin's own: spread
    * `PLACE_KINDS` or `FACILITY_KINDS` to add to them. A stored value no
    * longer listed has to be migrated first.
@@ -103,10 +111,28 @@ export type EditorialRecordsOptions = {
 /** The options with every default applied, as the collections read them. */
 export type EditorialRecordsConfig = {
   access: Required<RecordsAccess>
+  biographyPath: false | string
   kinds: Required<NonNullable<EditorialRecordsOptions['kinds']>>
   languages: readonly MarkedLanguageOption[]
   overrides: NonNullable<EditorialRecordsOptions['overrides']>
   slugMap: Required<NonNullable<EditorialRecordsOptions['slugMap']>>
+}
+
+/**
+ * Returns `biographyPath` resolved: `/people` unless said, no last slash.
+ * Throws for a path that is empty or does not start with a slash.
+ */
+export const resolveBiographyPath = (
+  path: EditorialRecordsOptions['biographyPath'],
+): false | string => {
+  if (path === false) return false
+  const resolved = (path ?? '/people').replace(/\/+$/, '')
+  if (!/^\/[^/]/.test(resolved)) {
+    throw new Error(
+      'editorialRecords: `biographyPath` is a path such as `/people`, or `false`.',
+    )
+  }
+  return resolved
 }
 
 declare module 'payload' {

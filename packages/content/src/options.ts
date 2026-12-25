@@ -194,6 +194,22 @@ export type ContentOptions = {
    * @default false
    */
   disabled?: boolean
+  /**
+   * Whether the plugin adds the `glossary` collection: terms with a short
+   * meaning, which an author marks in a text by linking the word to its
+   * entry.
+   * @default false
+   */
+  glossary?:
+    | {
+        /**
+         * The path of the glossary page, which no page or redirect can then
+         * take.
+         * @default '/glossary'
+         */
+        path?: string
+      }
+    | boolean
   /** The legal documents' options. */
   legal?: {
     /**
@@ -231,6 +247,8 @@ export type ContentOptions = {
     albumPhotos?: RecordCollectionOverride
     /** The albums collection's override. */
     albums?: RecordCollectionOverride
+    /** The glossary collection's override, where `glossary` is on. */
+    glossary?: RecordCollectionOverride
     /** The legal documents collection's override. */
     legalDocuments?: RecordCollectionOverride
     /** The pages collection's override. */
@@ -283,6 +301,7 @@ export type ResolvedContentOptions = {
   byline: { posts: BylineMode }
   captcha: { verify: NonNullable<ContentOptions['captcha']>['verify'] }
   disabled: boolean
+  glossary: false | { path: string }
   legal: { policy: LegalPolicy | undefined }
   map: BaseMap
   notify: ContentOptions['notify']
@@ -313,6 +332,14 @@ export const resolveContentOptions = (
   byline: { posts: resolveBylineMode(options.byline?.posts) },
   captcha: { verify: options.captcha?.verify },
   disabled: options.disabled ?? false,
+  glossary: options.glossary
+    ? {
+        path: (
+          (options.glossary !== true && options.glossary.path) ||
+          '/glossary'
+        ).replace(/\/+$/, ''),
+      }
+    : false,
   legal: { policy: options.legal?.policy },
   map: resolveBaseMap(options.map),
   notify: options.notify ?? { legal: () => [] },

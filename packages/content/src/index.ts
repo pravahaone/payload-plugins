@@ -11,7 +11,7 @@ export {
   CONTENT_PLUGIN_SLUG,
   contentPlugin,
 } from './plugin'
-export { CONTENT_PATHS } from './paths'
+export { CONTENT_PATHS, getBiographyPath, getGlossaryPath } from './paths'
 export {
   getContentOptions,
   getContentSlugMap,

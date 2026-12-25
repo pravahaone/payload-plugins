@@ -14,6 +14,7 @@ const DOCUMENTS = [
   'TimelineEntry',
   'Quote',
   'LegalDocument',
+  'Glossary',
   'Form',
   'Checkbox',
   'Country',
@@ -58,7 +59,7 @@ const RICH_TEXT_ONLY = { BannerBlock: 'banner', CodeBlock: 'code' }
 const config = {
   order: [...DOCUMENTS, ...BLOCKS, ...TAIL],
   related:
-    'Media|Album|AlbumPhoto|Page|Post|Tag|Form|Biography|Place|Facility|TimelineEntry|Quote|LegalDocument|User',
+    'Media|Album|AlbumPhoto|Page|Post|Tag|Form|Biography|Place|Facility|TimelineEntry|Quote|LegalDocument|Glossary|User',
   fold: [
     'MediaBlock',
     'QuoteBlock',

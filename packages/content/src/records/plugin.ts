@@ -18,7 +18,11 @@ import {
 } from './collections'
 import { FACILITY_KINDS, PLACE_KINDS } from './kinds'
 import { MARKED_LANGUAGE_OPTIONS } from './languages'
-import type { EditorialRecordsConfig, EditorialRecordsOptions } from './options'
+import {
+  resolveBiographyPath,
+  type EditorialRecordsConfig,
+  type EditorialRecordsOptions,
+} from './options'
 
 /** The slug the plugin registers under; a plugin finds it in `plugins`. */
 export const EDITORIAL_RECORDS_SLUG = '@pravahaone/payload-content/records'
@@ -77,6 +81,7 @@ export const sanitizeOptions = (
         options.access.read ?? createRecordsReadAccess(options.access.write),
       write: options.access.write,
     },
+    biographyPath: resolveBiographyPath(options.biographyPath),
     kinds: {
       facilities: options.kinds?.facilities ?? FACILITY_KINDS,
       places: options.kinds?.places ?? PLACE_KINDS,

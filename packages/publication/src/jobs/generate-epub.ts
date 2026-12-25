@@ -10,6 +10,7 @@ import {
   type EpubChapter,
   type EpubImage,
 } from '../epub/build-epub'
+import { getGlossaryUrl } from '../epub/get-glossary-url'
 import { richTextToXhtml, type EmbeddedImage } from '../epub/rich-text-to-xhtml'
 import { extractHeadings } from '../lib/headings'
 import {
@@ -258,7 +259,8 @@ export const generateEpubTask: TaskConfig<{
     const cover = isMedia(publication.cover) ? publication.cover : undefined
     const coverBytes = cover ? await fetchImage(payload, cover) : undefined
     const tree = buildEntryTree(entries)
-    // A link to an entry of the book goes to its chapter's file.
+    // A link to an entry of the book goes to its chapter's file, and a term
+    // to the glossary page.
     const chapterFiles = new Map(
       flattenTree(tree).map(({ entry }, index) => [
         String(entry.id),
@@ -273,7 +275,7 @@ export const generateEpubTask: TaskConfig<{
       (doc) =>
         doc.relationTo === ENTRIES_SLUG
           ? chapterFiles.get(String(getId(doc.value as never)))
-          : undefined,
+          : getGlossaryUrl(payload, doc, locale),
       isKindNumbered(payload, publication.kind)
         ? getEntryNumbers(tree)
         : new Map(),

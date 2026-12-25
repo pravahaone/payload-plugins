@@ -116,6 +116,43 @@ describe('rich text for mail', () => {
     expect(html).toContain('href="https://example.org/en/articles/spring"')
   })
 
+  it('links a term to its entry on the glossary page, in the email’s language', async () => {
+    const term = (value: unknown) =>
+      only([
+        {
+          children: [
+            {
+              children: [{ format: 0, text: 'ICMP', type: 'text', version: 1 }],
+              fields: {
+                doc: { relationTo: 'glossary', value },
+                linkType: 'internal',
+              },
+              type: 'link',
+              version: 3,
+            },
+          ],
+          type: 'paragraph',
+          version: 1,
+        },
+      ])
+    const { html, text } = await renderEmail(
+      <RichText
+        content={term({ path: 'glossary#icmp', slug: 'icmp' })}
+        site={{ ...site, locale: 'es' }}
+        theme={theme}
+      />,
+    )
+    expect(html).toContain('href="https://example.org/es/glossary#icmp"')
+    expect(text).toContain('https://example.org/es/glossary#icmp')
+
+    // An entry that is not published has no path, and leaves the word.
+    const { html: unpublished } = await renderContent(
+      term({ path: null, slug: 'icmp' }),
+    )
+    expect(unpublished).toContain('ICMP')
+    expect(unpublished).not.toContain('<a ')
+  })
+
   it('lets a module resolve internal links its own way', async () => {
     const { html } = await renderEmail(
       <RichText

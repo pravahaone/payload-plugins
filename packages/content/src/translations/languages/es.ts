@@ -342,6 +342,22 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'footer.navigation': 'Navegación',
     'footer.social': 'Redes sociales',
     'footer.utility': 'Utilidades',
+    'glossary.collectionDescription':
+      'Términos que un lector puede no conocer, cada uno con un significado breve. Para marcar uno en un texto, seleccione la palabra, pulse Enlace y elija aquí su entrada.',
+    'glossary.term': 'Término',
+    'glossary.termDescription':
+      'La palabra tal como la usa un texto: “fotosíntesis” o “ICMP”.',
+    'glossary.expansion': 'Forma completa',
+    'glossary.expansionDescription':
+      'Para una abreviatura: las palabras que representa.',
+    'glossary.meaning': 'Significado',
+    'glossary.meaningDescription':
+      'Una o dos frases con palabras sencillas, 240 caracteres como máximo.',
+    'glossary.page': 'Página con más información',
+    'glossary.pageDescription':
+      'Una página o una entrada, enlazada debajo del significado. Opcional.',
+    'glossary.plural': 'Glosario',
+    'glossary.singular': 'Término del glosario',
     'header.ctaFilled': 'Relleno',
     'header.ctaFilledDescription':
       'Relleno para la acción principal. Con dos CTA, rellene solo UNO: dos botones rellenos que compiten son la forma más común de reducir los clics en ambos.',

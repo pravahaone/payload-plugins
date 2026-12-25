@@ -54,6 +54,7 @@ import {
   createAlbumPhotosCollection,
   PHOTO_SETTINGS,
 } from './collections/albums/photos'
+import { createGlossaryCollection } from './collections/create-glossary-collection'
 import { createTagsCollection } from './collections/create-tags-collection'
 import { createLegalDocumentsCollection } from './collections/legal-documents/collection'
 import { createPagesCollection } from './collections/pages/collection'
@@ -87,7 +88,10 @@ import type { EditorialRecordsConfig } from './records/options'
 import { editorialRecords, sanitizeOptions } from './records/plugin'
 import { getContentRegistry, registerAfterPlugins } from './registry'
 import { registerSearchable, registerSearchAccess } from './search/registry'
-import { contentSearchable } from './search/searchable-entries'
+import {
+  biographiesSearchable,
+  contentSearchable,
+} from './search/searchable-entries'
 import {
   CONTENT_PLUGIN_SLUG,
   CONTENT_SLUGS,
@@ -167,7 +171,8 @@ const getBlocks = (
 
 /**
  * The content plugin: pages built from blocks, posts and their tags, legal
- * documents, albums, and the header and footer. Under `content()`, whose
+ * documents, albums, a glossary where `glossary` is on, and the header and
+ * footer. Under `content()`, whose
  * closing plugin completes them, it keeps the registries other plugins
  * write to: the block sets, the listing block, what is searchable and
  * listable. Alone, it installs its collections with its own blocks.
@@ -246,6 +251,15 @@ export const contentPlugin = definePlugin<ContentOptions>({
         }),
         overrides.albumPhotos,
       ),
+      ...(resolved.glossary
+        ? [
+            await applyCollectionOverride(
+              'content',
+              createGlossaryCollection(slugs, resolved.glossary.path),
+              overrides.glossary,
+            ),
+          ]
+        : []),
     ]
     payloadConfig.collections = [
       ...(payloadConfig.collections ?? []),
@@ -328,7 +342,10 @@ const registerWithModules = (
   slugs: ContentSlugMap,
   records: EditorialRecordsConfig,
 ) => {
-  registerSearchable(payloadConfig, contentSearchable(slugs))
+  registerSearchable(payloadConfig, [
+    ...contentSearchable(slugs),
+    ...biographiesSearchable(records),
+  ])
   // Which `access` values an index row's reader passes, for the albums.
   registerSearchAccess(payloadConfig, getPassedAccessValues)
   registerListable(payloadConfig, [

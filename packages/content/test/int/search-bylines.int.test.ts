@@ -131,9 +131,31 @@ const runSyncs = async () => {
   }
 }
 
-/** What an anonymous reader's search for a name finds. */
+/**
+ * The posts an anonymous reader's search for a name finds; the biography's
+ * own page, a hit of its own, is left out.
+ */
 const found = async (name: string) =>
-  (await getSearchResults({ locale: 'en', payload, query: name })).length
+  (await getSearchResults({ locale: 'en', payload, query: name })).filter(
+    (hit) => hit.collection === 'posts',
+  ).length
+
+describe('a published biography', () => {
+  it('is found itself, under People, at its page', async () => {
+    const name = unique('Cleo')
+    const person = await biography(name, 'published')
+    const hits = (
+      await getSearchResults({ locale: 'en', payload, query: name })
+    ).filter((hit) => hit.collection === 'biographies')
+    expect(hits).toMatchObject([
+      {
+        href: `/en/people/${person.slug}`,
+        label: 'content.search.groups.people',
+        title: name,
+      },
+    ])
+  })
+})
 
 describe('a post’s index row and its byline’s biographies', () => {
   it('renaming a biography renames it in the row', async () => {

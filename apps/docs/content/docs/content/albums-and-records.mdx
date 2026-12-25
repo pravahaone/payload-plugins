@@ -93,8 +93,8 @@ the session, and keeps what it fetched.
 ## Keep editorial records
 
 `editorialRecords`, listed by `content()`, installs small public records
-that a visitor sees only inside something else, as a card, a mention or a
-relationship:
+that a visitor sees inside something else, as a card, a mention or a
+relationship; a biography also has a page of its own:
 
 | Collection         | What it is                                                       |
 | ------------------ | ---------------------------------------------------------------- |
@@ -110,6 +110,23 @@ on pages or posts writes them, and `publishContent` publishes them.
 
 Installed alone, `editorialRecords` shows drafts only to an account its
 `access.write` answers `true` for, unless you pass `access.read`.
+
+### A biography's page
+
+A published biography has a page at `records.biographyPath` and its slug,
+`/people/ana-ortiz` by default. Search, the sitemap and a post's byline
+link to it. The app mounts the page there, and a trailing slash is
+dropped. `false` gives biographies no page, and none of those links. What
+is beneath the path is the plugin's; a page at the path itself, such as
+`/people`, stays the app's. A biography whose link leads to a page is left
+out of search and the sitemap.
+
+Search gains its row for a biography when the biography is saved. Where
+biographies were published before they had a page, run Reindex on the
+search collection once, after the migration.
+
+A byline sends a reader where the biography's link says, a page or a URL,
+and to the biography's own page where the link is `none`.
 
 ### Kinds of place and facility
 

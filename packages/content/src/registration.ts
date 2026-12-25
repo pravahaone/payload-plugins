@@ -11,7 +11,7 @@ export {
   getContentSlugMap,
   type SiteIdentity,
 } from './options'
-export { CONTENT_PATHS } from './paths'
+export { CONTENT_PATHS, getBiographyPath, getGlossaryPath } from './paths'
 export { REDIRECTS_SLUG } from './redirects/rules'
 export {
   completeLegalFeatureOptions,

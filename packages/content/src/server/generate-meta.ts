@@ -3,16 +3,19 @@ import { getTranslations } from 'next-intl/server'
 
 import type { DefaultDocumentIDType, Payload } from 'payload'
 
+import { getSiteCountry } from '@pravahaone/shared'
 import {
   getDefaultLocale,
   getSiteLocaleCodes,
 } from '@pravahaone/shared/payload'
 
+import { getContentSlugMap } from '../options'
 import { findSearchableEntry } from '../search/searchable-entries'
 import type { LegalDocument, Media, Page, Post } from '../types'
 import { getCanonicalLocale } from './canonical-locale'
 import { buildFeedPath } from './feeds'
 import { mergeOpenGraph } from './merge-open-graph'
+import { formatOpenGraphLocale, getAlternateLocales } from './open-graph-locale'
 import { createSiteIdentityReaders } from './site-name'
 
 /**
@@ -41,6 +44,53 @@ export const getImageURL = (
   const url = variants?.og?.url ?? image.url ?? ''
   const { serverURL } = payload.config
   return serverURL ? new URL(url, serverURL).toString() : url || null
+}
+
+/** The hero types that show their media, as the hero's own fields say. */
+const MEDIA_HERO_TYPES: readonly unknown[] = ['highImpact', 'mediumImpact']
+
+/**
+ * Returns the document's own lead picture: what a page's hero shows, its
+ * image or the poster of its video, or another document's `heroImage` or
+ * `cover`; undefined where it has none. A hero whose type shows no media
+ * still holds what it had, hidden in the panel, and shares none of it.
+ */
+const getLeadImage = (doc: MetaDocument | null) => {
+  if (doc && 'hero' in doc && doc.hero) {
+    const { media, posterImage, type } = doc.hero
+    if (!MEDIA_HERO_TYPES.includes(type)) return undefined
+    return typeof media === 'object' && media?.mimeType?.startsWith('video/')
+      ? posterImage
+      : media
+  }
+  const { cover, heroImage } = (doc ?? {}) as Partial<
+    Record<'cover' | 'heroImage', DefaultDocumentIDType | Media | null>
+  >
+  return heroImage ?? cover
+}
+
+/**
+ * Returns what `og:image:width`, `og:image:height` and `og:image:alt` say
+ * of an uploaded image: the measures of its `og` size where the app's media
+ * has one, since that is the file `getImageURL` names, else the upload's
+ * own, and the upload's alt text. A value the upload lacks is left out.
+ */
+const describeUpload = (image: Media) => {
+  const { alt, variants } = image as {
+    alt?: null | string
+    variants?: {
+      og?: {
+        height?: null | number
+        url?: null | string
+        width?: null | number
+      }
+    }
+  }
+  const { height, width } = variants?.og?.url ? variants.og : image
+  return {
+    ...(alt ? { alt } : {}),
+    ...(height && width ? { height, width } : {}),
+  }
 }
 
 /**
@@ -73,12 +123,33 @@ const canonicalURL = ({
   return path ? `${payload.config.serverURL}${path}` : undefined
 }
 
-/** What `generateMeta` reads of a document: its slug and its `meta` group. */
+/**
+ * Returns what Open Graph says of an article: its `type`, the time it was
+ * published and the time it last changed, each where the document has it.
+ */
+const describeArticle = (doc: MetaDocument | null) => {
+  const { publishedAt, updatedAt } = (doc ?? {}) as {
+    publishedAt?: null | string
+    updatedAt?: null | string
+  }
+  return {
+    type: 'article' as const,
+    ...(publishedAt ? { publishedTime: publishedAt } : {}),
+    ...(updatedAt ? { modifiedTime: updatedAt } : {}),
+  }
+}
+
+/**
+ * What `generateMeta` reads of a document: its slug, its `meta` group and its
+ * lead picture.
+ */
 export type MetaDocument =
   | Partial<LegalDocument>
   | Partial<Page>
   | Partial<Post>
   | {
+      cover?: DefaultDocumentIDType | Media | null
+      heroImage?: DefaultDocumentIDType | Media | null
       meta?: null | {
         description?: null | string
         image?: DefaultDocumentIDType | Media | null
@@ -102,6 +173,7 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
     const defaultLocale = getDefaultLocale(payload)
     const { collection, doc, locale = defaultLocale } = args
 
+    const country = getSiteCountry(payload)
     const identity = await siteIdentityOf(locale)
     const siteName = await siteNameOf(locale)
     const siteDescription = identity.description ?? undefined
@@ -122,13 +194,16 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
           ? doc.slug
           : null
 
-    // The editor's image, else the site's share image; nothing is written
-    // back. A collection built with `image: false` has no `meta.image` key.
+    // The editor's image, then the document's own lead picture, then the
+    // site's share image; nothing is written back. A collection built with
+    // `image: false` has no `meta.image` key.
     const editorImage =
       doc?.meta && 'image' in doc.meta ? doc.meta.image : undefined
 
-    const ogImage =
-      getImageURL(payload, editorImage) ?? getImageURL(payload, identity.image)
+    const shareImage = [editorImage, getLeadImage(doc), identity.image].find(
+      (image): image is Media => Boolean(getImageURL(payload, image)),
+    )
+    const ogImage = getImageURL(payload, shareImage)
 
     // The SEO title, else the document's own (the field its collection names
     // in `admin.useAsTitle`; Payload's default, the id, is no title), then the
@@ -148,9 +223,17 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
         ? `${pageTitle} | ${siteName}`
         : siteName
 
+    // The locale whose words the page shows: its own, or the one it falls
+    // back to where the document was never written in it.
+    const canonicalLocale = await getCanonicalLocale({
+      collection,
+      doc,
+      locale,
+      payload,
+    })
     const canonical = canonicalURL({
       collection,
-      locale: await getCanonicalLocale({ collection, doc, locale, payload }),
+      locale: canonicalLocale,
       locales,
       payload,
       slug,
@@ -175,16 +258,31 @@ export const createGenerateMeta = (getPayload: () => Promise<Payload>) => {
       openGraph: mergeOpenGraph({
         og: {
           description: doc?.meta?.description || siteDescription || '',
-          images: ogImage
-            ? [
-                {
-                  url: ogImage,
-                },
-              ]
+          images:
+            shareImage && ogImage
+              ? [{ url: ogImage, ...describeUpload(shareImage) }]
+              : undefined,
+          // The locale of the page's words and the other locales the
+          // document is published in, each as Open Graph writes a locale,
+          // in the app's country where the locale names none.
+          alternateLocale: doc
+            ? (
+                await getAlternateLocales({
+                  collection,
+                  doc,
+                  locale: canonicalLocale,
+                  payload,
+                })
+              ).map((code) => formatOpenGraphLocale(code, country))
             : undefined,
-          locale,
+          locale: formatOpenGraphLocale(canonicalLocale, country),
           title,
           url: canonical,
+          // A post is an article, with its dates. Every other document is
+          // a website, a page with a publish date of its own included.
+          ...(collection === getContentSlugMap(payload).posts
+            ? describeArticle(doc)
+            : {}),
         },
         siteName,
       }),

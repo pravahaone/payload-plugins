@@ -342,6 +342,22 @@ export const enTranslations = {
     'footer.navigation': 'Navigation',
     'footer.social': 'Social',
     'footer.utility': 'Utility',
+    'glossary.collectionDescription':
+      'Terms a reader may not know, each with a short meaning. To mark one in a text, select the word, press Link and pick its entry here.',
+    'glossary.term': 'Term',
+    'glossary.termDescription':
+      'The word as a text uses it: “photosynthesis”, or “ICMP”.',
+    'glossary.expansion': 'Full form',
+    'glossary.expansionDescription':
+      'For an abbreviation: the words it stands for.',
+    'glossary.meaning': 'Meaning',
+    'glossary.meaningDescription':
+      'One or two sentences in plain words, 240 characters at most.',
+    'glossary.page': 'Page that says more',
+    'glossary.pageDescription':
+      'A page or a post, linked under the meaning. Optional.',
+    'glossary.plural': 'Glossary',
+    'glossary.singular': 'Glossary term',
     'header.ctaFilled': 'Filled',
     'header.ctaFilledDescription':
       'Filled for the primary action. With two CTAs, make only ONE filled: two competing filled buttons is the commonest way to reduce clicks on both.',

@@ -95,6 +95,14 @@ describe('pages are a tree with a stored path', () => {
     ).rejects.toMatchObject({ data: { errors: [{ path: 'slug' }] } })
   })
 
+  it('leaves the biographies’ path to a page, and what is beneath it to theirs', async () => {
+    const mark = Date.now().toString(36)
+    const people = await page({ slug: 'people', title: 'People' })
+    await expect(
+      page({ parent: people.id, slug: `ana-${mark}`, title: 'Ana' }),
+    ).rejects.toMatchObject({ data: { errors: [{ path: 'slug' }] } })
+  })
+
   it('lets nothing hang beneath the home page, which is the root', async () => {
     const home = await page({ slug: 'home', title: 'Home' })
     expect(home.path).toBe('home')
