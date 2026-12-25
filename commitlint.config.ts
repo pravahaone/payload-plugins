@@ -35,6 +35,11 @@ const scopes = [
   'translate',
 ]
 
+// GitHub notifies an account named with an `@`, an npm scope included, and
+// links an issue number or an address of its own, again for every fork.
+const GITHUB_REFERENCE =
+  /(?<![\w.+-])@[a-z\d][\w-]*|#\d+\b|(?<![\w.@-])(?:www\.)?github\.com\b/i
+
 const config = {
   parserPreset: {
     parserOpts: {
@@ -43,9 +48,23 @@ const config = {
       headerCorrespondence: ['type', 'scope', 'subject'],
     },
   },
+  plugins: [
+    {
+      rules: {
+        'github-reference': ({ raw }: { raw?: null | string }) => {
+          const found = raw?.match(GITHUB_REFERENCE)?.[0]
+          return [
+            !found,
+            `message must not notify an account or link to GitHub: ${found}`,
+          ]
+        },
+      },
+    },
+  ],
   rules: {
     'body-leading-blank': [2, 'always'],
     'footer-leading-blank': [2, 'always'],
+    'github-reference': [2, 'never'],
     'header-max-length': [2, 'always', 72],
     'header-trim': [2, 'always'],
     'scope-case': [2, 'always', 'lower-case'],

@@ -179,7 +179,9 @@ describe('the mail to an address with no account', () => {
       const unknown = createAddress()
       try {
         await call(path, body(unknown), { token: GOOD_TOKEN })
-        await settle()
+        await expect
+          .poll(() => mailTo(unknown), { timeout: 30_000 })
+          .toHaveLength(1)
       } finally {
         options.social = social
       }
@@ -236,7 +238,9 @@ describe('the mail to an address with no account', () => {
     try {
       const unknown = createAddress()
       await call('/which-address', { email: unknown }, { token: GOOD_TOKEN })
-      await settle()
+      await expect
+        .poll(() => mailTo(unknown), { timeout: 30_000 })
+        .toHaveLength(1)
       const [mail] = mailTo(unknown)
       expect(mail?.text).toContain('Sign in with Apple')
       expect(mail?.text).toContain('Sign in with Google')
@@ -297,6 +301,7 @@ describe('the mail to an address with no account', () => {
   it('leaves an address that an account holds to its own mails', async () => {
     const known = await createMember()
     await call('/which-address', { email: known }, { token: GOOD_TOKEN })
+    await expect.poll(() => mailTo(known), { timeout: 30_000 }).toHaveLength(1)
     await settle()
     expect(mailTo(known).map((mail) => mail.subject)).toEqual([
       'You have an account here',
@@ -326,7 +331,8 @@ describe('the mail to an address with no account', () => {
     expect(key).not.toContain(unknown)
     expect(key).not.toContain(unknown.split('@')[0])
     await call('/which-address', { email: unknown }, { token: GOOD_TOKEN })
-    await settle()
-    expect(await payload.kv.get(key)).toMatchObject({ at: expect.any(Number) })
+    await expect
+      .poll(() => payload.kv.get(key), { timeout: 30_000 })
+      .toMatchObject({ at: expect.any(Number) })
   })
 })

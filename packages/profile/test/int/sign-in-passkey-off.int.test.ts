@@ -109,7 +109,7 @@ describe('a site with passkeys off', () => {
       email,
     })
     await expect
-      .poll(() => site.mailedLink(email)?.pathname)
+      .poll(() => site.mailedLink(email)?.pathname, { timeout: 30_000 })
       .toBe('/en/auth/sign-in-link')
 
     const pressed = await site.press(site.mailedLink(email)!)

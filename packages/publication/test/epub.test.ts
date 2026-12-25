@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { XMLValidator } from 'fast-xml-parser'
@@ -209,11 +209,11 @@ describe('buildEpub', () => {
 
   /*
     Full EPUB 3 conformance needs epubcheck, a Java program. It runs when
-    `EPUBCHECK_JAR` names its jar; otherwise this test skips loudly rather
-    than pass silently, so a gate that lacks it says so.
+    `EPUBCHECK_JAR` names its jar, and fails where that jar or Java does not
+    run; without the variable this test is skipped, and says so.
   */
   const jar = process.env.EPUBCHECK_JAR
-  const withEpubcheck = jar && existsSync(jar) ? it : it.skip
+  const withEpubcheck = jar ? it : it.skip
   if (!jar)
     console.warn(
       'epub.test: EPUBCHECK_JAR not set; EPUB 3 conformance not checked.',
@@ -233,7 +233,7 @@ describe('buildEpub', () => {
           stdio: ['ignore', 'pipe', 'pipe'],
         })
       } catch (error) {
-        report = String((error as { stderr?: string }).stderr ?? error)
+        report = String((error as { stderr?: string }).stderr || error)
       }
       expect(report).toBe('')
     },

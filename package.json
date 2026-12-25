@@ -24,6 +24,8 @@
     "test:unit": "turbo run test:unit"
   },
   "devDependencies": {
+    "@pravahaone/oxlint-config": "workspace:*",
+    "@pravahaone/typescript-config": "workspace:*",
     "intl-messageformat": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",

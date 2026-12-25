@@ -64,8 +64,6 @@
   },
   "devDependencies": {
     "@date-fns/tz": "catalog:",
-    "@pravahaone/oxlint-config": "workspace:*",
-    "@pravahaone/typescript-config": "workspace:*",
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
     "@types/node": "catalog:",

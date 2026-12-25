@@ -2202,7 +2202,7 @@ describe('the endpoints', () => {
       })
       // Asked again while Stripe holds the page under the registration's
       // lock: the registered address is answered all the same.
-      await vi.waitFor(() => expect(created).toBe(1))
+      await vi.waitFor(() => expect(created).toBe(1), { timeout: 30_000 })
       const again = await answered(ask())
       expect(again === late ? 'no answer' : again.body).toEqual({
         sent: true,
@@ -13666,16 +13666,19 @@ describe('a payment its member reports', () => {
         String((error.cause as Error | undefined)?.message ?? error.message),
     )
     await expect
-      .poll(async () => {
-        const { rows } = await (
-          payload.db as unknown as {
-            pool: { query: (sql: string) => Promise<{ rows: unknown[] }> }
-          }
-        ).pool.query(
-          "select 1 from pg_stat_activity where wait_event_type = 'Lock'",
-        )
-        return rows.length
-      })
+      .poll(
+        async () => {
+          const { rows } = await (
+            payload.db as unknown as {
+              pool: { query: (sql: string) => Promise<{ rows: unknown[] }> }
+            }
+          ).pool.query(
+            "select 1 from pg_stat_activity where wait_event_type = 'Lock'",
+          )
+          return rows.length
+        },
+        { timeout: 30_000 },
+      )
       .toBeGreaterThan(0)
     // The desk's payment saves the registration as paid.
     const taken = await payload

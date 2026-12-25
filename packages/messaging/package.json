@@ -81,8 +81,6 @@
     "@payloadcms/email-nodemailer": "catalog:payload",
     "@payloadcms/email-resend": "catalog:payload",
     "@payloadcms/richtext-lexical": "catalog:payload",
-    "@pravahaone/oxlint-config": "workspace:*",
-    "@pravahaone/typescript-config": "workspace:*",
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
     "@types/node": "catalog:",

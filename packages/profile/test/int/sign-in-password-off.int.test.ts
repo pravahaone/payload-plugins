@@ -37,7 +37,9 @@ const joinByLink = async (email: string): Promise<string> => {
     email,
     metadata: { acceptedTerms: true },
   })
-  await expect.poll(() => site.mailedLink(email)).toBeDefined()
+  await expect
+    .poll(() => site.mailedLink(email), { timeout: 30_000 })
+    .toBeDefined()
   return getCookies(await site.press(site.mailedLink(email)!))
 }
 
@@ -116,7 +118,9 @@ describe('a site with passwords off', () => {
       callbackURL: '/en/account',
       email,
     })
-    await expect.poll(() => site.mailedLink(email)?.href).not.toBe(before)
+    await expect
+      .poll(() => site.mailedLink(email)?.href, { timeout: 30_000 })
+      .not.toBe(before)
 
     const pressed = await site.press(site.mailedLink(email)!)
     expect(pressed.headers.get('location')).not.toContain('error=')

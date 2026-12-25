@@ -7,6 +7,9 @@
 // A package names another package of this repository at `workspace:*`, which
 // a release publishes as that exact version, so the packages of one release
 // are installed together or the package manager says which one is not.
+//
+// The lint and TypeScript configs under `tools/` are not published, so the
+// root manifest lists them, never a package: npm serves its whole manifest.
 
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -100,6 +103,21 @@ test('a range between packages of this repository is workspace:*', () => {
         ({ name, range, section }) =>
           `${manifest.name} has ${name} at ${range} under ${section}`,
       ),
+  )
+  assert.deepEqual(found, [])
+})
+
+test('no published manifest names a private package of this repository', () => {
+  const tools = path.join(root, '../tools')
+  const unpublished = readdirSync(tools)
+    .map((dir) => path.join(tools, dir, 'package.json'))
+    .filter((file) => existsSync(file))
+    .map((file) => JSON.parse(readFileSync(file, 'utf8')).name)
+  assert.ok(unpublished.length > 0)
+  const found = packages.flatMap(({ manifest }) =>
+    unpublished
+      .filter((name) => manifest.devDependencies?.[name])
+      .map((name) => `${manifest.name} has ${name}`),
   )
   assert.deepEqual(found, [])
 })

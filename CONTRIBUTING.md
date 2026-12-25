@@ -205,6 +205,9 @@ every commit of a pull request against it.
   joins small changes of one package lists them, one line each.
 - A breaking change says what a site must do in a `BREAKING CHANGE:`
   footer.
+- A message has no `@` before a name (an npm scope included), no `#`
+  before a number and no address at `github.com`, because GitHub notifies
+  people or adds links for each of them, in every fork.
 
 ```text
 fix(messaging): keep the sender's name when the address is quoted
