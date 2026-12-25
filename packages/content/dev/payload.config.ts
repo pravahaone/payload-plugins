@@ -50,6 +50,8 @@ const ROLES: Readonly<Record<string, readonly Permission[]>> = {
   // Keeps pages and publishes none: a holder of `publishContent` does.
   'content:page-manager': ['managePages'],
   'content:photographer': ['addPhotos'],
+  // Keeps every post and no page, and publishes none.
+  'content:post-manager': ['managePosts'],
 }
 const SUPERUSER = 'superuser'
 /** The audience an album's `access` may name, and the role that is in it. */

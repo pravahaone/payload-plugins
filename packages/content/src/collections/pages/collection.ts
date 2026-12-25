@@ -24,6 +24,8 @@ import {
   hasAnyPermission,
   createPublishingAccess,
 } from '../../access'
+import { editorsNote } from '../../fields/editors-note'
+import { outlineCheck } from '../../fields/outline-check'
 import { setPublishedAt } from '../../fields/set-published-at'
 import { hero } from '../../heros/config'
 import { HOME_SLUG, buildPagePath } from '../../lib/build-page-path'
@@ -329,6 +331,8 @@ const createTypedPagesCollection = ({
         index: true,
         unique: true,
       },
+      editorsNote(canManagePages),
+      outlineCheck,
     ],
     hooks: {
       afterChange: [

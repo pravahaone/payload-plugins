@@ -12,6 +12,49 @@ import {
 
 import { getSaying } from '../lib/saying'
 
+/** Returns whether a link's document was read, so that it has an address. */
+const isPopulated = (reference: unknown): boolean => {
+  const value = (reference as { value?: unknown } | null)?.value
+  return typeof value === 'object' && value !== null
+}
+
+/**
+ * Renders a call to action as its text, then each link by its label in a
+ * paragraph of its own. The links go through the message's rich text, so
+ * they get their addresses as every link in it does.
+ */
+const cta: BlockRenderer = (fields, { richText }) => {
+  const links = (Array.isArray(fields.links) ? fields.links : []) as {
+    link?: Record<string, unknown>
+  }[]
+  const paragraphs = links.flatMap(({ link }) =>
+    link?.label &&
+    (link.type === 'custom' ? link.url : isPopulated(link.reference))
+      ? [
+          {
+            children: [
+              {
+                children: [{ format: 0, text: link.label, type: 'text' }],
+                fields:
+                  link.type === 'custom'
+                    ? { linkType: 'custom', url: link.url }
+                    : { doc: link.reference, linkType: 'internal' },
+                type: 'link',
+              },
+            ],
+            type: 'paragraph',
+          },
+        ]
+      : [],
+  )
+  return (
+    <>
+      {richText(fields.richText)}
+      {richText({ root: { children: paragraphs, type: 'root' } })}
+    </>
+  )
+}
+
 /** The banner's edge color, by the meaning the editor chose. */
 const BANNER_EDGE: Record<string, string> = {
   error: '#b42318',
@@ -251,6 +294,7 @@ const documents: BlockRenderer = (fields, { site, theme }) => {
 export const contentEmailBlocks: Record<string, BlockRenderer> = {
   banner,
   code,
+  cta,
   documents,
   gallery,
   mediaBlock,

@@ -5,7 +5,7 @@ import { CONTENT_BLOCKS } from '../src/plugin'
 
 describe('the content blocks an editor types beyond a paragraph', () => {
   it('are offered in a page’s layout and inside a post', () => {
-    for (const slug of ['quote', 'gallery', 'videoEmbed', 'documents']) {
+    for (const slug of ['cta', 'quote', 'gallery', 'videoEmbed', 'documents']) {
       const registration = CONTENT_BLOCKS.find(
         ({ block }) => block.slug === slug,
       )

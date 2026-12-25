@@ -35,7 +35,9 @@ import {
   type RegistrySelectProps,
 } from '../../blocks/listing/select'
 import { bylineFields } from '../../fields/byline'
+import { editorsNote } from '../../fields/editors-note'
 import { lowerTopHeading } from '../../fields/lower-top-heading'
+import { outlineCheck } from '../../fields/outline-check'
 import { setPublishedAt } from '../../fields/set-published-at'
 import { buildPostPath } from '../../lib/build-post-path'
 import type { BylineMode } from '../../lib/format-byline'
@@ -332,6 +334,8 @@ const createTypedPostsCollection = ({
         label: tr('content:postPath'),
         unique: true,
       },
+      editorsNote(canWritePosts),
+      outlineCheck,
     ],
     hooks: {
       afterChange: [postMoves.afterChange, revalidatePost.afterChange],

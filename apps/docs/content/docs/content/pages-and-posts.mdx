@@ -78,6 +78,21 @@ Read the byline with `getBylineNames(post)` or `formatByline(post, locale)`
 from `./lib`. The post's page, its structured data, the search index and a
 newsletter issue all read it this way.
 
+Pages and posts both have a **`note`**, for what the people who work on them
+want to tell each other. Only those who may write that page or post see it:
+on a page, whoever manages pages; on a post, whoever manages posts, and an
+author on their own. For anyone
+else the API leaves it out, and refuses a query that filters or sorts by it.
+It is one text for all languages. Code that reads with `overrideAccess: true`
+gets the note as it gets every field, so do not pass such a document on to
+a reader whole.
+
+While someone edits a page or a post, the sidebar names each heading that
+breaks its outline: one that skips a level, one with no text, and one below
+Heading 4, as old content may have. The title counts as Heading 1, and a
+page's hero and blocks count as one text. The notice refuses no save and
+changes nothing.
+
 `managePosts` changes any post. `authorPosts` creates posts, and changes or
 removes the ones the person started or is listed on. Either works only on
 drafts: publishing, and changing or removing a published post, needs

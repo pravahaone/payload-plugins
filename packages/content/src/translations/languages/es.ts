@@ -36,6 +36,9 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     earlierName: 'Nombre anterior',
     earlierNameDescription:
       'El nombre con el que se le conocía antes, como el nombre de nacimiento. Opcional.',
+    editorsNote: 'Nota para editores',
+    editorsNoteDescription:
+      'Para quienes trabajan en este documento. Solo ellos la ven, y solo aquí: nunca aparece en el sitio.',
     facilities: 'Instalaciones',
     facility: 'Instalación',
     facilityDescription:
@@ -50,6 +53,12 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'El nombre tal como lo escribe su propio idioma, mostrado con ese idioma marcado para que se usen la tipografía y la voz correctas. Opcional.',
     nameLanguage: 'Su idioma',
     languageRequired: 'Indique en qué idioma está escrito.',
+    'outline.empty': 'Un Encabezado {{level}} no tiene texto.',
+    'outline.heading': 'Encabezados por revisar',
+    'outline.level':
+      '«{{text}}» es un Encabezado {{level}}. Un texto usa del Encabezado 2 al Encabezado 4.',
+    'outline.skipped':
+      '«{{text}}» es un Encabezado {{level}} sin un Encabezado {{missing}} antes.',
     people: 'Personas',
     peopleDescription: 'De qué vidas forma parte.',
     picture: 'Imagen',

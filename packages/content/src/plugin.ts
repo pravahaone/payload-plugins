@@ -117,7 +117,7 @@ declare module 'payload' {
 export const contentBlocks = (
   slugs: ContentSlugMap,
 ): readonly BlockRegistration[] => [
-  { block: callToActionBlock(slugs), sets: ['page'] },
+  { block: callToActionBlock(slugs), sets: ['page', 'post'] },
   { block: contentBlock(slugs), sets: ['page'] },
   { block: Banner, sets: ['post'] },
   { block: Code, sets: ['post'] },

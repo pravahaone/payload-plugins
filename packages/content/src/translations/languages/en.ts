@@ -41,6 +41,9 @@ export const enTranslations = {
     earlierName: 'Earlier name',
     earlierNameDescription:
       'The name they were known by before, such as a name at birth. Optional.',
+    editorsNote: 'Note for editors',
+    editorsNoteDescription:
+      'For whoever works on this document. Only they see it, and only here: it is never on the site.',
     facilities: 'Facilities',
     facility: 'Facility',
     facilityDescription:
@@ -55,6 +58,12 @@ export const enTranslations = {
       'The name as its own language writes it, shown with that language marked so the right face and voice are used. Optional.',
     nameLanguage: 'Its language',
     languageRequired: 'Say which language it is written in.',
+    'outline.empty': 'A Heading {{level}} has no text.',
+    'outline.heading': 'Headings to look at',
+    'outline.level':
+      '“{{text}}” is a Heading {{level}}. A text uses Heading 2 to Heading 4.',
+    'outline.skipped':
+      '“{{text}}” is a Heading {{level}} with no Heading {{missing}} before it.',
     people: 'People',
     peopleDescription: 'Whose lives it is part of.',
     picture: 'Picture',

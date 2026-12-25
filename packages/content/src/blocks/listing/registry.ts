@@ -107,12 +107,15 @@ export type ListableEntry = {
     locale: string,
   ) => string | undefined
   label: string
-  /** Returns the calendar subscription link for the editor's `filters`. */
+  /**
+   * Returns the calendar subscription link for the editor's `filters`; none
+   * where no one feed holds what they choose.
+   */
   calendarHref?: (
     locales: readonly string[],
     locale: string,
     filters?: Readonly<Record<string, unknown>>,
-  ) => string
+  ) => string | undefined
   /**
    * For a collection with a feed of its newest documents: the feed's segment
    * under `/feeds`, and the path of the section the feed follows.

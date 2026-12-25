@@ -122,6 +122,17 @@
         "quotes": "Quotes"
       },
       "subscribe": "Subscribe to the calendar",
+      "calendar": {
+        "apple": "Apple Calendar",
+        "google": "Google Calendar",
+        "googleHint": "On a computer only",
+        "outlookPersonal": "Outlook (personal)",
+        "outlookWork": "Outlook (work or school)",
+        "copy": "Copy link",
+        "copied": "Link copied",
+        "copyFallback": "Copy this link:",
+        "note": "It updates by itself. This can take a day."
+      },
       "nothingThatDay": "Nothing on that day.",
       "circa": "c. {date}",
       "map": {

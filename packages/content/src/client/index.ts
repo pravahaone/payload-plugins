@@ -19,4 +19,5 @@ export {
 } from './footer-row-labels'
 export { GeneratePosterButton } from './generate-poster-button'
 export { LegalPolicyCheck } from './legal-policy-check'
+export { OutlineCheck } from './outline-check'
 export { RegistrySelect } from './registry-select'

@@ -8,6 +8,7 @@ import {
 } from '@pravahaone/payload-messaging/email'
 
 import { contentEmailBlocks } from '../src/email/blocks'
+import { CONTENT_BLOCKS } from '../src/plugin'
 
 const site = { locale: 'en', name: 'Site', url: 'https://site.example' }
 const theme = resolveEmailTheme()
@@ -176,5 +177,68 @@ describe('the mail renderers for a post’s other blocks', () => {
     )
     expect(plain).toContain('Annual report 2025')
     expect(plain).toContain('· March 1, 2026')
+  })
+})
+
+describe('the mail renderer for a call to action', () => {
+  it('is there, as for every block a post may hold', () => {
+    const offered = CONTENT_BLOCKS.filter(({ sets }) => sets.includes('post'))
+    expect(Object.keys(contentEmailBlocks).sort()).toEqual(
+      offered.map(({ block: { slug } }) => slug).sort(),
+    )
+  })
+
+  it('gives its text, then each link by its label at its whole address', async () => {
+    const { html } = await renderEmail(
+      <RichText
+        blocks={contentEmailBlocks}
+        content={{
+          root: {
+            children: [
+              block({
+                blockType: 'cta',
+                links: [
+                  {
+                    link: { label: 'Give', type: 'custom', url: '/donation' },
+                  },
+                  {
+                    link: {
+                      label: 'Volunteer',
+                      reference: {
+                        relationTo: 'pages',
+                        value: { path: 'visit/volunteer' },
+                      },
+                      type: 'reference',
+                    },
+                  },
+                  // Its document is not published, so it has no address.
+                  {
+                    link: {
+                      label: 'Hidden',
+                      reference: { relationTo: 'pages', value: 7 },
+                      type: 'reference',
+                    },
+                  },
+                ],
+                richText: {
+                  root: { children: [paragraph('Help us.')], type: 'root' },
+                },
+              }),
+            ],
+            type: 'root',
+          },
+        }}
+        site={site}
+        theme={theme}
+      />,
+    )
+    expect(html).toContain('Help us.')
+    expect(html).toMatch(
+      /href="https:\/\/site\.example\/donation"[^>]*>.*?Give/,
+    )
+    expect(html).toMatch(
+      /href="https:\/\/site\.example\/en\/visit\/volunteer"[^>]*>.*?Volunteer/,
+    )
+    expect(html).not.toContain('Hidden')
   })
 })

@@ -1050,6 +1050,7 @@ export interface PageUntyped {
   publishedAt?: string | null
   slug?: string | null
   path?: string | null
+  note?: string | null
   createdBy?: {
     relationTo: 'users'
     value: number | string | UntypedDocument
@@ -1088,6 +1089,7 @@ export interface PostUntyped {
     | null
   slug: string
   path?: string | null
+  note?: string | null
   createdBy?: {
     relationTo: 'users'
     value: number | string | UntypedDocument

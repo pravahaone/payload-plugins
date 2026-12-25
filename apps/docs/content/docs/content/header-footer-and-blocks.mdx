@@ -66,7 +66,7 @@ offered in, and a blocks field reads a set:
 | Set      | Where                       | This plugin registers                                                                                                |
 | -------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `page`   | a page's `layout`           | `cta`, `content`, `mediaBlock`, `quote`, `personFacts`, `gallery`, `videoEmbed`, `documents`, `formBlock`, `listing` |
-| `post`   | a post's rich text          | `banner`, `code`, `mediaBlock`, `quote`, `gallery`, `videoEmbed`, `documents`                                        |
+| `post`   | a post's rich text          | `cta`, `banner`, `code`, `mediaBlock`, `quote`, `gallery`, `videoEmbed`, `documents`                                        |
 | `footer` | a footer column's rich text | nothing                                                                                                              |
 | `panel`  | a header panel's widget     | `navPromo`, `listing`                                                                                                |
 
@@ -126,7 +126,7 @@ registerListable(config, [
 | `label`        | A message key: the heading a group of items gets on the site                                                                                                                                                    |
 | `fields`       | Where an item's parts are on the document: `title` and any of `summary`, `image`, `date`, `schedule`, `coordinates`, `location` (a path to a related document's name, such as `location.name`) and `readerLink` |
 | `filters`      | The relationships or selects an editor can narrow by. `addListableFilters` adds them to a collection registered elsewhere                                                                                       |
-| `calendarHref` | A calendar to subscribe to                                                                                                                                                                                      |
+| `calendarHref` | A calendar to subscribe to; nothing where no one calendar holds what the editor's filters choose                                                                                                                                                                                      |
 | `feed`         | An RSS feed of the collection's own                                                                                                                                                                             |
 
 A later registration for a collection replaces the earlier one.
