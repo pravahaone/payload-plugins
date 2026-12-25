@@ -78,7 +78,7 @@ export default buildConfig({
 ```
 
 This config offers events only. To offer stays, see
-[Stays](https://pravahaone.github.io/payload-plugins/docs/reservation/stays).
+[Stays](https://pravahaone.dev/payload-plugins/docs/reservation/stays).
 
 Then generate your app's types and create a migration:
 
@@ -92,7 +92,7 @@ collections and fields the plugin adds to your config.
 
 Reminders and other follow-ups are Payload jobs, so your app must run its
 job queue. See
-[Run the job queue](https://pravahaone.github.io/payload-plugins/docs/reservation#run-the-job-queue).
+[Run the job queue](https://pravahaone.dev/payload-plugins/docs/reservation#run-the-job-queue).
 
 ## Options
 
@@ -101,7 +101,7 @@ plugin reads nothing from the environment.
 
 | Option                                                                                                                                                                                   | Type                                                  | Default                                                     | Description                                                                                                                                                                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access.manageBookings`, `.confirmStays`, `.coordinateEventsAt`, `.coordinateStaysAt`, `.manageEvents`, `.manageLocations`, `.manageStaySetup`, `.stayWithoutCharge`, `.checkInGuestsAt` | `({ req }) => boolean` or `ScopedPermission`          | required                                                    | Who does the staff work. Each one is described in [Decide who does what](https://pravahaone.github.io/payload-plugins/docs/reservation#decide-who-does-what). Without `stays: true`, the four stays permissions may be left out, and `manageLocations` too without the location plugin.                                                                          |
+| `access.manageBookings`, `.confirmStays`, `.coordinateEventsAt`, `.coordinateStaysAt`, `.manageEvents`, `.manageLocations`, `.manageStaySetup`, `.stayWithoutCharge`, `.checkInGuestsAt` | `({ req }) => boolean` or `ScopedPermission`          | required                                                    | Who does the staff work. Each one is described in [Decide who does what](https://pravahaone.dev/payload-plugins/docs/reservation#decide-who-does-what). Without `stays: true`, the four stays permissions may be left out, and `manageLocations` too without the location plugin.                                                                                |
 | `notify.bookings`, `notify.stays`                                                                                                                                                        | `({ location, payload, req }) => string[]`            | required                                                    | The email addresses told about registrations (`bookings`) and stays (`stays`) at the booking's location. Return `[]` to tell nobody. Without `stays: true`, `stays` may be left out.                                                                                                                                                                             |
 | `stays`                                                                                                                                                                                  | `boolean`                                             | `false`                                                     | Whether the plugin offers stays. Stays need the location plugin.                                                                                                                                                                                                                                                                                                 |
 | `disabled`                                                                                                                                                                               | `boolean`                                             | `false`                                                     | Whether the plugin adds only its collections, fields and tasks, so the database schema stays the same. Disabled, it mounts no endpoints, sends no mail and adds no admin calendar. Its jobs do nothing, except the one that clears guests' contact details. Its only hook on your accounts clears an erased account's links, and it adds none to your locations. |
@@ -117,7 +117,7 @@ plugin reads nothing from the environment.
 | `links.donate`                                                                                                                                                                           | `string`                                              | none                                                        | A path or URL of your donation page. Tickets and registration emails link to it.                                                                                                                                                                                                                                                                                 |
 | `relatedPeople`                                                                                                                                                                          | `(req) => Promise<{ id, name }[]>`                    | none                                                        | The people a signed-in member may add to a registration or a stay by their account. A row picked from them links to that account, and the function is asked again when the booking is saved.                                                                                                                                                                     |
 | `retention.hostedGuestContactDays`                                                                                                                                                       | `number \| false`                                     | `365`                                                       | Days after a booking ends that the email, phone and address of a guest booked by staff are cleared. The name stays. `false` keeps them.                                                                                                                                                                                                                          |
-| `wallet.apple`, `wallet.google`, `wallet.logo`, `wallet.icon`                                                                                                                            | `AppleWalletOptions`, `GoogleWalletOptions`, `string` | none                                                        | Apple Wallet and Google Wallet settings, and the logo and icon files for a pass. Each wallet is offered only when it has settings. See [Add a ticket to a phone's wallet](https://pravahaone.github.io/payload-plugins/docs/reservation/tickets#add-a-ticket-to-a-phones-wallet).                                                                                |
+| `wallet.apple`, `wallet.google`, `wallet.logo`, `wallet.icon`                                                                                                                            | `AppleWalletOptions`, `GoogleWalletOptions`, `string` | none                                                        | Apple Wallet and Google Wallet settings, and the logo and icon files for a pass. Each wallet is offered only when it has settings. See [Add a ticket to a phone's wallet](https://pravahaone.dev/payload-plugins/docs/reservation/tickets#add-a-ticket-to-a-phones-wallet).                                                                                      |
 | `overrides.events`, `overrides.registrations`, `overrides.waiverSnapshots`, `overrides.reservations`, `overrides.schedules`, `overrides.stayRooms`, `overrides.stayTypes`                | `CollectionOverride`                                  | none                                                        | `({ defaultCollection }) => CollectionConfig`, as in Payload's ecommerce plugin. Return the collection with your changes. The slug cannot change.                                                                                                                                                                                                                |
 | `slugMap.users`, `slugMap.media`                                                                                                                                                         | `string`                                              | `users`, `media`                                            | Your auth collection, and the upload collection an event's image comes from.                                                                                                                                                                                                                                                                                     |
 | `slugMap.legalDocuments`, `slugMap.posts`, `slugMap.albums`                                                                                                                              | `string`                                              | `legal-documents`, `posts`, `albums`                        | The collection a waiver comes from, and the posts and albums that may name an event. Without a legal documents collection, no waiver is asked.                                                                                                                                                                                                                   |
@@ -150,7 +150,7 @@ if (response.ok) {
 `pending`. The member's account needs a `givenName` and a `familyName`, or
 the request is refused. `requestRegistration` from `@pravahaone/payload-reservation/api`
 sends the same request. The other fields are in
-[Take registrations](https://pravahaone.github.io/payload-plugins/docs/reservation/events#take-registrations).
+[Take registrations](https://pravahaone.dev/payload-plugins/docs/reservation/events#take-registrations).
 
 ## With other plugins
 
@@ -175,10 +175,10 @@ sends the same request. The other fields are in
   from `@pravahaone/payload-profile/account` as the `relatedPeople` option,
   and a member can add the people recorded as related to them by their
   account. See
-  [Related people on a booking](https://pravahaone.github.io/payload-plugins/docs/reservation/related-people).
+  [Related people on a booking](https://pravahaone.dev/payload-plugins/docs/reservation/related-people).
 - **Subscription** (`@pravahaone/payload-subscription`) can email events to
   subscribers. See
-  [Email an event to subscribers](https://pravahaone.github.io/payload-plugins/docs/reservation/events#email-an-event-to-subscribers).
+  [Email an event to subscribers](https://pravahaone.dev/payload-plugins/docs/reservation/events#email-an-event-to-subscribers).
 - **Access plugins.** The plugin's access rules are its collections' and
   fields' own `access`. A plugin that replaces a collection's `access`, as
   `@shefing/authorization` does, removes them without an error, and private
@@ -212,7 +212,7 @@ Payload `4.0.0-beta.15`. The peer range is
 
 ## Documentation
 
-- [Guide](https://pravahaone.github.io/payload-plugins/docs/reservation)
+- [Guide](https://pravahaone.dev/payload-plugins/docs/reservation)
 - [Guide source](https://github.com/pravahaone/payload-plugins/tree/main/apps/docs/content/docs/reservation)
 
 ## Development

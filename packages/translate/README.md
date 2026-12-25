@@ -69,7 +69,7 @@ No migration ships in the package. `migrate:create` writes yours from the
 fields and the job task the plugin adds to your config.
 
 Translations are made by a Payload job, so your app must run its job queue.
-See [Run the job](https://pravahaone.github.io/payload-plugins/docs/translate#run-the-job).
+See [Run the job](https://pravahaone.dev/payload-plugins/docs/translate#run-the-job).
 
 ## Options
 
@@ -133,7 +133,7 @@ Payload `4.0.0-beta.15`. The peer range is
 
 ## Documentation
 
-- [Guide](https://pravahaone.github.io/payload-plugins/docs/translate)
+- [Guide](https://pravahaone.dev/payload-plugins/docs/translate)
 - [Guide source](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/translate.mdx)
 
 ## Development

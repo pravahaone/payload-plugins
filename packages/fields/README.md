@@ -93,7 +93,7 @@ so you can put your own in one place and keep Google's in the other.
 `./address/client` exports `setAddressVerdict` and `buildSiblingPath` for a
 component of your own.
 
-The [guide](https://pravahaone.github.io/payload-plugins/docs/fields) shows
+The [guide](https://pravahaone.dev/payload-plugins/docs/fields) shows
 each field's stored shape and validation.
 
 ## Example
@@ -146,7 +146,7 @@ Payload `4.0.0-beta.15`. The peer range is
 
 ## Documentation
 
-- [Guide](https://pravahaone.github.io/payload-plugins/docs/fields)
+- [Guide](https://pravahaone.dev/payload-plugins/docs/fields)
 - [Guide source](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/fields.mdx)
 
 ## Development

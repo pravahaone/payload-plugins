@@ -62,7 +62,7 @@ confirmation, still sends it.
 
 ## Documentation
 
-- [Guide](https://pravahaone.github.io/payload-plugins/docs/shared)
+- [Guide](https://pravahaone.dev/payload-plugins/docs/shared)
 - [Guide source](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/shared.mdx)
 
 ## License

@@ -90,9 +90,9 @@ No migration ships in the package. `migrate:create` writes yours from the
 collections and fields the plugin adds to your config.
 
 To take payments, subscribe your Stripe webhook endpoint to the events in
-[Subscribe to the Stripe events](https://pravahaone.github.io/payload-plugins/docs/store#subscribe-to-the-stripe-events).
+[Subscribe to the Stripe events](https://pravahaone.dev/payload-plugins/docs/store#subscribe-to-the-stripe-events).
 To charge holds on time, run your app's job queue, as
-[Run the jobs](https://pravahaone.github.io/payload-plugins/docs/store#run-the-jobs)
+[Run the jobs](https://pravahaone.dev/payload-plugins/docs/store#run-the-jobs)
 explains.
 
 ## Options
@@ -146,7 +146,7 @@ const placed = await confirmOrder('stripe', { additionalData: { sessionID } })
 ```
 
 The other fields `initiate` takes are in
-[Take an order](https://pravahaone.github.io/payload-plugins/docs/store#take-an-order).
+[Take an order](https://pravahaone.dev/payload-plugins/docs/store#take-an-order).
 
 ## With other plugins
 
@@ -172,7 +172,7 @@ The other fields `initiate` takes are in
   it with `createStoreImportExportOptions()` from `/import-export`, after the store:
   `Object.assign(importExportPlugin(createStoreImportExportOptions()), { order: 100 })`.
   See
-  [Import and export the catalog](https://pravahaone.github.io/payload-plugins/docs/store#import-and-export-the-catalog).
+  [Import and export the catalog](https://pravahaone.dev/payload-plugins/docs/store#import-and-export-the-catalog).
 - **Access plugins.** The plugin's access rules are its collections' and
   fields' own `access`. A plugin that replaces a collection's `access`, as
   `@shefing/authorization` does, removes them without an error, and
@@ -211,7 +211,7 @@ Payload `4.0.0-beta.15`. The peer range is
 
 ## Documentation
 
-- [Guide](https://pravahaone.github.io/payload-plugins/docs/store)
+- [Guide](https://pravahaone.dev/payload-plugins/docs/store)
 - [Guide source](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/store.mdx)
 
 ## Development

@@ -198,14 +198,11 @@ every commit of a pull request against it.
   `ci` and `chore`. `!` before the colon marks a breaking change.
 - The scope is the bare name of the package's folder. Give one whenever
   the commit is one package's. A commit that spans packages has none.
-- The subject names the thing by its name in the code: the option, the
-  collection, the endpoint, the component or the function. Use the
-  ordinary verbs: add, remove, rename, fix, prevent, require, default to,
-  document.
-- The subject of a fix names the fault, or what it did to a person using
-  the software, not the repair.
+- The subject says what a site or its people can do, or what now happens,
+  in plain words. The name of an option or variable goes in the body.
 - The body is two to five plain lines on what was decided and why, wrapped
-  at 72. It does not list files, steps or what was tested.
+  at 72. It does not list files, steps or what was tested. A commit that
+  joins small changes of one package lists them, one line each.
 - A breaking change says what a site must do in a `BREAKING CHANGE:`
   footer.
 
@@ -235,8 +232,8 @@ A commit is one logical change.
   change, as if it had been made in one go. Do not keep the first
   commit's subject, list the steps, or tell the order the work went in.
 - A change that completes or corrects a commit that is not released yet
-  goes into that commit, and no commit takes back an earlier one. A fix
-  to something already released is a commit of its own.
+  goes into that commit, and no commit takes back an earlier one. Small
+  fixes to one package may share a commit when one header names them.
 - What belongs together lands together: a test with the code it tests; a
   generated file (types, import map, registry) with the change that makes
   it stale; the lockfile with the dependency change. Docs that describe a
@@ -541,52 +538,69 @@ Elsewhere:
 ## Releasing
 
 A release is the maintainer's to cut. The repository has one version,
-carried by the root manifest and every package.
+carried by the root manifest and every package. The packed files of a
+release are made once: the files that are tested are the files that are
+published.
 
 1. Run `pnpm release <version>`. The script refuses a working tree with
    changes and a version that is not greater than the current one. It sets
    the version, commits `chore(release): v<version>` and tags the commit
    `v<version>`. It pushes nothing.
-2. Push the commit and the tag: `git push origin main v<version>`. The pushed
+2. Build and pack every package once, at that commit, into a folder
+   outside the repository:
+
+   ```shell
+   pnpm build --filter='./packages/*'
+   pnpm --filter='./packages/*' pack --pack-destination <folder>
+   ```
+
+   Test these files, and pack nothing again: a second pack is another
+   file, with another integrity.
+
+3. Let the platform take the plugins at this version. Its lockfile is made
+   from the packed files, before npm serves them (the platform's
+   `CONTRIBUTING.md`, "Releasing"), and its own release is cut and tested
+   with them.
+4. Check that the repository's variable `NPM_PUBLISH` is not `true`. Then
+   sign in with `npm login` and publish each packed file by hand:
+   `npm publish <tarball> --access public`. npm asks for your second
+   factor. The platform's packages are published after the plugins.
+5. Push the commit and the tag: `git push origin main v<version>`. The pushed
    tag starts the `release` workflow. It runs every tier of the test
-   workflow on the tag, then builds and packs every package, lists what
-   each tarball holds and keeps the tarballs with the run, stages on npm
-   every package that npm already holds, and creates the GitHub release as
-   a draft with generated notes. It then builds the documentation site at
-   that tag and publishes it to GitHub Pages; the `docs` workflow publishes
-   a tag's guides again by hand.
-3. Approve the staged packages on npmjs.com ("Staged Packages"), or one at
-   a time with `npm stage approve <stage-id>`. Either asks for your second
-   factor. Until then no package of the release can be installed from npm.
-4. Publish the draft release on GitHub.
+   workflow on the tag, creates the GitHub release as a draft with
+   generated notes, and publishes the documentation site at that tag to
+   GitHub Pages. The `docs` workflow publishes a tag's guides again by
+   hand.
+6. Publish the draft release on GitHub.
 
-The workflow stages on npm and never publishes, and it stages only where
-the repository's variable `NPM_PUBLISH` is `true`: without it the run is a
-dry run that names what it would stage. Its release job runs in the
-`release` environment, which admits only `v*` tags, so a branch's own copy
-of the workflow cannot reach npm. The `github-pages` environment must
-admit `v*` tags too, or the release's guides are not published. To run a
-release again, start the workflow by hand on the tag, from the Actions tab
-("Use workflow from" the tag) or with
-`gh workflow run release.yml --ref v<version>`. A run on a branch releases
-nothing.
+The workflow also builds and packs every package, lists what each tarball
+holds and keeps the tarballs with the run. It stages them on npm only
+where the repository's variable `NPM_PUBLISH` is `true`; without it the run
+names what it would stage. The variable must not be `true` for a version
+that is published by hand: the workflow would stage a second build of the
+same version. The release job runs in the `release` environment, which
+admits only `v*` tags, so a branch's own copy of the workflow cannot reach
+npm. The `github-pages` environment must admit `v*` tags too, or the
+release's guides are not published. To run a release again, start the
+workflow by hand on the tag, from the Actions tab ("Use workflow from" the
+tag) or with `gh workflow run release.yml --ref v<version>`. A run on a
+branch releases nothing.
 
-Each package names `release.yml` of this repository and the `release`
-environment as its trusted publisher on npmjs.com, allowed to stage only,
-and no token is stored. A package that is not on npm yet cannot name one,
-so the workflow stages nothing for it and says so. A maintainer publishes
-its first version by hand, from the tarball the run kept
-(`npm publish <tarball> --access public`), and names the publisher on the
-package's page when the next release is due: npm wants a new publisher's
-first publish within two days. A version published by hand carries no
-provenance statement: npm makes one only for a version that a workflow
-publishes from a public repository.
+For a version the workflow stages, each package names `release.yml` of
+this repository and the `release` environment as its trusted publisher on
+npmjs.com, allowed to stage only, and no token is stored. A maintainer
+approves the staged packages on npmjs.com ("Staged Packages"), or one at a
+time with `npm stage approve <stage-id>`, with the second factor; until
+then none can be installed. If a run fails after staging some packages,
+reject those (`npm stage reject <stage-id>`) before running it again: npm
+refuses a version that is already staged. A package that is not on npm yet
+cannot name a trusted publisher, so its first version is always published
+by hand.
 
-If a run fails after staging some packages, reject those
-(`npm stage reject <stage-id>`) before running it again: npm refuses a
-version that is already staged. A published version is never replaced:
-npm refuses the same version twice, so a mistake is corrected by the next
-version.
+A version published by hand carries no provenance statement: npm makes one
+only for a version that a workflow publishes from a public repository. A
+published version is never replaced: npm refuses the same version twice,
+so a mistake is corrected by the next version.
 
 ## AI tools
 

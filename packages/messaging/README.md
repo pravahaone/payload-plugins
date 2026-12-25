@@ -122,7 +122,7 @@ await deliverEmail(payload, { to, subject, html, text }, { req })
 ```
 
 `Message` is your own component, built with the components of the `./email`
-entry. The [guide](https://pravahaone.github.io/payload-plugins/docs/messaging#write-a-message-with-the-kit)
+entry. The [guide](https://pravahaone.dev/payload-plugins/docs/messaging#write-a-message-with-the-kit)
 shows one.
 
 A mailing renders once for all its recipients with `renderEmailTemplate`:
@@ -135,7 +135,7 @@ fills in each recipient's values.
 - **SMS** (`@elghaied/payload-plugin-sms`) sends text messages. Add
   `smsPlugin` with its gateway, and turn its log collection and widget off:
   a log would hold every one-time code sent. Without it, `sendSms` throws.
-  See [Send text messages](https://pravahaone.github.io/payload-plugins/docs/messaging#send-text-messages).
+  See [Send text messages](https://pravahaone.dev/payload-plugins/docs/messaging#send-text-messages).
 - **The other `@pravahaone` plugins** send their mail through this one.
   Without it, or with it disabled, they still send, but at once rather
   than after the write commits, and without your site's sender. The first
@@ -168,7 +168,7 @@ Payload `4.0.0-beta.15`. The peer range is
 
 ## Documentation
 
-- [Guide](https://pravahaone.github.io/payload-plugins/docs/messaging)
+- [Guide](https://pravahaone.dev/payload-plugins/docs/messaging)
 - [Guide source](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/messaging.mdx)
 
 ## Development

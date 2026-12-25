@@ -99,12 +99,13 @@ Each collection and global you name gets five fields in the sidebar:
 
 A `beforeChange` hook sets `sourceLocale` once. A new document in a
 collection takes the locale of the save that creates it; a document saved
-before it had the field, and a global, take the default locale. No later
-save changes it, so a document keeps its source when the app's default
-locale changes. A copy keeps its original's. Where a stored value names a
-locale the app no longer has, the document is read as written in the
-default locale, and the plugin warns at start-up with the number of such
-documents.
+before it had the field, and a global, take the default locale. A document
+in a collection the search index covers is created in the default locale, so
+that is its source. No later save changes it, so a document keeps its source
+when the app's default locale changes. A copy keeps its original's. Where a
+stored value names a locale the app no longer has, the document is read as
+written in the default locale, and the plugin warns at start-up with the
+number of such documents.
 
 The same hook writes the two dates. A save in the source locale
 that changes a text the job translates updates `sourceUpdatedAt`; a publish

@@ -71,7 +71,7 @@ No migration ships in the package. `migrate:create` writes yours from the
 collections and fields the plugin adds to your config.
 
 The ePub is made by a Payload job, so your app must run its job queue. See
-[Offer an ePub](https://pravahaone.github.io/payload-plugins/docs/publication#offer-an-epub).
+[Offer an ePub](https://pravahaone.dev/payload-plugins/docs/publication#offer-an-epub).
 
 ## Options
 
@@ -80,7 +80,7 @@ nothing from the environment.
 
 | Option                                                                                                           | Type                                   | Default                           | Description                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access.managePublications`, `.managePublicationFiles`, `.deletePublicationFiles`, `.readRestrictedPublications` | `({ req }) => boolean`                 | required                          | Who does the staff work, and who reads restricted publications. Each one is described in [Decide who may read a publication](https://pravahaone.github.io/payload-plugins/docs/publication#decide-who-may-read-a-publication).                                             |
+| `access.managePublications`, `.managePublicationFiles`, `.deletePublicationFiles`, `.readRestrictedPublications` | `({ req }) => boolean`                 | required                          | Who does the staff work, and who reads restricted publications. Each one is described in [Decide who may read a publication](https://pravahaone.dev/payload-plugins/docs/publication#decide-who-may-read-a-publication).                                                   |
 | `kinds`                                                                                                          | `PublicationKind[]`                    | `PUBLICATION_KINDS`: `periodical` | The kinds a publication can be, each `{ label, value }`, with `numbered: true` to number its entries (`1`, `1.1`). Replaces the plugin's list. The first is the default for a new publication.                                                                             |
 | `epub`                                                                                                           | `Record<kind, boolean \| { locales }>` | every kind, every language        | Which kinds get a generated ePub, by kind `value`: `true` for every language, `false` for none, `{ locales: ['en'] }` for some. A key that names no kind stops the app at start-up.                                                                                        |
 | `byline.publications`, `byline.entries`                                                                          | `'linked' \| 'printed' \| 'mixed'`     | `'linked'`                        | How authors are credited: `linked` to biographies (`byline`), `printed` as typed names (`printedByline`), or `mixed`, both. With both set to `printed`, your app needs no biographies collection.                                                                          |
@@ -151,7 +151,7 @@ Payload `4.0.0-beta.15`. The peer range is
 
 ## Documentation
 
-- [Guide](https://pravahaone.github.io/payload-plugins/docs/publication)
+- [Guide](https://pravahaone.dev/payload-plugins/docs/publication)
 - [Guide source](https://github.com/pravahaone/payload-plugins/blob/main/apps/docs/content/docs/publication.mdx)
 
 ## Development

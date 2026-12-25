@@ -23,7 +23,7 @@ plugins" which others it needs. None needs a particular front end.
 | [`@pravahaone/payload-store`](packages/store)               | A shop on Payload's ecommerce plugin                      |
 
 Each package's README lists its options. The guides are at
-<https://pravahaone.github.io/payload-plugins/>, for the latest release.
+<https://pravahaone.dev/payload-plugins/>, for the latest release.
 
 ## Before you adopt
 
@@ -35,7 +35,7 @@ Each package's README lists its options. The guides are at
 - The strings ship in English and Spanish. The Spanish is machine
   translation that no speaker has reviewed yet. Your app can add a language
   or reword a string, as
-  [Strings and languages](https://pravahaone.github.io/payload-plugins/docs/conventions#strings-and-languages)
+  [Strings and languages](https://pravahaone.dev/payload-plugins/docs/conventions#strings-and-languages)
   shows.
 
 ## Install
@@ -91,7 +91,7 @@ export default buildConfig({
 ```
 
 Then generate your types and create a migration, as for a change of your
-own. [Getting started](https://pravahaone.github.io/payload-plugins/docs/getting-started)
+own. [Getting started](https://pravahaone.dev/payload-plugins/docs/getting-started)
 has the full path.
 
 ## Develop
