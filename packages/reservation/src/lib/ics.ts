@@ -1,10 +1,17 @@
-import ical, { ICalEventStatus, type ICalTimezone } from 'ical-generator'
+import ical, {
+  type ICalEventData,
+  ICalEventStatus,
+  ICalEventTransparency,
+  type ICalTimezone,
+} from 'ical-generator'
 import { tzlib_get_ical_block } from 'timezones-ical-library'
 
 import { toZonedTime } from '@pravahaone/shared/zones'
 
+import { getSessionDays, type SessionDays } from './session-days'
+
 /** One entry of a calendar: a session of an event. */
-export type CalendarEntry = {
+export type CalendarEntry = SessionDays & {
   /**
    * Written as `STATUS:CANCELLED`. A calendar may strike the entry through,
    * hide it or show no sign of it.
@@ -22,6 +29,8 @@ export type CalendarEntry = {
   summary: string
   /** The IANA time zone of the location it happens at. */
   timezone?: null | string
+  /** Written as free time (`TRANSP:TRANSPARENT`), which blocks nobody's day. */
+  transparent?: boolean
   uid: string
   /** The event page's absolute URL. */
   url?: string
@@ -50,6 +59,37 @@ const ZONES: ICalTimezone = {
 const at = (instant: string, timezone?: null | string): Date =>
   timezone ? toZonedTime(instant, timezone) : new Date(instant)
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Returns an entry's start and end as the calendar writes them: both times, or
+ * for an all-day one its dates (RFC 5545, 3.6.1), the end being the day after
+ * the last. `ical-generator` reads a date in UTC.
+ */
+const buildSpan = ({
+  end,
+  firstDay,
+  lastDay,
+  start,
+  timezone,
+}: Pick<
+  CalendarEntry,
+  'end' | 'firstDay' | 'lastDay' | 'start' | 'timezone'
+>): Pick<ICalEventData, 'allDay' | 'end' | 'start' | 'timezone'> => {
+  const days = getSessionDays([{ firstDay, lastDay }])
+  return days
+    ? {
+        allDay: true,
+        end: new Date(Date.parse(days.last) + DAY_MS),
+        start: new Date(days.first),
+      }
+    : {
+        end: at(end, timezone),
+        start: at(start, timezone),
+        timezone: timezone || null,
+      }
+}
+
 /**
  * Builds an iCalendar file of entries, for a subscription, one event's "Add
  * to calendar" or a registration's email; `name` is what the subscriber's calendar shows, and one
@@ -58,8 +98,9 @@ const at = (instant: string, timezone?: null | string): Date =>
  * requires.
  *
  * A time is written in its location's zone with `TZID`, so a calendar keeps a
- * session at 7 pm in Lisbon when the clocks change; with no zone, in UTC. Each
- * zone named carries its VTIMEZONE, without which Outlook reads no IANA name.
+ * session at 7 pm in Lisbon when the clocks change; with no zone, in UTC. An
+ * all-day session is written as dates, which have no zone. Each zone named
+ * carries its VTIMEZONE, without which Outlook reads no IANA name.
  */
 export const buildIcsCalendar = ({
   entries,
@@ -82,17 +123,18 @@ export const buildIcsCalendar = ({
   for (const entry of entries) {
     calendar.createEvent({
       description: entry.description,
-      end: at(entry.end, entry.timezone),
+      ...buildSpan(entry),
       id: entry.uid,
       lastModified: entry.modified ? new Date(entry.modified) : null,
       location: entry.location,
       stamp: new Date(entry.modified ?? now),
-      start: at(entry.start, entry.timezone),
       status: entry.cancelled
         ? ICalEventStatus.CANCELLED
         : ICalEventStatus.CONFIRMED,
       summary: entry.summary,
-      timezone: entry.timezone || null,
+      transparency: entry.transparent
+        ? ICalEventTransparency.TRANSPARENT
+        : null,
       url: entry.url,
     })
   }
@@ -105,13 +147,11 @@ export const buildIcsCalendar = ({
  */
 export const buildIcsEvent = ({
   description,
-  end,
   location,
-  start,
   summary,
-  timezone,
   uid,
-}: {
+  ...span
+}: SessionDays & {
   description?: string
   end: string
   location?: string
@@ -126,12 +166,10 @@ export const buildIcsEvent = ({
   })
   calendar.createEvent({
     description,
-    end: at(end, timezone),
+    ...buildSpan(span),
     id: uid,
     location,
-    start: at(start, timezone),
     summary,
-    timezone: timezone || null,
   })
   return calendar.toString()
 }

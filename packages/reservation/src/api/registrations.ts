@@ -9,11 +9,13 @@ import {
 import type { CheckInRegistration } from '../lib/check-in'
 import type { GuestSuggestion } from '../lib/guest-suggestions'
 import type { Pricing } from '../lib/pricing'
+import { isWithinRegistrationWindow } from '../lib/registration-window'
+import type { SessionDays } from '../lib/session-days'
 import { EVENTS_SLUG, RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { BookingPayment, PartyMember, PartyMemberInput } from './stays'
 
 /** A session of an event, as a registration chooses it. */
-type EventSession = {
+type EventSession = SessionDays & {
   /** None where the event takes no registrations. */
   capacity: null | number
   endTime: string
@@ -24,11 +26,15 @@ type EventSession = {
 
 /** An event open to registration, at depth 1: what the form offers. */
 export type OpenEvent = {
-  attendance: 'any-sessions' | 'whole-event'
+  attendance: 'any-sessions' | 'one-session' | 'whole-event'
+  registrationClosesAt?: null | string
+  registrationOpensAt?: null | string
   id: number | string
   /** The event's location, whose time zone its sessions and nights are in. */
   location?: { id: number | string; name: string; timezone?: null | string }
   lodging?: {
+    /** Whether the bed covers the night after the last day (`getEventNights`). */
+    lastNight?: 'after' | 'before' | null
     nights?: 'extendable' | 'fixed'
     offer?: 'none' | 'optional' | 'required'
     pricing?: null | Pricing
@@ -65,6 +71,9 @@ export type RegistrationRow = {
       | number
       | string
       | { id: number | string; timezone?: null | string }
+    /** When registration closes, and its switch (`hasRegistrationClosed`). */
+    registrationClosesAt?: null | string
+    registrationOpen?: boolean | null
     title: string
   }
   guestCount: number
@@ -73,7 +82,7 @@ export type RegistrationRow = {
   party?: null | PartyMember[]
   payment?: BookingPayment | null
   reservation?: null | number | string | { id: number | string; status: string }
-  sessions?: null | { session: string }[]
+  sessions?: null | (SessionDays & { session: string; startTime: string })[]
   startTime: string
   status: string
   ticketCode?: null | string
@@ -121,6 +130,8 @@ export type RegistrationChange = {
   party?: PartyMemberInput[]
   reason?: string
   sessionIds?: string[]
+  /** Staff give several sessions of an event attended in one. */
+  severalSessions?: boolean
 }
 
 /** A registration taken at the check-in desk, for a guest by name. */
@@ -140,19 +151,27 @@ const base = `/${REGISTRATIONS_SLUG}`
 /** Fetches the open events with a session still to come, in `locale`. */
 export const fetchOpenEvents = async (
   locale: string,
-): Promise<null | OpenEvent[]> =>
-  fetchDocuments<OpenEvent>(
+): Promise<null | OpenEvent[]> => {
+  const found = await fetchDocuments<OpenEvent>(
     `${events}?where[registrationOpen][equals]=true&where[sessions.endTime][greater_than]=${encodeURIComponent(new Date().toISOString())}&depth=1&limit=0&locale=${encodeURIComponent(locale)}`,
   )
+  // Its dates, on the browser's clock: the server holds a request to them.
+  return (
+    found?.filter((event) => isWithinRegistrationWindow(event, Date.now())) ??
+    null
+  )
+}
 
 /**
  * The `populate` query a registration's relations are read with at depth 2: its
- * event's title and whole location (whose time zone its times are in), and its
- * stay's status alone.
+ * event's title, whole location (whose time zone its times are in) and whether
+ * its registration has closed, and its stay's status alone.
  */
 const ROW_POPULATE = [
   `populate[${EVENTS_SLUG}][title]=true`,
   `populate[${EVENTS_SLUG}][location]=true`,
+  `populate[${EVENTS_SLUG}][registrationClosesAt]=true`,
+  `populate[${EVENTS_SLUG}][registrationOpen]=true`,
   `populate[${RESERVATIONS_SLUG}][status]=true`,
 ].join('&')
 
@@ -198,12 +217,12 @@ export type LinkedBooking = {
   party: PartyMember[]
   registeredBy: string
   /** The sessions a registration covers; none on a stay. */
-  sessions?: {
+  sessions?: (SessionDays & {
     endTime: string
     label: null | string
     session: string
     startTime: string
-  }[]
+  })[]
   startTime: string
   status: string
 }

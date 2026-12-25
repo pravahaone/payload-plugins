@@ -47,7 +47,11 @@ type ListableFields = {
   date?: string
   /** A `dateWithPrecisionField`; `date` then names its `date`. */
   dated?: string
-  schedule?: { end?: string; start: string }
+  /**
+   * When the item is. `allDay` names a checkbox: the item is a day, or the
+   * days from `start` to `end`, with no hours.
+   */
+  schedule?: { allDay?: string; end?: string; start: string }
   /** A group with `latitude` and `longitude`. */
   coordinates?: string
   /** The item's kind, which a map pins with its icon from `kinds`. */

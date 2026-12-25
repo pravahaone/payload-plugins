@@ -890,15 +890,23 @@ export interface EventUntyped {
   location?: (number | string | null) | Location
   venue?: string | null
   cancelled?: boolean | null
+  allDay?: boolean | null
   startTime?: string | null
   endTime?: string | null
   registrationOpen?: boolean | null
+  registrationOpensAt?: string | null
+  registrationOpensAt_tz?: string
+  registrationClosesAt?: string | null
+  registrationClosesAt_tz?: string
   heroImage?: (number | string | null) | Media
   description?: RichText | null
-  attendance: 'whole-event' | 'any-sessions'
+  attendance: 'whole-event' | 'any-sessions' | 'one-session'
   sessions: {
     label?: string | null
     place?: string | null
+    allDay?: boolean | null
+    firstDay?: string | null
+    lastDay?: string | null
     startTime: string
     startTime_tz: string
     endTime: string
@@ -929,6 +937,7 @@ export interface EventUntyped {
     offer: 'none' | 'optional' | 'required'
     stayTypes?: (number | string | StayTypeUntyped)[] | null
     nights?: ('fixed' | 'extendable') | null
+    lastNight?: ('after' | 'before') | null
     pricing: {
       mode: 'inherit' | 'free' | 'fixed' | 'sliding'
       currency?:
@@ -1595,6 +1604,8 @@ export interface RegistrationUntyped {
   sessions: {
     session: string
     label?: string | null
+    firstDay?: string | null
+    lastDay?: string | null
     startTime: string
     endTime: string
     id?: string | null

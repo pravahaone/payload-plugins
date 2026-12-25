@@ -7,6 +7,7 @@ import {
 import { getId } from '@pravahaone/shared'
 import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
+import type { SessionDays } from '../lib/session-days'
 import {
   EVENTS_SLUG,
   LOCATIONS_SLUG,
@@ -79,7 +80,7 @@ type Row = {
   needsBed?: boolean | null
 }
 
-type Session = {
+type Session = SessionDays & {
   endTime?: null | string
   label?: null | string
   session?: null | string
@@ -122,7 +123,9 @@ const STAY_SELECT = {
 /** Returns a session the registration covers, as the linked view shows it. */
 const getLinkedSessionView = (session: Session) => ({
   endTime: session.endTime ?? null,
+  firstDay: session.firstDay ?? null,
   label: session.label ?? null,
+  lastDay: session.lastDay ?? null,
   session: session.session ?? null,
   startTime: session.startTime ?? null,
 })

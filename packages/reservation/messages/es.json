@@ -470,6 +470,7 @@
       },
       "sessions": "Sesiones",
       "chooseSession": "Elige al menos una sesión.",
+      "holdsSeveralSessions": "Tu inscripción incluye más de una sesión. Si eliges una, renuncias a las demás.",
       "saveFailed": "No se pudieron guardar tus cambios."
     },
     "linked": {
@@ -486,6 +487,7 @@
       "when": "Cuándo",
       "placesLeft": "{count, plural, one {Queda # plaza} other {Quedan # plazas}}",
       "full": "Completa: lista de espera",
+      "oneSession": "La inscripción cubre una sesión a tu elección.",
       "wholeEvent": "La inscripción cubre todas las sesiones.",
       "price": {
         "fixed": "{unit, select, party {{amount} por grupo} person {{amount} por persona} partySession {{amount} por grupo y sesión} personSession {{amount} por persona y sesión} other {{amount}}}",
@@ -498,6 +500,9 @@
       "venue": "la sede",
       "organizedBy": "Organizado por <link>{name}</link>",
       "register": "Inscribirme",
+      "registered": "Ya tienes una inscripción",
+      "seeTicket": "Ver tu entrada",
+      "opensOn": "La inscripción abre el {date}.",
       "closed": "Las inscripciones están cerradas.",
       "list": {
         "none": "No hay próximos eventos.",
@@ -526,10 +531,8 @@
       "wholeUnits": "Esta moneda solo se paga en unidades enteras. Elige un importe sin decimales.",
       "bookingNotFound": "No se pudo encontrar esa reserva.",
       "cancelOnlyHere": "Aquí solo se puede cancelar. Cambia tus acompañantes o tus sesiones desde tu página de inscripciones.",
-      "checkInAfterFirstSession": "Llega a más tardar el día de la primera sesión a la que asistas.",
       "checkInPast": "La entrada no puede ser en el pasado.",
       "checkOutBeforeCheckIn": "La salida debe ser posterior a la entrada.",
-      "checkOutBeforeLastSession": "Sal como pronto el día siguiente a la última sesión a la que asistas.",
       "checkedInAlready": "{name} ya tiene registrada su llegada a una sesión que este cambio eliminaría. Pide en recepción que lo deshagan primero.",
       "checkIn": {
         "amountInvalid": "Introduce un importe mayor que cero.",
@@ -546,6 +549,7 @@
         "nothingOwing": "No se debe nada por esta inscripción.",
         "overCapacity": "Este cambio supera el aforo. Hace falta alguien que pueda superar el aforo, y un motivo.",
         "reasonNeeded": "Este cambio supera el aforo. Indica un motivo; queda anotado en la inscripción.",
+        "severalSessionsReasonNeeded": "Son más sesiones de las que permite el evento. Indica un motivo; queda anotado en la inscripción.",
         "staffOnly": "Solo el personal puede registrar llegadas.",
         "notATicket": "Ese código no es una entrada emitida por este sitio.",
         "partyReasonNeeded": "Este grupo es mayor de lo que permite el evento. Indica un motivo; queda registrado en la inscripción.",
@@ -573,12 +577,14 @@
       "purposeNeeded": "Elige un motivo de la visita.",
       "registrationCancelled": "Esta inscripción está cancelada. Inscríbete de nuevo.",
       "registrationNotFound": "No se pudo encontrar esa inscripción.",
+      "registrationClosed": "Las inscripciones han cerrado. Puedes quitar personas o sesiones, o cancelar, pero no puedes añadir ninguna.",
       "registrationPaidOnceConfirmed": "Una inscripción se paga una vez confirmada.",
       "sessionGone": "Una de las sesiones que elegiste ya no forma parte de este evento. Recarga la página y vuelve a elegir.",
       "sessionNeeded": "Elige al menos una sesión.",
       "sessionOver": "Esa sesión ya terminó. Elige otra.",
       "signInRequired": "Inicia sesión para hacer esto.",
       "stayDetailsNeeded": "Elige un lugar, una fecha de entrada y una fecha de salida.",
+      "stayOutsideEvent": "Tu estancia no puede terminar antes de tu primera sesión ni empezar después de la última.",
       "stayTooLong": "Una estancia puede reservarse por {nights, plural, one {# noche} other {# noches}} como máximo.",
       "stayPaidOnceConfirmed": "Una estancia se paga una vez que un coordinador la ha confirmado.",
       "tooLateToCancel": "Esta reserva se puede cancelar hasta {hours, plural, one {# hora} other {# horas}} antes de la llegada, y {left, plural, one {queda # hora} other {quedan # horas}}. Ponte en contacto con un coordinador si hay que cambiarla.",
@@ -587,6 +593,7 @@
       "tooLateToReschedule": "Las fechas de esta reserva se pueden cambiar hasta {hours, plural, one {# hora} other {# horas}} antes de la llegada.",
       "tooLateToChangeRegistration": "Esta inscripción se puede cambiar hasta {hours, plural, one {# hora} other {# horas}} antes de que empiece el evento. Ponte en contacto con nosotros si hay que cambiarla.",
       "waiverNeeded": "Acepta la exención para inscribirte en este evento.",
+      "oneSessionOnly": "Elige solo una sesión de este evento.",
       "wholeEventOnly": "A este evento se asiste completo: hay que elegir todas las sesiones.",
       "house": {
         "staffOnly": "Solo los coordinadores de un lugar pueden registrar llegadas allí.",

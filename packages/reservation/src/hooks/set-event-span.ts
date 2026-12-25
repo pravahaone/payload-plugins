@@ -31,12 +31,16 @@ const getSpan = (
 /**
  * Sets an event's `startTime` and `endTime` from its sessions on every save:
  * the indexed dates lists sort and filter by, the calendar shows and the feed's
- * `pubDate` reads. Staff edit the sessions, never these fields.
+ * `pubDate` reads; and `allDay`, whether every session is all-day, by which a
+ * list leaves the hours out. Staff edit the sessions, never these fields.
  */
 export const setEventSpan: CollectionBeforeChangeHook<Event> = ({ data }) => {
   if (!('sessions' in data)) return data
   const { endTime, startTime } = getSpan(data.sessions)
   data.startTime = startTime
   data.endTime = endTime
+  data.allDay =
+    Boolean(data.sessions?.length) &&
+    data.sessions!.every((session) => session.allDay)
   return data
 }

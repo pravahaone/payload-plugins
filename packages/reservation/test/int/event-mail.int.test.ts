@@ -59,3 +59,33 @@ describe('a cancelled event in subscribers’ mail', () => {
     ).toBeNull()
   })
 })
+
+describe('the link to register in subscribers’ mail, by the registration dates', () => {
+  const linked = (more: object) =>
+    JSON.stringify(
+      buildEventMail({
+        event: {
+          ...cancelledEvent(),
+          cancelled: false,
+          registrationOpen: true,
+          ...more,
+        } as never,
+        locale: 'en',
+        payload,
+      })?.body,
+    ).includes('events/retreat')
+
+  it('is there before the opening time, and gone after the closing time', () => {
+    expect(linked({})).toBe(true)
+    expect(
+      linked({
+        registrationOpensAt: new Date(Date.now() + HOUR).toISOString(),
+      }),
+    ).toBe(true)
+    expect(
+      linked({
+        registrationClosesAt: new Date(Date.now() - HOUR).toISOString(),
+      }),
+    ).toBe(false)
+  })
+})

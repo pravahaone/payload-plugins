@@ -1,5 +1,6 @@
-import type { CollectionConfig, Field } from 'payload'
+import type { CollectionConfig, Condition, Field } from 'payload'
 
+import { DAY } from '@pravahaone/payload-fields/day'
 import { validateWholeAmount } from '@pravahaone/payload-payment'
 import { assertNoStaleSave } from '@pravahaone/shared/payload'
 
@@ -76,6 +77,10 @@ import { createLinkedBookingsExport } from '../server/linked-view'
 import { computeTicketCode } from '../server/ticket-code'
 import { EVENTS_SLUG, RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import { groupLabel, tr } from '../translations/labels'
+
+/** Shows a session's days, which an all-day one alone has. */
+const hasDays: Condition = (_data, siblingData) =>
+  Boolean(siblingData?.firstDay)
 
 /** A party member's request for a bed, where the plugin offers stays. */
 const NEEDS_BED: Field = {
@@ -329,6 +334,24 @@ export const createRegistrationsCollection = ({
           },
         },
         { name: 'label', type: 'text' },
+        // Set on an all-day session alone.
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'firstDay',
+              type: 'date',
+              admin: { ...DAY, condition: hasDays },
+              label: tr('reservation:events.firstDay'),
+            },
+            {
+              name: 'lastDay',
+              type: 'date',
+              admin: { ...DAY, condition: hasDays },
+              label: tr('reservation:events.lastDay'),
+            },
+          ],
+        },
         {
           type: 'row',
           fields: [

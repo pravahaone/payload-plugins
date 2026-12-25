@@ -1,6 +1,7 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import {
+  type BedNotMovedReason,
   sendBedNeededEmails,
   sendReservationApproverEmails,
 } from '../email/notifications'
@@ -119,13 +120,15 @@ export const sendStayRequestedEmails = async ({
 /**
  * Tells whom `notify.stays` returns for the location that a registration
  * confirmed other than by its own request asked for a bed and none was free: it
- * stands without one, and they find the bed. A failed email is logged and
+ * stands without one, and they find the bed. With `notMoved`, tells them of a
+ * bed that did not follow its event to other days. A failed email is logged and
  * changes nothing.
  */
 export const sendBedNeededNotice = async ({
   eventTitle,
   guestName,
   locationId,
+  notMoved,
   payload,
   req,
   registrationId,
@@ -133,6 +136,7 @@ export const sendBedNeededNotice = async ({
   eventTitle: string
   guestName: string
   locationId: number | string
+  notMoved?: BedNotMovedReason
   payload: Payload
   /**
    * The request of the write the notice reports; inside its transaction, the
@@ -148,6 +152,7 @@ export const sendBedNeededNotice = async ({
       eventTitle,
       guestName,
       locationName,
+      notMoved,
       payload,
       req,
       registrationId,

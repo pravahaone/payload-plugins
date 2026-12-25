@@ -121,6 +121,7 @@
         "timelineEntries": "Timeline",
         "quotes": "Quotes"
       },
+      "allDay": "All day",
       "subscribe": "Subscribe to the calendar",
       "calendar": {
         "apple": "Apple Calendar",

@@ -25,6 +25,7 @@ import {
   SEAT_HOLDING_STATUSES,
   type RegistrationStatus,
 } from '../lib/registration-status'
+import { isWithinRegistrationWindow } from '../lib/registration-window'
 import { getCurrency, getReservationOptions } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, EventSession, Registration } from '../types'
@@ -58,7 +59,9 @@ export type HostedGuestInput = {
 export const snapshotSessions = (sessions: EventSession[]) =>
   sessions.map((session) => ({
     endTime: session.endTime,
+    firstDay: session.firstDay ?? null,
     label: session.label ?? undefined,
+    lastDay: session.lastDay ?? null,
     session: session.id ?? '',
     startTime: session.startTime,
   }))
@@ -144,13 +147,38 @@ export const canSeatPartyAtEvent = (
   )
 
 /**
+ * Returns whether a request names several sessions of a one-session event,
+ * other than exactly the sessions the registration already has (`held`).
+ * Members are refused this. Staff who may go over capacity can do it when they
+ * change a registration, with a reason.
+ */
+export const asksSeveralSessions = (
+  event: Pick<Event, 'attendance'>,
+  sessionIds: readonly string[],
+  held: readonly string[] = [],
+): boolean =>
+  event.attendance === 'one-session' &&
+  sessionIds.length > 1 &&
+  !(
+    sessionIds.length === held.length &&
+    sessionIds.every((sessionId) => held.includes(sessionId))
+  )
+
+/**
  * Returns the sessions a registration asks for, checked against the event: each
- * must exist and be named once, and when `attendance` is `'whole-event'` every
- * session must be included.
+ * must exist and be named once; when `attendance` is `'whole-event'` every
+ * session must be included, and when it is `'one-session'` only one.
+ *
+ * `held` are the sessions a registration being changed already has. One that
+ * holds several of an event attended in one keeps them, so a change that
+ * names the same ones passes; any other must come down to one, unless staff
+ * give it `several` (`asksSeveralSessions`).
  */
 export const selectSessions = (
   event: Pick<Event, 'attendance' | 'sessions'>,
   sessionIds: readonly string[],
+  held: readonly string[] = [],
+  several = false,
 ): EventSession[] => {
   const all = event.sessions ?? []
   if (sessionIds.length === 0) {
@@ -177,6 +205,13 @@ export const selectSessions = (
       400,
       'reservation.refusals.wholeEventOnly',
       'This event is attended as a whole; every session must be selected.',
+    )
+  }
+  if (asksSeveralSessions(event, sessionIds, held) && !several) {
+    throw createRefusalError(
+      400,
+      'reservation.refusals.oneSessionOnly',
+      'Choose only one session of this event.',
     )
   }
   return selected
@@ -610,12 +645,12 @@ export const placeRegistration = async (
 
 /**
  * Returns whether registration is open for an event read as published in the
- * reader's language (`buildPublishedWhere`): not cancelled, `registrationOpen`
- * set, and not already over.
+ * reader's language (`buildPublishedWhere`): not cancelled, within its window
+ * (`isWithinRegistrationWindow`), and not already over.
  */
 export const isRegistrationOpen = (event: Event): boolean =>
   !event.cancelled &&
-  event.registrationOpen !== false &&
+  isWithinRegistrationWindow(event, Date.now()) &&
   (event.sessions ?? []).some(
     (session) => new Date(session.endTime).getTime() > Date.now(),
   )

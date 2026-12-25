@@ -19,10 +19,12 @@ import type { User } from '../types'
 
 /**
  * The `PUT /api/registrations/:id/change` endpoint, which changes a placed
- * registration's sessions or party: `{ sessionIds?, party?, reason?, locale?
- * }`, each of the first two the whole set as it should be. The owner may change
- * their own and is refused when the change does not fit; staff may change any
- * and go over capacity with a `reason`, recorded on it.
+ * registration's sessions or party: `{ sessionIds?, party?, reason?,
+ * severalSessions?, locale? }`, each of the first two the whole set as it
+ * should be. The owner may change their own and is refused when the change does
+ * not fit; staff may change any and go over capacity with a `reason`, recorded
+ * on it. With a `reason` and `severalSessions`, they may also give several
+ * sessions of an event attended in one.
  *
  * Answers with the registration as the caller may read it (the check-in desk
  * with its own view) and, when the change left something due on a booking paid
@@ -41,6 +43,7 @@ export const changeRegistrationEndpoint: Endpoint = {
       party?: unknown
       reason?: unknown
       sessionIds?: unknown
+      severalSessions?: unknown
     }>(req)
     const sessionIds = Array.isArray(body?.sessionIds)
       ? body.sessionIds.filter((s): s is string => typeof s === 'string')
@@ -66,6 +69,7 @@ export const changeRegistrationEndpoint: Endpoint = {
       reason: typeof body?.reason === 'string' ? body.reason : undefined,
       req,
       sessionIds,
+      severalSessions: body?.severalSessions === true,
     })
 
     let checkoutUrl: null | string = null

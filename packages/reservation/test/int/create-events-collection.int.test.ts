@@ -39,6 +39,7 @@ import { getDayInZone, getInstantInZone } from '@pravahaone/shared/zones'
 
 import config from '../../dev/payload.config'
 import { canCheckInGuestsAt } from '../../src/access/predicates'
+import { buildEventMail } from '../../src/build-event-mail'
 import {
   eventCalendarEndpoint,
   siteCalendarEndpoint,
@@ -139,6 +140,7 @@ import {
 import { lockRegistrationToSettle } from '../../src/server/vouch'
 import { freezeWaiver } from '../../src/server/waiver'
 import { GOOGLE_SAVE_URL } from '../../src/server/wallet/google'
+import { buildTicketPass } from '../../src/server/wallet/ticket-pass'
 import { createTestWalletOptions } from '../../src/testing'
 import type { Event, Registration } from '../../src/types'
 import { verifyApplePass } from '../verify-apple-pass'
@@ -905,6 +907,79 @@ describe('a registration', () => {
     )
   })
 
+  it('lets a guest take nothing more once registration has closed, and staff all the same', async () => {
+    const event = await createEvent({ capacity: 9, sessions: 3 })
+    const priced = await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        pricing: { amount: 1000, currency: 'usd', mode: 'fixed' },
+      } as never,
+      overrideAccess: true,
+    })
+    const [one, two, three] = sessionIds(priced)
+    const member = await createUser([])
+    const registration = await register(member, priced, {
+      ids: [one!, two!],
+      size: 1,
+    })
+    const change = (body: object, user: User = member) =>
+      call(changeRegistrationEndpoint, {
+        body,
+        routeParams: { id: String(registration.id) },
+        user,
+      })
+    const close = (data: object) =>
+      payload.update({
+        collection: 'events',
+        id: event.id,
+        data: data as never,
+        overrideAccess: true,
+      })
+    const closed = 'reservation.refusals.registrationClosed'
+
+    for (const data of [
+      { registrationClosesAt: new Date(Date.now() - HOUR).toISOString() },
+      { registrationClosesAt: null, registrationOpen: false },
+    ]) {
+      await close(data)
+      // One more person, one more session, and one session for another.
+      expect((await change({ party: party(2) })).refusal?.key).toBe(closed)
+      expect(
+        (await change({ sessionIds: [one, two, three] })).refusal?.key,
+      ).toBe(closed)
+      expect((await change({ sessionIds: [one, three] })).refusal?.key).toBe(
+        closed,
+      )
+    }
+
+    // One person in the place of another, then fewer sessions and people.
+    const swapped = await change({
+      party: [{ ageGroup: 'adult', name: 'Someone Else' }],
+    })
+    expect(swapped.status).toBe(200)
+    expect(
+      (await storedRegistration(registration.id)).party?.map(
+        ({ name }) => name,
+      ),
+    ).toEqual(['Someone Else'])
+    const getAmount = async () =>
+      (await storedRegistration(registration.id)).payment?.amountAgreed
+    const forTwo = await getAmount()
+    expect(forTwo).toBeGreaterThan(0)
+    expect((await change({ party: [] })).status).toBe(200)
+    expect(await getAmount()).toBe(forTwo! / 2)
+    expect((await change({ sessionIds: [one] })).status).toBe(200)
+
+    const staff = await createUser(['reservation:bookings'])
+    const added = await change(
+      { party: party(2), sessionIds: [one, three] },
+      staff,
+    )
+    expect(added.status).toBe(200)
+    expect(added.body.sessions).toHaveLength(2)
+  })
+
   it('refuses a guest a session that is over, and leaves staff free to choose it', async () => {
     const event = await createEvent({ capacity: 5, startInHours: -10 })
     const [over, ahead] = sessionIds(event)
@@ -950,6 +1025,106 @@ describe('a registration', () => {
     expect((await register(await createUser([]), whole)).status).toBe(
       'confirmed',
     )
+  })
+
+  it('leaves a registration its two sessions when the event comes to be attended in one', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const member = await createUser([])
+    const registration = await register(member, event)
+    await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { attendance: 'one-session' } as never,
+      overrideAccess: true,
+    })
+    const [day1, day2] = sessionIds(event)
+    const change = (body: object, user: User = member) =>
+      call(changeRegistrationEndpoint, {
+        body,
+        routeParams: { id: String(registration.id) },
+        user,
+      })
+
+    // The party alone, as the member's dialog and the panel send it: with no
+    // session named, and with the two it holds.
+    const grown = await change({ party: party(1) })
+    expect(grown.status).toBe(200)
+    expect(grown.body.sessions).toHaveLength(2)
+    const staff = await createUser(['reservation:bookings'])
+    const byStaff = await change(
+      { party: party(2), sessionIds: [day2, day1] },
+      staff,
+    )
+    expect(byStaff.status).toBe(200)
+    expect(byStaff.body.sessions).toHaveLength(2)
+
+    // A change of its sessions comes down to one, and stays there.
+    const one = await change({ sessionIds: [day2] })
+    expect(one.status).toBe(200)
+    expect(one.body.sessions).toHaveLength(1)
+    const back = await change({ sessionIds: [day1, day2] })
+    expect(back.refusal?.key).toBe('reservation.refusals.oneSessionOnly')
+  })
+
+  it('lets staff give a registration several sessions of an event attended in one, with a reason', async () => {
+    const event = await createEvent({ capacity: 5 })
+    const one = await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: { attendance: 'one-session' } as never,
+      overrideAccess: true,
+    })
+    const member = await createUser([])
+    const [day1, day2] = sessionIds(one)
+    const registration = await register(member, one, { ids: [day1!] })
+    const change = (body: object, user: User) =>
+      call(changeRegistrationEndpoint, {
+        body,
+        routeParams: { id: String(registration.id) },
+        user,
+      })
+    const both = { sessionIds: [day1, day2], severalSessions: true }
+
+    // Never the member, with or without a reason.
+    expect(
+      (await change({ ...both, reason: 'I help at both' }, member)).refusal
+        ?.key,
+    ).toBe('reservation.refusals.oneSessionOnly')
+    // Staff are asked for the reason, which is recorded.
+    const staff = await createUser(['reservation:bookings'])
+    expect((await change(both, staff)).refusal?.key).toBe(
+      'reservation.refusals.checkIn.severalSessionsReasonNeeded',
+    )
+    // A reason alone, typed for something else, does not ask for several.
+    const unasked = await change(
+      { reason: 'Room for one more', sessionIds: both.sessionIds },
+      staff,
+    )
+    expect(unasked.refusal?.key).toBe('reservation.refusals.oneSessionOnly')
+    const given = await change(
+      { ...both, reason: 'Volunteer, helps at both' },
+      staff,
+    )
+    expect(given.status).toBe(200)
+    expect(given.body.sessions).toHaveLength(2)
+    const recorded = async () =>
+      (
+        await payload.findByID({
+          collection: 'registrations',
+          depth: 0,
+          id: registration.id,
+          overrideAccess: true,
+        })
+      ).overrideReason
+    expect(await recorded()).toBe('Volunteer, helps at both')
+
+    // The member keeps them through a change of the party, and may give one up.
+    const grown = await change({ party: party(1) }, member)
+    expect(grown.status).toBe(200)
+    expect(grown.body.sessions).toHaveLength(2)
+    expect(await recorded()).toBe('Volunteer, helps at both')
+    const fewer = await change({ sessionIds: [day2] }, member)
+    expect(fewer.body.sessions).toHaveLength(1)
   })
 
   it('makes a registration only through the request, never by a member’s create on the collection', async () => {
@@ -4482,39 +4657,191 @@ describe('lodging', () => {
     }
   })
 
-  it('lets the guest extend the nights either side when the event allows it, never shorten them', async () => {
+  it('lets the guest change the nights when the event allows it, never to none or off its days', async () => {
     const event = await withLodging('optional', 'extendable', 5, 700)
     const member = await createUser([])
     const firstDay = new Date(event.sessions![0]!.startTime)
-    const early = new Date(firstDay.getTime() - 2 * 24 * HOUR)
-      .toISOString()
-      .slice(0, 10)
-    await expect(
+    const day = (offset: number) =>
+      new Date(firstDay.getTime() + offset * 24 * HOUR)
+        .toISOString()
+        .slice(0, 10)
+    const ask = async (lodging: { checkIn?: string; checkOut?: string }) =>
       placeRegistration({
         customerId: member.id,
         event,
-        lodging: {
-          checkOut: firstDay.toISOString().slice(0, 10),
-          requested: true,
-        },
+        lodging: { ...lodging, requested: true },
         party: [],
         req: await createPayloadRequest({ user: member as never, payload }),
         sessionIds: sessionIds(event),
         waiverAccepted: true,
-      }),
-    ).rejects.toThrow(/Check-out must be no earlier/)
+      })
+    await expect(ask({ checkOut: day(0) })).rejects.toThrow(
+      /Check-out must be after check-in/,
+    )
+    await expect(ask({ checkIn: day(-5), checkOut: day(-3) })).rejects.toThrow(
+      /cannot end before the first session or start after the last one/,
+    )
 
-    const extended = await placeRegistration({
-      customerId: member.id,
-      event,
-      lodging: { checkIn: early, requested: true },
-      party: [],
-      req: await createPayloadRequest({ user: member as never, payload }),
-      sessionIds: sessionIds(event),
-      waiverAccepted: true,
+    // Two days early, and gone before the second day's night.
+    const chosen = await ask({ checkIn: day(-2), checkOut: day(1) })
+    const stay = await linkedStay(chosen.id)
+    expect(stay?.startTime.slice(0, 10)).toBe(day(-2))
+    expect(stay?.endTime?.slice(0, 10)).toBe(day(1))
+
+    // Staff move the first session a day later: the guest's dates stand.
+    await payload.update({
+      collection: 'events',
+      data: {
+        sessions: event.sessions!.map((session, index) =>
+          index === 0
+            ? {
+                ...session,
+                endTime: new Date(
+                  Date.parse(session.endTime) + 24 * HOUR,
+                ).toISOString(),
+                startTime: new Date(
+                  Date.parse(session.startTime) + 24 * HOUR,
+                ).toISOString(),
+              }
+            : session,
+        ),
+      } as never,
+      id: event.id,
+      overrideAccess: true,
     })
-    const stay = await linkedStay(extended.id)
-    expect(stay?.startTime.slice(0, 10)).toBe(early)
+    const kept = await linkedStay(chosen.id)
+    expect(kept?.startTime).toBe(stay?.startTime)
+    expect(kept?.endTime).toBe(stay?.endTime)
+  })
+
+  it('refuses a guest the sessions their own dates miss, and tells the coordinators when the event leaves those dates', async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-bed-left-'))
+    const mail = getMessagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const event = await withLodging('optional', 'extendable', 5, 8300)
+      const member = await createUser([])
+      const [first, second] = event.sessions!
+      const day = (iso: string, offset = 0) =>
+        new Date(Date.parse(iso) + offset * 24 * HOUR)
+          .toISOString()
+          .slice(0, 10)
+      // The first day alone, with a bed from two days before.
+      const registration = await placeRegistration({
+        customerId: member.id,
+        event,
+        lodging: {
+          checkIn: day(first!.startTime, -2),
+          checkOut: day(first!.startTime),
+          requested: true,
+        },
+        party: [],
+        req: await createPayloadRequest({ user: member as never, payload }),
+        sessionIds: [first!.id!],
+        waiverAccepted: true,
+      })
+      const booked = (await linkedStay(registration.id))!
+
+      // The second day alone: the bed has none of it.
+      const refused = await call(changeRegistrationEndpoint, {
+        body: { sessionIds: [second!.id] },
+        routeParams: { id: String(registration.id) },
+        user: member,
+      })
+      expect(refused.status).toBe(409)
+      expect(
+        (await storedRegistration(registration.id)).sessions?.map(
+          ({ session }) => session,
+        ),
+      ).toEqual([first!.id])
+
+      // Staff move the event by a week.
+      const later = (iso: string) =>
+        new Date(Date.parse(iso) + 7 * 24 * HOUR).toISOString()
+      await payload.update({
+        collection: 'events',
+        data: {
+          sessions: event.sessions!.map((session) => ({
+            ...session,
+            endTime: later(session.endTime),
+            startTime: later(session.startTime),
+          })),
+        } as never,
+        id: event.id,
+        overrideAccess: true,
+      })
+      expect((await linkedStay(registration.id))!.startTime).toBe(
+        booked.startTime,
+      )
+      const [notice, ...more] = (await mailTo(sinkDir, admin.email)).filter(
+        ({ subject }) => subject.includes(event.title),
+      )
+      expect(more).toEqual([])
+      expect(notice!.subject).toMatch(/^Check the stay of .+ at /)
+      expect(notice!.text.replace(/\s+/g, ' ')).toContain(
+        "on dates that differ from the event's own nights, so the stay was not moved. Please check the dates with the guest.",
+      )
+      expect(notice!.text).not.toMatch(/chose|no bed/i)
+    } finally {
+      mail.sink = previousSink
+    }
+  })
+
+  it('tells the coordinators that no room is free for the new nights of a bed whose event moved', async () => {
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-bed-stuck-'))
+    const mail = getMessagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const week = 7 * 24
+      const event = await withLodging('optional', 'fixed', 5, 9500)
+      const next = await withLodging('optional', 'fixed', 5, 9500 + week)
+      const book = async (at: Event) => {
+        const member = await createUser([])
+        return placeRegistration({
+          customerId: member.id,
+          event: at,
+          lodging: { requested: true },
+          party: [],
+          req: await createPayloadRequest({ user: member as never, payload }),
+          sessionIds: sessionIds(at),
+          waiverAccepted: true,
+        })
+      }
+      const registration = await book(event)
+      const booked = (await linkedStay(registration.id))!
+      // The one room is taken a week later.
+      expect(await linkedStay((await book(next)).id)).toBeTruthy()
+
+      const later = (iso: string) =>
+        new Date(Date.parse(iso) + week * HOUR).toISOString()
+      await payload.update({
+        collection: 'events',
+        data: {
+          sessions: event.sessions!.map((session) => ({
+            ...session,
+            endTime: later(session.endTime),
+            startTime: later(session.startTime),
+          })),
+        } as never,
+        id: event.id,
+        overrideAccess: true,
+      })
+      expect((await linkedStay(registration.id))!.startTime).toBe(
+        booked.startTime,
+      )
+      const [notice, ...more] = (await mailTo(sinkDir, admin.email)).filter(
+        ({ subject }) => /^(Check the stay of|No bed for) /.test(subject),
+      )
+      expect(more).toEqual([])
+      expect(notice!.subject).toMatch(/^Check the stay of .+ at /)
+      expect(notice!.text.replace(/\s+/g, ' ')).toContain(
+        'for the new nights, so the stay was not moved. Find a room, or tell the guest there is none.',
+      )
+    } finally {
+      mail.sink = previousSink
+    }
   })
 
   it('tells the coordinators nothing of a bed whose guest canceled before the event moved', async () => {
@@ -4569,12 +4896,62 @@ describe('lodging', () => {
       ).toBe(later(first!.startTime))
       expect(
         (await mailTo(sinkDir, admin.email)).filter((notice) =>
-          notice.subject.startsWith('No bed for'),
+          /^(Check the stay of|No bed for) /.test(notice.subject),
         ),
       ).toEqual([])
     } finally {
       mail.sink = previousSink
     }
+  })
+
+  it('keeps the dates staff gave a bed when a session moves after', async () => {
+    const event = await withLodging('optional', 'fixed', 5, 6100)
+    const member = await createUser([])
+    const registration = await placeRegistration({
+      customerId: member.id,
+      event,
+      lodging: { requested: true },
+      party: [],
+      req: await createPayloadRequest({ user: member as never, payload }),
+      sessionIds: sessionIds(event),
+      waiverAccepted: true,
+    })
+    const booked = (await linkedStay(registration.id))!
+    // Staff give the guest one night more, on the stay itself.
+    const endTime = new Date(
+      Date.parse(booked.endTime!) + 24 * HOUR,
+    ).toISOString()
+    const bookings = await createUser(['reservation:bookings'])
+    await payload.update({
+      collection: 'reservations',
+      data: { endTime } as never,
+      id: booked.id,
+      overrideAccess: false,
+      user: bookings as never,
+    })
+    await payload.update({
+      collection: 'events',
+      data: {
+        sessions: event.sessions!.map((session, index) =>
+          index === 0
+            ? {
+                ...session,
+                endTime: new Date(
+                  Date.parse(session.endTime) - 24 * HOUR,
+                ).toISOString(),
+                startTime: new Date(
+                  Date.parse(session.startTime) - 24 * HOUR,
+                ).toISOString(),
+              }
+            : session,
+        ),
+      } as never,
+      id: event.id,
+      overrideAccess: true,
+    })
+    const kept = (await linkedStay(registration.id))!
+    expect(kept.startTime).toBe(booked.startTime)
+    expect(kept.endTime).toBe(endTime)
   })
 
   it('books the stay when a waitlisted registration is promoted, and follows a party change', async () => {
@@ -5489,6 +5866,89 @@ describe('pricing and payment', () => {
       })
     // Zero is a choice where no minimum is set.
     expect((await place(0)).payment?.amountAgreed).toBe(0)
+  })
+
+  it('prices a bed on the guest’s own dates by the nights chosen, and keeps the amount when staff change them', async () => {
+    const stayType = await payload.create({
+      collection: 'stay-types',
+      data: {
+        active: true,
+        duration: 60,
+        name: `Own dates bunk ${stamp}`,
+        waiver: waiverId,
+      } as never,
+      overrideAccess: true,
+    })
+    await payload.create({
+      collection: 'stay-rooms',
+      data: {
+        active: true,
+        location: locationId,
+        name: `Own dates dorm ${stamp}`,
+        quantity: 5,
+        services: [stayType.id],
+      } as never,
+      overrideAccess: true,
+    })
+    const event = await createEvent({ capacity: 9, startInHours: 6200 })
+    const offering = await payload.update({
+      collection: 'events',
+      id: event.id,
+      data: {
+        lodging: {
+          nights: 'extendable',
+          offer: 'optional',
+          pricing: { amount: 1500, mode: 'fixed', unit: 'per-party-per-night' },
+          stayTypes: [stayType.id],
+        },
+      } as never,
+      overrideAccess: true,
+    })
+    const firstDay = new Date(offering.sessions![0]!.startTime)
+    const day = (offset: number) =>
+      new Date(firstDay.getTime() + offset * 24 * HOUR)
+        .toISOString()
+        .slice(0, 10)
+    const stayOf = async (checkIn: string, checkOut: string) => {
+      const member = await createUser([])
+      const registration = await placeRegistration({
+        customerId: member.id,
+        event: offering,
+        lodging: { checkIn, checkOut, requested: true },
+        party: [],
+        req: await createPayloadRequest({ user: member as never, payload }),
+        sessionIds: sessionIds(offering),
+        waiverAccepted: true,
+      })
+      return payload.findByID({
+        collection: 'reservations',
+        id:
+          typeof registration.reservation === 'object'
+            ? registration.reservation!.id
+            : registration.reservation!,
+        depth: 0,
+        overrideAccess: true,
+      })
+    }
+    // The event's own nights are two. One night, then four.
+    const short = await stayOf(day(0), day(1))
+    expect(short.payment?.amountAgreed).toBe(1500)
+    const long = await stayOf(day(-2), day(2))
+    expect(long.payment?.amountAgreed).toBe(6000)
+
+    // Staff give the short stay a night more: the amount is theirs to set.
+    const bookings = await createUser(['reservation:bookings'])
+    const longer = await payload.update({
+      collection: 'reservations',
+      data: {
+        endTime: new Date(Date.parse(short.endTime!) + 24 * HOUR).toISOString(),
+      } as never,
+      id: short.id,
+      overrideAccess: false,
+      user: bookings as never,
+    })
+    expect(longer.endTime?.slice(0, 10)).toBe(day(2))
+    expect(longer.payment?.amountAgreed).toBe(1500)
   })
 
   it("prices a linked stay from the event's lodging price over the nights, else the stay type's", async () => {
@@ -8630,6 +9090,429 @@ describe('the waiver, the ticket and the messages', () => {
     expect(chosen.sessions![0]!.startTime_tz).toBe('America/New_York')
   })
 
+  it('keeps an all-day session on its calendar days, far west and far east of UTC', async () => {
+    const openVenue = (name: string, timezone: string) =>
+      payload.create({
+        collection: 'locations',
+        data: {
+          name: `${name} ${stamp}`,
+          slug: `${name}-${stamp}`,
+          timezone,
+        } as never,
+        overrideAccess: true,
+      })
+    const create = (
+      name: string,
+      location: number | string,
+      sessions: Record<string, unknown>[],
+    ) =>
+      payload.create({
+        collection: 'events',
+        data: {
+          _status: 'published',
+          attendance: 'any-sessions',
+          location,
+          sessions: sessions.map((session) => ({ capacity: 5, ...session })),
+          slug: `${name}-${stamp}`,
+          title: `${name} ${stamp}`,
+          waiver: waiverId,
+        } as never,
+        overrideAccess: true,
+      }) as Promise<Event>
+    const read = async (id: number | string) =>
+      (await payload.findByID({
+        collection: 'events',
+        depth: 0,
+        id,
+        overrideAccess: true,
+      })) as Event
+
+    const west = await openVenue('far-west', 'Pacific/Midway')
+    const east = await openVenue('far-east', 'Pacific/Auckland')
+    // 4 to 6 October as the panel's day picker sends them, noon in UTC
+    // wherever the editor is, with the app's zone beside the unused times.
+    const picked = {
+      allDay: true,
+      endTime_tz: 'America/Chicago',
+      firstDay: '2027-10-04T12:00:00.000Z',
+      lastDay: '2027-10-06T12:00:00.000Z',
+      startTime_tz: 'America/Chicago',
+    }
+    const days = {
+      allDay: true,
+      firstDay: '2027-10-04T12:00:00.000Z',
+      lastDay: '2027-10-06T12:00:00.000Z',
+    }
+    const inWest = await create('all-day-west', west.id, [picked])
+    // The first moment of the first day and the last of the last, there.
+    expect((await read(inWest.id)).sessions![0]).toMatchObject({
+      ...days,
+      endTime: '2027-10-07T10:59:59.999Z',
+      endTime_tz: 'Pacific/Midway',
+      startTime: '2027-10-04T11:00:00.000Z',
+      startTime_tz: 'Pacific/Midway',
+    })
+    const inEast = await create('all-day-east', east.id, [picked])
+    expect(await read(inEast.id)).toMatchObject({
+      allDay: true,
+      endTime: '2027-10-06T10:59:59.999Z',
+      sessions: [
+        {
+          ...days,
+          endTime: '2027-10-06T10:59:59.999Z',
+          startTime: '2027-10-03T11:00:00.000Z',
+        },
+      ],
+      startTime: '2027-10-03T11:00:00.000Z',
+    })
+
+    // One day, given as a day alone, with no last day; times sent are not
+    // read. Beside a session with hours the event is not all-day.
+    const mixed = await create('all-day-mixed', east.id, [
+      {
+        allDay: true,
+        endTime: '2020-01-01T00:00:00.000Z',
+        firstDay: '2027-10-04',
+        startTime: '2020-01-01T00:00:00.000Z',
+      },
+      {
+        endTime: '2027-10-05T10:59:00.000Z',
+        // Days left on a session with hours are cleared.
+        firstDay: '2027-10-04',
+        startTime: '2027-10-04T11:00:00.000Z',
+      },
+    ])
+    const [oneDay, withHours] = (await read(mixed.id)).sessions!
+    expect(oneDay).toMatchObject({
+      endTime: '2027-10-04T10:59:59.999Z',
+      firstDay: '2027-10-04T12:00:00.000Z',
+      lastDay: '2027-10-04T12:00:00.000Z',
+      startTime: '2027-10-03T11:00:00.000Z',
+    })
+    // From 00:00 to 23:59 as typed: nothing makes it a whole day.
+    expect(withHours).toMatchObject({
+      allDay: false,
+      endTime: '2027-10-05T10:59:00.000Z',
+      firstDay: null,
+      lastDay: null,
+      startTime: '2027-10-04T11:00:00.000Z',
+    })
+    expect((await read(mixed.id)).allDay).toBe(false)
+
+    // The last day is not before the first, and a first day is needed.
+    await expect(
+      create('all-day-backwards', west.id, [
+        { ...picked, lastDay: '2027-10-03T12:00:00.000Z' },
+      ]),
+    ).rejects.toMatchObject({
+      data: { errors: [{ path: 'sessions.0.lastDay' }] },
+    })
+    await expect(
+      create('all-day-none', west.id, [{ allDay: true }]),
+    ).rejects.toMatchObject({
+      data: {
+        errors: expect.arrayContaining([
+          expect.objectContaining({ path: 'sessions.0.firstDay' }),
+        ]),
+      },
+    })
+
+    // A registration takes a place as at any session, and holds the days.
+    const member = await createUser([])
+    const held = await register(member, inWest)
+    expect(held.sessions![0]).toMatchObject({
+      firstDay: days.firstDay,
+      lastDay: days.lastDay,
+      startTime: '2027-10-04T11:00:00.000Z',
+    })
+
+    // The event moves to the other side of UTC, then its location's zone is
+    // corrected: the days stay, and the moments follow.
+    const moved = (await payload.update({
+      collection: 'events',
+      data: { location: east.id } as never,
+      id: inWest.id,
+      overrideAccess: true,
+    })) as Event
+    expect(moved.sessions![0]).toMatchObject({
+      ...days,
+      startTime: '2027-10-03T11:00:00.000Z',
+      startTime_tz: 'Pacific/Auckland',
+    })
+    await payload.update({
+      collection: 'locations',
+      data: { timezone: 'Pacific/Honolulu' } as never,
+      id: east.id,
+      overrideAccess: true,
+    })
+    const { docs: jobs } = await payload.find({
+      collection: 'payload-jobs',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { taskSlug: { equals: SYNC_EVENT_TIMEZONES_TASK } },
+          { 'input.location': { equals: String(east.id) } },
+        ],
+      },
+    })
+    await payload.jobs.runByID({ id: jobs[0]!.id, overrideAccess: true })
+    expect((await read(inWest.id)).sessions![0]).toMatchObject({
+      ...days,
+      endTime: '2027-10-07T09:59:59.999Z',
+      startTime: '2027-10-04T10:00:00.000Z',
+      startTime_tz: 'Pacific/Honolulu',
+    })
+    const followed = (await payload.findByID({
+      collection: 'registrations',
+      id: held.id,
+      overrideAccess: true,
+    })) as Registration
+    expect(followed.sessions![0]).toMatchObject({
+      firstDay: days.firstDay,
+      lastDay: days.lastDay,
+      startTime: '2027-10-04T10:00:00.000Z',
+    })
+  })
+
+  it('prints the days of an all-day session, with no hours, in its emails, its pass and its calendar', async () => {
+    await deliverQueuedMail(payload)
+    const sinkDir = mkdtempSync(join(tmpdir(), 'pravaha-mail-'))
+    const mail = getMessagingOptions(payload).mail
+    const previousSink = mail.sink
+    mail.sink = sinkDir
+    try {
+      const venue = await payload.create({
+        collection: 'locations',
+        data: {
+          name: `Festival Ground ${stamp}`,
+          slug: `festival-ground-${stamp}`,
+          timezone: 'Pacific/Auckland',
+        } as never,
+        overrideAccess: true,
+      })
+      const create = (name: string, data: Record<string, unknown>) =>
+        payload.create({
+          collection: 'events',
+          data: {
+            _status: 'published',
+            attendance: 'any-sessions',
+            location: venue.id,
+            slug: `${name}-${stamp}`,
+            title: `${name} ${stamp}`,
+            waiver: waiverId,
+            ...data,
+          } as never,
+          overrideAccess: true,
+        }) as Promise<Event>
+      const festival = await create('festival', {
+        sessions: [
+          {
+            allDay: true,
+            capacity: 5,
+            firstDay: '2027-10-04T12:00:00.000Z',
+            lastDay: '2027-10-06T12:00:00.000Z',
+          },
+          {
+            allDay: true,
+            capacity: 5,
+            firstDay: '2027-10-08T12:00:00.000Z',
+            label: 'Closing day',
+          },
+        ],
+      })
+      const member = await createUser([])
+      const held = await register(member, festival)
+      // A range is written with thin spaces.
+      const plain = (value: string) => value.replaceAll('\u2009', ' ')
+      const [confirmed] = await mailTo(sinkDir, member.email)
+      const words = plain(confirmed!.text)
+      expect.soft(words).toContain('October 4 – 6, 2027')
+      expect.soft(words).toContain('Closing day (October 8, 2027)')
+      expect.soft(words).not.toMatch(/\d:\d\d|NZDT|GMT/)
+
+      const pass = await buildTicketPass({ payload, registration: held })
+      expect
+        .soft(pass.sessions.map(({ text }) => plain(text)))
+        .toEqual([
+          'Monday, October 4 – Wednesday, October 6, 2027',
+          'Friday, October 8, 2027',
+        ])
+
+      const announced = plain(
+        JSON.stringify(
+          buildEventMail({
+            event: (await payload.findByID({
+              collection: 'events',
+              depth: 1,
+              id: festival.id,
+              overrideAccess: true,
+            })) as Event,
+            locale: 'en',
+            payload,
+          })!.body,
+        ),
+      )
+      expect.soft(announced).toContain('October 4 – 8, 2027')
+      expect.soft(announced).not.toMatch(/\d:\d\d (AM|PM)/)
+
+      // A day nobody registers for blocks no one's time.
+      const holiday = await create('holiday', {
+        registrationOpen: false,
+        sessions: [{ allDay: true, firstDay: '2027-10-04T12:00:00.000Z' }],
+      })
+      const read = async (event: Event) =>
+        (await getCalendar(payload, { event: event.slug, locale: 'en' })).ics
+      expect(await read(festival)).toContain(
+        'DTSTART;VALUE=DATE:20271004\r\nDTEND;VALUE=DATE:20271007\r\n',
+      )
+      expect(await read(festival)).not.toContain('TRANSP')
+      expect(await read(holiday)).toContain(
+        'DTSTART;VALUE=DATE:20271004\r\nDTEND;VALUE=DATE:20271005\r\n',
+      )
+      expect(await read(holiday)).toContain('TRANSP:TRANSPARENT\r\n')
+    } finally {
+      mail.sink = previousSink
+    }
+  })
+
+  it('answers with a valid calendar for a location that has no event yet', async () => {
+    const venue = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Quiet Hall ${stamp}`,
+        slug: `quiet-hall-${stamp}`,
+        timezone: 'Asia/Calcutta',
+      } as never,
+      overrideAccess: true,
+    })
+    const { entries, ics } = await getCalendar(payload, {
+      locale: 'en',
+      location: venue.slug as string,
+    })
+    expect(entries).toEqual([])
+    expect(ics).toContain('\r\nBEGIN:VTIMEZONE\r\nTZID:Asia/Calcutta\r\n')
+  })
+
+  it("keeps the times registration opens and closes on the location's clock, and closes after it opens", async () => {
+    const venue = await payload.create({
+      collection: 'locations',
+      data: {
+        name: `Window Hall ${stamp}`,
+        slug: `window-hall-${stamp}`,
+        timezone: 'America/New_York',
+      } as never,
+      overrideAccess: true,
+    })
+    const save = (id: number | string, data: Record<string, unknown>) =>
+      payload.update({
+        collection: 'events',
+        data: data as never,
+        id,
+        overrideAccess: true,
+      }) as Promise<Event>
+    // 09:00 on 1 October and 17:00 on 20 October in Chicago, as the panel's
+    // picker sends them to a site whose own zone that is.
+    const typed = {
+      registrationClosesAt: '2027-10-20T22:00:00.000Z',
+      registrationClosesAt_tz: 'America/Chicago',
+      registrationOpensAt: '2027-10-01T14:00:00.000Z',
+      registrationOpensAt_tz: 'America/Chicago',
+    }
+    const create = (name: string, data: Record<string, unknown>) =>
+      payload.create({
+        collection: 'events',
+        data: {
+          _status: 'published',
+          attendance: 'any-sessions',
+          location: venue.id,
+          sessions: [
+            {
+              capacity: 5,
+              endTime: '2027-11-02T01:00:00.000Z',
+              startTime: '2027-11-01T23:00:00.000Z',
+            },
+          ],
+          slug: `${name}-${stamp}`,
+          title: `${name} ${stamp}`,
+          waiver: waiverId,
+          ...data,
+        } as never,
+        overrideAccess: true,
+      }) as Promise<Event>
+
+    // 09:00 and 17:00 in New York.
+    const onItsClock = {
+      registrationClosesAt: '2027-10-20T21:00:00.000Z',
+      registrationClosesAt_tz: 'America/New_York',
+      registrationOpensAt: '2027-10-01T13:00:00.000Z',
+      registrationOpensAt_tz: 'America/New_York',
+    }
+    const event = await create('window-new', typed)
+    expect(event).toMatchObject(onItsClock)
+    // Another save leaves them.
+    expect(await save(event.id, { title: `Renamed ${stamp}` })).toMatchObject(
+      onItsClock,
+    )
+    // Set on an event that had none.
+    const plain = await create('window-later', {})
+    expect(plain.registrationOpensAt ?? null).toBeNull()
+    expect(await save(plain.id, typed)).toMatchObject(onItsClock)
+
+    // Closing at or before the opening is refused, by the field.
+    for (const registrationClosesAt of [
+      '2027-09-30T13:00:00.000Z',
+      '2027-10-01T13:00:00.000Z',
+    ]) {
+      await expect(
+        save(event.id, { registrationClosesAt }),
+      ).rejects.toMatchObject({
+        data: { errors: [{ path: 'registrationClosesAt' }] },
+      })
+    }
+    // One side alone has nothing to be held against.
+    await save(event.id, { registrationClosesAt: null })
+    await save(event.id, {
+      registrationClosesAt: '2027-09-30T13:00:00.000Z',
+      registrationOpensAt: null,
+    })
+    await save(event.id, onItsClock)
+
+    // The location's zone is corrected: the same clock there, with sessions.
+    await payload.update({
+      collection: 'locations',
+      data: { timezone: 'America/Los_Angeles' } as never,
+      id: venue.id,
+      overrideAccess: true,
+    })
+    const { docs: jobs } = await payload.find({
+      collection: 'payload-jobs',
+      depth: 0,
+      overrideAccess: true,
+      where: {
+        and: [
+          { taskSlug: { equals: SYNC_EVENT_TIMEZONES_TASK } },
+          { 'input.location': { equals: String(venue.id) } },
+        ],
+      },
+    })
+    expect(jobs).toHaveLength(1)
+    await payload.jobs.runByID({ id: jobs[0]!.id, overrideAccess: true })
+    expect(
+      await payload.findByID({
+        collection: 'events',
+        depth: 0,
+        id: event.id,
+        overrideAccess: true,
+      }),
+    ).toMatchObject({
+      registrationClosesAt: '2027-10-21T00:00:00.000Z',
+      registrationClosesAt_tz: 'America/Los_Angeles',
+      registrationOpensAt: '2027-10-01T16:00:00.000Z',
+      registrationOpensAt_tz: 'America/Los_Angeles',
+    })
+  })
+
   it('moves every session at a corrected location to the same clock, past ones and registrations with them', async () => {
     const venue = await payload.create({
       collection: 'locations',
@@ -9185,24 +10068,6 @@ describe('the waiver, the ticket and the messages', () => {
     } finally {
       mail.sink = previousSink
     }
-  })
-
-  it('answers with a valid calendar for a location that has no event yet', async () => {
-    const venue = await payload.create({
-      collection: 'locations',
-      data: {
-        name: `Quiet Hall ${stamp}`,
-        slug: `quiet-hall-${stamp}`,
-        timezone: 'Asia/Calcutta',
-      } as never,
-      overrideAccess: true,
-    })
-    const { entries, ics } = await getCalendar(payload, {
-      locale: 'en',
-      location: venue.slug as string,
-    })
-    expect(entries).toEqual([])
-    expect(ics).toContain('\r\nBEGIN:VTIMEZONE\r\nTZID:Asia/Calcutta\r\n')
   })
 })
 

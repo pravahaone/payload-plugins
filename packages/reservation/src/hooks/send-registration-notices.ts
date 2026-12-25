@@ -17,6 +17,7 @@ import {
 } from '../email/registration'
 import { sendVouchNeededEmails } from '../email/vouch-needed'
 import { getEventVenue } from '../lib/get-event-venue'
+import { formatSessionTime, type SessionDays } from '../lib/session-days'
 import { getCurrency } from '../options'
 import { getBooker } from '../server/booker'
 import {
@@ -220,6 +221,12 @@ export const sendStaffCancellationNotice: CollectionAfterChangeHook<
         getFormattingLocale('en', getSiteCountry(req.payload)),
         getLocationTimezone(req.payload, event.location),
       )
+    const at = (session: SessionDays & { startTime: string }) =>
+      formatSessionTime(
+        session,
+        getFormattingLocale('en', getSiteCountry(req.payload)),
+        getLocationTimezone(req.payload, event.location),
+      )
     const { heldAt, organizer } = getEventVenue(event)
     const member =
       typeof registration.customer === 'object' && registration.customer
@@ -264,9 +271,7 @@ export const sendStaffCancellationNotice: CollectionAfterChangeHook<
       {
         label: 'Sessions',
         value: (registration.sessions ?? []).map((session) =>
-          session.label
-            ? `${session.label} (${when(session.startTime)})`
-            : when(session.startTime),
+          session.label ? `${session.label} (${at(session)})` : at(session),
         ),
       },
       { label: 'Places', value: String(registration.guestCount ?? 1) },

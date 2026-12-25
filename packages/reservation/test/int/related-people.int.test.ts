@@ -616,7 +616,9 @@ describe('what follows from a link', () => {
         expect(seen.sessions).toEqual([
           {
             endTime: expect.any(String),
+            firstDay: null,
             label: null,
+            lastDay: null,
             session: expect.any(String),
             startTime: expect.any(String),
           },

@@ -18,19 +18,20 @@ import {
 import { requests } from '@payloadcms/ui/shared'
 import { formatAdminURL, parseErrorResponse } from 'payload/shared'
 
-import {
-  formatDateTime,
-  getFormattingLocale,
-  getSiteCountry,
-} from '@pravahaone/shared'
+import { getFormattingLocale, getSiteCountry } from '@pravahaone/shared'
 
+import { formatSessionTime, type SessionDays } from '../lib/session-days'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type {
   ReservationTranslationKeys,
   ReservationTranslations,
 } from '../translations'
 
-type Session = { id: string; label?: null | string; startTime: string }
+type Session = SessionDays & {
+  id: string
+  label?: null | string
+  startTime: string
+}
 type PartyRow = {
   ageGroup: 'adult' | 'minor'
   gender?: null | string
@@ -39,7 +40,7 @@ type PartyRow = {
   needsBed?: boolean | null
 }
 type Registration = {
-  attendance?: 'any-sessions' | 'whole-event'
+  attendance?: 'any-sessions' | 'one-session' | 'whole-event'
   eventSessions: Session[]
   party: PartyRow[]
   sessionIds: string[]
@@ -52,11 +53,11 @@ const muted = { color: 'var(--color-text-secondary)' }
 
 /**
  * Returns a session's label as staff pick it: its label and its start time in
- * the location's time zone.
+ * the location's time zone, or its days.
  */
 const label = (session: Session, locale: string, timezone: string) =>
-  `${session.label ? `${session.label}: ` : ''}${formatDateTime(
-    session.startTime,
+  `${session.label ? `${session.label}: ` : ''}${formatSessionTime(
+    session,
     locale,
     timezone,
   )}`
@@ -203,6 +204,8 @@ const RegistrationActions = ({
   id: number | string
   state: Registration
 }) => {
+  const several =
+    state.attendance === 'one-session' && state.sessionIds.length > 1
   const [initialState] = useState(() => ({
     party: { initialValue: state.party, valid: true, value: state.party },
     reason: { initialValue: '', valid: true, value: '' },
@@ -211,6 +214,7 @@ const RegistrationActions = ({
       valid: true,
       value: state.sessionIds,
     },
+    severalSessions: { initialValue: several, valid: true, value: several },
   }))
   return (
     <Form el="div" initialState={initialState}>
@@ -232,6 +236,7 @@ const RegistrationEditor = ({
   >()
   const { headers, locale, url } = usePanelApi()
   const sessionIds = useField<string[]>({ path: 'sessionIds' })
+  const severalSessions = useField<boolean>({ path: 'severalSessions' })
   const party = useField<PartyRow[]>({ path: 'party' })
   const reason = useField<string>({ path: 'reason' })
 
@@ -261,6 +266,7 @@ const RegistrationEditor = ({
                   })),
                   reason: reason.value,
                   sessionIds: sessionIds.value,
+                  severalSessions: severalSessions.value,
                 },
               ] as const)
         const response = await requests[method](url(path), {
@@ -326,7 +332,11 @@ const RegistrationEditor = ({
             onToggle={(e) =>
               sessionIds.setValue(
                 e.target.checked
-                  ? [...sessionIds.value, session.id]
+                  ? // Attended in one session: the one ticked replaces the rest,
+                    // unless staff give more than one.
+                    state.attendance === 'one-session' && !severalSessions.value
+                    ? [session.id]
+                    : [...sessionIds.value, session.id]
                   : sessionIds.value.filter(
                       (current) => current !== session.id,
                     ),
@@ -335,6 +345,16 @@ const RegistrationEditor = ({
           />
         ))
       )}
+      {state.attendance === 'one-session' ? (
+        <div style={{ marginTop: '0.5rem' }}>
+          <CheckboxInput
+            checked={severalSessions.value}
+            label={t('reservation:panel.severalSessions')}
+            name="several-sessions"
+            onToggle={(e) => severalSessions.setValue(e.target.checked)}
+          />
+        </div>
+      ) : null}
 
       <div style={{ fontWeight: 600, margin: '0.75rem 0 0.25rem' }}>
         {t('reservation:panel.party', { count: party.value.length + 1 })}

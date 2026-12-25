@@ -27,7 +27,8 @@ export type ListingItem = {
   kind?: { icon?: string; value: string }
   /** Where the item is, by the name a reader knows: an event's venue. */
   location?: string
-  schedule?: { end?: string; start: string }
+  /** When it is; `allDay` is a day, or the days to `end`, with no hours. */
+  schedule?: { allDay?: true; end?: string; start: string }
   summary?: string
   /**
    * The IANA time zone the item's days and times are written in; without

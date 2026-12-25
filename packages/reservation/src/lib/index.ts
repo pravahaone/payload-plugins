@@ -57,7 +57,13 @@ export type {
   CheckInSession,
 } from './check-in'
 export type { HouseDay, HouseStay, HouseStayRow } from './stay-check-in'
+export { getStayDayBounds } from './stay-day-bounds'
 export { getEventNights } from './get-event-nights'
+export {
+  hasRegistrationClosed,
+  isWithinRegistrationWindow,
+} from './registration-window'
 export { getEventVenue } from './get-event-venue'
 export { buildEventJsonLd } from './json-ld'
+export { getSessionDays, type SessionDays } from './session-days'
 export { getPaymentTiming } from './payment-timing'

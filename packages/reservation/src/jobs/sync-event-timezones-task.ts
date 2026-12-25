@@ -11,6 +11,7 @@ import { changeZoneKeepingClock } from '@pravahaone/shared/zones'
 import { sendRegistrationEmail } from '../email/registration'
 import { getReservationOptions } from '../options'
 import { getStoredGuestName, syncLinkedStayNights } from '../server/lodging'
+import { getRefusalKey } from '../server/refusal-key'
 import { lockEvent } from '../server/registration-placement'
 import { queueReminder } from '../server/reminder'
 import { sendBedNeededNotice } from '../server/stay-notifications'
@@ -33,7 +34,7 @@ const at = (value: null | string | undefined) =>
   value ? new Date(value).getTime() : NaN
 
 /**
- * Returns a time at the same clock time in `zone`, as `setSessionTimezone`
+ * Returns a time at the same clock time in `zone`, as `setEventTimezone`
  * keeps it; one stored with no zone keeps its instant.
  */
 const onClock = (
@@ -90,13 +91,17 @@ const tellMoved = async (
  * one's reminder is queued again for the new start, since those hooks queue it
  * only on a status change. With `tell`, each moved guest holding or waiting for
  * a place is emailed the new and old times; a second run finds nothing moved. A
- * session no longer on the event keeps its copied times. A linked stay's nights
- * follow (`syncLinkedStayNights`).
+ * session no longer on the event keeps its copied times. A linked stay still
+ * on the event's own nights follows (`syncLinkedStayNights`); `previousZone`
+ * is the zone the times were in before a correction of it.
  */
 export const syncRegistrationSessions = async (
   event: Event,
   req: PayloadRequest,
-  { tell = false }: { tell?: boolean } = {},
+  {
+    previousZone,
+    tell = false,
+  }: { previousZone?: null | string; tell?: boolean } = {},
 ) => {
   const times = new Map<string, Session>(
     (event.sessions ?? []).map((session) => [session.id ?? '', session]),
@@ -115,12 +120,19 @@ export const syncRegistrationSessions = async (
     const sessions = rows.map((row) => {
       const now = times.get(row.session)
       return now
-        ? { ...row, endTime: now.endTime, startTime: now.startTime }
+        ? {
+            ...row,
+            endTime: now.endTime,
+            firstDay: now.firstDay ?? null,
+            lastDay: now.lastDay ?? null,
+            startTime: now.startTime,
+          }
         : row
     })
     if (
       sessions.every(
         (row, index) =>
+          Boolean(row.firstDay) === Boolean(rows[index]?.firstDay) &&
           at(row.startTime) === at(rows[index]?.startTime) &&
           at(row.endTime) === at(rows[index]?.endTime),
       )
@@ -148,22 +160,31 @@ export const syncRegistrationSessions = async (
     if (moved.status === 'confirmed') {
       await queueReminder({ payload: req.payload, req, registration: moved })
     }
-    // The bed follows the sessions. A room not free for the new nights
-    // leaves the stay where it was, and its coordinators are told: the
-    // event has already moved.
+    // A bed on the event's own nights follows the sessions. A room not
+    // free for the new nights, or a bed on other dates that now miss the
+    // event, leaves the stay where it was, and its coordinators are told:
+    // the event has already moved.
     try {
       await syncLinkedStayNights({
         event,
+        previous: rows,
+        previousZone,
         req: isolateObjectProperty(req, 'context'),
         registration: moved,
       })
     } catch (error) {
       if ((error as { status?: number }).status !== 409) throw error
       if (moved.status === 'cancelled') continue
+      const reason =
+        getRefusalKey(error) === 'reservation.refusals.stayOutsideEvent'
+          ? 'own-dates'
+          : 'no-room'
       await sendBedNeededNotice({
         eventTitle: event.title,
         guestName: await getStoredGuestName(req, moved),
         locationId: getId(event.location)!,
+        // Without a stay, the guest has no bed.
+        notMoved: moved.reservation ? reason : undefined,
         payload: req.payload,
         req,
         registrationId: moved.id,
@@ -198,9 +219,10 @@ const hasUnpublishedChanges = async (event: Event, req: PayloadRequest) =>
   )._status === 'draft'
 
 /**
- * Saves again every event at the location, past ones included, where a
- * session's zone is not the location's (`setSessionTimezone` keeps each such
- * time's clock time in the location's zone); then each event's registrations
+ * Saves again every event at the location, past ones included, where the zone
+ * of a session, or of a time registration opens or closes, is not the
+ * location's (`setEventTimezone` keeps each such time's clock time in the
+ * location's zone); then each event's registrations
  * follow. A second run finds nothing to move, so a later correction replaces a
  * pending run. Past its time budget it queues itself to continue after the last
  * event done, in id order; an event whose write throws is left for the retry.
@@ -253,9 +275,30 @@ const followZone = async ({
     }
     last = String(event.id)
     const sessions = event.sessions ?? []
-    const off = sessions.some(
-      (session) => session.startTime_tz !== zone || session.endTime_tz !== zone,
+    // The times registration opens and closes, those that are set.
+    const window = Object.fromEntries(
+      (['registrationOpensAt', 'registrationClosesAt'] as const).flatMap(
+        (name) =>
+          event[name]
+            ? [
+                [name, event[name]],
+                [`${name}_tz`, event[`${name}_tz`]],
+              ]
+            : [],
+      ),
     )
+    const off =
+      sessions.some(
+        (session) =>
+          session.startTime_tz !== zone || session.endTime_tz !== zone,
+      ) ||
+      Object.entries(window).some(
+        ([name, value]) => name.endsWith('_tz') && value !== zone,
+      )
+    // The zone the times were written in, which a bed's nights are read by.
+    const previousZone = sessions.find(
+      (session) => session.startTime_tz && session.startTime_tz !== zone,
+    )?.startTime_tz
     try {
       // Under the event's lock, as a placement or a change takes it, so the
       // registrations read are the ones written back.
@@ -277,6 +320,7 @@ const followZone = async ({
               })),
             },
             req,
+            { previousZone },
           )
           return
         }
@@ -286,7 +330,7 @@ const followZone = async ({
               // Its registrations follow below, and nobody is emailed a
               // correction of the zone (`syncRegistrationTimes`).
               context: { followingZone: true },
-              data: { sessions } as never,
+              data: { ...window, sessions } as never,
               depth: 0,
               id: event.id,
               overrideAccess: true,
@@ -294,7 +338,7 @@ const followZone = async ({
             })) as unknown as Event)
           : event
         if (off) moved += 1
-        await syncRegistrationSessions(current, req)
+        await syncRegistrationSessions(current, req, { previousZone })
       })
     } catch (error) {
       failed += 1

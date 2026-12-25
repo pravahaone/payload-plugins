@@ -32,6 +32,8 @@
     "./countries": "./src/countries.ts",
     "./data-url": "./src/data-url.ts",
     "./data-url/client": "./src/client/data-url/index.ts",
+    "./day": "./src/day.ts",
+    "./day/client": "./src/client/day/index.ts",
     "./encrypted": "./src/encrypted.ts",
     "./gender": "./src/gender.ts",
     "./hours": "./src/hours.ts",
@@ -80,6 +82,16 @@
         "types": "./dist/client/data-url/index.d.ts",
         "import": "./dist/client/data-url/index.js",
         "default": "./dist/client/data-url/index.js"
+      },
+      "./day": {
+        "types": "./dist/day.d.ts",
+        "import": "./dist/day.js",
+        "default": "./dist/day.js"
+      },
+      "./day/client": {
+        "types": "./dist/client/day/index.d.ts",
+        "import": "./dist/client/day/index.js",
+        "default": "./dist/client/day/index.js"
       },
       "./encrypted": {
         "types": "./dist/encrypted.d.ts",

@@ -470,6 +470,7 @@
       },
       "sessions": "Sessions",
       "chooseSession": "Choose at least one session.",
+      "holdsSeveralSessions": "You are registered for more than one session. If you choose one, you give up the others.",
       "saveFailed": "Could not save your changes."
     },
     "linked": {
@@ -486,6 +487,7 @@
       "when": "When",
       "placesLeft": "{count, plural, one {# place left} other {# places left}}",
       "full": "Full: waitlist",
+      "oneSession": "Registration covers one session of your choice.",
       "wholeEvent": "Registration covers every session.",
       "price": {
         "fixed": "{unit, select, party {{amount} per party} person {{amount} per person} partySession {{amount} per party per session} personSession {{amount} per person per session} other {{amount}}}",
@@ -498,6 +500,9 @@
       "venue": "the venue",
       "organizedBy": "Organized by <link>{name}</link>",
       "register": "Register",
+      "registered": "You are registered",
+      "seeTicket": "See your ticket",
+      "opensOn": "Registration opens on {date}.",
       "closed": "Registration is closed.",
       "list": {
         "none": "No upcoming events.",
@@ -526,10 +531,8 @@
       "wholeUnits": "This currency is paid in whole units only. Choose an amount with nothing after the decimal point.",
       "bookingNotFound": "That booking could not be found.",
       "cancelOnlyHere": "Only a cancellation can be made here. Change your party or your sessions from your registrations page.",
-      "checkInAfterFirstSession": "Arrive no later than the day of the first session you attend.",
       "checkInPast": "Check-in cannot be in the past.",
       "checkOutBeforeCheckIn": "Check-out must be after check-in.",
-      "checkOutBeforeLastSession": "Leave no earlier than the day after the last session you attend.",
       "checkedInAlready": "{name} is already checked in for a session this change would drop. Ask at the desk to undo that first.",
       "checkIn": {
         "amountInvalid": "Enter an amount above zero.",
@@ -546,6 +549,7 @@
         "nothingOwing": "Nothing is owing on this registration.",
         "overCapacity": "This change goes over capacity. It takes someone who may override capacity, and a reason.",
         "reasonNeeded": "This change goes over capacity. Give a reason; it is recorded on the registration.",
+        "severalSessionsReasonNeeded": "This is more sessions than the event allows. Give a reason; it is recorded on the registration.",
         "staffOnly": "Only staff may check people in.",
         "notATicket": "That code is not a ticket this site issued.",
         "partyReasonNeeded": "This party is larger than the event allows. Give a reason; it is recorded on the registration.",
@@ -573,12 +577,14 @@
       "purposeNeeded": "Choose a purpose of visit.",
       "registrationCancelled": "This registration is canceled. Register again instead.",
       "registrationNotFound": "That registration could not be found.",
+      "registrationClosed": "Registration has closed. You can remove people or sessions, or cancel, but you cannot add any.",
       "registrationPaidOnceConfirmed": "A registration is paid for once it is confirmed.",
       "sessionGone": "One of the sessions you chose is no longer part of this event. Reload the page and choose again.",
       "sessionNeeded": "Choose at least one session.",
       "sessionOver": "That session is over. Choose another.",
       "signInRequired": "Sign in to do this.",
       "stayDetailsNeeded": "Choose a location, a check-in date and a check-out date.",
+      "stayOutsideEvent": "Your stay cannot end before your first session or start after your last one.",
       "stayTooLong": "A stay can be booked for up to {nights, plural, one {# night} other {# nights}}.",
       "stayPaidOnceConfirmed": "A stay is paid for once a coordinator has confirmed it.",
       "tooLateToCancel": "This booking can be canceled up to {hours, plural, one {# hour} other {# hours}} before arrival, and {left, plural, one {# hour remains} other {# hours remain}}. Get in touch with a coordinator if it needs to change.",
@@ -587,6 +593,7 @@
       "tooLateToReschedule": "The dates of this booking can be changed up to {hours, plural, one {# hour} other {# hours}} before arrival.",
       "tooLateToChangeRegistration": "This registration can be changed up to {hours, plural, one {# hour} other {# hours}} before the event starts. Please contact us if it needs to change.",
       "waiverNeeded": "Accept the waiver to register for this event.",
+      "oneSessionOnly": "Choose only one session of this event.",
       "wholeEventOnly": "This event is attended as a whole: every session must be chosen.",
       "house": {
         "staffOnly": "Only a location’s coordinators may check guests in there.",

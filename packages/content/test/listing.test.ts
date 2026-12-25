@@ -316,6 +316,29 @@ describe('what a listing hands a map', () => {
     ).toEqual({ value: 'mill' })
   })
 
+  it('says an item is all-day only where its checkbox is on', () => {
+    const fairs = {
+      collection: 'fairs',
+      fields: {
+        schedule: { allDay: 'allDay', end: 'until', start: 'from' },
+        title: 'name',
+      },
+      label: 'x',
+    }
+    const fair = {
+      from: '2027-10-04T00:00:00.000Z',
+      id: 1,
+      name: 'Book fair',
+      until: '2027-10-06T23:59:59.999Z',
+    }
+    const span = { end: fair.until, start: fair.from }
+    const getSchedule = (allDay?: boolean) =>
+      toListingItem(payload, fairs, { ...fair, allDay }, 'en')?.schedule
+    expect(getSchedule(true)).toEqual({ allDay: true, ...span })
+    expect(getSchedule(false)).toEqual(span)
+    expect(getSchedule()).toEqual(span)
+  })
+
   it('gives a moment the site’s zone, and a date with a precision none', () => {
     const zoned = {
       config: {

@@ -35,13 +35,13 @@ others only for the paths you import:
 
 ## Basic usage
 
-| Import                                                    | Needs                        |
-| --------------------------------------------------------- | ---------------------------- |
-| `./phone`                                                 | `libphonenumber-js`          |
-| `./address`                                               | `lib-address`                |
-| `./seo`                                                   | `@payloadcms/plugin-seo`     |
-| `./address/client`, `./data-url/client`, `./phone/client` | `@payloadcms/ui` and `react` |
-| `./address/react`                                         | `react` and `lib-address`    |
+| Import                                                                    | Needs                        |
+| ------------------------------------------------------------------------- | ---------------------------- |
+| `./phone`                                                                 | `libphonenumber-js`          |
+| `./address`                                                               | `lib-address`                |
+| `./seo`                                                                   | `@payloadcms/plugin-seo`     |
+| `./address/client`, `./data-url/client`, `./day/client`, `./phone/client` | `@payloadcms/ui` and `react` |
+| `./address/react`                                                         | `react` and `lib-address`    |
 
 Add `payloadFields()` to `plugins`, so the fields' labels and errors appear
 in the admin panel's languages:
@@ -373,18 +373,19 @@ Spanish, and other languages get English.
 
 ## Entry points
 
-| Import                                                       | Holds                                                                                                                                                                                       |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@pravahaone/payload-fields`                                 | `payloadFields`                                                                                                                                                                             |
-| `./name`                                                     | `nameFields`, `formatFullName`, the title and suffix lists                                                                                                                                     |
-| `./gender`                                                   | `genderField`, `GENDER_OPTIONS`, `requireValidGenders`, `getGenderOptions`, `getGenderLabel`                                                                                                               |
-| `./phone`, `./phone/client`                                  | `phoneNumberField`, `phoneFields`, `normalizePhoneNumber`, `formatPhoneDisplay`; `PhoneRowLabel`                                                                                            |
+| Import                                                       | Holds                                                                                                                                                                                         |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@pravahaone/payload-fields`                                 | `payloadFields`                                                                                                                                                                               |
+| `./name`                                                     | `nameFields`, `formatFullName`, the title and suffix lists                                                                                                                                    |
+| `./gender`                                                   | `genderField`, `GENDER_OPTIONS`, `requireValidGenders`, `getGenderOptions`, `getGenderLabel`                                                                                                  |
+| `./phone`, `./phone/client`                                  | `phoneNumberField`, `phoneFields`, `normalizePhoneNumber`, `formatPhoneDisplay`; `PhoneRowLabel`                                                                                              |
 | `./address`, `./address/client`, `./address/react`           | `addressFields`, `addressValidation`, `googleAddressValidation` and helpers; the admin components, `setAddressVerdict` and `buildSiblingPath`; the hooks for your own form and `AddressCheck` |
-| `./countries`                                                | `COUNTRY_CODES`, `getCountryLabel`, `getCountryOptions`                                                                                                                                           |
-| `./hours`                                                    | `hoursField`, `DAYS`, `isClockTime`                                                                                                                                                         |
-| `./seo`                                                      | `metaTab`, `metaGroup`                                                                                                                                                                      |
-| `./encrypted`                                                | `encryptedField`, `encryptValue`, `decryptValue`, `isEncrypted`                                                                                                                             |
-| `./data-url`, `./data-url/client`                            | `dataURLField`, `decodeDataURL`; `DataURLInput`                                                                                                                                                   |
-| `./translations/languages/all`, `./translations/languages/*` | The admin panel strings                                                                                                                                                                     |
+| `./countries`                                                | `COUNTRY_CODES`, `getCountryLabel`, `getCountryOptions`                                                                                                                                       |
+| `./hours`                                                    | `hoursField`, `DAYS`, `isClockTime`                                                                                                                                                           |
+| `./seo`                                                      | `metaTab`, `metaGroup`                                                                                                                                                                        |
+| `./encrypted`                                                | `encryptedField`, `encryptValue`, `decryptValue`, `isEncrypted`                                                                                                                               |
+| `./data-url`, `./data-url/client`                            | `dataURLField`, `decodeDataURL`; `DataURLInput`                                                                                                                                               |
+| `./day`, `./day/client`                                      | `DAY`, the admin options of a `date` field that is a calendar day; `DayField`                                                                                                                 |
+| `./translations/languages/all`, `./translations/languages/*` | The admin panel strings                                                                                                                                                                       |
 
 Every export is listed in the [API reference](/docs/reference/api/fields).

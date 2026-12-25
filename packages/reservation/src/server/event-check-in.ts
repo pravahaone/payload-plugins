@@ -168,8 +168,10 @@ export const getCheckIn = async (
         id: String(event.id),
         sessions: (event.sessions ?? []).map((session) => ({
           endTime: session.endTime,
+          firstDay: session.firstDay,
           id: session.id ?? '',
           label: session.label,
+          lastDay: session.lastDay,
           startTime: session.startTime,
         })),
         timezone: await getEventTimezone(payload, event),

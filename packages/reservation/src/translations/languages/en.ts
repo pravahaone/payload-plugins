@@ -32,6 +32,7 @@ export const enTranslations = {
     errorGuestAndCustomer:
       'A reservation cannot have both a member and guest contact information.',
     'attendance.anySessions': 'Any of its sessions',
+    'attendance.oneSession': 'One of its sessions',
     'attendance.wholeEvent': 'The whole event',
     'checkIns.byDescription': 'The staff member at the desk.',
     'checkIns.groupDescription':
@@ -50,7 +51,7 @@ export const enTranslations = {
       'Off, a minor takes no seat; the registrations still show how many minors come, for meals.',
     'events.partyLabel': 'Party',
     'events.attendanceDescription':
-      'Whether a registration must cover every session, or may pick any of them.',
+      'Choose how many sessions one registration covers: all of them, as many as the guest likes, or only one.',
     'events.cancelledDescription':
       'The event is called off. Its page stays up and says so, calendars that subscribed are told, and no new registration is taken.',
     'events.capacityNeeded':
@@ -79,9 +80,25 @@ export const enTranslations = {
     'events.lodgingPricingDescription':
       'What the bed costs with this event, overriding the stay type’s own price; inherit to charge the stay type’s.',
     'events.nightsDescription':
-      'The event’s nights run from the day of the first session attended to the day after the last. Extendable lets the guest arrive earlier or leave later.',
+      'Choose whether guests may change the dates of their stay. The event’s nights run from the day of a guest’s first session to the check-out day below. A changed stay cannot end before the guest’s first session or start after their last one.',
+    'events.lastNight': 'Check-out',
+    'events.lastNightDescription':
+      'Choose when a guest’s stay ends. A guest who attends on only one day always stays one night. A change here applies to new registrations only. If you move a session to another day, check the stays already booked yourself.',
     'events.pricingDescription':
       'What a registration costs. Amounts are whole numbers in the smallest unit of the currency: 2500 is 25.00. Per person counts the requester and the party.',
+    'events.registrationOpensAt': 'Registration opens',
+    'events.registrationClosesAt': 'Registration closes',
+    'events.allDay': 'All day',
+    'events.allDayDescription':
+      'A session of one or more whole days, with no hours.',
+    'events.firstDay': 'First day',
+    'events.lastDay': 'Last day',
+    'events.lastDayDescription': 'Leave empty for one day.',
+    'events.lastDayTooEarly': 'The last day must not be before the first day.',
+    'events.registrationClosesTooEarly':
+      'Registration must close after it opens.',
+    'events.registrationWindowDescription':
+      'Use these to open or close registration at a set time. Leave one empty for no limit on that side. The box above must also be ticked.',
     'events.registrationOpenDescription':
       'Tick to take registrations. When it is not ticked, the page stays up and no new registration is taken; existing ones stand.',
     'events.checkInStaffLabel': 'Front desk staff',
@@ -129,8 +146,10 @@ export const enTranslations = {
     'hostedGuest.localeDescription':
       'The site language the guest’s confirmation is sent in; empty for the site’s default.',
     'hostedGuest.notesDescription': 'Staff’s notes on hosting this guest.',
-    'lodgingNights.extendable': 'The guest may extend either side',
+    'lodgingNights.extendable': 'The guest may change the dates',
     'lodgingNights.fixed': 'The event’s nights only',
+    'lodgingLastNight.after': 'The day after the last session',
+    'lodgingLastNight.before': 'The day of the last session',
     'lodgingOffers.none': 'No lodging',
     'lodgingOffers.optional': 'Optional: a guest may ask for a bed',
     'lodgingOffers.required': 'Required: every guest stays',
@@ -144,7 +163,7 @@ export const enTranslations = {
     'panel.attendedWhole': 'Attended as a whole; every session is included.',
     'panel.bed': 'bed',
     'panel.changeDescription':
-      'Capacity is checked and the price re-quoted; a change that goes over needs a reason, which is recorded on the registration.',
+      'Capacity is checked and the price re-quoted; a change that goes over needs a reason, which is recorded on the registration. To give more than one session of a one-session event, tick "Give more than one session" and type the reason.',
     'panel.changeHeading': 'Change this registration',
     'panel.couldNotLoad': 'Could not load the registration.',
     'panel.couldNotReach': 'Could not reach the server. Try again.',
@@ -152,11 +171,13 @@ export const enTranslations = {
     'panel.minor': 'Minor',
     'panel.party': 'Party ({{count}} including the registrant)',
     'panel.reason': 'Reason',
-    'panel.reasonPlaceholder': 'Reason, when this goes over capacity',
+    'panel.reasonPlaceholder':
+      'Needed to go over the event’s limits on capacity, party or sessions',
     'panel.reportTitle': 'Report: {{title}}',
     'panel.saved':
       'Saved. The registration is now {{status}}. Reload this page to see the record.',
     'panel.sessions': 'Sessions',
+    'panel.severalSessions': 'Give more than one session',
     'panel.writeReport': 'Write the report',
     'party.accountDescription':
       "The guest's own account, where the member picked a person related to them. The guest then sees this booking under their own bookings. Set or clear it to correct a link.",
@@ -266,13 +287,13 @@ export const enTranslations = {
     'registrations.guestCountDescription':
       'Derived from the party list above: this requester and everyone listed. Not edited by hand.',
     'registrations.lodgingDescription':
-      'The bed asked for, when the event offers one. The nights are the event’s unless it lets the guest extend them. The linked stay is created when the registration is confirmed, under the event’s waiver.',
+      'The bed asked for, when the event offers one. The nights are the event’s unless it lets the guest change the dates. The linked stay is created when the registration is confirmed, under the event’s waiver.',
     'registrations.needsBedDescription':
       'Whether this guest stays at the event. Only read when the event offers lodging and the registration asks for it.',
     'registrations.overrideDescription':
       'Who recorded the reason, when, and how full each session asked for was at that moment: the seats already held against its capacity. Empty when the waitlist promoted it.',
     'registrations.overrideReasonDescription':
-      'Set when staff confirmed this registration over capacity or let its party past the event’s limit, or the waitlist promoted it; empty for an ordinary registration.',
+      'Set when staff let this registration go over the event’s limit on capacity, party or sessions, or when the waitlist promoted it; empty for an ordinary registration.',
     'registrations.publicIdDescription':
       'The visible half of the ticket code, derived from the id once the row exists. Not guaranteed unique; the code’s tag disambiguates.',
     'registrations.reminderSentAtDescription':

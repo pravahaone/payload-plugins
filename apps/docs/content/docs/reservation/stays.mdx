@@ -96,14 +96,18 @@ An event's `lodging` group offers a bed at its location:
 | ----------- | --------------------------------------------------------------- |
 | `offer`     | `none`, `optional` or `required`                                |
 | `stayTypes` | The stay types offered                                          |
-| `nights`    | `fixed` to the event's nights, or `extendable` before and after |
+| `nights`    | `fixed` to the event's nights, or `extendable`: the guest's own |
+| `lastNight` | `after`: check-out the day after the last day. `before`: on it  |
 | `pricing`   | A price of its own, used instead of the stay type's             |
 
 The registrant asks for a bed with `lodging: { requested: true }`, and may
-give `checkIn` and `checkOut` when nights are extendable. `getEventNights`
-from `/lib` gives the event's own nights for the sessions chosen, as days
-on the event's clock, for a form's date inputs. A visitor's bed is refused
-when it must be paid online.
+give `checkIn` and `checkOut` when nights are extendable: earlier, later or
+shorter than the event's nights, a night at least, sharing a day with the
+sessions attended. `getEventNights` from `/lib` gives the event's own nights
+for the sessions chosen, as days on the event's clock, for a form's date
+inputs; pass it `lastNight` too. `getStayDayBounds` gives the earliest and
+latest day each input may take, which are the bounds the server holds the
+request to. A visitor's bed is refused when it must be paid online.
 
 The registration is placed as usual, and a `pending` stay is placed on the
 first free room at the location. The stay has `purpose: 'event-attendance'`
@@ -114,6 +118,13 @@ stands without a bed and the `notify.stays` addresses are told.
 
 Canceling the registration cancels its stay. Canceling the stay alone
 leaves the registration.
+
+When a session moves, or the registrant changes sessions, a stay still on
+the event's own nights follows them. A stay on other dates keeps them: dates
+the guest chose, or dates staff changed on the stay. Where those dates no
+longer share a day with the sessions, the registrant's change is refused with
+a 409; when staff moved the session, the `notify.stays` addresses are told
+to find a bed.
 
 ## Check guests in and out
 

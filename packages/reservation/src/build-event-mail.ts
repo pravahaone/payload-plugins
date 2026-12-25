@@ -19,7 +19,9 @@ import {
 
 import { getReservationEmailMessages } from './email/messages'
 import { getEventVenue } from './lib/get-event-venue'
+import { isWithinRegistrationWindow } from './lib/registration-window'
 import { buildEventPath, EVENTS_SEGMENT } from './lib/routes'
+import { getSessionDays } from './lib/session-days'
 import { REGISTRATIONS_SLUG } from './slugs'
 import type { Event, Registration } from './types'
 
@@ -93,7 +95,17 @@ export const buildEventMail = ({
     location: event.location as { name: string } | null | undefined,
     venue: event.venue,
   })
-  const open = event.registrationOpen !== false && !event.cancelled
+  // A mail sent before registration opens still links to the page, which
+  // says when it opens.
+  const open =
+    !event.cancelled &&
+    isWithinRegistrationWindow(
+      { ...event, registrationOpensAt: null },
+      Date.now(),
+    )
+  const language = getFormattingLocale(locale, getSiteCountry(payload))
+  // The days, where every session is all-day.
+  const days = getSessionDays(event.sessions ?? [])
   const facts = [
     ...(reminder
       ? [
@@ -106,17 +118,21 @@ export const buildEventMail = ({
       ? [
           fact(
             strings.labels.when,
-            formatDateTimeRange(
-              event.startTime,
-              event.endTime,
-              getFormattingLocale(locale, getSiteCountry(payload)),
-              (
-                event.location as
-                  | { timezone?: null | string }
-                  | null
-                  | undefined
-              )?.timezone || getSiteTimezone(payload),
-            ),
+            days
+              ? formatDateTimeRange(days.first, days.last, language, 'UTC', {
+                  dateStyle: 'long',
+                })
+              : formatDateTimeRange(
+                  event.startTime,
+                  event.endTime,
+                  language,
+                  (
+                    event.location as
+                      | { timezone?: null | string }
+                      | null
+                      | undefined
+                  )?.timezone || getSiteTimezone(payload),
+                ),
           ),
         ]
       : []),

@@ -9,6 +9,8 @@ import type {
   ArrayFieldValidation,
   CollectionConfig,
   CollectionSlug,
+  Condition,
+  DateFieldValidation,
   Field,
   NumberFieldSingleValidation,
   PayloadRequest,
@@ -16,8 +18,9 @@ import type {
   SelectField,
   Tab,
 } from 'payload'
-import { array, number } from 'payload/shared'
+import { array, date, number } from 'payload/shared'
 
+import { DAY } from '@pravahaone/payload-fields/day'
 import { metaTab } from '@pravahaone/payload-fields/seo'
 import { getId, getSiteTimezone } from '@pravahaone/shared'
 
@@ -33,8 +36,9 @@ import { assertCanChangeWaiver } from '../hooks/assert-can-change-waiver'
 import { assertNoRegistrations } from '../hooks/assert-no-registrations'
 import { cancelRegistrationsWithEvent } from '../hooks/cancel-registrations-with-event'
 import { promoteWaitlistOnCapacity } from '../hooks/promote-waitlist-on-capacity'
+import { setAllDayTime, setSessionDay } from '../hooks/set-all-day-session'
 import { setEventSpan } from '../hooks/set-event-span'
-import { setSessionTimezone } from '../hooks/set-session-timezone'
+import { setEventTimezone } from '../hooks/set-event-timezone'
 import { syncRegistrationTimes } from '../hooks/sync-registration-times'
 import { resolveWaiver } from '../lib/waiver'
 import type { ResolvedReservationOptions } from '../options'
@@ -53,17 +57,17 @@ import { groupLabel, tr } from '../translations/labels'
 import type { Event } from '../types'
 
 /**
- * The override of a session time's zone field, which `setSessionTimezone` sets
- * to the event location's zone. A new row starts in the app's zone, as a date
+ * The override of an event time's zone field, which `setEventTimezone` sets
+ * to the event location's zone. A new time starts in the app's zone, as a date
  * field with no `timezone` object of its own does; with none, the panel would
  * read the time typed on the staff member's own clock and send no zone.
  */
-const SESSION_TIMEZONE_FIELD = {
+const EVENT_TIMEZONE_FIELD = {
   override: ({ baseField }: { baseField: SelectField }) => ({
     ...baseField,
     defaultValue: ({ req }: { req: PayloadRequest }) =>
       getSiteTimezone(req.payload),
-    hooks: { beforeValidate: [setSessionTimezone] },
+    hooks: { beforeValidate: [setEventTimezone] },
   }),
 }
 
@@ -72,6 +76,19 @@ const SESSION_TIMEZONE_FIELD = {
  * noon.
  */
 const DAY_AND_TIME = { date: { pickerAppearance: 'dayAndTime' as const } }
+
+/** Shows a session's days in place of its times. */
+const isAllDay: Condition = (_data, siblingData) => Boolean(siblingData?.allDay)
+
+/** Refuses an all-day session's last day that is before its first. */
+const validateLastDay: DateFieldValidation = (value, args) => {
+  const valid = date(value, args)
+  if (valid !== true || !value) return valid
+  const { firstDay } = args.siblingData as { firstDay?: null | string }
+  return !firstDay || new Date(value) >= new Date(firstDay)
+    ? true
+    : args.req.t('reservation:events.lastDayTooEarly' as never)
+}
 
 /**
  * Refuses an event that asks for a waiver when neither it nor its location
@@ -128,6 +145,7 @@ const eventWaiverFields = (documents: CollectionSlug): Field[] => [
 const ATTENDANCE_POLICIES = [
   { label: tr('reservation:attendance.wholeEvent'), value: 'whole-event' },
   { label: tr('reservation:attendance.anySessions'), value: 'any-sessions' },
+  { label: tr('reservation:attendance.oneSession'), value: 'one-session' },
 ] as const
 
 /** Whether an event offers a bed, and to whom. */
@@ -141,6 +159,12 @@ const LODGING_OFFERS = [
 const LODGING_NIGHTS = [
   { label: tr('reservation:lodgingNights.fixed'), value: 'fixed' },
   { label: tr('reservation:lodgingNights.extendable'), value: 'extendable' },
+] as const
+
+/** Whether an event's bed covers the night after its last day. */
+const LODGING_LAST_NIGHTS = [
+  { label: tr('reservation:lodgingLastNight.after'), value: 'after' },
+  { label: tr('reservation:lodgingLastNight.before'), value: 'before' },
 ] as const
 
 /**
@@ -185,6 +209,18 @@ const lodgingTab = (currency: string): Tab => ({
             description: tr('reservation:events.nightsDescription'),
           },
         },
+        {
+          name: 'lastNight',
+          type: 'select',
+          required: true,
+          defaultValue: 'after',
+          label: tr('reservation:events.lastNight'),
+          options: [...LODGING_LAST_NIGHTS],
+          admin: {
+            condition: (_data, siblingData) => siblingData?.offer !== 'none',
+            description: tr('reservation:events.lastNightDescription'),
+          },
+        },
         pricingField({
           currency,
           description: tr('reservation:events.lodgingPricingDescription'),
@@ -195,6 +231,16 @@ const lodgingTab = (currency: string): Tab => ({
     },
   ],
 })
+
+/** Refuses a time registration closes that is not after the time it opens. */
+const validateRegistrationClose: DateFieldValidation = (value, args) => {
+  const valid = date(value, args)
+  if (valid !== true || !value) return valid
+  const { registrationOpensAt: opens } = (args.data ?? {}) as Partial<Event>
+  return !opens || new Date(value) > new Date(opens)
+    ? true
+    : args.req.t('reservation:events.registrationClosesTooEarly' as never)
+}
 
 /**
  * Requires a session's capacity while the event takes registrations, naming the
@@ -404,8 +450,15 @@ export const createEventsCollection = ({
         position: 'sidebar',
       },
     },
-    // The earliest session start and latest session end, set on every save,
-    // for sorting and filtering lists and for the calendar.
+    // The earliest session start and latest session end, and whether every
+    // session is all-day, set on every save, for sorting and filtering lists
+    // and for the calendar.
+    {
+      name: 'allDay',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: { hidden: true },
+    },
     {
       name: 'startTime',
       type: 'date',
@@ -426,6 +479,25 @@ export const createEventsCollection = ({
         description: tr('reservation:events.registrationOpenDescription'),
         position: 'sidebar',
       },
+    },
+    {
+      name: 'registrationOpensAt',
+      type: 'date',
+      label: tr('reservation:events.registrationOpensAt'),
+      admin: {
+        ...DAY_AND_TIME,
+        description: tr('reservation:events.registrationWindowDescription'),
+        position: 'sidebar',
+      },
+      timezone: EVENT_TIMEZONE_FIELD,
+    },
+    {
+      name: 'registrationClosesAt',
+      type: 'date',
+      label: tr('reservation:events.registrationClosesAt'),
+      admin: { ...DAY_AND_TIME, position: 'sidebar' },
+      timezone: EVENT_TIMEZONE_FIELD,
+      validate: validateRegistrationClose,
     },
     {
       type: 'tabs',
@@ -502,34 +574,75 @@ export const createEventsCollection = ({
                   },
                 },
                 {
+                  name: 'allDay',
+                  type: 'checkbox',
+                  defaultValue: false,
+                  label: tr('reservation:events.allDay'),
+                  admin: {
+                    description: tr('reservation:events.allDayDescription'),
+                  },
+                },
+                {
                   type: 'row',
+                  fields: [
+                    {
+                      name: 'firstDay',
+                      type: 'date',
+                      required: true,
+                      admin: { ...DAY, condition: isAllDay },
+                      hooks: { beforeValidate: [setSessionDay] },
+                      label: tr('reservation:events.firstDay'),
+                    },
+                    {
+                      name: 'lastDay',
+                      type: 'date',
+                      admin: {
+                        ...DAY,
+                        condition: isAllDay,
+                        description: tr(
+                          'reservation:events.lastDayDescription',
+                        ),
+                      },
+                      hooks: { beforeValidate: [setSessionDay] },
+                      label: tr('reservation:events.lastDay'),
+                      validate: validateLastDay,
+                    },
+                  ],
+                },
+                // The condition is the row's, not the fields': a field with
+                // one is optional in the generated types.
+                {
+                  type: 'row',
+                  admin: {
+                    condition: (_data, siblingData) => !siblingData?.allDay,
+                  },
                   fields: [
                     {
                       name: 'startTime',
                       type: 'date',
                       required: true,
                       admin: DAY_AND_TIME,
-                      timezone: SESSION_TIMEZONE_FIELD,
+                      hooks: { beforeValidate: [setAllDayTime] },
+                      timezone: EVENT_TIMEZONE_FIELD,
                     },
                     {
                       name: 'endTime',
                       type: 'date',
                       required: true,
                       admin: DAY_AND_TIME,
-                      timezone: SESSION_TIMEZONE_FIELD,
-                    },
-                    {
-                      name: 'capacity',
-                      type: 'number',
-                      min: 1,
-                      validate: validateSessionCapacity,
-                      admin: {
-                        description: tr(
-                          'reservation:events.capacityDescription',
-                        ),
-                      },
+                      hooks: { beforeValidate: [setAllDayTime] },
+                      timezone: EVENT_TIMEZONE_FIELD,
                     },
                   ],
+                },
+                {
+                  name: 'capacity',
+                  type: 'number',
+                  min: 1,
+                  validate: validateSessionCapacity,
+                  admin: {
+                    description: tr('reservation:events.capacityDescription'),
+                  },
                 },
               ],
             },
@@ -651,6 +764,7 @@ export const createEventsCollection = ({
     },
   ],
   versions: {
-    drafts: true,
+    // As pages and posts: a draft is published on a day set ahead.
+    drafts: { schedulePublish: true },
   },
 })

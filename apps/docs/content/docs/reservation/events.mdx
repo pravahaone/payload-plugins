@@ -9,14 +9,18 @@ are on [Prices and payments](/docs/reservation/payments), and tickets on
 
 ## Publish an event
 
-An event is one document in `events`, however many days it runs. Fill in:
+An event is one document in `events`, however many days it runs. Events have
+drafts, and a draft may be published on a day set ahead, as pages are.
+Payload runs that publish as the person who set it, so the event's own
+hooks run as on a publish by hand. Fill in:
 
 | Field                 | What it is                                                                               |
 | --------------------- | ---------------------------------------------------------------------------------------- |
-| `sessions`            | Each with `startTime`, `endTime`, `capacity` in people and, if held elsewhere, a `place` |
-| `attendance`          | `whole-event` (every session must be chosen, the default) or `any-sessions`              |
+| `sessions`            | Each with `startTime` and `endTime`, or `allDay` and its days, `capacity` in people and, if held elsewhere, a `place` |
+| `attendance`          | `whole-event` (every session must be chosen, the default), `any-sessions` or `one-session` (exactly one; a registration that already holds more keeps them until its sessions are changed, and staff who may go over capacity may give more through the change action, with `severalSessions` and a reason recorded as `overrideReason`) |
 | `location` or `venue` | Where it is held. With the location plugin, the location; otherwise a `venue` in words   |
 | `registrationOpen`    | Whether registration is open. On by default                                              |
+| `registrationOpensAt`, `registrationClosesAt` | Optional times between which registration is open, while `registrationOpen` is on |
 | `party.askNames`      | Whether each person in a party gives a name                                              |
 | `party.countMinors`   | Whether minors take a seat                                                               |
 | `largestParty`        | The most people one registration may bring. Without it, the plugin's `largestParty`      |
@@ -28,6 +32,27 @@ Session times use the time zone of the event's location, kept in
 its own `startTime` and `endTime`. An event with both a location and a venue
 is held at the venue and names the location as its organizer.
 `getEventVenue(event)` from `/lib` gives both.
+
+To make a session one or more whole days, with no hours, such as a festival or
+a holiday, turn on **All day** (`allDay`) and give its **First day** and **Last
+day** (`firstDay`, `lastDay`). Without a last day it is one day. The days are
+calendar days with no time zone, so they stay the same wherever the event and
+the reader are, and the event's page, its emails and its calendar file show
+them without hours. A session entered as 00:00 to 23:59 stays as it is: turn on
+**All day** to change it.
+
+An all-day session begins with its first day and ends with its last on the
+location's clock. The plugin sets `startTime` and `endTime` to those moments on
+every save, whatever the request gave, and every rule that needs a moment reads
+them: check-in, the deadline for changes, and the reminder, which goes at
+midnight for one set 24 hours before. A bed is offered for the same nights as
+for a session with hours on the same days. `getSessionDays(sessions)` from
+`/lib` gives the days to show; the event's own `allDay` is on when every
+session is all-day.
+
+The times registration opens and closes use that zone too, kept in
+`registrationOpensAt_tz` and `registrationClosesAt_tz`. Closing must come after
+opening.
 
 A published save cannot remove a session while a registration that is not
 canceled names it: change or cancel those registrations first. A session
@@ -180,6 +205,8 @@ registration and register them there.
   `reason`.
 - A session or party row that has a check-in cannot be removed until the
   check-in is undone.
+- Once registration has closed, a member can remove people or sessions, or put
+  one person in the place of another, but adds none.
 - A member or visitor cannot choose a session that is over.
 
 The price follows the head count. The people and sessions already booked
@@ -235,7 +262,9 @@ The plugin serves iCalendar files of published events:
 
 `buildCalendarPath` and `buildEventCalendarPath` from `/lib` build the paths. A
 session is written in its location's time zone. A location with no zone
-uses the app's `admin.timezones.defaultTimezone`, and UTC when that is unset.
+uses the app's `admin.timezones.defaultTimezone`, and UTC when that is unset. An
+all-day session is written as dates, and as free time where the event takes no
+registration.
 
 ## Show events on your site
 

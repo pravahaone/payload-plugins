@@ -1,6 +1,6 @@
-import type { Payload, PayloadRequest } from 'payload'
+import type { FieldHook, Payload, PayloadRequest } from 'payload'
 
-import { getSiteTimezone } from '@pravahaone/shared'
+import { getId, getSiteTimezone } from '@pravahaone/shared'
 
 import { LOCATIONS_SLUG } from '../slugs'
 import type { Event } from '../types'
@@ -53,4 +53,29 @@ export const getEventTimezone = async (
     })
     .catch(() => null)
   return getLocationTimezone(payload, read)
+}
+
+/**
+ * Returns the time zone of the location a save gives an event, else of the one
+ * it has; read once for each save.
+ */
+export const getSavedEventTimezone = async ({
+  data,
+  originalDoc,
+  req,
+}: Pick<
+  Parameters<FieldHook>[0],
+  'data' | 'originalDoc' | 'req'
+>): Promise<string> => {
+  // A location removed (`null`) is not the stored one.
+  const location =
+    data && 'location' in data ? data.location : originalDoc?.location
+  const key = `followPlace:${String(getId(location))}`
+  const cached = req.context[key]
+  const zone =
+    typeof cached === 'string'
+      ? cached
+      : await getEventTimezone(req.payload, { location }, req)
+  req.context[key] = zone
+  return zone
 }

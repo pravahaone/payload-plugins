@@ -1,3 +1,5 @@
+import type { SessionDays } from './session-days'
+
 /** One person a registration brings, and whether they are in, per session. */
 type CheckInAttendee = {
   /** The name of the account a party member links to, else `null`. */
@@ -19,7 +21,7 @@ export type CheckInRecord = {
   session: string
 }
 
-export type CheckInSession = {
+export type CheckInSession = SessionDays & {
   endTime: string
   id: string
   label?: null | string

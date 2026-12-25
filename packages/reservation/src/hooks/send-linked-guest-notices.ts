@@ -4,6 +4,7 @@ import { getId } from '@pravahaone/shared'
 
 import { canActOnBooking } from '../access/predicates'
 import { sendLinkedGuestEmail } from '../email/linked-guest'
+import type { SessionDays } from '../lib/session-days'
 import { getBookerName } from '../server/linked-view'
 import { REGISTRATIONS_SLUG, type RESERVATIONS_SLUG } from '../slugs'
 
@@ -16,7 +17,7 @@ type Booking = {
   location?: unknown
   party?: null | Row[]
   registration?: unknown
-  sessions?: null | { endTime: string; startTime: string }[]
+  sessions?: null | (SessionDays & { endTime: string; startTime: string })[]
   startTime?: null | string
   status?: null | string
 }

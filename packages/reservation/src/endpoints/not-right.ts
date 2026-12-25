@@ -11,6 +11,7 @@ import {
 
 import { getEventLocation } from '../access/predicates'
 import { sendNotRightEmails } from '../email/linked-guest'
+import type { SessionDays } from '../lib/session-days'
 import { getStaffRecipients } from '../server/get-staff-recipients'
 import { getBookerName } from '../server/linked-view'
 import { RESERVATIONS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
@@ -35,7 +36,7 @@ type Booking = {
   id: number | string
   location?: unknown
   party?: null | { account?: unknown; name?: null | string }[]
-  sessions?: null | { endTime: string; startTime: string }[]
+  sessions?: null | (SessionDays & { endTime: string; startTime: string })[]
   startTime?: null | string
 }
 

@@ -26,13 +26,13 @@ pnpm add @pravahaone/payload-fields
 `payload` and `@payloadcms/translations` are peer dependencies. Install the
 others only for the paths you import:
 
-| Import                                                    | Needs                        |
-| --------------------------------------------------------- | ---------------------------- |
-| `./phone`                                                 | `libphonenumber-js`          |
-| `./address`                                               | `lib-address`                |
-| `./seo`                                                   | `@payloadcms/plugin-seo`     |
-| `./address/client`, `./data-url/client`, `./phone/client` | `@payloadcms/ui` and `react` |
-| `./address/react`                                         | `react` and `lib-address`    |
+| Import                                                                    | Needs                        |
+| ------------------------------------------------------------------------- | ---------------------------- |
+| `./phone`                                                                 | `libphonenumber-js`          |
+| `./address`                                                               | `lib-address`                |
+| `./seo`                                                                   | `@payloadcms/plugin-seo`     |
+| `./address/client`, `./data-url/client`, `./day/client`, `./phone/client` | `@payloadcms/ui` and `react` |
+| `./address/react`                                                         | `react` and `lib-address`    |
 
 ## Use
 

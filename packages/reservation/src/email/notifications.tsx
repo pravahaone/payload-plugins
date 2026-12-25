@@ -142,31 +142,68 @@ export const sendReservationApproverEmails = async ({
   }
 }
 
+/**
+ * Why the bed of a guest whose event moved was not moved with it: it has dates
+ * of its own, or no room is free for the new nights.
+ */
+export type BedNotMovedReason = 'no-room' | 'own-dates'
+
 const BedNeededNotification = ({
   actionUrl,
   context,
   eventTitle,
   guestName,
   locationName,
+  notMoved,
 }: {
   actionUrl: string
   context: EmailContext
   eventTitle: string
   guestName: string
   locationName: string
+  notMoved?: BedNotMovedReason
 }) => {
   const { ActionButton, Facts, Heading, Layout, Paragraph } =
     createEmailKit(context)
   return (
-    <Layout preview={`${guestName} is confirmed for ${eventTitle} with no bed`}>
-      <Heading>A confirmed guest has no bed</Heading>
-      <Paragraph>
-        <strong>{guestName}</strong> is now confirmed for{' '}
-        <strong>{eventTitle}</strong> and asked for a bed, but no room at{' '}
-        <strong>{locationName}</strong> is free for those nights. The
-        registration stands without one. Find a room, or tell the guest there is
-        none.
-      </Paragraph>
+    <Layout
+      preview={
+        notMoved
+          ? `${guestName} has a bed on other days than ${eventTitle}`
+          : `${guestName} is confirmed for ${eventTitle} with no bed`
+      }
+    >
+      <Heading>
+        {notMoved
+          ? "A guest's bed is not on the days of the event"
+          : 'A confirmed guest has no bed'}
+      </Heading>
+      {notMoved === 'own-dates' ? (
+        <Paragraph>
+          <strong>{eventTitle}</strong> is now on other days.{' '}
+          <strong>{guestName}</strong> has a bed at{' '}
+          <strong>{locationName}</strong> on dates that differ from the
+          event&apos;s own nights, so the stay was not moved. Please check the
+          dates with the guest.
+        </Paragraph>
+      ) : null}
+      {notMoved === 'no-room' ? (
+        <Paragraph>
+          <strong>{eventTitle}</strong> is now on other days. No room at{' '}
+          <strong>{locationName}</strong> could be given to{' '}
+          <strong>{guestName}</strong> for the new nights, so the stay was not
+          moved. Find a room, or tell the guest there is none.
+        </Paragraph>
+      ) : null}
+      {notMoved ? null : (
+        <Paragraph>
+          <strong>{guestName}</strong> is now confirmed for{' '}
+          <strong>{eventTitle}</strong> and asked for a bed, but no room at{' '}
+          <strong>{locationName}</strong> is free for those nights. The
+          registration stands without one. Find a room, or tell the guest there
+          is none.
+        </Paragraph>
+      )}
       <Facts
         items={[
           { label: 'Guest', value: guestName },
@@ -185,7 +222,8 @@ const BedNeededNotification = ({
 /**
  * Tells `approvers` that a registration confirmed other than by its own request
  * (a promotion, a vouch, an approval) asked for a bed and none was free: the
- * registration stands, and they find the bed. Written in English, as the admin
+ * registration stands, and they find the bed. With `notMoved`, tells them that
+ * the event moved and the guest's bed did not. Written in English, as the admin
  * panel is, with a link to the registration in the admin panel. A failure to
  * reach one approver is logged and the others are still sent.
  */
@@ -194,6 +232,7 @@ export const sendBedNeededEmails = async ({
   eventTitle,
   guestName,
   locationName,
+  notMoved,
   payload,
   req,
   registrationId,
@@ -202,6 +241,7 @@ export const sendBedNeededEmails = async ({
   eventTitle: string
   guestName: string
   locationName: string
+  notMoved?: BedNotMovedReason
   payload: Payload
   /**
    * The request of the write the email reports; inside its transaction, the
@@ -235,9 +275,12 @@ export const sendBedNeededEmails = async ({
       eventTitle={eventTitle}
       guestName={guestName}
       locationName={locationName}
+      notMoved={notMoved}
     />,
   )
-  const subject = `No bed for ${guestName} at ${eventTitle}`
+  const subject = notMoved
+    ? `Check the stay of ${guestName} at ${eventTitle}`
+    : `No bed for ${guestName} at ${eventTitle}`
 
   for (const approver of approvers) {
     try {

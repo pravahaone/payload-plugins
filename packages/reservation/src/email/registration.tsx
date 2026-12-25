@@ -37,6 +37,7 @@ import {
   buildWalletBadgePath,
   WALLETS,
 } from '../lib/routes'
+import { formatSessionTime } from '../lib/session-days'
 import { getCurrency, type RegistrationLinks } from '../options'
 import { getBooker, type Booker } from '../server/booker'
 import { buildSessionEntry } from '../server/events'
@@ -364,12 +365,7 @@ export const sendRegistrationEmail = async ({
   // Where it is held, and the location that organizes it when that differs.
   const { heldAt: locationName, organizer } = getEventVenue(event)
   const timezone = getLocationTimezone(payload, event.location)
-  const when = (iso: string) =>
-    formatDateTime(
-      iso,
-      getFormattingLocale(locale, getSiteCountry(payload)),
-      timezone,
-    )
+  const language = getFormattingLocale(locale, getSiteCountry(payload))
   const guestName = member
     ? member.name || member.email
     : [registration.guest?.honorific, registration.guest?.name]
@@ -384,9 +380,14 @@ export const sendRegistrationEmail = async ({
   const getSessionPlace = (id: string) =>
     event.sessions?.find((each) => each.id === id)?.place
   const sessionLabel = (session: (typeof sessions)[number]) => {
+    const start = formatSessionTime(session, language, timezone)
+    // The days of an all-day session say its end too.
+    const end = session.firstDay
+      ? ''
+      : ` – ${formatDateTime(session.endTime, language, timezone)}`
     const time = session.label
-      ? `${session.label} (${when(session.startTime)})`
-      : `${when(session.startTime)} – ${when(session.endTime)}`
+      ? `${session.label} (${start})`
+      : `${start}${end}`
     const place = getSessionPlace(session.session)
     return place ? `${time} · ${place}` : time
   }
@@ -622,20 +623,26 @@ export const sendRegistrationEmail = async ({
     attachments.push({
       content: buildIcsCalendar({
         // The times are the registration's own, as in the email's text.
-        entries: sessions.map(({ endTime, label, session: id, startTime }) => ({
-          ...buildSessionEntry(
-            payload,
-            event,
-            {
-              label,
-              ...event.sessions?.find((each) => each.id === id),
-              endTime,
-              id,
-              startTime,
-            },
-            page,
-          ),
-        })),
+        entries: sessions.map(
+          ({ endTime, firstDay, label, lastDay, session: id, startTime }) => ({
+            ...buildSessionEntry(
+              payload,
+              event,
+              {
+                label,
+                ...event.sessions?.find((each) => each.id === id),
+                endTime,
+                firstDay,
+                id,
+                lastDay,
+                startTime,
+              },
+              page,
+            ),
+            // The guest attends, so the time is taken.
+            transparent: false,
+          }),
+        ),
       }),
       contentType: 'text/calendar',
       filename: 'event.ics',

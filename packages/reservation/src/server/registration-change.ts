@@ -28,6 +28,7 @@ import {
   quoteBooking,
   getUnitMultiplier,
 } from '../lib/pricing'
+import { hasRegistrationClosed } from '../lib/registration-window'
 import { getCurrency } from '../options'
 import { EVENTS_SLUG, REGISTRATIONS_SLUG } from '../slugs'
 import type { Event, Registration } from '../types'
@@ -42,6 +43,7 @@ import {
 } from './party'
 import { promoteWaitlistFor, PROMOTION_REASONS } from './promotion'
 import {
+  asksSeveralSessions,
   assertSessionsNotOver,
   canSeatPartyAtEvent,
   getHeldSeats,
@@ -71,7 +73,7 @@ const cancelledAlready = () =>
  * way to do so. The registration is placed again under the event's lock with
  * the new sessions and party, its own seats left out of the count. A member's
  * change, before the self-service deadline, fits or is refused, never partly
- * waitlisted; check-in staff may make a change that fits at their events; staff
+ * waitlisted, and adds no person or session once registration has closed; check-in staff may make a change that fits at their events; staff
  * who may override capacity go over it with a reason, recorded as
  * `overrideReason`. A waitlisted registration that now fits is confirmed.
  *
@@ -87,6 +89,7 @@ export const changeRegistration = async ({
   reason,
   req,
   sessionIds,
+  severalSessions = false,
 }: {
   id: number | string
   /**
@@ -99,6 +102,11 @@ export const changeRegistration = async ({
   req: PayloadRequest
   /** The sessions as they should be. Absent: unchanged. */
   sessionIds?: readonly string[]
+  /**
+   * Whether `sessionIds` may name several sessions of an event attended in one.
+   * Only staff who may go over capacity can, and with a `reason`.
+   */
+  severalSessions?: boolean
 }): Promise<Registration> => {
   const { payload } = req
   const user = requireUser(req, 'reservation.refusals.signInRequired')
@@ -173,19 +181,46 @@ export const changeRegistration = async ({
         req,
       })) as Event
 
+      const ownSessions = (registration.sessions ?? []).map(
+        (session) => session.session,
+      )
+      // Staff who may go over capacity may give a registration several
+      // sessions of an event attended in one, if they ask for it and give a
+      // reason, which is recorded as an override.
+      const several =
+        overrides &&
+        severalSessions &&
+        asksSeveralSessions(event, sessionIds ?? ownSessions, ownSessions)
+      if (several && !reason?.trim()) {
+        throw createRefusalError(
+          400,
+          'reservation.refusals.checkIn.severalSessionsReasonNeeded',
+          'This is more sessions than the event allows. Give a reason; it is recorded on the registration.',
+        )
+      }
       const selected = selectSessions(
         event,
-        sessionIds ??
-          (registration.sessions ?? []).map((session) => session.session),
+        sessionIds ?? ownSessions,
+        ownSessions,
+        several,
       )
       const nextParty = party ?? (registration.party ?? []).map(bareRow)
       const guestCount = nextParty.length + 1
       if (!desk) {
-        assertSessionsNotOver(
-          event,
-          selected,
-          (registration.sessions ?? []).map((row) => row.session),
-        )
+        // Once closed, a guest may give places back or give one to another
+        // person, and takes none.
+        if (
+          hasRegistrationClosed(event, Date.now()) &&
+          (guestCount > (registration.guestCount ?? 1) ||
+            selected.some((session) => !ownSessions.includes(session.id ?? '')))
+        ) {
+          throw createRefusalError(
+            409,
+            'reservation.refusals.registrationClosed',
+            'Registration has closed. You can remove people or sessions, or cancel, but you cannot add any.',
+          )
+        }
+        assertSessionsNotOver(event, selected, ownSessions)
       }
       if (party) await assertPartyNamed(req, event, party)
 
@@ -234,7 +269,8 @@ export const changeRegistration = async ({
         sessions: selected.length,
       })
       let status = registration.status
-      let overrideReason = registration.overrideReason ?? null
+      let overrideReason =
+        (several ? reason?.trim() : null) ?? registration.overrideReason ?? null
       // A party that grows is held to the event's limit; one staff already let
       // past it keeps its size.
       if (guestCount > (registration.guestCount ?? 1)) {
@@ -344,10 +380,16 @@ export const changeRegistration = async ({
         JSON.stringify(
           (registration.sessions ?? []).map((session) => session.session),
         )
-      // The bed follows the sessions; no room for the new nights refuses
-      // the change.
+      // A bed on the event's own nights follows the sessions; no room for
+      // the new nights, or a bed on other dates that miss them, refuses the
+      // change.
       if (sessionsChanged) {
-        await syncLinkedStayNights({ event, req, registration: changed })
+        await syncLinkedStayNights({
+          event,
+          previous: registration.sessions ?? [],
+          req,
+          registration: changed,
+        })
       }
       const freed =
         (registration.status === 'confirmed' ||

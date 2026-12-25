@@ -8,7 +8,7 @@ import { getId } from '@pravahaone/shared'
 import { createRefusalError, withTransaction } from '@pravahaone/shared/payload'
 import { getDayInZone, getInstantInZone } from '@pravahaone/shared/zones'
 
-import { getEventNights } from '../lib/get-event-nights'
+import { getEventDays, getEventNights } from '../lib/get-event-nights'
 import {
   countNights,
   PricingError,
@@ -63,11 +63,9 @@ const getDay = (iso: string, timeZone?: null | string): string =>
  * What a registration asks for by way of a bed, as the request form sends it.
  */
 export type LodgingRequest = {
-  /** Arrival, an ISO date, when the event lets the guest extend the nights. */
+  /** Arrival, an ISO date, when the event lets the guest change the dates. */
   checkIn?: string
-  /**
-   * Departure, an ISO date, when the event lets the guest extend the nights.
-   */
+  /** Departure, an ISO date, when the event lets the guest change the dates. */
   checkOut?: string
   /** The guest's amount per unit for the bed, on a sliding scale. */
   chosenAmount?: null | number
@@ -78,8 +76,9 @@ export type LodgingRequest = {
  * Returns the nights an event's lodging covers for the sessions attended: the
  * days of {@link getEventNights} in the time zone of the event's location
  * (`timeZone`), held from noon to noon there (`NIGHT_TURNS_AT`). When `nights`
- * is `'extendable'` the guest's own dates apply when they include those; when
- * it is `'fixed'` they are ignored.
+ * is `'extendable'` the guest's own dates stand in their place, earlier,
+ * later or shorter, as long as the stay is a night at least and shares a day
+ * with the sessions; when it is `'fixed'` they are ignored.
  */
 export const getLodgingNights = (
   event: Pick<Event, 'lodging'>,
@@ -87,35 +86,32 @@ export const getLodgingNights = (
   request: Pick<LodgingRequest, 'checkIn' | 'checkOut'> = {},
   timeZone?: null | string,
 ): { checkIn: string; checkOut: string } => {
-  const { checkIn: fixedIn, checkOut: fixedOut } = getEventNights(
+  let { checkIn, checkOut } = getEventNights(
     sessions,
     timeZone,
+    event.lodging?.lastNight,
   )
-
-  let checkIn = fixedIn
-  let checkOut = fixedOut
-  if (event.lodging?.nights === 'extendable') {
-    if (request.checkIn) {
-      const askedIn = getDay(request.checkIn)
-      if (askedIn > fixedIn) {
-        throw createRefusalError(
-          400,
-          'reservation.refusals.checkInAfterFirstSession',
-          'Check-in must be no later than the day of the first session attended.',
-        )
-      }
-      checkIn = askedIn
+  if (
+    event.lodging?.nights === 'extendable' &&
+    (request.checkIn || request.checkOut)
+  ) {
+    if (request.checkIn) checkIn = getDay(request.checkIn)
+    if (request.checkOut) checkOut = getDay(request.checkOut)
+    if (checkOut <= checkIn) {
+      throw createRefusalError(
+        400,
+        'reservation.refusals.checkOutBeforeCheckIn',
+        'Check-out must be after check-in.',
+      )
     }
-    if (request.checkOut) {
-      const askedOut = getDay(request.checkOut)
-      if (askedOut < fixedOut) {
-        throw createRefusalError(
-          400,
-          'reservation.refusals.checkOutBeforeLastSession',
-          'Check-out must be no earlier than the day after the last session attended.',
-        )
-      }
-      checkOut = askedOut
+    // The bed is booked with the event, at the event's price for it.
+    const { first, last } = getEventDays(sessions, timeZone)
+    if (checkIn > last || checkOut < first) {
+      throw createRefusalError(
+        400,
+        'reservation.refusals.stayOutsideEvent',
+        'The stay cannot end before the first session or start after the last one.',
+      )
     }
   }
   return {
@@ -138,9 +134,9 @@ const isDay = (value: string): boolean =>
   new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
 
 /**
- * Returns a guest's own dates for extendable nights: each a calendar day, and
- * the arrival not before today in the location's time zone. With fixed nights
- * they are not read.
+ * Returns a guest's own dates where the event lets them change the nights:
+ * each a calendar day, and the arrival not before today in the location's time
+ * zone. With fixed nights they are not read.
  */
 const guestDays = (
   event: Pick<Event, 'lodging'>,
@@ -669,21 +665,90 @@ export const syncLinkedStayParty = async ({
   })
 }
 
+/** Returns whether a stay is there on a day of the sessions, as a booking asks. */
+const sharesDay = (
+  { checkIn, checkOut }: { checkIn: string; checkOut: string },
+  sessions: readonly Pick<EventSession, 'endTime' | 'startTime'>[],
+  timeZone?: null | string,
+): boolean => {
+  const { first, last } = getEventDays(sessions, timeZone)
+  return (
+    getDay(checkIn, timeZone) <= last && getDay(checkOut, timeZone) >= first
+  )
+}
+
+/**
+ * Returns the nights a bed moves to when the sessions it was booked with
+ * change, or null where it stays as it is. The bed follows only while it is
+ * still on the event's own nights for the sessions as they were (`previous`,
+ * read in `previousZone` after a correction of the zone): dates the guest
+ * chose, staff changed on the stay, or booked under another `lastNight` are
+ * kept. Throws 409 where such dates shared a day with the sessions and share
+ * none now, for the caller to refuse the change or to tell the coordinators.
+ */
+export const getFollowingNights = ({
+  event,
+  held,
+  previous,
+  previousZone,
+  sessions,
+  timeZone,
+}: {
+  event: Pick<Event, 'lodging'>
+  /** Where the bed is now. */
+  held: { checkIn: string; checkOut: string }
+  /** The sessions attended before, at their times then. */
+  previous: readonly Pick<EventSession, 'endTime' | 'startTime'>[]
+  /** The zone those were written in, where it has changed since. */
+  previousZone?: null | string
+  sessions: readonly Pick<EventSession, 'endTime' | 'startTime'>[]
+  timeZone?: null | string
+}): null | { checkIn: string; checkOut: string } => {
+  if (sessions.length === 0 || previous.length === 0) return null
+  const before = previousZone ?? timeZone
+  const own = getLodgingNights(event, previous, {}, before)
+  if (
+    getDay(held.checkIn, before) !== getDay(own.checkIn, before) ||
+    getDay(held.checkOut, before) !== getDay(own.checkOut, before)
+  ) {
+    if (
+      sharesDay(held, previous, before) &&
+      !sharesDay(held, sessions, timeZone)
+    ) {
+      throw createRefusalError(
+        409,
+        'reservation.refusals.stayOutsideEvent',
+        'The stay cannot end before the first session or start after the last one.',
+      )
+    }
+    return null
+  }
+  const nights = getLodgingNights(event, sessions, {}, timeZone)
+  return Date.parse(nights.checkIn) === Date.parse(held.checkIn) &&
+    Date.parse(nights.checkOut) === Date.parse(held.checkOut)
+    ? null
+    : nights
+}
+
 /**
  * Syncs a registration's nights, and its linked stay's, with the sessions it
- * now attends, and returns whether they moved. The nights are computed again
- * (`getLodgingNights`), keeping a guest's own wider dates where they still
- * include them; the stay is held to its room's beds for the new nights, and
- * quoted again where nothing has been paid for it. Nothing is written when the
- * nights have not moved. Throws 409 when the room is not free for them, for the
+ * now attends, and returns whether they moved (`getFollowingNights`). A stay
+ * that follows is held to its room's beds for the new nights, and quoted
+ * again where nothing has been paid for it. Nothing is written when the
+ * nights do not move. Throws 409 when the room is not free for them, or when
+ * a stay on other dates no longer shares a day with the sessions, for the
  * caller to undo or to tell the coordinators.
  */
 export const syncLinkedStayNights = async ({
   event,
+  previous,
+  previousZone,
   req,
   registration,
 }: {
   event: Event
+  previous: readonly Pick<EventSession, 'endTime' | 'startTime'>[]
+  previousZone?: null | string
   req: PayloadRequest
   registration: Pick<
     Registration,
@@ -693,38 +758,32 @@ export const syncLinkedStayNights = async ({
   const lodging = registration.lodging
   if (!lodging?.requested || !lodging.checkIn || !lodging.checkOut) return false
   const zone = await getEventTimezone(req.payload, event, req)
-  const sessions = registration.sessions ?? []
-  if (sessions.length === 0) return false
-  let nights: { checkIn: string; checkOut: string }
-  try {
-    nights = getLodgingNights(
-      event,
-      sessions,
-      {
-        checkIn: getDay(lodging.checkIn, zone),
-        checkOut: getDay(lodging.checkOut, zone),
-      },
-      zone,
-    )
-  } catch {
-    // The guest's own dates no longer include the sessions, so use theirs.
-    nights = getLodgingNights(event, sessions, {}, zone)
-  }
-  if (
-    Date.parse(nights.checkIn) === Date.parse(lodging.checkIn) &&
-    Date.parse(nights.checkOut) === Date.parse(lodging.checkOut)
-  )
-    return false
-
   const stayId = getId(registration.reservation)
-  if (stayId !== undefined) {
-    const stay = (await req.payload.findByID({
-      collection: RESERVATIONS_SLUG,
-      depth: 0,
-      id: stayId,
-      overrideAccess: true,
-      req,
-    })) as Reservation
+  const stay =
+    stayId === undefined
+      ? null
+      : ((await req.payload.findByID({
+          collection: RESERVATIONS_SLUG,
+          depth: 0,
+          id: stayId,
+          overrideAccess: true,
+          req,
+        })) as Reservation)
+  const nights = getFollowingNights({
+    event,
+    // The stay's own dates, which staff may have changed.
+    held: {
+      checkIn: stay?.startTime ?? lodging.checkIn,
+      checkOut: stay?.endTime ?? lodging.checkOut,
+    },
+    previous,
+    previousZone,
+    sessions: registration.sessions ?? [],
+    timeZone: zone,
+  })
+  if (!nights) return false
+
+  if (stay) {
     const moved = {
       ...stay,
       endTime: nights.checkOut,
@@ -757,7 +816,7 @@ export const syncLinkedStayNights = async ({
     }
     await req.payload.update({
       collection: RESERVATIONS_SLUG,
-      id: stayId,
+      id: stay.id,
       context: { skipReservationHooks: true },
       data: {
         endTime: nights.checkOut,

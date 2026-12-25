@@ -57,7 +57,8 @@ const getBookingLabel = (
       typeof registration.event === 'object' && registration.event
         ? registration.event.title
         : 'Event'
-    return `${title}, ${day(registration.sessions?.[0]?.startTime)}`
+    const session = registration.sessions?.[0]
+    return `${title}, ${day(session?.firstDay ?? session?.startTime)}`
   }
   const stay = booking as Reservation
   return `Stay ${day(stay.startTime)} to ${day(stay.endTime)}`

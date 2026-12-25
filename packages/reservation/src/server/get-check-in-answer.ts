@@ -54,8 +54,10 @@ const getCheckInSessions = (
 ): CheckInSession[] =>
   (sessions ?? []).map((session) => ({
     endTime: session.endTime,
+    firstDay: session.firstDay,
     id: session.session,
     label: session.label,
+    lastDay: session.lastDay,
     opensAt: getCheckInOpenTime(session.startTime, window),
     startTime: session.startTime,
   }))
@@ -144,8 +146,10 @@ export const buildCheckInRegistration = (
       id: String(getId(event ?? registration.event)),
       sessions: (event?.sessions ?? []).map((session) => ({
         endTime: session.endTime,
+        firstDay: session.firstDay,
         id: session.id ?? '',
         label: session.label,
+        lastDay: session.lastDay,
         startTime: session.startTime,
       })),
       timezone,

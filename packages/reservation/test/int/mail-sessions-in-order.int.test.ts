@@ -218,6 +218,34 @@ describe('the calendar file of a registration mail', () => {
     expect(ics).not.toContain('X-WR-CALNAME')
   })
 
+  it('writes an all-day session as its dates', async () => {
+    const event = (await payload.create({
+      collection: 'events',
+      data: {
+        _status: 'published',
+        attendance: 'any-sessions',
+        location: locationId,
+        sessions: [
+          {
+            allDay: true,
+            capacity: 5,
+            firstDay: '2027-07-04T12:00:00.000Z',
+            lastDay: '2027-07-06T12:00:00.000Z',
+          },
+        ],
+        slug: `in-order-all-day-${stamp}`,
+        title: `in-order all day ${stamp}`,
+        waiver: waiverId,
+      } as never,
+      overrideAccess: true,
+    })) as Event
+    const member = await createUser()
+    await register(member, event)
+    const ics = getCalendarFile(getMails(member)[0])
+    expect(getLines(ics, 'DTSTART')).toEqual(['DTSTART;VALUE=DATE:20270704'])
+    expect(getLines(ics, 'DTEND')).toEqual(['DTEND;VALUE=DATE:20270707'])
+  })
+
   it('keeps the identity of a session that moves, and a canceled registration has no file', async () => {
     const event = await createEvent([at('2027-08-01T10:00:00.000Z')])
     const member = await createUser()

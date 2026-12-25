@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { selectSessions } from '../src/server/registration-placement'
+import {
+  asksSeveralSessions,
+  selectSessions,
+} from '../src/server/registration-placement'
 
 const session = (id: string) => ({
   capacity: 10,
@@ -33,5 +36,47 @@ describe('the sessions a registration asks for', () => {
     expect(() =>
       selectSessions({ ...event, attendance: 'any-sessions' }, ['s1', 's1']),
     ).toThrow()
+  })
+
+  it('are one only, where the event is attended in one session', () => {
+    const one = { ...event, attendance: 'one-session' as const }
+    expect(selectSessions(one, ['s2']).map((s) => s.id)).toEqual(['s2'])
+    expect(() => selectSessions(one, ['s1', 's2'])).toThrow(
+      expect.objectContaining({
+        data: { refusal: { key: 'reservation.refusals.oneSessionOnly' } },
+      }),
+    )
+  })
+
+  it('stay as held, where the registration is older than the event’s one session', () => {
+    const one = { ...event, attendance: 'one-session' as const }
+    const held = ['s1', 's2']
+    expect(selectSessions(one, ['s2', 's1'], held).map((s) => s.id)).toEqual([
+      's2',
+      's1',
+    ])
+    expect(selectSessions(one, ['s2'], held).map((s) => s.id)).toEqual(['s2'])
+    expect(() => selectSessions(one, ['s1', 's2'], ['s1'])).toThrow(
+      expect.objectContaining({
+        data: { refusal: { key: 'reservation.refusals.oneSessionOnly' } },
+      }),
+    )
+  })
+
+  it('are several of an event attended in one only where staff give them', () => {
+    const one = { ...event, attendance: 'one-session' as const }
+    expect(asksSeveralSessions(one, ['s1', 's2'])).toBe(true)
+    expect(asksSeveralSessions(one, ['s1', 's2'], ['s2', 's1'])).toBe(false)
+    expect(asksSeveralSessions(one, ['s1'])).toBe(false)
+    expect(asksSeveralSessions(event, ['s1', 's2'])).toBe(false)
+    expect(
+      selectSessions(one, ['s1', 's2'], [], true).map((s) => s.id),
+    ).toEqual(['s1', 's2'])
+    // Still each of the event's, named once.
+    expect(() => selectSessions(one, ['s1', 's1'], [], true)).toThrow(
+      expect.objectContaining({
+        data: { refusal: { key: 'reservation.refusals.sessionGone' } },
+      }),
+    )
   })
 })

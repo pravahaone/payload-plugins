@@ -74,6 +74,7 @@ const PLANS = {
       ],
       './address/react': ['lib-address', 'react'],
       './data-url/client': ['@payloadcms/ui', 'react', 'react-dom'],
+      './day/client': ['@payloadcms/ui', 'react', 'react-dom'],
       './phone': ['libphonenumber-js'],
       './phone/client': ['@payloadcms/ui', 'react', 'react-dom'],
       './seo': ['@payloadcms/plugin-seo'],

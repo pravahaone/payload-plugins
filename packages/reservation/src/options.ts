@@ -445,11 +445,7 @@ const DEFAULT_AGE_OF_MAJORITY = 18
 
 export const DEFAULT_CHECK_IN_OPENS_MINUTES_BEFORE = 60
 
-/**
- * The longest stay a guest may request themselves, in nights; it also sets the
- * limit of `payload-reserve` for a flexible booking.
- */
-export const LONGEST_STAY_NIGHTS = 30
+export { LONGEST_STAY_NIGHTS } from './lib/stay-day-bounds'
 
 export const DEFAULT_LARGEST_PARTY = 10
 

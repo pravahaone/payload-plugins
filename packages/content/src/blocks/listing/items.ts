@@ -81,6 +81,7 @@ const buildSelect = (
     entry.fields.image,
     entry.fields.date,
     entry.fields.dated,
+    entry.fields.schedule?.allDay,
     entry.fields.schedule?.start,
     entry.fields.schedule?.end,
     entry.fields.coordinates,
@@ -210,6 +211,10 @@ export const toListingItem = (
       .find(Boolean),
     schedule: start
       ? {
+          ...(entry.fields.schedule?.allDay &&
+          at(document, entry.fields.schedule.allDay) === true
+            ? { allDay: true as const }
+            : {}),
           end: entry.fields.schedule?.end
             ? text(at(document, entry.fields.schedule.end))
             : undefined,

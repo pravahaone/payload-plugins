@@ -22,6 +22,7 @@ import {
 import { getDefaultLocale, isSiteLocale } from '@pravahaone/shared/payload'
 
 import { RESERVATIONS_PATH, REGISTRATIONS_PATH } from '../lib/routes'
+import { formatSessionTime, type SessionDays } from '../lib/session-days'
 import { getReservationOptions } from '../options'
 import { getLocationTimezone } from '../server/time-zone'
 import {
@@ -41,7 +42,7 @@ type Booking = {
   event?: unknown
   id: number | string
   location?: unknown
-  sessions?: null | { endTime: string; startTime: string }[]
+  sessions?: null | (SessionDays & { endTime: string; startTime: string })[]
   startTime?: null | string
 }
 
@@ -115,7 +116,12 @@ const getBookingFacts = async ({
     )
   if (event) {
     const sessions = (booking.sessions ?? []).map((session) =>
-      when(session.startTime, 'medium'),
+      formatSessionTime(
+        session,
+        getFormattingLocale(locale, getSiteCountry(payload)),
+        getLocationTimezone(payload, location),
+        { dateStyle: 'medium', timeStyle: 'short' },
+      ),
     )
     return {
       facts: [

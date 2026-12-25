@@ -33,11 +33,12 @@ type UserId = number | string
 const useList = <T>(queryKey: QueryKey, read: () => Promise<null | T[]>) => {
   const queryClient = useQueryClient()
   // A read the server did not answer keeps the list already shown.
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryFn: () => requireFetchResult(read()),
     queryKey,
   })
   return {
+    isError,
     list: data ?? null,
     refresh: () => queryClient.invalidateQueries({ queryKey }),
   }
@@ -54,15 +55,16 @@ export const useOpenEvents = (locale: string) =>
   }).data ?? null
 
 /**
- * Returns the member's registrations, latest first, in `locale`, and
- * `refresh()` for after a change.
+ * Returns the member's registrations, latest first, in `locale`,
+ * `refresh()` for after a change, and `isError` where the last read got no
+ * answer.
  */
 export const useRegistrations = (userId: UserId, locale: string) => {
-  const { list, refresh } = useList(
+  const { isError, list, refresh } = useList(
     [`/${REGISTRATIONS_SLUG}`, userId, locale],
     () => fetchRegistrations(userId, locale),
   )
-  return { refresh, registrations: list }
+  return { isError, refresh, registrations: list }
 }
 
 /**

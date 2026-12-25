@@ -121,6 +121,7 @@
         "timelineEntries": "Cronología",
         "quotes": "Citas"
       },
+      "allDay": "Todo el día",
       "subscribe": "Suscribirse al calendario",
       "calendar": {
         "apple": "Apple Calendar",

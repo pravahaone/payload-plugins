@@ -21,6 +21,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     errorGuestAndCustomer:
       'Una reserva no puede tener a la vez un miembro y los datos de contacto de un invitado.',
     'attendance.anySessions': 'Cualquiera de sus sesiones',
+    'attendance.oneSession': 'Una de sus sesiones',
     'attendance.wholeEvent': 'El evento completo',
     'checkIns.byDescription': 'El miembro del personal en recepción.',
     'checkIns.groupDescription':
@@ -39,7 +40,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Si está desactivado, un menor de edad no ocupa plaza; las inscripciones siguen mostrando cuántos menores vienen, para las comidas.',
     'events.partyLabel': 'Grupo',
     'events.attendanceDescription':
-      'Si una inscripción debe abarcar todas las sesiones o puede elegir cualquiera de ellas.',
+      'Elija cuántas sesiones cubre una inscripción: todas, tantas como quiera el invitado o solo una.',
     'events.cancelledDescription':
       'El evento se suspende. Su página sigue publicada y lo indica, se avisa a los calendarios suscritos y no se aceptan inscripciones nuevas.',
     'events.capacityNeeded':
@@ -69,9 +70,25 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'events.lodgingPricingDescription':
       'Lo que cuesta la cama con este evento, en lugar del precio propio del tipo de estancia; elija heredar para cobrar el del tipo de estancia.',
     'events.nightsDescription':
-      'Las noches del evento van desde el día de la primera sesión a la que se asiste hasta el día siguiente a la última. Ampliable permite al invitado llegar antes o irse más tarde.',
+      'Elija si los invitados pueden cambiar las fechas de su estancia. Las noches del evento van desde el día de la primera sesión del invitado hasta el día de salida que se indica abajo. Una estancia cambiada no puede terminar antes de la primera sesión del invitado ni empezar después de la última.',
+    'events.lastNight': 'Salida',
+    'events.lastNightDescription':
+      'Elija cuándo termina la estancia de un invitado. Un invitado que asiste un solo día siempre se queda una noche. Un cambio aquí se aplica solo a las inscripciones nuevas. Si mueve una sesión a otro día, revise usted las estancias ya reservadas.',
     'events.pricingDescription':
       'Lo que cuesta una inscripción. Los importes son números enteros en la unidad más pequeña de la moneda: 2500 es 25.00. Por persona cuenta al solicitante y a su grupo.',
+    'events.registrationOpensAt': 'Apertura de inscripciones',
+    'events.registrationClosesAt': 'Cierre de inscripciones',
+    'events.allDay': 'Todo el día',
+    'events.allDayDescription':
+      'Una sesión de uno o más días completos, sin horas.',
+    'events.firstDay': 'Primer día',
+    'events.lastDay': 'Último día',
+    'events.lastDayDescription': 'Déjelo vacío si es un solo día.',
+    'events.lastDayTooEarly': 'El último día no puede ser anterior al primero.',
+    'events.registrationClosesTooEarly':
+      'Las inscripciones deben cerrarse después de abrirse.',
+    'events.registrationWindowDescription':
+      'Úselas para abrir o cerrar la inscripción a una hora fijada. Deje una vacía para no poner límite por ese lado. La casilla de arriba también debe estar marcada.',
     'events.registrationOpenDescription':
       'Márquela para admitir inscripciones. Cuando no está marcada, la página sigue publicada y no se aceptan inscripciones nuevas; las existentes se mantienen.',
     'events.checkInStaffLabel': 'Personal de recepción',
@@ -121,9 +138,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'El idioma del sitio en el que se envía la confirmación del invitado; vacío para el idioma predeterminado del sitio.',
     'hostedGuest.notesDescription':
       'Notas del personal sobre el alojamiento de este invitado.',
-    'lodgingNights.extendable':
-      'El invitado puede ampliarlas por cualquiera de los extremos',
+    'lodgingNights.extendable': 'El invitado puede cambiar las fechas',
     'lodgingNights.fixed': 'Solo las noches del evento',
+    'lodgingLastNight.after': 'El día siguiente a la última sesión',
+    'lodgingLastNight.before': 'El día de la última sesión',
     'lodgingOffers.none': 'Sin alojamiento',
     'lodgingOffers.optional': 'Opcional: un invitado puede pedir una cama',
     'lodgingOffers.required': 'Obligatorio: todos los invitados se alojan',
@@ -134,7 +152,7 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'Se asiste al evento completo; se incluyen todas las sesiones.',
     'panel.bed': 'cama',
     'panel.changeDescription':
-      'Se comprueba el aforo y se recalcula el precio; un cambio que lo supere necesita un motivo, que se registra en la inscripción.',
+      'Se comprueba el aforo y se recalcula el precio; un cambio que lo supere necesita un motivo, que se registra en la inscripción. Para dar más de una sesión de un evento de una sola sesión, marque «Dar más de una sesión» y escriba el motivo.',
     'panel.changeHeading': 'Cambiar esta inscripción',
     'panel.couldNotLoad': 'No se pudo cargar la inscripción.',
     'panel.couldNotReach':
@@ -143,11 +161,13 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'panel.minor': 'Menor',
     'panel.party': 'Grupo ({{count}} incluido el titular)',
     'panel.reason': 'Motivo',
-    'panel.reasonPlaceholder': 'Motivo, cuando esto supera el aforo',
+    'panel.reasonPlaceholder':
+      'Necesario para superar los límites del evento de aforo, grupo o sesiones',
     'panel.reportTitle': 'Crónica: {{title}}',
     'panel.saved':
       'Guardado: la inscripción ahora está {{status}}. Vuelva a cargar esta página para ver el registro.',
     'panel.sessions': 'Sesiones',
+    'panel.severalSessions': 'Dar más de una sesión',
     'panel.writeReport': 'Escribir la crónica',
     'party.accountDescription':
       'La cuenta propia del invitado, cuando el miembro eligió a una persona relacionada con él. El invitado ve entonces esta reserva entre sus propias reservas. Asígnela o quítela para corregir un vínculo.',
@@ -262,13 +282,13 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'registrations.guestCountDescription':
       'Derivado de la lista del grupo de arriba: este solicitante y todas las personas indicadas. No se edita a mano.',
     'registrations.lodgingDescription':
-      'La cama solicitada, cuando el evento la ofrece. Las noches son las del evento salvo que permita al invitado ampliarlas. La estancia vinculada se crea cuando se confirma la inscripción, bajo la exención del evento.',
+      'La cama solicitada, cuando el evento la ofrece. Las noches son las del evento salvo que permita al invitado cambiar las fechas. La estancia vinculada se crea cuando se confirma la inscripción, bajo la exención del evento.',
     'registrations.needsBedDescription':
       'Si este invitado se aloja en el evento. Solo se tiene en cuenta cuando el evento ofrece alojamiento y la inscripción lo pide.',
     'registrations.overrideDescription':
       'Quién registró el motivo, cuándo, y qué ocupación tenía en ese momento cada sesión solicitada: las plazas ya ocupadas de su aforo. Vacío cuando la promovió la lista de espera.',
     'registrations.overrideReasonDescription':
-      'Se establece cuando el personal confirmó esta inscripción por encima del aforo o dejó que su grupo superara el límite del evento, o cuando la lista de espera la promovió; vacío para una inscripción normal.',
+      'Se establece cuando el personal dejó que esta inscripción superara el límite del evento de aforo, grupo o sesiones, o cuando la lista de espera la promovió; vacío para una inscripción normal.',
     'registrations.publicIdDescription':
       'La mitad visible del código de la entrada, derivada del id una vez que existe la fila. No se garantiza que sea única; la etiqueta del código la desambigua.',
     'registrations.reminderSentAtDescription':

@@ -17,13 +17,15 @@ export const buildSessionEntry = (
   event: Event,
   session: Pick<
     EventSession,
-    'endTime' | 'id' | 'label' | 'place' | 'startTime'
+    'endTime' | 'firstDay' | 'id' | 'label' | 'lastDay' | 'place' | 'startTime'
   >,
   { locale, url }: { locale: string; url: string },
 ): CalendarEntry => ({
   cancelled: Boolean(event.cancelled),
   description: buildEntryDescription(event.description as never, url, locale),
   end: session.endTime,
+  firstDay: session.firstDay,
+  lastDay: session.lastDay,
   location:
     [session.place, getEventVenue(event).heldAt].filter(Boolean).join(', ') ||
     undefined,
@@ -31,6 +33,8 @@ export const buildSessionEntry = (
   start: session.startTime,
   summary: session.label ? `${event.title}: ${session.label}` : event.title,
   timezone: getLocationTimezone(payload, event.location),
+  // A day nobody registers for, such as a holiday, blocks no one's time.
+  transparent: Boolean(session.firstDay) && event.registrationOpen === false,
   uid: `event-${event.id}-${session.id ?? session.startTime}@pravaha`,
   url,
 })

@@ -2,12 +2,7 @@ import { isolateObjectProperty } from 'payload'
 import type { Payload, PayloadRequest } from 'payload'
 
 import { buildSiteEmailContext } from '@pravahaone/payload-messaging/server'
-import {
-  formatDateTime,
-  getFormattingLocale,
-  getId,
-  getSiteCountry,
-} from '@pravahaone/shared'
+import { getFormattingLocale, getId, getSiteCountry } from '@pravahaone/shared'
 
 import {
   getReservationEmailMessages,
@@ -15,6 +10,7 @@ import {
 } from '../../email/messages'
 import { getEventVenue } from '../../lib/get-event-venue'
 import { buildScanPath, buildTicketLinkPath } from '../../lib/routes'
+import { formatSessionTime } from '../../lib/session-days'
 import { EVENTS_SLUG, LOCATIONS_SLUG } from '../../slugs'
 import type { Event, Registration } from '../../types'
 import { getGuestLocale } from '../get-guest-locale'
@@ -126,8 +122,8 @@ export const buildTicketPass = async ({
       label: session.label,
       place: getSessionPlace(session.session),
       start: session.startTime,
-      text: formatDateTime(
-        session.startTime,
+      text: formatSessionTime(
+        session,
         getFormattingLocale(locale, getSiteCountry(payload)),
         timezone,
         {
