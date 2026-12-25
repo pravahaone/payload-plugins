@@ -54,9 +54,8 @@ describe('a slug made from a title in any script', () => {
   it('is as before in another language, and stays when that one is saved', async () => {
     const title = `আমাদের কথা ${stamp}x`
     const foreign = await payload.create({
-      collection: 'posts',
-      data: { content: buildEditorState({ text: 'x' }), title } as never,
-      draft: true,
+      collection: 'tags',
+      data: { title } as never,
       locale: 'es',
       overrideAccess: true,
     })

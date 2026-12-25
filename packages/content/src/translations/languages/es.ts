@@ -198,6 +198,8 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'kinds.room': 'Habitación',
     'kinds.shop': 'Tienda',
     'kinds.town': 'Localidad',
+    createInDefaultLocale:
+      'Cree primero este documento en {{language}} y después añada los demás idiomas.',
     postKind: 'Tipo',
     postKindDescription:
       'Qué clase de texto es. Determina dónde se lista la entrada y la dirección en la que responde.',

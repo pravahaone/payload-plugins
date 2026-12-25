@@ -7,6 +7,7 @@ import { canReindexSearch } from '../access'
 import { restrictAuthorshipToStaff } from '../authorship'
 import { getContentOptions } from '../options'
 import { canReadSearchIndex } from '../search/access'
+import { assertDefaultLocale } from '../search/assert-default-locale'
 import { searchFields } from '../search/field-overrides'
 import { getSearchableRegistrations } from '../search/registry'
 import { reindexEveryLanguage } from '../search/reindex'
@@ -38,6 +39,8 @@ const withReindex = (collection: CollectionConfig): CollectionConfig => ({
  * (`syncEveryLanguage`), since Payload's sync writes only the locale saved.
  * A biography or tag whose name or title changes, or that is deleted,
  * queues a job that syncs the rows copying it (`syncIndexedNamesTask`).
+ * A registered collection's documents are created in the site's default
+ * language first (`assertDefaultLocale`), since it serves their addresses.
  *
  * A newly registered collection changes the schema: run a migration, then
  * a reindex. With `disabled`, it adds only the index collection and the
@@ -122,6 +125,14 @@ export const searchIndex: Plugin = async (payloadConfig) => {
             ...(own ? [syncSearchRows] : []),
             ...(names ? [syncIndexedNamesAfterChange(names)] : []),
           ],
+          ...(own
+            ? {
+                beforeOperation: [
+                  ...(hooks?.beforeOperation || []),
+                  assertDefaultLocale,
+                ],
+              }
+            : {}),
           ...(names
             ? {
                 afterDelete: [

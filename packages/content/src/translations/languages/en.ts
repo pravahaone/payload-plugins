@@ -202,6 +202,8 @@ export const enTranslations = {
     'kinds.room': 'Room',
     'kinds.shop': 'Shop',
     'kinds.town': 'Town',
+    createInDefaultLocale:
+      'Create this document in {{language}} first, then add other languages.',
     postKind: 'Kind',
     postKindDescription:
       'What sort of writing this is. It sets where the post is listed and the address it answers at.',

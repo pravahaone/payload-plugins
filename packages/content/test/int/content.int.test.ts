@@ -471,7 +471,6 @@ describe('who reaches the content module’s records', () => {
         'en',
         { en: 'draft', es: 'published' },
       ],
-      [await album(['es', 'published']), 'en', { es: 'published' }],
       [await album(['en', 'published']), 'es', { en: 'published' }],
     ]
     for (const [id, locale, status] of refused) {
