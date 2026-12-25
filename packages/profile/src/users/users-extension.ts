@@ -93,10 +93,12 @@ import { assertVerifiedPhoneForSms } from './hooks/assert-verified-phone-for-sms
 import { deleteUserRows } from './hooks/delete-user-rows'
 import { lockOwnRow } from './hooks/lock-own-row'
 import { prepareCreatedAccount } from './hooks/prepare-created-account'
+import { recordSmsConsent } from './hooks/record-sms-consent'
 import { recordTermsAcceptance } from './hooks/record-terms-acceptance'
 import { setMinorRestriction } from './hooks/set-minor-restriction'
 import { setNameFromParts } from './hooks/set-name-from-parts'
 import { setPhoneVerification } from './hooks/set-phone-verification'
+import { setSmsConsent } from './hooks/set-sms-consent'
 import {
   lockRelatedRows,
   syncInverseRelationships,
@@ -344,6 +346,7 @@ export const usersExtension =
           ...(tiers.length > 0 ? [recordTierChanges] : []),
           recordRestore,
           recordTermsAcceptance,
+          recordSmsConsent,
         ],
         // Collection hooks, since each reads the stored document; the phone
         // guard runs before the channel guard and before `isPrimary`'s
@@ -353,6 +356,7 @@ export const usersExtension =
           validateBirthdate,
           assertNoStaffOnlyHonorific,
           setPhoneVerification,
+          setSmsConsent,
           assertVerifiedPhoneForSms,
           assertNameKept,
         ],

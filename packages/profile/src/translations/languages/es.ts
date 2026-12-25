@@ -16,6 +16,13 @@ export const esTranslations: PluginDefaultTranslationsObject = {
       'El que se usa cuando solo se puede mostrar un número.',
     'contact.phonePrimaryNeedsVerified':
       'Solo un número verificado puede ser el principal',
+    'contact.smsConsent': 'Consentimiento para mensajes de texto',
+    'contact.smsConsentAgreed': 'Aceptado',
+    'contact.smsConsentAgreedAt': 'Aceptado el',
+    'contact.smsConsentDescription':
+      'Solo el miembro puede dar o retirar este consentimiento. Registra la hora y el texto del consentimiento en el idioma del miembro. Si el número cambia, el consentimiento se borra.',
+    'contact.smsConsentLanguage': 'Idioma',
+    'contact.smsConsentWords': 'Texto mostrado',
     'contact.verificationRequestedAtDescription':
       'Cuándo se pidió un código por última vez: el tiempo de espera entre solicitudes se basa en esto.',
     'contact.verifiedDescription':
@@ -97,6 +104,10 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     journalEventRestored: 'Cuenta restaurada',
     journalEventRolesChanged: 'Roles cambiados',
     journalEventSarAnswered: 'Solicitud de acceso del interesado respondida',
+    journalEventSmsConsentEnded:
+      'Consentimiento finalizado para mensajes de texto',
+    journalEventSmsConsentGiven:
+      'Consentimiento otorgado para mensajes de texto',
     journalEventTermsAccepted: 'Condiciones aceptadas',
     journalEventTiersChanged: 'Niveles cambiados',
     journalUserDescription: 'La cuenta a la que se refiere esta entrada.',

@@ -400,11 +400,11 @@
       },
       "verifyDialog": {
         "title": "Verify your phone number",
-        "description": "Enter the 6-digit code we texted to {number}.",
+        "description": "Enter the 6-digit code for {number}.",
         "code": "Code",
-        "recent": "A code was sent recently - enter it below, or wait to send another.",
+        "recent": "You asked for a code a moment ago. If it has arrived, enter it below.",
         "sendFailed": "Could not send a code.",
-        "sent": "We sent a code to {number}.",
+        "sent": "If we can verify {number} for you, a code is on its way.",
         "invalid": "That code is not valid or has expired.",
         "again": "Send again",
         "againIn": "Send again in {seconds}s"
@@ -695,7 +695,7 @@
       "codeInvalidOrExpired": "That code is not right, or it has expired.",
       "codeNotSent": "Could not send a code just now. Try again in a minute.",
       "codeRejected": "That code was not accepted.",
-      "codeSentRecently": "A code was sent a moment ago. Wait a minute before asking for another.",
+      "codeSentRecently": "You asked for a code a moment ago. Wait a minute before asking for another.",
       "linkSentRecently": "A link was sent a moment ago. Wait a minute before asking for another.",
       "tooManyTries": "Too many wrong tries. Wait 15 minutes, then try again.",
       "tooManyCodesToday": "Too many codes were sent today. Try again tomorrow.",

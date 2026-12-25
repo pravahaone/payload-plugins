@@ -350,7 +350,14 @@ const merge = async ({
   try {
     const loserPhones = await listPhoneRows({ payload, req, userId: loserId })
     if (loserPhones.length > 0) {
-      await updatePhoneRows({ mutate: () => [], payload, req, userId: loserId })
+      // Marked as a merge's, so the journal records no consent to texts as
+      // given or ended: a number that moves keeps the one it holds.
+      await updatePhoneRows({
+        mutate: () => [],
+        payload,
+        req: merging(req),
+        userId: loserId,
+      })
       let added = 0
       await updatePhoneRows({
         mutate: (rows) => {
@@ -359,10 +366,23 @@ const merge = async ({
             .filter((row) => !held.has(row.number))
             .map(({ id: _id, ...row }) => ({ ...row, isPrimary: false }))
           added = incoming.length
-          return added ? [...rows, ...incoming] : rows
+          // A number both held keeps the consent the merged row had.
+          const given = new Map(
+            loserPhones
+              .filter((row) => row.smsConsent?.agreed)
+              .map((row) => [row.number, row.smsConsent]),
+          )
+          const kept = rows.map((row) =>
+            row.verified || row.smsConsent?.agreed || !given.has(row.number)
+              ? row
+              : { ...row, smsConsent: given.get(row.number) },
+          )
+          return added || kept.some((row, index) => row !== rows[index])
+            ? [...kept, ...incoming]
+            : rows
         },
         payload,
-        req,
+        req: merging(req),
         userId: survivorId,
       })
       if (added > 0) repointed.push(`phones: ${added} number(s), not primary`)

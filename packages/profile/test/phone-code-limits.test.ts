@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import en from '../messages/en.json' with { type: 'json' }
 import { requestPhoneVerificationEndpoint } from '../src/users/endpoints/request-phone-verification'
 import { getAnswer } from './answer'
 
@@ -71,9 +72,14 @@ const ask = async (data: Record<string, unknown>) => {
   const body = (await response.json()) as {
     errors?: {
       data?: { refusal?: { key: string }; retryAfterMs?: number }
+      message?: string
     }[]
   }
-  return { data: body.errors?.[0]?.data, status: response.status }
+  return {
+    data: body.errors?.[0]?.data,
+    message: body.errors?.[0]?.message,
+    status: response.status,
+  }
 }
 
 const start = new Date('2026-10-16T09:00:00.000Z').getTime()
@@ -117,6 +123,8 @@ describe('request-phone-verification', () => {
     const early = await ask({ number: SECOND })
     expect(early.status).toBe(429)
     expect(early.data?.refusal?.key).toBe('profile.refusals.codeSentRecently')
+    // The words for a caller that has no page of the plugin's to word it.
+    expect(early.message).toBe(en.profile.refusals.codeSentRecently)
     expect(early.data?.retryAfterMs).toBe(1)
 
     at(MINUTE)

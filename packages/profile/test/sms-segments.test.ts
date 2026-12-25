@@ -26,12 +26,28 @@ describe('code messages', () => {
   for (const locale of LOCALES) {
     for (const kind of KINDS) {
       it(`${locale} ${kind} is one segment`, () => {
-        const body = buildSmsBody(locale, kind, { code: '123456' })
+        // The longest life a code may have (`sms.codeExpiresIn`).
+        const body = buildSmsBody(locale, kind, { code: '123456', minutes: 60 })
         expect(body).toContain('123456')
         expect(countSmsSegments(body), body).toMatchObject({ segments: 1 })
       })
     }
   }
+})
+
+describe('the text that verifies a phone number', () => {
+  it('names how long its code stays valid, in whole minutes', () => {
+    const say = (locale: string, minutes: number) =>
+      buildSmsBody(locale, 'verifyPhone', { code: '123456', minutes })
+    expect(say('en', 5)).toBe(
+      'Your verification code is 123456. It expires in 5 minutes. If you did not request it, ignore this message.',
+    )
+    expect(say('en', 1)).toContain('It expires in 1 minute.')
+    expect(say('es', 5)).toBe(
+      'Tu código de verificación es 123456. Caduca en 5 minutos.',
+    )
+    expect(say('es', 1)).toContain('Caduca en 1 minuto.')
+  })
 })
 
 describe("an app's own code messages", () => {

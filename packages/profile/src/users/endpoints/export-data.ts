@@ -24,6 +24,8 @@ const OWN_DETAIL = new Set([
   'phone-verified',
   'restored',
   'roles-changed',
+  'sms-consent-ended',
+  'sms-consent-given',
   'terms-accepted',
   'tiers-changed',
 ])

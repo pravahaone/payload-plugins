@@ -188,7 +188,7 @@ export const requestPhoneVerificationEndpoint: Endpoint = {
         createRefusalError(
           429,
           'profile.refusals.codeSentRecently',
-          'A code was sent recently. Wait a minute before asking for another.',
+          'You asked for a code a moment ago. Wait a minute before asking for another.',
         ),
         { retryAfterMs: limited.retryAfterMs },
       )

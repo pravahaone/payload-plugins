@@ -140,7 +140,8 @@ export const addressesField = ({
  * unique across accounts (a number is a claim). Only the phone endpoints set
  * the verification fields, after a code is consumed, and `setPhoneVerification`
  * restores them on a member write; only a verified row may be primary, and at
- * most one is.
+ * most one is. `smsConsent` is the member's consent to texts at that number,
+ * which `setSmsConsent` writes.
  */
 export const phonesField = ({
   defaultCountry,
@@ -229,6 +230,40 @@ export const phonesField = ({
             readOnly: true,
             width: '35%',
           },
+        },
+      ],
+    },
+    // Written by `setSmsConsent` alone, from the member's own save.
+    {
+      name: 'smsConsent',
+      type: 'group',
+      label: tr('profile:contact.smsConsent'),
+      admin: { description: tr('profile:contact.smsConsentDescription') },
+      fields: [
+        {
+          name: 'agreed',
+          type: 'checkbox',
+          label: tr('profile:contact.smsConsentAgreed'),
+          defaultValue: false,
+          admin: { readOnly: true },
+        },
+        {
+          name: 'agreedAt',
+          type: 'date',
+          label: tr('profile:contact.smsConsentAgreedAt'),
+          admin: { date: { pickerAppearance: 'dayAndTime' }, readOnly: true },
+        },
+        {
+          name: 'locale',
+          type: 'text',
+          label: tr('profile:contact.smsConsentLanguage'),
+          admin: { readOnly: true },
+        },
+        {
+          name: 'words',
+          type: 'textarea',
+          label: tr('profile:contact.smsConsentWords'),
+          admin: { readOnly: true },
         },
       ],
     },

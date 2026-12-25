@@ -105,6 +105,15 @@ export const UserJournal: CollectionConfig = {
           label: tr('profile:journalEventTermsAccepted'),
           value: 'terms-accepted',
         },
+        // One entry for each consent to texts given, and for each one ended.
+        {
+          label: tr('profile:journalEventSmsConsentGiven'),
+          value: 'sms-consent-given',
+        },
+        {
+          label: tr('profile:journalEventSmsConsentEnded'),
+          value: 'sms-consent-ended',
+        },
         {
           label: tr('profile:journalEventTiersChanged'),
           value: 'tiers-changed',

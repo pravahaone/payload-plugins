@@ -22,6 +22,13 @@ export const enTranslations = {
       'The one used when only one number can be shown.',
     'contact.phonePrimaryNeedsVerified':
       'Only a verified number can be marked primary',
+    'contact.smsConsent': 'Consent to text messages',
+    'contact.smsConsentAgreed': 'Agreed',
+    'contact.smsConsentAgreedAt': 'Agreed on',
+    'contact.smsConsentDescription':
+      'Only the member can give or end this consent. It records the time and the consent text in the member’s language. If the number changes, the consent is cleared.',
+    'contact.smsConsentLanguage': 'Language',
+    'contact.smsConsentWords': 'Words shown',
     'contact.verificationRequestedAtDescription':
       'When a code was last requested - the request cooldown keys on this.',
     'contact.verifiedDescription':
@@ -100,6 +107,8 @@ export const enTranslations = {
     journalEventRestored: 'Account restored',
     journalEventRolesChanged: 'Roles changed',
     journalEventSarAnswered: 'Subject access request answered',
+    journalEventSmsConsentEnded: 'Consent to text messages ended',
+    journalEventSmsConsentGiven: 'Consent to text messages given',
     journalEventTermsAccepted: 'Terms accepted',
     journalEventTiersChanged: 'Tiers changed',
     journalUserDescription: 'The account this entry is about.',

@@ -166,7 +166,11 @@ const buildSocialProviders = ({ getPayload, options }: AuthDeps) => {
  */
 const alwaysOnPlugins = (deps: AuthDeps) => [
   // A passkey needs no second step, so it proves its PIN or fingerprint too.
-  passkey({ authenticatorSelection: { userVerification: 'required' } }),
+  passkey({
+    authenticatorSelection: { userVerification: 'required' },
+    // Undefined where the app names none: Better Auth takes the base URL's host.
+    rpID: deps.options.auth.passkeyRpID,
+  }),
   // First, so an unfinished account is refused before any plugin acts.
   joiningPlugin(deps),
   enrollmentGuardPlugin(),
@@ -271,7 +275,7 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
   // and the phone endpoints call it on the server.
   phoneNumber({
     allowedAttempts: 3,
-    expiresIn: 300,
+    expiresIn: deps.options.sms.codeExpiresIn,
     otpLength: 6,
     phoneNumberValidator: (value) =>
       normalizePhoneNumber(value, deps.getPayload()) !== undefined,
@@ -283,7 +287,12 @@ const alwaysOnPlugins = (deps: AuthDeps) => [
             preferred: await getPreferredLocaleByPhone(payload, to),
           }),
           'verifyPhone',
-          { code },
+          // Whole minutes, rounded down: the text never names more time
+          // than the code has.
+          {
+            code,
+            minutes: Math.floor(deps.options.sms.codeExpiresIn / 60),
+          },
           getMessagingOptions(payload).messages,
         ),
         to,

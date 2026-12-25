@@ -89,6 +89,29 @@ emailed link, no Google and no Apple (a passkey and the emailed code open
 an account and never make one); or no password with neither the emailed
 link nor the code, since an account's address is then its one way back in.
 
+### The domain of passkeys
+
+A passkey is bound to a domain, and a browser offers it only on that domain
+and its subdomains. By default the domain is the host of `auth.baseUrl`.
+`signIn.passkey.rpID` names a parent domain of that host instead, so that
+passkeys keep working when the app moves to another host under that
+domain:
+
+```ts
+profilePlugin({
+  auth: { baseUrl: 'https://www.example.org' },
+  signIn: { passkey: { rpID: 'example.org' } },
+})
+```
+
+The plugin stops the start for a domain that is neither the host of
+`auth.baseUrl` nor a parent domain of it, and for an `rpID` with no
+`auth.baseUrl`. Name your own domain, not an ending you share with other
+organizations, such as `co.uk`: a browser refuses one.
+
+Set `rpID` before members add passkeys. After a change, the passkeys already
+stored no longer sign anyone in, and each member must add theirs again.
+
 ## Register the sending domain with Apple
 
 A member who signs in with Apple may keep their address private. Mail to

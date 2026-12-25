@@ -19,12 +19,13 @@ const MESSAGES: Record<string, ProfileSmsMessages> = {
 
 /**
  * Returns a text message's body in the recipient's locale, under the app's own
- * wording, English when unknown.
+ * wording, English when unknown. `minutes` is how long the code of
+ * `verifyPhone` stays valid.
  */
 export const buildSmsBody = (
   locale: string,
   kind: SmsKind,
-  values: { code: string },
+  values: { code: string; minutes?: number },
   app?: AppMessages,
 ): string =>
   formatMessage(

@@ -60,6 +60,59 @@ own country by default: another number is refused with
 instead. Set the same list at your SMS provider. An account may ask for one
 code a minute and ten a day, counted one request at a time.
 
+A texted code that verifies a number stays valid for five minutes.
+`sms.codeExpiresIn` sets another time, in seconds, from 60 to 3600. The
+text names the time in whole minutes, rounded down.
+
+### Ask for consent to texts
+
+With `sms.consent`, a phone row keeps the member's consent to texts at that
+number. Give the words of your consent box, by locale:
+
+```ts
+profilePlugin({
+  sms: {
+    consent: {
+      words: {
+        en: 'I agree to receive text messages from Example Organization.',
+      },
+    },
+  },
+})
+```
+
+The page that saves a number sends `smsConsent: { agreed, locale }` with its
+row: whether the box is ticked, and the locale of the words it showed. For a
+ticked box the row keeps `smsConsent.agreed`, the server's time in
+`agreedAt`, and your `words` in that `locale`. A date or words in the request
+are not taken. Only the member's own save gives or ends a consent, and a
+changed number starts with none. If the old number had a consent, a tick sent
+with the same row's `id` is not taken, since it may be the old one sent back:
+leave `id` out where the member ticked the box for the new number. Send `smsConsent` with the one row the
+member is saving, and leave it off the others: a row sent without it keeps
+what is stored. When two accounts merge, a number keeps its consent.
+
+Each consent given and each one ended also leaves an entry in the account's
+journal, `sms-consent-given` or `sms-consent-ended`, with the number and, for
+one given, its words. So the record outlives a consent the member ended.
+
+The codes the plugin texts, for phone verification and the second step, do
+not wait for a consent: the member asks for each one. Before a text of your
+own, ask `hasSmsConsent`:
+
+```ts
+import { hasSmsConsent } from '@pravahaone/payload-profile/account'
+
+if (hasSmsConsent(user, number)) {
+  await sendSms(payload, { body, to: number })
+}
+```
+
+`hasSmsConsent` answers yes only for a number that is verified and holds a
+consent. Anyone can type a number and tick the box; only a code proves the
+number theirs. An account that is closed or memorialized has no consent to
+give.
+
 A number is unique only once it is verified. Several accounts can hold it
 unverified. A number another account has verified gets no code, and is
 refused at verification (`profile.refusals.phoneVerifiedElsewhere`).

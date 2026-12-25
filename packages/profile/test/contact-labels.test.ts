@@ -87,3 +87,22 @@ describe("a contact list's refusals", () => {
     ).toBe('La etiqueta debe ser única')
   })
 })
+
+describe('the record of a consent to text messages', () => {
+  it('is labeled in the language of the panel', () => {
+    const rows = (phones as { fields: { fields?: unknown[]; name?: string }[] })
+      .fields
+    const consent = rows.find(({ name }) => name === 'smsConsent')!
+    const labels = (consent.fields as { label?: unknown }[]).map(({ label }) =>
+      [english, spanish].map((language) =>
+        typeof label === 'function' ? label(language) : label,
+      ),
+    )
+    expect(labels).toEqual([
+      ['Agreed', 'Aceptado'],
+      ['Agreed on', 'Aceptado el'],
+      ['Language', 'Idioma'],
+      ['Words shown', 'Texto mostrado'],
+    ])
+  })
+})

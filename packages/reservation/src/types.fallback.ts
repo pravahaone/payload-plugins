@@ -89,6 +89,12 @@ export interface UserUntyped {
         verified?: boolean | null
         verifiedAt?: string | null
         verificationRequestedAt?: string | null
+        smsConsent?: {
+          agreed?: boolean | null
+          agreedAt?: string | null
+          locale?: string | null
+          words?: string | null
+        }
         id?: string | null
       }[]
     | null

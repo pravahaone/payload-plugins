@@ -417,10 +417,24 @@ export type ProfileOptions = {
     emailLink?: boolean
     /**
      * Whether a member may add a passkey and sign in with it. Off, the
-     * passkeys already stored stay in the database and are not used.
+     * passkeys already stored stay in the database and are not used. An
+     * object leaves it on and sets its `rpID`.
      * @default true
      */
-    passkey?: boolean
+    passkey?:
+      | boolean
+      | {
+          /**
+           * The domain passkeys are bound to: the host of `auth.baseUrl` or a
+           * parent domain of it, such as `example.org` for
+           * `www.example.org`. It needs `auth.baseUrl`, and any other domain
+           * stops the start. A passkey works only under the domain it was made
+           * for: set this before members add passkeys, since a later change
+           * leaves the stored ones unusable.
+           * @default the host of `auth.baseUrl`
+           */
+          rpID?: string
+        }
     /**
      * Whether a person signs up and signs in with a password, and may set
      * or reset one.
@@ -449,6 +463,24 @@ export type ProfileOptions = {
   }
   /** Text messages the plugin sends: phone verification and texted codes. */
   sms?: {
+    /**
+     * How long a texted code that verifies a phone number stays valid, in
+     * seconds: a whole number from 60 to 3600. The text that carries the code
+     * names this time in whole minutes, rounded down. The texted second-step
+     * code of a sign-in is Better Auth's and keeps its own life.
+     * @default 300
+     */
+    codeExpiresIn?: number
+    /**
+     * The text of your consent box for text messages, by locale. When a
+     * member ticks the box, the phone row stores that, the time, and the text
+     * in the locale the page sent (`phones.smsConsent`). When left out, no new
+     * consent is recorded.
+     */
+    consent?: {
+      /** The words beside the box, by locale code: `{ en: '...' }`. */
+      words: Record<string, string>
+    }
     /**
      * The countries, as ISO codes, whose numbers the app texts; a number
      * elsewhere is not texted. Set the same list at the SMS provider.
@@ -501,6 +533,7 @@ export type ResolvedProfileOptions = {
   }
   auth: {
     baseUrl: string | undefined
+    passkeyRpID: string | undefined
     secret: string | undefined
     translations: Readonly<Record<string, Record<string, string>>>
     trustedOrigins: readonly string[]
@@ -534,7 +567,11 @@ export type ResolvedProfileOptions = {
     password: boolean
   }
   site: { defaultCountry: CountryCode }
-  sms: { countries: readonly CountryCode[] }
+  sms: {
+    codeExpiresIn: number
+    consent: undefined | { words: Record<string, string> }
+    countries: readonly CountryCode[]
+  }
   social: NonNullable<ProfileOptions['social']>
   tiers: readonly Tier[]
   twoFactor: { emailAndTextFallback: boolean; mode: 'mandatory' | 'voluntary' }
@@ -682,7 +719,7 @@ const requireJoinableSignIn = (
   const ways = {
     emailCode: signIn.emailCode ?? true,
     emailLink: signIn.emailLink ?? true,
-    passkey: signIn.passkey ?? true,
+    passkey: (signIn.passkey ?? true) !== false,
     password: signIn.password ?? true,
   }
   if (!ways.password && !ways.emailLink && !social.google && !social.apple) {
@@ -696,6 +733,68 @@ const requireJoinableSignIn = (
     )
   }
   return ways
+}
+
+/**
+ * Returns the domain passkeys are bound to, or undefined where the app names
+ * none and Better Auth takes the host of `baseUrl`. Throws on a domain that
+ * is not that host or a parent domain of it: a browser makes and offers a
+ * passkey only under the page's own host or a parent of it.
+ */
+const requirePasskeyRpID = (
+  passkey: NonNullable<ProfileOptions['signIn']>['passkey'],
+  baseUrl: string | undefined,
+): string | undefined => {
+  // In small letters, as `URL` gives the host it is checked against.
+  const rpID =
+    typeof passkey === 'object' ? passkey.rpID?.trim().toLowerCase() : undefined
+  if (!rpID) return undefined
+  if (!baseUrl) {
+    throw new Error(
+      'signIn.passkey.rpID: set `auth.baseUrl` too; the domain is checked against its host',
+    )
+  }
+  const host = new URL(baseUrl).hostname
+  if (rpID !== host && !(rpID.includes('.') && host.endsWith(`.${rpID}`))) {
+    throw new Error(
+      `signIn.passkey.rpID: "${rpID}" is not the host of \`auth.baseUrl\` (${host}) or a parent domain of it`,
+    )
+  }
+  return rpID
+}
+
+/**
+ * Returns the consent box's words with empty ones left out, or undefined
+ * where the app asks for no consent. Throws where it asks with no words.
+ */
+const requireConsentWords = (
+  consent: NonNullable<ProfileOptions['sms']>['consent'],
+): ResolvedProfileOptions['sms']['consent'] => {
+  if (!consent) return undefined
+  const words = Object.fromEntries(
+    Object.entries(consent.words ?? {})
+      .map(([locale, text]) => [locale, text.trim()] as const)
+      .filter(([, text]) => text),
+  )
+  if (Object.keys(words).length === 0) {
+    throw new Error(
+      'sms.consent.words: give the words of the consent box for at least one locale',
+    )
+  }
+  return { words }
+}
+
+/**
+ * Returns how long a texted verification code stays valid, in seconds, and
+ * throws on a value that is not a whole number from 60 to 3600.
+ */
+const requireValidCodeLife = (seconds = 300): number => {
+  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 3600) {
+    throw new Error(
+      `sms.codeExpiresIn: ${seconds} is not a whole number of seconds from 60 to 3600`,
+    )
+  }
+  return seconds
 }
 
 const requireValidSmsCountries = (
@@ -736,6 +835,10 @@ export const resolveProfileOptions = (
   },
   auth: {
     baseUrl: options.auth?.baseUrl?.trim() || undefined,
+    passkeyRpID: requirePasskeyRpID(
+      options.signIn?.passkey,
+      options.auth?.baseUrl?.trim() || undefined,
+    ),
     secret: options.auth?.secret?.trim() || undefined,
     translations: options.auth?.translations ?? {},
     trustedOrigins: options.auth?.trustedOrigins ?? [],
@@ -787,6 +890,8 @@ export const resolveProfileOptions = (
     ),
   },
   sms: {
+    codeExpiresIn: requireValidCodeLife(options.sms?.codeExpiresIn),
+    consent: requireConsentWords(options.sms?.consent),
     countries: requireValidSmsCountries(
       options.sms?.countries,
       supportedCountry(options.site?.defaultCountry ?? siteCountry),

@@ -1,4 +1,4 @@
 {
   "secondFactorCode": "Tu código para iniciar sesión es {code}. Caduca pronto.",
-  "verifyPhone": "Tu código de verificación es {code}. Caduca en 5 minutos."
+  "verifyPhone": "Tu código de verificación es {code}. Caduca en {minutes, plural, one {# minuto} other {# minutos}}."
 }

@@ -83,6 +83,30 @@ export const getPhoneOwner = async ({
   return held.find(({ row }) => row.verified) ?? held[0]
 }
 
+/**
+ * Returns whether the account's row for `number`, an E.164 one, is verified
+ * and holds the member's consent to texts (`phones.smsConsent`). Verified,
+ * since anyone can type a number and tick the box: only a code proves the
+ * number theirs. It reads the stored row only: an app that never set
+ * `sms.consent` holds no consent. A closed or memorialized account gives
+ * none, whatever its rows hold.
+ */
+export const hasSmsConsent = (
+  user: Partial<Pick<User, 'deletedAt' | 'memorializedAt'>> &
+    Pick<User, 'phones'>,
+  number: string,
+): boolean =>
+  !user.deletedAt &&
+  !user.memorializedAt &&
+  Boolean(
+    user.phones?.some(
+      (row) =>
+        row.number === number &&
+        row.verified === true &&
+        row.smsConsent?.agreed === true,
+    ),
+  )
+
 export const listPhoneRows = async ({
   payload,
   req,
