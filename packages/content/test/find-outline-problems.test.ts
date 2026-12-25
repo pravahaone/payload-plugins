@@ -56,4 +56,22 @@ describe('findOutlineProblems', () => {
       }),
     ).toEqual([{ level: 4, missing: 3, problem: 'skipped', text: 'Groups' }])
   })
+
+  it('reads a heading without the words of its footnote', () => {
+    const footnote = {
+      fields: { blockType: 'footnote', note: text(heading(4, 'A source')) },
+      type: 'inlineBlock',
+    }
+    expect(
+      findOutlineProblems({
+        content: text(
+          {
+            ...heading(2, 'Hours'),
+            children: [{ text: 'Hours', type: 'text' }, footnote],
+          },
+          { ...heading(3, ''), children: [footnote] },
+        ),
+      }),
+    ).toEqual([{ level: 3, problem: 'empty', text: '' }])
+  })
 })

@@ -353,6 +353,11 @@ export const enTranslations = {
     'footer.navigation': 'Navigation',
     'footer.social': 'Social',
     'footer.utility': 'Utility',
+    'footnote.note': 'Note',
+    'footnote.noteDescription':
+      'What the note says, such as the source you cite. Its number is set for you.',
+    'footnote.plural': 'Footnotes',
+    'footnote.singular': 'Footnote',
     'glossary.collectionDescription':
       'Terms a reader may not know, each with a short meaning. To mark one in a text, select the word, press Link and pick its entry here.',
     'glossary.term': 'Term',

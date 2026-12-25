@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { describe, expect, it } from 'vitest'
 
 import { EDITORIAL_THEME } from '../emails/editorial-theme'
@@ -17,8 +18,13 @@ const site = {
 }
 const theme = resolveEmailTheme(EDITORIAL_THEME)
 
-const renderContent = (content: unknown) =>
-  renderEmail(<RichText content={content} site={site} theme={theme} />)
+const renderContent = (
+  content: unknown,
+  blocks?: ComponentProps<typeof RichText>['blocks'],
+) =>
+  renderEmail(
+    <RichText blocks={blocks} content={content} site={site} theme={theme} />,
+  )
 
 const only = (nodes: unknown[]) => ({
   root: { children: nodes, type: 'root' },
@@ -268,5 +274,48 @@ describe('rich text for mail', () => {
     expect(isRichTextValue(SAMPLE_ISSUE)).toBe(true)
     const { html: empty } = await renderContent('<p>not rich text</p>')
     expect(empty).not.toContain('not rich text')
+  })
+
+  it('numbers the footnotes and lists the notes at the end, over several bodies too', async () => {
+    const text = (value: string) => ({ format: 0, text: value, type: 'text' })
+    const body = (...children: object[]) =>
+      only([{ children, type: 'paragraph' }])
+    const footnote = (words: string) => ({
+      fields: { blockType: 'footnote', id: words, note: body(text(words)) },
+      type: 'inlineBlock',
+    })
+    const content = only([
+      ...body(text('One'), footnote('First source'), text(' here.')).root
+        .children,
+      ...body(text('Two'), footnote('Second source'), text('.')).root.children,
+    ])
+    expect(getUnrenderedBlockTypes(content)).toEqual([])
+    const { html, text: plain } = await renderContent(content)
+    expect(html).toMatch(/One<\/span><sup[^>]*>\[1\]<\/sup><span> here\./)
+    expect(html).toMatch(/Two<\/span><sup[^>]*>\[2\]<\/sup><span>\./)
+    expect(html).toMatch(/<ol[^>]*>.*First source.*Second source.*<\/ol>/s)
+    expect(plain).toContain('One[1] here.')
+    expect(plain).toMatch(/1\. First source\s+2\. Second source/)
+  })
+
+  it('renders an app’s own block named footnote with the app’s renderer', async () => {
+    const content = only([
+      {
+        children: [
+          { format: 0, text: 'One', type: 'text' },
+          {
+            fields: { blockType: 'footnote', source: 'A book' },
+            type: 'inlineBlock',
+          },
+        ],
+        type: 'paragraph',
+      },
+    ])
+    expect(getUnrenderedBlockTypes(content)).toEqual(['footnote'])
+    const { html } = await renderContent(content, {
+      footnote: ({ source }) => <em>{String(source)}</em>,
+    })
+    expect(html).toContain('<em>A book</em>')
+    expect(html).not.toContain('<ol')
   })
 })

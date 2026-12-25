@@ -17,6 +17,7 @@ export {
   SocialLinksLabel,
   UtilityLinksLabel,
 } from './footer-row-labels'
+export { FootnoteMark } from './footnote-mark'
 export { GeneratePosterButton } from './generate-poster-button'
 export { LegalPolicyCheck } from './legal-policy-check'
 export { OutlineCheck } from './outline-check'

@@ -28,6 +28,11 @@ export {
 } from './format-byline'
 export { createHeadingAnchors, getHeadingText } from './create-heading-anchors'
 export {
+  getFootnoteIds,
+  numberFootnotes,
+  type Footnote,
+} from '@pravahaone/shared'
+export {
   buildArticleJsonLd,
   buildBreadcrumbJsonLd,
   buildImageGalleryJsonLd,

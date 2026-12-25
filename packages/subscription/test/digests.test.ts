@@ -224,4 +224,16 @@ describe('the digest body', () => {
     expect(buildExcerpt(body('x'.repeat(300)), 20)).toBe(`${'x'.repeat(19)}…`)
     expect(buildExcerpt('nope')).toBeUndefined()
   })
+
+  it('takes an excerpt without the words of a footnote', () => {
+    const cited = body('The claim')
+    ;(cited.root.children[0] as { children: object[] }).children.push(
+      {
+        fields: { blockType: 'footnote', note: body('A source.') },
+        type: 'inlineBlock',
+      },
+      { text: ' goes on.', type: 'text' },
+    )
+    expect(buildExcerpt(cited)).toBe('The claim goes on.')
+  })
 })

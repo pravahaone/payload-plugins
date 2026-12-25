@@ -112,13 +112,15 @@ declare module 'payload' {
  * Returns the plugin's blocks and the sets each is offered in, in the order
  * an editor is shown them. The listing block is not here: `installListing`
  * makes one per config, since its fields are filled from what was
- * registered as listable.
+ * registered as listable. A page's text takes footnotes where `footnotes`
+ * is true.
  */
 export const contentBlocks = (
   slugs: ContentSlugMap,
+  footnotes = false,
 ): readonly BlockRegistration[] => [
   { block: callToActionBlock(slugs), sets: ['page', 'post'] },
-  { block: contentBlock(slugs), sets: ['page'] },
+  { block: contentBlock(slugs, footnotes), sets: ['page'] },
   { block: Banner, sets: ['post'] },
   { block: Code, sets: ['post'] },
   { block: mediaBlock(slugs), sets: ['page', 'post'] },
@@ -196,7 +198,7 @@ export const contentPlugin = definePlugin<ContentOptions>({
     mergeTranslations(payloadConfig, translations)
     const records = recordsConfig(resolved)
     const { slugMap: slugs } = resolved
-    const blocks = contentBlocks(slugs)
+    const blocks = contentBlocks(slugs, resolved.footnotes)
     // The registries are kept where content's closing plugin completes them.
     const under = Boolean(plugins[CONTENT_CLOSE_PLUGIN_SLUG])
 
@@ -220,6 +222,7 @@ export const contentPlugin = definePlugin<ContentOptions>({
         createPostsCollection({
           blocks: getBlocks(payloadConfig, 'post', under, blocks),
           byline: resolved.byline.posts,
+          footnotes: resolved.footnotes,
           kinds: POST_KINDS,
           slugMap: slugs,
         }),

@@ -32,6 +32,7 @@ import {
   canWritePosts,
   createPublishingAccess,
 } from '../../access'
+import { footnoteBlock } from '../../blocks/footnote/config'
 import { getSelectLabel } from '../../blocks/listing/register'
 import {
   REGISTRY_SELECT,
@@ -59,6 +60,8 @@ export type PostsOptions = {
   blocks: BlockSlug[]
   /** Which of the byline's fields the post has. */
   byline: BylineMode
+  /** Whether a post's text takes footnotes. */
+  footnotes: boolean
   /** The kinds a post may be. */
   kinds: readonly PostKind[]
   /** The slugs the collection answers to and links to. */
@@ -116,6 +119,7 @@ const previewAddress = (data: unknown): string =>
 const createTypedPostsCollection = ({
   blocks,
   byline,
+  footnotes,
   kinds,
   slugMap: slugs,
 }: PostsOptions): CollectionConfig<'posts'> => {
@@ -239,7 +243,10 @@ const createTypedPostsCollection = ({
                     InlineCodeFeature(),
                     HorizontalRuleFeature(),
                     UploadFeature(),
-                    BlocksFeature({ blocks }),
+                    BlocksFeature({
+                      blocks,
+                      inlineBlocks: footnotes ? [footnoteBlock] : [],
+                    }),
                   ],
                 }),
                 hooks: { afterRead: [lowerTopHeading] },

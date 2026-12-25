@@ -8,6 +8,7 @@
  * @packageDocumentation
  */
 import type { FormSubmission } from '@payloadcms/plugin-form-builder/types'
+import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 import type { TypeWithID } from 'payload'
 
 import type { ResolveDocument, ResolveGlobal } from '@pravahaone/shared/payload'
@@ -128,6 +129,12 @@ export type LegalValueBlock = {
   id?: string
   name: string
   value?: null | string
+}
+/** A footnote in rich text (`footnote`). */
+export type FootnoteBlock = {
+  blockType: 'footnote'
+  id?: string
+  note?: null | SerializedEditorState
 }
 /** A code block in rich text. */
 export type CodeBlock = RichTextBlock<'code'>

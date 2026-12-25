@@ -175,6 +175,10 @@
       "copy": "Copy",
       "copied": "Copied"
     },
+    "footnotes": {
+      "title": "Notes",
+      "back": "Back to reference {number}"
+    },
     "glossary": {
       "title": "Glossary",
       "intro": "What the terms on this site mean.",

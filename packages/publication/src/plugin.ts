@@ -1,6 +1,7 @@
 import { definePlugin, type Config } from 'payload'
 
 import { restrictAuthorshipToStaff } from '@pravahaone/payload-content'
+import { getContentOptions } from '@pravahaone/payload-content/registration'
 import {
   registerListable,
   registerReaderLinks,
@@ -100,7 +101,10 @@ export const publicationPlugin = definePlugin<PublicationOptions>({
       ),
       await applyCollectionOverride(
         'publication',
-        createPublicationEntriesCollection(resolved),
+        createPublicationEntriesCollection(
+          resolved,
+          getContentOptions(payloadConfig).footnotes,
+        ),
         resolved.overrides.entries,
       ),
       await applyCollectionOverride(

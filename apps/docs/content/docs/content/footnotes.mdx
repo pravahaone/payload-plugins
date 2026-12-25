@@ -1,0 +1,150 @@
+---
+title: "Footnotes"
+description: "Cite a source in a text: a number in the sentence and the note at the end, counted for the author"
+---
+
+An author adds a footnote where a sentence cites something and writes the
+note there. The note is stored in the text, at that place, so it moves and
+goes with its sentence. Its number is not stored: it is counted in reading
+order each time the text is shown, so nobody numbers anything.
+
+## Turn it on
+
+```ts
+content({
+  // …
+  footnotes: true,
+})
+```
+
+This offers footnotes in the text of a post, in the text blocks of a page,
+and in the entries of [Publication](/docs/publication). Generate your types
+and the import map. It needs no migration, as a footnote is part of the
+rich text. It is off by default.
+
+Before you turn it off again, remove the footnotes from your texts. With the
+option off:
+
+- A post that holds a footnote shows "Error: Block 'footnote' not found" in
+  its place. The post cannot be published, by its schedule either, until the
+  footnote is removed.
+- The text of a page or of an entry that holds one does not open in the
+  editor. The rest of the document can still be changed and saved.
+- Readers still see the notes.
+
+Nothing is deleted. Turning the option on again brings everything back.
+
+## Write one
+
+1. Put the cursor after the words that cite the source.
+2. Type `/footnote`, or choose Footnote from the toolbar's menu.
+3. Write the note and save it. It can hold bold and italic text and links.
+
+In the text it shows as a raised asterisk in the color of a link. Rest the pointer on it to read the
+start of the note, and press it to change the note. Delete it as you delete
+a letter. A footnote with no words shows as `*…` and does not keep a text from
+being published: readers do not see it, and it takes no number.
+
+Two things to know, which come with every block Payload puts in a sentence:
+
+- Adding a footnote while words are selected replaces those words. Put the
+  cursor after them instead.
+- A text that takes no footnotes, such as a banner's, turns a pasted footnote
+  into the words "Block Field".
+
+To cite the same source twice, copy the footnote. Each copy has its own
+number and its own note.
+
+## Show them
+
+Number the footnotes, render the text with a converter for the reference,
+and list the notes after it:
+
+```tsx
+import {
+  getFootnoteIds,
+  numberFootnotes,
+} from '@pravahaone/payload-content/lib'
+import { RichText } from '@payloadcms/richtext-lexical/react'
+
+const { footnotes, value } = numberFootnotes(post.content)
+
+const converters = ({ defaultConverters }) => ({
+  ...defaultConverters,
+  inlineBlocks: {
+    footnote: ({ node }) => {
+      const ids = getFootnoteIds(node.number)
+      return (
+        <sup>
+          <a href={`#${ids.note}`} id={ids.reference} role="doc-noteref">
+            {node.number}
+          </a>
+        </sup>
+      )
+    },
+  },
+})
+
+<RichText converters={converters} data={value} />
+<ol>
+  {footnotes.map(({ note, number }) => (
+    <li id={getFootnoteIds(number).note} key={number}>
+      <RichText data={note} />
+      <a
+        aria-label={`Back to reference ${number}`}
+        href={`#${getFootnoteIds(number).reference}`}
+      >
+        ↩
+      </a>
+    </li>
+  ))}
+</ol>
+```
+
+A page of several texts passes the whole page to `numberFootnotes` once, as
+in `numberFootnotes(page.layout)`, and lists the notes once at its end. If
+each text were numbered by itself, two notes could have the number 1 and one
+address. The same goes for one text shown twice on a page.
+
+`numberFootnotes` returns a copy. It leaves out a footnote with no words, and
+it moves a footnote that stands inside a link to
+just after the link, since a link cannot hold another.
+
+## Outside a page
+
+| Where                                                      | What a footnote is                                                                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Email, from [Messaging](/docs/messaging)                   | `[1]` in the sentence, and the notes under a line at the end                              |
+| A digest of posts, from [Subscription](/docs/subscription) | The same where the digest holds the posts' texts, counted once over all of them. An excerpt has none |
+| An ePub, from [Publication](/docs/publication)             | A link to the note at the end of its chapter, which a reading app may show in place       |
+| Search                                                     | The note's words are found. They stand after the text, and only a text's first 20,000 characters are kept |
+| The headings of a page or an ePub                          | Nothing: a heading reads as if the footnote were not there                                |
+| A translation, from [Translate](/docs/translate)           | The sentence is translated whole, and the note as a text of its own                       |
+
+An email has no tables: it prints the words of their cells, without the
+numbers of footnotes in them, and still lists the notes. Where the admin
+panel compares two versions, a changed note is marked without its words.
+
+## An editor of your own
+
+Give the block to the editor's `BlocksFeature`. An editor takes one
+`BlocksFeature`, the last in its list, so name all your blocks in that one:
+
+```ts
+import { footnoteBlock } from '@pravahaone/payload-content'
+
+lexicalEditor({
+  features: ({ rootFeatures }) => [
+    ...rootFeatures,
+    BlocksFeature({ blocks: [yourBlock], inlineBlocks: [footnoteBlock] }),
+  ],
+})
+```
+
+`convertLexicalToMarkdown` writes a footnote as
+`<footnote>The source.</footnote>`, on one line, and
+`convertMarkdownToLexical` reads it back.
+
+A block of your own may have the name `footnote` too, where you leave the
+option off. It is a footnote of this plugin only if its field `note` holds
+rich text, and an email draws yours with the renderer you give it.

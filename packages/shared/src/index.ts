@@ -8,6 +8,13 @@
 export { FormRefusal, getFormErrorMessage } from './form-refusal'
 export { getId } from './get-id'
 export { normalizeEmail } from './normalize-email'
+export {
+  FOOTNOTE_BLOCK,
+  getFootnoteIds,
+  isFootnote,
+  numberFootnotes,
+  type Footnote,
+} from './number-footnotes'
 export { slugifyUnicode } from './slugify-unicode'
 export { getBrowserZone } from './get-browser-zone'
 export {

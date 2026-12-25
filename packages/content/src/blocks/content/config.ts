@@ -1,5 +1,6 @@
 import {
   BlockquoteFeature,
+  BlocksFeature,
   ChecklistFeature,
   HeadingFeature,
   HorizontalRuleFeature,
@@ -14,8 +15,9 @@ import type { Block, Field } from 'payload'
 import { link } from '../../fields/link'
 import { getLinkTargets, type ContentSlugMap } from '../../slugs'
 import { tr } from '../../translations/labels'
+import { footnoteBlock } from '../footnote/config'
 
-const columnFields = (slugs: ContentSlugMap): Field[] => [
+const columnFields = (slugs: ContentSlugMap, footnotes: boolean): Field[] => [
   {
     name: 'size',
     type: 'select',
@@ -62,6 +64,9 @@ const columnFields = (slugs: ContentSlugMap): Field[] => [
         InlineCodeFeature(),
         HorizontalRuleFeature(),
         UploadFeature(),
+        ...(footnotes
+          ? [BlocksFeature({ inlineBlocks: [footnoteBlock] })]
+          : []),
       ],
     }),
     label: false,
@@ -82,9 +87,13 @@ const columnFields = (slugs: ContentSlugMap): Field[] => [
 
 /**
  * Builds the content block: columns of rich text, each with an optional
- * link, whose targets are the collections `slugs` names.
+ * link, whose targets are the collections `slugs` names. The text takes
+ * footnotes where `footnotes` is true.
  */
-export const contentBlock = (slugs: ContentSlugMap): Block => ({
+export const contentBlock = (
+  slugs: ContentSlugMap,
+  footnotes = false,
+): Block => ({
   slug: 'content',
   interfaceName: 'ContentBlock',
   fields: [
@@ -94,7 +103,7 @@ export const contentBlock = (slugs: ContentSlugMap): Block => ({
       admin: {
         initCollapsed: true,
       },
-      fields: columnFields(slugs),
+      fields: columnFields(slugs, footnotes),
     },
   ],
 })

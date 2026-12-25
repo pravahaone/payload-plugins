@@ -108,6 +108,57 @@ describe('richTextToXhtml', () => {
     expect(XMLValidator.validate(`<body>${xhtml}</body>`)).toBe(true)
   })
 
+  it('refers to each footnote’s note, which follows the text and leads back', () => {
+    const footnote = (words: string) => ({
+      fields: {
+        blockType: 'footnote',
+        id: words,
+        note: body(paragraph(text(words))),
+      },
+      type: 'inlineBlock',
+      version: 1,
+    })
+    const xhtml = richTextToXhtml(
+      body(
+        paragraph(text('One'), footnote('A & B'), text('.')),
+        paragraph(text('Two'), footnote('Second')),
+      ),
+    )
+    expect(xhtml).toContain(
+      'One<a epub:type="noteref" role="doc-noteref" id="fnref.1" href="#fn.1"><sup>1</sup></a>.',
+    )
+    expect(xhtml).toMatch(
+      /<aside epub:type="footnote" role="doc-footnote" id="fn\.1"><p[^>]*><a role="doc-backlink" href="#fnref\.1">1<\/a>\. A &amp; B<\/p><\/aside>/,
+    )
+    expect(xhtml.indexOf('id="fn.1"')).toBeGreaterThan(xhtml.indexOf('Two'))
+    expect(XMLValidator.validate(`<body>${xhtml}</body>`)).toBe(true)
+  })
+
+  it('keeps the note of a footnote in a link, and leaves out an empty one', () => {
+    const footnote = (note: unknown) => ({
+      fields: { blockType: 'footnote', id: 'n', note },
+      type: 'inlineBlock',
+      version: 1,
+    })
+    const xhtml = richTextToXhtml(
+      body(
+        paragraph(text('One'), footnote(null), footnote(undefined), {
+          children: [
+            text('a book'),
+            footnote(body(paragraph(text('A source')))),
+          ],
+          fields: { linkType: 'custom', url: 'https://example.org' },
+          type: 'link',
+          version: 3,
+        }),
+      ),
+    )
+    expect(xhtml).toMatch(/a book<\/a><a epub:type="noteref"[^>]*><sup>1</)
+    expect(xhtml.match(/<aside/g)).toHaveLength(1)
+    expect(xhtml).toContain('A source')
+    expect(XMLValidator.validate(`<body>${xhtml}</body>`)).toBe(true)
+  })
+
   it('writes a marked passage with its language', () => {
     const xhtml = richTextToXhtml(
       body(

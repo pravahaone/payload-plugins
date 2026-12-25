@@ -353,6 +353,11 @@ export const esTranslations: PluginDefaultTranslationsObject = {
     'footer.navigation': 'Navegación',
     'footer.social': 'Redes sociales',
     'footer.utility': 'Utilidades',
+    'footnote.note': 'Nota',
+    'footnote.noteDescription':
+      'Lo que dice la nota, por ejemplo la fuente que cita. El número se pone solo.',
+    'footnote.plural': 'Notas al pie',
+    'footnote.singular': 'Nota al pie',
     'glossary.collectionDescription':
       'Términos que un lector puede no conocer, cada uno con un significado breve. Para marcar uno en un texto, seleccione la palabra, pulse Enlace y elija aquí su entrada.',
     'glossary.term': 'Término',

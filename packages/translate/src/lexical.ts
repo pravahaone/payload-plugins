@@ -1,3 +1,5 @@
+import { isFootnote } from '@pravahaone/shared'
+
 import { buildRunMarker, splitRun } from './markers'
 import type { FieldSchema } from './schema'
 
@@ -273,6 +275,9 @@ async function translateElement(
         Array.isArray(child.children)
       ) {
         gather(child.children)
+      } else if (isFootnote(child)) {
+        // Its note is a text of its own, beside the sentence it stands in.
+        others.push(child)
       } else {
         runs.push([])
         others.push(child)
@@ -295,10 +300,10 @@ async function translateElement(
  *
  * A run is the text nodes of one element, a link's among them, up to
  * anything that is not text (a line break, an inline block, inline code,
- * which is left as it is). A run of several pieces is sent as one text with
- * a marker before each piece, so the provider translates the sentence;
- * where a marker comes back lost or doubled, the pieces are translated one
- * by one. Each piece stays where it stands in the tree and keeps its own
+ * which is left as it is). A footnote does not end it. A run of several
+ * pieces is sent as one text with a marker before each piece, so the
+ * provider translates the sentence; where a marker comes back lost or
+ * doubled, the pieces are translated one by one. Each piece stays where it stands in the tree and keeps its own
  * leading and trailing spaces, which keep a bold word apart from the next.
  * A piece an editor marked with a language is a piece of its run whose
  * words stay as written.

@@ -30,6 +30,8 @@ import {
   type JSXConverters,
 } from '@payloadcms/richtext-lexical/react'
 
+import { isFootnote, numberFootnotes, type Footnote } from '@pravahaone/shared'
+
 import { Divider } from '../components/divider'
 import { CONTENT_WIDTH } from '../components/email-layout'
 import { Heading, Link, Paragraph } from '../components/typography'
@@ -340,7 +342,20 @@ const mailConverters = (renderer: Renderer): JSXConverters => {
       </Heading>
     ),
     horizontalrule: <Divider theme={theme} />,
-    inlineBlocks: blockConverters(renderer, 'span'),
+    inlineBlocks: {
+      // In brackets, so the text part keeps it apart from the word. Not a
+      // link: few mail clients follow one inside a message.
+      footnote: ({ node }) => {
+        const { number } = node as { number?: number }
+        return number ? (
+          <sup style={{ fontSize: '0.75em', lineHeight: 0 }}>
+            {`[${number}]`}
+          </sup>
+        ) : null
+      },
+      // After it, so an app's own block of that name is drawn by the app.
+      ...blockConverters(renderer, 'span'),
+    },
     link: ({ node, nodesToJSX }) => linkElement(node, nodesToJSX, renderer),
     list: ({ node, nodesToJSX, parent }) =>
       listElement(node, nodesToJSX({ nodes: node.children }), {
@@ -490,6 +505,23 @@ const render = (content: unknown, renderer: Renderer): ReactNode =>
     </>
   ) : null
 
+/** Returns the notes under a line, numbered as their references are. */
+const footnoteList = (
+  footnotes: readonly Footnote[],
+  renderer: Renderer,
+): ReactNode => (
+  <>
+    <Divider theme={renderer.theme} />
+    {listElement(
+      { listType: 'number', tag: 'ol' } as SerializedListNode,
+      footnotes.map(({ note, number }) => (
+        <li key={number}>{render(note, renderer)}</li>
+      )),
+      { nested: false, theme: renderer.theme },
+    )}
+  </>
+)
+
 /**
  * Returns the block types a value uses that `blocks` has no renderer for. A
  * sender checks this before rendering, since a block without a renderer
@@ -502,6 +534,7 @@ export const getUnrenderedBlockTypes = (
   if (!isRichTextValue(content)) return []
   const missing = new Set<string>()
   const walk = (node: SerializedLexicalNode): void => {
+    if (isFootnote(node)) return
     if (node.type === 'block' || node.type === 'inlineBlock') {
       const { blockType } =
         (node as SerializedBlockNode | SerializedInlineBlockNode).fields ?? {}
@@ -522,7 +555,7 @@ export const getUnrenderedBlockTypes = (
  * A rich-text field's value laid out for mail: every node in the theme's
  * colors and fonts, styles inline, images sized to the card, links absolute.
  * The same tree gives the text part its links and its list markers, so
- * nothing here is rendered twice.
+ * nothing here is rendered twice. Its footnotes are listed at its end.
  */
 export const RichText = ({
   blocks = {},
@@ -530,4 +563,13 @@ export const RichText = ({
   hrefFor = defaultHrefFor,
   site,
   theme,
-}: RichTextProps) => render(content, { blocks, hrefFor, site, theme })
+}: RichTextProps) => {
+  const renderer = { blocks, hrefFor, site, theme }
+  const { footnotes, value } = numberFootnotes(content)
+  return (
+    <>
+      {render(value, renderer)}
+      {footnotes.length > 0 && footnoteList(footnotes, renderer)}
+    </>
+  )
+}

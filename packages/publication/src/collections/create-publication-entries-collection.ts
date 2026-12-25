@@ -1,5 +1,6 @@
 import {
   BlockquoteFeature,
+  BlocksFeature,
   HeadingFeature,
   HorizontalRuleFeature,
   lexicalEditor,
@@ -11,6 +12,7 @@ import type { CollectionConfig } from 'payload'
 
 import {
   bylineFields,
+  footnoteBlock,
   setSlugFromTitle,
   assertNoChildren,
   syncChildPaths,
@@ -52,10 +54,11 @@ export const PROVENANCE = [
  * unique in it, is what the reader's URL names. The `access` value is the
  * publication's, copied on every save, so an entry is read by its own.
  */
-export const createPublicationEntriesCollection = ({
-  byline,
-  slugMap: slugs,
-}: ResolvedPublicationOptions): CollectionConfig => ({
+export const createPublicationEntriesCollection = (
+  { byline, slugMap: slugs }: ResolvedPublicationOptions,
+  /** Whether an entry's text takes footnotes. */
+  footnotes: boolean,
+): CollectionConfig => ({
   slug: ENTRIES_SLUG,
   // Siblings read in the order an editor drags them to in the list,
   // Payload's own, kept as a fractional index in `_order`.
@@ -161,6 +164,9 @@ export const createPublicationEntriesCollection = ({
                   BlockquoteFeature(),
                   HorizontalRuleFeature(),
                   UploadFeature(),
+                  ...(footnotes
+                    ? [BlocksFeature({ inlineBlocks: [footnoteBlock] })]
+                    : []),
                 ],
               }),
             },

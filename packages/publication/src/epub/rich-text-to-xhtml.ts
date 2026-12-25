@@ -11,6 +11,7 @@ import {
   createHeadingAnchors,
   getHeadingText,
 } from '@pravahaone/payload-content/lib'
+import { getFootnoteIds, numberFootnotes } from '@pravahaone/shared'
 
 /** Escapes `&`, `<`, `>` and `"` for XML text and attribute values. */
 export const escapeXml = (value: string): string =>
@@ -45,12 +46,12 @@ const drawLink =
 
 /**
  * Returns Payload's own HTML converters, which write well-formed, escaped
- * markup with void elements closed, with four replaced: a heading carries
+ * markup with void elements closed, with these replaced: a heading carries
  * the anchor the app's pages derive from its text (`createHeadingAnchors`,
  * one per body), an upload becomes an image inside the ePub with its rich-text
  * `caption` under it, and a link to a document goes where `options.href` says,
- * or is rendered as its text where that says nothing, and a passage marked
- * with its language carries it.
+ * or is rendered as its text where that says nothing, a passage marked
+ * with its language carries it, and a footnote is a reference to its note.
  */
 const converters =
   (options: XhtmlOptions): HTMLConvertersFunction<DefaultNodeTypes> =>
@@ -63,6 +64,13 @@ const converters =
         const text = getHeadingText(node)
         const id = text ? ` id="${escapeXml(anchorOf(text))}"` : ''
         return `<${tag}${id}>${nodesToHTML({ nodes: node.children }).join('')}</${tag}>`
+      },
+      inlineBlocks: {
+        footnote: ({ node }: { node: { number?: number } }) => {
+          if (!node.number) return ''
+          const ids = getFootnoteIds(node.number)
+          return `<a epub:type="noteref" role="doc-noteref" id="${ids.reference}" href="#${ids.note}"><sup>${node.number}</sup></a>`
+        },
       },
       link: (args) => {
         const { node, nodesToHTML } = args
@@ -106,17 +114,28 @@ const converters =
 
 /**
  * Renders an entry's rich-text body as XHTML, one element per top-level
- * node.
+ * node, then its footnotes, which a reading app may show beside their
+ * references. A note opens with its number, the link back.
  */
 export const richTextToXhtml = (
   value: unknown,
   options: XhtmlOptions = {},
 ): string => {
-  const data = value as null | SerializedEditorState
+  const { footnotes, value: data } = numberFootnotes(
+    value as null | SerializedEditorState,
+  )
   if (!data?.root) return ''
-  return convertLexicalToHTML({
-    converters: converters(options),
-    data,
-    disableContainer: true,
+  const render = (text: SerializedEditorState) =>
+    convertLexicalToHTML({
+      converters: converters(options),
+      data: text,
+      disableContainer: true,
+    })
+  const notes = footnotes.map(({ note, number }) => {
+    const ids = getFootnoteIds(number)
+    const back = `<a role="doc-backlink" href="#${ids.reference}">${number}</a>. `
+    const text = render(note as SerializedEditorState)
+    return `<aside epub:type="footnote" role="doc-footnote" id="${ids.note}">${text.replace(/^(<p[^>]*>)?/, `$1${back}`)}</aside>`
   })
+  return render(data) + notes.join('')
 }

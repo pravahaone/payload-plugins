@@ -195,6 +195,15 @@ export type ContentOptions = {
    */
   disabled?: boolean
   /**
+   * Whether an author can put a footnote in a post, in a page's text and,
+   * with the publication plugin, in an entry. The note is kept in the text,
+   * so turning it on needs no migration. Before you turn it off, remove the
+   * footnotes: a post that has one cannot be published without the option,
+   * and the text of a page or an entry that has one does not open.
+   * @default false
+   */
+  footnotes?: boolean
+  /**
    * Whether the plugin adds the `glossary` collection: terms with a short
    * meaning, which an author marks in a text by linking the word to its
    * entry.
@@ -301,6 +310,7 @@ export type ResolvedContentOptions = {
   byline: { posts: BylineMode }
   captcha: { verify: NonNullable<ContentOptions['captcha']>['verify'] }
   disabled: boolean
+  footnotes: boolean
   glossary: false | { path: string }
   legal: { policy: LegalPolicy | undefined }
   map: BaseMap
@@ -332,6 +342,7 @@ export const resolveContentOptions = (
   byline: { posts: resolveBylineMode(options.byline?.posts) },
   captcha: { verify: options.captcha?.verify },
   disabled: options.disabled ?? false,
+  footnotes: options.footnotes ?? false,
   glossary: options.glossary
     ? {
         path: (

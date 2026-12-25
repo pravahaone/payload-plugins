@@ -345,4 +345,40 @@ describe('a run of rich text marked with a language of its own', () => {
     expect(asked).toEqual(['unmarked', 'colored'])
     expect(texts(result)).toEqual(['UNMARKED', 'COLORED'])
   })
+
+  it('sends a sentence with a footnote in it whole, and the note as a text of its own', async () => {
+    const asked: string[] = []
+    const translate = async (value: string) => {
+      asked.push(value)
+      return value.toUpperCase()
+    }
+    const footnote = {
+      fields: {
+        blockType: 'footnote',
+        id: 'n',
+        note: paragraph(text('A source.')),
+      },
+      type: 'inlineBlock',
+    }
+    const result = await translateLexicalDoc(
+      paragraph(text('The claim'), footnote, text(' goes on.')),
+      { footnote: { note: { kind: 'richText' } } },
+      translate,
+    )
+    expect(asked).toEqual(['⟦0⟧The claim⟦1⟧ goes on.', 'A source.'])
+    // The reference keeps its place in the sentence.
+    expect(result).toMatchObject({
+      root: {
+        children: [
+          {
+            children: [
+              { text: 'THE CLAIM' },
+              { fields: { note: paragraph(text('A SOURCE.')) } },
+              { text: ' GOES ON.' },
+            ],
+          },
+        ],
+      },
+    })
+  })
 })

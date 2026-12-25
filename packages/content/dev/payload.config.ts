@@ -190,6 +190,7 @@ export default buildConfig({
       albums: { staticDir: path.resolve(dirname, 'album-photos') },
       // Both kinds of name, so the types carry both fields.
       byline: { posts: 'mixed' },
+      footnotes: true,
       glossary: true,
       legal: { policy: () => POLICY },
       // Two languages a name or a quote may be marked in, so the types
